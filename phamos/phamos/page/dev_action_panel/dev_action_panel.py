@@ -485,7 +485,7 @@ def resume_timer(name):
 
 
 @frappe.whitelist()
-def stop_timer(name, result, percent_billable=None, activity_type=None, manual_end_time=None, gitlab_issue_ref=None):
+def stop_timer(name, result, percent_billable=None, activity_type=None, manual_end_time=None, value_add=100, gitlab_issue_ref=None):
     """Stop and submit. `gitlab_issue_ref`: GitLab ticket picked or pasted on Stop; without it,
     URLs in Goal / Result are used. Either way child and parent issue are worked out."""
     doc = frappe.get_doc("Timesheet Record", name)
@@ -519,6 +519,7 @@ def stop_timer(name, result, percent_billable=None, activity_type=None, manual_e
         user = frappe.db.get_value("Employee", doc.employee, "user_id") or frappe.session.user
         link_gitlab_issues(doc, reference=issue_created_during(doc.project, doc.from_time, end_time, user))
     doc.percent_billable = percent_billable_or_preset(percent_billable, doc.project)
+    doc.value_add = cstr(value_add)
     if activity_type:
         doc.activity_type = activity_type
 
@@ -547,7 +548,7 @@ def stop_timer(name, result, percent_billable=None, activity_type=None, manual_e
         extra = frappe.new_doc("Timesheet Record")
         for field in ["project", "customer", "employee", "activity_type", "goal",
                       "gitlab_issue", "gitlab_parent_issue", "expected_time", "result",
-                      "percent_billable"]:
+                      "percent_billable", "value_add"]:
             extra.set(field, doc.get(field))
         extra.from_time = alt_row.from_time
         extra.to_time = alt_row.to_time
@@ -576,7 +577,7 @@ def get_gitlab_labels():
 
 
 @frappe.whitelist()
-def create_break_timesheet(from_time, to_time=None, project=None, goal=None, result=None, percent_billable=None, activity_type=None, gitlab_issue_ref=None):
+def create_break_timesheet(from_time, to_time=None, project=None, goal=None, result=None, percent_billable=None, activity_type=None, value_add=100, gitlab_issue_ref=None):
     user = frappe.session.user
     employee = frappe.db.get_value("Employee", {"user_id": user}, ["name", "activity_type"], as_dict=True)
     if not employee:
@@ -600,6 +601,7 @@ def create_break_timesheet(from_time, to_time=None, project=None, goal=None, res
     ts.actual_time = duration
     ts.expected_time = duration
     ts.percent_billable = percent_billable_or_preset(percent_billable, project)
+    ts.value_add = cstr(value_add)
     ts.append("item", {"from_time": from_dt, "to_time": to_dt, "duration": duration})
     ts.insert(ignore_permissions=True)
     ts.submit()

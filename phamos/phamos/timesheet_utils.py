@@ -1,6 +1,8 @@
 import frappe
 from frappe.utils import cint, cstr
 
+RATING_OPTIONS = ("0", "25", "50", "75", "100")
+
 
 def normalize_percent_billable(value):
     """Return percent billable as canonical Select value (e.g. "0")."""
@@ -50,13 +52,17 @@ def percent_billable_or_preset(percent_billable, project):
 
 def billing_context(project):
     """Preset for Percent Billable: the Project's own value; when it has none, 100 for a customer
-    project and 0 for phamos' own (percent_billable_preset)."""
+    project and 0 for phamos' own (percent_billable_preset).
+
+    Percent Billable can be set on every project, internal ones included, because external people
+    may bill there too (#1031, revised decision 2).
+    """
     row = frappe.db.get_value("Project", project, PROJECT_BILLING_FIELDS, as_dict=True) if project else None
     return {"percent_billable": project_percent_billable_preset(row)}
 
 
 @frappe.whitelist()
 def get_billing_context(project):
-    """billing_context for the panels; needs read access to the Project."""
+    """billing_context for the Timesheet Record form and the panels; needs read access to the Project."""
     frappe.has_permission("Project", "read", project, throw=True)
     return billing_context(project)
