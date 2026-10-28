@@ -5411,3 +5411,8 @@ Filter by Timesheet fields,Nach Feldern der Zeiterfassung filtern
 No hours match the filter.,Keine Stunden passen zum Filter.
 You cannot filter Timesheets by {0}.,Sie können Zeiterfassungen nicht nach {0} filtern.
 "Filters must be a list of [doctype, field, condition, value] rows.","Filter müssen eine Liste von Zeilen der Form [DocType, Feld, Bedingung, Wert] sein."
+Social Sharing,Teilen in sozialen Netzwerken
+"Link previews on LinkedIn, Facebook, WhatsApp, Slack and others (Open Graph).","Linkvorschauen auf LinkedIn, Facebook, WhatsApp, Slack und anderen (Open Graph)."
+Share Image,Vorschaubild zum Teilen
+"1200 × 630 px, PNG or JPG. Shown in link previews on every Web Profile page that has no image of its own (listings, records without an image).","1200 × 630 px, PNG oder JPG. Erscheint in Linkvorschauen auf jeder Web-Profil-Seite ohne eigenes Bild (Übersichten, Datensätze ohne Bild)."
+"The share image must be a public file. Upload it again without the ""Private"" option.","Das Vorschaubild muss eine öffentliche Datei sein. Laden Sie es erneut ohne die Option ""Privat"" hoch."
