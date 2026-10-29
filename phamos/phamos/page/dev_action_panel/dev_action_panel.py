@@ -4,6 +4,8 @@ import frappe
 from frappe import _
 from frappe.utils import cint, cstr, now_datetime, add_to_date, time_diff_in_seconds, get_datetime
 from phamos.phamos.timesheet_utils import (
+    billable_seconds_sql,
+    billable_seconds_term,
     billing_context,
     percent_billable_or_preset,
     project_percent_billable_preset,
@@ -399,10 +401,10 @@ def get_time_stats():
 
     def fetch(date_from, date_to):
         rows = frappe.db.sql(
-            """
+            f"""
             SELECT
                 SUM(tr.actual_time)                              AS total_seconds,
-                SUM(tr.actual_time * tr.percent_billable / 100) AS billable_seconds,
+                SUM({billable_seconds_sql("tr")})                AS billable_seconds,
                 SUM(tr.timesheet_record_color = 'Green')        AS green,
                 SUM(tr.timesheet_record_color = 'Amber')        AS amber,
                 SUM(tr.timesheet_record_color = 'Red')          AS red
@@ -892,7 +894,7 @@ def _enrich_projects(projects, user):
         billable_seconds = Sum(
             Case().when(
                 TimesheetRecord.docstatus != 2,
-                TimesheetRecord.actual_time * TimesheetRecord.percent_billable / 100,
+                billable_seconds_term(TimesheetRecord),
             ).else_(0)
         )
 

@@ -32,6 +32,7 @@
   "mistral_base_url",
   "weekly_report_mistral_model",
   "timesheet_settings_section",
+  "value_add_in_billing",
   "allowed_additional_work_time",
   "monthly_implementation_summary_tab",
   "year",
@@ -135,6 +136,13 @@
    "fieldname": "timesheet_settings_section",
    "fieldtype": "Section Break",
    "label": "Timesheet Settings"
+  },
+  {
+   "default": "1",
+   "description": "On: billable hours = actual time × Percent Billable × Value Add. Off: actual time × Percent Billable. Changes only records submitted afterwards.",
+   "fieldname": "value_add_in_billing",
+   "fieldtype": "Check",
+   "label": "Value Add reduces billable hours"
   },
   {
    "default": "30",
