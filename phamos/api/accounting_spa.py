@@ -299,7 +299,9 @@ def ensure_task_chat(name):
 
 
 @frappe.whitelist(methods=["POST"])
-def update_issue(name, subject=None, description=None, priority=None, issue_type=None, project=None):
+def update_issue(
+	name, subject=None, description=None, priority=None, issue_type=None, project=None, custom_team=None
+):
 	"""Update whitelisted Issue fields within Accounting scope."""
 	fields = {}
 	if subject is not None:
@@ -312,6 +314,8 @@ def update_issue(name, subject=None, description=None, priority=None, issue_type
 		fields["issue_type"] = issue_type
 	if project is not None:
 		fields["project"] = project
+	if custom_team is not None:
+		fields["custom_team"] = custom_team
 	return dc.update_issue(CONFIG, name, **fields)
 
 
@@ -357,6 +361,7 @@ def update_task(
 	progress=None,
 	project=None,
 	custom_task_owner=None,
+	custom_team=None,
 ):
 	"""Update whitelisted Task fields within Accounting scope."""
 	fields = {}
@@ -378,6 +383,8 @@ def update_task(
 		fields["project"] = project
 	if custom_task_owner is not None:
 		fields["custom_task_owner"] = custom_task_owner
+	if custom_team is not None:
+		fields["custom_team"] = custom_team
 	return dc.update_task(CONFIG, name, **fields)
 
 
