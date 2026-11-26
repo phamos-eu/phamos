@@ -179,6 +179,7 @@ unit_tests_1:
       phamos.okr_addon.doctype.kr.test_kr
       phamos.okr_addon.doctype.okr_team.test_okr_team
       phamos.tests.test_web_profile_events
+      phamos.tests.test_gitlab_issue_dashboard
 
 unit_tests_2:
   extends: .unit_tests
