@@ -1232,11 +1232,12 @@ class TestLearning(IssueAssistantTestCase):
 		self.assertEqual(run.outcome, "Accepted")
 
 	def test_person_rate_counts_uncorrected_picks(self):
+		before = self.learning.rates()["groups"].get("person", {"set": 0, "corrected": 0})
 		doc = self.issue(raised_by=self.SENDER, priority="High")
 		self.run_with(doc, {"person": {"user": DESK_USER, "confidence": "strong", "reason": "project member"}})
-		rates = self.learning.rates()
-		self.assertGreaterEqual(rates["groups"]["person"]["set"], 1)
-		self.assertEqual(rates["groups"]["person"]["corrected"], 0)
+		after = self.learning.rates()["groups"]["person"]
+		# other runs in the window may exist: compare before and after (AI review on !1392)
+		self.assertEqual((after["set"], after["corrected"]), (before["set"] + 1, before["corrected"]))
 
 	def test_settings_need_at_least_one_day(self):
 		settings = frappe.get_single(setup.SETTINGS)
