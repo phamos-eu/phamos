@@ -54,6 +54,11 @@ def readable(doctype, name, people, doc=None):
 	return all(frappe.has_permission(doctype, "read", doc=doc, user=user) for user in people)
 
 
+def _may_read_any(doctype, people):
+	"""Cheap first check: every reader may read this doctype at all (AI review on !1406)."""
+	return bool(people) and all(frappe.has_permission(doctype, "read", user=user) for user in people)
+
+
 def _of_customer(doctype, name, customer):
 	"""Whether a linked record belongs to this Issue's customer, so another customer's data never goes to the
 	model (AI review on !1406). Without a customer only records without one."""
@@ -94,7 +99,7 @@ def related_issues(issue, customer, people):
 	links = {f: issue.get(f) for f in ("project", "custom_implementation") if issue.get(f)}
 	if customer:
 		links["customer"] = customer
-	if not links:
+	if not links or not _may_read_any("Issue", people):
 		return []
 	or_filters = [["Issue", f, "=", v] for f, v in links.items()]
 	rows = frappe.get_all("Issue", filters={"name": ("!=", issue.name), "customer": customer or ("is", "not set")},
@@ -195,7 +200,7 @@ def visible_fields(people):
 def time_booked(issue, people):
 	"""Timesheet rows of the Issue's Tasks: date, person, hours, activity. Never rates, amounts or costs."""
 	tasks = frappe.get_all("Task", filters={"issue": issue.name}, pluck="name")
-	if not tasks:
+	if not tasks or not _may_read_any("Timesheet", people):
 		return []
 	detail, sheet = frappe.qb.DocType("Timesheet Detail"), frappe.qb.DocType("Timesheet")
 	rows = (
