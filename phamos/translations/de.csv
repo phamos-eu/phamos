@@ -3504,6 +3504,24 @@ Average,Durchschnitt
 Internal,Intern
 assigning {0} without you naming them,"{0} zuweisen, ohne dass Sie die Person nennen"
 The reply could not be posted: {0},Die Antwort konnte nicht gepostet werden: {0}
+Learning,Lernen
+Accept after (days),Akzeptiert nach (Tagen)
+Statistics window (days),Statistikzeitraum (Tage)
+A run nobody corrected within these days counts as accepted (earlier when its Issue is closed). A later change is normal work and no longer counts as a correction (#2225).,"Ein Lauf, den in diesen Tagen niemand korrigiert, gilt als akzeptiert (früher, wenn die Anfrage geschlossen wird). Eine spätere Änderung ist normale Arbeit und zählt nicht mehr als Korrektur (#2225)."
+How far back the correction rates look.,Wie weit die Korrekturquoten zurückreichen.
+Issue Assistant Trainer,Anfrage-Assistent-Trainer
+An AI agent can't accept or dismiss suggestions.,Ein KI-Agent kann Vorschläge weder annehmen noch verwerfen.
+E-mails from {0}: {1} {2},E-Mails von {0}: {1} {2}
+Suggested after {0} changed {1} from {2} to {3} on {4}.,"Vorgeschlagen, nachdem {0} {1} in {4} von {2} auf {3} geändert hat."
+Suggested after {0} corrected the {1} on {2}.,"Vorgeschlagen, nachdem {0} {1} in {2} korrigiert hat."
+"Issues from {0} like ""{1}""",Anfragen von {0} wie „{1}“
+"{0} changed ""{1}"" to ""{2}"" on {3} ({4}).",{0} hat „{1}“ in {3} auf „{2}“ geändert ({4}).
+"Suggest {0} as the person for such Issues, not {1}.","Für solche Anfragen {0} als Person vorschlagen, nicht {1}."
+Don't suggest {0} as the person for such Issues.,Für solche Anfragen {0} nicht als Person vorschlagen.
+"Such Issues have the {0} ""{1}"", not ""{2}"".","Solche Anfragen haben {0} „{1}“, nicht „{2}“."
+"Leave the {0} empty for such Issues instead of ""{1}"".",Bei solchen Anfragen {0} leer lassen statt „{1}“.
+Learned rule for {0},Gelernte Regel für {0}
+Not this sender,Nicht dieser Absender
 Lines changed — 12 months,Geänderte Zeilen – 12 Monate
 "Lines added (full bar) and removed (pale bar) in merged merge requests, without generated files; merged merge requests under each month.","Hinzugefügte (voller Balken) und entfernte Zeilen (blasser Balken) in gemergten Merge Requests, ohne generierte Dateien; unter jedem Monat die gemergten Merge Requests."
 Merge requests this month,Merge Requests in diesem Monat
@@ -3669,3 +3687,64 @@ Shall I set {0} to {1}? Answer yes and I will.,"Soll ich {0} auf {1} setzen? Ant
 "you wrote ""{0}""",Sie schrieben „{0}“
 setting {0} without you writing it; please write which one,"{0} setzen, ohne dass Sie es schreiben; bitte schreiben Sie, welche"
 changing {0}: you didn't ask for it,{0} ändern: danach haben Sie nicht gefragt
+Withdrawn,Zurückgezogen
+Reason for the decision,Begründung der Entscheidung
+Why the proposal was rejected or withdrawn. The proposer's own reason stays in Reason.,Warum der Vorschlag abgelehnt oder zurückgezogen wurde. Die Begründung des Vorschlags bleibt unter Begründung.
+"Proposed: one side asked. Agreed: both sides agreed, applied at the planning session. Withdrawn: the proposer took it back. Applied – awaiting customer: a PM changed it directly; the customer confirms or disputes it.","Vorgeschlagen: eine Seite hat gefragt. Vereinbart: beide Seiten haben zugestimmt, wird im Planungsmeeting übernommen. Zurückgezogen: die vorschlagende Seite hat ihn zurückgenommen. Übernommen – wartet auf Kunden: ein PM hat es direkt geändert; der Kunde bestätigt oder widerspricht."
+Give a short reason.,Bitte kurz begründen.
+"A proposal for this is open: agree, reject or withdraw it first.","Dazu ist ein Vorschlag offen: erst zustimmen, ablehnen oder zurückziehen."
+A Draft chapter isn't agreed yet: edit it directly.,Ein Kapitel im Entwurf ist noch nicht vereinbart: bearbeiten Sie es direkt.
+A cancelled chapter is not planned any more.,Ein abgesagtes Kapitel ist nicht mehr geplant.
+A chapter's title and description change in a Stakeholder Meeting.,Titel und Beschreibung eines Kapitels ändern sich in einem Stakeholder-Meeting.
+"Changes can be proposed for features, releases, chapters and the implementation.","Änderungen können für Features, Releases, Kapitel und die Implementierung vorgeschlagen werden."
+Name the values to change. Plan changes are proposed in the Implementation Cockpit.,Nennen Sie die zu ändernden Werte. Planänderungen werden im Implementierungs-Cockpit vorgeschlagen.
+Only the side that proposed it can withdraw it.,"Nur die Seite, die ihn vorgeschlagen hat, kann ihn zurückziehen."
+{0} proposes a change to {1}.,{0} schlägt eine Änderung an {1} vor.
+{0} agreed to the change of {1}.,{0} hat der Änderung an {1} zugestimmt.
+{0} rejected the change of {1}.,{0} hat die Änderung an {1} abgelehnt.
+{0} confirmed the change of {1}.,{0} hat die Änderung an {1} bestätigt.
+{0} disputes the change of {1}.,{0} widerspricht der Änderung an {1}.
+The customer,Der Kunde
+Choose a planned chapter of this implementation.,Wählen Sie ein geplantes Kapitel dieser Implementierung.
+Target Date must be after Planned Start.,Das Zieldatum muss nach dem geplanten Start liegen.
+No activity for {0} days,Seit {0} Tagen keine Aktivität
+First response missed,Erste Antwort verpasst
+First response due,Erste Antwort bald fällig
+Resolution missed,Lösung verpasst
+Resolution due,Lösung bald fällig
+and {0} more in the Team Cockpit,und {0} weitere im Team-Cockpit
+Needs attention since the last summary,Braucht Aufmerksamkeit seit der letzten Übersicht
+Needs attention,Braucht Aufmerksamkeit
+What lies around or misses its SLA,Was liegen bleibt oder sein SLA verpasst
+"Issues whose SLA is missed or due soon, and open Issues and Tasks of the team without activity for {0} days.","Issues, deren SLA verpasst oder bald fällig ist, und offene Issues und Aufgaben des Teams ohne Aktivität seit {0} Tagen."
+Open Issues and Tasks of the team without activity for {0} days.,Offene Issues und Aufgaben des Teams ohne Aktivität seit {0} Tagen.
+Nothing needs attention. Every open record of the team moved recently.,Nichts braucht Aufmerksamkeit. Jeder offene Datensatz des Teams hat sich zuletzt bewegt.
+Could not load what needs attention.,"Konnte nicht laden, was Aufmerksamkeit braucht."
+Not assigned,Nicht zugewiesen
+Needs attention: idle days,Braucht Aufmerksamkeit: Tage ohne Aktivität
+Needs attention: SLA due within hours,Braucht Aufmerksamkeit: SLA fällig innerhalb von Stunden
+Only the first {0} are shown.,Nur die ersten {0} werden gezeigt.
+Needs attention: morning summary in the team chat,Braucht Aufmerksamkeit: Morgenübersicht im Team-Chat
+Team Attention Notice,Team-Aufmerksamkeitshinweis
+{0} must be at least 1.,{0} muss mindestens 1 sein.
+Who is here today,Wer ist heute da
+{0} of {1} checked in,{0} von {1} eingecheckt
+Next appointment,Nächster Termin
+{0} is absent,{0} ist abwesend
+{0} is absent (half day),{0} ist abwesend (halber Tag)
+Nobody is absent,Niemand ist abwesend
+of {0} available,von {0} verfügbar
+GitLab this month,GitLab in diesem Monat
+Items closed,Items geschlossen
+Items opened,Items eröffnet
+Merge requests merged,Merge Requests gemergt
+Latest successes,Neueste Erfolge
+No successes yet,Noch keine Erfolge
+{0} records,{0} Datensätze
+Could not load the overview.,Die Übersicht konnte nicht geladen werden.
+Not available,Nicht verfügbar
+The team today and this month,Das Team heute und in diesem Monat
+Nothing needs attention.,Nichts braucht Aufmerksamkeit.
+{0}+ records,{0}+ Datensätze
+1 record,1 Datensatz
+MRs merged,MRs gemergt
