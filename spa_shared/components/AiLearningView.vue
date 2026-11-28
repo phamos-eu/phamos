@@ -252,7 +252,9 @@ async function dismiss(s, ask = false) {
 
 function onKey(event) {
 	const list = learning.value?.suggestions || []
-	if (!list.length || ["TEXTAREA", "INPUT", "SELECT"].includes(event.target?.tagName)) return
+	// only when the list itself has focus: Enter or Del on a focused button or field is that element's own
+	// (AI review on !1397: Enter on rule B's button must not use the selected rule A)
+	if (!list.length || event.target !== root.value) return
 	if (event.key === "ArrowDown") selected.value = Math.min(selected.value + 1, list.length - 1)
 	else if (event.key === "ArrowUp") selected.value = Math.max(selected.value - 1, 0)
 	else if (event.key === "Enter" && learning.value.can_write) accept(list[selected.value])

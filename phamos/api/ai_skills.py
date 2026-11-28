@@ -292,7 +292,8 @@ def get_learning(doctype="Accounting Receipt", days=None):
 		rules = frappe.get_all("AI Prompt Rule", filters={"parent": row.name, "parenttype": "AI Skill"},
 			fields=["name", "enabled", "order", "case_description", "action", "reason"], order_by="idx asc")
 		row["rules"] = rules
-		row["mapping"] = _parse(row.pop("params"), {}) if row.handler else None
+		params = row.pop("params", None)
+		row["mapping"] = _parse(params, {}) if row.handler else None
 		row["source_reference"] = frappe.db.get_value("AI Agent Run", row.source_run, "reference_name") if row.source_run else None
 		row["modified"] = str(row.modified)
 	party_field = _party_field(agent.applies_to_doctype)
