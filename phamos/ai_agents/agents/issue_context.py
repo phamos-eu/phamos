@@ -31,7 +31,7 @@ def readers(issue_name, asker=None):
 
 	users = set()
 	channel = find_channel("Issue", issue_name)
-	if channel and channel.get("type") not in (None, "", "Private"):
+	if channel and frappe.db.get_value("Raven Channel", channel.name, "type") != "Private":
 		# Issue chats are created Private; an open one has readers we can't list, so nothing is shared
 		# (AI review on !1406)
 		return []
