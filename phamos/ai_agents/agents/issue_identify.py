@@ -112,8 +112,11 @@ def identify(doc):
 def find_implementation(doc, customer, email, learned=None):
 	if doc.get("custom_implementation"):
 		return _result(doc.custom_implementation, STRONG, via="issue")
-	if (learned or {}).get("custom_implementation"):
-		return _result(learned["custom_implementation"], STRONG, via="rule")
+	learned_impl = (learned or {}).get("custom_implementation")
+	if learned_impl and (customer["confidence"] == NONE or not customer["value"]
+			or frappe.db.get_value("Implementation", learned_impl, "customer") == customer["value"]):
+		# like Contact and Project: a learned Implementation only with its own Customer (AI review on !1392)
+		return _result(learned_impl, STRONG, via="rule")
 	if customer["confidence"] == STRONG:
 		names = frappe.get_all("Implementation", filters={"customer": customer["value"],
 			"status": ("not in", CLOSED_IMPLEMENTATION)}, pluck="name", order_by="name asc")
@@ -167,7 +170,7 @@ def learned_values(email):
 		return {}
 	domain = email.split("@")[-1]
 	rows = frappe.get_all("AI Skill", filters={"agent": agent_name(), "handler": MAPPING_HANDLER, "enabled": 1,
-		"dismissed": 0}, fields=["params"], order_by="`order` asc, creation asc")
+		"dismissed": 0}, fields=["params"], order_by="`order` asc, creation desc")  # the newest accepted rule wins
 	by_domain, by_email = {}, {}
 	for row in rows:
 		params = frappe.parse_json(row.params or "{}") or {}
