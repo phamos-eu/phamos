@@ -65,7 +65,12 @@ def describe(issue, fields):
 	"""The fields for the model's prompt: label, type, choices and the current value."""
 	out = {}
 	for name, df in fields.items():
-		entry = {"label": df.label, "type": df.fieldtype, "current": issue.get(name)}
+		entry = {"label": df.label, "type": df.fieldtype}
+		if not df.permlevel:
+			# the reply is read by everyone in the chat: values of higher permission levels stay out (AI review on
+			# !1408, #2230 decision 1); long texts are shortened
+			value = issue.get(name)
+			entry["current"] = cstr(value)[:500] if df.fieldtype in TEXT_TYPES and value else value
 		if df.fieldtype == "Select":
 			entry["options"] = [o for o in cstr(df.options).split("\n") if o][:30]
 		elif df.fieldtype in ("Link", "Dynamic Link"):
@@ -187,13 +192,21 @@ def _names(doctype, title_field, name):
 	return [n for n in (name, title) if n]
 
 
-def _maybe_close(name, words):
-	"""Cheap pre-filter: no word run of the message is near the name's length (±30 %)."""
+def _run_lengths(words):
+	"""The lengths of all 1–4 word runs of the message, once per message (AI review on !1408)."""
+	return sorted({len(" ".join(words[i:i + size])) for size in range(1, 5)
+		for i in range(0, max(1, len(words) - size + 1))})
+
+
+def _maybe_close(name, lengths):
+	"""Cheap pre-filter: some word run of the message is near the name's length (±30 %)."""
+	import bisect
+
 	length = len(_norm(name))
 	if not length:
 		return False
-	return any(abs(len(" ".join(words[i:i + size])) - length) <= 0.3 * length
-		for size in range(1, 5) for i in range(0, max(1, len(words) - size + 1)))
+	i = bisect.bisect_left(lengths, length * 0.7)
+	return i < len(lengths) and lengths[i] <= length * 1.3
 
 
 def resolve_named(field, value, text, user=None):
@@ -207,9 +220,10 @@ def resolve_named(field, value, text, user=None):
 	if score < CLOSE_MATCH:
 		return {"ok": False, "note": None, "suggestions": []}
 	fields = ["name"] + ([title_field] if title_field else [])
+	lengths = _run_lengths(words)
 	rivals = []
 	for row in frappe.get_all(doctype, fields=fields, limit_page_length=0):
-		if row.name == value or not any(_maybe_close(n, words) for n in (row.name, row.get(title_field)) if n):
+		if row.name == value or not any(_maybe_close(n, lengths) for n in (row.name, row.get(title_field)) if n):
 			continue
 		rival = max(_score(row.name, words), _score(row.get(title_field), words) if title_field else 0)
 		# only records the asker may read: a suggestion must not reveal others (AI review on !1408)
@@ -234,9 +248,10 @@ def resolve_person(user, full_name, text):
 	if score < CLOSE_MATCH:
 		return {"ok": False, "note": None, "suggestions": []}
 	rivals = []
+	lengths = _run_lengths(words)
 	for row in frappe.get_all("User", filters={"enabled": 1, "user_type": "System User", "name": ("!=", user)},
 			fields=["name", "full_name"], limit_page_length=0):
-		if not any(_maybe_close(n, words) for n in (row.name, row.full_name) if n):
+		if not any(_maybe_close(n, lengths) for n in (row.name, row.full_name) if n):
 			continue
 		rival = max(_score(n, words) for n in (row.name, row.full_name) if n)
 		if rival >= max(CLOSE_MATCH, score - CLEAR_LEAD):

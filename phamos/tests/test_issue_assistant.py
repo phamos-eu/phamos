@@ -1061,6 +1061,8 @@ class TestChat(IssueAssistantTestCase):
 			self.assertEqual(fields.check_value(date, "2026-11-28"), ("2026-11-28", None))
 			self.assertTrue(fields.check_value(date, "someday")[1])
 		self.assertEqual(fields._score("Tim", ["time"]), 0)  # short names only when exact
+		described = fields.describe(doc, writable)
+		self.assertFalse([f for f, e in described.items() if writable[f].permlevel and "current" in e])
 		self.assertTrue(fields.says_yes("Ja"))
 		self.assertFalse(fields.says_yes("ok, warte noch"))
 
