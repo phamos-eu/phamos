@@ -1035,6 +1035,14 @@ class TestChat(IssueAssistantTestCase):
 		self.answer(doc, self.say(channel, "ok"))
 		self.assertEqual(frappe.db.get_value("Issue", doc.name, "status"), "Open")
 
+	def test_clearing_the_project_by_naming_the_field(self):
+		frappe.db.set_value("Customer", CUSTOMER, setup.AI_ALLOWED_FIELD, 1)
+		doc, channel, brief = self.issue_with_brief(project=self.project)
+		self.llm.return_value = ({"answer": "ok", "actions": [{"type": "set", "field": "project", "value": ""}]},
+			"mistral-test")
+		self.answer(doc, self.reply_in_thread(brief, "please remove the project"))
+		self.assertFalse(frappe.db.get_value("Issue", doc.name, "project"))
+
 	def test_field_list_and_value_checks(self):
 		from phamos.ai_agents.agents import issue_chat_fields as fields
 

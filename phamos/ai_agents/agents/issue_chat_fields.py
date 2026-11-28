@@ -181,11 +181,22 @@ def _exact(name, text):
 
 
 def _names(doctype, title_field, name):
+	if not name:
+		return []
 	title = frappe.db.get_value(doctype, name, title_field) if title_field else None
 	return [n for n in (name, title) if n]
 
 
-def resolve_named(field, value, text):
+def _maybe_close(name, words):
+	"""Cheap pre-filter: no word run of the message is near the name's length (±30 %)."""
+	length = len(_norm(name))
+	if not length:
+		return False
+	return any(abs(len(" ".join(words[i:i + size])) - length) <= 0.3 * length
+		for size in range(1, 5) for i in range(0, max(1, len(words) - size + 1)))
+
+
+def resolve_named(field, value, text, user=None):
 	"""Whether the colleague's message names `value` for `field`:
 	{"ok": bool, "note": "you wrote …" or None, "suggestions": [names of close records] }."""
 	doctype, title_field = NAMED_FIELDS[field]
@@ -198,10 +209,12 @@ def resolve_named(field, value, text):
 	fields = ["name"] + ([title_field] if title_field else [])
 	rivals = []
 	for row in frappe.get_all(doctype, fields=fields, limit_page_length=0):
-		if row.name == value:
+		if row.name == value or not any(_maybe_close(n, words) for n in (row.name, row.get(title_field)) if n):
 			continue
 		rival = max(_score(row.name, words), _score(row.get(title_field), words) if title_field else 0)
-		if rival >= max(CLOSE_MATCH, score - CLEAR_LEAD):
+		# only records the asker may read: a suggestion must not reveal others (AI review on !1408)
+		if rival >= max(CLOSE_MATCH, score - CLEAR_LEAD) and (
+				not user or frappe.has_permission(doctype, "read", doc=row.name, user=user)):
 			rivals.append((rival, row.get(title_field) or row.name))
 	if rivals:
 		rivals.sort(reverse=True)
@@ -223,6 +236,8 @@ def resolve_person(user, full_name, text):
 	rivals = []
 	for row in frappe.get_all("User", filters={"enabled": 1, "user_type": "System User", "name": ("!=", user)},
 			fields=["name", "full_name"], limit_page_length=0):
+		if not any(_maybe_close(n, words) for n in (row.name, row.full_name) if n):
+			continue
 		rival = max(_score(n, words) for n in (row.name, row.full_name) if n)
 		if rival >= max(CLOSE_MATCH, score - CLEAR_LEAD):
 			rivals.append((rival, row.full_name or row.name))

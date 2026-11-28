@@ -253,10 +253,15 @@ def apply_action(issue_name, action, asker, result, confirmed=False):
 			if not confirmed and field not in fields.NAMED_FIELDS and not fields.asked_for(df, value, text):
 				result["refused"].append(_("changing {0}: you didn't ask for it").format(label))
 				return
-			if field in fields.NAMED_FIELDS:
+			if field in fields.NAMED_FIELDS and value in (None, ""):
+				# clearing: the colleague names the field, not a value (AI review on !1408)
+				if not fields.asked_for(df, value, text):
+					result["refused"].append(_("changing {0}: you didn't ask for it").format(label))
+					return
+			elif field in fields.NAMED_FIELDS:
 				# the Issue's own text (from the customer) must never pick these: the colleague names the value,
 				# a close spelling counts when only one record is close (#2230 decision 4)
-				named = fields.resolve_named(field, value, result.get("message_text", ""))
+				named = fields.resolve_named(field, value, result.get("message_text", ""), asker)
 				if named["suggestions"]:
 					result.setdefault("questions", []).append(_("Which {0} do you mean: {1}?").format(
 						label, " / ".join(named["suggestions"])))
