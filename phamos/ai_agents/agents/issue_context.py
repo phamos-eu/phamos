@@ -31,6 +31,10 @@ def readers(issue_name, asker=None):
 
 	users = set()
 	channel = find_channel("Issue", issue_name)
+	if channel and channel.get("type") not in (None, "", "Private"):
+		# Issue chats are created Private; an open one has readers we can't list, so nothing is shared
+		# (AI review on !1406)
+		return []
 	if channel:
 		members = frappe.get_all("Raven Channel Member", filters={"channel_id": channel.name}, pluck="user_id")
 		users = set(frappe.get_all("Raven User", filters={"name": ("in", members or [""]), "type": "User",
@@ -74,10 +78,11 @@ def build(issue, people):
 	from phamos.ai_agents.agents.issue import customer_of
 
 	customer = customer_of(issue)
+	issue_readable = readable("Issue", issue.name, people, issue)  # once (AI review on !1406)
 	return {
 		"related_issues": related_issues(issue, customer, people),
-		"linked_records": linked_records(issue, customer, people),
-		"activity": activity(issue, people),
+		"linked_records": linked_records(issue, customer, people, issue_readable),
+		"activity": activity(issue, people, issue_readable),
 		"time": time_booked(issue, people),
 		"gitlab": gitlab_issues(issue, people),
 	}
@@ -112,7 +117,7 @@ def related_issues(issue, customer, people):
 	return out
 
 
-def linked_records(issue, customer, people):
+def linked_records(issue, customer, people, issue_readable=None):
 	"""Key fields of the Issue's Customer, Contact, Implementation and Project (only this customer's), and its
 	open ToDos."""
 	out = {}
@@ -135,16 +140,19 @@ def linked_records(issue, customer, people):
 		fields=["name", "allocated_to", "description", "date"])
 	# a ToDo of a readable Issue is part of the Issue (its assignees show on it anyway); Frappe's own ToDo check
 	# lets only assignee and assigner read it (AI review on !1406)
-	issue_readable = readable("Issue", issue.name, people)
+	if issue_readable is None:
+		issue_readable = readable("Issue", issue.name, people, issue)
 	out["open_todos"] = [{"for": frappe.utils.get_fullname(t.allocated_to), "what": _short(t.description, 200),
 		"due": str(t.date or "")} for t in todos] if issue_readable else []
 	return out
 
 
-def activity(issue, people):
+def activity(issue, people, issue_readable=None):
 	"""The Issue's comments, its e-mails and its change history, newest first. Readable by everyone who may read
-	the Issue (checked by the caller), so no per-row check beyond that."""
-	if not readable("Issue", issue.name, people):
+	the Issue, so no per-row check beyond that."""
+	if issue_readable is None:
+		issue_readable = readable("Issue", issue.name, people, issue)
+	if not issue_readable:
 		return {}
 	comments = frappe.get_all("Comment", filters={"reference_doctype": "Issue", "reference_name": issue.name,
 		"comment_type": "Comment"}, fields=["comment_by", "owner", "content", "creation"], order_by="creation desc",
@@ -195,8 +203,8 @@ def time_booked(issue, people):
 		.select(sheet.name.as_("timesheet"), sheet.employee_name, detail.from_time, detail.hours, detail.activity_type,
 			detail.task)
 		.where(detail.task.isin(tasks)).where(sheet.docstatus < 2)
-		.orderby(detail.from_time, order=frappe.qb.desc).limit(MAX_TIME_ROWS)
-	).run(as_dict=True)
+		.orderby(detail.from_time, order=frappe.qb.desc).limit(MAX_TIME_ROWS * 10)
+	).run(as_dict=True)  # more than shown: some sheets may be unreadable for a reader (AI review on !1406)
 	allowed = {}
 	out = []
 	for row in rows:
@@ -205,6 +213,8 @@ def time_booked(issue, people):
 		if allowed[row.timesheet]:
 			out.append({"date": str(row.from_time or "")[:10], "person": row.employee_name, "hours": row.hours,
 				"activity": row.activity_type, "task": row.task})
+			if len(out) >= MAX_TIME_ROWS:
+				break
 	return out
 
 

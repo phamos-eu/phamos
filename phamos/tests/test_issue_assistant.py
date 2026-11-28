@@ -1092,6 +1092,10 @@ class TestChatContext(IssueAssistantTestCase):
 	def test_nobody_known_means_nothing(self):
 		doc, channel, brief = self.issue_with_brief(customer=CUSTOMER)
 		self.assertFalse(self.context.readable("Issue", doc.name, []))
+		# an Issue chat that isn't private has readers we can't list: nothing is shared
+		self.assertEqual(frappe.db.get_value("Raven Channel", channel, "type"), "Private")
+		frappe.db.set_value("Raven Channel", channel, "type", "Public")
+		self.assertEqual(self.context.readers(doc.name, self.CHAT_USER), [])
 
 	def test_related_issues_follow_their_own_gate(self):
 		internal_project = frappe.get_doc({"doctype": "Project", "project_name": "Context Internal Project",
