@@ -127,6 +127,7 @@
   "team_color",
   "column_break_team_window",
   "team_glow",
+  "team_picked_up_idle_days",
   "team_glow_top",
   "team_glow_left",
   "team_glow_bottom",
@@ -901,6 +902,13 @@
    "fieldtype": "Select",
    "label": "Edge Glow",
    "options": "Off\nAlways\nOn focus\nAlways + on focus"
+  },
+  {
+   "default": "14",
+   "fieldname": "team_picked_up_idle_days",
+   "fieldtype": "Int",
+   "label": "Picked up: idle days",
+   "description": "An Issue with no team counts as picked up when it had no activity for this many days before a team took it on (#1981)."
   },
   {
    "default": "0",
