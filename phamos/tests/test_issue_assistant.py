@@ -1236,6 +1236,20 @@ class TestLearning(LearningTestCase):
 		run = self.change(second, project=self.make_project("Issue Assistant Learning Late 2"))
 		self.assertEqual(run.outcome, "Accepted")
 
+	def test_person_rate_counts_uncorrected_picks(self):
+		before = self.learning.rates()["groups"].get("person", {"set": 0, "corrected": 0})
+		doc = self.issue(raised_by=self.SENDER, priority="High")
+		self.run_with(doc, {"person": {"user": DESK_USER, "confidence": "strong", "reason": "project member"}})
+		after = self.learning.rates()["groups"]["person"]
+		# other runs in the window may exist: compare before and after (AI review on !1392)
+		self.assertEqual((after["set"], after["corrected"]), (before["set"] + 1, before["corrected"]))
+
+	def test_settings_need_at_least_one_day(self):
+		settings = frappe.get_single(setup.SETTINGS)
+		settings.accept_after_days = 0
+		with self.assertRaises(frappe.ValidationError):
+			settings.save(ignore_permissions=True)
+
 	def test_chat_answers_are_not_compared_or_counted(self):
 		doc = self.issue(raised_by=self.SENDER)
 		run = self.run_with(doc)

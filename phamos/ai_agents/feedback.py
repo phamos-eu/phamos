@@ -148,18 +148,23 @@ def mark_accepted(agent, days, closed=None):
 	return marked
 
 
-def rates(agent, days, groups=None):
+def rates(agent, days, groups=None, also_set=None):
 	"""How often people corrected what the agent set, over the last `days`:
 	{"runs", "corrected_runs", "fields": {field: {"set", "corrected"}}, "groups": {group: {"set", "corrected"}}}.
-	`groups` maps a field to the step it belongs to (e.g. identify, classify, person)."""
+	`groups` maps a field to the step it belongs to (e.g. identify, classify, person). `also_set(run_row)` names
+	what a run decided beyond its fields_set (e.g. the person it picked), so uncorrected picks count too."""
+	fields_wanted = ["fields_set", "corrections", "outcome"] + (["analysis"] if also_set else [])
 	rows = frappe.get_all("AI Agent Run", filters={"agent": agent, "status": "Completed",
 		"trigger": ("not in", NOT_LEARNED_FROM),
-		"creation": (">=", add_days(now_datetime(), -cint(days)))}, fields=["fields_set", "corrections", "outcome"],
+		"creation": (">=", add_days(now_datetime(), -cint(days)))}, fields=fields_wanted,
 		limit_page_length=10000)
 	fields = {}
 	for row in rows:
 		corrected = {c.get("field") for c in frappe.parse_json(row.corrections or "[]") or []}
-		for field in {f.strip() for f in cstr(row.fields_set).split(",") if f.strip()} | corrected:
+		decided = {f.strip() for f in cstr(row.fields_set).split(",") if f.strip()}
+		if also_set:
+			decided |= set(also_set(row))
+		for field in decided | corrected:
 			entry = fields.setdefault(field, {"set": 0, "corrected": 0})
 			entry["set"] += 1
 			entry["corrected"] += 1 if field in corrected else 0

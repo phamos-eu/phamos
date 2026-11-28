@@ -165,8 +165,10 @@ def mark_accepted_daily():
 
 
 def rates():
-	"""Correction rates per step (identify, classify, person) and per field over the statistics window."""
-	return feedback.rates(agent_name(), settings_days("stats_window_days", DEFAULT_STATS_WINDOW_DAYS), GROUPS)
+	"""Correction rates per step (identify, classify, person) and per field over the statistics window. A run that
+	picked a person counts for "person" whether it assigned or only suggested them (AI review on !1392)."""
+	return feedback.rates(agent_name(), settings_days("stats_window_days", DEFAULT_STATS_WINDOW_DAYS), GROUPS,
+		also_set=lambda row: [PERSON] if run_person(row) else [])
 
 
 # --- suggestions ---------------------------------------------------------------------------------
