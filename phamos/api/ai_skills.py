@@ -352,6 +352,7 @@ def accept_suggestion(name, prompt_rules=None, modified=None):
 	from phamos.ai_agents import feedback
 
 	if prompt_rules is not None:
+		feedback._suggested(name)  # who may accept is checked before anything is saved (AI review on !1397)
 		save_ai_skill(name, {"prompt_rules": _parse(prompt_rules, [])}, modified=modified)
 
 	feedback.accept_suggestion(name)

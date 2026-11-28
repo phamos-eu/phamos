@@ -174,8 +174,16 @@ const RefLink = defineComponent({
 
 async function load() {
 	try {
+		const before = learning.value?.suggestions
 		learning.value = await call(`${API}.get_learning`, { doctype: props.doctype })
-		edits.value = Object.fromEntries(learning.value.suggestions.map((s) => [s.name, s.rules.map((r) => ({ ...r }))]))
+		// keep unsaved wording of rules that are still there and unchanged on the server (AI review on !1397)
+		const previous = Object.fromEntries((before || []).map((s) => [s.name, s.modified]))
+		edits.value = Object.fromEntries(
+			learning.value.suggestions.map((s) => [
+				s.name,
+				edits.value[s.name] && previous[s.name] === s.modified ? edits.value[s.name] : s.rules.map((r) => ({ ...r })),
+			])
+		)
 		selected.value = Math.min(selected.value, Math.max(learning.value.suggestions.length - 1, 0))
 		error.value = ""
 	} catch (e) {
@@ -258,7 +266,7 @@ function onKey(event) {
 	if (event.key === "ArrowDown") selected.value = Math.min(selected.value + 1, list.length - 1)
 	else if (event.key === "ArrowUp") selected.value = Math.max(selected.value - 1, 0)
 	else if (event.key === "Enter" && learning.value.can_write) accept(list[selected.value])
-	else if ((event.key === "Delete" || event.key === "Backspace") && learning.value.can_write) dismiss(list[selected.value], true)
+	else if (event.key === "Delete" && learning.value.can_write) dismiss(list[selected.value], true)
 	else return
 	event.preventDefault()
 }
