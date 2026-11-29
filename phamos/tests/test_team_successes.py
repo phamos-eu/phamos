@@ -188,9 +188,12 @@ class TestImplementations(SuccessTestCase):
 		self.assertIn(f"module:{row.name}:3", {s.key for s in ts.module_at_target(self.ctx())})
 
 	def test_hours_budget_and_prediction(self):
-		frappe.db.set_value(
-			"Implementation", self.implementation, {"enable_time_limit": 1, "recurring_monthly": 1, "limit_hours": 20}, update_modified=False
-		)
+		# version-15: the budget needs the Implementation time-limit fields, released there later
+		has_budget = frappe.get_meta("Implementation").has_field("enable_time_limit")
+		if has_budget:
+			frappe.db.set_value(
+				"Implementation", self.implementation, {"enable_time_limit": 1, "recurring_monthly": 1, "limit_hours": 20}, update_modified=False
+			)
 		frappe.get_doc(
 			{"doctype": "Prediction", "parent": self.implementation, "parenttype": "Implementation", "parentfield": "prediction", "month_and_year": "2026-02", "prediction": 10}
 		).db_insert()
@@ -198,7 +201,22 @@ class TestImplementations(SuccessTestCase):
 			self.assertEqual(ts.implementation_hours(self.ctx()), [])  # dormant: no achievement
 		with patch.object(ts, "_implementation_hours", return_value=10.5):
 			keys = {s.key for s in ts.implementation_hours(self.ctx())}
-		self.assertEqual(keys, {f"budget:{self.implementation}:2026-02", f"prediction:{self.implementation}:2026-02"})
+		expected = {f"prediction:{self.implementation}:2026-02"}
+		if has_budget:
+			expected.add(f"budget:{self.implementation}:2026-02")
+		self.assertEqual(keys, expected)
+
+	def test_without_the_time_limit_fields_only_the_prediction_counts(self):
+		frappe.get_doc(
+			{"doctype": "Prediction", "parent": self.implementation, "parenttype": "Implementation", "parentfield": "prediction", "month_and_year": "2026-02", "prediction": 10}
+		).db_insert()
+		meta = frappe.get_meta("Implementation")
+		real = meta.has_field
+		with patch.object(type(meta), "has_field", lambda self_, f: False if f == "enable_time_limit" else real(f)), patch.object(
+			ts, "_implementation_hours", return_value=10.5
+		):
+			keys = {s.key for s in ts.implementation_hours(self.ctx())}
+		self.assertEqual(keys, {f"prediction:{self.implementation}:2026-02"})
 
 
 class TestTimesheetsAndIdeas(SuccessTestCase):

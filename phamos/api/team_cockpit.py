@@ -492,6 +492,24 @@ IMPLEMENTATION_FIELDS = [
 ]
 
 
+# version-15: the time-limit fields of Implementation come with the timesheet limits for Projects,
+# which are not released on version-15 yet. Read them only where they exist; the page then shows
+# no limit bar.
+TIME_LIMIT_FIELDS = (
+	"enable_time_limit",
+	"limit_hours",
+	"hours_used_this_period",
+	"time_limit_percent_used",
+	"time_limit_from_date",
+	"time_limit_to_date",
+)
+
+
+def _implementation_fields():
+	meta = frappe.get_meta("Implementation")
+	return [f for f in IMPLEMENTATION_FIELDS if f not in TIME_LIMIT_FIELDS or meta.has_field(f)]
+
+
 @frappe.whitelist()
 @_require_access
 def get_team_implementations():
@@ -504,7 +522,7 @@ def get_team_implementations():
 	rows = frappe.get_all(
 		"Implementation",
 		filters={"team": team, "status": ["not in", ["Cancelled", "Completed"]]},
-		fields=IMPLEMENTATION_FIELDS,
+		fields=_implementation_fields(),
 		order_by="name asc",
 		limit_page_length=0,
 	)

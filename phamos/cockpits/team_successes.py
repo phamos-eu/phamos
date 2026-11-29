@@ -318,12 +318,16 @@ def implementation_hours(ctx):
 	found = []
 	start, end = _last_full_month(ctx.today)
 	key_month = _month_key(start)
+	# version-15: the hours budget (time limit) of Implementation is not released there yet; without
+	# its fields only the prediction counts
+	has_budget = frappe.get_meta("Implementation").has_field("enable_time_limit")
+	budget_fields = ["enable_time_limit", "recurring_monthly", "limit_hours"] if has_budget else []
 	for impl in frappe.get_all(
 		"Implementation",
 		filters={"name": ["in", ctx.implementations]},
-		fields=["name", "enable_time_limit", "recurring_monthly", "limit_hours"],
+		fields=["name", *budget_fields],
 	):
-		if impl.enable_time_limit and impl.recurring_monthly and impl.limit_hours:
+		if has_budget and impl.enable_time_limit and impl.recurring_monthly and impl.limit_hours:
 			months = [get_first_day(add_months(start, -i)) for i in range(3)]
 			hours = [_implementation_hours(impl.name, m, getdate(get_last_day(m))) for m in months]
 			# worked on in every month (0 h is no achievement), at most once per three months

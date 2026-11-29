@@ -237,3 +237,14 @@ class TestImplementationsEndpoint(TeamAssignmentTestCase):
 		currency = {f.fieldname for f in frappe.get_meta("Implementation").fields if f.fieldtype == "Currency"}
 		self.assertFalse(currency & set(data["implementations"][0].keys()))
 		self.assertEqual(len(data["implementations"][0].months), 6)
+
+
+class TestImplementationFieldsOnVersion15(FrappeTestCase):
+	def test_time_limit_fields_only_where_they_exist(self):
+		"""version-15 has no time-limit fields on Implementation yet: they are not read there."""
+		meta = frappe._dict(has_field=lambda fieldname: False)
+		with patch.object(team_cockpit.frappe, "get_meta", return_value=meta):
+			fields = team_cockpit._implementation_fields()
+		self.assertNotIn("limit_hours", fields)
+		self.assertIn("predicted_time_next_3_months", fields)
+		self.assertIn("name", fields)
