@@ -284,7 +284,7 @@ class TestTeamScope(TeamCockpitTestCase):
 		my_task, their_task = self.task("Alpha task", ALPHA), self.task("Beta task", BETA)
 
 		frappe.set_user(MEMBER)
-		issues = {row["name"] for row in tc.get_issues()["items"]}
+		issues = {row["name"] for row in tc.get_issues()}
 		self.assertIn(mine.name, issues)
 		self.assertFalse({theirs.name, nobodys.name} & issues)
 		tasks = {row["name"] for row in tc.get_tasks()}
@@ -309,7 +309,7 @@ class TestTeamScope(TeamCockpitTestCase):
 	def test_records_of_a_team_project_are_in_scope(self):
 		if not frappe.get_meta("Project").has_field("custom_implementation"):
 			self.skipTest("Project.custom_implementation is not on this site")
-		project = frappe.get_doc({"doctype": "Project", "project_name": "_Test Team Cockpit Project"}).insert(
+		project = frappe.get_doc({"doctype": "Project", "project_name": "_Test Team Cockpit Project", "project_owner": "Administrator"}).insert(
 			ignore_permissions=True
 		)
 		issue = frappe.get_doc(
@@ -317,13 +317,13 @@ class TestTeamScope(TeamCockpitTestCase):
 		).insert(ignore_permissions=True)
 
 		frappe.set_user(MEMBER)
-		self.assertNotIn(issue.name, {row["name"] for row in tc.get_issues()["items"]})
+		self.assertNotIn(issue.name, {row["name"] for row in tc.get_issues()})
 
 		# stands in for Project.custom_implementation -> Implementation.team
 		from unittest.mock import patch
 
 		with patch("phamos.cockpits.teams.team_projects", return_value=[project.name]):
-			self.assertIn(issue.name, {row["name"] for row in tc.get_issues()["items"]})
+			self.assertIn(issue.name, {row["name"] for row in tc.get_issues()})
 			self.assertEqual(tc.get_issue(issue.name)["name"], issue.name)
 
 	def test_created_records_carry_the_team(self):
@@ -398,7 +398,7 @@ class TestTeamScope(TeamCockpitTestCase):
 
 	def test_the_timesheet_task_list_stays_empty(self):
 		# a team has no timesheet project; the endpoint must not list any project's Tasks instead
-		project = frappe.get_doc({"doctype": "Project", "project_name": "_Test Team Cockpit Other"}).insert(
+		project = frappe.get_doc({"doctype": "Project", "project_name": "_Test Team Cockpit Other", "project_owner": "Administrator"}).insert(
 			ignore_permissions=True
 		)
 		frappe.get_doc({"doctype": "Task", "subject": "Not the team's", "project": project.name}).insert(
@@ -445,7 +445,7 @@ class TestSetTeamFromOtherCockpits(TeamCockpitTestCase):
 		self.assertEqual(pc.update_issue(issue, custom_team=ALPHA)["custom_team"], ALPHA)
 		self.assertEqual(pc.update_task(task, custom_team=ALPHA)["custom_team"], ALPHA)
 		# now it is the team's: it shows in the Team Cockpit
-		self.assertIn(issue, {row["name"] for row in tc.get_issues()["items"]})
+		self.assertIn(issue, {row["name"] for row in tc.get_issues()})
 
 		self.assertIsNone(pc.update_issue(issue, custom_team="")["custom_team"])
 		# the page sends "" for "—"; None means the field was not sent at all
