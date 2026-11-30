@@ -1004,7 +1004,9 @@ def build_profile(item, lang):
 		popularity = module_popularity_label(module)
 		if popularity:  # a relative label only, never a number (#2244)
 			facts.append({"label": _("Popularity"), "value": popularity})
-		overview = [_("{0} is an ERPNext module that phamos introduces step by step, together with the people who will use it.").format(item.title)]
+		is_app = module and (frappe.db.get_value("Implementation Module", module, "kind") or "ERPNext module") != "ERPNext module"
+		overview = [(_("{0} is an app for ERPNext that phamos introduces step by step, together with the people who will use it.") if is_app
+			else _("{0} is an ERPNext module that phamos introduces step by step, together with the people who will use it.")).format(item.title)]
 		# Content first (guides, projects, industries), the people afterwards; the sidebar keeps the key person.
 		book_tiles = documentation_tiles(item.data.get("books"), lang)
 		if book_tiles:
