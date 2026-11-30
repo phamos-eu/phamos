@@ -235,7 +235,7 @@ def _send(contact, values, lang):
 	match = match_or_create_lead(email=contact.email, first_name=contact.first_name, last_name=contact.last_name,
 		company_name=contact.company_name, phone=contact.phone, source=source)
 	if match.lead:
-		# Only ever set here, never cleared: the opt-out of #1787 is recorded separately.
+		# Set (again) on every request, never cleared here; stopping the follow-up questions is #1787.
 		frappe.db.set_value("Lead", match.lead, {CONSENT_FIELD: 1, CONSENT_ON_FIELD: now_datetime()})
 
 	# 3. Opportunity.
