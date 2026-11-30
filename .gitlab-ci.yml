@@ -375,3 +375,46 @@ ai_issue_implement:
   script:
     - /home/frappe/frappe-bench/env/bin/pip install --quiet --disable-pip-version-check --target "$CI_PROJECT_DIR/.vendor" "anthropic==2.8.0"
     - PYTHONPATH="$CI_PROJECT_DIR/.vendor" /home/frappe/frappe-bench/env/bin/python .gitlab/ai_issue_implement.py
+
+# lint_baseline
+#   Measures, never gates: how many Ruff lint violations and unformatted files the
+#   whole repo has under the Phamos config in pyproject.toml. Prints a summary in
+#   the job log and keeps the full lists in the ruff-baseline/ artifact. Used to
+#   decide how to roll out the lint/format check; remove it once a real lint job
+#   exists. MR pipelines only.
+lint_baseline:
+  stage: test
+  image: python:3.12-slim
+  tags: [hetzner]
+  needs: []
+  allow_failure: true
+  interruptible: true
+  variables:
+    # Same version as .pre-commit-config.yaml.
+    RUFF_VERSION: "0.14.10"
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+  script:
+    - pip install -q --disable-pip-version-check ruff==$RUFF_VERSION
+    - ruff --version
+    - mkdir -p ruff-baseline
+    - |
+      ruff check --no-cache --statistics . > ruff-baseline/lint-by-rule.txt 2>&1 || true
+      ruff check --no-cache --output-format=concise . > ruff-baseline/lint-all.txt 2>&1 || true
+      grep -E '^[^ ]+:[0-9]+:[0-9]+:' ruff-baseline/lint-all.txt | cut -d: -f1 | sort | uniq -c | sort -rn > ruff-baseline/lint-by-file.txt || true
+      ruff format --no-cache --check . > ruff-baseline/format-files.txt 2>&1 || true
+    - |
+      echo "=== Lint violations by rule (whole repo) ==="
+      cat ruff-baseline/lint-by-rule.txt
+      echo
+      echo "=== Files with the most lint violations (top 25) ==="
+      head -25 ruff-baseline/lint-by-file.txt
+      echo
+      echo "Files with at least one lint violation: $(wc -l < ruff-baseline/lint-by-file.txt)"
+      echo "=== Format check ==="
+      tail -n 1 ruff-baseline/format-files.txt
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths:
+      - ruff-baseline/
