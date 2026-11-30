@@ -3885,22 +3885,37 @@ Configure your implementation,Konfigurieren Sie Ihre Einführung
 "Nothing is sent to us until you choose to. Your answers stay in this browser, and you can download them at any time.","Nichts wird an uns gesendet, bevor Sie es möchten. Ihre Antworten bleiben in diesem Browser, und Sie können sie jederzeit herunterladen."
 Pick up where you left off,"Dort weitermachen, wo Sie aufgehört haben"
 Continue from a file,Aus Datei fortsetzen
-"Keyboard: 1–9 choose, Enter continues, ← goes back, S skips, ? explains why we ask.","Tastatur: 1–9 wählen, Enter geht weiter, ← geht zurück, S überspringt, ? erklärt, warum wir fragen."
+"Keyboard: 1–9 choose, Enter continues, ← goes back, S skips, ? shows the step's introduction again.","Tastatur: 1–9 wählen, Enter geht weiter, ← geht zurück, S überspringt, ? zeigt die Einführung des Schritts erneut."
 Your answers,Ihre Antworten
 Download my answers,Meine Antworten herunterladen
 Start over,Neu beginnen
-Why do we ask?,Warum fragen wir?
-See examples,Beispiele ansehen
 I don't know,Weiß ich nicht
 Your answers are back. These are no longer offered and were left out: {0},"Ihre Antworten sind wieder da. Diese Angebote gibt es nicht mehr, sie wurden weggelassen: {0}"
 Your answers are back. Check them and change what you like.,"Ihre Antworten sind wieder da. Prüfen Sie sie und ändern Sie, was Sie möchten."
 This file was made by another version of the configurator and can't be read.,Diese Datei stammt aus einer anderen Version des Konfigurators und kann nicht gelesen werden.
 This file can't be read. Please choose a file you downloaded here.,"Diese Datei kann nicht gelesen werden. Bitte wählen Sie eine Datei, die Sie hier heruntergeladen haben."
 Start over? Your answers in this browser will be deleted.,Neu beginnen? Ihre Antworten in diesem Browser werden gelöscht.
-Examples,Beispiele
-Works best together with: {0},Passt am besten zu: {0}
 How far?,Wie weit?
 Usually needs {0} ({1}),Braucht meist {0} ({1})
+"ERPNext is made of modules such as Sales, Purchase, Inventory and Accounting. Choose the ones you want to use.","ERPNext besteht aus Modulen wie Verkauf, Einkauf, Lager und Buchhaltung. Wählen Sie die aus, die Sie nutzen möchten."
+"For each module you say how far it should go: from trying it out with a few power users to working with it live every day. Some modules work best together; we tell you when one usually needs another, and why.","Für jedes Modul legen Sie fest, wie weit es gehen soll: vom Ausprobieren mit einigen Power-Usern bis zur täglichen Arbeit im Live-Betrieb. Manche Module funktionieren am besten zusammen; wir sagen Ihnen, wann eines meist ein anderes braucht, und warum."
+"Apps add what ERPNext does not cover on its own: official Frappe apps such as HR & Payroll or Helpdesk, apps we built, and community apps many companies use, such as ALYF E-Invoice.","Apps ergänzen, was ERPNext allein nicht abdeckt: offizielle Frappe-Apps wie HR & Payroll oder Helpdesk, Apps von uns und Community-Apps, die viele Unternehmen nutzen, etwa ALYF E-Invoice."
+Next to each app you see how often our customers use it.,"Bei jeder App sehen Sie, wie oft unsere Kunden sie nutzen."
+"Here you decide how your system is run: where it is hosted, which support you want after go-live, which data we take over, which systems it should talk to and who needs training.","Hier entscheiden Sie, wie Ihr System betrieben wird: wo es läuft, welchen Support Sie nach dem Go-Live wünschen, welche Daten wir übernehmen, mit welchen Systemen es sprechen soll und wer eine Schulung braucht."
+"Every question is optional. If you don't know yet, say so: we will clarify it together.","Jede Frage ist freiwillig. Wenn Sie es noch nicht wissen, sagen Sie es: Wir klären es gemeinsam."
+A few dates and the time your team can give let us sketch a first timeline.,"Ein paar Termine und die Zeit, die Ihr Team einbringen kann, reichen für einen ersten Zeitplan."
+"Rough answers are fine, and you can change them at any time.","Grobe Angaben genügen, und Sie können sie jederzeit ändern."
+"Three short questions to answer in your own words: what makes your business different, what is hard today and what you wish for.","Drei kurze Fragen, in Ihren eigenen Worten: was Ihr Unternehmen besonders macht, was heute schwierig ist und was Sie sich wünschen."
+"They are optional, but they help us most to understand you. Each question shows examples from other companies.","Sie sind freiwillig, helfen uns aber am meisten, Sie zu verstehen. Zu jeder Frage sehen Sie Beispiele aus anderen Unternehmen."
+About this step,Über diesen Schritt
+Examples from other companies,Beispiele aus anderen Unternehmen
+More,Mehr
+Less,Weniger
+Complexity: {0},Komplexität: {0}
+Typical duration: {0},Typische Dauer: {0}
+Publisher: {0},Herausgeber: {0}
+Open the module page,Modulseite öffnen
+Source code,Quellcode
 Why?,Warum?
 Add {0},{0} hinzufügen
 "Tap them in order, the most important first.","Tippen Sie sie der Reihe nach an, das Wichtigste zuerst."

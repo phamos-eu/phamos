@@ -7,13 +7,54 @@
 
 /** @param {(text: string, replace?: any[]) => string} __ */
 export function buildStages(__) {
+	// `intro`: shown before the stage's first question until the visitor clicks "Got it".
 	return [
 		{ id: "A", title: __("Start"), hint: __("Less than a minute") },
-		{ id: "B", title: __("Modules"), hint: __("2–3 minutes") },
-		{ id: "C", title: __("Add-ons and apps"), hint: __("2 minutes") },
-		{ id: "D", title: __("Hosting and support"), hint: __("2 minutes") },
-		{ id: "E", title: __("Dates and priorities"), hint: __("2 minutes") },
-		{ id: "F", title: __("What is special"), hint: __("1–2 minutes") },
+		{
+			id: "B",
+			title: __("Modules"),
+			hint: __("2–3 minutes"),
+			intro: [
+				__("ERPNext is made of modules such as Sales, Purchase, Inventory and Accounting. Choose the ones you want to use."),
+				__("For each module you say how far it should go: from trying it out with a few power users to working with it live every day. Some modules work best together; we tell you when one usually needs another, and why."),
+			],
+		},
+		{
+			id: "C",
+			title: __("Add-ons and apps"),
+			hint: __("2 minutes"),
+			intro: [
+				__("Apps add what ERPNext does not cover on its own: official Frappe apps such as HR & Payroll or Helpdesk, apps we built, and community apps many companies use, such as ALYF E-Invoice."),
+				__("Next to each app you see how often our customers use it."),
+			],
+		},
+		{
+			id: "D",
+			title: __("Hosting and support"),
+			hint: __("2 minutes"),
+			intro: [
+				__("Here you decide how your system is run: where it is hosted, which support you want after go-live, which data we take over, which systems it should talk to and who needs training."),
+				__("Every question is optional. If you don't know yet, say so: we will clarify it together."),
+			],
+		},
+		{
+			id: "E",
+			title: __("Dates and priorities"),
+			hint: __("2 minutes"),
+			intro: [
+				__("A few dates and the time your team can give let us sketch a first timeline."),
+				__("Rough answers are fine, and you can change them at any time."),
+			],
+		},
+		{
+			id: "F",
+			title: __("What is special"),
+			hint: __("1–2 minutes"),
+			intro: [
+				__("Three short questions to answer in your own words: what makes your business different, what is hard today and what you wish for."),
+				__("They are optional, but they help us most to understand you. Each question shows examples from other companies."),
+			],
+		},
 		{ id: "H", title: __("Summary"), hint: __("1 minute") },
 	]
 }
