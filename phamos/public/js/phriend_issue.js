@@ -28,8 +28,15 @@ frappe.ui.form.on("Issue", {
 			);
 		}
 
-		const button = frm.add_custom_button(__("Create GitLab Issue"), () => phriend_create_gitlab_issue(frm));
-		if (!frm.doc.gitlab_issue_url) button.addClass("btn-primary");
+		// once it has one, the highlighted button opens it; another can still be created beside it (#2258)
+		if (frm.doc.gitlab_issue_url) {
+			frm.add_custom_button(__("Open GitLab Issue"), () =>
+				window.open(frm.doc.gitlab_issue_url, "_blank", "noopener")
+			).addClass("btn-primary");
+			frm.add_custom_button(__("Create another GitLab Issue"), () => phriend_create_gitlab_issue(frm));
+		} else {
+			frm.add_custom_button(__("Create GitLab Issue"), () => phriend_create_gitlab_issue(frm)).addClass("btn-primary");
+		}
 		phriend_render_gitlab_issues(frm);
 	},
 });
@@ -135,6 +142,7 @@ function phriend_create_gitlab_issue(frm) {
 			return;
 		}
 
+		let project_labels = []; // [{name, color, text_color}] of the chosen GitLab project
 		const dialog = new frappe.ui.Dialog({
 			title: __("Create GitLab Issue"),
 			fields: [
@@ -163,11 +171,22 @@ function phriend_create_gitlab_issue(frm) {
 							])}</p>`,
 					  },
 				{
-					fieldtype: "Data",
+					fieldtype: "MultiSelectPills",
 					fieldname: "labels",
 					label: __("Labels"),
-					default: defaults.gitlab_labels,
-					description: __("Comma separated"),
+					description: __("Only labels from GitLab Labels"),
+					get_data: (txt) => {
+						const search = (txt || "").toLowerCase();
+						return project_labels
+							.filter((l) => l.name.toLowerCase().includes(search))
+							.map((l) => ({ label: l.name, value: l.name }));
+					},
+				},
+				{
+					fieldtype: "Select",
+					fieldname: "milestone",
+					label: __("Milestone"),
+					options: [{ label: "", value: "" }],
 				},
 			],
 			primary_action_label: __("Create Issue"),
@@ -178,8 +197,9 @@ function phriend_create_gitlab_issue(frm) {
 					args: {
 						issue: frm.doc.name,
 						title: values.title,
-						labels: values.labels,
+						labels: (values.labels || []).join(","),
 						gitlab_project: values.gitlab_project || projects[0].name,
+						milestone: values.milestone || "",
 					},
 					freeze: true,
 					freeze_message: __("Sending to GitLab..."),
@@ -212,6 +232,55 @@ function phriend_create_gitlab_issue(frm) {
 				});
 			},
 		});
+
+		// pills in the colour of the GitLab Label
+		const labels_field = dialog.get_field("labels");
+		labels_field.get_pill_html = (value) => {
+			const label = project_labels.find((l) => l.name === value);
+			const style = label ? `background: ${esc(label.color)}; color: ${esc(label.text_color)};` : "";
+			return `<button class="data-pill btn tb-selected-value" data-value="${encodeURIComponent(value)}" style="${style}">
+				<span class="btn-link-to-form" style="${style}">${esc(value)}</span>
+				<span class="btn-remove">${frappe.utils.icon("close")}</span>
+			</button>`;
+		};
+
+		// labels and milestones of the chosen project; the default labels in the project's spelling
+		const load_project_options = (gitlab_project) => {
+			project_labels = [];
+			dialog.set_df_property("milestone", "options", [{ label: "", value: "" }]);
+			dialog.set_value("labels", []);
+			if (!gitlab_project) return;
+			frappe
+				.call("phamos.phriend.api.get_gitlab_project_options", { issue: frm.doc.name, gitlab_project })
+				.then(({ message }) => {
+					project_labels = message.labels || [];
+					// an exact spelling first, else the GitLab Label that differs only in case
+					const names = new Set(project_labels.map((l) => l.name));
+					const by_key = {};
+					project_labels.forEach((l) => (by_key[l.name.trim().toLowerCase()] ??= l.name));
+					const preset = (defaults.gitlab_labels || "")
+						.split(",")
+						.map((n) => (names.has(n.trim()) ? n.trim() : by_key[n.trim().toLowerCase()]))
+						.filter(Boolean);
+					dialog.set_value("labels", [...new Set(preset)]);
+					dialog.set_df_property(
+						"milestone",
+						"options",
+						[{ label: "", value: "" }].concat(
+							(message.milestones || []).map((m) => ({
+								label: m.due_date ? `${m.title} (${frappe.datetime.str_to_user(m.due_date)})` : m.title,
+								value: String(m.id),
+							}))
+						)
+					);
+				});
+		};
+		if (projects.length > 1) {
+			dialog.fields_dict.gitlab_project.df.onchange = () =>
+				load_project_options(dialog.get_value("gitlab_project"));
+		} else {
+			load_project_options(projects[0].name);
+		}
 		dialog.show();
 	});
 }
