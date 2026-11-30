@@ -176,6 +176,34 @@ class TestImplementationDoctypeFetch(FrappeTestCase):
 			fetch.fetch_module(MODULE, source=FakeSource(_repo()))
 		self.assertEqual(_entry("Bin").description_source, "AI")
 
+	# --- review findings ---------------------------------------------------------------------------
+
+	def test_only_github_and_the_settings_gitlab_are_read(self):
+		self.assertIsInstance(fetch.source_for(fetch.parse_link(URL)), fetch.GitHubSource)
+		self.assertRaises(fetch.FetchError, fetch.source_for, fetch.parse_link("http://169.254.169.254/latest/meta-data"))
+		self.assertRaises(fetch.FetchError, fetch.source_for, fetch.parse_link("https://gitlab.example.com/acme/app"))
+		with patch.object(fetch, "_gitlab_host", return_value="git.example.org"):
+			self.assertIsInstance(fetch.source_for(fetch.parse_link("https://git.example.org/acme/app")),
+				fetch.GitLabSource)
+
+	def test_older_entry_with_text_but_no_source_keeps_its_text(self):
+		entry = frappe.get_doc({"doctype": "Implementation Doctype", "doctype_name": "Item", "app": APP,
+			"kind": fetch.KIND, "description": "<p>Written before #2267.</p>"})
+		entry.flags.keep_description_source = True
+		entry.insert(ignore_permissions=True)
+		self.assertFalse(entry.description_source)
+		fetch.fetch_module(MODULE, source=FakeSource(_repo()))
+		entry.reload()
+		self.assertEqual(entry.description, "<p>Written before #2267.</p>")
+
+	def test_unchanged_save_keeps_the_source(self):
+		fetch.fetch_module(MODULE, source=FakeSource(_repo()))
+		item = _entry("Item")
+		item.description = f"<div class=\"ql-editor read-mode\"><p>{item.description}</p></div>"  # re-wrapped
+		item.reusable = 1
+		item.save()
+		self.assertEqual(item.description_source, "Doctype")
+
 	# --- forms ---------------------------------------------------------------------------------------
 
 	def test_modules_touched_own_module_first(self):

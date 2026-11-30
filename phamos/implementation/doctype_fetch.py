@@ -93,7 +93,8 @@ class Source:
 
 	def _get(self, url, **kwargs):
 		try:
-			response = self.session.get(url, timeout=TIMEOUT, **kwargs)
+			# No redirects: a token must never follow a redirect to another host.
+			response = self.session.get(url, timeout=TIMEOUT, allow_redirects=False, **kwargs)
 		except requests.RequestException as e:
 			raise FetchError(_("{0} could not be reached: {1}").format(self.link.host, e)) from e
 		if response.status_code in (401, 403, 429):
@@ -101,7 +102,7 @@ class Source:
 				self.link.host, response.status_code))
 		if response.status_code == 404:
 			raise FetchError(_("Not found on {0}: {1}").format(self.link.host, url))
-		if not response.ok:
+		if response.is_redirect or not response.ok:
 			raise FetchError(_("{0} answered {1}.").format(self.link.host, response.status_code))
 		return response
 
@@ -140,9 +141,9 @@ class GitLabSource(Source):
 	def paths(self):
 		paths, page = [], "1"
 		while page:
+			# The whole repository, like on GitHub: child tables may live in another module's folder.
 			response = self._get(f"{self.base}/repository/tree", headers=self.headers, params={
-				"ref": self.branch(), "recursive": "true", "per_page": 100, "page": page,
-				**({"path": self.link.path} if self.link.path else {})})
+				"ref": self.branch(), "recursive": "true", "per_page": 100, "page": page})
 			paths += [item["path"] for item in response.json() if item.get("type") == "blob"]
 			page = response.headers.get("X-Next-Page")
 		return paths
@@ -152,10 +153,15 @@ class GitLabSource(Source):
 			params={"ref": self.branch()}).text
 
 
+def _gitlab_host():
+	"""The host of GitLab Settings, e.g. git.phamos.eu, or ""."""
+	url = (frappe.db.get_single_value("GitLab Settings", "gitlab_url") or "").strip()
+	return urlparse(url if "//" in url else f"https://{url}").netloc.lower() if url else ""
+
+
 def _gitlab_headers(host):
 	"""The token of GitLab Settings, only for the GitLab it belongs to."""
-	url = frappe.db.get_single_value("GitLab Settings", "gitlab_url") or ""
-	if urlparse(url if "//" in url else f"https://{url}").netloc.lower() != host:
+	if _gitlab_host() != host:
 		return {}
 	from phamos.gitlab_integration.gitlab_utils import get_gitlab_headers
 
@@ -166,7 +172,12 @@ def _gitlab_headers(host):
 
 
 def source_for(link):
-	return GitHubSource(link) if link.github else GitLabSource(link)
+	"""Only GitHub and the GitLab of GitLab Settings are read: the server never requests other hosts."""
+	if link.github:
+		return GitHubSource(link)
+	if link.host and link.host == _gitlab_host():
+		return GitLabSource(link)
+	raise FetchError(_("Only github.com and {0} can be read, not {1}.").format(_gitlab_host() or "GitLab", link.host))
 
 
 # --- reading doctype definitions --------------------------------------------------------------------------------
@@ -320,11 +331,15 @@ def _upsert(name, doctype, app, module, info, now):
 		changes["retired"] = 0
 	if json.loads(entry.links_to or "[]") != info["links_to"]:
 		changes["links_to"] = links
-	if entry.description_source in (None, "", "Doctype") and info["description"]:
+	# A description is only replaced when the fetch wrote it (source Doctype) or there is none yet; an older
+	# entry without a source but with a text keeps it.
+	empty = not (entry.description or "").strip()
+	ours = entry.description_source == "Doctype" or (not entry.description_source and empty)
+	if ours and info["description"]:
 		text = escape_html(info["description"])
 		if entry.description != text:
 			changes.update(description=text, description_source="Doctype")
-	elif not entry.description_source and not (entry.description or "").strip() and ai_descriptions().get(name):
+	elif not entry.description_source and empty and ai_descriptions().get(name):
 		changes.update(description=escape_html(ai_descriptions()[name]), description_source="AI")
 	if not changes:
 		frappe.db.set_value("Implementation Doctype", name, "last_seen", now, update_modified=False)

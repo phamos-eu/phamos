@@ -63,7 +63,6 @@
    "label": "Publisher"
   },
   {
-   "depends_on": "eval:doc.kind && doc.kind != \"ERPNext module\"",
    "description": "Source of the module: the app or the module folder, with branch, e.g. https://github.com/frappe/erpnext/tree/version-15/erpnext/stock. Fetch doctypes reads its doctypes from here.",
    "fieldname": "repository_url",
    "fieldtype": "Data",
@@ -177,7 +176,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-30 19:32:56.892181",
+ "modified": "2026-11-30 21:43:54.609676",
  "modified_by": "Administrator",
  "module": "Phamos",
  "name": "Implementation Module",

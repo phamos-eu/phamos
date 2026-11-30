@@ -33,8 +33,9 @@ class ImplementationDoctype(Document):
 		if self.flags.from_fetch or self.flags.keep_description_source:
 			return
 		before = self.get_doc_before_save()
-		old = (before.description if before else "") or ""
-		if (self.description or "") != old and (self.description or "").strip():
+		new = _plain(self.description)
+		# Compared as plain text: the Text Editor re-wraps stored HTML on an unchanged save.
+		if new and new != _plain(before.description if before else ""):
 			self.description_source = "phamos"
 
 	def guard_showcase(self):
@@ -103,4 +104,13 @@ def links_to_entries(links_to):
 			fields=["name", "doctype_name", "retired"], order_by="retired asc, name asc"):
 		entries.setdefault(row.doctype_name, row.name)
 	return [{"doctype": name, "entry": entries.get(name)} for name in names]
+
+
+def _plain(html):
+	"""Text of a description without tags, entities and extra whitespace."""
+	from html import unescape
+
+	from frappe.utils import strip_html_tags
+
+	return " ".join(unescape(strip_html_tags(html or "")).split())
 
