@@ -21,7 +21,7 @@ from phamos.configurator.submit import _answers, _parse, is_sales_or_staff
 RECORD_FIELDS = {"Implementation": "implementation", "Lead": "lead", "Opportunity": "opportunity"}
 DEFAULT_LEVEL = 4
 ANSWER_FIELDS = ("main_interest", "used_erpnext_before", "hosting", "sla", "start_date", "go_live_target",
-	"planned_hours_per_week", "priority_order")
+	"planned_hours_per_week", "priority_order", "budget_range")
 
 
 def _check(doctype, name):
@@ -37,8 +37,18 @@ def _check(doctype, name):
 
 
 def _configuration(doctype, name, origin):
-	return frappe.db.get_value("Implementation Configuration", {RECORD_FIELDS[doctype]: name, "origin": origin},
-		"name", order_by="creation desc")
+	"""The record's configuration of `origin`.
+
+	A Staff configuration belongs to exactly one record: an Opportunity's also carries its Lead, so the Lead's own
+	one is the one without an Opportunity (and without an Implementation). A Visitor configuration is only read as a
+	starting point, so the Lead also finds the one sent with its Opportunity.
+	"""
+	filters = {RECORD_FIELDS[doctype]: name, "origin": origin}
+	if origin == "Staff":
+		for field in RECORD_FIELDS.values():
+			if field != RECORD_FIELDS[doctype]:
+				filters[field] = ["is", "not set"]
+	return frappe.db.get_value("Implementation Configuration", filters, "name", order_by="creation desc")
 
 
 def _title(doctype, name):
