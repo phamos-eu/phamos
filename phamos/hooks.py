@@ -337,6 +337,7 @@ after_migrate = [
 	"phamos.setup.contracts.after_migrate",  # Contract Type on Contract, AVV and NDA (#2148)
 	"phamos.setup.implementation_cockpit.after_migrate",  # Implementation Cockpit role (#1671)
 	"phamos.setup.issue_chat_card.after_migrate",  # fields on the Issue chat's card (#2234)
+	"phamos.configurator.setup.after_migrate",  # follow-up consent on Lead, Lead Source "Configurator" (#2247)
 ]
 
 # Uninstallation
