@@ -57,6 +57,7 @@
 </template>
 
 <script setup>
+import { messageOf, post } from "./api.js"
 import { computed, nextTick, reactive, ref } from "vue"
 import { __ } from "@spa/utils/i18n.js"
 
@@ -112,40 +113,6 @@ async function send() {
 	} finally {
 		sending.value = false
 	}
-}
-
-/** POST to a whitelisted method; plain fetch keeps the guest page free of the whole frappe-ui bundle. */
-async function post(method, args) {
-	const response = await fetch(`/api/method/${method}`, {
-		method: "POST",
-		credentials: "same-origin",
-		headers: {
-			Accept: "application/json",
-			"Content-Type": "application/json",
-			"X-Frappe-CSRF-Token": window.csrf_token || "",
-		},
-		body: JSON.stringify(args),
-	})
-	const data = await response.json().catch(() => ({}))
-	if (!response.ok) {
-		let messages = []
-		try {
-			messages = JSON.parse(data._server_messages || "[]").map((m) => JSON.parse(m).message)
-		} catch {
-			messages = []
-		}
-		const error = new Error(String(response.status))
-		error.messages = response.status === 429 ? [__("Too many requests. Please wait a moment and try again.")] : messages
-		throw error
-	}
-	return data.message
-}
-
-function messageOf(e) {
-	// The server's frappe.throw texts, collected by post().
-	const messages = e?.messages
-	if (Array.isArray(messages) && messages.length) return String(messages[0]).replace(/<[^>]*>/g, "")
-	return ""
 }
 </script>
 

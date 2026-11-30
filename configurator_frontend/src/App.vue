@@ -9,6 +9,7 @@
 			v-else
 			:catalog="catalog"
 			:can-send="Boolean(boot.can_send)"
+			:can-describe="Boolean(boot.can_describe)"
 			:lang="lang"
 			:other-language="otherLanguage"
 		>

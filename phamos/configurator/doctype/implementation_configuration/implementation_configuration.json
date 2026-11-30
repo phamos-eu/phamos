@@ -136,7 +136,8 @@
    "fieldtype": "Link",
    "label": "Implementation",
    "options": "Implementation",
-   "description": "The Implementation once the order is in, or the past project a staff member described."
+   "description": "The Implementation once the order is in, or the past project a staff member described.",
+   "in_standard_filter": 1
   },
   {
    "fieldname": "needs_section",
@@ -265,7 +266,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-30 10:00:00.000000",
+ "modified": "2026-11-30 19:19:48.103170",
  "modified_by": "Administrator",
  "module": "Configurator",
  "name": "Implementation Configuration",

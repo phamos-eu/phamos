@@ -131,8 +131,12 @@ def _contact(contact):
 	return result
 
 
-def _answers(answers):
-	"""The fields of Implementation Configuration taken from the visitor's answers (and only those)."""
+def _answers(answers, offered_only=True):
+	"""The fields of Implementation Configuration taken from the visitor's answers (and only those).
+
+	``offered_only``: visitors may only choose modules offered in the configurator; staff describing an
+	Implementation (#2248) may keep any Implementation Module it already has.
+	"""
 	answers = answers if isinstance(answers, dict) else {}
 	modules = answers.get("modules") or []
 	if not isinstance(modules, list) or len(modules) > MAX_MODULES:
@@ -147,8 +151,10 @@ def _answers(answers):
 			"go_live_date": _date(row.get("go_live_date")),
 			"comments": _str(row.get("comments"), MAX_COMMENT) or None,
 		})
-	offered = set(frappe.get_all("Implementation Module", filters={
-		"offered_in_configurator": 1, "name": ["in", [row["module"] for row in rows] or [""]]}, pluck="name"))
+	filters = {"name": ["in", [row["module"] for row in rows] or [""]]}
+	if offered_only:
+		filters["offered_in_configurator"] = 1
+	offered = set(frappe.get_all("Implementation Module", filters=filters, pluck="name"))
 	for row in rows:
 		if row["module"] not in offered:
 			frappe.throw(_("Module {0} can't be chosen in the configurator.").format(row["module"]))

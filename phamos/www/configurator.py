@@ -12,6 +12,7 @@ import frappe
 from frappe import _
 
 from phamos.configurator.catalog import is_staff
+from phamos.configurator.submit import is_sales_or_staff
 from phamos.configurator.web import guests_enabled, has_access
 from phamos.hooks import CONFIGURATOR_ROUTES
 from phamos.web_profile.i18n import LANGUAGES, set_request_language
@@ -59,6 +60,8 @@ def get_context(context):
 			"staff": is_staff(),
 			# The "Send to phamos" button (#2247) shows only where sending is possible.
 			"can_send": guests_enabled() or logged_in,
+			# Staff mode (#2248): describe an Implementation, Lead or Opportunity.
+			"can_describe": is_sales_or_staff(),
 			"routes": {code: f"/{route}" for code, route in CONFIGURATOR_ROUTES.items()},
 		}
 	).replace("</", "<\\/")

@@ -3997,6 +3997,26 @@ New price lists,Neue Preislisten
 What happens,Was passiert
 For example: no changes in December,Zum Beispiel: keine Umstellungen im Dezember
 Add a date,Termin hinzufügen
+Describe for,Beschreiben für
+Nobody (as a visitor),Niemanden (als Besucher)
+Search {0},{0} suchen
+Nothing found.,Nichts gefunden.
+"As a visitor, nothing is saved. For a record, your answers are saved as its Draft configuration; no mail goes out.",Als Besucher wird nichts gespeichert. Für einen Datensatz werden Ihre Antworten als dessen Konfiguration im Entwurf gespeichert; es geht keine E-Mail hinaus.
+The search did not work. Please try again.,Die Suche hat nicht geklappt. Bitte versuchen Sie es erneut.
+Describing {0},Beschreibung für {0}
+Saved {0},Gespeichert {0}
+Its Draft configuration is loaded.,Die Konfiguration im Entwurf ist geladen.
+Started from the visitor's configuration; that one stays unchanged.,Ausgehend von der Konfiguration des Besuchers; diese bleibt unverändert.
+Prefilled from the implementation's modules.,Aus den Modulen der Implementierung vorausgefüllt.
+Nothing saved yet.,Noch nichts gespeichert.
+Work as a visitor again? The answers on this page will be cleared.,Wieder als Besucher arbeiten? Die Antworten auf dieser Seite werden geleert.
+Load {0}? The answers on this page will be replaced.,{0} laden? Die Antworten auf dieser Seite werden ersetzt.
+The record could not be loaded. Please try again.,Der Datensatz konnte nicht geladen werden. Bitte versuchen Sie es erneut.
+Saving did not work. Please try again.,Speichern hat nicht geklappt. Bitte versuchen Sie es erneut.
+Only sales and implementation staff can describe a record.,Nur Vertrieb und Implementierungsteam können einen Datensatz beschreiben.
+"A configuration can describe an Implementation, a Lead or an Opportunity.","Eine Konfiguration kann eine Implementierung, einen Interessenten oder eine Chance beschreiben."
+{0} {1} was not found.,{0} {1} wurde nicht gefunden.
+You can't read {0} {1}.,Sie können {0} {1} nicht lesen.
 How many hours a week can your team spend on the project?,Wie viele Stunden pro Woche kann Ihr Team in das Projekt stecken?
 Your team's time is often what sets the pace.,Die Zeit Ihres Teams bestimmt oft das Tempo.
 hours a week,Stunden pro Woche

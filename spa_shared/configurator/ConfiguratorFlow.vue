@@ -1,6 +1,7 @@
 <template>
 	<!-- The configurator's stages A–F and H (#2246). Answers live in the browser (storage + file);
-	     this component sends nothing anywhere. "Send to phamos" (#2247) goes into the slot. -->
+	     "Send to phamos" (#2247) goes into the slot. In staff mode (#2248) the answers describe a record
+	     and "Save" stores them as its Draft configuration. -->
 	<div class="flex min-h-full flex-col bg-surface-gray-1">
 		<StageHeader
 			:stages="stages"
@@ -12,6 +13,21 @@
 		/>
 
 		<main class="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-4 pb-32 pt-6">
+			<!-- Staff mode: which record these answers describe -->
+			<div
+				v-if="record"
+				class="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded border border-outline-gray-2 bg-surface-white px-3 py-2 text-sm"
+				role="status"
+			>
+				<span class="text-ink-gray-9">{{ __("Describing {0}", [record.title]) }}</span>
+				<span class="text-ink-gray-5">{{ __(record.doctype) }} {{ record.name }}</span>
+				<span class="text-ink-gray-5">{{ recordStatus }}</span>
+				<span v-if="saveError" class="text-ink-red-4" role="alert">{{ saveError }}</span>
+				<button v-if="screen.type !== 'intro'" type="button" class="ml-auto text-ink-gray-6 underline" @click="goto('intro')">
+					{{ __("Change") }}
+				</button>
+			</div>
+
 			<!-- A: what this is -->
 			<template v-if="screen.type === 'intro'">
 				<h1 ref="heading" tabindex="-1" class="text-2xl font-semibold text-ink-gray-9 outline-none">
@@ -28,6 +44,8 @@
 					<input ref="fileInput" type="file" accept=".json,application/json" class="hidden" @change="onFile" />
 				</div>
 				<p v-if="fileError" class="text-base text-ink-red-4" role="alert">{{ fileError }}</p>
+				<StaffPicker v-if="canDescribe" :record="record" @pick="pickRecord" />
+				<p v-if="recordError" class="text-base text-ink-red-4" role="alert">{{ recordError }}</p>
 				<p class="text-sm text-ink-gray-5">{{ __("Keyboard: 1–9 choose, Enter continues, ← goes back, S skips, ? shows the step's introduction again.") }}</p>
 			</template>
 
@@ -46,11 +64,12 @@
 					@goto="goto"
 				/>
 				<div class="flex flex-wrap gap-2">
-					<Button variant="solid" size="md" @click="download">{{ __("Download my answers") }}</Button>
+					<Button v-if="record" variant="solid" size="md" :loading="saving" @click="save">{{ __("Save") }}</Button>
+					<Button :variant="record ? 'subtle' : 'solid'" size="md" @click="download">{{ __("Download my answers") }}</Button>
 					<Button size="md" variant="ghost" @click="startOver">{{ __("Start over") }}</Button>
 				</div>
 				<!-- "Send to phamos" (#2247), only where sending is possible. -->
-				<section v-if="canSend" class="mt-6 rounded-lg border border-outline-gray-2 bg-surface-white p-4">
+				<section v-if="canSend && !record" class="mt-6 rounded-lg border border-outline-gray-2 bg-surface-white p-4">
 					<h2 class="mb-3 text-lg font-semibold text-ink-gray-9">{{ __("Send to phamos") }}</h2>
 					<slot name="send-to-phamos" :answers="answers" />
 				</section>
@@ -123,7 +142,8 @@
 				<Button size="md" variant="ghost" :title="__('Skip') + ' (S)'" @click="skip(false)">{{ __("Skip") }}</Button>
 				<Button size="md" variant="ghost" @click="skip(true)">{{ __("I don't know") }}</Button>
 				<div class="flex-1" />
-				<Button v-if="stageEnd" size="md" @click="download">{{ __("Download my answers") }}</Button>
+				<Button v-if="stageEnd && record" size="md" :loading="saving" @click="save">{{ __("Save") }}</Button>
+				<Button v-else-if="stageEnd" size="md" @click="download">{{ __("Download my answers") }}</Button>
 				<Button variant="solid" size="md" :title="__('Continue') + ' (Enter)'" @click="next">{{ __("Continue") }}</Button>
 			</div>
 		</footer>
@@ -138,7 +158,9 @@ import { __ } from "../utils/i18n.js"
 import ModuleCard from "./ModuleCard.vue"
 import QuestionScreen from "./QuestionScreen.vue"
 import StageHeader from "./StageHeader.vue"
+import StaffPicker from "./StaffPicker.vue"
 import SummaryView from "./SummaryView.vue"
+import { get, messageOf, post } from "./api.js"
 import { isTextField, shortcut } from "./keys.js"
 import {
 	addModule,
@@ -150,6 +172,7 @@ import {
 	loadProgress,
 	markAnswered,
 	markSkipped,
+	normalizeAnswers,
 	readFile,
 	saveProgress,
 	setLevel,
@@ -163,6 +186,8 @@ const props = defineProps({
 	catalog: { type: Object, required: true },
 	// whether "Send to phamos" may show (#2247): guests enabled or logged in
 	canSend: { type: Boolean, default: false },
+	// staff mode (#2248): logged-in sales or implementation staff may describe a record
+	canDescribe: { type: Boolean, default: false },
 	lang: { type: String, default: "en" },
 	// {lang, label, url} of the page in the other language
 	otherLanguage: { type: Object, default: null },
@@ -409,10 +434,111 @@ async function onFile(event) {
 	}
 }
 
+// --- staff mode (#2248) -----------------------------------------------------------------------------
+// The record the answers describe is kept in this browser next to the answers; "Save" stores them on the
+// server as that record's Draft configuration. Without a record the page works as for a visitor.
+
+const RECORD_KEY = "phamos-configurator-record"
+
+function readRecord() {
+	if (!props.canDescribe) return null
+	try {
+		const value = JSON.parse(storage?.getItem(RECORD_KEY) || "null")
+		return value && value.doctype && value.name ? value : null
+	} catch (e) {
+		return null
+	}
+}
+
+const record = ref(readRecord())
+const recordError = ref("")
+const saving = ref(false)
+const saveError = ref("")
+const savedOn = ref("")
+
+function writeRecord(value) {
+	record.value = value
+	try {
+		if (value) storage?.setItem(RECORD_KEY, JSON.stringify(value))
+		else storage?.removeItem(RECORD_KEY)
+	} catch (e) {
+		// blocked storage: the record is forgotten on reload, the server keeps what was saved
+	}
+}
+
+const recordStatus = computed(() => {
+	if (savedOn.value) return __("Saved {0}", [savedOn.value])
+	if (!record.value) return ""
+	return (
+		{
+			staff: __("Its Draft configuration is loaded."),
+			visitor: __("Started from the visitor's configuration; that one stays unchanged."),
+			implementation: __("Prefilled from the implementation's modules."),
+			empty: __("Nothing saved yet."),
+		}[record.value.source] || ""
+	)
+})
+
+function hasAnswers() {
+	const a = answers
+	return Boolean(
+		a.modules.length || a.main_interest || a.start_date || a.go_live_target || a.hosting || a.sla || a.skipped.length
+	)
+}
+
+/** A record from the picker ({doctype, name}), or null to work as a visitor again. Replaces the answers. */
+async function pickRecord(picked) {
+	recordError.value = ""
+	saveError.value = ""
+	savedOn.value = ""
+	if (!picked) {
+		if (record.value && hasAnswers() && !window.confirm(__("Work as a visitor again? The answers on this page will be cleared."))) return
+		if (record.value) Object.assign(answers, emptyAnswers())
+		writeRecord(null)
+		return
+	}
+	if (hasAnswers() && !window.confirm(__("Load {0}? The answers on this page will be replaced.", [picked.name]))) return
+	try {
+		const loaded = await get("phamos.configurator.staff.get_for_record", { doctype: picked.doctype, name: picked.name })
+		Object.assign(answers, normalizeAnswers(loaded.answers))
+		writeRecord({
+			doctype: loaded.doctype,
+			name: loaded.name,
+			title: loaded.title,
+			source: loaded.source,
+			configuration: loaded.configuration,
+		})
+		resumeScreen.value = ""
+	} catch (e) {
+		recordError.value = messageOf(e) || __("The record could not be loaded. Please try again.")
+	}
+}
+
+async function save() {
+	if (!record.value || saving.value) return
+	saving.value = true
+	saveError.value = ""
+	try {
+		const result = await post("phamos.configurator.staff.save_for_record", {
+			doctype: record.value.doctype,
+			name: record.value.name,
+			payload: JSON.stringify({ schema: 1, answers: normalizeAnswers(answers) }),
+		})
+		writeRecord({ ...record.value, source: "staff", configuration: result.configuration })
+		savedOn.value = new Intl.DateTimeFormat(props.lang, { timeStyle: "short" }).format(new Date())
+	} catch (e) {
+		saveError.value = messageOf(e) || __("Saving did not work. Please try again.")
+	} finally {
+		saving.value = false
+	}
+}
+
 function startOver() {
 	if (!window.confirm(__("Start over? Your answers in this browser will be deleted."))) return
 	clearProgress(storage)
 	writeSeen([])
+	writeRecord(null)
+	savedOn.value = ""
 	Object.assign(answers, emptyAnswers())
 	notice.value = ""
 	resumeScreen.value = ""
