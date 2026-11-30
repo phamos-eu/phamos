@@ -3792,3 +3792,32 @@ Unknown answers schema {0}.,Unbekanntes Schema der Antworten: {0}.
 Skipped must be a list of question keys.,Übersprungen muss eine Liste von Fragenschlüsseln sein.
 {0} {1} is not in Item Group {2}.,{0} {1} ist nicht in der Artikelgruppe {2}.
 {0} is not valid JSON.,{0} ist kein gültiges JSON.
+Configurator,Konfigurator
+Official app,Offizielle App
+phamos app,phamos-App
+Community app,Community-App
+ERPNext module,ERPNext-Modul
+Publisher,Herausgeber
+Repository URL,Repository-URL
+Offered in Configurator,Im Konfigurator angeboten
+Configurator Sort,Reihenfolge im Konfigurator
+Short Description (English),Kurzbeschreibung (Englisch)
+Short Description (German),Kurzbeschreibung (Deutsch)
+Works Best Together With,Passt am besten zu
+Works best together with,Passt am besten zu
+Strength,Stärke
+Reason (English),Begründung (Englisch)
+Reason (German),Begründung (Deutsch)
+Implementation Module Dependency,Abhängigkeit des Implementierungsmoduls
+Strong dependency,Starke Abhängigkeit
+Medium dependency,Mittlere Abhängigkeit
+Light dependency,Leichte Abhängigkeit
+Popularity,Beliebtheit
+Chosen by most of our customers,Von den meisten unserer Kunden gewählt
+Often chosen,Oft gewählt
+Sometimes chosen,Manchmal gewählt
+"Modules and apps that {0} works best with, and why.","Module und Apps, mit denen {0} am besten zusammenarbeitet, und warum."
+{0} cannot depend on itself.,{0} kann nicht von sich selbst abhängen.
+{0} is listed more than once under Works Best Together With.,{0} steht mehrfach unter „Passt am besten zu“.
+"{0} already depends on {1}, so {1} cannot depend on {0}.","{0} hängt bereits von {1} ab, daher kann {1} nicht von {0} abhängen."
+"{0} is an app for ERPNext that phamos introduces step by step, together with the people who will use it.","{0} ist eine App für ERPNext, die phamos Schritt für Schritt einführt – gemeinsam mit den Menschen, die damit arbeiten werden."

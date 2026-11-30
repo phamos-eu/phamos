@@ -6,12 +6,115 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
+  "configurator_section",
+  "kind",
+  "app_name",
+  "publisher",
+  "repository_url",
+  "configurator_col",
+  "offered_in_configurator",
+  "configurator_sort",
+  "configurator_texts_section",
+  "short_description_en",
+  "configurator_texts_col",
+  "short_description_de",
+  "depends_on",
+  "general_section",
   "module_name",
   "column_break_uevl",
   "is_standard",
   "is_required"
  ],
  "fields": [
+  {
+   "description": "How this module or app appears in the configurator and on its public module page.",
+   "fieldname": "configurator_section",
+   "fieldtype": "Section Break",
+   "label": "Configurator"
+  },
+  {
+   "default": "ERPNext module",
+   "description": "ERPNext module: part of ERPNext itself. Official app: a separate app by Frappe (e.g. HRMS, Helpdesk). phamos app: an app we build and maintain. Community app: an app by another publisher.",
+   "fieldname": "kind",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Kind",
+   "options": "ERPNext module\nOfficial app\nphamos app\nCommunity app"
+  },
+  {
+   "depends_on": "eval:doc.kind && doc.kind != \"ERPNext module\"",
+   "description": "The technical name of the Frappe app as it is installed, e.g. hrms.",
+   "fieldname": "app_name",
+   "fieldtype": "Data",
+   "label": "App Name"
+  },
+  {
+   "depends_on": "eval:doc.kind && doc.kind != \"ERPNext module\"",
+   "description": "Who builds and maintains the app, e.g. Frappe, phamos or ALYF.",
+   "fieldname": "publisher",
+   "fieldtype": "Data",
+   "label": "Publisher"
+  },
+  {
+   "depends_on": "eval:doc.kind && doc.kind != \"ERPNext module\"",
+   "description": "Where the app's source code is published.",
+   "fieldname": "repository_url",
+   "fieldtype": "Data",
+   "label": "Repository URL",
+   "options": "URL"
+  },
+  {
+   "fieldname": "configurator_col",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "description": "Only checked modules and apps are shown as cards in the configurator.",
+   "fieldname": "offered_in_configurator",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Offered in Configurator"
+  },
+  {
+   "default": "0",
+   "description": "Order of the cards: lower numbers come first; equal numbers are sorted by name.",
+   "fieldname": "configurator_sort",
+   "fieldtype": "Int",
+   "label": "Configurator Sort"
+  },
+  {
+   "fieldname": "configurator_texts_section",
+   "fieldtype": "Section Break"
+  },
+  {
+   "description": "One plain sentence for the card, in English: what the customer can do with it.",
+   "fieldname": "short_description_en",
+   "fieldtype": "Small Text",
+   "label": "Short Description (English)"
+  },
+  {
+   "fieldname": "configurator_texts_col",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "The same sentence in German. Without it the English one is shown.",
+   "fieldname": "short_description_de",
+   "fieldtype": "Small Text",
+   "label": "Short Description (German)"
+  },
+  {
+   "description": "Modules or apps this one needs or works best with, each with strength and a reason in both languages. Shown on the module page and in the configurator.",
+   "fieldname": "depends_on",
+   "fieldtype": "Table",
+   "label": "Works Best Together With",
+   "options": "Implementation Module Dependency"
+  },
+  {
+   "fieldname": "general_section",
+   "fieldtype": "Section Break",
+   "label": "Module"
+  },
   {
    "fieldname": "module_name",
    "fieldtype": "Data",
@@ -38,7 +141,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2025-08-11 14:39:19.878721",
+ "modified": "2026-11-30 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Phamos",
  "name": "Implementation Module",
