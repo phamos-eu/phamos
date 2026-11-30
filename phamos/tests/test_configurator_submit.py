@@ -298,6 +298,26 @@ class TestConfiguratorSubmit(FrappeTestCase):
 		self.assertNotIn("<script>alert(1)</script>", html)
 		self.assertIn("&lt;b&gt;bold&lt;/b&gt;", html)
 
+	def test_module_go_live_and_dates_to_know_reach_the_summary(self):
+		data = json.loads(payload(email="send-dates@example.com"))
+		modules = data["answers"]["modules"]
+		modules[0]["go_live_date"] = "2027-03-31"
+		modules[1]["go_live_date"] = ""  # with the whole system
+		data["answers"]["answers"]["special_dates"] = [
+			{"date": "2027-06-30", "label": "Ende des Geschäftsjahres"}, {"date": "", "label": "<i>Messe</i>"}]
+		self.send(json.dumps(data))
+		configuration = self.configuration_for("send-dates@example.com")
+		self.assertEqual([str(r.go_live_date) if r.go_live_date else None for r in configuration.modules],
+			["2027-03-31", None])
+
+		name = configuration.name
+		status, html = self.summary_page(name, make_token(name, "summary", 90))
+		self.assertEqual(status, 200)
+		self.assertIn("31.03.2027", html)
+		self.assertIn("Live bis", html)
+		self.assertIn("30.06.2027: Ende des Geschäftsjahres", html)
+		self.assertIn("&lt;i&gt;Messe&lt;/i&gt;", html)
+
 	def test_summary_refuses_other_wrong_and_expired_tokens(self):
 		self.send(payload(email="send-one@example.com"))
 		self.send(payload(email="send-two@example.com"))

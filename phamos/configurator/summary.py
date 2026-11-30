@@ -94,6 +94,7 @@ def configurator_summary(doc):
 			title=t(title),
 			level=level,
 			level_label=t(LEVELS[level]) if level in LEVELS else "",
+			go_live=date(row.go_live_date),
 			comments=_text(row.comments),
 		))
 
@@ -101,6 +102,7 @@ def configurator_summary(doc):
 	time = [
 		(t("Start date"), date(doc.start_date)),
 		(t("Go-live target"), date(doc.go_live_target)),
+		(t("Dates to know"), _special_dates(answers.get("special_dates"), date)),
 		(t("Planned hours per week"), str(cint(doc.planned_hours_per_week)) if doc.planned_hours_per_week else None),
 		(t("Priorities"), " > ".join(priorities) if priorities else None),
 		(t("Budget range"), t(doc.budget_range) if doc.budget_range else None),
@@ -125,6 +127,7 @@ def configurator_summary(doc):
 		sent_on=date(doc.submitted_on),
 		needs=[row for row in needs if row[1]],
 		modules=modules,
+		modules_go_live=any(m.go_live for m in modules),
 		operation=[row for row in operation if row[1]],
 		time=[row for row in time if row[1]],
 		wishes=[row for row in wishes if row[1]],
@@ -132,7 +135,7 @@ def configurator_summary(doc):
 			if isinstance(key, str)],
 		labels=frappe._dict(
 			sent_on=t("Sent on"), reference=t("Reference"), contact=t("Contact"), needs=t("What you need"),
-			modules=t("Modules"), level=t("Target level"), no_modules=t("No modules chosen yet."),
+			modules=t("Modules"), level=t("Target level"), live_by=t("Live by"), no_modules=t("No modules chosen yet."),
 			operation=t("Hosting and operation"), time=t("Time and budget"), wishes=t("Your wishes"),
 			skipped=t("Questions you skipped"), next_steps=t("Next steps"),
 		),
@@ -141,6 +144,26 @@ def configurator_summary(doc):
 			t("To prepare your quotation we will send you a few short follow-up questions by e-mail over the next weeks. You can stop them at any time with the link in each mail."),  # noqa: E501
 		],
 	)
+
+
+def _special_dates(value, date):
+	"""The dates to know in one line: rows {date, label} of the page, or an older free text."""
+	if isinstance(value, str):
+		return _text(value) or None
+	if not isinstance(value, list):
+		return None
+	parts = []
+	for row in value:
+		if not isinstance(row, dict):
+			continue
+		try:
+			day = date(row.get("date")) if row.get("date") else None
+		except Exception:
+			day = None  # not a date: the label still counts
+		label = _text(row.get("label"))
+		if day or label:
+			parts.append(": ".join(filter(None, (day, label))))
+	return _text("; ".join(parts)) or None
 
 
 def _item_name(item):

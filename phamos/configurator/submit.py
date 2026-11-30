@@ -144,6 +144,7 @@ def _answers(answers):
 		rows.append({
 			"module": row["module"].strip(),
 			"target_level": _level(row.get("target_level")),
+			"go_live_date": _date(row.get("go_live_date")),
 			"comments": _str(row.get("comments"), MAX_COMMENT) or None,
 		})
 	offered = set(frappe.get_all("Implementation Module", filters={
