@@ -3821,3 +3821,62 @@ Sometimes chosen,Manchmal gewählt
 {0} is listed more than once under Works Best Together With.,{0} steht mehrfach unter „Passt am besten zu“.
 "{0} already depends on {1}, so {1} cannot depend on {0}.","{0} hängt bereits von {1} ab, daher kann {1} nicht von {0} abhängen."
 "{0} is an app for ERPNext that phamos introduces step by step, together with the people who will use it.","{0} ist eine App für ERPNext, die phamos Schritt für Schritt einführt – gemeinsam mit den Menschen, die damit arbeiten werden."
+Adapted to our processes,An unsere Prozesse angepasst
+Biggest challenge,Größte Herausforderung
+Budget range,Budgetrahmen
+Configuration Summary,Zusammenfassung der Konfiguration
+Configuration {0},Konfiguration {0}
+Configurator: {0},Konfigurator: {0}
+Consent Given On,Einwilligung erteilt am
+Consent to Follow-up Questions,Einwilligung in Rückfragen
+Data migration,Datenübernahme
+First name,Vorname
+Further development while live,Weiterentwicklung im Live-Betrieb
+Getting to know it,Kennenlernen
+Go-live target,Geplanter Go-Live
+Hosting and operation,Hosting und Betrieb
+Interfaces to other systems,Schnittstellen zu anderen Systemen
+Last name,Nachname
+Live with real data,Live mit echten Daten
+Main interest,Hauptinteresse
+Module {0} can't be chosen in the configurator.,Das Modul {0} kann im Konfigurator nicht gewählt werden.
+New configuration {0} from the configurator,Neue Konfiguration {0} aus dem Konfigurator
+Next steps,Nächste Schritte
+No modules chosen yet.,Noch keine Module gewählt.
+Open your configuration,Ihre Konfiguration öffnen
+Planned hours per week,Geplante Stunden pro Woche
+Please check the dates.,Bitte prüfen Sie die Daten.
+Please check the modules.,Bitte prüfen Sie die Module.
+Please check the planned hours per week.,Bitte prüfen Sie die geplanten Stunden pro Woche.
+Please check the target levels.,Bitte prüfen Sie die Ziel-Level.
+Please enter your first name.,Bitte geben Sie Ihren Vornamen ein.
+Please enter your first name and a valid email address.,Bitte geben Sie Ihren Vornamen und eine gültige E-Mail-Adresse ein.
+Questions you skipped,Übersprungene Fragen
+Send to phamos,An phamos senden
+Sending did not work. Please try again later.,Das Senden hat nicht geklappt. Bitte versuchen Sie es später noch einmal.
+Sent on,Gesendet am
+Sent to phamos,An phamos gesendet
+Start date,Startdatum
+Support agreement (SLA),Supportvereinbarung (SLA)
+Support only,Nur Support
+Thank you for your configuration. You will find the summary attached as a PDF.,Vielen Dank für Ihre Konfiguration. Die Zusammenfassung finden Sie als PDF im Anhang.
+Thank you. We have sent you a summary by email.,Vielen Dank. Wir haben Ihnen eine Zusammenfassung per E-Mail geschickt.
+The configuration could not be read.,Die Konfiguration konnte nicht gelesen werden.
+The configuration is too large.,Die Konfiguration ist zu groß.
+The configurator can't send configurations at the moment.,Der Konfigurator kann im Moment keine Konfigurationen senden.
+The person agreed to follow-up questions for their quotation request.,Die Person hat Rückfragen zu ihrer Angebotsanfrage zugestimmt.
+Time and budget,Zeit und Budget
+To prepare your quotation we will send you a few short follow-up questions by e-mail over the next weeks. You can stop them at any time with the link in each mail.,"Um Ihr Angebot vorzubereiten, schicken wir Ihnen in den nächsten Wochen einige kurze Rückfragen per E-Mail. Sie können sie jederzeit mit dem Link in jeder E-Mail beenden."
+Try it out with power users,Mit Power-Usern ausprobieren
+Used ERPNext before,ERPNext schon genutzt
+We will look at your configuration and prepare your quotation.,Wir sehen uns Ihre Konfiguration an und bereiten Ihr Angebot vor.
+What should be different afterwards,Was danach anders sein soll
+What you need,Was Sie brauchen
+When the person last agreed. Set automatically.,Wann die Person zuletzt zugestimmt hat. Wird automatisch gesetzt.
+Wishes,Wünsche
+You can also open it online for the next {0} days:,Sie können sie auch in den nächsten {0} Tagen online öffnen:
+You receive this email because you sent a configuration to phamos.,"Sie erhalten diese E-Mail, weil Sie eine Konfiguration an phamos gesendet haben."
+Your configuration,Ihre Konfiguration
+Your configuration for phamos,Ihre Konfiguration für phamos
+Your wishes,Ihre Wünsche
+User training,Anwenderschulung
