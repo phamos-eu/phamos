@@ -259,7 +259,6 @@ class TestFromExistingTeams(TeamAssignmentTestCase):
 		rows = self._rows(result["created"])
 		self.assertEqual(getdate(rows[(self.anna, TEAM_B)].until_date), date(2025, 12, 31))
 		self.assertIsNone(rows[(self.ben, TEAM_B)].until_date)
-		self.assertEqual(result["ended"], [name for name in result["created"] if rows and False] or result["ended"])
 		self.assertEqual(len(result["ended"]), 1)
 
 	def test_no_room_before_an_existing_assignment_means_no_assignment(self):
