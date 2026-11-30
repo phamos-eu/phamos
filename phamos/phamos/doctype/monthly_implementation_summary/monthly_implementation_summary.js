@@ -343,7 +343,7 @@ function _mis_show_create_dn_dialog(frm) {
 
 					const proceed = function() {
 						dialog.hide();
-						_mis_run_create_dn_allocation(frm, allocations, false, dstate.project);
+						_mis_run_create_dn_allocation(frm, allocations, dialog.get_value("submit_after_create"), dstate.project);
 					};
 
 					if (draft_conflicts.length) {
