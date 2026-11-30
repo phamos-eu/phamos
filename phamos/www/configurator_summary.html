@@ -1,0 +1,12 @@
+{% extends "templates/web.html" %}
+
+{% block head_include %}
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+{% endblock %}
+
+{% block page_content %}
+<div class="container my-5" style="max-width: 860px">
+	{% include "phamos/templates/configurator/summary.html" %}
+</div>
+{% endblock %}
