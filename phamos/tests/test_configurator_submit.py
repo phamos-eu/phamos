@@ -83,6 +83,11 @@ class TestConfiguratorSubmit(FrappeTestCase):
 
 	@classmethod
 	def tearDownClass(cls):
+		# setUpClass commits its modules; remove them so they don't stay on the site as configurator choices.
+		frappe.set_user("Administrator")
+		for name in (*OFFERED, NOT_OFFERED):
+			frappe.db.delete("Implementation Module", {"name": name})
+		frappe.db.commit()
 		frappe.translate.clear_cache()
 		super().tearDownClass()
 
