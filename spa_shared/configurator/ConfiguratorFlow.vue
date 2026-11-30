@@ -1,0 +1,391 @@
+<template>
+	<!-- The configurator's stages A–F and H (#2246). Answers live in the browser (storage + file);
+	     this component sends nothing anywhere. "Send to phamos" (#2247) goes into the slot. -->
+	<div class="flex min-h-full flex-col bg-surface-gray-1">
+		<StageHeader
+			:stages="stages"
+			:stage-index="stageIndex"
+			:progress="progress"
+			:can-go-back="index > 0"
+			:other-language="otherLanguage"
+			@back="back"
+		/>
+
+		<main class="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-4 pb-32 pt-6">
+			<!-- A: what this is -->
+			<template v-if="screen.type === 'intro'">
+				<h1 ref="heading" tabindex="-1" class="text-2xl font-semibold text-ink-gray-9 outline-none">
+					{{ __("Configure your implementation") }}
+				</h1>
+				<div class="flex flex-col gap-3 text-base text-ink-gray-7">
+					<p>{{ __("Choose the modules and apps you need, how far each should go, and how you want to run it. It takes about 10 minutes.") }}</p>
+					<p>{{ __("Nothing is sent to us until you choose to. Your answers stay in this browser, and you can download them at any time.") }}</p>
+				</div>
+				<div class="flex flex-wrap gap-2">
+					<Button variant="solid" size="md" @click="next">{{ __("Start") }}</Button>
+					<Button v-if="resumeScreen" size="md" @click="goto(resumeScreen)">{{ __("Pick up where you left off") }}</Button>
+					<Button size="md" @click="fileInput?.click()">{{ __("Continue from a file") }}</Button>
+					<input ref="fileInput" type="file" accept=".json,application/json" class="hidden" @change="onFile" />
+				</div>
+				<p v-if="fileError" class="text-base text-ink-red-4" role="alert">{{ fileError }}</p>
+				<p class="text-sm text-ink-gray-5">{{ __("Keyboard: 1–9 choose, Enter continues, ← goes back, S skips, ? explains why we ask.") }}</p>
+			</template>
+
+			<!-- H: summary -->
+			<template v-else-if="screen.type === 'summary'">
+				<h1 ref="heading" tabindex="-1" class="text-2xl font-semibold text-ink-gray-9 outline-none">{{ __("Your answers") }}</h1>
+				<p v-if="notice" class="rounded border border-outline-gray-2 bg-surface-white p-3 text-base text-ink-gray-8" role="status">{{ notice }}</p>
+				<SummaryView
+					:answers="answers"
+					:catalog="catalog"
+					:screens="screens"
+					:stages="stages"
+					:level-labels="levelNames"
+					:lang="lang"
+					@edit="editStage"
+					@goto="goto"
+				/>
+				<div class="flex flex-wrap gap-2">
+					<Button variant="solid" size="md" @click="download">{{ __("Download my answers") }}</Button>
+					<!-- #2247 puts the "Send to phamos" button here. -->
+					<slot v-if="canSend" name="send-to-phamos" :answers="answers" />
+					<Button size="md" variant="ghost" @click="startOver">{{ __("Start over") }}</Button>
+				</div>
+			</template>
+
+			<!-- B–F: one question -->
+			<template v-else>
+				<h1 ref="heading" tabindex="-1" class="text-xl font-semibold text-ink-gray-9 outline-none">{{ screen.question }}</h1>
+				<div class="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+					<button type="button" class="text-ink-gray-6 underline" :aria-expanded="whyOpen" @click="whyOpen = !whyOpen">
+						{{ __("Why do we ask?") }}
+					</button>
+					<button v-if="screen.examples" type="button" class="text-ink-gray-6 underline" @click="examplesOpen = true">
+						{{ __("See examples") }}
+					</button>
+				</div>
+				<p v-if="whyOpen" class="text-base text-ink-gray-7">{{ screen.why }}</p>
+
+				<template v-if="screen.type === 'cards'">
+					<section v-for="group in cardGroups" :key="group.label || 'modules'" class="flex flex-col gap-2">
+						<h2 v-if="group.label" class="text-base font-semibold text-ink-gray-8">{{ group.label }}</h2>
+						<ul class="grid gap-3 sm:grid-cols-2">
+							<ModuleCard
+								v-for="entry in group.entries"
+								:key="entry.module.name"
+								:module="entry.module"
+								:shortcut="entry.index < 9 ? entry.index + 1 : null"
+								:chosen="isChosen(answers, entry.module.name)"
+								:level="levelOf(entry.module.name)"
+								:level-labels="levelNames"
+								:titles="titles"
+								:hints="hintsFor(entry.module.name)"
+								@toggle="toggle(entry.module.name)"
+								@level="(value) => setLevel(answers, entry.module.name, value)"
+								@add="(name) => addModule(answers, name)"
+							/>
+						</ul>
+					</section>
+				</template>
+				<form v-else @submit.prevent="next">
+					<QuestionScreen ref="question" :screen="screen" :value="valueOf(screen)" :items="catalog[screen.source] || []" @update="update" />
+				</form>
+			</template>
+		</main>
+
+		<footer v-if="screen.key" class="fixed inset-x-0 bottom-0 border-t border-outline-gray-2 bg-surface-white">
+			<div class="mx-auto flex max-w-3xl flex-wrap items-center gap-2 px-4 py-3">
+				<Button size="md" variant="ghost" :title="__('Skip') + ' (S)'" @click="skip(false)">{{ __("Skip") }}</Button>
+				<Button size="md" variant="ghost" @click="skip(true)">{{ __("I don't know") }}</Button>
+				<div class="flex-1" />
+				<Button v-if="stageEnd" size="md" @click="download">{{ __("Download my answers") }}</Button>
+				<Button variant="solid" size="md" :title="__('Continue') + ' (Enter)'" @click="next">{{ __("Continue") }}</Button>
+			</div>
+		</footer>
+
+		<Dialog v-model="examplesOpen" :options="{ title: __('Examples'), size: 'md' }">
+			<template #body-content>
+				<ul class="flex list-disc flex-col gap-2 pl-5 text-base text-ink-gray-8">
+					<li v-for="example in screen.examples || []" :key="example">{{ example }}</li>
+				</ul>
+			</template>
+		</Dialog>
+	</div>
+</template>
+
+<script setup>
+// Single components, not the frappe-ui index: this runs on a public page and should load fast.
+import Button from "frappe-ui/src/components/Button/Button.vue"
+import Dialog from "frappe-ui/src/components/Dialog.vue"
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue"
+import { __ } from "../utils/i18n.js"
+import ModuleCard from "./ModuleCard.vue"
+import QuestionScreen from "./QuestionScreen.vue"
+import StageHeader from "./StageHeader.vue"
+import SummaryView from "./SummaryView.vue"
+import { isTextField, shortcut } from "./keys.js"
+import {
+	addModule,
+	buildFile,
+	clearProgress,
+	dependencyHints,
+	emptyAnswers,
+	isChosen,
+	loadProgress,
+	markAnswered,
+	markSkipped,
+	readFile,
+	saveProgress,
+	setLevel,
+	toggleModule,
+} from "./model.js"
+import { buildScreens, buildStages, isStageEnd, levelLabels } from "./screens.js"
+
+const props = defineProps({
+	// {modules, hosting, sla} from phamos.configurator.web.get_catalog
+	catalog: { type: Object, required: true },
+	// whether "Send to phamos" may show (#2247): guests enabled or logged in
+	canSend: { type: Boolean, default: false },
+	lang: { type: String, default: "en" },
+	// {lang, label, url} of the page in the other language
+	otherLanguage: { type: Object, default: null },
+	// where progress is kept: the browser's localStorage when omitted, null keeps nothing
+	storage: { type: Object, default: undefined },
+})
+
+function browserStorage() {
+	try {
+		return window.localStorage
+	} catch (e) {
+		return null // blocked storage: the page still works, the file keeps the answers
+	}
+}
+
+const storage = props.storage === undefined ? browserStorage() : props.storage
+
+const apps = computed(() => (props.catalog.modules || []).filter((m) => m.kind !== "ERPNext module"))
+const screens = computed(() =>
+	buildScreens(__, { hosting: props.catalog.hosting || [], sla: props.catalog.sla || [], apps: apps.value })
+)
+const stages = computed(() => buildStages(__).filter((stage) => screens.value.some((s) => s.stage === stage.id)))
+const levelNames = levelLabels(__)
+const titles = computed(() => Object.fromEntries((props.catalog.modules || []).map((m) => [m.name, m.title])))
+
+const saved = loadProgress(storage)
+const answers = reactive(saved?.answers || emptyAnswers())
+const index = ref(0)
+const resumeScreen = ref(saved?.screen && saved.screen !== "intro" ? saved.screen : "")
+
+const screen = computed(() => screens.value[Math.min(index.value, screens.value.length - 1)])
+const stageIndex = computed(() => Math.max(0, stages.value.findIndex((s) => s.id === screen.value.stage)))
+const progress = computed(() => Math.round((index.value / Math.max(1, screens.value.length - 1)) * 100))
+const stageEnd = computed(() => isStageEnd(screens.value, index.value))
+
+const heading = ref(null)
+const question = ref(null)
+const fileInput = ref(null)
+const whyOpen = ref(false)
+const examplesOpen = ref(false)
+const fileError = ref("")
+const notice = ref("")
+
+watch(answers, () => saveProgress(storage, answers, screen.value.id), { deep: true })
+watch(index, () => {
+	saveProgress(storage, answers, screen.value.id)
+	whyOpen.value = false
+	examplesOpen.value = false
+	// The heading takes the focus, so the keys work and screen readers read the new question.
+	nextTick(() => heading.value?.focus?.({ preventScroll: false }))
+	if (typeof window !== "undefined") window.scrollTo?.(0, 0)
+})
+
+// --- navigation -----------------------------------------------------------------------------------
+
+function next() {
+	if (index.value < screens.value.length - 1) index.value++
+}
+
+function back() {
+	if (index.value > 0) index.value--
+}
+
+function goto(id) {
+	const target = screens.value.findIndex((s) => s.id === id)
+	if (target !== -1) index.value = target
+}
+
+function editStage(stageId) {
+	const target = screens.value.findIndex((s) => s.stage === stageId && s.type !== "intro")
+	if (target !== -1) index.value = target
+}
+
+// --- answers ----------------------------------------------------------------------------------------
+
+function valueOf(s) {
+	if (s.field) return answers[s.field]
+	if (s.answer) return answers.answers[s.answer]
+	return null
+}
+
+function setValue(s, value) {
+	if (s.field) answers[s.field] = value
+	else if (s.answer) answers.answers[s.answer] = value
+}
+
+function isEmpty(value) {
+	return value === "" || value == null || (Array.isArray(value) && !value.length)
+}
+
+function update(value) {
+	setValue(screen.value, value)
+	if (!isEmpty(value)) markAnswered(answers, screen.value.key)
+}
+
+function emptyValue(s) {
+	if (s.type === "number") return null
+	if (s.type === "list") return []
+	return ""
+}
+
+/** Skip (unknown false) or "I don't know" (unknown true), then the next question. */
+function skip(unknown) {
+	const s = screen.value
+	if (!s.key) return
+	markSkipped(answers, s.key, unknown)
+	// Module choices of a card grid stay; any other answer of a skipped question goes.
+	if (s.type !== "cards") setValue(s, unknown && s.unknownValue ? s.unknownValue : emptyValue(s))
+	next()
+}
+
+function toggle(name) {
+	toggleModule(answers, name)
+	markAnswered(answers, screen.value.key)
+}
+
+function levelOf(name) {
+	return answers.modules.find((row) => row.module === name)?.target_level || 4
+}
+
+const cardEntries = computed(() => {
+	const s = screen.value
+	if (s.type !== "cards") return []
+	const modules = (props.catalog.modules || []).filter((m) =>
+		s.kinds === "other" ? m.kind !== "ERPNext module" : s.kinds.includes(m.kind)
+	)
+	return modules.map((module, i) => ({ module, index: i }))
+})
+
+const cardGroups = computed(() => {
+	if (screen.value.kinds !== "other") return [{ label: "", entries: cardEntries.value }]
+	const groups = []
+	for (const entry of cardEntries.value) {
+		const label = entry.module.kind_label || entry.module.kind || ""
+		let group = groups.find((g) => g.label === label)
+		if (!group) groups.push((group = { label, entries: [] }))
+		group.entries.push(entry)
+	}
+	return groups
+})
+
+const hints = computed(() => dependencyHints(answers, props.catalog.modules || []))
+function hintsFor(name) {
+	return hints.value.filter((hint) => hint.for === name)
+}
+
+// --- file -------------------------------------------------------------------------------------------
+
+function moduleNames() {
+	return (props.catalog.modules || []).map((m) => m.name)
+}
+
+function download() {
+	const file = buildFile(answers, moduleNames())
+	const url = URL.createObjectURL(new Blob([file.content], { type: "application/json" }))
+	const link = document.createElement("a")
+	link.href = url
+	link.download = file.filename
+	document.body.appendChild(link)
+	link.click()
+	link.remove()
+	setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+const MAX_FILE_BYTES = 200 * 1024
+
+async function onFile(event) {
+	const file = event.target.files?.[0]
+	event.target.value = ""
+	fileError.value = ""
+	if (!file) return
+	try {
+		if (file.size > MAX_FILE_BYTES) throw Object.assign(new Error("unreadable"), { code: "unreadable" })
+		const offered = {
+			modules: moduleNames(),
+			hosting: (props.catalog.hosting || []).map((i) => i.name),
+			sla: (props.catalog.sla || []).map((i) => i.name),
+		}
+		const { answers: loaded, dropped } = readFile(await file.text(), offered)
+		Object.assign(answers, loaded)
+		notice.value = dropped.length
+			? __("Your answers are back. These are no longer offered and were left out: {0}", [dropped.join(", ")])
+			: __("Your answers are back. Check them and change what you like.")
+		goto("summary")
+	} catch (e) {
+		fileError.value =
+			e.code === "schema"
+				? __("This file was made by another version of the configurator and can't be read.")
+				: __("This file can't be read. Please choose a file you downloaded here.")
+	}
+}
+
+function startOver() {
+	if (!window.confirm(__("Start over? Your answers in this browser will be deleted."))) return
+	clearProgress(storage)
+	Object.assign(answers, emptyAnswers())
+	notice.value = ""
+	resumeScreen.value = ""
+	index.value = 0
+}
+
+// --- keyboard ---------------------------------------------------------------------------------------
+
+function onKeydown(event) {
+	if (event.defaultPrevented) return
+	const hit = shortcut(event)
+	if (!hit) return
+	if (examplesOpen.value) return // the dialog closes itself on Esc
+	switch (hit.action) {
+		case "escape":
+			whyOpen.value = false
+			// Leaves a text field, so the other keys work again.
+			if (isTextField(event.target)) event.target.blur()
+			return
+		case "next":
+			event.preventDefault()
+			if (screen.value.type === "intro" || screen.value.key) next()
+			return
+		case "back":
+			event.preventDefault()
+			back()
+			return
+		case "skip":
+			if (screen.value.key) skip(false)
+			return
+		case "why":
+			if (screen.value.why) whyOpen.value = !whyOpen.value
+			return
+		case "choose":
+			if (screen.value.type === "cards") {
+				const entry = cardEntries.value[hit.index]
+				if (entry) toggle(entry.module.name)
+			} else {
+				question.value?.choose?.(hit.index)
+			}
+	}
+}
+
+onMounted(() => window.addEventListener("keydown", onKeydown))
+onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown))
+
+defineExpose({ answers })
+</script>

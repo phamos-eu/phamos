@@ -1,0 +1,290 @@
+// Answers of the configurator (#2246): their shape, the downloadable file and the dependency hints.
+// Pure functions without Vue or DOM, so the guest page and later the cockpit share them.
+//
+// The answers have the shape of an Implementation Configuration (#2245): the fields Sales filters
+// on at the top, everything else in `answers`, a JSON object with its own schema version.
+
+export const FILE_SCHEMA = 1
+export const ANSWERS_SCHEMA = 1
+export const STORAGE_KEY = "phamos-configurator"
+
+// "How far" a module should go; the numbers are Implementation Item target levels.
+export const LEVELS = [2, 3, 4, 5, 6]
+export const DEFAULT_LEVEL = 4
+
+export const PRIORITY_KEYS = ["time", "budget", "scope"]
+export const MAIN_INTEREST = ["Frappe", "ERPNext", "Not sure"]
+export const USED_BEFORE = ["Yes", "No", "Unknown"]
+export const MIGRATION = ["none", "master_data", "open_items", "history"]
+export const TRAINING = ["none", "key_users", "all_users"]
+
+const MAX_TEXT = 2000
+const MAX_LIST = 30
+
+/** Answers before the first question: nothing chosen, nothing pre-ticked. */
+export function emptyAnswers() {
+	return {
+		main_interest: "",
+		used_erpnext_before: "",
+		modules: [],
+		hosting: "",
+		sla: "",
+		start_date: "",
+		go_live_target: "",
+		planned_hours_per_week: null,
+		priority_order: "",
+		skipped: [],
+		answers: {
+			schema: ANSWERS_SCHEMA,
+			migration: "",
+			integrations: [],
+			training: "",
+			special_dates: "",
+			different: "",
+			challenge: "",
+			wish: "",
+			// Questions answered with "I don't know"; they are in `skipped` too.
+			unknown: [],
+		},
+	}
+}
+
+function text(value, max = MAX_TEXT) {
+	return typeof value === "string" ? value.slice(0, max) : ""
+}
+
+function oneOf(value, allowed) {
+	return allowed.includes(value) ? value : ""
+}
+
+function isoDate(value) {
+	return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : ""
+}
+
+function keys(value) {
+	if (!Array.isArray(value)) return []
+	return [...new Set(value.filter((key) => typeof key === "string" && key).map((key) => key.slice(0, 60)))]
+}
+
+function priorityOrder(value) {
+	const order = text(value, 40)
+		.split(",")
+		.map((key) => key.trim().toLowerCase())
+		.filter(Boolean)
+	const valid = order.every((key) => PRIORITY_KEYS.includes(key)) && new Set(order).size === order.length
+	return valid ? order.join(",") : ""
+}
+
+function level(value) {
+	const number = Number(value)
+	return LEVELS.includes(number) ? number : DEFAULT_LEVEL
+}
+
+/** A clean copy of `raw`: unknown keys dropped, every value in the shape the doctype accepts. */
+export function normalizeAnswers(raw) {
+	const source = raw && typeof raw === "object" ? raw : {}
+	const inner = source.answers && typeof source.answers === "object" ? source.answers : {}
+	const seen = new Set()
+	const modules = []
+	for (const row of Array.isArray(source.modules) ? source.modules : []) {
+		const name = row && text(row.module, 140)
+		if (!name || seen.has(name)) continue
+		seen.add(name)
+		modules.push({ module: name, target_level: level(row.target_level), comments: text(row.comments) })
+	}
+	const hours = Number.parseInt(source.planned_hours_per_week, 10)
+	return {
+		main_interest: oneOf(source.main_interest, MAIN_INTEREST),
+		used_erpnext_before: oneOf(source.used_erpnext_before, USED_BEFORE),
+		modules,
+		hosting: text(source.hosting, 140),
+		sla: text(source.sla, 140),
+		start_date: isoDate(source.start_date),
+		go_live_target: isoDate(source.go_live_target),
+		planned_hours_per_week: Number.isFinite(hours) && hours >= 0 && hours <= 168 ? hours : null,
+		priority_order: priorityOrder(source.priority_order),
+		skipped: keys(source.skipped),
+		answers: {
+			schema: ANSWERS_SCHEMA,
+			migration: oneOf(inner.migration, MIGRATION),
+			integrations: Array.isArray(inner.integrations)
+				? inner.integrations.map((name) => text(name, 140).trim()).filter(Boolean).slice(0, MAX_LIST)
+				: [],
+			training: oneOf(inner.training, TRAINING),
+			special_dates: text(inner.special_dates),
+			different: text(inner.different),
+			challenge: text(inner.challenge),
+			wish: text(inner.wish),
+			unknown: keys(inner.unknown),
+		},
+	}
+}
+
+/** Short fingerprint of the offered modules, so a file shows which catalog it was made with. */
+export function catalogHash(names) {
+	// FNV-1a, 32 bit, over the sorted names: stable across browsers, no crypto API needed.
+	let hash = 0x811c9dc5
+	const source = [...names].sort().join("\n")
+	for (let i = 0; i < source.length; i++) {
+		hash ^= source.charCodeAt(i)
+		hash = Math.imul(hash, 0x01000193) >>> 0
+	}
+	return hash.toString(16).padStart(8, "0")
+}
+
+function localDate(date) {
+	const pad = (n) => String(n).padStart(2, "0")
+	return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+/** The file "Download my answers" saves: {filename, content}. */
+export function buildFile(answers, moduleNames, date = new Date()) {
+	const data = { schema: FILE_SCHEMA, catalog: catalogHash(moduleNames), answers: normalizeAnswers(answers) }
+	return {
+		filename: `phamos-configuration-${localDate(date)}.json`,
+		content: JSON.stringify(data, null, 2),
+	}
+}
+
+export class ConfiguratorFileError extends Error {
+	/** @param {"unreadable"|"schema"} code */
+	constructor(code) {
+		super(code)
+		this.code = code
+	}
+}
+
+/**
+ * Read a downloaded file back, in the browser only.
+ * @param {string} content the file's text
+ * @param {{modules: string[], hosting?: string[], sla?: string[]}} offered what the catalog offers now
+ * @returns {{answers: object, dropped: string[]}} the answers, and what is no longer offered
+ * @throws {ConfiguratorFileError} "unreadable" for no JSON / no answers, "schema" for another schema
+ */
+export function readFile(content, offered) {
+	let data
+	try {
+		data = JSON.parse(content)
+	} catch (e) {
+		throw new ConfiguratorFileError("unreadable")
+	}
+	if (!data || typeof data !== "object" || Array.isArray(data)) throw new ConfiguratorFileError("unreadable")
+	if (data.schema !== FILE_SCHEMA) throw new ConfiguratorFileError("schema")
+	if (!data.answers || typeof data.answers !== "object") throw new ConfiguratorFileError("unreadable")
+	const innerSchema = data.answers.answers?.schema
+	if (innerSchema !== undefined && innerSchema !== ANSWERS_SCHEMA) throw new ConfiguratorFileError("schema")
+
+	const answers = normalizeAnswers(data.answers)
+	const modules = new Set(offered.modules || [])
+	const dropped = answers.modules.filter((row) => !modules.has(row.module)).map((row) => row.module)
+	answers.modules = answers.modules.filter((row) => modules.has(row.module))
+	for (const field of ["hosting", "sla"]) {
+		if (answers[field] && !(offered[field] || []).includes(answers[field])) {
+			dropped.push(answers[field])
+			answers[field] = ""
+		}
+	}
+	return { answers, dropped }
+}
+
+// --- modules ------------------------------------------------------------------------------------
+
+export function isChosen(answers, module) {
+	return answers.modules.some((row) => row.module === module)
+}
+
+/** Choose `module` at `targetLevel` (default 4), or forget it when it is chosen. */
+export function toggleModule(answers, module, targetLevel = DEFAULT_LEVEL) {
+	if (isChosen(answers, module)) {
+		answers.modules = answers.modules.filter((row) => row.module !== module)
+	} else {
+		answers.modules.push({ module, target_level: level(targetLevel), comments: "" })
+	}
+	return answers
+}
+
+/** Only ever called by the visitor's click on "Add": dependencies are never added by themselves. */
+export function addModule(answers, module) {
+	if (!isChosen(answers, module)) toggleModule(answers, module)
+	return answers
+}
+
+export function setLevel(answers, module, targetLevel) {
+	const row = answers.modules.find((r) => r.module === module)
+	if (row) row.target_level = level(targetLevel)
+	return answers
+}
+
+/**
+ * What chosen modules usually need but is not chosen: one hint per missing module that the
+ * catalog offers. Showing a hint changes nothing; only "Add" does.
+ * @returns {{for: string, module: string, title: string, strength: string, strength_label: string, reason: string}[]}
+ */
+export function dependencyHints(answers, catalog) {
+	const byName = new Map(catalog.map((entry) => [entry.name, entry]))
+	const hints = []
+	for (const row of answers.modules) {
+		for (const dep of byName.get(row.module)?.dependencies || []) {
+			if (isChosen(answers, dep.module) || !byName.has(dep.module)) continue
+			hints.push({
+				for: row.module,
+				module: dep.module,
+				title: byName.get(dep.module).title || dep.module,
+				strength: dep.strength,
+				strength_label: dep.strength_label || dep.strength,
+				reason: dep.reason || "",
+			})
+		}
+	}
+	return hints
+}
+
+// --- skipped questions --------------------------------------------------------------------------
+
+/** "Skip" (unknown false) or "I don't know" (unknown true): the key goes to `skipped`. */
+export function markSkipped(answers, key, unknown = false) {
+	if (!answers.skipped.includes(key)) answers.skipped.push(key)
+	const list = answers.answers.unknown
+	const index = list.indexOf(key)
+	if (unknown && index === -1) list.push(key)
+	if (!unknown && index !== -1) list.splice(index, 1)
+	return answers
+}
+
+/** An answer was given: the question is no longer skipped. */
+export function markAnswered(answers, key) {
+	answers.skipped = answers.skipped.filter((k) => k !== key)
+	answers.answers.unknown = answers.answers.unknown.filter((k) => k !== key)
+	return answers
+}
+
+// --- browser storage ----------------------------------------------------------------------------
+
+/** Saved progress {answers, screen} from `storage`, or null; storage may be missing or refuse. */
+export function loadProgress(storage) {
+	try {
+		const raw = storage?.getItem(STORAGE_KEY)
+		if (!raw) return null
+		const data = JSON.parse(raw)
+		return { answers: normalizeAnswers(data.answers), screen: typeof data.screen === "string" ? data.screen : "" }
+	} catch (e) {
+		return null
+	}
+}
+
+export function saveProgress(storage, answers, screen) {
+	try {
+		storage?.setItem(STORAGE_KEY, JSON.stringify({ answers, screen }))
+		return true
+	} catch (e) {
+		return false
+	}
+}
+
+export function clearProgress(storage) {
+	try {
+		storage?.removeItem(STORAGE_KEY)
+	} catch (e) {
+		// private mode or blocked storage: nothing was saved either
+	}
+}

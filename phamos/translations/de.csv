@@ -3880,3 +3880,122 @@ Your configuration,Ihre Konfiguration
 Your configuration for phamos,Ihre Konfiguration für phamos
 Your wishes,Ihre Wünsche
 User training,Anwenderschulung
+Configure your implementation,Konfigurieren Sie Ihre Einführung
+"Choose the modules and apps you need, how far each should go, and how you want to run it. It takes about 10 minutes.","Wählen Sie die Module und Apps, die Sie brauchen, wie weit jedes gehen soll und wie Sie das System betreiben möchten. Das dauert etwa 10 Minuten."
+"Choose the modules and apps you need, how far each should go, and how you want to run it.","Wählen Sie die Module und Apps, die Sie brauchen, wie weit jedes gehen soll und wie Sie das System betreiben möchten."
+"Nothing is sent to us until you choose to. Your answers stay in this browser, and you can download them at any time.","Nichts wird an uns gesendet, bevor Sie es möchten. Ihre Antworten bleiben in diesem Browser, und Sie können sie jederzeit herunterladen."
+Pick up where you left off,"Dort weitermachen, wo Sie aufgehört haben"
+Continue from a file,Aus Datei fortsetzen
+"Keyboard: 1–9 choose, Enter continues, ← goes back, S skips, ? explains why we ask.","Tastatur: 1–9 wählen, Enter geht weiter, ← geht zurück, S überspringt, ? erklärt, warum wir fragen."
+Your answers,Ihre Antworten
+Download my answers,Meine Antworten herunterladen
+Start over,Neu beginnen
+Why do we ask?,Warum fragen wir?
+See examples,Beispiele ansehen
+I don't know,Weiß ich nicht
+Your answers are back. These are no longer offered and were left out: {0},"Ihre Antworten sind wieder da. Diese Angebote gibt es nicht mehr, sie wurden weggelassen: {0}"
+Your answers are back. Check them and change what you like.,"Ihre Antworten sind wieder da. Prüfen Sie sie und ändern Sie, was Sie möchten."
+This file was made by another version of the configurator and can't be read.,Diese Datei stammt aus einer anderen Version des Konfigurators und kann nicht gelesen werden.
+This file can't be read. Please choose a file you downloaded here.,"Diese Datei kann nicht gelesen werden. Bitte wählen Sie eine Datei, die Sie hier heruntergeladen haben."
+Start over? Your answers in this browser will be deleted.,Neu beginnen? Ihre Antworten in diesem Browser werden gelöscht.
+Examples,Beispiele
+Works best together with: {0},Passt am besten zu: {0}
+How far?,Wie weit?
+Usually needs {0} ({1}),Braucht meist {0} ({1})
+Why?,Warum?
+Add {0},{0} hinzufügen
+"Tap them in order, the most important first.","Tippen Sie sie der Reihe nach an, das Wichtigste zuerst."
+Nothing chosen yet,Noch nichts gewählt
+Skipped questions,Übersprungene Fragen
+Skipped,Übersprungen
+Answer now,Jetzt beantworten
+Main interest,Hauptinteresse
+Worked with ERPNext before,Erfahrung mit ERPNext
+Data to take over,Zu übernehmende Daten
+Other systems,Andere Systeme
+Project start,Projektstart
+Live by,Live bis
+Dates to know,Wichtige Termine
+Hours a week,Stunden pro Woche
+What matters most,Was am wichtigsten ist
+Different from others,Anders als andere
+Biggest challenge,Größte Herausforderung
+One wish,Ein Wunsch
+Less than a minute,Weniger als eine Minute
+2–3 minutes,2–3 Minuten
+Add-ons and apps,Erweiterungen und Apps
+2 minutes,2 Minuten
+Hosting and support,Hosting und Support
+Dates and priorities,Termine und Prioritäten
+What is special,Was besonders ist
+1–2 minutes,1–2 Minuten
+Summary,Zusammenfassung
+1 minute,1 Minute
+What are you mainly interested in?,Wofür interessieren Sie sich vor allem?
+"Frappe is the framework, ERPNext the business software built on it. It tells us where to start.","Frappe ist das Framework, ERPNext die Unternehmenssoftware darauf. So wissen wir, wo wir anfangen."
+The framework for your own apps and processes,Das Framework für Ihre eigenen Apps und Abläufe
+"Business software for sales, purchasing, stock, accounting and more","Unternehmenssoftware für Vertrieb, Einkauf, Lager, Buchhaltung und mehr"
+Not sure yet,Noch nicht sicher
+We will find out together,Das finden wir gemeinsam heraus
+Have you worked with ERPNext before?,Haben Sie schon mit ERPNext gearbeitet?
+With some experience we can go faster; without it we plan more time for training.,Mit etwas Erfahrung geht es schneller; ohne planen wir mehr Zeit für Schulungen ein.
+"Which modules do you need, and how far should each go?","Welche Module brauchen Sie, und wie weit soll jedes gehen?"
+The modules and how far each goes decide most of the effort.,Die Module und wie weit jedes geht bestimmen den größten Teil des Aufwands.
+Which add-ons and apps would help you?,Welche Erweiterungen und Apps würden Ihnen helfen?
+"Apps add what ERPNext does not cover, for example HR and payroll or a helpdesk.","Apps ergänzen, was ERPNext nicht abdeckt, zum Beispiel Personal und Lohn oder einen Helpdesk."
+Where should your system run?,Wo soll Ihr System laufen?
+"Hosting decides who runs updates and backups, and what it costs per month.","Das Hosting entscheidet, wer Updates und Sicherungen macht und was es im Monat kostet."
+Which support do you want after go-live?,Welchen Support möchten Sie nach dem Go-Live?
+How quickly we answer once you work with the system every day.,"Wie schnell wir antworten, sobald Sie täglich mit dem System arbeiten."
+Which data should we take over from your current system?,Welche Daten sollen wir aus Ihrem bisherigen System übernehmen?
+Taking data over is often a large part of the work.,Die Datenübernahme ist oft ein großer Teil der Arbeit.
+"Nothing, we start fresh","Nichts, wir fangen neu an"
+Master data,Stammdaten
+"Customers, suppliers, items","Kunden, Lieferanten, Artikel"
+Master data and open invoices and orders,Stammdaten und offene Rechnungen und Aufträge
+"Everything, including past years","Alles, auch die vergangenen Jahre"
+Which other systems should ERPNext talk to?,Mit welchen anderen Systemen soll ERPNext sprechen?
+Every connection to another system is planned and tested on its own.,Jede Verbindung zu einem anderen System wird einzeln geplant und getestet.
+"For example DATEV, Shopify, your bank","Zum Beispiel DATEV, Shopify, Ihre Bank"
+Who should we train?,Wen sollen wir schulen?
+Training is planned per group of people.,Schulungen planen wir je Personengruppe.
+No training needed,Keine Schulung nötig
+Key users,Key-User
+They train their colleagues,Sie schulen ihre Kolleginnen und Kollegen
+Everyone who will use the system,"Alle, die mit dem System arbeiten werden"
+When would you like to start?,Wann möchten Sie beginnen?
+So we can plan the people for your project.,Damit wir die Menschen für Ihr Projekt einplanen können.
+When should the system be live?,Wann soll das System live sein?
+Together with the modules it tells us how much needs to happen each week.,"Zusammen mit den Modulen zeigt es uns, wie viel jede Woche passieren muss."
+Are there dates we should know about?,"Gibt es Termine, die wir kennen sollten?"
+"For example the end of your fiscal year, a busy season or holidays.","Zum Beispiel das Ende Ihres Geschäftsjahres, eine Hochsaison oder Ferien."
+"For example: fiscal year ends in June, no changes in December","Zum Beispiel: Geschäftsjahr endet im Juni, im Dezember keine Umstellungen"
+How many hours a week can your team spend on the project?,Wie viele Stunden pro Woche kann Ihr Team in das Projekt stecken?
+Your team's time is often what sets the pace.,Die Zeit Ihres Teams bestimmt oft das Tempo.
+hours a week,Stunden pro Woche
+What matters most to you?,Was ist Ihnen am wichtigsten?
+"When something has to give, we know what to protect first.","Wenn es eng wird, wissen wir, was wir zuerst schützen."
+What do you do differently from others in your industry?,Was machen Sie anders als andere in Ihrer Branche?
+What makes you different is usually what the system has to support well.,"Was Sie besonders macht, muss das System meist besonders gut unterstützen."
+We rent out machines and also sell spare parts.,Wir vermieten Maschinen und verkaufen auch Ersatzteile.
+Every order is made to measure.,Jeder Auftrag ist eine Maßanfertigung.
+"We bill per project milestone, not per hour.","Wir rechnen nach Projektmeilensteinen ab, nicht nach Stunden."
+What is your biggest challenge today?,Was ist heute Ihre größte Herausforderung?
+We start where it helps you most.,"Wir beginnen dort, wo es Ihnen am meisten hilft."
+Our stock figures are never right.,Unsere Lagerbestände stimmen nie.
+Quotes take days because prices are in many lists.,"Angebote dauern Tage, weil die Preise in vielen Listen stehen."
+Month-end closing takes two weeks.,Der Monatsabschluss dauert zwei Wochen.
+"If you could wish for one thing, what would it be?","Wenn Sie sich eine Sache wünschen könnten, welche wäre das?"
+It helps us understand what success means to you.,"So verstehen wir, was Erfolg für Sie bedeutet."
+One place where everyone sees the same numbers.,"Ein Ort, an dem alle dieselben Zahlen sehen."
+Invoices that go out by themselves.,"Rechnungen, die von selbst rausgehen."
+Knowing every morning what is due today.,"Jeden Morgen wissen, was heute fällig ist."
+Try it out with power users,Mit Power-Usern ausprobieren
+Adapted to our processes,An unsere Abläufe angepasst
+Live with real data,Live mit echten Daten
+Further development while live,Weiterentwicklung im Live-Betrieb
+Support only,Nur Support
+Too many requests. Please wait a moment and try again.,Zu viele Anfragen. Bitte warten Sie einen Moment und versuchen Sie es erneut.
+The configurator could not be loaded. Please try again.,Der Konfigurator konnte nicht geladen werden. Bitte versuchen Sie es erneut.
+The configurator is not open yet.,Der Konfigurator ist noch nicht geöffnet.
+"Our configurator is coming soon. Until then, tell us what you need and we will get back to you.","Unser Konfigurator kommt bald. Bis dahin schreiben Sie uns, was Sie brauchen, und wir melden uns bei Ihnen."

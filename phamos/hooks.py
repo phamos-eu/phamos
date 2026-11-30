@@ -264,6 +264,10 @@ SUBSCRIPTION_CONFIRMED_ROUTES = {"de": "de/anmeldung-bestaetigt", "en": "en/subs
 for _lang, _route in SUBSCRIPTION_CONFIRMED_ROUTES.items():
     website_route_rules.append({"from_route": f"/{_route}", "to_route": "web_profile/subscribed",
         "defaults": {"section": "events", "lang": _lang}})
+# Configurator (phamos/phamos#2246): a guest SPA, the language comes from the path.
+CONFIGURATOR_ROUTES = {"de": "de/konfigurator", "en": "en/configurator"}
+for _lang, _route in CONFIGURATOR_ROUTES.items():
+    website_route_rules.append({"from_route": f"/{_route}", "to_route": "configurator", "defaults": {"lang": _lang}})
 # Old URLs of the sections are redirected with Website Route Redirect records (Website Settings)
 # when a section goes live, not in code (phamos/phamos#1492).
 
