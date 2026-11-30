@@ -59,7 +59,6 @@
 				<div class="flex flex-col gap-3 text-base text-ink-gray-7">
 					<p v-for="paragraph in stage.intro" :key="paragraph">{{ paragraph }}</p>
 				</div>
-				<p class="text-sm text-ink-gray-5">{{ stage.hint }}</p>
 				<div>
 					<Button variant="solid" size="md" :title="__('Got it') + ' (Enter)'" @click="gotIt">{{ __("Got it") }}</Button>
 				</div>
@@ -78,7 +77,7 @@
 				<template v-if="screen.type === 'cards'">
 					<section v-for="group in cardGroups" :key="group.label || 'modules'" class="flex flex-col gap-2">
 						<h2 v-if="group.label" class="text-base font-semibold text-ink-gray-8">{{ group.label }}</h2>
-						<ul class="grid gap-3 sm:grid-cols-2">
+						<ul class="grid items-start gap-3 sm:grid-cols-2">
 							<ModuleCard
 								v-for="entry in group.entries"
 								:key="entry.module.name"
