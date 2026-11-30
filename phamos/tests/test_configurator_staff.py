@@ -172,3 +172,28 @@ class TestConfiguratorStaff(FrappeTestCase):
 		saved = staff.save_for_record("Opportunity", opportunity, _payload([]))
 		doc = frappe.get_doc("Implementation Configuration", saved["configuration"])
 		self.assertEqual((doc.opportunity, doc.lead), (opportunity, self.lead))
+
+	# --- review findings !1427 ----------------------------------------------------------------------------
+
+	def test_budget_range_survives_reload_and_a_second_save(self):
+		frappe.set_user(PM)
+		staff.save_for_record("Implementation", self.implementation, _payload([], budget_range="25–50k"))
+		loaded = staff.get_for_record("Implementation", self.implementation)
+		self.assertEqual(loaded["answers"]["budget_range"], "25–50k")
+		saved = staff.save_for_record("Implementation", self.implementation,
+			json.dumps({"schema": 1, "answers": loaded["answers"]}))
+		self.assertEqual(frappe.db.get_value("Implementation Configuration", saved["configuration"], "budget_range"),
+			"25–50k")
+
+	def test_lead_and_its_opportunity_each_have_their_own(self):
+		opportunity = frappe.get_doc({"doctype": "Opportunity", "opportunity_from": "Lead",
+			"party_name": self.lead}).insert(ignore_permissions=True).name
+		frappe.set_user(SALES)
+		of_opportunity = staff.save_for_record("Opportunity", opportunity, _payload([(self.offered, 5)]))["configuration"]
+		self.assertEqual(staff.get_for_record("Lead", self.lead)["source"], "empty", "the Opportunity's is not the Lead's")
+		of_lead = staff.save_for_record("Lead", self.lead, _payload([(self.offered, 2)]))["configuration"]
+		self.assertNotEqual(of_lead, of_opportunity)
+		levels = frappe.get_all("Configuration Module", filters={"parent": of_opportunity}, pluck="target_level")
+		self.assertEqual(levels, [5], "saving the Lead did not touch the Opportunity's configuration")
+		self.assertEqual(staff.get_for_record("Lead", self.lead)["configuration"], of_lead)
+
