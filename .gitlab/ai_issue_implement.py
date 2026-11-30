@@ -538,10 +538,21 @@ def system_prompt():
         + "Return one JSON object and nothing else. "
         + '{"kind":"no-change","body":"markdown finding"} '
         + "or "
-        + '{"kind":"change","title":"merge request title","description":"what changed and why",'
+        + '{"kind":"change","title":"merge request title","description":"markdown sections",'
         + '"files":[{"path":"relative/path","content":"the full file"}]}. '
         + "A change includes a test that fails without it. Send each changed file "
-        + "in full. Paths stay inside this app. Do not include a diff."
+        + "in full. Paths stay inside this app. Do not include a diff. "
+        + "The description is markdown with these headings, in this order. "
+        + "Short sentences and everyday words, so the person on the task can read it. "
+        + "## Summary — two or three sentences a person who does not write code can understand. No file names. "
+        + "## What the user will see — where it appears after the change, and the empty case. "
+        + "Add a short labelled layout when a screen changes. When nothing on a screen changes, "
+        + "say what the person checks instead. "
+        + "## What changed in the code — each file, what was added, and why. Explain the idea, then the file, "
+        + "so a developer can learn the change. "
+        + "## Tests — what each test proves. "
+        + "Follow the approved plan, including a recommendation in its Decisions section, and name that recommendation. "
+        + "Do not ask a new question."
     )
 
 

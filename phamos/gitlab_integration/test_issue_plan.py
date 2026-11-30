@@ -427,6 +427,10 @@ class TestIssuePlan(FrappeTestCase):
             script.parse_turn("kind: summary\n\n## Requirements\n\n- R1"),
             ("summary", "## Requirements\n\n- R1"),
         )
+        self.assertEqual(
+            script.parse_turn("## 1. Summary\n\nWe add a chart."),
+            ("summary", "## 1. Summary\n\nWe add a chart."),
+        )
         self.assertEqual(script.parse_turn("Which doctype? I recommend Sales Invoice."), (
             "question",
             "Which doctype? I recommend Sales Invoice.",
@@ -444,4 +448,12 @@ class TestIssuePlan(FrappeTestCase):
         self.assertIn("# Functional Manager", text)
         self.assertIn("# Senior Developer", text)
         self.assertIn("kind: question", text)
+        self.assertIn("## 1. Summary", text)
+        self.assertIn("## 2. What we will build", text)
+        self.assertIn("## 3. What we will add in the code", text)
+        self.assertIn("## 4. Decisions", text)
+        self.assertIn("### What it will look like", text)
+        self.assertIn("person on this task", text)
+        self.assertIn("decides these by replying here", text)
+        self.assertIn("everyday words", text)
         self.assertNotIn("disable-model-invocation", text)
