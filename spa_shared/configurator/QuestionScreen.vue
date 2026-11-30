@@ -90,7 +90,7 @@
 			ref="field"
 			rows="5"
 			maxlength="2000"
-			class="form-textarea w-full rounded border-outline-gray-2 bg-surface-white text-base text-ink-gray-9"
+			class="form-textarea h-auto w-full rounded border-outline-gray-2 bg-surface-white text-base text-ink-gray-9"
 			:value="value"
 			:placeholder="screen.placeholder || __('Optional')"
 			:aria-label="screen.question"
