@@ -45,7 +45,7 @@
 					:aria-label="screen.question"
 					@keydown.enter="onListEnter"
 				/>
-				<Button size="md" :disabled="!draft.trim()" @click="addDraft">{{ __("Add") }}</Button>
+				<Button type="button" size="md" :disabled="!draft.trim()" @click="addDraft">{{ __("Add") }}</Button>
 			</div>
 			<ul v-if="list.length" class="flex flex-wrap gap-2">
 				<li v-for="name in list" :key="name" class="flex items-center gap-1 rounded-full bg-surface-gray-2 py-1 pl-3 pr-1 text-sm text-ink-gray-8">
@@ -171,7 +171,7 @@
 				</tbody>
 			</table>
 			<div>
-				<Button size="md" @click="addDate('')">{{ __("Add a date") }}</Button>
+				<Button type="button" size="md" @click="addDate('')">{{ __("Add a date") }}</Button>
 			</div>
 		</template>
 
