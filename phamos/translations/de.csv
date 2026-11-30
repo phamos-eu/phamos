@@ -4047,3 +4047,39 @@ The configurator could not be loaded. Please try again.,Der Konfigurator konnte 
 The configurator is not open yet.,Der Konfigurator ist noch nicht geöffnet.
 "Our configurator is coming soon. Until then, tell us what you need and we will get back to you.","Unser Konfigurator kommt bald. Bis dahin schreiben Sie uns, was Sie brauchen, und wir melden uns bei Ihnen."
 When this module should be live. Empty means together with the go-live target of the whole configuration.,Wann dieses Modul live sein soll. Leer heißt: zusammen mit dem Go-Live-Ziel der ganzen Konfiguration.
+Standard DocType,Standard-DocType
+Description Source,Herkunft der Beschreibung
+Doctype,Doctype
+AI,KI
+"Who wrote the description: the doctype's own definition, Claude (AI) or someone at phamos. Editing the description makes it phamos.","Wer die Beschreibung geschrieben hat: die Definition des Doctypes selbst, Claude (KI) oder jemand bei phamos. Wer die Beschreibung ändert, macht sie zu phamos."
+Retired,Ausgemustert
+"Set by Fetch doctypes when the doctype is no longer in its app. Retired entries stay so features keep their link, but are not offered for new ones.","Wird von „Doctypes abrufen“ gesetzt, wenn der Doctype nicht mehr in seiner App ist. Ausgemusterte Einträge bleiben, damit Features ihren Link behalten, werden aber nicht mehr angeboten."
+Last Seen,Zuletzt gesehen
+When Fetch doctypes last found this doctype in its app.,Wann „Doctypes abrufen“ diesen Doctype zuletzt in seiner App gefunden hat.
+Links To,Verweist auf
+Links To (data),Verweist auf (Daten)
+"Doctypes this one links to, from its Link fields and those of its child tables. Set by Fetch doctypes.","Doctypes, auf die dieser verweist, aus seinen Link-Feldern und denen seiner Untertabellen. Gesetzt von „Doctypes abrufen“."
+"Source of the module: the app or the module folder, with branch, e.g. https://github.com/frappe/erpnext/tree/version-15/erpnext/stock. Fetch doctypes reads its doctypes from here.","Quelle des Moduls: die App oder der Modulordner mit Branch, z. B. https://github.com/frappe/erpnext/tree/version-15/erpnext/stock. „Doctypes abrufen“ liest die Doctypes von hier."
+Doctypes Fetched On,Doctypes abgerufen am
+Last Fetch,Letzter Abruf
+Modules Touched,Berührte Module
+Modules touched,Berührte Module
+Fetch doctypes,Doctypes abrufen
+No doctypes in the library yet.,Noch keine Doctypes in der Bibliothek.
+{0} doctypes,{0} Doctypes
+Retired: no longer in the app,Ausgemustert: nicht mehr in der App
+No links recorded.,Keine Verweise erfasst.
+partially,teilweise
+The repository link is not a web address: {0},Der Repository-Link ist keine Webadresse: {0}
+The repository link does not name a repository: {0},Der Repository-Link nennt kein Repository: {0}
+{0} could not be reached: {1},{0} war nicht erreichbar: {1}
+{0} refused the request ({1}). Check the token or try again later.,{0} hat die Anfrage abgelehnt ({1}). Prüfen Sie das Token oder versuchen Sie es später erneut.
+Not found on {0}: {1},Nicht gefunden auf {0}: {1}
+{0} answered {1}.,{0} hat mit {1} geantwortet.
+The repository is too large to list in one go.,"Das Repository ist zu groß, um es in einem Schritt aufzulisten."
+No doctypes found under {0}.,Keine Doctypes unter {0} gefunden.
+"{0} doctypes, {1} new, {2} changed, {3} retired","{0} Doctypes, {1} neu, {2} geändert, {3} ausgemustert"
+Set the Repository URL first.,Bitte zuerst die Repository-URL setzen.
+Fetching the doctypes of {0} in the background. Reload the form in a few minutes.,Die Doctypes von {0} werden im Hintergrund abgerufen. Laden Sie das Formular in ein paar Minuten neu.
+Failed: {0},Fehlgeschlagen: {0}
+"Failed, see the Error Log.","Fehlgeschlagen, siehe Fehlerprotokoll."

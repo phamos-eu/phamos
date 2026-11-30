@@ -21,7 +21,21 @@ class ImplementationDoctype(Document):
 		self.name = f"{name} · {self.app.strip()}" if (self.app or "").strip() else name
 
 	def validate(self):
+		self.set_description_source()
 		self.guard_showcase()
+
+	def onload(self):
+		self.set_onload("links_to", links_to_entries(self.links_to))
+
+	def set_description_source(self):
+		"""A description written or changed by hand is phamos' text (#2267). The fetch (Doctype) and Claude's
+		texts (AI) set the source themselves and pass flags.from_fetch / flags.keep_description_source."""
+		if self.flags.from_fetch or self.flags.keep_description_source:
+			return
+		before = self.get_doc_before_save()
+		old = (before.description if before else "") or ""
+		if (self.description or "") != old and (self.description or "").strip():
+			self.description_source = "phamos"
 
 	def guard_showcase(self):
 		"""The showcase flag is the confidentiality gate: nothing from a customer may reach prospects.
@@ -72,3 +86,21 @@ class ImplementationDoctype(Document):
 			order_by="implementation asc",
 		)
 		return "\n".join(implementations)
+
+
+def links_to_entries(links_to):
+	"""The doctypes an entry links to, each with its library entry where there is one (for the form)."""
+	import json
+
+	try:
+		names = json.loads(links_to or "[]")
+	except ValueError:
+		names = []
+	if not names:
+		return []
+	entries = {}
+	for row in frappe.get_all("Implementation Doctype", filters={"doctype_name": ["in", names]},
+			fields=["name", "doctype_name", "retired"], order_by="retired asc, name asc"):
+		entries.setdefault(row.doctype_name, row.name)
+	return [{"doctype": name, "entry": entries.get(name)} for name in names]
+

@@ -10,6 +10,12 @@ class ImplementationModule(Document):
 	def validate(self):
 		self.validate_dependencies()
 
+	def onload(self):
+		# Rendered on the form, not stored (#2267): the library entries of this module.
+		self.set_onload("library", frappe.get_all("Implementation Doctype", filters={"module": self.name},
+			fields=["name", "doctype_name", "kind", "retired", "description_source"],
+			order_by="retired asc, doctype_name asc", limit_page_length=0))
+
 	def validate_dependencies(self):
 		"""No self-dependency, no duplicate rows and no direct cycle A → B → A (phamos/phamos#2244)."""
 		seen = set()

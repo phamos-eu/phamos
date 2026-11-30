@@ -714,6 +714,8 @@ scheduler_events = {
     "weekly": [
         # Personal Cockpit: checklists left behind by ToDos deleted without hooks (#1554)
         "phamos.cockpits.maintenance.cleanup_orphan_todo_checklists",
+        # Implementation Doctype library: doctypes of every module from its repository (#2267)
+        "phamos.implementation.doctype_fetch.fetch_all",
     ],
     "monthly": [
         "phamos.api.send_monthly_comment_summary"
