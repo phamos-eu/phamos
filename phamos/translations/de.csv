@@ -3792,3 +3792,4 @@ Unknown answers schema {0}.,Unbekanntes Schema der Antworten: {0}.
 Skipped must be a list of question keys.,Übersprungen muss eine Liste von Fragenschlüsseln sein.
 {0} {1} is not in Item Group {2}.,{0} {1} ist nicht in der Artikelgruppe {2}.
 {0} is not valid JSON.,{0} ist kein gültiges JSON.
+When this module should be live. Empty means together with the go-live target of the whole configuration.,Wann dieses Modul live sein soll. Leer heißt: zusammen mit dem Go-Live-Ziel der ganzen Konfiguration.
