@@ -47,10 +47,13 @@
 				/>
 				<div class="flex flex-wrap gap-2">
 					<Button variant="solid" size="md" @click="download">{{ __("Download my answers") }}</Button>
-					<!-- #2247 puts the "Send to phamos" button here. -->
-					<slot v-if="canSend" name="send-to-phamos" :answers="answers" />
 					<Button size="md" variant="ghost" @click="startOver">{{ __("Start over") }}</Button>
 				</div>
+				<!-- "Send to phamos" (#2247), only where sending is possible. -->
+				<section v-if="canSend" class="mt-6 rounded-lg border border-outline-gray-2 bg-surface-white p-4">
+					<h2 class="mb-3 text-lg font-semibold text-ink-gray-9">{{ __("Send to phamos") }}</h2>
+					<slot name="send-to-phamos" :answers="answers" />
+				</section>
 			</template>
 
 			<!-- B–F: one question -->

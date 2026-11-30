@@ -11,12 +11,18 @@
 			:can-send="Boolean(boot.can_send)"
 			:lang="lang"
 			:other-language="otherLanguage"
-		/>
+		>
+			<template #send-to-phamos="{ answers }">
+				<SendToPhamos :answers="normalizeAnswers(answers)" :language="lang" />
+			</template>
+		</ConfiguratorFlow>
 	</div>
 </template>
 
 <script setup>
 import ConfiguratorFlow from "@spa/configurator/ConfiguratorFlow.vue"
+import SendToPhamos from "@spa/configurator/SendToPhamos.vue"
+import { normalizeAnswers } from "@spa/configurator/model.js"
 import { __ } from "@spa/utils/i18n.js"
 import Button from "frappe-ui/src/components/Button/Button.vue"
 import { computed, onMounted, ref } from "vue"
