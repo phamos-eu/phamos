@@ -1,0 +1,114 @@
+{
+ "actions": [],
+ "creation": "2026-11-30 10:00:00.000000",
+ "description": "Settings of the configurator, where prospects and staff describe the system they want (#2245).",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "guests_enabled",
+  "max_submissions_per_hour",
+  "column_break_general",
+  "company",
+  "default_sales_contact",
+  "options_section",
+  "hosting_item_group",
+  "column_break_options",
+  "sla_item_group"
+ ],
+ "fields": [
+  {
+   "default": "0",
+   "fieldname": "guests_enabled",
+   "fieldtype": "Check",
+   "label": "Guests Enabled",
+   "description": "Lets website visitors use the configurator without logging in. While off, nothing visitors do is saved."
+  },
+  {
+   "default": "5",
+   "fieldname": "max_submissions_per_hour",
+   "fieldtype": "Int",
+   "label": "Max Submissions per Hour",
+   "description": "How often one visitor (one IP address) may send a configuration to phamos within an hour."
+  },
+  {
+   "fieldname": "column_break_general",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "description": "The company Leads and Opportunities from the configurator are created for."
+  },
+  {
+   "fieldname": "default_sales_contact",
+   "fieldtype": "Link",
+   "label": "Default Sales Contact",
+   "options": "User",
+   "description": "Who takes care of a new configuration when nobody else is named."
+  },
+  {
+   "fieldname": "options_section",
+   "fieldtype": "Section Break",
+   "label": "Hosting and Support Options"
+  },
+  {
+   "fieldname": "hosting_item_group",
+   "fieldtype": "Link",
+   "label": "Hosting Item Group",
+   "options": "Item Group",
+   "description": "The Items of this group are offered as hosting options."
+  },
+  {
+   "fieldname": "column_break_options",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "sla_item_group",
+   "fieldtype": "Link",
+   "label": "SLA Item Group",
+   "options": "Item Group",
+   "description": "The Items of this group are offered as support agreements (SLA)."
+  }
+ ],
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-11-30 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Configurator",
+ "name": "Configurator Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "Sales Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "Sales User"
+  },
+  {
+   "read": 1,
+   "role": "phamos Implementation"
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}
