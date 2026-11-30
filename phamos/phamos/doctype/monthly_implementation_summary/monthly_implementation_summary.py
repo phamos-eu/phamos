@@ -1435,20 +1435,8 @@ def _restamp_amended_delivery_note(mis, dn):
 	if not dn.get("amended_from") or frappe.db.exists("Timesheet", {"custom_delivery_note": dn.name}):
 		return
 	own = next((d for d in _delivery_notes_of_mis(mis.name) if d.delivery_note == dn.name), None)
-	if not own or own.hours <= 0:
-		return
-	# version-15 stamps by cumulative window (_stamp_rows_in_window), which counts this amendment as
-	# delivered already. Stamp this project's open Timesheets in table order for its hours instead.
-	remaining = own.hours
-	for row in mis.timesheets_table or []:
-		if remaining <= 0.0001:
-			break
-		if row.project != own.project or not row.timesheet or flt(row.billable_hours) <= 0:
-			continue
-		if frappe.db.get_value("Timesheet", row.timesheet, "custom_delivery_note"):
-			continue
-		frappe.db.set_value("Timesheet", row.timesheet, "custom_delivery_note", dn.name, update_modified=False)
-		remaining = flt(remaining - flt(row.billable_hours), 2)
+	if own and own.hours > 0:
+		mis._stamp_timesheets_for_delivered_hours(dn.name, own.hours, own.project)
 
 
 def clear_timesheet_stamps_on_delivery_note_cancel(doc, method=None):
