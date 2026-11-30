@@ -95,11 +95,11 @@ class TestImplementationDoctypeFetch(FrappeTestCase):
 
 	# --- what is pulled ------------------------------------------------------------------------------
 
-	def test_child_tables_singles_and_other_folders_are_skipped(self):
+	def test_child_tables_and_other_folders_are_skipped_singles_kept(self):
 		result = fetch.fetch_module(MODULE, source=FakeSource(_repo()))
 		names = set(frappe.get_all("Implementation Doctype", filters={"module": MODULE}, pluck="doctype_name"))
-		self.assertEqual(names, {"Item", "Warehouse", "Bin"})
-		self.assertTrue(result.startswith("3 doctypes"))
+		self.assertEqual(names, {"Item", "Warehouse", "Bin", "Stock Settings"})
+		self.assertTrue(result.startswith("4 doctypes"))
 		item = _entry("Item")
 		self.assertEqual((item.kind, item.app, item.description_source), (fetch.KIND, APP, "Doctype"))
 		self.assertIn("buy or sell", item.description)

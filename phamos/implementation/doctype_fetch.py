@@ -4,7 +4,7 @@
 """Fetch doctypes (#2267): the Implementation Doctype library learns the doctypes of each Implementation Module
 from the module's source in GitHub or GitLab (`Implementation Module.repository_url`).
 
-Every doctype that is not a child table and not a single becomes an entry of kind "Standard DocType" with its app,
+Every doctype that is not a child table (settings doctypes included) becomes an entry of kind "Standard DocType" with its app,
 its module, the description of its definition, the doctypes it links to and when it was last seen. An entry
 whose doctype is gone from the app is retired, never deleted. A failed fetch changes nothing.
 
@@ -203,8 +203,9 @@ def links_of(meta, child_meta):
 
 
 def read_doctypes(source, prefix):
-	"""{doctype name: {"description", "links_to"}} of the doctypes under `prefix`, without child tables and
-	singles. Child tables anywhere in the repository are read for their links."""
+	"""{doctype name: {"description", "links_to"}} of the doctypes under `prefix`, without child tables.
+	Singles (settings) are included: setting them up is part of the work. Child tables anywhere in the
+	repository are read for their links."""
 	everywhere = doctype_paths(source.paths())
 	in_scope = doctype_paths(everywhere.values(), prefix)
 	cache = {}
@@ -226,7 +227,7 @@ def read_doctypes(source, prefix):
 		meta = meta_at(path)
 		if not meta or meta.get("doctype") != "DocType" or not meta.get("name"):
 			continue
-		if meta.get("istable") or meta.get("issingle"):
+		if meta.get("istable"):
 			continue
 		result[meta["name"]] = {
 			"description": " ".join((meta.get("description") or "").split()),

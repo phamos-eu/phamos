@@ -4,7 +4,8 @@
 """Implementation Modules get their source for Fetch doctypes (#2267).
 
 Adds the modules "ERPNext Setup" and "Frappe" (not offered in the configurator) and fills the repository link of
-the ERPNext modules where it is empty. Links that are set already are kept. Runs twice without changes.
+the ERPNext modules where it is empty; HR & Payroll moves from hrms' default branch to version-15. Other links are
+kept. Runs twice without changes.
 """
 
 import frappe
@@ -45,6 +46,12 @@ NEW_MODULES = [
 ]
 
 
+# Links the catalog seed (#2244) set without branch, moved to the version our customers run.
+VERSION_15 = {
+	"https://github.com/frappe/hrms": "https://github.com/frappe/hrms/tree/version-15",
+}
+
+
 def execute():
 	frappe.reload_doc("phamos", "doctype", "implementation_module")
 	frappe.reload_doc("phamos", "doctype", "implementation_doctype")
@@ -57,3 +64,6 @@ def execute():
 				"Implementation Module", module, "repository_url"):
 			frappe.db.set_value("Implementation Module", module, "repository_url", ERPNEXT + folder,
 				update_modified=False)
+	for old, new in VERSION_15.items():
+		for module in frappe.get_all("Implementation Module", filters={"repository_url": old}, pluck="name"):
+			frappe.db.set_value("Implementation Module", module, "repository_url", new, update_modified=False)
