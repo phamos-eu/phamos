@@ -50,8 +50,8 @@
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Status",
-   "options": "Draft\nSubmitted\nIn Review\nClarifying\nQuoted\nWon\nLost\nCancelled",
-   "description": "Where the configuration stands: Draft while it is being filled in, Submitted once it was sent to phamos, then the steps of the sales conversation."
+   "options": "Draft\nSent\nIn Review\nClarifying\nQuoted\nWon\nLost\nCancelled",
+   "description": "Where the configuration stands: Draft while it is being filled in, Sent once it was sent to phamos, then the steps of the sales conversation."
   },
   {
    "fieldname": "origin",
@@ -64,7 +64,7 @@
   {
    "fieldname": "submitted_on",
    "fieldtype": "Datetime",
-   "label": "Submitted On",
+   "label": "Sent On",
    "read_only": 1,
    "description": "When the configuration was first sent to phamos. Set once and never changed."
   },
@@ -241,7 +241,7 @@
    "fieldtype": "Select",
    "in_standard_filter": 1,
    "label": "Top Priority",
-   "options": "\nTime\nBudget\nScope",
+   "options": "\nGo-Live Date\nBudget\nScope",
    "read_only": 1,
    "description": "What matters most to you. Taken from the first entry of the priority order."
   },

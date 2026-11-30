@@ -65,6 +65,9 @@ class TestImplementationConfiguration(FrappeTestCase):
 		configuration.priority_order = "scope,budget,time"
 		configuration.save()
 		self.assertEqual(configuration.top_priority, "Scope")
+		configuration.priority_order = "time"
+		configuration.save()
+		self.assertEqual(configuration.top_priority, "Go-Live Date")
 		configuration.priority_order = ""
 		configuration.save()
 		self.assertFalse(configuration.top_priority)
@@ -74,7 +77,7 @@ class TestImplementationConfiguration(FrappeTestCase):
 	def test_submitted_on_set_once_and_kept(self):
 		configuration = make_configuration(submitted_on="2026-01-01 10:00:00")
 		self.assertIsNone(configuration.submitted_on)
-		configuration.status = "Submitted"
+		configuration.status = "Sent"
 		configuration.save()
 		submitted_on = configuration.submitted_on
 		self.assertTrue(submitted_on)

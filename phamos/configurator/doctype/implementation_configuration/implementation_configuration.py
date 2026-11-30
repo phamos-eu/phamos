@@ -19,7 +19,7 @@ from frappe.utils.nestedset import get_descendants_of
 
 MIN_LEVEL, MAX_LEVEL = 1, 6
 SCHEMA_VERSIONS = {1}
-PRIORITY_KEYS = {"time": "Time", "budget": "Budget", "scope": "Scope"}
+PRIORITY_KEYS = {"time": "Go-Live Date", "budget": "Budget", "scope": "Scope"}
 
 
 class ImplementationConfiguration(Document):
@@ -58,12 +58,12 @@ class ImplementationConfiguration(Document):
 		self.top_priority = PRIORITY_KEYS[keys[0]] if keys else None
 
 	def set_submitted_on(self):
-		"""Set when the configuration is first submitted; never changed afterwards, nor set by hand."""
+		"""Set when the configuration is first sent to phamos; never changed afterwards, nor set by hand."""
 		before = self.get_doc_before_save()
 		if before and before.submitted_on:
 			self.submitted_on = before.submitted_on
 		else:
-			self.submitted_on = now_datetime() if self.status == "Submitted" else None
+			self.submitted_on = now_datetime() if self.status == "Sent" else None
 
 	def validate_answers(self):
 		answers = _parse_json(self.answers, _("Answers"))
