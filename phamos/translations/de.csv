@@ -3748,3 +3748,31 @@ Nothing needs attention.,Nichts braucht Aufmerksamkeit.
 {0}+ records,{0}+ Datensätze
 1 record,1 Datensatz
 MRs merged,MRs gemergt
+Configurator,Konfigurator
+Official app,Offizielle App
+phamos app,phamos-App
+Community app,Community-App
+ERPNext module,ERPNext-Modul
+Publisher,Herausgeber
+Repository URL,Repository-URL
+Offered in Configurator,Im Konfigurator angeboten
+Configurator Sort,Reihenfolge im Konfigurator
+Short Description (English),Kurzbeschreibung (Englisch)
+Short Description (German),Kurzbeschreibung (Deutsch)
+Works Best Together With,Passt am besten zu
+Works best together with,Passt am besten zu
+Strength,Stärke
+Reason (English),Begründung (Englisch)
+Reason (German),Begründung (Deutsch)
+Implementation Module Dependency,Abhängigkeit des Implementierungsmoduls
+Strong dependency,Starke Abhängigkeit
+Medium dependency,Mittlere Abhängigkeit
+Light dependency,Leichte Abhängigkeit
+Popularity,Beliebtheit
+Chosen by most of our customers,Von den meisten unserer Kunden gewählt
+Often chosen,Oft gewählt
+Sometimes chosen,Manchmal gewählt
+"Modules and apps that {0} works best with, and why.","Module und Apps, mit denen {0} am besten zusammenarbeitet, und warum."
+{0} cannot depend on itself.,{0} kann nicht von sich selbst abhängen.
+{0} is listed more than once under Works Best Together With.,{0} steht mehrfach unter „Passt am besten zu“.
+"{0} already depends on {1}, so {1} cannot depend on {0}.","{0} hängt bereits von {1} ab, daher kann {1} nicht von {0} abhängen."
