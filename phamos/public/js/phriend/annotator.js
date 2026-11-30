@@ -5,7 +5,7 @@
 // double-click edits a text, the arrow keys nudge it, Undo reverses the last action (shapes.js).
 
 import { IS_MAC } from "./shortcut";
-import { History, bounds, moved, shape_at } from "./shapes";
+import { History, bounds, moved, shape_at, text_pad, wrap_text } from "./shapes";
 import { escape_html } from "./util";
 
 // screen pixels around a drawing that still grab it
@@ -276,7 +276,7 @@ export class Annotator {
 		return Math.hypot(b.x - a.x, b.y - a.y);
 	}
 
-	// ---- text: click on the screenshot, type, Enter (or click away) to place it
+	// ---- text: click on the screenshot and type, Enter for a new line; click away to place it
 
 	font(size) {
 		return `600 ${size}px Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
@@ -291,14 +291,25 @@ export class Annotator {
 		return width;
 	}
 
+	// widest a label at x may be and stay on the screenshot (screenshot pixels)
+	text_room(x, size) {
+		return Math.max(this.canvas.width - x - text_pad({ size }) * 2, size * 4);
+	}
+
+	// the label's lines, wrapped to fit the screenshot, and the widest one
+	text_layout(x, size, text) {
+		const lines = wrap_text(text, this.text_room(x, size), (t) => this.text_width(size, t));
+		return { lines, width: Math.max(...lines.map((l) => this.text_width(size, l))) };
+	}
+
 	// Opens the text box at p (screenshot pixels). index: the text drawing it edits, -1 for a new one.
 	start_text(p, value = "", index = -1) {
 		const scale = this.scale();
 		const rect = this.canvas.getBoundingClientRect();
 		const wrap = this.wrap.getBoundingClientRect();
-		const input = document.createElement("input");
-		input.type = "text";
+		const input = document.createElement("textarea");
 		input.className = "text-input";
+		input.rows = 1;
 		input.placeholder = this.__("Type here…");
 		input.value = value;
 		input.style.left = `${rect.left - wrap.left + this.wrap.scrollLeft + p.x / scale}px`;
@@ -307,12 +318,22 @@ export class Annotator {
 		this.editing = { input, x: p.x, y: p.y, index };
 		if (index >= 0) this.redraw(); // the text box stands in for the drawing while it is edited
 
+		// grows with the text, wrapping at the right edge of the screenshot as the placed label does
+		const size = 18 * scale;
+		const room = this.text_room(p.x, size) / scale;
+		const fit = () => {
+			const widest = Math.max(0, ...input.value.split("\n").map((l) => this.text_width(size, l) / scale));
+			input.style.minWidth = `${Math.min(180, room)}px`;
+			input.style.width = `${Math.min(room, Math.max(180, widest + 16))}px`;
+			input.style.height = "auto";
+			input.style.height = `${input.scrollHeight + 4}px`;
+		};
+		input.addEventListener("input", fit);
+		fit();
+
 		input.addEventListener("keydown", (ev) => {
-			ev.stopPropagation(); // Enter and Escape belong to the text box, not to the flow
-			if (ev.key === "Enter") {
-				ev.preventDefault();
-				this.commit_text();
-			} else if (ev.key === "Escape") {
+			ev.stopPropagation(); // Enter (a new line) and Escape belong to the text box, not to the flow
+			if (ev.key === "Escape") {
 				ev.preventDefault();
 				this.cancel_text();
 			}
@@ -332,7 +353,7 @@ export class Annotator {
 			const s = this.shapes[editing.index];
 			if (!text) this.history.remove(editing.index);
 			else if (text !== s.text) {
-				this.history.replace(editing.index, { ...s, text, width: this.text_width(s.size, text) });
+				this.history.replace(editing.index, { ...s, text, ...this.text_layout(s.x, s.size, text) });
 			}
 			this.redraw();
 			return;
@@ -346,7 +367,7 @@ export class Annotator {
 			y: editing.y,
 			text,
 			size,
-			width: this.text_width(size, text),
+			...this.text_layout(editing.x, size, text),
 			w: 4 * scale,
 		});
 		this.redraw();
@@ -508,14 +529,14 @@ export class Annotator {
 		ctx.save();
 		ctx.font = this.font(s.size);
 		ctx.textBaseline = "top";
-		const pad = s.size * 0.3;
-		const width = ctx.measureText(s.text).width;
+		const lines = s.lines || [s.text];
+		const b = bounds(s);
 		ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
-		ctx.fillRect(s.x - pad, s.y - pad, width + pad * 2, s.size * 1.2 + pad * 2);
+		ctx.fillRect(b.x1, b.y1, b.x2 - b.x1, b.y2 - b.y1);
 		ctx.lineWidth = s.w / 2;
-		ctx.strokeRect(s.x - pad, s.y - pad, width + pad * 2, s.size * 1.2 + pad * 2);
+		ctx.strokeRect(b.x1, b.y1, b.x2 - b.x1, b.y2 - b.y1);
 		ctx.fillStyle = RED;
-		ctx.fillText(s.text, s.x, s.y + s.size * 0.1);
+		lines.forEach((line, i) => ctx.fillText(line, s.x, s.y + s.size * (0.1 + i * 1.2)));
 		ctx.restore();
 	}
 
