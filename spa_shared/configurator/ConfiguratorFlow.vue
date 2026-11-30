@@ -96,7 +96,15 @@
 					</section>
 				</template>
 				<form v-else @submit.prevent="next">
-					<QuestionScreen ref="question" :screen="screen" :value="valueOf(screen)" :items="catalog[screen.source] || []" @update="update" />
+					<QuestionScreen
+						ref="question"
+						:screen="screen"
+						:value="valueOf(screen)"
+						:items="catalog[screen.source] || []"
+						:modules="chosenModules"
+						@update="update"
+						@module-date="moduleDate"
+					/>
 				</form>
 				<section v-if="screen.examples" class="flex flex-col gap-1">
 					<h2 class="text-sm font-medium text-ink-gray-7">{{ __("Examples from other companies") }}</h2>
@@ -142,6 +150,7 @@ import {
 	readFile,
 	saveProgress,
 	setLevel,
+	setModuleGoLive,
 	toggleModule,
 } from "./model.js"
 import { buildScreens, buildStages, isStageEnd, levelLabels } from "./screens.js"
@@ -288,7 +297,7 @@ function update(value) {
 
 function emptyValue(s) {
 	if (s.type === "number") return null
-	if (s.type === "list") return []
+	if (s.type === "list" || s.type === "dates") return []
 	return ""
 }
 
@@ -299,12 +308,26 @@ function skip(unknown) {
 	markSkipped(answers, s.key, unknown)
 	// Module choices of a card grid stay; any other answer of a skipped question goes.
 	if (s.type !== "cards") setValue(s, unknown && s.unknownValue ? s.unknownValue : emptyValue(s))
+	if (s.type === "golive") for (const row of answers.modules) row.go_live_date = ""
 	next()
 }
 
 function toggle(name) {
 	toggleModule(answers, name)
 	markAnswered(answers, screen.value.key)
+}
+
+/** The chosen modules and apps in catalog order, for the go-live table. */
+const chosenModules = computed(() =>
+	(props.catalog.modules || [])
+		.map((m) => ({ module: m.name, title: m.title, row: answers.modules.find((r) => r.module === m.name) }))
+		.filter((entry) => entry.row)
+		.map((entry) => ({ module: entry.module, title: entry.title, go_live_date: entry.row.go_live_date || "" }))
+)
+
+function moduleDate(name, date) {
+	setModuleGoLive(answers, name, date)
+	if (date) markAnswered(answers, screen.value.key)
 }
 
 function levelOf(name) {

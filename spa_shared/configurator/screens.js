@@ -2,8 +2,9 @@
 // of modules and apps. Texts are English source strings, translated through the `__` passed in, so
 // `bench get-untranslated` finds every one of them here.
 //
-// Screen types: intro, choice, cards (modules or apps), items (hosting / SLA), list, date, number,
-// text, rank, summary. `key` is what Skip and "I don't know" record in `skipped`.
+// Screen types: intro, choice, cards (modules or apps), items (hosting / SLA), list, date, golive
+// (whole system and per module), dates (a table of dates), number, text, rank, summary.
+// `key` is what Skip and "I don't know" record in `skipped`.
 
 /** @param {(text: string, replace?: any[]) => string} __ */
 export function buildStages(__) {
@@ -185,7 +186,8 @@ export function buildScreens(__, available = { hosting: [], sla: [], apps: [] })
 		{
 			id: "go_live_target",
 			stage: "E",
-			type: "date",
+			// one date for the whole system, then one per chosen module (Configuration Module.go_live_date)
+			type: "golive",
 			key: "go_live_target",
 			field: "go_live_target",
 			question: __("When should the system be live?"),
@@ -194,12 +196,20 @@ export function buildScreens(__, available = { hosting: [], sla: [], apps: [] })
 		{
 			id: "special_dates",
 			stage: "E",
-			type: "text",
+			type: "dates",
 			key: "special_dates",
 			answer: "special_dates",
 			question: __("Are there dates we should know about?"),
 			why: __("For example the end of your fiscal year, a busy season or holidays."),
-			placeholder: __("For example: fiscal year ends in June, no changes in December"),
+			suggestions: [
+				__("Fiscal year end"),
+				__("Inventory count"),
+				__("Busy season"),
+				__("Company holidays"),
+				__("Trade fair"),
+				__("Annual audit"),
+				__("New price lists"),
+			],
 		},
 		{
 			id: "planned_hours_per_week",
