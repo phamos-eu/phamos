@@ -543,6 +543,7 @@ def system_prompt():
         + "A change includes a test that fails without it. Send each changed file "
         + "in full. Paths stay inside this app. Do not include a diff. "
         + "The description is markdown with these headings, in this order. "
+        + "Short sentences and everyday words, so the person on the task can read it. "
         + "## Summary — two or three sentences a person who does not write code can understand. No file names. "
         + "## What the user will see — where it appears after the change, and the empty case. "
         + "Add a short labelled layout when a screen changes. When nothing on a screen changes, "

@@ -453,4 +453,7 @@ class TestIssuePlan(FrappeTestCase):
         self.assertIn("## 3. What we will add in the code", text)
         self.assertIn("## 4. Decisions", text)
         self.assertIn("### What it will look like", text)
+        self.assertIn("person on this task", text)
+        self.assertIn("decides these by replying here", text)
+        self.assertIn("everyday words", text)
         self.assertNotIn("disable-model-invocation", text)

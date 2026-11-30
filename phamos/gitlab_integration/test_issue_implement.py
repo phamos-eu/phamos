@@ -541,4 +541,5 @@ class TestIssueImplement(FrappeTestCase):
         self.assertIn("## What the user will see", text)
         self.assertIn("## What changed in the code", text)
         self.assertIn("## Tests", text)
+        self.assertIn("everyday words", text)
         self.assertNotIn("disable-model-invocation", text)
