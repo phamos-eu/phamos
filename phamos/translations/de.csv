@@ -3748,3 +3748,46 @@ Nothing needs attention.,Nichts braucht Aufmerksamkeit.
 {0}+ records,{0}+ Datensätze
 1 record,1 Datensatz
 MRs merged,MRs gemergt
+Configurator,Konfigurator
+Implementation Configuration,Implementierungskonfiguration
+Configuration Module,Konfigurationsmodul
+Configurator Settings,Konfigurator-Einstellungen
+Implementation,Implementierung
+Not decided,Noch offen
+Visitor,Besucher
+Staff,Mitarbeitende
+In Review,In Prüfung
+Clarifying,In Klärung
+Quoted,Angeboten
+Won,Gewonnen
+Submitted On,Gesendet am
+Sales Contact,Vertriebskontakt
+Main Interest,Hauptinteresse
+Used ERPNext Before,ERPNext schon genutzt
+Not sure,Nicht sicher
+What You Need,Was Sie brauchen
+Hosting,Hosting
+Hosting and Support,Hosting und Support
+Timeline and Budget,Zeitplan und Budget
+Go-Live Target,Geplanter Go-Live
+Planned Hours per Week,Geplante Stunden pro Woche
+Budget Range,Budgetrahmen
+Priority Order,Reihenfolge der Prioritäten
+Top Priority,Wichtigste Priorität
+Other Answers,Weitere Antworten
+Answers,Antworten
+Guests Enabled,Gäste zugelassen
+Max Submissions per Hour,Max. Einsendungen pro Stunde
+Default Sales Contact,Standard-Vertriebskontakt
+Hosting and Support Options,Hosting- und Support-Optionen
+Hosting Item Group,Artikelgruppe für Hosting
+SLA Item Group,Artikelgruppe für SLA
+Row {0}: the target level must be between 1 and 6.,Zeile {0}: Das Ziel-Level muss zwischen 1 und 6 liegen.
+Module {0} is listed more than once.,Modul {0} ist mehr als einmal aufgeführt.
+"Unknown priority {0}. Use time, budget and scope.","Unbekannte Priorität {0}. Verwenden Sie time, budget und scope."
+Each priority may appear only once.,Jede Priorität darf nur einmal vorkommen.
+Answers must be an object with a schema version.,Die Antworten müssen ein Objekt mit Schema-Version sein.
+Unknown answers schema {0}.,Unbekanntes Schema der Antworten: {0}.
+Skipped must be a list of question keys.,Übersprungen muss eine Liste von Fragenschlüsseln sein.
+{0} {1} is not in Item Group {2}.,{0} {1} ist nicht in der Artikelgruppe {2}.
+{0} is not valid JSON.,{0} ist kein gültiges JSON.
