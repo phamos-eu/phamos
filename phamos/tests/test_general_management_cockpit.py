@@ -102,7 +102,7 @@ class TestGeneralManagementAccess(FrappeTestCase):
 			frappe.db.get_single_value(COCKPIT_SETTINGS, f"{prefix}_department")
 			for prefix, _color in COCKPITS.values()
 			# cockpits without a department of their own
-			if prefix not in ("general_management", "personal", "implementation")
+			if prefix not in ("general_management", "personal", "implementation", "team")
 		}
 		departments = [
 			name

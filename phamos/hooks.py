@@ -72,6 +72,13 @@ add_to_apps_screen = [
 		"has_permission": "phamos.api.general_management_spa.check_app_permission",
 	},
 	{
+		"name": "team_cockpit",
+		"logo": "/assets/phamos/manifest/team-icon-192.png",
+		"title": "Team Cockpit",
+		"route": "/team-cockpit",
+		"has_permission": "phamos.api.team_cockpit.check_app_permission",
+	},
+	{
 		"name": "scan",
 		"logo": "/assets/phamos/manifest/scan-icon-192.png",
 		"title": "Lead Scan",
@@ -205,6 +212,8 @@ website_route_rules = [
     {"from_route": "/general-management-cockpit/<path:app_path>", "to_route": "general_management_spa"},
     {"from_route": "/implementation-cockpit", "to_route": "implementation_cockpit"},
     {"from_route": "/implementation-cockpit/<path:app_path>", "to_route": "implementation_cockpit"},
+    {"from_route": "/team-cockpit", "to_route": "team_cockpit"},
+    {"from_route": "/team-cockpit/<path:app_path>", "to_route": "team_cockpit"},
     {"from_route": "/scan", "to_route": "scan"},
     {"from_route": "/scan/<path:app_path>", "to_route": "scan"},
 ]
@@ -302,7 +311,7 @@ after_migrate = [
 	"phamos.phriend.setup.after_migrate",  # Phriend fields on Issue, default settings (#1850)
 	"phamos.setup.ops_inbox.ensure_ops_inbox_setup",
 	"phamos.web_profile.setup.after_migrate",  # Web Page "Language" / "Translation Of" fields
-	"phamos.cockpits.setup.after_migrate",  # Task Owner on Task (#1751), ToDo fields of the Personal Cockpit (#1553)
+	"phamos.cockpits.setup.after_migrate",  # ToDo fields (#1553), Task Owner on Task (#1751), Team on Issue and Task (#1955)
 	"phamos.setup.issue_assistant.after_migrate",  # Issue Assistant role, user, bot, agent, Customer switch (#2111)
 	"phamos.marketing.setup.after_migrate",  # Lead Source "Event" for event registrations
 	"phamos.api.issue_chat.add_raven_indexes",  # record chats look channels up by record (#1794)
@@ -420,8 +429,14 @@ doc_events = {
         "on_update": [
             "phamos.events.team_daily_schedule.sync_events_from_parent",
             "phamos.web_profile.mirror.push_to_profiles",
+            # the team chat's members follow the team (#1978)
+            "phamos.cockpits.team_chat.on_team_update",
         ],
         "on_trash": "phamos.events.team_daily_schedule.cleanup_events_on_parent_trash"
+    },
+    # a team's chat is for the team's people only (#1978)
+    "Raven Channel Member": {
+        "before_insert": "phamos.cockpits.team_chat.check_channel_member",
     },
     "Communication": {
         "on_update": "phamos.events.communication.copy_attachments_to_reference_doc"
@@ -616,6 +631,8 @@ scheduler_events = {
         "phamos.phamos.doctype.implementation_release.implementation_release.refresh_all_release_checks",
         "phamos.api.send_daily_timesheet_comment_summary",
         "phamos.phamos.doctype.team.team.update_all_teams_weekly_holidays",
+        # Team Cockpit: successes found by the daily rules (#1981)
+        "phamos.cockpits.team_successes.run_all_teams",
         # MIS: on 1st only — previous calendar month; see create_monthly_implementation_summaries docstring
         "phamos.phamos.doctype.monthly_implementation_summary.create_monthly_implementation_summaries.create_monthly_implementation_summaries",
         "phamos.api.send_daily_birthday_wishes",
@@ -644,6 +661,10 @@ scheduler_events = {
         # Keep GitLab projects/milestones/issues fresh, including already synced issues.
         "30 */2 * * *": [
             "phamos.gitlab_integration.gitlab_utils.sync_gitlab_data_background",
+        ],
+        # Team Cockpit: morning summary of what needs attention, weekdays (#2235).
+        "30 7 * * 1-5": [
+            "phamos.cockpits.team_attention.post_all_summaries",
         ],
         # Personal Cockpit: end focus sessions that ran past their limit (#1556).
         "*/5 * * * *": [

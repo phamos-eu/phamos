@@ -29,6 +29,7 @@ COCKPITS = {
 	"/software-development-cockpit": ("software_development", "#334155"),
 	"/general-management-cockpit": ("general_management", "#a16207"),
 	"/implementation-cockpit": ("implementation", "#0f766e"),
+	"/team-cockpit": ("team", "#1d4ed8"),
 	"/personal-cockpit": ("personal", "#0e7490"),
 }
 
