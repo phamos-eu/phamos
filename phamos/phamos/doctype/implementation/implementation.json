@@ -276,7 +276,7 @@
    "fieldname": "target_level",
    "fieldtype": "HTML",
    "label": "Target Level",
-   "options": "<div><h6>Target Level 0-10 (0= not implementing, 10 = full implementation , 5 = basic implementation )</h6></div>\n\n"
+   "options": "<div><h6>Target Level 1-6 (1 = Inception, 2 = Initial Development, 3 = Development, 4 = Go Live, 5 = Live Development, 6 = Support)</h6></div>\n\n"
   },
   {
    "fieldname": "module_chart",
@@ -791,7 +791,7 @@
    "group": "Planning"
   }
  ],
- "modified": "2026-11-18 22:00:00.000000",
+ "modified": "2026-11-30 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Phamos",
  "name": "Implementation",
