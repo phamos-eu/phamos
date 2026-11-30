@@ -58,6 +58,27 @@ def analysis():
 
 _KIND_LINE = re.compile(r"^kind:\s*(question|summary|plan)\s*$", re.IGNORECASE)
 _FENCE = re.compile(r"^```[a-z]*\s*|\s*```$", re.IGNORECASE)
+_SUMMARY_HEADING = re.compile(
+    r"^##\s+(?:1\.\s+)?(?:summary|requirements)\b",
+    re.IGNORECASE,
+)
+# The approved draft. Section 1 is for anyone. Section 2 is for the functional
+# consultant. Section 3 is for the developer. Section 4 is only for a decision
+# a person still has to take.
+SUMMARY_SECTIONS = """
+## 1. Summary
+Two or three short sentences. Say what we want to do and why, in words a person who does not write code can understand. No file names and no function names.
+
+## 2. What we will build
+For the functional consultant. Say what the person using the system will get, where it sits on the screen they already know, and what we will not build.
+Then add a heading "### What it will look like". Draw the screen after the change as a labelled layout inside a fenced block, so they can see where the new part sits. Show the normal case and the empty case. When the issue already has a screenshot, say what on that screenshot stays and what is new. This job cannot attach a new image, so the layout is the picture. When nothing on a screen changes, write "No screen change" and say what the person checks instead.
+
+## 3. What we will add in the code
+For the developer. Short steps. Each step says what we add, which file or function it belongs next to, and why. Cite only paths the excerpts show. Explain the idea in plain words before the technical name, so a developer can learn it. Say what we reuse, and what we must not write a second time. End with the tests: what each test proves, and that it fails without the change.
+
+## 4. Decisions
+Only questions a person must still decide. A question the excerpts already answer belongs in section 3, not here. For each decision, give the question, the options, and your recommendation. When nothing is waiting, write: No decision is waiting.
+"""
 
 
 def _turn_from_json(text):
@@ -92,7 +113,7 @@ def parse_turn(text):
         body = "\n".join(lines[1:]).strip()
         if body:
             return match.group(1).lower(), body
-    kind = "summary" if fenced.lower().startswith("## requirements") else "question"
+    kind = "summary" if _SUMMARY_HEADING.match(fenced) else "question"
     print("Planner reply was not JSON. Posting the text as a planning comment.")
     return kind, fenced
 
@@ -256,10 +277,11 @@ def system_prompt():
         + "the markdown. No JSON. "
         + "kind: question — say what the excerpts already show, cite the paths, then ask "
         + "exactly one question and give your recommendation. "
-        + "kind: summary — write a Requirements section and an Implementation plan section, "
-        + "including anything still open. Use summary only when those two sections can "
-        + "be written, or when Must summarise now is yes. "
-        + "Never use kind: plan."
+        + "kind: summary — write the four sections below, in this order, with these headings. "
+        + "Plain sentences. Lists where they are easier to read. "
+        + "Use summary only when those four sections can be written, or when Must summarise now is yes. "
+        + "Never use kind: plan.\n"
+        + SUMMARY_SECTIONS
     )
 
 
@@ -295,7 +317,7 @@ def call_planner(title, description, thread, images, code, previous_kind, questi
     try:
         response = client.messages.create(
             model=shared.MODEL,
-            max_tokens=4000,
+            max_tokens=8000,
             system=system,
             messages=[{"role": "user", "content": content}],
         )
