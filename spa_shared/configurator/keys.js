@@ -1,0 +1,41 @@
+// Keyboard of the configurator (#2246): 1–9 choose, Enter continue, ← back, S skip, ? why we ask,
+// Esc closes. Only Esc works while the focus is in a text field, so typing is never an answer.
+
+const NOT_TEXT_INPUTS = new Set(["button", "checkbox", "radio", "submit", "reset", "file", "range", "color"])
+
+/** Whether typing in `target` would type text (inputs, textareas, selects, contenteditable). */
+export function isTextField(target) {
+	if (!target || !target.tagName) return false
+	const tag = target.tagName.toLowerCase()
+	if (tag === "textarea" || tag === "select") return true
+	if (tag === "input") return !NOT_TEXT_INPUTS.has((target.type || "text").toLowerCase())
+	return Boolean(target.isContentEditable)
+}
+
+/**
+ * The configurator action for a keydown event, or null.
+ * @returns {{action: "choose", index: number} | {action: "next"|"back"|"skip"|"why"|"escape"} | null}
+ */
+export function shortcut(event) {
+	if (event.altKey || event.ctrlKey || event.metaKey) return null
+	if (event.key === "Escape") return { action: "escape" }
+	const target = event.target
+	if (isTextField(target)) return null
+	if (/^[1-9]$/.test(event.key)) return { action: "choose", index: Number(event.key) - 1 }
+	switch (event.key) {
+		case "Enter": {
+			// A focused button or link does its own thing on Enter.
+			const tag = target?.tagName?.toLowerCase()
+			return tag === "button" || tag === "a" ? null : { action: "next" }
+		}
+		case "ArrowLeft":
+			return { action: "back" }
+		case "s":
+		case "S":
+			return { action: "skip" }
+		case "?":
+			return { action: "why" }
+		default:
+			return null
+	}
+}
