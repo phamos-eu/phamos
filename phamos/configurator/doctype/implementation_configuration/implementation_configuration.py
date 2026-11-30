@@ -98,7 +98,10 @@ class ImplementationConfiguration(Document):
 
 	def to_implementation_items(self):
 		"""The modules as rows for Implementation.modules (Implementation Item)."""
-		return [{"module": row.module, "target_level": cint(row.target_level)} for row in self.modules]
+		return [
+			{"module": row.module, "target_level": cint(row.target_level), "comments": row.comments}
+			for row in self.modules
+		]
 
 
 def _parse_json(value, label):

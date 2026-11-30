@@ -103,11 +103,14 @@ class TestImplementationConfiguration(FrappeTestCase):
 		configuration = make_configuration([(MODULES[0], 5), (MODULES[1], 2)])
 		self.assertEqual(
 			configuration.to_implementation_items(),
-			[{"module": MODULES[0], "target_level": 5}, {"module": MODULES[1], "target_level": 2}],
+			[
+				{"module": MODULES[0], "target_level": 5, "comments": None},
+				{"module": MODULES[1], "target_level": 2, "comments": None},
+			],
 		)
 		# the rows fit Implementation.modules
 		item_fields = {df.fieldname for df in frappe.get_meta("Implementation Item").fields}
-		self.assertTrue({"module", "target_level"} <= item_fields)
+		self.assertTrue({"module", "target_level", "comments"} <= item_fields)
 
 	def test_hosting_must_be_in_the_configured_item_group(self):
 		groups = {}

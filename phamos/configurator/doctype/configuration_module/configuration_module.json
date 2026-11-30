@@ -7,7 +7,7 @@
  "field_order": [
   "module",
   "target_level",
-  "note"
+  "comments"
  ],
  "fields": [
   {
@@ -31,7 +31,7 @@
   },
   {
    "columns": 4,
-   "fieldname": "note",
+   "fieldname": "comments",
    "fieldtype": "Small Text",
    "in_list_view": 1,
    "label": "Note",
