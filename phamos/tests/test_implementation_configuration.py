@@ -54,6 +54,13 @@ class TestImplementationConfiguration(FrappeTestCase):
 		).insert(ignore_permissions=True)
 		self.assertEqual(configuration.modules[0].target_level, 4)
 
+	def test_module_keeps_its_go_live_date(self):
+		configuration = frappe.get_doc({"doctype": "Implementation Configuration", "modules": [
+			{"module": MODULES[0], "go_live_date": "2027-03-31"}, {"module": MODULES[1]}]}).insert(ignore_permissions=True)
+		configuration.reload()
+		self.assertEqual(str(configuration.modules[0].go_live_date), "2027-03-31")
+		self.assertIsNone(configuration.modules[1].go_live_date)
+
 	def test_a_module_only_once(self):
 		self.assertRaises(frappe.ValidationError, make_configuration, [(MODULES[0], 3), (MODULES[0], 4)])
 

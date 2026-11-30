@@ -3955,3 +3955,4 @@ Too many requests. Please wait a moment and try again.,Zu viele Anfragen. Bitte 
 The configurator could not be loaded. Please try again.,Der Konfigurator konnte nicht geladen werden. Bitte versuchen Sie es erneut.
 The configurator is not open yet.,Der Konfigurator ist noch nicht geöffnet.
 "Our configurator is coming soon. Until then, tell us what you need and we will get back to you.","Unser Konfigurator kommt bald. Bis dahin schreiben Sie uns, was Sie brauchen, und wir melden uns bei Ihnen."
+When this module should be live. Empty means together with the go-live target of the whole configuration.,Wann dieses Modul live sein soll. Leer heißt: zusammen mit dem Go-Live-Ziel der ganzen Konfiguration.
