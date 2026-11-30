@@ -23,11 +23,48 @@
 			</span>
 		</button>
 
-		<div v-if="module.popularity || partners.length" class="flex flex-col gap-1 pl-8 text-sm text-ink-gray-5">
+		<div v-if="module.popularity || hasMore" class="flex flex-wrap items-baseline gap-x-3 gap-y-1 pl-8 text-sm text-ink-gray-5">
 			<span v-if="module.popularity">
 				{{ module.popularity }}<template v-if="module.popularity_count != null"> ({{ module.popularity_count }})</template>
 			</span>
-			<span v-if="partners.length">{{ __("Works best together with: {0}", [partners.join(", ")]) }}</span>
+			<button
+				v-if="hasMore"
+				type="button"
+				class="text-ink-gray-6 underline"
+				:aria-expanded="moreOpen"
+				:aria-controls="moreId"
+				@click="moreOpen = !moreOpen"
+			>
+				{{ moreOpen ? __("Less") : __("More") }}
+			</button>
+		</div>
+
+		<div v-if="moreOpen" :id="moreId" class="flex flex-col gap-2 pl-8 text-sm text-ink-gray-7">
+			<p v-if="page.summary && page.summary !== module.short_description">{{ page.summary }}</p>
+			<p v-if="page.complexity || page.duration" class="text-ink-gray-6">
+				<template v-if="page.complexity">{{ __("Complexity: {0}", [page.complexity]) }}</template>
+				<template v-if="page.complexity && page.duration"> · </template>
+				<template v-if="page.duration">{{ __("Typical duration: {0}", [page.duration]) }}</template>
+			</p>
+			<div v-if="dependencies.length">
+				<p class="font-medium text-ink-gray-8">{{ __("Works best together with") }}</p>
+				<ul class="mt-1 flex flex-col gap-1">
+					<li v-for="dep in dependencies" :key="dep.module">
+						<span class="text-ink-gray-8">{{ dep.title }}</span>
+						<span class="text-ink-gray-5"> ({{ dep.strength_label }})</span>
+						<template v-if="dep.reason">: {{ dep.reason }}</template>
+					</li>
+				</ul>
+			</div>
+			<p v-if="module.publisher" class="text-ink-gray-6">{{ __("Publisher: {0}", [module.publisher]) }}</p>
+			<div class="flex flex-wrap gap-x-4 gap-y-1">
+				<a v-if="page.url" :href="page.url" target="_blank" rel="noopener" class="text-ink-gray-7 underline">
+					{{ __("Open the module page") }}
+				</a>
+				<a v-if="safeRepository" :href="safeRepository" target="_blank" rel="noopener noreferrer" class="text-ink-gray-7 underline">
+					{{ __("Source code") }}
+				</a>
+			</div>
 		</div>
 
 		<label v-if="chosen" class="flex flex-col gap-1 pl-8 text-sm text-ink-gray-7">
@@ -81,5 +118,17 @@ const props = defineProps({
 defineEmits(["toggle", "level", "add"])
 
 const openReason = ref(null)
-const partners = computed(() => (props.module.dependencies || []).map((dep) => props.titles[dep.module] || dep.module))
+const moreOpen = ref(false)
+const moreId = computed(() => `module-more-${String(props.module.name).replace(/[^A-Za-z0-9_-]/g, "-")}`)
+
+// the published module page's summary, complexity, typical duration and URL (web.get_catalog)
+const page = computed(() => props.module.page || {})
+const dependencies = computed(() =>
+	(props.module.dependencies || []).map((dep) => ({ ...dep, title: props.titles[dep.module] || dep.module }))
+)
+// Only http(s) links from the catalog are shown.
+const safeRepository = computed(() => (/^https?:\/\//i.test(props.module.repository_url || "") ? props.module.repository_url : ""))
+const hasMore = computed(() =>
+	Boolean(page.value.url || page.value.complexity || page.value.duration || dependencies.value.length || props.module.publisher || safeRepository.value)
+)
 </script>

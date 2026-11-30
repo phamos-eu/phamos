@@ -90,6 +90,31 @@ class TestConfiguratorWeb(FrappeTestCase):
 		self.assertEqual(data["hosting"][0]["description"], "Hosted by us & backed up", "plain text, no HTML")
 		self.assertEqual(data["hosting"][1]["description"], "", "a description that repeats the name is left out")
 
+	def test_more_shows_the_published_module_page(self):
+		page = {"url": "/de/module/offered", "summary": "Kurz", "complexity": "Medium", "duration": "3–5 Wochen"}
+		items = [
+			frappe._dict(url=page["url"], summary=page["summary"],
+				data={"module": self.offered, "complexity": "Medium", "duration": page["duration"]}),
+			frappe._dict(url="/de/module/other", summary="", data={"module": None}),
+		]
+		frappe.set_user("Guest")
+		with patch("phamos.web_profile.sections.get_items", return_value=items) as get_items:
+			data = web.get_catalog("de")
+		get_items.assert_called_once_with("modules", "de")
+		entry = next(m for m in data["modules"] if m["name"] == self.offered)
+		self.assertEqual(entry["page"]["url"], page["url"])
+		self.assertEqual(entry["page"]["summary"], "Kurz")
+		self.assertEqual(entry["page"]["duration"], page["duration"])
+		self.assertTrue(entry["page"]["complexity"])
+		self.assertEqual(set(entry["page"]), {"url", "summary", "complexity", "duration"})
+
+	def test_no_page_without_a_published_module_page(self):
+		frappe.set_user("Guest")
+		with patch("phamos.web_profile.sections.get_items", return_value=[]):
+			data = web.get_catalog("en")
+		entry = next(m for m in data["modules"] if m["name"] == self.offered)
+		self.assertIsNone(entry["page"])
+
 	def test_items_empty_without_item_groups(self):
 		frappe.db.set_single_value("Configurator Settings", {"hosting_item_group": None, "sla_item_group": None})
 		frappe.set_user("Guest")

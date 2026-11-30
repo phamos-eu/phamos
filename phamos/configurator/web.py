@@ -47,11 +47,34 @@ def get_catalog(lang="en"):
 	"""
 	if not has_access():
 		frappe.throw(_("The configurator is not open yet."), frappe.PermissionError)
+	modules = catalog.get_catalog(lang)
+	pages = _module_pages(lang)
+	for module in modules:
+		module["page"] = pages.get(module.name)
 	return {
-		"modules": catalog.get_catalog(lang),
+		"modules": modules,
 		"hosting": _items("hosting_item_group"),
 		"sla": _items("sla_item_group"),
 	}
+
+
+def _module_pages(lang):
+	"""What a module card shows under "More": the published module page's summary, complexity,
+	typical duration and URL, by Implementation Module. Modules without a published page get none."""
+	from phamos.web_profile import sections
+
+	lang = "de" if lang == "de" else "en"
+	pages = {}
+	for item in sections.get_items("modules", lang):
+		data = item.get("data") or {}
+		if data.get("module"):
+			pages[data["module"]] = {
+				"url": item.url,
+				"summary": item.summary or "",
+				"complexity": _(data["complexity"], lang=lang) if data.get("complexity") else "",
+				"duration": data.get("duration") or "",
+			}
+	return pages
 
 
 def _items(settings_field):

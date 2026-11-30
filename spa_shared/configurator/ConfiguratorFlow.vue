@@ -28,7 +28,7 @@
 					<input ref="fileInput" type="file" accept=".json,application/json" class="hidden" @change="onFile" />
 				</div>
 				<p v-if="fileError" class="text-base text-ink-red-4" role="alert">{{ fileError }}</p>
-				<p class="text-sm text-ink-gray-5">{{ __("Keyboard: 1–9 choose, Enter continues, ← goes back, S skips, ? explains why we ask.") }}</p>
+				<p class="text-sm text-ink-gray-5">{{ __("Keyboard: 1–9 choose, Enter continues, ← goes back, S skips, ? shows the step's introduction again.") }}</p>
 			</template>
 
 			<!-- H: summary -->
@@ -53,18 +53,27 @@
 				</div>
 			</template>
 
+			<!-- B–F: the stage's introduction, until "Got it" -->
+			<template v-else-if="showIntro">
+				<h1 ref="heading" tabindex="-1" class="text-2xl font-semibold text-ink-gray-9 outline-none">{{ stage.title }}</h1>
+				<div class="flex flex-col gap-3 text-base text-ink-gray-7">
+					<p v-for="paragraph in stage.intro" :key="paragraph">{{ paragraph }}</p>
+				</div>
+				<p class="text-sm text-ink-gray-5">{{ stage.hint }}</p>
+				<div>
+					<Button variant="solid" size="md" :title="__('Got it') + ' (Enter)'" @click="gotIt">{{ __("Got it") }}</Button>
+				</div>
+			</template>
+
 			<!-- B–F: one question -->
 			<template v-else>
 				<h1 ref="heading" tabindex="-1" class="text-xl font-semibold text-ink-gray-9 outline-none">{{ screen.question }}</h1>
-				<div class="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-					<button type="button" class="text-ink-gray-6 underline" :aria-expanded="whyOpen" @click="whyOpen = !whyOpen">
-						{{ __("Why do we ask?") }}
+				<p v-if="screen.why" class="text-base text-ink-gray-6">
+					{{ screen.why }}
+					<button v-if="stage.intro" type="button" class="ml-1 text-sm text-ink-gray-5 underline" title="?" @click="reopenIntro">
+						{{ __("About this step") }}
 					</button>
-					<button v-if="screen.examples" type="button" class="text-ink-gray-6 underline" @click="examplesOpen = true">
-						{{ __("See examples") }}
-					</button>
-				</div>
-				<p v-if="whyOpen" class="text-base text-ink-gray-7">{{ screen.why }}</p>
+				</p>
 
 				<template v-if="screen.type === 'cards'">
 					<section v-for="group in cardGroups" :key="group.label || 'modules'" class="flex flex-col gap-2">
@@ -90,10 +99,16 @@
 				<form v-else @submit.prevent="next">
 					<QuestionScreen ref="question" :screen="screen" :value="valueOf(screen)" :items="catalog[screen.source] || []" @update="update" />
 				</form>
+				<section v-if="screen.examples" class="flex flex-col gap-1">
+					<h2 class="text-sm font-medium text-ink-gray-7">{{ __("Examples from other companies") }}</h2>
+					<ul class="flex list-disc flex-col gap-1 pl-5 text-sm text-ink-gray-6">
+						<li v-for="example in screen.examples" :key="example">{{ example }}</li>
+					</ul>
+				</section>
 			</template>
 		</main>
 
-		<footer v-if="screen.key" class="fixed inset-x-0 bottom-0 border-t border-outline-gray-2 bg-surface-white">
+		<footer v-if="screen.key && !showIntro" class="fixed inset-x-0 bottom-0 border-t border-outline-gray-2 bg-surface-white">
 			<div class="mx-auto flex max-w-3xl flex-wrap items-center gap-2 px-4 py-3">
 				<Button size="md" variant="ghost" :title="__('Skip') + ' (S)'" @click="skip(false)">{{ __("Skip") }}</Button>
 				<Button size="md" variant="ghost" @click="skip(true)">{{ __("I don't know") }}</Button>
@@ -102,21 +117,12 @@
 				<Button variant="solid" size="md" :title="__('Continue') + ' (Enter)'" @click="next">{{ __("Continue") }}</Button>
 			</div>
 		</footer>
-
-		<Dialog v-model="examplesOpen" :options="{ title: __('Examples'), size: 'md' }">
-			<template #body-content>
-				<ul class="flex list-disc flex-col gap-2 pl-5 text-base text-ink-gray-8">
-					<li v-for="example in screen.examples || []" :key="example">{{ example }}</li>
-				</ul>
-			</template>
-		</Dialog>
 	</div>
 </template>
 
 <script setup>
 // Single components, not the frappe-ui index: this runs on a public page and should load fast.
 import Button from "frappe-ui/src/components/Button/Button.vue"
-import Dialog from "frappe-ui/src/components/Dialog.vue"
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue"
 import { __ } from "../utils/i18n.js"
 import ModuleCard from "./ModuleCard.vue"
@@ -181,21 +187,61 @@ const stageIndex = computed(() => Math.max(0, stages.value.findIndex((s) => s.id
 const progress = computed(() => Math.round((index.value / Math.max(1, screens.value.length - 1)) * 100))
 const stageEnd = computed(() => isStageEnd(screens.value, index.value))
 
+const stage = computed(() => stages.value[stageIndex.value] || {})
+
 const heading = ref(null)
 const question = ref(null)
 const fileInput = ref(null)
-const whyOpen = ref(false)
-const examplesOpen = ref(false)
 const fileError = ref("")
 const notice = ref("")
+
+// --- stage introductions ------------------------------------------------------------------------
+// Each stage B–F opens with a short introduction; "Got it" shows its questions. Which stages were
+// read is kept in this browser next to the answers, so going back does not show them again.
+
+const INTROS_KEY = "phamos_configurator_intros"
+
+function readSeen() {
+	try {
+		const seen = JSON.parse(storage?.getItem(INTROS_KEY) || "[]")
+		return Array.isArray(seen) ? seen : []
+	} catch (e) {
+		return []
+	}
+}
+
+const seenIntros = ref(readSeen())
+
+function writeSeen(seen) {
+	seenIntros.value = seen
+	try {
+		storage?.setItem(INTROS_KEY, JSON.stringify(seen))
+	} catch (e) {
+		// blocked storage: the introductions simply show again next time
+	}
+}
+
+const showIntro = computed(() => Boolean(screen.value.key && stage.value.intro && !seenIntros.value.includes(stage.value.id)))
+
+function focusHeading() {
+	nextTick(() => heading.value?.focus?.({ preventScroll: false }))
+}
+
+function gotIt() {
+	writeSeen([...seenIntros.value, stage.value.id])
+	focusHeading()
+}
+
+function reopenIntro() {
+	writeSeen(seenIntros.value.filter((id) => id !== stage.value.id))
+	focusHeading()
+}
 
 watch(answers, () => saveProgress(storage, answers, screen.value.id), { deep: true })
 watch(index, () => {
 	saveProgress(storage, answers, screen.value.id)
-	whyOpen.value = false
-	examplesOpen.value = false
 	// The heading takes the focus, so the keys work and screen readers read the new question.
-	nextTick(() => heading.value?.focus?.({ preventScroll: false }))
+	focusHeading()
 	if (typeof window !== "undefined") window.scrollTo?.(0, 0)
 })
 
@@ -341,6 +387,7 @@ async function onFile(event) {
 function startOver() {
 	if (!window.confirm(__("Start over? Your answers in this browser will be deleted."))) return
 	clearProgress(storage)
+	writeSeen([])
 	Object.assign(answers, emptyAnswers())
 	notice.value = ""
 	resumeScreen.value = ""
@@ -353,16 +400,16 @@ function onKeydown(event) {
 	if (event.defaultPrevented) return
 	const hit = shortcut(event)
 	if (!hit) return
-	if (examplesOpen.value) return // the dialog closes itself on Esc
+	if (showIntro.value && !["next", "back"].includes(hit.action)) return // only "Got it" or back
 	switch (hit.action) {
 		case "escape":
-			whyOpen.value = false
 			// Leaves a text field, so the other keys work again.
 			if (isTextField(event.target)) event.target.blur()
 			return
 		case "next":
 			event.preventDefault()
-			if (screen.value.type === "intro" || screen.value.key) next()
+			if (showIntro.value) gotIt()
+			else if (screen.value.type === "intro" || screen.value.key) next()
 			return
 		case "back":
 			event.preventDefault()
@@ -372,7 +419,7 @@ function onKeydown(event) {
 			if (screen.value.key) skip(false)
 			return
 		case "why":
-			if (screen.value.why) whyOpen.value = !whyOpen.value
+			if (stage.value.intro) reopenIntro()
 			return
 		case "choose":
 			if (screen.value.type === "cards") {
