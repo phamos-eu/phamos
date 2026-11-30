@@ -220,6 +220,10 @@ def assignments_from_teams(team_names):
 	in a row and a lead field gets the lead role; a person who is both lead and co-lead, the lead
 	role.
 
+	A person who already has assignments (in a Team outside `team_names`) keeps those: every Team in
+	`team_names` gets an assignment that ends the day before their earliest existing one starts, or
+	none if there is no room.
+
 	A person in several teams (possible before #1974) keeps one: the team where they have the
 	highest role, then the first by name. Their assignment there is open; the other teams get an
 	assignment that ends the day before the kept one starts, so one team at a time holds and the
@@ -247,10 +251,17 @@ def assignments_from_teams(team_names):
 	result = {"created": [], "ended": [], "skipped": []}
 	for employee, by_team in people.items():
 		order = sorted(by_team, key=lambda team: (ROLE_RANK[by_team[team]["role"]], team))
-		kept = order[0]
-		kept_start = by_team[kept]["since"]
-		result["created"].append(_insert_assignment(employee, kept, by_team[kept], by_team[kept]["since"], None))
-		for team in order[1:]:
+		existing_start = frappe.get_all("Team Assignment", filters={"employee": employee}, fields=["min(from_date) as first"])[0].first
+		if existing_start:
+			# already in a Team with assignments: that stays, these Teams only get the time before it
+			kept_start = getdate(existing_start)
+			older = order
+		else:
+			kept = order[0]
+			kept_start = by_team[kept]["since"]
+			result["created"].append(_insert_assignment(employee, kept, by_team[kept], kept_start, None))
+			older = order[1:]
+		for team in older:
 			until = add_days(kept_start, -1)
 			start = by_team[team]["since"]
 			if start > until:
