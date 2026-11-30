@@ -20,6 +20,7 @@ export const TRAINING = ["none", "key_users", "all_users"]
 
 const MAX_TEXT = 2000
 const MAX_LIST = 30
+const MAX_DATES = 20
 
 /** Answers before the first question: nothing chosen, nothing pre-ticked. */
 export function emptyAnswers() {
@@ -39,7 +40,8 @@ export function emptyAnswers() {
 			migration: "",
 			integrations: [],
 			training: "",
-			special_dates: "",
+			// [{date, label}]: dates the project should know about
+			special_dates: [],
 			different: "",
 			challenge: "",
 			wish: "",
@@ -80,6 +82,17 @@ function level(value) {
 	return LEVELS.includes(number) ? number : DEFAULT_LEVEL
 }
 
+/** Rows {date, label} of "Dates to know"; rows without both are dropped. An old free text becomes one row. */
+export function specialDates(value) {
+	if (typeof value === "string") return value.trim() ? [{ date: "", label: text(value, 140).trim() }] : []
+	if (!Array.isArray(value)) return []
+	return value
+		.filter((row) => row && typeof row === "object")
+		.map((row) => ({ date: isoDate(row.date), label: text(row.label, 140).trim() }))
+		.filter((row) => row.date || row.label)
+		.slice(0, MAX_DATES)
+}
+
 /** A clean copy of `raw`: unknown keys dropped, every value in the shape the doctype accepts. */
 export function normalizeAnswers(raw) {
 	const source = raw && typeof raw === "object" ? raw : {}
@@ -90,7 +103,12 @@ export function normalizeAnswers(raw) {
 		const name = row && text(row.module, 140)
 		if (!name || seen.has(name)) continue
 		seen.add(name)
-		modules.push({ module: name, target_level: level(row.target_level), comments: text(row.comments) })
+		modules.push({
+			module: name,
+			target_level: level(row.target_level),
+			go_live_date: isoDate(row.go_live_date),
+			comments: text(row.comments),
+		})
 	}
 	const hours = Number.parseInt(source.planned_hours_per_week, 10)
 	return {
@@ -111,7 +129,7 @@ export function normalizeAnswers(raw) {
 				? inner.integrations.map((name) => text(name, 140).trim()).filter(Boolean).slice(0, MAX_LIST)
 				: [],
 			training: oneOf(inner.training, TRAINING),
-			special_dates: text(inner.special_dates),
+			special_dates: specialDates(inner.special_dates),
 			different: text(inner.different),
 			challenge: text(inner.challenge),
 			wish: text(inner.wish),
@@ -198,7 +216,7 @@ export function toggleModule(answers, module, targetLevel = DEFAULT_LEVEL) {
 	if (isChosen(answers, module)) {
 		answers.modules = answers.modules.filter((row) => row.module !== module)
 	} else {
-		answers.modules.push({ module, target_level: level(targetLevel), comments: "" })
+		answers.modules.push({ module, target_level: level(targetLevel), go_live_date: "", comments: "" })
 	}
 	return answers
 }
@@ -237,6 +255,13 @@ export function dependencyHints(answers, catalog) {
 		}
 	}
 	return hints
+}
+
+/** The go-live date of one chosen module; "" means together with the whole system. */
+export function setModuleGoLive(answers, module, date) {
+	const row = answers.modules.find((r) => r.module === module)
+	if (row) row.go_live_date = isoDate(date)
+	return answers
 }
 
 // --- skipped questions --------------------------------------------------------------------------

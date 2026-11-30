@@ -71,6 +71,22 @@ function moduleRows(apps) {
 		.map((row) => ({ label: entries[row.module]?.title || row.module, value: props.levelLabels[row.target_level] || row.target_level }))
 }
 
+function moduleGoLive() {
+	const titles = Object.fromEntries((props.catalog.modules || []).map((m) => [m.name, m.title]))
+	return props.answers.modules
+		.filter((r) => r.go_live_date)
+		.map((r) => `${titles[r.module] || r.module}: ${formatDate(r.go_live_date)}`)
+		.join("\n")
+}
+
+function specialDates() {
+	const rows = Array.isArray(props.answers.answers.special_dates) ? props.answers.answers.special_dates : []
+	return rows
+		.filter((r) => r.date || r.label)
+		.map((r) => [formatDate(r.date), r.label].filter(Boolean).join(": "))
+		.join("\n")
+}
+
 function row(label, value) {
 	return value === "" || value == null || (Array.isArray(value) && !value.length) ? null : { label, value }
 }
@@ -108,7 +124,8 @@ const parts = computed(() => {
 			rows: [
 				row(__("Project start"), formatDate(a.start_date)),
 				row(__("Live by"), formatDate(a.go_live_target)),
-				row(__("Dates to know"), inner.special_dates),
+				row(__("Live by, per module"), moduleGoLive()),
+				row(__("Dates to know"), specialDates()),
 				row(__("Hours a week"), a.planned_hours_per_week),
 				row(__("What matters most"), priorities),
 			],

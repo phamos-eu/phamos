@@ -3983,7 +3983,20 @@ When should the system be live?,Wann soll das System live sein?
 Together with the modules it tells us how much needs to happen each week.,"Zusammen mit den Modulen zeigt es uns, wie viel jede Woche passieren muss."
 Are there dates we should know about?,"Gibt es Termine, die wir kennen sollten?"
 "For example the end of your fiscal year, a busy season or holidays.","Zum Beispiel das Ende Ihres Geschäftsjahres, eine Hochsaison oder Ferien."
-"For example: fiscal year ends in June, no changes in December","Zum Beispiel: Geschäftsjahr endet im Juni, im Dezember keine Umstellungen"
+The whole system,Das ganze System
+Should a module go live at another date? Leave it empty to go live with the whole system.,"Soll ein Modul zu einem anderen Termin live gehen? Lassen Sie das Feld leer, wenn es mit dem ganzen System live geht."
+Live by: {0},Live bis: {0}
+"Live by, per module","Live bis, je Modul"
+Fiscal year end,Ende des Geschäftsjahres
+Inventory count,Inventur
+Busy season,Hochsaison
+Company holidays,Betriebsferien
+Trade fair,Messe
+Annual audit,Jahresabschlussprüfung
+New price lists,Neue Preislisten
+What happens,Was passiert
+For example: no changes in December,Zum Beispiel: keine Umstellungen im Dezember
+Add a date,Termin hinzufügen
 How many hours a week can your team spend on the project?,Wie viele Stunden pro Woche kann Ihr Team in das Projekt stecken?
 Your team's time is often what sets the pace.,Die Zeit Ihres Teams bestimmt oft das Tempo.
 hours a week,Stunden pro Woche
@@ -4013,3 +4026,4 @@ Too many requests. Please wait a moment and try again.,Zu viele Anfragen. Bitte 
 The configurator could not be loaded. Please try again.,Der Konfigurator konnte nicht geladen werden. Bitte versuchen Sie es erneut.
 The configurator is not open yet.,Der Konfigurator ist noch nicht geöffnet.
 "Our configurator is coming soon. Until then, tell us what you need and we will get back to you.","Unser Konfigurator kommt bald. Bis dahin schreiben Sie uns, was Sie brauchen, und wir melden uns bei Ihnen."
+When this module should be live. Empty means together with the go-live target of the whole configuration.,Wann dieses Modul live sein soll. Leer heißt: zusammen mit dem Go-Live-Ziel der ganzen Konfiguration.

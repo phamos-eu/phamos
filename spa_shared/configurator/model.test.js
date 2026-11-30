@@ -11,6 +11,8 @@ import {
 	markSkipped,
 	readFile,
 	saveProgress,
+	setModuleGoLive,
+	specialDates,
 	toggleModule,
 } from "./model.js"
 
@@ -41,7 +43,8 @@ function filled() {
 	answers.answers.migration = "open_items"
 	answers.answers.integrations = ["DATEV", "Shopify"]
 	answers.answers.training = "key_users"
-	answers.answers.special_dates = "Fiscal year ends in June"
+	answers.answers.special_dates = [{ date: "2027-06-30", label: "Fiscal year end" }, { date: "", label: "No changes in December" }]
+	setModuleGoLive(answers, "Accounting", "2027-03-01")
 	answers.answers.different = "We rent machines"
 	answers.answers.challenge = "Excel lists"
 	answers.answers.wish = "One place for everything"
@@ -109,7 +112,7 @@ describe("download and re-upload", () => {
 		})
 		const { answers } = readFile(content, OFFERED)
 		expect(answers.main_interest).toBe("")
-		expect(answers.modules).toEqual([{ module: "Sales", target_level: 4, comments: "" }])
+		expect(answers.modules).toEqual([{ module: "Sales", target_level: 4, go_live_date: "", comments: "" }])
 		expect(answers.priority_order).toBe("")
 		expect(answers.planned_hours_per_week).toBe(null)
 		expect(answers.start_date).toBe("")
@@ -134,8 +137,8 @@ describe("dependency hints", () => {
 		toggleModule(answers, "Sales")
 		addModule(answers, "Accounting")
 		expect(answers.modules).toEqual([
-			{ module: "Sales", target_level: 4, comments: "" },
-			{ module: "Accounting", target_level: 4, comments: "" },
+			{ module: "Sales", target_level: 4, go_live_date: "", comments: "" },
+			{ module: "Accounting", target_level: 4, go_live_date: "", comments: "" },
 		])
 		expect(dependencyHints(answers, CATALOG)).toEqual([])
 	})
@@ -179,5 +182,30 @@ describe("browser storage", () => {
 		expect(saveProgress(broken, filled(), "B")).toBe(false)
 		expect(loadProgress(broken)).toBe(null)
 		expect(loadProgress(undefined)).toBe(null)
+	})
+})
+
+describe("dates", () => {
+	it("keeps date rows with a date or a label and drops the rest", () => {
+		expect(
+			specialDates([{ date: "2027-06-30", label: " Fiscal year end " }, { date: "soon", label: "" }, null, { label: "Busy season" }])
+		).toEqual([
+			{ date: "2027-06-30", label: "Fiscal year end" },
+			{ date: "", label: "Busy season" },
+		])
+	})
+
+	it("turns an old free text into one row", () => {
+		expect(specialDates("Fiscal year ends in June")).toEqual([{ date: "", label: "Fiscal year ends in June" }])
+		expect(specialDates("  ")).toEqual([])
+	})
+
+	it("sets a module's go-live date, and only a real date", () => {
+		const answers = emptyAnswers()
+		toggleModule(answers, "Sales")
+		setModuleGoLive(answers, "Sales", "2027-04-01")
+		expect(answers.modules[0].go_live_date).toBe("2027-04-01")
+		setModuleGoLive(answers, "Sales", "next spring")
+		expect(answers.modules[0].go_live_date).toBe("")
 	})
 })
