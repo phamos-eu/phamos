@@ -801,6 +801,65 @@ def get_gitlab_defaults(issue):
 	}
 
 
+@frappe.whitelist()
+def get_gitlab_project_options(issue, gitlab_project=None):
+	"""The labels (with colours) and open milestones the Create GitLab Issue dialog offers, from the
+	synced GitLab Labels and GitLab Milestones (#2258)."""
+	doc = frappe.get_doc(REPORT_DOCTYPE, issue)
+	doc.check_permission("write")
+	target = _gitlab_target(doc, gitlab_project)
+	return {"labels": _project_labels(), "milestones": _project_milestones(target.name)}
+
+
+def _project_labels():
+	"""The synced GitLab Labels, with their GitLab colours: [{name, color, text_color}]."""
+	return frappe.get_all(
+		"GitLab Labels", fields=["name1 as name", "color", "text_color"], order_by="name1 asc"
+	)
+
+
+def _project_milestones(gitlab_project):
+	"""The GitLab Project's open synced GitLab Milestones: [{id, title, due_date}]."""
+	return frappe.get_all(
+		"GitLab Milestones",
+		filters={"gitlab_project": gitlab_project, "state": "active", "title": ["is", "set"]},
+		fields=["milestone_id as id", "title", "due_date"],
+		order_by="due_date asc, title asc",
+	)
+
+
+def _label_key(name):
+	return " ".join(cstr(name).split()).casefold()
+
+
+def _existing_labels(labels, gitlab_labels):
+	"""The comma separated `labels` spelt exactly as a GitLab Label, so GitLab uses that one (and its
+	colour). GitLab makes a new label for any name it does not know exactly, so "ready for dev" became a
+	second "Ready for Dev": a name not in GitLab Labels is refused, never created (#2258).
+	An exact spelling wins; otherwise the match ignores case and extra spaces."""
+	exact = {cstr(label["name"]).strip() for label in gitlab_labels}
+	known = {}
+	for label in gitlab_labels:
+		known.setdefault(_label_key(label["name"]), label["name"])
+	result, unknown = [], []
+	for name in cstr(labels).split(","):
+		if not name.strip():
+			continue
+		match = name.strip() if name.strip() in exact else known.get(_label_key(name))
+		if match is None:
+			unknown.append(name.strip())
+		elif match not in result:
+			result.append(match)
+	if unknown:
+		frappe.throw(
+			_("These labels are not in GitLab Labels: {0}. Choose existing labels.").format(
+				escape_html(", ".join(unknown))
+			),
+			title=_("Unknown GitLab labels"),
+		)
+	return ",".join(result)
+
+
 def _gitlab_projects_of(implementation):
 	"""The GitLab Projects an Issue of this Implementation may get GitLab issues in (#2167)."""
 	if not implementation:
@@ -861,12 +920,13 @@ def test_gitlab_connection():
 
 
 @frappe.whitelist(methods=["POST"])
-def create_gitlab_issue(issue, labels=None, title=None, gitlab_project=None):
+def create_gitlab_issue(issue, labels=None, title=None, gitlab_project=None, milestone=None):
 	"""A GitLab issue from an Issue, linked to it as a GitLab Issue record.
 
 	Any Issue, and as often as needed: one Issue can hold several GitLab issues (PM, 2026-11-17).
 	`gitlab_issue_url` keeps the first one. It goes to a GitLab Project of the Issue's
-	Implementation; `gitlab_project` picks one when it has several (#2167).
+	Implementation; `gitlab_project` picks one when it has several (#2167). Only the project's
+	existing labels are used; `milestone` is the id of one of its open milestones (#2258).
 	"""
 	doc = frappe.get_doc(REPORT_DOCTYPE, issue)
 	doc.check_permission("write")
@@ -875,6 +935,16 @@ def create_gitlab_issue(issue, labels=None, title=None, gitlab_project=None):
 	target = _gitlab_target(doc, gitlab_project)
 	base, headers = _gitlab(settings)
 	api = _project_api(base, target.project_id)
+
+	labels = labels if labels is not None else (settings.gitlab_labels or "")
+	if cstr(labels).strip():
+		labels = _existing_labels(labels, _project_labels())
+	milestone_id = None
+	if cstr(milestone).strip():
+		milestone_id = cint(milestone)
+		if not any(m.id == milestone_id for m in _project_milestones(target.name)):
+			frappe.throw(_("Milestone {0} is not an open milestone of this GitLab project.").format(
+				escape_html(cstr(milestone))))
 
 	# GitLab shows the token's owner as author unless we act as the reporter (Sudo, admin token only)
 	sudo = _gitlab_username_for(base, headers, doc.get("phriend_reported_by") or doc.owner)
@@ -888,8 +958,10 @@ def create_gitlab_issue(issue, labels=None, title=None, gitlab_project=None):
 	payload = {
 		"title": cstr(title or doc.subject)[:255],
 		"description": _issue_markdown(doc, screenshot_md),
-		"labels": labels if labels is not None else (settings.gitlab_labels or ""),
+		"labels": labels,
 	}
+	if milestone_id:
+		payload["milestone_id"] = milestone_id
 	response = requests.post(f"{api}/issues", headers=headers, data=payload, timeout=TIMEOUT)
 	_raise_for_gitlab(response, _("issue creation"), sudo)
 	created = response.json()

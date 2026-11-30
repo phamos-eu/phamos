@@ -3748,3 +3748,10 @@ Nothing needs attention.,Nichts braucht Aufmerksamkeit.
 {0}+ records,{0}+ Datensätze
 1 record,1 Datensatz
 MRs merged,MRs gemergt
+Open GitLab Issue,GitLab-Issue öffnen
+Create another GitLab Issue,Weiteres GitLab-Issue anlegen
+Only labels from GitLab Labels,Nur Labels aus GitLab Labels
+Milestone,Meilenstein
+These labels are not in GitLab Labels: {0}. Choose existing labels.,Diese Labels gibt es in GitLab Labels nicht: {0}. Wähle vorhandene Labels.
+Unknown GitLab labels,Unbekannte GitLab-Labels
+Milestone {0} is not an open milestone of this GitLab project.,Meilenstein {0} ist kein offener Meilenstein dieses GitLab-Projekts.
