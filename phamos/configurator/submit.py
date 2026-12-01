@@ -95,9 +95,11 @@ def can_submit():
 
 
 def _parse(payload):
+	# The size counts for a JSON text and for a body Frappe already parsed into a dict alike.
+	raw = payload if isinstance(payload, str) else json.dumps(payload, default=str)
+	if len(raw) > MAX_PAYLOAD:
+		frappe.throw(_("The configuration is too large."))
 	if isinstance(payload, str):
-		if len(payload) > MAX_PAYLOAD:
-			frappe.throw(_("The configuration is too large."))
 		try:
 			payload = json.loads(payload)
 		except ValueError:
@@ -122,7 +124,9 @@ def _contact(contact):
 	)
 	if not result.first_name:
 		frappe.throw(_("Please enter your first name."))
-	if not result.email or not validate_email_address(result.email):
+	# Exactly one address: validate_email_address() also accepts a list and returns its valid part(s).
+	if not result.email or any(sign in result.email for sign in ",; ") or validate_email_address(
+			result.email) != result.email:
 		frappe.throw(_("Please enter a valid email address."))
 	from phamos.web_profile.contact import PHONE
 
@@ -162,14 +166,14 @@ def _answers(answers):
 		frappe.throw(_("The configuration could not be read."))
 	priority = answers.get("priority_order")
 	if isinstance(priority, list):
-		priority = ",".join(key for key in priority if isinstance(key, str))
+		priority = ",".join(key for key in priority[:3] if isinstance(key, str))
 
 	return {
 		"main_interest": _str(answers.get("main_interest")) or None,
 		"used_erpnext_before": _str(answers.get("used_erpnext_before")) or None,
 		"modules": rows,
-		"hosting": _str(answers.get("hosting")) or None,
-		"sla": _str(answers.get("sla")) or None,
+		"hosting": _offered_item(answers.get("hosting"), "hosting_item_group"),
+		"sla": _offered_item(answers.get("sla"), "sla_item_group"),
 		"start_date": _date(answers.get("start_date")),
 		"go_live_target": _date(answers.get("go_live_target")),
 		"planned_hours_per_week": _hours(answers.get("planned_hours_per_week")),
@@ -180,9 +184,22 @@ def _answers(answers):
 	}
 
 
+def _offered_item(value, settings_field):
+	"""A hosting or SLA Item only if the page offers it: enabled, in the group set in Configurator Settings."""
+	from phamos.configurator.web import _items
+
+	item = _str(value)
+	if not item:
+		return None
+	if item not in {row["name"] for row in _items(settings_field)}:
+		frappe.throw(_("Please check the hosting and support choices."))
+	return item
+
+
 def _level(value):
 	# Not cint: "abc" would silently become 0; the configuration's own rule then refuses anything outside 1–6.
-	if isinstance(value, bool) or not isinstance(value, (int, str)) or not str(value).strip().lstrip("-").isdigit():
+	# isdecimal, not isdigit: "²" is a digit that int() can't read.
+	if isinstance(value, bool) or not isinstance(value, (int, str)) or not str(value).strip().lstrip("-").isdecimal():
 		frappe.throw(_("Please check the target levels."))
 	return int(value)
 
@@ -252,6 +269,8 @@ def _send(contact, values, lang):
 
 def _create_opportunity(match, contact, configuration, settings, source):
 	party_type, party = ("Customer", match.customer) if match.customer else ("Lead", match.lead)
+	# The Opportunity needs a company: the settings' one, else the site's default.
+	company = settings.company or frappe.defaults.get_global_default("company")
 	opportunity = frappe.get_doc({
 		"doctype": "Opportunity",
 		"opportunity_from": party_type,
@@ -263,7 +282,7 @@ def _create_opportunity(match, contact, configuration, settings, source):
 		"opportunity_owner": configuration.sales_contact,
 		"source": source,
 		"currency": "EUR",  # the budget ranges are in EUR
-		**({"company": settings.company} if settings.company else {}),
+		**({"company": company} if company else {}),
 	})
 	fill_opportunity(opportunity, configuration)
 	opportunity.insert(ignore_permissions=True)
