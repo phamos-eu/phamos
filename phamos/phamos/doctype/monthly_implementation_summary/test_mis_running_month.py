@@ -127,12 +127,52 @@ class TestTimesheetSaveRefreshesMis(FrappeTestCase):
 		]
 		with patch(f"{MIS}._mis_names_for_timesheet", return_value=["MIS-NEW", "MIS-OLD", "MIS-OPEN"]), patch(
 			f"{MIS}.frappe.get_all", return_value=drafts
-		) as get_all, patch(f"{MIS}.refresh_mis_timesheet_hours") as refresh, patch(
-			f"{MIS}.frappe.db.savepoint"
-		):
+		) as get_all, patch(f"{MIS}.frappe.enqueue") as enqueue, patch(
+			f"{MIS}.refresh_mis_timesheet_hours"
+		) as refresh:
 			mis.refresh_mis_hours_on_timesheet_change(doc, running_month_only=True)
 		self.assertEqual(get_all.call_args.kwargs["filters"]["docstatus"], 0)
-		refresh.assert_called_once_with("MIS-NEW", exclude_timesheet=None)
+		self.assertEqual([c.kwargs["mis_name"] for c in enqueue.call_args_list], ["MIS-NEW"])
+		refresh.assert_not_called()
+
+	def test_refresh_is_queued_after_commit_not_run_in_the_timesheet_transaction(self):
+		doc = MagicMock()
+		doc.flags.get.return_value = None
+		with patch(f"{MIS}._mis_names_for_timesheet", return_value=["MIS-A"]), patch(
+			f"{MIS}.frappe.enqueue"
+		) as enqueue, patch(f"{MIS}.refresh_mis_timesheet_hours") as refresh:
+			mis.refresh_mis_hours_on_timesheet_change(doc)
+		refresh.assert_not_called()
+		kw = enqueue.call_args.kwargs
+		self.assertTrue(enqueue.call_args.args[0].endswith(".refresh_mis_timesheet_hours_job"))
+		self.assertTrue(kw["enqueue_after_commit"])
+		self.assertEqual(kw["mis_name"], "MIS-A")
+
+	def test_caller_that_refreshes_itself_is_not_queued_again(self):
+		doc = MagicMock()
+		doc.flags.get.return_value = "MIS-A"
+		with patch(f"{MIS}._mis_names_for_timesheet", return_value=["MIS-A"]), patch(
+			f"{MIS}.frappe.enqueue"
+		) as enqueue:
+			mis.refresh_mis_hours_on_timesheet_change(doc)
+		enqueue.assert_not_called()
+
+	def test_job_retries_when_two_refreshes_collide(self):
+		with patch(f"{MIS}.frappe.db.exists", return_value=True), patch(
+			f"{MIS}.refresh_mis_timesheet_hours",
+			side_effect=[frappe.TimestampMismatchError("changed"), None],
+		) as refresh, patch(f"{MIS}.frappe.db.commit") as commit, patch(f"{MIS}.frappe.db.rollback") as rb:
+			mis.refresh_mis_timesheet_hours_job("MIS-A")
+		self.assertEqual(refresh.call_count, 2)
+		rb.assert_called_once()
+		commit.assert_called_once()
+
+	def test_job_skips_a_deleted_mis(self):
+		with patch(f"{MIS}.frappe.db.exists", return_value=False), patch(
+			f"{MIS}.refresh_mis_timesheet_hours"
+		) as refresh:
+			mis.refresh_mis_timesheet_hours_job("MIS-GONE")
+		refresh.assert_not_called()
 
 	def test_deleted_draft_timesheet_leaves_only_the_running_month_draft_mis(self):
 		doc = MagicMock()
@@ -170,10 +210,10 @@ class TestTimesheetSaveRefreshesMis(FrappeTestCase):
 		doc = MagicMock()
 		doc.flags.get.return_value = None
 		with patch(f"{MIS}._mis_names_for_timesheet", return_value=["MIS-DRAFT", "MIS-OPEN"]), patch(
-			f"{MIS}.refresh_mis_timesheet_hours"
-		) as refresh, patch(f"{MIS}.frappe.db.savepoint"):
+			f"{MIS}.frappe.enqueue"
+		) as enqueue:
 			mis.refresh_mis_hours_on_timesheet_change(doc)
-		self.assertEqual(refresh.call_count, 2)
+		self.assertEqual([c.kwargs["mis_name"] for c in enqueue.call_args_list], ["MIS-DRAFT", "MIS-OPEN"])
 
 	def test_timesheet_hooks_are_wired(self):
 		events = frappe.get_hooks("doc_events").get("Timesheet") or {}
@@ -182,15 +222,17 @@ class TestTimesheetSaveRefreshesMis(FrappeTestCase):
 		self.assertIn(f"{MIS}.refresh_mis_hours_on_timesheet_change", events.get("on_cancel", []))
 		self.assertIn(f"{MIS}.refresh_mis_on_timesheet_trash", events.get("on_trash", []))
 
-	def test_failed_refresh_does_not_block_the_timesheet(self):
+	def test_failed_refresh_on_delete_is_undone_and_logged(self):
 		doc = MagicMock()
-		doc.flags.get.return_value = None
+		doc.name = "TS-GONE"
 		with patch(f"{MIS}._mis_names_for_timesheet", return_value=["MIS-A"]), patch(
+			f"{MIS}._running_month_draft_mis", return_value=["MIS-A"]
+		), patch(
 			f"{MIS}.refresh_mis_timesheet_hours", side_effect=Exception("boom")
 		), patch(f"{MIS}.frappe.log_error") as log, patch(f"{MIS}.frappe.db.rollback") as rb, patch(
 			f"{MIS}.frappe.db.savepoint"
 		):
-			mis.refresh_mis_hours_on_timesheet_change(doc)
+			mis.refresh_mis_on_timesheet_trash(doc)
 		rb.assert_called_once_with(save_point="mis_refresh")
 		log.assert_called_once()
 
@@ -217,3 +259,16 @@ class TestMisAssignmentNotResent(FrappeTestCase):
 
 	def test_old_way_mis_keeps_reassigning_on_save(self):
 		self.assertTrue(self._on_update(open_todo_exists=True, month="November"))
+
+	def test_assignment_closed_by_the_manager_is_not_reopened(self):
+		doc = frappe.get_doc({
+			"doctype": "Monthly Implementation Summary", "implementation": "IMP-X",
+			"year": "2026", "month": "December",
+		})
+		doc.name = "MIS-TEST"
+		doc.creation = "2026-12-01 03:00:00"
+		with patch(f"{MIS}.frappe.db.get_value", return_value="am@example.com"), patch(
+			f"{MIS}.frappe.db.exists", return_value=True
+		) as exists, patch(f"{MIS}.frappe.db.delete"), patch(f"{MIS}.add_assignment"):
+			doc.on_update()
+		self.assertEqual(exists.call_args.args[1]["status"], ["!=", "Cancelled"])
