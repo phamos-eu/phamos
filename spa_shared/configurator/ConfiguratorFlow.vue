@@ -1,0 +1,592 @@
+<template>
+	<!-- The configurator's stages A–F and H (#2246). Answers live in the browser (storage + file);
+	     "Send to phamos" (#2247) goes into the slot. In staff mode (#2248) the answers describe a record
+	     and "Save" stores them as its Draft configuration. -->
+	<div class="flex min-h-full flex-col bg-surface-gray-1">
+		<StageHeader
+			:stages="stages"
+			:stage-index="stageIndex"
+			:progress="progress"
+			:can-go-back="index > 0"
+			:other-language="otherLanguage"
+			@back="back"
+		/>
+
+		<main class="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-4 pb-32 pt-6">
+			<!-- Staff mode: which record these answers describe -->
+			<div
+				v-if="record"
+				class="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded border border-outline-gray-2 bg-surface-white px-3 py-2 text-sm"
+				role="status"
+			>
+				<span class="text-ink-gray-9">{{ __("Describing {0}", [record.title]) }}</span>
+				<span class="text-ink-gray-5">{{ __(record.doctype) }} {{ record.name }}</span>
+				<span class="text-ink-gray-5">{{ recordStatus }}</span>
+				<span v-if="saveError" class="text-ink-red-4" role="alert">{{ saveError }}</span>
+				<button v-if="screen.type !== 'intro'" type="button" class="ml-auto text-ink-gray-6 underline" @click="goto('intro')">
+					{{ __("Change") }}
+				</button>
+			</div>
+
+			<!-- A: what this is -->
+			<template v-if="screen.type === 'intro'">
+				<h1 ref="heading" tabindex="-1" class="text-2xl font-semibold text-ink-gray-9 outline-none">
+					{{ __("Configure your implementation") }}
+				</h1>
+				<div class="flex flex-col gap-3 text-base text-ink-gray-7">
+					<p>{{ __("Choose the modules and apps you need, how far each should go, and how you want to run it. It takes about 10 minutes.") }}</p>
+					<p>{{ __("Nothing is sent to us until you choose to. Your answers stay in this browser, and you can download them at any time.") }}</p>
+				</div>
+				<div class="flex flex-wrap gap-2">
+					<Button variant="solid" size="md" @click="next">{{ __("Start") }}</Button>
+					<Button v-if="resumeScreen" size="md" @click="goto(resumeScreen)">{{ __("Pick up where you left off") }}</Button>
+					<Button size="md" @click="fileInput?.click()">{{ __("Continue from a file") }}</Button>
+					<input ref="fileInput" type="file" accept=".json,application/json" class="hidden" @change="onFile" />
+				</div>
+				<p v-if="fileError" class="text-base text-ink-red-4" role="alert">{{ fileError }}</p>
+				<StaffPicker v-if="canDescribe" :record="record" @pick="pickRecord" />
+				<p v-if="recordError" class="text-base text-ink-red-4" role="alert">{{ recordError }}</p>
+				<p class="text-sm text-ink-gray-5">{{ __("Keyboard: 1–9 choose, Enter continues, ← goes back, S skips, ? shows the step's introduction again.") }}</p>
+			</template>
+
+			<!-- H: summary -->
+			<template v-else-if="screen.type === 'summary'">
+				<h1 ref="heading" tabindex="-1" class="text-2xl font-semibold text-ink-gray-9 outline-none">{{ __("Your answers") }}</h1>
+				<p v-if="notice" class="rounded border border-outline-gray-2 bg-surface-white p-3 text-base text-ink-gray-8" role="status">{{ notice }}</p>
+				<SummaryView
+					:answers="answers"
+					:catalog="catalog"
+					:screens="screens"
+					:stages="stages"
+					:level-labels="levelNames"
+					:lang="lang"
+					@edit="editStage"
+					@goto="goto"
+				/>
+				<div class="flex flex-wrap gap-2">
+					<Button v-if="record" variant="solid" size="md" :loading="saving" @click="save">{{ __("Save") }}</Button>
+					<Button :variant="record ? 'subtle' : 'solid'" size="md" @click="download">{{ __("Download my answers") }}</Button>
+					<Button size="md" variant="ghost" @click="startOver">{{ __("Start over") }}</Button>
+				</div>
+				<!-- "Send to phamos" (#2247), only where sending is possible. -->
+				<section v-if="canSend && !record" class="mt-6 rounded-lg border border-outline-gray-2 bg-surface-white p-4">
+					<h2 class="mb-3 text-lg font-semibold text-ink-gray-9">{{ __("Send to phamos") }}</h2>
+					<slot name="send-to-phamos" :answers="answers" />
+				</section>
+			</template>
+
+			<!-- B–F: the stage's introduction, until "Got it" -->
+			<template v-else-if="showIntro">
+				<h1 ref="heading" tabindex="-1" class="text-2xl font-semibold text-ink-gray-9 outline-none">{{ stage.title }}</h1>
+				<div class="flex flex-col gap-3 text-base text-ink-gray-7">
+					<p v-for="paragraph in stage.intro" :key="paragraph">{{ paragraph }}</p>
+				</div>
+				<div>
+					<Button variant="solid" size="md" :title="__('Got it') + ' (Enter)'" @click="gotIt">{{ __("Got it") }}</Button>
+				</div>
+			</template>
+
+			<!-- B–F: one question -->
+			<template v-else>
+				<h1 ref="heading" tabindex="-1" class="text-xl font-semibold text-ink-gray-9 outline-none">{{ screen.question }}</h1>
+				<p v-if="screen.why" class="text-base text-ink-gray-6">
+					{{ screen.why }}
+					<button v-if="stage.intro" type="button" class="ml-1 text-sm text-ink-gray-5 underline" title="?" @click="reopenIntro">
+						{{ __("About this step") }}
+					</button>
+				</p>
+
+				<template v-if="screen.type === 'cards'">
+					<section v-for="group in cardGroups" :key="group.label || 'modules'" class="flex flex-col gap-2">
+						<h2 v-if="group.label" class="text-base font-semibold text-ink-gray-8">{{ group.label }}</h2>
+						<ul class="grid items-start gap-3 sm:grid-cols-2">
+							<ModuleCard
+								v-for="entry in group.entries"
+								:key="entry.module.name"
+								:module="entry.module"
+								:shortcut="entry.index < 9 ? entry.index + 1 : null"
+								:chosen="isChosen(answers, entry.module.name)"
+								:level="levelOf(entry.module.name)"
+								:level-labels="levelNames"
+								:titles="titles"
+								:hints="hintsFor(entry.module.name)"
+								@toggle="toggle(entry.module.name)"
+								@level="(value) => setLevel(answers, entry.module.name, value)"
+								@add="(name) => addModule(answers, name)"
+							/>
+						</ul>
+					</section>
+				</template>
+				<form v-else @submit.prevent="next">
+					<QuestionScreen
+						ref="question"
+						:screen="screen"
+						:value="valueOf(screen)"
+						:items="catalog[screen.source] || []"
+						:modules="chosenModules"
+						@update="update"
+						@module-date="moduleDate"
+					/>
+				</form>
+				<section v-if="screen.examples" class="flex flex-col gap-1">
+					<h2 class="text-sm font-medium text-ink-gray-7">{{ __("Examples from other companies") }}</h2>
+					<ul class="flex list-disc flex-col gap-1 pl-5 text-sm text-ink-gray-6">
+						<li v-for="example in screen.examples" :key="example">{{ example }}</li>
+					</ul>
+				</section>
+			</template>
+		</main>
+
+		<footer v-if="screen.key && !showIntro" class="fixed inset-x-0 bottom-0 border-t border-outline-gray-2 bg-surface-white">
+			<div class="mx-auto flex max-w-3xl flex-wrap items-center gap-2 px-4 py-3">
+				<Button size="md" variant="ghost" :title="__('Skip') + ' (S)'" @click="skip(false)">{{ __("Skip") }}</Button>
+				<Button size="md" variant="ghost" @click="skip(true)">{{ __("I don't know") }}</Button>
+				<div class="flex-1" />
+				<Button v-if="stageEnd && record" size="md" :loading="saving" @click="save">{{ __("Save") }}</Button>
+				<Button v-else-if="stageEnd" size="md" @click="download">{{ __("Download my answers") }}</Button>
+				<Button variant="solid" size="md" :title="__('Continue') + ' (Enter)'" @click="next">{{ __("Continue") }}</Button>
+			</div>
+		</footer>
+	</div>
+</template>
+
+<script setup>
+// Single components, not the frappe-ui index: this runs on a public page and should load fast.
+import Button from "frappe-ui/src/components/Button/Button.vue"
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue"
+import { __ } from "../utils/i18n.js"
+import ModuleCard from "./ModuleCard.vue"
+import QuestionScreen from "./QuestionScreen.vue"
+import StageHeader from "./StageHeader.vue"
+import StaffPicker from "./StaffPicker.vue"
+import SummaryView from "./SummaryView.vue"
+import { get, messageOf, post } from "./api.js"
+import { isTextField, shortcut } from "./keys.js"
+import {
+	addModule,
+	buildFile,
+	clearProgress,
+	dependencyHints,
+	emptyAnswers,
+	groupedByKind,
+	isChosen,
+	kindOf,
+	loadProgress,
+	markAnswered,
+	markSkipped,
+	normalizeAnswers,
+	readFile,
+	saveProgress,
+	setLevel,
+	setModuleGoLive,
+	toggleModule,
+} from "./model.js"
+import { buildScreens, buildStages, isStageEnd, levelLabels } from "./screens.js"
+
+const props = defineProps({
+	// {modules, hosting, sla} from phamos.configurator.web.get_catalog
+	catalog: { type: Object, required: true },
+	// whether "Send to phamos" may show (#2247): guests enabled or logged in
+	canSend: { type: Boolean, default: false },
+	// staff mode (#2248): logged-in sales or implementation staff may describe a record
+	canDescribe: { type: Boolean, default: false },
+	lang: { type: String, default: "en" },
+	// {lang, label, url} of the page in the other language
+	otherLanguage: { type: Object, default: null },
+	// where progress is kept: the browser's localStorage when omitted, null keeps nothing
+	storage: { type: Object, default: undefined },
+})
+
+function browserStorage() {
+	try {
+		return window.localStorage
+	} catch (e) {
+		return null // blocked storage: the page still works, the file keeps the answers
+	}
+}
+
+const storage = props.storage === undefined ? browserStorage() : props.storage
+
+const apps = computed(() => (props.catalog.modules || []).filter((m) => m.kind !== "ERPNext module"))
+const screens = computed(() =>
+	buildScreens(__, { hosting: props.catalog.hosting || [], sla: props.catalog.sla || [], apps: apps.value })
+)
+const stages = computed(() => buildStages(__).filter((stage) => screens.value.some((s) => s.stage === stage.id)))
+const levelNames = levelLabels(__)
+const titles = computed(() => Object.fromEntries((props.catalog.modules || []).map((m) => [m.name, m.title])))
+
+const saved = loadProgress(storage)
+const answers = reactive(saved?.answers || emptyAnswers())
+const index = ref(0)
+const resumeScreen = ref(saved?.screen && saved.screen !== "intro" ? saved.screen : "")
+
+const screen = computed(() => screens.value[Math.min(index.value, screens.value.length - 1)])
+const stageIndex = computed(() => Math.max(0, stages.value.findIndex((s) => s.id === screen.value.stage)))
+const progress = computed(() => Math.round((index.value / Math.max(1, screens.value.length - 1)) * 100))
+const stageEnd = computed(() => isStageEnd(screens.value, index.value))
+
+const stage = computed(() => stages.value[stageIndex.value] || {})
+
+const heading = ref(null)
+const question = ref(null)
+const fileInput = ref(null)
+const fileError = ref("")
+const notice = ref("")
+
+// --- stage introductions ------------------------------------------------------------------------
+// Each stage B–F opens with a short introduction; "Got it" shows its questions. Which stages were
+// read is kept in this browser next to the answers, so going back does not show them again.
+
+const INTROS_KEY = "phamos_configurator_intros"
+
+function readSeen() {
+	try {
+		const seen = JSON.parse(storage?.getItem(INTROS_KEY) || "[]")
+		return Array.isArray(seen) ? seen : []
+	} catch (e) {
+		return []
+	}
+}
+
+const seenIntros = ref(readSeen())
+
+function writeSeen(seen) {
+	seenIntros.value = seen
+	try {
+		storage?.setItem(INTROS_KEY, JSON.stringify(seen))
+	} catch (e) {
+		// blocked storage: the introductions simply show again next time
+	}
+}
+
+const showIntro = computed(() => Boolean(screen.value.key && stage.value.intro && !seenIntros.value.includes(stage.value.id)))
+
+function focusHeading() {
+	nextTick(() => heading.value?.focus?.({ preventScroll: false }))
+}
+
+function gotIt() {
+	writeSeen([...seenIntros.value, stage.value.id])
+	focusHeading()
+}
+
+function reopenIntro() {
+	writeSeen(seenIntros.value.filter((id) => id !== stage.value.id))
+	focusHeading()
+}
+
+watch(answers, () => saveProgress(storage, answers, screen.value.id), { deep: true })
+watch(index, () => {
+	saveProgress(storage, answers, screen.value.id)
+	// The heading takes the focus, so the keys work and screen readers read the new question.
+	focusHeading()
+	if (typeof window !== "undefined") window.scrollTo?.(0, 0)
+})
+
+// --- navigation -----------------------------------------------------------------------------------
+
+function next() {
+	if (index.value < screens.value.length - 1) index.value++
+}
+
+function back() {
+	if (index.value > 0) index.value--
+}
+
+function goto(id) {
+	const target = screens.value.findIndex((s) => s.id === id)
+	if (target !== -1) index.value = target
+}
+
+function editStage(stageId) {
+	const target = screens.value.findIndex((s) => s.stage === stageId && s.type !== "intro")
+	if (target !== -1) index.value = target
+}
+
+// --- answers ----------------------------------------------------------------------------------------
+
+function valueOf(s) {
+	if (s.field) return answers[s.field]
+	if (s.answer) return answers.answers[s.answer]
+	return null
+}
+
+function setValue(s, value) {
+	if (s.field) answers[s.field] = value
+	else if (s.answer) answers.answers[s.answer] = value
+}
+
+function isEmpty(value) {
+	return value === "" || value == null || (Array.isArray(value) && !value.length)
+}
+
+function update(value) {
+	setValue(screen.value, value)
+	if (!isEmpty(value)) markAnswered(answers, screen.value.key)
+}
+
+function emptyValue(s) {
+	if (s.type === "number") return null
+	if (s.type === "list" || s.type === "dates") return []
+	return ""
+}
+
+/** Skip (unknown false) or "I don't know" (unknown true), then the next question. */
+function skip(unknown) {
+	const s = screen.value
+	if (!s.key) return
+	markSkipped(answers, s.key, unknown)
+	// Module choices of a card grid stay; any other answer of a skipped question goes.
+	if (s.type !== "cards") setValue(s, unknown && s.unknownValue ? s.unknownValue : emptyValue(s))
+	if (s.type === "golive") for (const row of answers.modules) row.go_live_date = ""
+	next()
+}
+
+function toggle(name) {
+	toggleModule(answers, name)
+	markAnswered(answers, screen.value.key)
+}
+
+/** The chosen modules and apps in catalog order, for the go-live table. */
+const chosenModules = computed(() =>
+	(props.catalog.modules || [])
+		.map((m) => ({ module: m.name, title: m.title, row: answers.modules.find((r) => r.module === m.name) }))
+		.filter((entry) => entry.row)
+		.map((entry) => ({ module: entry.module, title: entry.title, go_live_date: entry.row.go_live_date || "" }))
+)
+
+function moduleDate(name, date) {
+	setModuleGoLive(answers, name, date)
+	if (date) markAnswered(answers, screen.value.key)
+}
+
+function levelOf(name) {
+	return answers.modules.find((row) => row.module === name)?.target_level || 4
+}
+
+const cardEntries = computed(() => {
+	const s = screen.value
+	if (s.type !== "cards") return []
+	const modules = (props.catalog.modules || []).filter((m) =>
+		s.kinds === "other" ? m.kind !== "ERPNext module" : s.kinds.includes(m.kind)
+	)
+	// Grouped by kind below: order the cards the same way first, so the numbers 1–9 run top to bottom.
+	return (s.kinds === "other" ? groupedByKind(modules) : modules).map((module, i) => ({ module, index: i }))
+})
+
+const cardGroups = computed(() => {
+	if (screen.value.kinds !== "other") return [{ label: "", entries: cardEntries.value }]
+	const groups = []
+	for (const entry of cardEntries.value) {
+		const label = kindOf(entry.module)
+		let group = groups.find((g) => g.label === label)
+		if (!group) groups.push((group = { label, entries: [] }))
+		group.entries.push(entry)
+	}
+	return groups
+})
+
+const hints = computed(() => dependencyHints(answers, props.catalog.modules || []))
+function hintsFor(name) {
+	return hints.value.filter((hint) => hint.for === name)
+}
+
+// --- file -------------------------------------------------------------------------------------------
+
+function moduleNames() {
+	return (props.catalog.modules || []).map((m) => m.name)
+}
+
+function download() {
+	const file = buildFile(answers, moduleNames())
+	const url = URL.createObjectURL(new Blob([file.content], { type: "application/json" }))
+	const link = document.createElement("a")
+	link.href = url
+	link.download = file.filename
+	document.body.appendChild(link)
+	link.click()
+	link.remove()
+	setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+const MAX_FILE_BYTES = 200 * 1024
+
+async function onFile(event) {
+	const file = event.target.files?.[0]
+	event.target.value = ""
+	fileError.value = ""
+	if (!file) return
+	try {
+		if (file.size > MAX_FILE_BYTES) throw Object.assign(new Error("unreadable"), { code: "unreadable" })
+		const offered = {
+			modules: moduleNames(),
+			hosting: (props.catalog.hosting || []).map((i) => i.name),
+			sla: (props.catalog.sla || []).map((i) => i.name),
+		}
+		const { answers: loaded, dropped } = readFile(await file.text(), offered)
+		Object.assign(answers, loaded)
+		notice.value = dropped.length
+			? __("Your answers are back. These are no longer offered and were left out: {0}", [dropped.join(", ")])
+			: __("Your answers are back. Check them and change what you like.")
+		goto("summary")
+	} catch (e) {
+		fileError.value =
+			e.code === "schema"
+				? __("This file was made by another version of the configurator and can't be read.")
+				: __("This file can't be read. Please choose a file you downloaded here.")
+	}
+}
+
+// --- staff mode (#2248) -----------------------------------------------------------------------------
+// The record the answers describe is kept in this browser next to the answers; "Save" stores them on the
+// server as that record's Draft configuration. Without a record the page works as for a visitor.
+
+const RECORD_KEY = "phamos-configurator-record"
+
+function readRecord() {
+	if (!props.canDescribe) return null
+	try {
+		const value = JSON.parse(storage?.getItem(RECORD_KEY) || "null")
+		return value && value.doctype && value.name ? value : null
+	} catch (e) {
+		return null
+	}
+}
+
+const record = ref(readRecord())
+const recordError = ref("")
+const saving = ref(false)
+const saveError = ref("")
+const savedOn = ref("")
+
+function writeRecord(value) {
+	record.value = value
+	try {
+		if (value) storage?.setItem(RECORD_KEY, JSON.stringify(value))
+		else storage?.removeItem(RECORD_KEY)
+	} catch (e) {
+		// blocked storage: the record is forgotten on reload, the server keeps what was saved
+	}
+}
+
+const recordStatus = computed(() => {
+	if (savedOn.value) return __("Saved {0}", [savedOn.value])
+	if (!record.value) return ""
+	return (
+		{
+			staff: __("Its Draft configuration is loaded."),
+			visitor: __("Started from the visitor's configuration; that one stays unchanged."),
+			implementation: __("Prefilled from the implementation's modules."),
+			empty: __("Nothing saved yet."),
+		}[record.value.source] || ""
+	)
+})
+
+function hasAnswers() {
+	const a = answers
+	return Boolean(
+		a.modules.length || a.main_interest || a.start_date || a.go_live_target || a.hosting || a.sla || a.skipped.length
+	)
+}
+
+/** A record from the picker ({doctype, name}), or null to work as a visitor again. Replaces the answers. */
+async function pickRecord(picked) {
+	recordError.value = ""
+	saveError.value = ""
+	savedOn.value = ""
+	if (!picked) {
+		if (record.value && hasAnswers() && !window.confirm(__("Work as a visitor again? The answers on this page will be cleared."))) return
+		if (record.value) Object.assign(answers, emptyAnswers())
+		writeRecord(null)
+		return
+	}
+	if (hasAnswers() && !window.confirm(__("Load {0}? The answers on this page will be replaced.", [picked.name]))) return
+	try {
+		const loaded = await get("phamos.configurator.staff.get_for_record", { doctype: picked.doctype, name: picked.name })
+		Object.assign(answers, normalizeAnswers(loaded.answers))
+		writeRecord({
+			doctype: loaded.doctype,
+			name: loaded.name,
+			title: loaded.title,
+			source: loaded.source,
+			configuration: loaded.configuration,
+		})
+		resumeScreen.value = ""
+	} catch (e) {
+		recordError.value = messageOf(e) || __("The record could not be loaded. Please try again.")
+	}
+}
+
+async function save() {
+	if (!record.value || saving.value) return
+	saving.value = true
+	saveError.value = ""
+	try {
+		const result = await post("phamos.configurator.staff.save_for_record", {
+			doctype: record.value.doctype,
+			name: record.value.name,
+			payload: JSON.stringify({ schema: 1, answers: normalizeAnswers(answers) }),
+		})
+		writeRecord({ ...record.value, source: "staff", configuration: result.configuration })
+		savedOn.value = new Intl.DateTimeFormat(props.lang, { timeStyle: "short" }).format(new Date())
+	} catch (e) {
+		saveError.value = messageOf(e) || __("Saving did not work. Please try again.")
+	} finally {
+		saving.value = false
+	}
+}
+
+function startOver() {
+	if (!window.confirm(__("Start over? Your answers in this browser will be deleted."))) return
+	clearProgress(storage)
+	writeSeen([])
+	writeRecord(null)
+	savedOn.value = ""
+	Object.assign(answers, emptyAnswers())
+	notice.value = ""
+	resumeScreen.value = ""
+	index.value = 0
+}
+
+// --- keyboard ---------------------------------------------------------------------------------------
+
+function onKeydown(event) {
+	if (event.defaultPrevented) return
+	const hit = shortcut(event)
+	if (!hit) return
+	if (showIntro.value && !["next", "back"].includes(hit.action)) return // only "Got it" or back
+	switch (hit.action) {
+		case "escape":
+			// Leaves a text field, so the other keys work again.
+			if (isTextField(event.target)) event.target.blur()
+			return
+		case "next":
+			event.preventDefault()
+			if (showIntro.value) gotIt()
+			else if (screen.value.type === "intro" || screen.value.key) next()
+			return
+		case "back":
+			event.preventDefault()
+			back()
+			return
+		case "skip":
+			if (screen.value.key) skip(false)
+			return
+		case "why":
+			if (stage.value.intro) reopenIntro()
+			return
+		case "choose":
+			if (screen.value.type === "cards") {
+				const entry = cardEntries.value[hit.index]
+				if (entry) toggle(entry.module.name)
+			} else {
+				question.value?.choose?.(hit.index)
+			}
+	}
+}
+
+onMounted(() => window.addEventListener("keydown", onKeydown))
+onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown))
+
+defineExpose({ answers })
+</script>

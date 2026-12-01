@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="{{ (lang or 'de') | e }}">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>{{ (title or 'phamos') | e }}</title>
+		<meta name="description" content="{{ (description or '') | e }}" />
+		{%- if canonical_url %}
+		<link rel="canonical" href="{{ canonical_url | e }}" />
+		{%- endif %}
+		{%- for alt in alternate_links or [] %}
+		<link rel="alternate" hreflang="{{ alt.lang | e }}" href="{{ alt.url | e }}" />
+		{%- endfor %}
+		<meta name="theme-color" content="#f8f8f8" />
+	</head>
+	<body class="antialiased">
+		<div id="app"></div>
+		<div id="modals"></div>
+		<div id="popovers"></div>
+
+		<script>
+			window.csrf_token = "{{ csrf_token or '' }}"
+			if (!window.frappe) window.frappe = {}
+			frappe.boot = {{ boot }}
+		</script>
+
+		<script type="module" src="/src/main.js"></script>
+	</body>
+</html>

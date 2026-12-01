@@ -1,0 +1,29 @@
+// Run with `yarn test` in configurator_frontend or `yarn test:spa` (vitest globals).
+import { shortcut } from "./keys.js"
+
+const key = (k, target = { tagName: "DIV" }, extra = {}) => shortcut({ key: k, target, ...extra })
+
+describe("configurator keyboard", () => {
+	it("maps the keys outside text fields", () => {
+		expect(key("3")).toEqual({ action: "choose", index: 2 })
+		expect(key("Enter")).toEqual({ action: "next" })
+		expect(key("ArrowLeft")).toEqual({ action: "back" })
+		expect(key("S")).toEqual({ action: "skip" })
+		expect(key("?")).toEqual({ action: "why" })
+		expect(key("Escape")).toEqual({ action: "escape" })
+		expect(key("0")).toBe(null)
+	})
+
+	it("leaves text fields, buttons and shortcuts of the browser alone", () => {
+		for (const target of [{ tagName: "TEXTAREA" }, { tagName: "INPUT", type: "text" }, { tagName: "INPUT", type: "date" },
+			{ tagName: "SELECT" }, { tagName: "DIV", isContentEditable: true }]) {
+			expect(key("ArrowLeft", target)).toBe(null)
+			expect(key("s", target)).toBe(null)
+			expect(key("1", target)).toBe(null)
+			expect(key("Escape", target)).toEqual({ action: "escape" })
+		}
+		expect(key("1", { tagName: "INPUT", type: "checkbox" })).toEqual({ action: "choose", index: 0 })
+		expect(key("Enter", { tagName: "BUTTON" })).toBe(null)
+		expect(key("s", { tagName: "DIV" }, { metaKey: true })).toBe(null)
+	})
+})
