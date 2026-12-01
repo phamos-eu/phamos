@@ -108,7 +108,23 @@ class RecordingGitLab:
         if path.endswith("/notes"):
             return list(self.notes)
         if path == "/merge_requests":
-            return list(self.mrs)
+            state = params.get("state")
+            source = params.get("source_branch")
+            rows = list(self.mrs)
+            if state:
+                rows = [mr for mr in rows if mr.get("state", "opened") == state]
+            if source:
+                rows = [
+                    mr for mr in rows
+                    if not mr.get("source_branch") or mr.get("source_branch") == source
+                ]
+            return rows
+        if path.startswith("/merge_requests/"):
+            iid = urllib.parse.unquote(path.rsplit("/", 1)[-1])
+            for mr in self.mrs:
+                if str(mr.get("iid")) == iid:
+                    return mr
+            raise _missing()
         if path.startswith("/repository/branches/"):
             raise _missing()
         if path.startswith("/repository/files/"):
@@ -316,7 +332,10 @@ class TestIssueImplement(FrappeTestCase):
     def test_an_existing_result_does_not_open_another_merge_request(self):
         script = _ci_script()
         note = script.comment_body("mr", "Opened !15: Show the editor", "15")
-        gl = RecordingGitLab([{"id": 9, "body": note, "system": False}])
+        gl = RecordingGitLab(
+            [{"id": 9, "body": note, "system": False}],
+            mrs=[{"iid": 15, "state": "opened"}],
+        )
 
         with patch.object(script, "call_implement", side_effect=AssertionError("model ran again")):
             posted = script.implement_issue(gl, _issue())
@@ -327,6 +346,42 @@ class TestIssueImplement(FrappeTestCase):
             "add_labels": "mr-opened",
             "remove_labels": "plan-drafted",
         }])
+
+    def test_a_closed_merge_request_is_implemented_again(self):
+        script = _ci_script()
+        plan = _plan_script().comment_body(3, "plan", "6", PLAN)
+        note = script.comment_body("mr", "Opened !15: Show the editor", "15")
+        gl = RecordingGitLab(
+            [
+                {"id": 8, "body": plan, "system": False},
+                {"id": 9, "body": note, "system": False},
+            ],
+            mrs=[{"iid": 15, "state": "closed"}],
+        )
+        published = {}
+
+        def publish(_gl, **kwargs):
+            published.update(kwargs)
+            return {
+                "iid": 16,
+                "web_url": f"{PROJECT}/-/merge_requests/16",
+                "title": kwargs["title"],
+            }
+
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch.object(script, "call_implement", return_value=_change()),
+            patch.object(script, "run_git_publish", side_effect=publish),
+            patch.dict(os.environ, {"AI_ISSUE_REPO": root, "CI_COMMIT_REF_NAME": "develop"}),
+        ):
+            script.analysis()._SOURCE_CACHE = None
+            posted = script.implement_issue(gl, _issue())
+
+        self.assertTrue(posted)
+        self.assertEqual(published["branch"], "phamos/phamos#7_develop")
+        opened = [payload["body"] for path, payload in gl.posts if path.endswith("/notes")]
+        self.assertTrue(any("mr=16" in body for body in opened))
+        self.assertEqual(gl.puts[0]["add_labels"], "mr-opened")
 
     def test_an_open_merge_request_is_reused(self):
         script = _ci_script()
@@ -445,7 +500,11 @@ class TestIssueImplement(FrappeTestCase):
                 posts.append(path)
                 return super().post(path, payload)
 
-        gl = FakeGitLab([])
+        gl = FakeGitLab([], mrs=[{
+            "iid": 4,
+            "state": "opened",
+            "source_branch": "phamos/phamos#8_develop",
+        }])
         published = []
 
         def publish(_gl, **kwargs):
