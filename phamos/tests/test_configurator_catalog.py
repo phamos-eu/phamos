@@ -88,10 +88,21 @@ class TestConfiguratorCatalog(FrappeTestCase):
 		module = _module("Popular").name
 		_implementation("Open", "Open", [module, module])  # listed twice: still one Implementation
 		_implementation("Cancelled", "Cancelled", [module])
-		total = frappe.db.count("Implementation", {"status": ["!=", "Cancelled"]})
+		total = frappe.db.sql(
+			"select count(*) from `tabImplementation` where ifnull(status, '') != 'Cancelled'")[0][0]
 		pop = catalog.popularity(module)
 		self.assertEqual(pop.count, 1)
 		self.assertAlmostEqual(pop.share, 1 / total)
+
+	def test_implementation_without_status_counts_in_total_and_module(self):
+		module = _module("No status").name
+		name = _implementation("No status", "Open", [module])
+		frappe.db.sql("update `tabImplementation` set status = NULL where name = %s", name)
+		total = frappe.db.sql(
+			"select count(*) from `tabImplementation` where ifnull(status, '') != 'Cancelled'")[0][0]
+		pop = catalog.popularity(module)
+		self.assertEqual(pop.count, 1)
+		self.assertAlmostEqual(pop.share, 1 / total, msg="total and module count use the same condition")
 
 	def test_popularity_is_cached_until_cleared(self):
 		module = _module("Cached").name

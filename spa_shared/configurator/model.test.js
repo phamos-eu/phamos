@@ -6,6 +6,7 @@ import {
 	ConfiguratorFileError,
 	dependencyHints,
 	emptyAnswers,
+	groupedByKind,
 	loadProgress,
 	markAnswered,
 	markSkipped,
@@ -207,5 +208,17 @@ describe("dates", () => {
 		expect(answers.modules[0].go_live_date).toBe("2027-04-01")
 		setModuleGoLive(answers, "Sales", "next spring")
 		expect(answers.modules[0].go_live_date).toBe("")
+	})
+})
+
+describe("cards grouped by kind", () => {
+	it("orders entries so the shortcut numbers run through the groups in order", () => {
+		const catalog = [
+			{ name: "HR", kind_label: "Official app" },
+			{ name: "E-Invoice", kind_label: "Community app" },
+			{ name: "Helpdesk", kind_label: "Official app" },
+			{ name: "Webshop", kind_label: "Community app" },
+		]
+		expect(groupedByKind(catalog).map((m) => m.name)).toEqual(["HR", "Helpdesk", "E-Invoice", "Webshop"])
 	})
 })

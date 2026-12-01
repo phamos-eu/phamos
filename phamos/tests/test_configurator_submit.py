@@ -267,6 +267,62 @@ class TestConfiguratorSubmit(FrappeTestCase):
 		data = json.loads(payload(email="not-an-email"))
 		self.assertRaises(frappe.ValidationError, self.send, json.dumps(data))
 
+	# --- review findings !1420 ---------------------------------------------------------------------
+
+	def test_only_one_email_address(self):
+		for email in ("send-one@example.com,other@example.org", "send-one@example.com;other@example.org",
+				"send-one@example.com other@example.org"):
+			with self.subTest(email=email):
+				self.assertRaises(frappe.ValidationError, self.send, payload(email=email))
+				self.assertFalse(frappe.db.exists("Email Queue Recipient", {"recipient": "other@example.org"}))
+				self.assert_nothing_created("send-one@example.com")
+
+	def test_level_with_a_unicode_digit_is_a_validation_error(self):
+		email = "send-level-unicode@example.com"
+		self.assertRaises(frappe.ValidationError, self.send, payload(email=email, modules=[(OFFERED[0], "²")]))
+		self.assert_nothing_created(email)
+
+	def test_company_falls_back_to_the_site_default(self):
+		# ERPNext also fills it from the defaults; submit names the fallback so it doesn't depend on that.
+		default = frappe.defaults.get_global_default("company")
+		if not default:
+			self.skipTest("the site has no default company")
+		frappe.db.set_single_value("Configurator Settings", "company", None)
+		self.send(payload(email="send-company@example.com"))
+		opportunity = self.configuration_for("send-company@example.com").opportunity
+		self.assertEqual(frappe.db.get_value("Opportunity", opportunity, "company"), default)
+
+	def test_hosting_only_from_the_items_the_page_offers(self):
+		group = PREFIX + "Hosting"
+		if not frappe.db.exists("Item Group", group):
+			frappe.get_doc({"doctype": "Item Group", "item_group_name": group,
+				"parent_item_group": "All Item Groups"}).insert(ignore_permissions=True)
+		items = {}
+		for name, item_group, disabled in (("Offered", group, 0), ("Disabled", group, 1),
+				("Internal", "All Item Groups", 0)):
+			code = items[name] = f"{PREFIX}{name} Item"
+			if not frappe.db.exists("Item", code):
+				frappe.get_doc({"doctype": "Item", "item_code": code, "item_group": item_group, "stock_uom": "Nos",
+					"is_stock_item": 0, "disabled": disabled}).insert(ignore_permissions=True)
+
+		# No group set: no hosting Item is offered, so none is accepted
+		self.assertRaises(frappe.ValidationError, self.send, payload(email="send-host-0@example.com",
+			hosting=items["Internal"]))
+		frappe.db.set_single_value("Configurator Settings", "hosting_item_group", group)
+		for name in ("Disabled", "Internal"):
+			with self.subTest(item=name):
+				email = f"send-host-{name.lower()}@example.com"
+				self.assertRaises(frappe.ValidationError, self.send, payload(email=email, hosting=items[name]))
+				self.assert_nothing_created(email)
+		self.send(payload(email="send-host-ok@example.com", hosting=items["Offered"]))
+		self.assertEqual(self.configuration_for("send-host-ok@example.com").hosting, items["Offered"])
+
+	def test_payload_size_counts_for_a_parsed_body_too(self):
+		data = json.loads(payload(email="send-large@example.com"))
+		data["padding"] = "x" * configurator.MAX_PAYLOAD  # an ignored key: only the size check refuses it
+		self.assertRaises(frappe.ValidationError, self.send, data)
+		self.assert_nothing_created("send-large@example.com")
+
 	# --- mail and summary page ---------------------------------------------------------------------
 
 	def test_summary_mail_queued_with_pdf(self):
