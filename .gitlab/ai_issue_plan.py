@@ -11,8 +11,8 @@ The label stays on the issue while the draft is in progress. Each comment is
 the plan. It starts with the summary, then what we will do, which files we
 change, and the decisions still open. A later run reads a reply on the issue
 or in the plan's thread. When one is there, it posts the plan again as a reply
-on that comment, with the answer filled in. Replying "approved" posts the draft and replaces the label
-with plan-drafted.
+on that comment, with the answer filled in. Replying "approved" only
+replaces the label with plan-drafted. The plan is not posted again.
 This does not write code. The plan-drafted label starts ai_issue_implement,
 which opens one merge request and does not merge it.
 """
@@ -525,16 +525,12 @@ def plan_issue(gl, issue):
         return False
 
     if fields and fields["kind"] == "summary" and accepts_summary(replies[-1].get("body")):
-        text = plan_text(current.get("body"))
-        if not text:
-            print(f"Issue #{issue_iid} has an empty summary, so the draft was not posted.")
+        if not plan_text(current.get("body")):
+            print(f"Issue #{issue_iid} has an empty summary, so the label was not changed.")
             return False
-        post_note(gl, issue_iid, comment_body(
-            next_turn_number(notes), "plan", note_key(replies[-1]), text,
-        ))
         mark_drafted(gl, issue)
-        print(f"Posted the draft plan on issue #{issue_iid}.")
-        return True
+        print(f"Issue #{issue_iid} was approved. The label is now {DONE_LABEL}.")
+        return False
 
     shared = analysis()
     thread = thread_text(notes)

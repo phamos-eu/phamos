@@ -318,7 +318,7 @@ class TestIssuePlan(FrappeTestCase):
         self.assertIn("reply=4", posts[0][1])
         self.assertIn("Fixed buckets, as replied.", posts[0][1])
 
-    def test_approving_the_summary_posts_the_draft_and_swaps_the_label(self):
+    def test_approving_the_summary_only_swaps_the_label(self):
         script = _ci_script()
         summary = script.comment_body(
             2,
@@ -350,12 +350,8 @@ class TestIssuePlan(FrappeTestCase):
 
         with patch.object(script, "call_planner", side_effect=AssertionError("planner ran after approval")):
             posted = script.plan_issue(FakeGitLab(), _issue())
-        self.assertTrue(posted)
-        self.assertIn("kind=plan", posts[0])
-        self.assertIn("reply=6", posts[0])
-        self.assertIn("## Requirements", posts[0])
-        self.assertIn("## Implementation plan", posts[0])
-        self.assertIn("opens one merge request", posts[0])
+        self.assertFalse(posted)
+        self.assertEqual(posts, [])
         self.assertEqual(label_updates, [{
             "add_labels": "plan-drafted",
             "remove_labels": "implementation plan",

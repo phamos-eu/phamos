@@ -192,6 +192,17 @@ class TestIssueImplement(FrappeTestCase):
             )
         enqueue.assert_not_called()
 
+    def test_an_approved_summary_is_the_draft_plan(self):
+        script = _ci_script()
+        summary = _plan_script().comment_body(2, "summary", "4", PLAN)
+        self.assertEqual(
+            script.draft_text([
+                {"id": 5, "body": summary},
+                {"id": 6, "body": "approved"},
+            ]),
+            PLAN,
+        )
+
     def test_a_different_project_does_not_start_a_pipeline(self):
         payload = {
             "object_attributes": {"action": "open", "iid": 7},
@@ -732,15 +743,19 @@ class TestIssueImplement(FrappeTestCase):
         self.assertIn("everyday words", text)
         self.assertIn('"edits"', text)
         self.assertIn("Files to change", text)
+        self.assertIn("The senior developer implements the approved plan.", text)
+        self.assertIn("The senior tester writes the tests that prove it.", text)
+        self.assertIn("A test that cannot fail is not a test.", text)
+        self.assertIn("Prefer `frappe.get_doc`", text)
         self.assertNotIn("disable-model-invocation", text)
         shared = script.analysis()
         roles = (
-            "senior-software-developer",
             "senior-developer",
-            "senior-automation-tester",
+            "senior-software-developer",
             "senior-software-tester",
+            "senior-automation-tester",
         )
-        self.assertLess(len(shared.role_brief(*roles)), len(shared.role_preamble(*roles)) // 2)
+        self.assertIn(shared.role_preamble(*roles), text)
         self.assertEqual(script.MAX_TOKENS, 6000)
         self.assertIn("smallest edit", text)
         self.assertIn("Do not rewrite a file", text)
