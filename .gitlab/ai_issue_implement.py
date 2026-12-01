@@ -126,6 +126,10 @@ def _change(data):
         "kind": "change",
         "title": title[:255],
         "description": description[:20000],
+        "key_changes": _plain_items(data.get("key_changes")),
+        "testing": _plain_items(data.get("testing")),
+        "screenshots": str(data.get("screenshots") or "").strip()[:4000],
+        "notes": str(data.get("notes") or "").strip()[:4000],
         "files": cleaned,
     }
 
@@ -333,13 +337,86 @@ def commit_actions(gl, base, files):
     return actions
 
 
-def merge_description(issue, text):
-    body = (text or "").strip() or "Implementation of the drafted plan."
+def _plain_items(value, limit=8):
+    """Lines for a bullet list, from a string or a list of strings."""
+    if value is None:
+        return []
+    if isinstance(value, str):
+        raw_items = value.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    elif isinstance(value, list):
+        raw_items = []
+        for item in value:
+            if isinstance(item, str):
+                raw_items.extend(item.replace("\r\n", "\n").replace("\r", "\n").split("\n"))
+    else:
+        return []
+    cleaned = []
+    for raw in raw_items:
+        line = " ".join(raw.split()).strip()
+        line = re.sub(r"^(?:\*|[-+]|\d+[.)])\s+", "", line).strip()
+        if not line:
+            continue
+        cleaned.append(line[:500])
+        if len(cleaned) >= limit:
+            break
+    return cleaned
+
+
+def _bullets(items, fallback):
+    lines = items or [" ".join(str(fallback).split())[:500]]
+    return "\n".join(f"* {line}" for line in lines)
+
+
+# Same checklist as .gitlab/PR_TEMPLATE.md. Left unchecked: this job does not
+# claim a human self-review.
+_CHECKLIST = (
+    "* [ ] I have performed a self-review of my code.\n"
+    "* [ ] I have added or updated unit tests.\n"
+    "* [ ] I have updated the documentation (if necessary).\n"
+    "* [ ] I have followed the project's coding style guidelines."
+)
+_JOB_NOTE = "A test file is included. This job does not run it and does not merge."
+
+
+def _related_issue(issue):
+    iid = issue.get("iid")
     url = (issue.get("web_url") or "").strip()
-    link = f"\n\n{url}" if url else ""
+    label = f"GitLab Issue #{iid}" if iid is not None else "GitLab issue"
+    if url:
+        return f"* Relates to {label}: {url}"
+    return f"* Relates to {label}"
+
+
+def merge_description(issue, text, change=None):
+    """Merge request body in the shape of .gitlab/PR_TEMPLATE.md.
+
+    The model supplies the prose and the lists. This function adds the issue
+    link and the checklist, which must match the template exactly.
+    """
+    extra = change if isinstance(change, dict) else {}
+    if isinstance(text, dict):
+        extra = text
+        text = extra.get("description")
+    prose = str(text if text is not None else extra.get("description") or "").strip()
+    prose = re.sub(r"^##\s+Description\s*", "", prose).strip()
+    if not prose:
+        prose = "Implementation of the drafted plan."
+    else:
+        prose = prose[:1500]
+
+    notes = _plain_items(extra.get("notes"), limit=6)
+    if _JOB_NOTE not in notes:
+        notes.append(_JOB_NOTE)
+    screenshots = _plain_items(extra.get("screenshots"), limit=4) or ["Not applicable."]
+
     return (
-        f"Issue #{issue.get('iid')}\n\n{body}{link}\n\n"
-        "A test file is included. This job does not run it and does not merge."
+        f"## Description\n\n{prose}\n\n"
+        f"**Key changes:**\n\n{_bullets(_plain_items(extra.get('key_changes')), prose)}\n\n"
+        f"**Related issue(s)/ticket(s):**\n\n{_related_issue(issue)}\n\n"
+        f"**Testing done:**\n\n{_bullets(_plain_items(extra.get('testing')), 'A test file is included. This job does not run it.')}\n\n"
+        f"**Screenshots & GIFs (if applicable):**\n\n{_bullets(screenshots, 'Not applicable.')}\n\n"
+        f"**Further comments/notes (optional):**\n\n{_bullets(notes, _JOB_NOTE)}\n\n"
+        f"**Checklist:**\n\n{_CHECKLIST}\n"
     )
 
 
@@ -400,6 +477,27 @@ def _publish_failure(output, token):
 def _push_option_value(text, limit):
     flat = " ".join((text or "").replace("\r", " ").split())
     return flat[:limit]
+
+
+def _push_option_description(text, limit):
+    """A push option cannot contain a real newline.
+
+    GitLab turns the two characters \\n in merge_request.description back into
+    line breaks, so the template headings stay in the merge request.
+    """
+    body = (text or "").replace("\r\n", "\n").replace("\r", "\n")
+    encoded = body.replace("\n", "\\n")
+    if len(encoded) <= limit:
+        return encoded
+    kept = []
+    size = 0
+    for char in body:
+        extra = 2 if char == "\n" else 1
+        if size + extra > limit:
+            break
+        kept.append(char)
+        size += extra
+    return "".join(kept).replace("\n", "\\n")
 
 
 def _developer_remote():
@@ -483,7 +581,7 @@ def run_git_publish(gl, *, branch, start, base, title, description, commit_messa
             "-o", "merge_request.create",
             "-o", f"merge_request.target={base}",
             "-o", f"merge_request.title={_push_option_value(title, 255)}",
-            "-o", f"merge_request.description={_push_option_value(description, 4000)}",
+            "-o", f"merge_request.description={_push_option_description(description, 4000)}",
             env=env,
         )
     finally:
@@ -512,7 +610,7 @@ def push_change(gl, issue, change):
         start=start,
         base=base,
         title=change["title"],
-        description=merge_description(issue, change["description"]),
+        description=merge_description(issue, change),
         commit_message=f"{change['title']}\n\nIssue #{issue.get('iid')}\n",
         files=actions,
     )
@@ -538,20 +636,29 @@ def system_prompt():
         + "Return one JSON object and nothing else. "
         + '{"kind":"no-change","body":"markdown finding"} '
         + "or "
-        + '{"kind":"change","title":"merge request title","description":"markdown sections",'
+        + '{"kind":"change","title":"merge request title","description":"why and approach",'
+        + '"key_changes":["one specific change"],"testing":["what one test proves"],'
+        + '"screenshots":"Not applicable.","notes":"",'
         + '"files":[{"path":"relative/path","content":"the full file"}]}. '
         + "A change includes a test that fails without it. Send each changed file "
         + "in full. Paths stay inside this app. Do not include a diff. "
-        + "The description is markdown with these headings, in this order. "
         + "Short sentences and everyday words, so the person on the task can read it. "
-        + "## Summary — two or three sentences a person who does not write code can understand. No file names. "
-        + "## What the user will see — where it appears after the change, and the empty case. "
-        + "Add a short labelled layout when a screen changes. When nothing on a screen changes, "
-        + "say what the person checks instead. "
-        + "## What changed in the code — each file, what was added, and why. Explain the idea, then the file, "
-        + "so a developer can learn the change. "
-        + "## Tests — what each test proves. "
-        + "Follow the approved plan, including a recommendation in its Decisions section, and name that recommendation. "
+        + "These fields fill .gitlab/PR_TEMPLATE.md, in this order: "
+        + "## Description, **Key changes:**, **Related issue(s)/ticket(s):**, "
+        + "**Testing done:**, **Screenshots & GIFs (if applicable):**, "
+        + "**Further comments/notes (optional):**, **Checklist:**. "
+        + "description — two or three sentences on why this change is made and how. "
+        + "No file names. Say where a person sees it after the change, and the empty case. "
+        + "When a screen changes, describe that screen in a few words. "
+        + "When nothing on a screen changes, say what the person checks instead. "
+        + "key_changes — each important change, the file, and why, so a developer can learn the change. "
+        + "testing — what each test proves. "
+        + "screenshots — Not applicable when no screen changes. "
+        + "Otherwise say what a reviewer should look at. Do not invent image links. "
+        + "Do not include customer data such as names, addresses or numbers. "
+        + "notes — name the recommendation from the plan's Decisions section that you followed. "
+        + "Add an edge case or an approach you did not take, or leave notes empty. "
+        + "Do not write the related issue or the checklist. The job adds those. "
         + "Do not ask a new question."
     )
 

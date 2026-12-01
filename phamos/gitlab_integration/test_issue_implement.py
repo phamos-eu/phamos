@@ -247,8 +247,31 @@ class TestIssueImplement(FrappeTestCase):
             [SOURCE, TEST],
         )
         self.assertTrue(all(item["action"] == "create" for item in published["files"]))
-        self.assertIn("Issue #7", published["description"])
-        self.assertIn("does not merge", published["description"])
+        description = published["description"]
+        self.assertIn("## Description", description)
+        self.assertIn("The form script reads modified_by.", description)
+        self.assertIn("**Key changes:**", description)
+        self.assertIn("**Related issue(s)/ticket(s):**", description)
+        self.assertIn(f"Relates to GitLab Issue #7: {PROJECT}/-/issues/7", description)
+        self.assertIn("**Testing done:**", description)
+        self.assertIn("**Screenshots & GIFs (if applicable):**", description)
+        self.assertIn("Not applicable.", description)
+        self.assertIn("**Further comments/notes (optional):**", description)
+        self.assertIn("does not merge", description)
+        self.assertIn("**Checklist:**", description)
+        self.assertIn("* [ ] I have performed a self-review of my code.", description)
+        self.assertIn("* [ ] I have added or updated unit tests.", description)
+        self.assertIn("* [ ] I have updated the documentation (if necessary).", description)
+        self.assertIn("* [ ] I have followed the project's coding style guidelines.", description)
+        self.assertLess(description.index("## Description"), description.index("**Key changes:**"))
+        self.assertLess(description.index("**Key changes:**"), description.index("**Related issue(s)/ticket(s):**"))
+        self.assertLess(
+            description.index("**Related issue(s)/ticket(s):**"),
+            description.index("**Testing done:**"),
+        )
+        self.assertLess(description.index("**Testing done:**"), description.index("**Screenshots & GIFs"))
+        self.assertLess(description.index("**Screenshots & GIFs"), description.index("**Further comments"))
+        self.assertLess(description.index("**Further comments"), description.index("**Checklist:**"))
         self.assertFalse(any(path == "/repository/commits" for path, _payload in gl.posts))
         self.assertFalse(any(path == "/merge_requests" for path, _payload in gl.posts))
         note = next(payload["body"] for path, payload in gl.posts if path == "/issues/7/notes")
@@ -469,6 +492,20 @@ class TestIssueImplement(FrappeTestCase):
         ))
         finding = script.parse_implementation('{"kind":"no-change","body":"The sidebar shows it."}')
         self.assertEqual(finding["body"], "The sidebar shows it.")
+        filled = script.parse_implementation(
+            '{"kind":"change","title":"Show the editor","description":"Why",'
+            '"key_changes":["* Read modified_by in the form script."],'
+            '"testing":["The test fails when the editor is hidden."],'
+            '"screenshots":"Not applicable.","notes":"Followed the plan.",'
+            '"files":[{"path":"phamos/test_editor.py","content":"def test_editor():\\n    pass\\n"}]}'
+        )
+        self.assertEqual(filled["key_changes"], ["Read modified_by in the form script."])
+        self.assertEqual(filled["testing"], ["The test fails when the editor is hidden."])
+        body = script.merge_description(_issue(), filled)
+        self.assertIn("* Read modified_by in the form script.", body)
+        self.assertIn("* The test fails when the editor is hidden.", body)
+        self.assertIn("* Followed the plan.", body)
+        self.assertIn("does not merge", body)
         self.assertIsNone(script.safe_path("/etc/passwd"))
         self.assertIsNone(script.safe_path("frappe/hooks.py"))
 
@@ -522,7 +559,7 @@ class TestIssueImplement(FrappeTestCase):
         self.assertIn("HEAD:refs/heads/phamos/phamos#7_develop", push)
         description = next(arg for arg in push if arg.startswith("merge_request.description="))
         self.assertNotIn("\n", description)
-        self.assertIn("Issue #7", description)
+        self.assertIn("Issue #7\\n\\nWhy the form changes.", description)
         env = next(env for args, env in calls if "push" in args)
         self.assertEqual(env["GITLAB_AI_DEVELOPER"], "glpat-dev")
         self.assertTrue(env.get("GIT_ASKPASS"))
@@ -537,9 +574,12 @@ class TestIssueImplement(FrappeTestCase):
         self.assertIn("# Senior Automation Tester", text)
         self.assertIn("# Senior Software Tester", text)
         self.assertIn("Return one JSON object", text)
-        self.assertIn("## Summary", text)
-        self.assertIn("## What the user will see", text)
-        self.assertIn("## What changed in the code", text)
-        self.assertIn("## Tests", text)
+        self.assertIn("## Description", text)
+        self.assertIn("**Key changes:**", text)
+        self.assertIn("**Related issue(s)/ticket(s):**", text)
+        self.assertIn("**Testing done:**", text)
+        self.assertIn("**Screenshots & GIFs (if applicable):**", text)
+        self.assertIn("**Further comments/notes (optional):**", text)
+        self.assertIn("**Checklist:**", text)
         self.assertIn("everyday words", text)
         self.assertNotIn("disable-model-invocation", text)
