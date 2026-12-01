@@ -59,11 +59,17 @@ def unregister(key):
 	_registry.pop(key, None)
 
 
+DEMO_MODULE = "phamos.configurator.followups.demo"
+
+
 def _load():
 	global _loaded
 	if not _loaded:
 		for module in SET_MODULES:
 			importlib.import_module(module)
+		# Demo sets for a local test, only with "configurator_demo_followups": 1 in the site config.
+		if frappe.conf.get("configurator_demo_followups"):
+			importlib.import_module(DEMO_MODULE)
 		_loaded = True
 
 
