@@ -183,8 +183,36 @@ def _change(data):
     }
 
 
+def json_fills_reply(text):
+    """True when one JSON value fills the reply, with only whitespace after it.
+
+    A cut-off reply fails here. raw_decode stops at the first complete value, so
+    a finished object followed by a half-written file would still parse.
+    """
+    if not text or not str(text).strip():
+        return False
+    stripped = str(text).strip()
+    fenced = _FENCE.sub("", stripped).strip()
+    for candidate in (stripped, fenced):
+        start = candidate.find("{")
+        if start < 0:
+            continue
+        try:
+            _data, end = json.JSONDecoder().raw_decode(candidate[start:])
+        except json.JSONDecodeError:
+            continue
+        if not candidate[start + end:].strip():
+            return True
+    return False
+
+
 def parse_implementation(text):
-    """The model's JSON object, or None when it is not a usable reply."""
+    """The model's JSON object, or None when it is not a usable reply.
+
+    Unterminated JSON is rejected. A value that ends early and leaves more
+    text behind is still returned here; call_implement refuses that when the
+    reply was cut off.
+    """
     if not text or not str(text).strip():
         return None
     stripped = str(text).strip()
@@ -870,10 +898,11 @@ def call_implement(title, description, plan, thread, images, code):
         print(f"Claude declined to implement this issue ({getattr(response.stop_details, 'category', None)}).")
         return None
     parts = [block.text for block in response.content if block.type == "text" and block.text]
-    parsed = parse_implementation("\n".join(parts))
-    if parsed and parsed.get("kind") != "failed":
-        return parsed
+    reply = "\n".join(parts)
+    parsed = parse_implementation(reply)
     if response.stop_reason == "max_tokens":
+        if parsed and json_fills_reply(reply):
+            return parsed
         return {
             "kind": "failed",
             "body": "The reply was cut off before the change was complete.",
