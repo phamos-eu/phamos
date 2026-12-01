@@ -146,7 +146,9 @@ import {
 	clearProgress,
 	dependencyHints,
 	emptyAnswers,
+	groupedByKind,
 	isChosen,
+	kindOf,
 	loadProgress,
 	markAnswered,
 	markSkipped,
@@ -343,14 +345,15 @@ const cardEntries = computed(() => {
 	const modules = (props.catalog.modules || []).filter((m) =>
 		s.kinds === "other" ? m.kind !== "ERPNext module" : s.kinds.includes(m.kind)
 	)
-	return modules.map((module, i) => ({ module, index: i }))
+	// Grouped by kind below: order the cards the same way first, so the numbers 1–9 run top to bottom.
+	return (s.kinds === "other" ? groupedByKind(modules) : modules).map((module, i) => ({ module, index: i }))
 })
 
 const cardGroups = computed(() => {
 	if (screen.value.kinds !== "other") return [{ label: "", entries: cardEntries.value }]
 	const groups = []
 	for (const entry of cardEntries.value) {
-		const label = entry.module.kind_label || entry.module.kind || ""
+		const label = kindOf(entry.module)
 		let group = groups.find((g) => g.label === label)
 		if (!group) groups.push((group = { label, entries: [] }))
 		group.entries.push(entry)
