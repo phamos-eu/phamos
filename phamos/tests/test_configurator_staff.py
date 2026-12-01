@@ -197,3 +197,13 @@ class TestConfiguratorStaff(FrappeTestCase):
 		self.assertEqual(levels, [5], "saving the Lead did not touch the Opportunity's configuration")
 		self.assertEqual(staff.get_for_record("Lead", self.lead)["configuration"], of_lead)
 
+
+	def test_staff_keep_a_hosting_item_no_longer_offered(self):
+		code = PREFIX + "Old Hosting"
+		if not frappe.db.exists("Item", code):
+			frappe.get_doc({"doctype": "Item", "item_code": code, "item_group": "All Item Groups", "stock_uom": "Nos",
+				"is_stock_item": 0, "disabled": 1}).insert(ignore_permissions=True)
+		frappe.db.set_single_value("Configurator Settings", "hosting_item_group", None)
+		frappe.set_user(PM)
+		saved = staff.save_for_record("Implementation", self.implementation, _payload([], hosting=code))
+		self.assertEqual(frappe.db.get_value("Implementation Configuration", saved["configuration"], "hosting"), code)

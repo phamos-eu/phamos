@@ -138,8 +138,9 @@ def _contact(contact):
 def _answers(answers, offered_only=True):
 	"""The fields of Implementation Configuration taken from the visitor's answers (and only those).
 
-	``offered_only``: visitors may only choose modules offered in the configurator; staff describing an
-	Implementation (#2248) may keep any Implementation Module it already has.
+	``offered_only``: visitors may only choose modules offered in the configurator, and hosting and SLA Items the
+	page offers; staff describing an Implementation (#2248) may keep any Implementation Module it already has,
+	and an Item no longer offered (the configuration's own Item Group rule still applies to a changed one).
 	"""
 	answers = answers if isinstance(answers, dict) else {}
 	modules = answers.get("modules") or []
@@ -178,8 +179,10 @@ def _answers(answers, offered_only=True):
 		"main_interest": _str(answers.get("main_interest")) or None,
 		"used_erpnext_before": _str(answers.get("used_erpnext_before")) or None,
 		"modules": rows,
-		"hosting": _offered_item(answers.get("hosting"), "hosting_item_group"),
-		"sla": _offered_item(answers.get("sla"), "sla_item_group"),
+		"hosting": _offered_item(answers.get("hosting"), "hosting_item_group") if offered_only else (
+			_str(answers.get("hosting")) or None),
+		"sla": _offered_item(answers.get("sla"), "sla_item_group") if offered_only else (
+			_str(answers.get("sla")) or None),
 		"start_date": _date(answers.get("start_date")),
 		"go_live_target": _date(answers.get("go_live_target")),
 		"planned_hours_per_week": _hours(answers.get("planned_hours_per_week")),
