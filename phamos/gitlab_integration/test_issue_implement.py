@@ -506,6 +506,28 @@ class TestIssueImplement(FrappeTestCase):
         self.assertIn("* The test fails when the editor is hidden.", body)
         self.assertIn("* Followed the plan.", body)
         self.assertIn("does not merge", body)
+        edited = script.parse_implementation(
+            '{"kind":"change","title":"Show the editor","description":"Why",'
+            '"files":[{"path":"phamos/form.js","edits":[{"old":"return 1;","new":"return 2;"}]},'
+            '{"path":"phamos/test_form.js","content":"def test_form():\\n    pass\\n"}]}'
+        )
+        self.assertEqual(edited["files"][0]["edits"][0]["new"], "return 2;")
+        self.assertIsNone(script.parse_implementation(
+            '{"kind":"change","title":"Show the editor","description":"Why",'
+            '"files":[{"path":"phamos/form.js","edits":[{"old":"return 1;","new":"return 2;"}]}]}'
+        ))
+        self.assertEqual(
+            script.apply_edits("function ready() {\n    return 1;\n}\n", [{"old": "return 1;\n", "new": "return 2;\n"}]),
+            "function ready() {\n    return 2;\n}\n",
+        )
+        self.assertIsNone(script.apply_edits("return 1;\nreturn 1;\n", [{"old": "return 1;\n", "new": "return 2;\n"}]))
+        self.assertEqual(
+            script.omitted_plan_files(
+                "Files to change:\n- page/dashboard.js\n- phamos/test_page.js\n",
+                [{"path": "phamos/gitlab_integration/page/dashboard.js"}],
+            ),
+            ["phamos/test_page.js"],
+        )
         self.assertIsNone(script.safe_path("/etc/passwd"))
         self.assertIsNone(script.safe_path("frappe/hooks.py"))
 
@@ -566,6 +588,71 @@ class TestIssueImplement(FrappeTestCase):
         added = next(args for args, _env in calls if "add" in args)
         self.assertIn(SOURCE, added)
 
+    def test_an_edit_updates_the_existing_file(self):
+        script = _ci_script()
+        gl = RecordingGitLab([], files={"phamos/form.js": "function ready() {\n    return 1;\n}\n"})
+        actions = script.commit_actions(gl, "develop", [{
+            "path": "phamos/form.js",
+            "edits": [{"old": "return 1;\n", "new": "return 2;\n"}],
+        }])
+        self.assertEqual(actions, [{
+            "action": "update",
+            "file_path": "phamos/form.js",
+            "content": "function ready() {\n    return 2;\n}\n",
+        }])
+
+    def test_a_change_that_skips_a_plan_file_is_not_opened(self):
+        script = _ci_script()
+        body = PLAN + "\n\nFiles to change:\n- phamos/page/dashboard.js\n"
+        plan = _plan_script().comment_body(3, "plan", "6", body)
+        gl = RecordingGitLab([{"id": 8, "body": plan, "system": False}])
+
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch.object(script, "call_implement", return_value=_change()),
+            patch.object(script, "run_git_publish", side_effect=AssertionError("should not push")),
+            patch.dict(os.environ, {"AI_ISSUE_REPO": root, "CI_COMMIT_REF_NAME": "develop"}),
+        ):
+            script.analysis()._SOURCE_CACHE = None
+            posted = script.implement_issue(gl, _issue())
+
+        self.assertTrue(posted)
+        note = next(payload["body"] for path, payload in gl.posts if path.endswith("/notes"))
+        self.assertIn("kind=failed", note)
+        self.assertIn("phamos/page/dashboard.js", note)
+        self.assertEqual(gl.puts[0]["add_labels"], "implement-failed")
+
+    def test_the_search_starts_from_the_files_named_in_the_plan(self):
+        script = _ci_script()
+        seen = {}
+
+        def implement(*args):
+            seen["code"] = args[5]
+            return {"kind": "no-change", "body": "The chart is already there."}
+
+        body = (
+            "Draw it in `renderTouchTimeKpis` in phamos/gitlab_issue_dashboard.js.\n\n"
+            "Files to change:\n- phamos/gitlab_issue_dashboard.js\n"
+        )
+        plan = _plan_script().comment_body(3, "plan", "6", body)
+        gl = RecordingGitLab([{"id": 8, "body": plan, "system": False}])
+
+        with tempfile.TemporaryDirectory() as root:
+            os.makedirs(os.path.join(root, "phamos"))
+            with open(os.path.join(root, "phamos", "gitlab_issue_dashboard.js"), "w", encoding="utf-8") as handle:
+                handle.write("function renderTouchTimeKpis() {\n    return 1;\n}\n")
+            with open(os.path.join(root, "phamos", "save_button.py"), "w", encoding="utf-8") as handle:
+                handle.write("save button\n" * 20)
+            script.analysis()._SOURCE_CACHE = None
+            with (
+                patch.object(script, "call_implement", side_effect=implement),
+                patch.dict(os.environ, {"AI_ISSUE_REPO": root}),
+            ):
+                script.implement_issue(gl, _issue())
+
+        self.assertIn("renderTouchTimeKpis", seen["code"])
+        self.assertIn("phamos/gitlab_issue_dashboard.js", seen["code"])
+
     def test_the_implement_prompt_uses_the_developer_and_tester_skills(self):
         script = _ci_script()
         text = script.system_prompt()
@@ -582,4 +669,15 @@ class TestIssueImplement(FrappeTestCase):
         self.assertIn("**Further comments/notes (optional):**", text)
         self.assertIn("**Checklist:**", text)
         self.assertIn("everyday words", text)
+        self.assertIn('"edits"', text)
+        self.assertIn("Files to change", text)
         self.assertNotIn("disable-model-invocation", text)
+        shared = script.analysis()
+        roles = (
+            "senior-software-developer",
+            "senior-developer",
+            "senior-automation-tester",
+            "senior-software-tester",
+        )
+        self.assertLess(len(shared.role_brief(*roles)), len(shared.role_preamble(*roles)) // 2)
+        self.assertEqual(script.MAX_TOKENS, 6000)
