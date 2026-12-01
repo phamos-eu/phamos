@@ -142,8 +142,18 @@ class TestImplementationConfiguration(FrappeTestCase):
 				).insert(ignore_permissions=True)
 			groups[name] = item_code
 		frappe.db.set_single_value("Configurator Settings", "hosting_item_group", "_Test CFG Hosting")
-		make_configuration(hosting=groups["_Test CFG Hosting"])
+		configuration = make_configuration(hosting=groups["_Test CFG Hosting"])
 		self.assertRaises(frappe.ValidationError, make_configuration, hosting=groups["_Test CFG Other"])
+
+		# A later change of the settings doesn't block saving the older configuration for something else
+		frappe.db.set_single_value("Configurator Settings", "hosting_item_group", "_Test CFG Other")
+		configuration.reload()
+		configuration.status = "In Review"
+		configuration.save(ignore_permissions=True)
+		# ... but choosing an Item outside the group is still refused
+		frappe.db.set_single_value("Configurator Settings", "hosting_item_group", "_Test CFG Hosting")
+		configuration.hosting = groups["_Test CFG Other"]
+		self.assertRaises(frappe.ValidationError, configuration.save, ignore_permissions=True)
 
 	def test_token_only_for_its_purpose_and_configuration(self):
 		configuration = make_configuration()
