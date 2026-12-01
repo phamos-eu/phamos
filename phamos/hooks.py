@@ -511,6 +511,12 @@ doc_events = {
             "phamos.phamos.doctype.accounting_receipt.mistral_pdf.run_auto_extract_if_attachment",
         ]
     },
+    "Timesheet": {
+        # MIS of the running month fills up as timesheets are saved (draft), submitted or cancelled
+        "on_update": "phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary.refresh_mis_on_timesheet_save",
+        "on_submit": "phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary.refresh_mis_hours_on_timesheet_change",
+        "on_cancel": "phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary.refresh_mis_hours_on_timesheet_change",
+    },
     "Delivery Note": {
         "on_submit": "phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary.update_mis_timesheets_on_delivery_note_submit",
         "on_update_after_submit": "phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary.sync_mis_status_for_source_doc",
@@ -688,7 +694,7 @@ scheduler_events = {
         "phamos.phamos.doctype.team.team.update_all_teams_weekly_holidays",
         # Team Cockpit: successes found by the daily rules (#1981)
         "phamos.cockpits.team_successes.run_all_teams",
-        # MIS: on 1st only — previous calendar month; see create_monthly_implementation_summaries docstring
+        # MIS: running month every day (starts empty); previous month on the 1st as fallback
         "phamos.phamos.doctype.monthly_implementation_summary.create_monthly_implementation_summaries.create_monthly_implementation_summaries",
         "phamos.api.send_daily_birthday_wishes",
         # MIS: auto-close open summaries once every linked SO/DN is fully delivered and billed
