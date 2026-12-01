@@ -3865,7 +3865,14 @@ The configuration is too large.,Die Konfiguration ist zu groß.
 The configurator can't send configurations at the moment.,Der Konfigurator kann im Moment keine Konfigurationen senden.
 The person agreed to follow-up questions for their quotation request.,Die Person hat Rückfragen zu ihrer Angebotsanfrage zugestimmt.
 Time and budget,Zeit und Budget
-To prepare your quotation we will send you a few short follow-up questions by e-mail over the next weeks. You can stop them at any time with the link in each mail.,"Um Ihr Angebot vorzubereiten, schicken wir Ihnen in den nächsten Wochen einige kurze Rückfragen per E-Mail. Sie können sie jederzeit mit dem Link in jeder E-Mail beenden."
+To prepare your quotation we would like to send you a few short follow-up questions by e-mail over the next weeks. You can stop them at any time with the link in each mail.,"Um Ihr Angebot vorzubereiten, würden wir Ihnen in den nächsten Wochen gern einige kurze Rückfragen per E-Mail schicken. Sie können sie jederzeit mit dem Link in jeder E-Mail beenden."
+May we send you a few short follow-up questions for your quotation? If so, please confirm it on the page behind the link above. Without your confirmation we send no further mails.,"Dürfen wir Ihnen einige kurze Rückfragen zu Ihrem Angebot schicken? Dann bestätigen Sie das bitte auf der Seite hinter dem Link oben. Ohne Ihre Bestätigung schicken wir keine weiteren E-Mails."
+We send you follow-up questions by e-mail only after you confirm them on your online summary.,"Rückfragen per E-Mail schicken wir Ihnen erst, wenn Sie sie in Ihrer Online-Zusammenfassung bestätigt haben."
+We send you the summary by e-mail. Follow-up questions for your quotation come only if you confirm them there.,"Wir schicken Ihnen die Zusammenfassung per E-Mail. Rückfragen zu Ihrem Angebot kommen nur, wenn Sie sie dort bestätigen."
+"Thank you. You will get a few short follow-up questions by e-mail. You can stop them at any time with the link in each mail.","Vielen Dank. Sie erhalten einige kurze Rückfragen per E-Mail. Sie können sie jederzeit mit dem Link in jeder E-Mail beenden."
+"Yes, send me the follow-up questions","Ja, schicken Sie mir die Rückfragen"
+That didn't work. Please try again later.,Das hat nicht geklappt. Bitte versuchen Sie es später noch einmal.
+Agreed to follow-up questions from the summary link of configuration {0}.,Hat Rückfragen über den Zusammenfassungs-Link der Konfiguration {0} zugestimmt.
 Try it out with power users,Mit Power-Usern ausprobieren
 Used ERPNext before,ERPNext schon genutzt
 We will look at your configuration and prepare your quotation.,Wir sehen uns Ihre Konfiguration an und bereiten Ihr Angebot vor.

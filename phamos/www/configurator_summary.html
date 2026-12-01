@@ -7,6 +7,49 @@
 
 {% block page_content %}
 <div class="container my-5" style="max-width: 860px">
+	{%- if followups %}
+	{#- Double opt-in (#2247): follow-up questions only after this yes. -#}
+	<div class="configurator-followups border rounded p-3 mb-4">
+		<p class="configurator-followups-done mb-0" {% if followups != "confirmed" %}hidden{% endif %}>
+			{{ _("Thank you. You will get a few short follow-up questions by e-mail. You can stop them at any time with the link in each mail.") }}
+		</p>
+		{%- if followups == "ask" %}
+		<div class="configurator-followups-ask">
+			<p>{{ _("To prepare your quotation we would like to send you a few short follow-up questions by e-mail over the next weeks. You can stop them at any time with the link in each mail.") }}</p>
+			<button type="button" class="btn btn-primary btn-sm configurator-followups-yes"
+				data-c="{{ c | e }}" data-t="{{ t | e }}">{{ _("Yes, send me the follow-up questions") }}</button>
+			<p class="configurator-followups-error text-danger mt-2 mb-0" role="alert" hidden>
+				{{ _("That didn't work. Please try again later.") }}</p>
+		</div>
+		{%- endif %}
+	</div>
+	{%- endif %}
 	{% include "phamos/templates/configurator/summary.html" %}
 </div>
+{% endblock %}
+
+{% block script %}
+{{ super() }}
+{%- if followups == "ask" %}
+<script>
+document.querySelector(".configurator-followups-yes").addEventListener("click", async (event) => {
+	const button = event.currentTarget
+	const box = button.closest(".configurator-followups")
+	button.disabled = true
+	try {
+		const response = await fetch("/api/method/phamos.configurator.submit.confirm_followups", {
+			method: "POST",
+			headers: { "Content-Type": "application/json", "X-Frappe-CSRF-Token": window.csrf_token || "" },
+			body: JSON.stringify({ c: button.dataset.c, t: button.dataset.t }),
+		})
+		if (!response.ok) throw new Error(response.status)
+		box.querySelector(".configurator-followups-ask").hidden = true
+		box.querySelector(".configurator-followups-done").hidden = false
+	} catch (e) {
+		box.querySelector(".configurator-followups-error").hidden = false
+		button.disabled = false
+	}
+})
+</script>
+{%- endif %}
 {% endblock %}
