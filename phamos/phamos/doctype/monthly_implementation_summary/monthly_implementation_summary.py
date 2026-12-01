@@ -195,16 +195,16 @@ class MonthlyImplementationSummary(Document):
 		if not account_manager:
 			return
 
-		# Running-month MIS are saved on every timesheet change: keep an open assignment
-		# to the same account manager instead of re-sending it each time. MIS made the
-		# old way keep the old behaviour (reassign on every save).
+		# Running-month MIS are saved on every timesheet change: keep the account manager's
+		# assignment (open or already closed by them) instead of re-sending it each time.
+		# MIS made the old way keep the old behaviour (reassign on every save).
 		if _is_running_month_mis(self.creation, self.year, self.month) and frappe.db.exists(
 			"ToDo",
 			{
 				"reference_type": self.doctype,
 				"reference_name": self.name,
 				"allocated_to": account_manager,
-				"status": "Open",
+				"status": ["!=", "Cancelled"],
 			},
 		):
 			return
@@ -1229,6 +1229,26 @@ def refresh_mis_timesheet_hours(mis_name, exclude_timesheet=None):
 	doc.save()
 
 
+def refresh_mis_timesheet_hours_job(mis_name):
+	"""Background job: refresh one MIS after a Timesheet change was committed.
+
+	Runs in its own short transaction, so users logging time at the same moment never
+	wait on (or deadlock over) the MIS row inside their Timesheet save. Each job re-reads
+	all timesheets, so if two jobs collide on the same MIS, retrying is enough.
+	"""
+	for attempt in range(3):
+		try:
+			if not frappe.db.exists("Monthly Implementation Summary", mis_name):
+				return
+			refresh_mis_timesheet_hours(mis_name)
+			frappe.db.commit()
+			return
+		except (frappe.TimestampMismatchError, frappe.QueryDeadlockError, frappe.QueryTimeoutError):
+			frappe.db.rollback()
+			if attempt == 2:
+				raise
+
+
 def _mis_names_for_timesheet(ts):
 	"""Draft / submitted MIS that hold this Timesheet or cover its Implementation and month."""
 	names = set(frappe.get_all(
@@ -1315,14 +1335,26 @@ def refresh_mis_on_timesheet_trash(doc, method=None):
 	"""Timesheet on_trash: drop a deleted draft Timesheet from the running month's Draft MIS.
 
 	on_trash runs before Frappe's link check, so the delete is no longer blocked by the
-	MIS row. MIS made the old way and submitted MIS are left alone: they still block the
-	delete, as before.
+	MIS row. This one runs in the Timesheet's transaction (not as a job): the row must be
+	gone before the link check. MIS made the old way and submitted MIS are left alone:
+	they still block the delete, as before.
 	"""
-	refresh_mis_hours_on_timesheet_change(doc, method, running_month_only=True, excluding_self=True)
+	for mis_name in _running_month_draft_mis(_mis_names_for_timesheet(doc)):
+		frappe.db.savepoint("mis_refresh")
+		try:
+			refresh_mis_timesheet_hours(mis_name, exclude_timesheet=doc.name)
+		except Exception:
+			# Undo a half-saved MIS; the link check then reports why the delete can't go on.
+			frappe.db.rollback(save_point="mis_refresh")
+			frappe.log_error(title=f"MIS refresh on Timesheet delete failed: {mis_name}")
 
 
-def refresh_mis_hours_on_timesheet_change(doc, method=None, running_month_only=False, excluding_self=False):
-	"""Timesheet on_submit / on_cancel: keep the hours of its MIS current (#1629)."""
+def refresh_mis_hours_on_timesheet_change(doc, method=None, running_month_only=False):
+	"""Timesheet on_submit / on_cancel: keep the hours of its MIS current (#1629).
+
+	The refresh is queued as a background job that starts after the Timesheet is
+	committed, so the Timesheet save never waits on the MIS.
+	"""
 	skip = doc.flags.get("mis_refreshed_by_caller")
 	names = _mis_names_for_timesheet(doc)
 	if running_month_only:
@@ -1330,14 +1362,12 @@ def refresh_mis_hours_on_timesheet_change(doc, method=None, running_month_only=F
 	for mis_name in names:
 		if mis_name == skip:
 			continue
-		frappe.db.savepoint("mis_refresh")
-		try:
-			refresh_mis_timesheet_hours(mis_name, exclude_timesheet=doc.name if excluding_self else None)
-		except Exception:
-			# Never block the Timesheet itself; the MIS catches up on its next save.
-			# Undo a half-saved MIS so it doesn't commit with the Timesheet.
-			frappe.db.rollback(save_point="mis_refresh")
-			frappe.log_error(title=f"MIS hours refresh failed: {mis_name}")
+		frappe.enqueue(
+			"phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary.refresh_mis_timesheet_hours_job",
+			queue="short",
+			enqueue_after_commit=True,
+			mis_name=mis_name,
+		)
 
 
 @frappe.whitelist()
