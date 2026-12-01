@@ -225,14 +225,17 @@ def _clean_value(question, value):
 			number = float(value)
 		except (TypeError, ValueError):
 			return None
+		if number != number or number in (float("inf"), float("-inf")):  # NaN, infinity
+			return None
 		return str(int(number)) if number.is_integer() else str(number)
 	if kind == "date":
 		if not isinstance(value, str) or len(value) != 10:
 			return None
 		try:
-			return str(getdate(value))
+			day = getdate(value)
 		except Exception:
 			return None
+		return str(day) if day else None
 	if kind == "text":
 		if not isinstance(value, str):
 			return None

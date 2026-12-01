@@ -69,11 +69,12 @@ def has_consent(lead):
 		cint(frappe.db.get_value("Lead", lead, CONSENT_FIELD)))
 
 
-def on_consent(lead):
-	"""The prospect's yes from the summary page: the chain starts for the Lead's newest sent configuration."""
-	name = frappe.db.get_value("Implementation Configuration", {"lead": lead, "origin": "Visitor", "status": "Sent"},
-		"name", order_by="submitted_on desc, creation desc")
-	return start_chain(name) if name else None
+def on_consent(lead, configuration):
+	"""The prospect's yes from the summary page of `configuration`: its chain starts, not another one of the Lead
+	(anyone can type an address, so the yes counts for the configuration it was given on)."""
+	if frappe.db.get_value("Implementation Configuration", configuration, "lead") != lead:
+		return None
+	return start_chain(configuration)
 
 
 def on_configuration_update(doc, method=None):
@@ -91,11 +92,14 @@ def on_configuration_update(doc, method=None):
 def start_chain(configuration):
 	"""Plan the kick-off of `configuration` if every condition holds; returns the row's name or None."""
 	config = _config(configuration)
-	if not (enabled() and config.origin == "Visitor" and config.status == "Sent" and config.lead):
+	if not (enabled() and config.origin == "Visitor" and config.status == "Sent" and config.lead
+			and config.contact_email):
 		return None
-	if not has_consent(config.lead) or not question_sets():
+	if not has_consent(config.lead) or not question_sets() or is_superseded(config.name):
 		return None
-	if frappe.db.exists(DOCTYPE, {"configuration": config.name}):
+	# Lock the configuration: two confirmations at once must not plan two kick-offs.
+	frappe.db.get_value("Implementation Configuration", config.name, "name", for_update=True)
+	if frappe.db.exists(DOCTYPE, {"configuration": config.name, "status": ["in", (*OPEN, "Completed")]}):
 		return None
 	_supersede(config)
 	s = settings()
@@ -115,6 +119,11 @@ def _supersede(config):
 	for name in frappe.get_all(DOCTYPE, filters={"contact_email": config.contact_email, "status": ["in", OPEN],
 			"configuration": ["!=", config.name]}, pluck="name"):
 		_close(frappe.get_doc(DOCTYPE, name), "Skipped", "superseded")
+
+
+def is_superseded(configuration):
+	"""A newer configuration of the same address took over: this one's links and chain stay closed."""
+	return bool(frappe.db.exists(DOCTYPE, {"configuration": configuration, "skip_reason": "superseded"}))
 
 
 def close_open_rows(configuration, status, reason=None):
@@ -164,6 +173,8 @@ def _stopped(row, config):
 	"""Close `row` when a stop rule applies; True if it did."""
 	if config.status == "Won":
 		_close(row, "Skipped", "won")
+	elif is_superseded(config.name):
+		_close(row, "Skipped", "superseded")
 	elif config.status in ("Lost", "Cancelled") or (
 			config.opportunity and frappe.db.get_value("Opportunity", config.opportunity, "status") == "Lost"):
 		_close(row, "Expired")
@@ -262,6 +273,8 @@ def send_due_followups():
 	if not enabled():
 		return
 	now = now_datetime()
+	if not calendar.is_working_day(now, calendar.company_holidays(settings().company)):
+		return  # the cron runs Monday to Friday; this also skips the Company's holidays
 	due = frappe.get_all(DOCTYPE, filters={"status": ["in", ("Planned", "Paused")], "scheduled_on": ["<=", now]},
 		pluck="name", order_by="scheduled_on asc")
 	waiting = frappe.get_all(DOCTYPE, filters={"status": ["in", WAITING]}, pluck="name")
@@ -338,9 +351,11 @@ def row_for(name, token, open_only=False):
 		raise frappe.DoesNotExistError
 	if not frappe.db.exists(DOCTYPE, name):
 		raise frappe.DoesNotExistError
+	# Lock the row: a double click or the scheduler at the same moment must wait, not act twice.
+	frappe.db.get_value(DOCTYPE, name, "name", for_update=True)
 	row = frappe.get_doc(DOCTYPE, name)
 	config = _config(row.configuration)
-	if row.status in CLOSED or config.status == "Cancelled":
+	if row.status in CLOSED or config.status == "Cancelled" or is_superseded(config.name):
 		raise frappe.DoesNotExistError
 	if open_only and row.status == "Completed":
 		frappe.throw(_("These questions are already answered. Thank you."))
@@ -482,8 +497,8 @@ def _after_complete(row, config, definition, rows, values):
 	remaining = remaining_sets(config)
 	if remaining:
 		schedule_set(config, remaining[0], now=False)
-	else:
-		complete_chain(row, config)
+	elif not frappe.db.exists(DOCTYPE, {"configuration": config.name, "status": ["in", OPEN]}):
+		complete_chain(row, config)  # only when no set is still waiting or paused
 
 
 def _later(s):
@@ -515,9 +530,8 @@ def schedule_set(config, set_key, now=False):
 			new = _new_row(config, set_key, sequence, part, parts)
 			row = row or new
 	s = settings()
-	if now:
-		send_invite(row)
-	else:
+	if not (now and send_invite(row)):
+		# Also when sending now was held (follow-ups paused): the scheduler picks it up later, it never gets stuck.
 		row.db_set("scheduled_on", _later(s))
 	return row
 

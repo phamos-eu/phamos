@@ -356,7 +356,7 @@ def confirm_followups(c, t):
 			_("Agreed to follow-up questions from the summary link of configuration {0}.").format(c))
 		from phamos.configurator.followups.engine import on_consent
 
-		on_consent(lead)
+		on_consent(lead, c)
 	return {"ok": True}
 
 

@@ -152,7 +152,7 @@ class TestConfiguratorFollowups(FrappeTestCase):
 		self.assertEqual(self.rows(configuration.name), [])
 
 		frappe.db.set_value("Lead", lead, {"phamos_contact_consent": 1, "phamos_contact_consent_on": MONDAY})
-		engine.on_consent(lead)
+		engine.on_consent(lead, configuration.name)
 		[row] = self.rows(configuration.name)
 		self.assertEqual((row.question_set, row.status, row.sequence), ("kickoff", "Planned", 1))
 		self.assertEqual(get_datetime(row.scheduled_on), get_datetime("2030-12-05 10:00:00"), "Monday + 3 working days")
@@ -191,6 +191,74 @@ class TestConfiguratorFollowups(FrappeTestCase):
 		configuration = self.configuration(lead)
 		self.as_guest(confirm_followups, configuration.name, make_token(configuration.name, "summary", 90))
 		self.assertEqual([r.question_set for r in self.rows(configuration.name)], ["kickoff"])
+
+	def test_the_yes_starts_the_confirmed_configuration_not_the_newest(self):
+		# Someone else sent a newer configuration with the same address; the yes on the older one is for that one.
+		lead = self.lead(consent=False)
+		older = self.configuration(lead)
+		newer = self.configuration(lead, submitted_on="2030-12-03 11:00:00")
+		frappe.db.set_value("Lead", lead, {"phamos_contact_consent": 1, "phamos_contact_consent_on": MONDAY})
+		engine.on_consent(lead, older.name)
+		self.assertEqual([r.question_set for r in self.rows(older.name)], ["kickoff"])
+		self.assertEqual(self.rows(newer.name), [])
+
+	def test_a_superseded_configuration_never_comes_back(self):
+		lead = self.lead()
+		first = self.configuration(lead)
+		kickoff = self.finish_kickoff(first, "_test_a")
+		self.configuration(lead, submitted_on="2030-12-03 11:00:00")
+		self.assertRaises(frappe.DoesNotExistError, self.as_guest, engine.choose_next, kickoff.name,
+			self.token(kickoff.name), "_test_b", 1)
+		self.assertIsNone(engine.start_chain(first.name))
+		self.assertEqual(self.rows(first.name, status=["in", engine.OPEN]), [])
+
+	def test_weekends_count_outside_the_holiday_list_period(self):
+		holidays = calendar.Holidays({getdate("2030-12-04")}, getdate("2030-01-01"), getdate("2030-12-31"))
+		self.assertTrue(calendar.is_working_day("2030-12-07", holidays), "inside the list: only its holidays are off")
+		self.assertFalse(calendar.is_working_day("2031-01-04", holidays), "a Saturday after the list ends")
+		self.assertTrue(calendar.is_working_day("2031-01-06", holidays))
+
+	def test_nothing_is_sent_on_a_day_off(self):
+		configuration = self.configuration(self.lead())
+		row = self.rows(configuration.name)[0].name
+		frappe.db.set_value("Configurator Follow-up", row, "scheduled_on", add_days(now_datetime(), -1))
+		with patch.object(calendar, "is_working_day", return_value=False), patch.object(frappe.db, "commit"):
+			engine.send_due_followups()
+		self.assertEqual(frappe.db.get_value("Configurator Follow-up", row, "status"), "Planned")
+		with patch.object(frappe.db, "commit"):
+			engine.send_due_followups()
+		self.assertEqual(frappe.db.get_value("Configurator Follow-up", row, "status"), "Sent")
+
+	def test_no_thanks_while_a_set_is_paused(self):
+		configuration = self.configuration(self.lead(), modules=1)
+		self.finish_kickoff(configuration, "_test_a")
+		[a] = self.rows(configuration.name, question_set="_test_a")
+		a = frappe.get_doc("Configurator Follow-up", a.name)
+		engine.send_invite(a)
+		self.as_guest(engine.pause_followup, a.name, self.token(a.name))
+		# the prospect answers the other set first
+		kickoff = self.rows(configuration.name, question_set="kickoff")[0].name
+		self.as_guest(engine.choose_next, kickoff, self.token(kickoff), "_test_b", 1)
+		[b] = self.rows(configuration.name, question_set="_test_b")
+		self.as_guest(engine.save_followup, b.name, self.token(b.name), {f"pain|{MODULES[0]}": "2"}, 1)
+		self.assertFalse(frappe.db.exists("Communication", {"reference_name": configuration.opportunity,
+			"email_template": "Configurator Follow-up Thanks (EN)"}))
+
+	def test_choosing_while_follow_ups_are_paused_does_not_get_stuck(self):
+		configuration = self.configuration(self.lead())
+		kickoff = self.finish_kickoff(configuration, "_test_a")
+		configuration.db_set("followups_paused", 1)
+		self.as_guest(engine.choose_next, kickoff.name, self.token(kickoff.name), "_test_b", 1)
+		[row] = self.rows(configuration.name, question_set="_test_b")
+		self.assertEqual(row.status, "Planned")
+		self.assertTrue(row.scheduled_on, "the scheduler sends it once the pause is lifted")
+
+	def test_numbers_and_dates_are_checked(self):
+		question = {"key": "n", "type": "number"}
+		self.assertIsNone(followups._clean_value(question, "nan"))
+		self.assertIsNone(followups._clean_value(question, "inf"))
+		self.assertEqual(followups._clean_value(question, "12"), "12")
+		self.assertIsNone(followups._clean_value({"key": "d", "type": "date"}, "2030-02-31"))
 
 	# --- kick-off and the order ----------------------------------------------------------------------------------
 

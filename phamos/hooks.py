@@ -715,8 +715,6 @@ scheduler_events = {
         "phamos.phamos.doctype.employment_contract.employment_contract.update_contract_statuses",
         # Issue Assistant: runs nobody corrected become Accepted (#2225)
         "phamos.ai_agents.agents.issue_feedback.mark_accepted_daily",
-        # Configurator follow-ups: send what is due, remind, pause (#1787)
-        "phamos.configurator.followups.engine.send_due_followups",
     ],
     "weekly": [
         # Personal Cockpit: checklists left behind by ToDos deleted without hooks (#1554)
@@ -728,6 +726,10 @@ scheduler_events = {
         "phamos.api.send_monthly_comment_summary"
     ],
     "cron": {
+        # Configurator follow-ups (#1787): send what is due, remind, pause. Working days at 08:00, never at night.
+        "0 8 * * 1-5": [
+            "phamos.configurator.followups.engine.send_due_followups",
+        ],
         # Weekly customer report — every Monday at 07:00 server time.
         "0 7 * * 1": [
             "phamos.gitlab_integration.generate_weekly_report.send_weekly_reports_for_all_implementations",
@@ -841,9 +843,9 @@ user_data_fields = [
 	{"doctype": "Idea Vote", "filter_by": "user"},
 	# Phriend's rating questions and answers (#2014)
 	{"doctype": "Phriend Feedback", "filter_by": "user", "redact_fields": ["comment"]},
-	# Event attendees are matched by their email address (they have no user account).
 	# Configurator follow-ups and their answers, by the prospect's address (#1787)
 	{"doctype": "Configurator Follow-up", "filter_by": "contact_email"},
+	# Event attendees are matched by their email address (they have no user account).
 	{"doctype": "Attendee", "filter_by": "email", "redact_fields": ["first_name", "last_name", "full_name",
 		"phone", "company_name", "job_title", "notes", "follow_up_notes"]},
 ]

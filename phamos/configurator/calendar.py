@@ -16,13 +16,26 @@ from frappe.utils import add_days, get_datetime, getdate
 MAX_LOOKAHEAD = 370  # days: a year of holidays never blocks the search
 
 
+class Holidays(set):
+	"""Holiday dates of a Holiday List and the period it covers. Outside the period Saturday and Sunday are off,
+	so a list nobody renewed doesn't turn every weekend into working days."""
+
+	def __init__(self, dates=(), start=None, end=None):
+		super().__init__(dates)
+		self.start, self.end = start, end
+
+	def covers(self, day):
+		return bool(self.start and self.end) and self.start <= day <= self.end
+
+
 def company_holidays(company=None):
-	"""The holiday dates of the company's default Holiday List, or None when there is no list."""
+	"""The company's default Holiday List as Holidays, or None when there is no list."""
 	company = company or frappe.db.get_single_value("Configurator Settings", "company")
 	holiday_list = company and frappe.db.get_value("Company", company, "default_holiday_list")
 	if not holiday_list:
 		return None
-	return _holiday_dates(holiday_list)
+	start, end = frappe.db.get_value("Holiday List", holiday_list, ["from_date", "to_date"]) or (None, None)
+	return Holidays(_holiday_dates(holiday_list), getdate(start) if start else None, getdate(end) if end else None)
 
 
 def _holiday_dates(holiday_list):
@@ -32,7 +45,7 @@ def _holiday_dates(holiday_list):
 
 def is_working_day(day, holidays=None):
 	day = getdate(day)
-	if holidays is None:
+	if holidays is None or (isinstance(holidays, Holidays) and not holidays.covers(day)):
 		return day.weekday() < 5
 	return day not in holidays
 
