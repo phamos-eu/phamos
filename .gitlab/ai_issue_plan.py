@@ -84,11 +84,12 @@ So that person can agree before anyone builds. Say what they will get, where it 
 Then add a heading "### What it will look like". Draw the screen after the change as a labelled layout inside a fenced block, so they can see where the new part sits. Show the normal case and the empty case. When the task already has a screenshot, say what on that screenshot stays and what is new. This job cannot attach a new image, so the layout is the picture. When nothing on a screen changes, write "No screen change" and say what the person checks instead.
 
 ## 3. What we will add in the code
-For the developer who will build it, written so the person on the task can still follow the idea. Short steps. Each step says what we add, which file or function it belongs next to, and why. Cite only paths the excerpts show. Explain the idea in plain words before the technical name. Say what we reuse, and what we must not write a second time. End with the tests: what each test proves, and that it fails without the change.
-Then end the section with this list and nothing after it. One path per line. Only a file this change must create or edit. Use a path the excerpts show. Leave out a file you only looked at, and leave out anything this plan says not to build.
+For the developer who will build it, written so the person on the task can still follow the idea. The smallest change that still delivers section 2. Put the new behaviour in one new small file. An existing file is named only when it needs one short insertion that calls that new file. Do not rewrite a file, and do not name a file you only read. At most six files, and each existing file is one edit of a few lines. A larger plan is cut off and does not land.
+Short steps. Each step says what we add, which file it belongs next to, and why. Cite only paths the excerpts show, plus that one new file. Explain the idea in plain words before the technical name. Say what we reuse, and what we must not write a second time. End with the tests: what each test proves, and that it fails without the change. The test is its own small new file.
+Then end the section with this list and nothing after it. One path per line. Only a file this change must create or edit. Use a path the excerpts show, or the one new file. Leave out a file you only looked at, and leave out anything this plan says not to build.
 
 Files to change:
-- <one path from the excerpts>
+- <one path from the excerpts, or the one new file>
 
 ## 4. Decisions
 The person on this task decides these by replying here. Only questions they must still answer. A question the excerpts already answer belongs in section 3, not here. For each decision, write the question in plain words, the options, your recommendation, and which reply chooses which option. When nothing is waiting, write: No decision is waiting. Reply approved to accept this.
@@ -316,6 +317,7 @@ def system_prompt():
         + "Do not ask something the excerpts already answer. "
         + "kind: summary — write the four sections below, in this order, with these headings. "
         + "Start at the ## 1. Summary heading. Do not repeat an earlier comment before it. "
+        + "Section 3 is the smallest change that still delivers section 2. "
         + "Plain sentences. Lists where they are easier to read. "
         + "Use summary only when those four sections can be written, or when Must summarise now is yes. "
         + "Never use kind: plan.\n"
