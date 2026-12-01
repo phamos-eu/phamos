@@ -516,6 +516,8 @@ doc_events = {
         "on_update": "phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary.refresh_mis_on_timesheet_save",
         "on_submit": "phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary.refresh_mis_hours_on_timesheet_change",
         "on_cancel": "phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary.refresh_mis_hours_on_timesheet_change",
+        # a deleted draft Timesheet leaves the running month's Draft MIS (else its row blocks the delete)
+        "on_trash": "phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary.refresh_mis_on_timesheet_trash",
     },
     "Delivery Note": {
         "on_submit": "phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary.update_mis_timesheets_on_delivery_note_submit",

@@ -648,7 +648,7 @@ class MonthlyImplementationSummary(Document):
 		TS = DocType("Timesheet")
 		TD = DocType("Timesheet Detail")
 		Emp = DocType("Employee")
-		rows = (
+		query = (
 			frappe.qb.from_(TS)
 			.inner_join(TD).on(TD.parent == TS.name)
 			.inner_join(Emp).on(Emp.name == TS.employee)
@@ -667,7 +667,13 @@ class MonthlyImplementationSummary(Document):
 			.where(TD.project.isin(projects))
 			.where(TS.docstatus != 2)
 			.where(TS.start_date.between(from_date, to_date))
-			.orderby(Emp.employee_name, order=Order.asc)
+		)
+		# A Timesheet being deleted is still in the database during its on_trash.
+		exclude = self.flags.get("exclude_timesheets")
+		if exclude:
+			query = query.where(TS.name.notin(list(exclude)))
+		rows = (
+			query.orderby(Emp.employee_name, order=Order.asc)
 			.orderby(TS.total_billable_hours, order=Order.desc)
 		).run(as_dict=True)
 		self.timesheets_table = []
@@ -1209,11 +1215,13 @@ def save_timesheet_billable_in_mis(docname: str, rows):
 	}
 
 
-def refresh_mis_timesheet_hours(mis_name):
+def refresh_mis_timesheet_hours(mis_name, exclude_timesheet=None):
 	"""Re-read the MIS's timesheets and recalculate Total / Billable Hours. Closed MIS are left alone."""
 	doc = frappe.get_doc("Monthly Implementation Summary", mis_name)
 	if cint(doc.docstatus) == 2 or doc.is_closed():
 		return
+	if exclude_timesheet:
+		doc.flags.exclude_timesheets = {exclude_timesheet}
 	doc.set_timesheets_table()
 	doc._recalculate_totals_from_timesheets_table()
 	doc.flags.ignore_permissions = True
@@ -1303,7 +1311,17 @@ def refresh_mis_on_timesheet_save(doc, method=None):
 	refresh_mis_hours_on_timesheet_change(doc, method, running_month_only=True)
 
 
-def refresh_mis_hours_on_timesheet_change(doc, method=None, running_month_only=False):
+def refresh_mis_on_timesheet_trash(doc, method=None):
+	"""Timesheet on_trash: drop a deleted draft Timesheet from the running month's Draft MIS.
+
+	on_trash runs before Frappe's link check, so the delete is no longer blocked by the
+	MIS row. MIS made the old way and submitted MIS are left alone: they still block the
+	delete, as before.
+	"""
+	refresh_mis_hours_on_timesheet_change(doc, method, running_month_only=True, excluding_self=True)
+
+
+def refresh_mis_hours_on_timesheet_change(doc, method=None, running_month_only=False, excluding_self=False):
 	"""Timesheet on_submit / on_cancel: keep the hours of its MIS current (#1629)."""
 	skip = doc.flags.get("mis_refreshed_by_caller")
 	names = _mis_names_for_timesheet(doc)
@@ -1314,7 +1332,7 @@ def refresh_mis_hours_on_timesheet_change(doc, method=None, running_month_only=F
 			continue
 		frappe.db.savepoint("mis_refresh")
 		try:
-			refresh_mis_timesheet_hours(mis_name)
+			refresh_mis_timesheet_hours(mis_name, exclude_timesheet=doc.name if excluding_self else None)
 		except Exception:
 			# Never block the Timesheet itself; the MIS catches up on its next save.
 			# Undo a half-saved MIS so it doesn't commit with the Timesheet.

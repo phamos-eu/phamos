@@ -132,7 +132,32 @@ class TestTimesheetSaveRefreshesMis(FrappeTestCase):
 		):
 			mis.refresh_mis_hours_on_timesheet_change(doc, running_month_only=True)
 		self.assertEqual(get_all.call_args.kwargs["filters"]["docstatus"], 0)
-		refresh.assert_called_once_with("MIS-NEW")
+		refresh.assert_called_once_with("MIS-NEW", exclude_timesheet=None)
+
+	def test_deleted_draft_timesheet_leaves_only_the_running_month_draft_mis(self):
+		doc = MagicMock()
+		doc.name = "TS-GONE"
+		doc.flags.get.return_value = None
+		drafts = [
+			frappe._dict(name="MIS-NEW", creation="2026-12-01 03:00:00", year="2026", month="December"),
+			frappe._dict(name="MIS-OLD", creation="2026-12-01 03:00:00", year="2026", month="November"),
+		]
+		with patch(f"{MIS}._mis_names_for_timesheet", return_value=["MIS-NEW", "MIS-OLD"]), patch(
+			f"{MIS}.frappe.get_all", return_value=drafts
+		), patch(f"{MIS}.refresh_mis_timesheet_hours") as refresh, patch(f"{MIS}.frappe.db.savepoint"):
+			mis.refresh_mis_on_timesheet_trash(doc)
+		refresh.assert_called_once_with("MIS-NEW", exclude_timesheet="TS-GONE")
+
+	def test_refresh_leaves_out_the_excluded_timesheet(self):
+		mis_doc = MagicMock()
+		mis_doc.docstatus = 0
+		mis_doc.is_closed.return_value = False
+		mis_doc.flags = frappe._dict()
+		with patch(f"{MIS}.frappe.get_doc", return_value=mis_doc):
+			mis.refresh_mis_timesheet_hours("MIS-NEW", exclude_timesheet="TS-GONE")
+		self.assertEqual(mis_doc.flags.exclude_timesheets, {"TS-GONE"})
+		mis_doc.set_timesheets_table.assert_called_once()
+		mis_doc.save.assert_called_once()
 
 	def test_running_month_mis_is_told_apart_by_creation_date(self):
 		self.assertTrue(mis._is_running_month_mis("2026-12-01 03:00:00", "2026", "December"))
@@ -155,6 +180,7 @@ class TestTimesheetSaveRefreshesMis(FrappeTestCase):
 		self.assertIn(f"{MIS}.refresh_mis_on_timesheet_save", events.get("on_update", []))
 		self.assertIn(f"{MIS}.refresh_mis_hours_on_timesheet_change", events.get("on_submit", []))
 		self.assertIn(f"{MIS}.refresh_mis_hours_on_timesheet_change", events.get("on_cancel", []))
+		self.assertIn(f"{MIS}.refresh_mis_on_timesheet_trash", events.get("on_trash", []))
 
 	def test_failed_refresh_does_not_block_the_timesheet(self):
 		doc = MagicMock()
