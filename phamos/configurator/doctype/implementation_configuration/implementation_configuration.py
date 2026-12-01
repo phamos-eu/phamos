@@ -84,7 +84,13 @@ class ImplementationConfiguration(Document):
 		self.skipped = json.dumps(skipped)
 
 	def validate_item_group(self, field, settings_field):
-		"""A hosting or SLA Item must be in the Item Group set in Configurator Settings, if one is set."""
+		"""A hosting or SLA Item must be in the Item Group set in Configurator Settings, if one is set.
+
+		Checked only when the Item is new or changed: a later change of the settings must not block saving an
+		older configuration for something else (a status, a comment).
+		"""
+		if not self.is_new() and not self.has_value_changed(field):
+			return
 		item, group = self.get(field), frappe.db.get_single_value("Configurator Settings", settings_field)
 		if not item or not group:
 			return

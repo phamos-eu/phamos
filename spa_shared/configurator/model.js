@@ -238,6 +238,17 @@ export function setLevel(answers, module, targetLevel) {
  * catalog offers. Showing a hint changes nothing; only "Add" does.
  * @returns {{for: string, module: string, title: string, strength: string, strength_label: string, reason: string}[]}
  */
+/** The heading a catalog entry is grouped under in stage C. */
+export function kindOf(module) {
+	return module.kind_label || module.kind || ""
+}
+
+/** Entries ordered by kind, kinds in the order they first appear, catalog order within a kind (stable). */
+export function groupedByKind(modules) {
+	const kinds = [...new Set(modules.map(kindOf))]
+	return [...modules].sort((a, b) => kinds.indexOf(kindOf(a)) - kinds.indexOf(kindOf(b)))
+}
+
 export function dependencyHints(answers, catalog) {
 	const byName = new Map(catalog.map((entry) => [entry.name, entry]))
 	const hints = []
