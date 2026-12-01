@@ -49,7 +49,7 @@
 				{{ sending ? __("Sending…") : __("Send to phamos") }}
 			</button>
 			<p class="send-to-phamos-consent">
-				{{ __("To prepare your quotation we will send you a few short follow-up questions by e-mail over the next weeks. You can stop them at any time with the link in each mail.") }}
+				{{ __("We send you the summary by e-mail. Follow-up questions for your quotation come only if you confirm them there.") }}
 				<a :href="privacyUrl" target="_blank" rel="noopener">{{ __("Privacy policy") }}</a>
 			</p>
 		</form>

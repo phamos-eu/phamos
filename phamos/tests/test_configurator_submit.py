@@ -191,12 +191,67 @@ class TestConfiguratorSubmit(FrappeTestCase):
 			pluck="lead")
 		self.assertEqual(leads, [first.lead, first.lead])
 
-	def test_consent_is_set_on_the_lead(self):
+	# --- double opt-in ---------------------------------------------------------------------------
+
+	def consent(self, email="send-new@example.com"):
+		return frappe.db.get_value("Lead", {"email_id": email},
+			["name", "phamos_contact_consent", "phamos_contact_consent_on"], as_dict=True)
+
+	def confirm(self, name, token):
+		frappe.set_user("Guest")
+		try:
+			return configurator.confirm_followups(name, token)
+		finally:
+			frappe.set_user("Administrator")
+
+	def test_sending_sets_no_consent(self):
+		# Anyone can type any address: sending alone is no consent, a second send neither.
 		self.send()
-		lead = frappe.db.get_value("Lead", {"email_id": "send-new@example.com"},
-			["phamos_contact_consent", "phamos_contact_consent_on"], as_dict=True)
+		self.send()
+		lead = self.consent()
+		self.assertEqual((lead.phamos_contact_consent, lead.phamos_contact_consent_on), (0, None))
+
+	def test_the_yes_from_the_summary_link_sets_consent_once(self):
+		self.send()
+		name = self.configuration_for("send-new@example.com").name
+		self.assertEqual(self.confirm(name, make_token(name, "summary", 90)), {"ok": True})
+		lead = self.consent()
 		self.assertEqual(lead.phamos_contact_consent, 1)
 		self.assertTrue(lead.phamos_contact_consent_on)
+		self.assertTrue(frappe.db.exists("Comment", {"reference_doctype": "Lead", "reference_name": lead.name,
+			"comment_type": "Info", "content": ["like", f"%{name}%"]}))
+
+		# A second yes, here or from a later configuration's link, keeps the first date and evidence.
+		self.send()
+		later = frappe.get_all("Implementation Configuration", filters={"contact_email": "send-new@example.com",
+			"name": ["!=", name]}, pluck="name")[0]
+		self.confirm(later, make_token(later, "summary", 90))
+		self.assertEqual(self.consent().phamos_contact_consent_on, lead.phamos_contact_consent_on)
+		self.assertEqual(frappe.db.count("Comment", {"reference_doctype": "Lead", "reference_name": lead.name,
+			"comment_type": "Info"}), 1)
+
+	def test_the_yes_needs_the_configuration_s_own_summary_token(self):
+		self.send(payload(email="send-one@example.com"))
+		self.send(payload(email="send-two@example.com"))
+		one = self.configuration_for("send-one@example.com").name
+		two = self.configuration_for("send-two@example.com").name
+		for token in (make_token(two, "summary", 90), make_token(one, "followup", 90), "", "1.forged"):
+			with self.subTest(token=token):
+				self.assertRaises(frappe.DoesNotExistError, self.confirm, one, token)
+		self.assertRaises(frappe.DoesNotExistError, self.confirm, ["x"], "y")
+		self.assertEqual(self.consent("send-one@example.com").phamos_contact_consent, 0)
+
+	def test_summary_page_asks_until_confirmed(self):
+		self.send()
+		name = self.configuration_for("send-new@example.com").name
+		token = make_token(name, "summary", 90)
+		status, html = self.summary_page(name, token)
+		self.assertEqual(status, 200)
+		self.assertIn("Ja, schicken Sie mir die Rückfragen", html)
+		self.confirm(name, token)
+		status, html = self.summary_page(name, token)
+		self.assertNotIn("Ja, schicken Sie mir die Rückfragen", html)
+		self.assertIn("Vielen Dank. Sie erhalten einige kurze Rückfragen per E-Mail.", html)
 
 	def test_opportunity_amount_and_closing_from_answers(self):
 		self.send()

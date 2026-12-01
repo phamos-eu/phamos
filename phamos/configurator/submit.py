@@ -248,13 +248,11 @@ def _send(contact, values, lang):
 	})
 	configuration.insert(ignore_permissions=True)
 
-	# 2. Lead (or the Customer the email belongs to), with the consent to follow-up questions.
+	# 2. Lead (or the Customer the email belongs to). No consent here: anyone can type any address, so the
+	# consent to follow-up questions counts only once confirmed from the mailed link (confirm_followups).
 	source = ensure_lead_source(LEAD_SOURCE)
 	match = match_or_create_lead(email=contact.email, first_name=contact.first_name, last_name=contact.last_name,
 		company_name=contact.company_name, phone=contact.phone, source=source)
-	if match.lead:
-		# Set (again) on every request, never cleared here; stopping the follow-up questions is #1787.
-		frappe.db.set_value("Lead", match.lead, {CONSENT_FIELD: 1, CONSENT_ON_FIELD: now_datetime()})
 
 	# 3. Opportunity.
 	opportunity = _create_opportunity(match, contact, configuration, settings, source)
@@ -311,6 +309,39 @@ def _assign(opportunity, configuration):
 		# A disabled sales contact must not cost the request; the Opportunity is there.
 		frappe.log_error(title="Configurator: assignment failed", reference_doctype="Opportunity",
 			reference_name=opportunity.name)
+
+
+# --- double opt-in ------------------------------------------------------------------------------------------
+
+
+def followup_state(configuration):
+	"""For the summary page: None (no Lead, nothing to ask), "ask" or "confirmed"."""
+	lead = configuration.lead
+	if not lead or not frappe.db.has_column("Lead", CONSENT_FIELD):
+		return None
+	return "confirmed" if cint(frappe.db.get_value("Lead", lead, CONSENT_FIELD)) else "ask"
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+@rate_limit(limit=20, seconds=60 * 60)
+def confirm_followups(c, t):
+	"""The visitor's yes to follow-up questions, from the button on the summary page they reached by the mailed
+	link. A button, not the link itself: mail scanners open links, but they don't press buttons.
+
+	The summary token proves the person can read mail at the address; the yes goes to the configuration's Lead."""
+	from phamos.configurator.tokens import verify_token
+
+	if not (isinstance(c, str) and isinstance(t, str) and verify_token(c, "summary", t)):
+		raise frappe.DoesNotExistError
+	lead = frappe.db.get_value("Implementation Configuration", c, "lead")
+	if not lead:
+		raise frappe.DoesNotExistError
+	if not cint(frappe.db.get_value("Lead", lead, CONSENT_FIELD)):
+		frappe.db.set_value("Lead", lead, {CONSENT_FIELD: 1, CONSENT_ON_FIELD: now_datetime()})
+		# The evidence: which configuration's link, and when (the comment's own timestamp).
+		frappe.get_doc("Lead", lead).add_comment("Info",
+			_("Agreed to follow-up questions from the summary link of configuration {0}.").format(c))
+	return {"ok": True}
 
 
 def summary_pdf(configuration):

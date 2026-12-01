@@ -141,7 +141,7 @@ def configurator_summary(doc):
 		),
 		next_steps=[
 			t("We will look at your configuration and prepare your quotation."),
-			t("To prepare your quotation we will send you a few short follow-up questions by e-mail over the next weeks. You can stop them at any time with the link in each mail."),  # noqa: E501
+			t("We send you follow-up questions by e-mail only after you confirm them on your online summary."),
 		],
 	)
 
