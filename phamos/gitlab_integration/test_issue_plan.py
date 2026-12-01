@@ -427,6 +427,25 @@ class TestIssuePlan(FrappeTestCase):
             script.parse_turn("kind: summary\n\n## Requirements\n\n- R1"),
             ("summary", "## Requirements\n\n- R1"),
         )
+        self.assertEqual(
+            script.parse_turn("## 1. Summary\n\nWe add a chart."),
+            ("summary", "## 1. Summary\n\nWe add a chart."),
+        )
+        earlier = (
+            "What the code already shows\n\nThe dashboard has cards.\n\n"
+            "Reply on this task. Your answer is the decision.\n\n"
+            "1. Summary\nWe want to add a chart.\n"
+        )
+        self.assertEqual(
+            script.parse_turn(earlier),
+            ("summary", "1. Summary\nWe want to add a chart."),
+        )
+        self.assertEqual(
+            script.parse_turn(
+                "kind: summary\n\nWhat the code already shows\n\n## 1. Summary\nWe add a chart.\n"
+            ),
+            ("summary", "## 1. Summary\nWe add a chart."),
+        )
         self.assertEqual(script.parse_turn("Which doctype? I recommend Sales Invoice."), (
             "question",
             "Which doctype? I recommend Sales Invoice.",
@@ -444,4 +463,23 @@ class TestIssuePlan(FrappeTestCase):
         self.assertIn("# Functional Manager", text)
         self.assertIn("# Senior Developer", text)
         self.assertIn("kind: question", text)
+        self.assertIn("## 1. Summary", text)
+        self.assertIn("## 2. What we will build", text)
+        self.assertIn("## 3. What we will add in the code", text)
+        self.assertIn("## 4. Decisions", text)
+        self.assertIn("### What it will look like", text)
+        self.assertIn("person on this task", text)
+        self.assertIn("decides these by replying here", text)
+        self.assertIn("everyday words", text)
+        self.assertIn("Do not repeat an earlier comment", text)
+        self.assertIn("Files to change:", text)
+        self.assertIn("smallest change that still delivers section 2", text)
+        self.assertIn("one new implementation file", text)
+        self.assertIn("one new test file", text)
+        self.assertIn("one short insertion", text)
         self.assertNotIn("disable-model-invocation", text)
+        shared = script.analysis()
+        roles = ("senior-functional-consultant", "functional-manager", "senior-developer")
+        self.assertLess(len(shared.role_brief(*roles)), len(shared.role_preamble(*roles)) // 2)
+        self.assertEqual(script.MAX_TOKENS, 4000)
+        self.assertEqual(script.CODE_CHARS, 8000)

@@ -130,7 +130,7 @@ input.input:focus, textarea.input:focus, select.input:focus { border-color: var(
 .canvas-wrap canvas { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; cursor: crosshair; touch-action: none; }
 .text-input { position: absolute; min-width: 180px; padding: 2px 6px; font: 600 18px/1.2 var(--ph-font); color: var(--ph-red);
 	background: rgba(255, 255, 255, 0.95); border: 2px solid var(--ph-red); border-radius: 4px; outline: none; z-index: 1;
-	transform: translate(-6px, -4px); }
+	transform: translate(-6px, -4px); resize: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; box-sizing: border-box; }
 .summary { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 18px; align-items: start; }
 .summary h3 { margin: 0 0 4px; font-size: 17px; font-weight: 600; }
 .summary h3.built { color: var(--ph-muted); font-weight: 500; }

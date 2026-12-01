@@ -3554,7 +3554,6 @@ Without the excluded paths in GitLab Settings,Ohne die in den GitLab-Einstellung
 "One pattern per line (* matches any characters, also /). Changes in these files don't count as lines added or removed (#1977).","Ein Muster pro Zeile (* passt auf beliebige Zeichen, auch /). Änderungen in diesen Dateien zählen nicht als hinzugefügte oder entfernte Zeilen (#1977)."
 Last merge request sync; the next one fetches what changed since then (#1977).,"Letzte Synchronisierung der Merge Requests; die nächste holt, was sich seitdem geändert hat (#1977)."
 "A GitLab merge request, synced every 2 hours and by webhook (#1977).","Ein GitLab Merge Request, alle 2 Stunden und per Webhook synchronisiert (#1977)."
-Added,Hinzugefügt
 Merged,Gemergt
 {0} changed:,{0} hat geändert:
 {0} of {1} checked in · updated {2},{0} von {1} eingecheckt · aktualisiert {2}
@@ -3792,7 +3791,6 @@ Unknown answers schema {0}.,Unbekanntes Schema der Antworten: {0}.
 Skipped must be a list of question keys.,Übersprungen muss eine Liste von Fragenschlüsseln sein.
 {0} {1} is not in Item Group {2}.,{0} {1} ist nicht in der Artikelgruppe {2}.
 {0} is not valid JSON.,{0} ist kein gültiges JSON.
-Configurator,Konfigurator
 Official app,Offizielle App
 phamos app,phamos-App
 Community app,Community-App
@@ -3930,7 +3928,6 @@ Nothing chosen yet,Noch nichts gewählt
 Skipped questions,Übersprungene Fragen
 Skipped,Übersprungen
 Answer now,Jetzt beantworten
-Main interest,Hauptinteresse
 Worked with ERPNext before,Erfahrung mit ERPNext
 Data to take over,Zu übernehmende Daten
 Other systems,Andere Systeme
@@ -3940,7 +3937,6 @@ Dates to know,Wichtige Termine
 Hours a week,Stunden pro Woche
 What matters most,Was am wichtigsten ist
 Different from others,Anders als andere
-Biggest challenge,Größte Herausforderung
 One wish,Ein Wunsch
 Less than a minute,Weniger als eine Minute
 2–3 minutes,2–3 Minuten
@@ -4044,11 +4040,7 @@ It helps us understand what success means to you.,"So verstehen wir, was Erfolg 
 One place where everyone sees the same numbers.,"Ein Ort, an dem alle dieselben Zahlen sehen."
 Invoices that go out by themselves.,"Rechnungen, die von selbst rausgehen."
 Knowing every morning what is due today.,"Jeden Morgen wissen, was heute fällig ist."
-Try it out with power users,Mit Power-Usern ausprobieren
 Adapted to our processes,An unsere Abläufe angepasst
-Live with real data,Live mit echten Daten
-Further development while live,Weiterentwicklung im Live-Betrieb
-Support only,Nur Support
 Too many requests. Please wait a moment and try again.,Zu viele Anfragen. Bitte warten Sie einen Moment und versuchen Sie es erneut.
 The configurator could not be loaded. Please try again.,Der Konfigurator konnte nicht geladen werden. Bitte versuchen Sie es erneut.
 The configurator is not open yet.,Der Konfigurator ist noch nicht geöffnet.
@@ -4090,3 +4082,10 @@ Set the Repository URL first.,Bitte zuerst die Repository-URL setzen.
 Fetching the doctypes of {0} in the background. Reload the form in a few minutes.,Die Doctypes von {0} werden im Hintergrund abgerufen. Laden Sie das Formular in ein paar Minuten neu.
 Failed: {0},Fehlgeschlagen: {0}
 "Failed, see the Error Log.","Fehlgeschlagen, siehe Fehlerprotokoll."
+Open GitLab Issue,GitLab-Issue öffnen
+Create another GitLab Issue,Weiteres GitLab-Issue anlegen
+Only labels from GitLab Labels,Nur Labels aus GitLab Labels
+Milestone,Meilenstein
+These labels are not in GitLab Labels: {0}. Choose existing labels.,Diese Labels gibt es in GitLab Labels nicht: {0}. Wähle vorhandene Labels.
+Unknown GitLab labels,Unbekannte GitLab-Labels
+Milestone {0} is not an open milestone of this GitLab project.,Meilenstein {0} ist kein offener Meilenstein dieses GitLab-Projekts.
