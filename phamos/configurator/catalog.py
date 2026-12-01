@@ -28,7 +28,9 @@ def _counts():
 	"""{"total": Implementations not cancelled, "modules": {module: Implementations with it}}, cached."""
 	data = frappe.cache.get_value(POPULARITY_CACHE_KEY, expires=True)  # expiring keys skip the per-request copy
 	if data is None:
-		total = frappe.db.count("Implementation", {"status": ["!=", "Cancelled"]})
+		# Same condition as below: an Implementation without a status counts in both.
+		total = frappe.db.sql(
+			"select count(*) from `tabImplementation` where ifnull(status, '') != 'Cancelled'")[0][0]
 		rows = frappe.db.sql("""
 			select item.module, count(distinct impl.name)
 			from `tabImplementation Item` item
