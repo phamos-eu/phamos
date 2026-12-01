@@ -9,7 +9,9 @@ import importlib.util
 import io
 import os
 import subprocess
+import sys
 import tempfile
+import types
 import urllib.error
 import urllib.parse
 from pathlib import Path
@@ -108,7 +110,23 @@ class RecordingGitLab:
         if path.endswith("/notes"):
             return list(self.notes)
         if path == "/merge_requests":
-            return list(self.mrs)
+            state = params.get("state")
+            source = params.get("source_branch")
+            rows = list(self.mrs)
+            if state:
+                rows = [mr for mr in rows if mr.get("state", "opened") == state]
+            if source:
+                rows = [
+                    mr for mr in rows
+                    if not mr.get("source_branch") or mr.get("source_branch") == source
+                ]
+            return rows
+        if path.startswith("/merge_requests/"):
+            iid = urllib.parse.unquote(path.rsplit("/", 1)[-1])
+            for mr in self.mrs:
+                if str(mr.get("iid")) == iid:
+                    return mr
+            raise _missing()
         if path.startswith("/repository/branches/"):
             raise _missing()
         if path.startswith("/repository/files/"):
@@ -247,8 +265,31 @@ class TestIssueImplement(FrappeTestCase):
             [SOURCE, TEST],
         )
         self.assertTrue(all(item["action"] == "create" for item in published["files"]))
-        self.assertIn("Issue #7", published["description"])
-        self.assertIn("does not merge", published["description"])
+        description = published["description"]
+        self.assertIn("## Description", description)
+        self.assertIn("The form script reads modified_by.", description)
+        self.assertIn("**Key changes:**", description)
+        self.assertIn("**Related issue(s)/ticket(s):**", description)
+        self.assertIn(f"Relates to GitLab Issue #7: {PROJECT}/-/issues/7", description)
+        self.assertIn("**Testing done:**", description)
+        self.assertIn("**Screenshots & GIFs (if applicable):**", description)
+        self.assertIn("Not applicable.", description)
+        self.assertIn("**Further comments/notes (optional):**", description)
+        self.assertIn("does not merge", description)
+        self.assertIn("**Checklist:**", description)
+        self.assertIn("* [ ] I have performed a self-review of my code.", description)
+        self.assertIn("* [ ] I have added or updated unit tests.", description)
+        self.assertIn("* [ ] I have updated the documentation (if necessary).", description)
+        self.assertIn("* [ ] I have followed the project's coding style guidelines.", description)
+        self.assertLess(description.index("## Description"), description.index("**Key changes:**"))
+        self.assertLess(description.index("**Key changes:**"), description.index("**Related issue(s)/ticket(s):**"))
+        self.assertLess(
+            description.index("**Related issue(s)/ticket(s):**"),
+            description.index("**Testing done:**"),
+        )
+        self.assertLess(description.index("**Testing done:**"), description.index("**Screenshots & GIFs"))
+        self.assertLess(description.index("**Screenshots & GIFs"), description.index("**Further comments"))
+        self.assertLess(description.index("**Further comments"), description.index("**Checklist:**"))
         self.assertFalse(any(path == "/repository/commits" for path, _payload in gl.posts))
         self.assertFalse(any(path == "/merge_requests" for path, _payload in gl.posts))
         note = next(payload["body"] for path, payload in gl.posts if path == "/issues/7/notes")
@@ -293,7 +334,10 @@ class TestIssueImplement(FrappeTestCase):
     def test_an_existing_result_does_not_open_another_merge_request(self):
         script = _ci_script()
         note = script.comment_body("mr", "Opened !15: Show the editor", "15")
-        gl = RecordingGitLab([{"id": 9, "body": note, "system": False}])
+        gl = RecordingGitLab(
+            [{"id": 9, "body": note, "system": False}],
+            mrs=[{"iid": 15, "state": "opened"}],
+        )
 
         with patch.object(script, "call_implement", side_effect=AssertionError("model ran again")):
             posted = script.implement_issue(gl, _issue())
@@ -304,6 +348,42 @@ class TestIssueImplement(FrappeTestCase):
             "add_labels": "mr-opened",
             "remove_labels": "plan-drafted",
         }])
+
+    def test_a_closed_merge_request_is_implemented_again(self):
+        script = _ci_script()
+        plan = _plan_script().comment_body(3, "plan", "6", PLAN)
+        note = script.comment_body("mr", "Opened !15: Show the editor", "15")
+        gl = RecordingGitLab(
+            [
+                {"id": 8, "body": plan, "system": False},
+                {"id": 9, "body": note, "system": False},
+            ],
+            mrs=[{"iid": 15, "state": "closed"}],
+        )
+        published = {}
+
+        def publish(_gl, **kwargs):
+            published.update(kwargs)
+            return {
+                "iid": 16,
+                "web_url": f"{PROJECT}/-/merge_requests/16",
+                "title": kwargs["title"],
+            }
+
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch.object(script, "call_implement", return_value=_change()),
+            patch.object(script, "run_git_publish", side_effect=publish),
+            patch.dict(os.environ, {"AI_ISSUE_REPO": root, "CI_COMMIT_REF_NAME": "develop"}),
+        ):
+            script.analysis()._SOURCE_CACHE = None
+            posted = script.implement_issue(gl, _issue())
+
+        self.assertTrue(posted)
+        self.assertEqual(published["branch"], "phamos/phamos#7_develop")
+        opened = [payload["body"] for path, payload in gl.posts if path.endswith("/notes")]
+        self.assertTrue(any("mr=16" in body for body in opened))
+        self.assertEqual(gl.puts[0]["add_labels"], "mr-opened")
 
     def test_an_open_merge_request_is_reused(self):
         script = _ci_script()
@@ -422,7 +502,11 @@ class TestIssueImplement(FrappeTestCase):
                 posts.append(path)
                 return super().post(path, payload)
 
-        gl = FakeGitLab([])
+        gl = FakeGitLab([], mrs=[{
+            "iid": 4,
+            "state": "opened",
+            "source_branch": "phamos/phamos#8_develop",
+        }])
         published = []
 
         def publish(_gl, **kwargs):
@@ -469,6 +553,42 @@ class TestIssueImplement(FrappeTestCase):
         ))
         finding = script.parse_implementation('{"kind":"no-change","body":"The sidebar shows it."}')
         self.assertEqual(finding["body"], "The sidebar shows it.")
+        filled = script.parse_implementation(
+            '{"kind":"change","title":"Show the editor","description":"Why",'
+            '"key_changes":["* Read modified_by in the form script."],'
+            '"testing":["The test fails when the editor is hidden."],'
+            '"screenshots":"Not applicable.","notes":"Followed the plan.",'
+            '"files":[{"path":"phamos/test_editor.py","content":"def test_editor():\\n    pass\\n"}]}'
+        )
+        self.assertEqual(filled["key_changes"], ["Read modified_by in the form script."])
+        self.assertEqual(filled["testing"], ["The test fails when the editor is hidden."])
+        body = script.merge_description(_issue(), filled)
+        self.assertIn("* Read modified_by in the form script.", body)
+        self.assertIn("* The test fails when the editor is hidden.", body)
+        self.assertIn("* Followed the plan.", body)
+        self.assertIn("does not merge", body)
+        edited = script.parse_implementation(
+            '{"kind":"change","title":"Show the editor","description":"Why",'
+            '"files":[{"path":"phamos/form.js","edits":[{"old":"return 1;","new":"return 2;"}]},'
+            '{"path":"phamos/test_form.js","content":"def test_form():\\n    pass\\n"}]}'
+        )
+        self.assertEqual(edited["files"][0]["edits"][0]["new"], "return 2;")
+        self.assertIsNone(script.parse_implementation(
+            '{"kind":"change","title":"Show the editor","description":"Why",'
+            '"files":[{"path":"phamos/form.js","edits":[{"old":"return 1;","new":"return 2;"}]}]}'
+        ))
+        self.assertEqual(
+            script.apply_edits("function ready() {\n    return 1;\n}\n", [{"old": "return 1;\n", "new": "return 2;\n"}]),
+            "function ready() {\n    return 2;\n}\n",
+        )
+        self.assertIsNone(script.apply_edits("return 1;\nreturn 1;\n", [{"old": "return 1;\n", "new": "return 2;\n"}]))
+        self.assertEqual(
+            script.omitted_plan_files(
+                "Files to change:\n- page/dashboard.js\n- phamos/test_page.js\n",
+                [{"path": "phamos/gitlab_integration/page/dashboard.js"}],
+            ),
+            ["phamos/test_page.js"],
+        )
         self.assertIsNone(script.safe_path("/etc/passwd"))
         self.assertIsNone(script.safe_path("frappe/hooks.py"))
 
@@ -522,12 +642,77 @@ class TestIssueImplement(FrappeTestCase):
         self.assertIn("HEAD:refs/heads/phamos/phamos#7_develop", push)
         description = next(arg for arg in push if arg.startswith("merge_request.description="))
         self.assertNotIn("\n", description)
-        self.assertIn("Issue #7", description)
+        self.assertIn("Issue #7\\n\\nWhy the form changes.", description)
         env = next(env for args, env in calls if "push" in args)
         self.assertEqual(env["GITLAB_AI_DEVELOPER"], "glpat-dev")
         self.assertTrue(env.get("GIT_ASKPASS"))
         added = next(args for args, _env in calls if "add" in args)
         self.assertIn(SOURCE, added)
+
+    def test_an_edit_updates_the_existing_file(self):
+        script = _ci_script()
+        gl = RecordingGitLab([], files={"phamos/form.js": "function ready() {\n    return 1;\n}\n"})
+        actions = script.commit_actions(gl, "develop", [{
+            "path": "phamos/form.js",
+            "edits": [{"old": "return 1;\n", "new": "return 2;\n"}],
+        }])
+        self.assertEqual(actions, [{
+            "action": "update",
+            "file_path": "phamos/form.js",
+            "content": "function ready() {\n    return 2;\n}\n",
+        }])
+
+    def test_a_change_that_skips_a_plan_file_is_not_opened(self):
+        script = _ci_script()
+        body = PLAN + "\n\nFiles to change:\n- phamos/page/dashboard.js\n"
+        plan = _plan_script().comment_body(3, "plan", "6", body)
+        gl = RecordingGitLab([{"id": 8, "body": plan, "system": False}])
+
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch.object(script, "call_implement", return_value=_change()),
+            patch.object(script, "run_git_publish", side_effect=AssertionError("should not push")),
+            patch.dict(os.environ, {"AI_ISSUE_REPO": root, "CI_COMMIT_REF_NAME": "develop"}),
+        ):
+            script.analysis()._SOURCE_CACHE = None
+            posted = script.implement_issue(gl, _issue())
+
+        self.assertTrue(posted)
+        note = next(payload["body"] for path, payload in gl.posts if path.endswith("/notes"))
+        self.assertIn("kind=failed", note)
+        self.assertIn("phamos/page/dashboard.js", note)
+        self.assertEqual(gl.puts[0]["add_labels"], "implement-failed")
+
+    def test_the_search_starts_from_the_files_named_in_the_plan(self):
+        script = _ci_script()
+        seen = {}
+
+        def implement(*args):
+            seen["code"] = args[5]
+            return {"kind": "no-change", "body": "The chart is already there."}
+
+        body = (
+            "Draw it in `renderTouchTimeKpis` in phamos/gitlab_issue_dashboard.js.\n\n"
+            "Files to change:\n- phamos/gitlab_issue_dashboard.js\n"
+        )
+        plan = _plan_script().comment_body(3, "plan", "6", body)
+        gl = RecordingGitLab([{"id": 8, "body": plan, "system": False}])
+
+        with tempfile.TemporaryDirectory() as root:
+            os.makedirs(os.path.join(root, "phamos"))
+            with open(os.path.join(root, "phamos", "gitlab_issue_dashboard.js"), "w", encoding="utf-8") as handle:
+                handle.write("function renderTouchTimeKpis() {\n    return 1;\n}\n")
+            with open(os.path.join(root, "phamos", "save_button.py"), "w", encoding="utf-8") as handle:
+                handle.write("save button\n" * 20)
+            script.analysis()._SOURCE_CACHE = None
+            with (
+                patch.object(script, "call_implement", side_effect=implement),
+                patch.dict(os.environ, {"AI_ISSUE_REPO": root}),
+            ):
+                script.implement_issue(gl, _issue())
+
+        self.assertIn("renderTouchTimeKpis", seen["code"])
+        self.assertIn("phamos/gitlab_issue_dashboard.js", seen["code"])
 
     def test_the_implement_prompt_uses_the_developer_and_tester_skills(self):
         script = _ci_script()
@@ -537,4 +722,60 @@ class TestIssueImplement(FrappeTestCase):
         self.assertIn("# Senior Automation Tester", text)
         self.assertIn("# Senior Software Tester", text)
         self.assertIn("Return one JSON object", text)
+        self.assertIn("## Description", text)
+        self.assertIn("**Key changes:**", text)
+        self.assertIn("**Related issue(s)/ticket(s):**", text)
+        self.assertIn("**Testing done:**", text)
+        self.assertIn("**Screenshots & GIFs (if applicable):**", text)
+        self.assertIn("**Further comments/notes (optional):**", text)
+        self.assertIn("**Checklist:**", text)
+        self.assertIn("everyday words", text)
+        self.assertIn('"edits"', text)
+        self.assertIn("Files to change", text)
         self.assertNotIn("disable-model-invocation", text)
+        shared = script.analysis()
+        roles = (
+            "senior-software-developer",
+            "senior-developer",
+            "senior-automation-tester",
+            "senior-software-tester",
+        )
+        self.assertLess(len(shared.role_brief(*roles)), len(shared.role_preamble(*roles)) // 2)
+        self.assertEqual(script.MAX_TOKENS, 6000)
+        self.assertIn("smallest edit", text)
+        self.assertIn("Do not rewrite a file", text)
+
+    def test_a_token_limit_keeps_a_finished_reply_and_rejects_a_cut_off_one(self):
+        script = _ci_script()
+        finished = '{"kind":"no-change","body":"The sidebar shows it."}'
+        cut_off = (
+            '{"kind":"change","title":"Show the editor","files":'
+            '[{"path":"phamos/test_form.py","content":"def test_'
+        )
+        trailing = finished + "\n" + cut_off
+
+        def run(body):
+            block = MagicMock()
+            block.type = "text"
+            block.text = body
+            response = MagicMock()
+            response.stop_reason = "max_tokens"
+            response.content = [block]
+            client = MagicMock()
+            client.messages.create.return_value = response
+            anthropic = types.ModuleType("anthropic")
+            anthropic.Anthropic = MagicMock(return_value=client)
+            anthropic.APIStatusError = type("APIStatusError", (Exception,), {})
+            anthropic.APIConnectionError = type("APIConnectionError", (Exception,), {})
+            with patch.dict(sys.modules, {"anthropic": anthropic}):
+                return script.call_implement("Save", "Clicking save", "Plan", "", [], "code")
+
+        self.assertIsNone(script.parse_implementation(cut_off))
+        self.assertFalse(script.json_fills_reply(trailing))
+        kept = run(finished)
+        self.assertEqual(kept["kind"], "no-change")
+        self.assertEqual(kept["body"], "The sidebar shows it.")
+        for body in (cut_off, trailing):
+            failed = run(body)
+            self.assertEqual(failed["kind"], "failed")
+            self.assertIn("cut off", failed["body"])

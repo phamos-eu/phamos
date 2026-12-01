@@ -1,7 +1,7 @@
 # Copyright (c) 2026, phamos.eu and contributors
 # For license information, please see license.txt
 
-"""The implementation plan label starts a draft, one question at a time."""
+"""The implementation plan label starts a draft that begins with the summary."""
 
 import importlib.util
 import os
@@ -153,7 +153,7 @@ class TestIssuePlan(FrappeTestCase):
             issue_plan.enqueue_plan_from_note(payload)
         enqueue.assert_not_called()
 
-    def test_the_first_comment_asks_one_question_and_keeps_the_label(self):
+    def test_the_first_comment_is_the_plan_and_keeps_the_label(self):
         script = _ci_script()
         posts = []
         label_updates = []
@@ -175,7 +175,7 @@ class TestIssuePlan(FrappeTestCase):
 
         def planner(title, description, thread, images, code, previous_kind, questions):
             self.assertIsNone(previous_kind)
-            return "plan", "Ship the whole feature."
+            return "plan", "What the code already shows\n\n## 1. Summary\n\nShip the whole feature."
 
         with (
             tempfile.TemporaryDirectory() as root,
@@ -187,9 +187,11 @@ class TestIssuePlan(FrappeTestCase):
 
         self.assertTrue(posted)
         self.assertEqual(label_updates, [])
-        self.assertIn("kind=question", posts[0])
+        self.assertIn("kind=summary", posts[0])
         self.assertIn("reply=0", posts[0])
+        self.assertIn("## 1. Summary", posts[0])
         self.assertIn("Ship the whole feature.", posts[0])
+        self.assertNotIn("What the code already shows", posts[0])
         self.assertNotIn("kind=plan", posts[0])
 
     def test_a_run_with_no_reply_does_not_ask_again(self):
@@ -217,11 +219,11 @@ class TestIssuePlan(FrappeTestCase):
         self.assertFalse(posted)
         self.assertEqual(calls, [])
 
-    def test_a_reply_gets_the_next_question(self):
+    def test_a_reply_updates_the_plan(self):
         script = _ci_script()
-        question = script.comment_body(1, "question", "0", "Which doctype? I recommend Sales Invoice.")
+        summary = script.comment_body(1, "summary", "0", "## 1. Summary\n\nWhich doctype? I recommend Sales Invoice.")
         notes = [
-            {"id": 3, "body": question, "system": False},
+            {"id": 3, "body": summary, "system": False},
             {"id": 4, "body": "Sales Invoice.", "system": False, "author": {"username": "sonali"}},
         ]
         posts = []
@@ -242,9 +244,9 @@ class TestIssuePlan(FrappeTestCase):
                 raise AssertionError("labels changed before approval")
 
         def planner(title, description, thread, images, code, previous_kind, questions):
-            self.assertEqual(previous_kind, "question")
+            self.assertEqual(previous_kind, "summary")
             self.assertIn("Sales Invoice.", thread)
-            return "question", "Should it run on submit? I recommend yes."
+            return "summary", "## 1. Summary\n\nShould it run on submit? I recommend yes."
 
         with (
             tempfile.TemporaryDirectory() as root,
@@ -254,7 +256,7 @@ class TestIssuePlan(FrappeTestCase):
             script.analysis()._SOURCE_CACHE = None
             posted = script.plan_issue(FakeGitLab(), _issue())
         self.assertTrue(posted)
-        self.assertIn("kind=question", posts[0])
+        self.assertIn("kind=summary", posts[0])
         self.assertIn("reply=4", posts[0])
         self.assertIn("Should it run on submit?", posts[0])
 
@@ -370,7 +372,7 @@ class TestIssuePlan(FrappeTestCase):
 
         with (
             tempfile.TemporaryDirectory() as root,
-            patch.object(script, "call_planner", return_value=("question", "One question.")),
+            patch.object(script, "call_planner", return_value=("summary", "## 1. Summary\n\nOne plan.")),
             patch.dict(os.environ, {"AI_ISSUE_REPO": root, "AI_ISSUE_POLL_LIMIT": "1"}),
         ):
             script.analysis()._SOURCE_CACHE = None
@@ -427,6 +429,25 @@ class TestIssuePlan(FrappeTestCase):
             script.parse_turn("kind: summary\n\n## Requirements\n\n- R1"),
             ("summary", "## Requirements\n\n- R1"),
         )
+        self.assertEqual(
+            script.parse_turn("## 1. Summary\n\nWe add a chart."),
+            ("summary", "## 1. Summary\n\nWe add a chart."),
+        )
+        earlier = (
+            "What the code already shows\n\nThe dashboard has cards.\n\n"
+            "Reply on this task. Your answer is the decision.\n\n"
+            "1. Summary\nWe want to add a chart.\n"
+        )
+        self.assertEqual(
+            script.parse_turn(earlier),
+            ("summary", "1. Summary\nWe want to add a chart."),
+        )
+        self.assertEqual(
+            script.parse_turn(
+                "kind: summary\n\nWhat the code already shows\n\n## 1. Summary\nWe add a chart.\n"
+            ),
+            ("summary", "## 1. Summary\nWe add a chart."),
+        )
         self.assertEqual(script.parse_turn("Which doctype? I recommend Sales Invoice."), (
             "question",
             "Which doctype? I recommend Sales Invoice.",
@@ -434,8 +455,8 @@ class TestIssuePlan(FrappeTestCase):
         self.assertIsNone(script.parse_turn("   "))
         self.assertTrue(script.accepts_summary("Approved."))
         self.assertFalse(script.accepts_summary("approved, but change the permission"))
-        self.assertEqual(script.gate_kind("plan", None, 0), "question")
-        self.assertEqual(script.gate_kind("question", "question", script.QUESTION_CAP), "summary")
+        self.assertEqual(script.gate_kind("plan", None, 0), "summary")
+        self.assertEqual(script.gate_kind("question", "question", 0), "summary")
 
     def test_the_plan_prompt_uses_the_consultant_manager_and_developer(self):
         script = _ci_script()
@@ -443,5 +464,26 @@ class TestIssuePlan(FrappeTestCase):
         self.assertIn("# Senior Functional Consultant", text)
         self.assertIn("# Functional Manager", text)
         self.assertIn("# Senior Developer", text)
-        self.assertIn("kind: question", text)
+        self.assertIn("kind: summary", text)
+        self.assertIn("Do not write a comment that is only a question", text)
+        self.assertIn("## 1. Summary", text)
+        self.assertIn("## 2. What we will do", text)
+        self.assertIn("## 3. Which files we change", text)
+        self.assertIn("## 4. Decisions to make", text)
+        self.assertNotIn("kind: question —", text)
+        self.assertIn("### What it will look like", text)
+        self.assertIn("person on this task", text)
+        self.assertIn("decides these by replying here", text)
+        self.assertIn("everyday words", text)
+        self.assertIn("Do not write a finding, an earlier comment, or a question before it", text)
+        self.assertIn("Files to change:", text)
+        self.assertIn("smallest change that still delivers section 2", text)
+        self.assertIn("one new implementation file", text)
+        self.assertIn("one new test file", text)
+        self.assertIn("one short insertion", text)
         self.assertNotIn("disable-model-invocation", text)
+        shared = script.analysis()
+        roles = ("senior-functional-consultant", "functional-manager", "senior-developer")
+        self.assertLess(len(shared.role_brief(*roles)), len(shared.role_preamble(*roles)) // 2)
+        self.assertEqual(script.MAX_TOKENS, 4000)
+        self.assertEqual(script.CODE_CHARS, 8000)
