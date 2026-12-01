@@ -13,7 +13,9 @@ from the issue reference and the target branch, for example
 phamos/phamos#1952_develop, and opens one merge request. It then replaces
 plan-drafted with mr-opened. When the plan states that no code change is required, it posts
 that finding and uses no-change. A reply it cannot apply uses implement-failed.
-Adding plan-drafted again retries a failed attempt. This does not merge.
+Adding plan-drafted again retries a failed attempt, and it also retries when the
+merge request from the last attempt is closed. An open merge request is left
+as it is. This does not merge.
 """
 
 import base64
@@ -337,6 +339,21 @@ def open_merge_request(gl, branch):
         per_page=1,
     ) or []
     return found[0] if found else None
+
+
+def marked_merge_request_open(gl, marker):
+    """True when the merge request named in the last result is still open."""
+    iid = str((marker or {}).get("mr") or "").strip()
+    if not iid:
+        return False
+    quoted = urllib.parse.quote(iid, safe="")
+    try:
+        data = gl.get(f"/merge_requests/{quoted}") or {}
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            return False
+        raise
+    return isinstance(data, dict) and data.get("state") == "opened"
 
 
 def file_text(gl, path, ref):
@@ -886,9 +903,13 @@ def implement_issue(gl, issue):
     issue_iid = str(issue.get("iid"))
     notes = issue_notes(gl, issue_iid)
     marker = latest_marker(notes)
-    if marker and marker["kind"] in ("mr", "no-change"):
-        swap_label(gl, issue, MR_LABEL if marker["kind"] == "mr" else NO_CHANGE_LABEL)
-        print(f"Issue #{issue_iid} already has a {marker['kind']} result.")
+    if marker and marker["kind"] == "no-change":
+        swap_label(gl, issue, NO_CHANGE_LABEL)
+        print(f"Issue #{issue_iid} already has a no-change result.")
+        return False
+    if marker and marker["kind"] == "mr" and marked_merge_request_open(gl, marker):
+        swap_label(gl, issue, MR_LABEL)
+        print(f"Issue #{issue_iid} already has an open merge request.")
         return False
 
     branch = branch_name(issue)
