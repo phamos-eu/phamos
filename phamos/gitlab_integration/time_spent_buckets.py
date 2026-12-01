@@ -1,58 +1,77 @@
-# Copyright (c) 2026, phamos.eu and contributors
-# For license information, please see license.txt
-"""Time-spent buckets for the GitLab Issue Dashboard (#1855).
+"""Time-spent buckets for the GitLab Issue Dashboard.
 
-Pure functions: they take the booked hours per closed ticket and return the
-chart data and the figures shown next to the chart. They do not read the
-database, so the hours must come from the same calculation as the Touch Time
-card.
+Pure helper: it takes the booked hours of each closed ticket and returns the
+chart groups plus median, average and ticket count. The hours themselves must
+come from the existing Touch Time calculation, so both cards agree.
 """
 
-from bisect import bisect_right
-from statistics import median
+from frappe.utils import flt
 
-# Lower edges (in hours) of every bucket except the first. A value on an edge
-# goes into the bucket that starts at that edge: exactly 2 h is in 2-4 h.
-BUCKET_EDGES = [2, 4, 8, 16, 32, 64]
+# Lower edge is included, upper edge is not. The last group has no upper edge.
+BUCKET_EDGES = [0, 2, 4, 8, 16, 32, 64]
 
-BUCKET_LABELS = ["0-2 h", "2-4 h", "4-8 h", "8-16 h", "16-32 h", "32-64 h", "64+ h"]
+
+def get_bucket_labels():
+	labels = []
+	for index, lower in enumerate(BUCKET_EDGES):
+		if index + 1 < len(BUCKET_EDGES):
+			labels.append(f"{lower}\u2013{BUCKET_EDGES[index + 1]}h")
+		else:
+			labels.append(f"{lower}h+")
+	return labels
 
 
 def get_bucket_index(hours):
-	"""Return the index of the bucket for the given hours."""
-	return bisect_right(BUCKET_EDGES, hours)
+	"""Return the group index for a number of hours. 2 h goes to 2-4, not 0-2."""
+	hours = flt(hours)
+	for index, upper in enumerate(BUCKET_EDGES[1:]):
+		if hours < upper:
+			return index
+	return len(BUCKET_EDGES) - 1
 
 
-def summarize_hours(hours_per_ticket):
-	"""Sort tickets into time buckets and work out median and average.
+def _median(sorted_values):
+	count = len(sorted_values)
+	middle = count // 2
+	if count % 2:
+		return sorted_values[middle]
+	return (sorted_values[middle - 1] + sorted_values[middle]) / 2
 
-	`hours_per_ticket` has one entry per closed ticket. A ticket with no booked
-	time (None) or a negative value counts as 0 hours, so it lands in the first
-	bucket and still counts in the median, the average and the ticket count.
 
-	Returns a dict with `labels`, `values`, `median`, `average` and `count`.
-	For an empty list the median and average are None.
+def build_time_spent_distribution(hours_per_ticket):
+	"""Group closed tickets by booked hours.
+
+	:param hours_per_ticket: one value per closed ticket. None means no booked
+		time and counts as 0 hours.
+	:return: dict with buckets, count, median and average. Median and average
+		are None when there are no tickets.
 	"""
-	hours = [max(float(h or 0), 0.0) for h in hours_per_ticket]
+	values = sorted(flt(hours) for hours in (hours_per_ticket or []))
 
-	values = [0] * len(BUCKET_LABELS)
-	for h in hours:
-		values[get_bucket_index(h)] += 1
+	labels = get_bucket_labels()
+	counts = [0] * len(labels)
+	for value in values:
+		counts[get_bucket_index(value)] += 1
 
-	count = len(hours)
+	buckets = []
+	for index, label in enumerate(labels):
+		is_last = index + 1 >= len(BUCKET_EDGES)
+		buckets.append(
+			{
+				"label": label,
+				"from_hours": BUCKET_EDGES[index],
+				"to_hours": None if is_last else BUCKET_EDGES[index + 1],
+				"count": counts[index],
+			}
+		)
+
+	count = len(values)
 	if not count:
-		return {
-			"labels": list(BUCKET_LABELS),
-			"values": values,
-			"median": None,
-			"average": None,
-			"count": 0,
-		}
+		return {"buckets": buckets, "count": 0, "median": None, "average": None}
 
 	return {
-		"labels": list(BUCKET_LABELS),
-		"values": values,
-		"median": round(median(hours), 2),
-		"average": round(sum(hours) / count, 2),
+		"buckets": buckets,
 		"count": count,
+		"median": round(_median(values), 2),
+		"average": round(sum(values) / count, 2),
 	}
