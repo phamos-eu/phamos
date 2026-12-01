@@ -28,6 +28,11 @@ from pathlib import Path
 
 PLAN_LABEL = "implementation plan"
 DONE_LABEL = "plan-drafted"
+MAX_TOKENS = 4000
+CODE_FILES = 5
+CODE_CHARS = 8_000
+STANDARD_FILES = 2
+STANDARD_CHARS = 1_500
 MARKER = "<!-- phamos-ai-issue-plan turn={turn} kind={kind} reply={reply} -->"
 QUESTION_CAP = 8
 _MARKER_RE = re.compile(
@@ -62,6 +67,12 @@ _SUMMARY_HEADING = re.compile(
     r"^##\s+(?:1\.\s+)?(?:summary|requirements)\b",
     re.IGNORECASE,
 )
+# A summary may be "1. Summary" or "## 1. Summary". Anything before that line
+# is an earlier comment copied into the reply, and is not posted.
+_SUMMARY_START = re.compile(
+    r"(?m)^#{0,3}[ \t]*(?:1\.[ \t]+)?(?:summary|requirements)\b",
+    re.IGNORECASE,
+)
 # Posted on the task. The person reading it must understand the change and
 # answer the decisions there. Section 3 is also what the developer builds from.
 SUMMARY_SECTIONS = """
@@ -74,10 +85,22 @@ Then add a heading "### What it will look like". Draw the screen after the chang
 
 ## 3. What we will add in the code
 For the developer who will build it, written so the person on the task can still follow the idea. Short steps. Each step says what we add, which file or function it belongs next to, and why. Cite only paths the excerpts show. Explain the idea in plain words before the technical name. Say what we reuse, and what we must not write a second time. End with the tests: what each test proves, and that it fails without the change.
+Then end the section with this list and nothing after it. One path per line. Only a file this change must create or edit. Use a path the excerpts show. Leave out a file you only looked at, and leave out anything this plan says not to build.
+
+Files to change:
+- <one path from the excerpts>
 
 ## 4. Decisions
 The person on this task decides these by replying here. Only questions they must still answer. A question the excerpts already answer belongs in section 3, not here. For each decision, write the question in plain words, the options, your recommendation, and which reply chooses which option. When nothing is waiting, write: No decision is waiting. Reply approved to accept this.
 """
+
+
+def summary_text(body):
+    """The summary from its heading onward. The lines before that are dropped."""
+    match = _SUMMARY_START.search(body or "")
+    if not match:
+        return (body or "").strip()
+    return (body or "")[match.start():].strip()
 
 
 def _turn_from_json(text):
@@ -105,16 +128,25 @@ def parse_turn(text):
     fenced = _FENCE.sub("", stripped).strip()
     parsed = _turn_from_json(stripped) or _turn_from_json(fenced)
     if parsed:
-        return parsed
+        kind, body = parsed
+        if kind == "summary":
+            body = summary_text(body)
+        return kind, body
     lines = fenced.splitlines()
     match = _KIND_LINE.match(lines[0].strip()) if lines else None
     if match:
+        kind = match.group(1).lower()
         body = "\n".join(lines[1:]).strip()
         if body:
-            return match.group(1).lower(), body
-    kind = "summary" if _SUMMARY_HEADING.match(fenced) else "question"
+            if kind == "summary":
+                body = summary_text(body)
+            return kind, body
+    start = _SUMMARY_START.search(fenced)
+    if start:
+        print("Planner reply was not JSON. Posting from the summary heading.")
+        return "summary", fenced[start.start():].strip()
     print("Planner reply was not JSON. Posting the text as a planning comment.")
-    return kind, fenced
+    return "question", fenced
 
 
 def gate_kind(kind, previous_kind, questions):
@@ -259,7 +291,7 @@ def comment_body(turn, kind, reply, text):
 def system_prompt():
     shared = analysis()
     return (
-        shared.role_preamble(
+        shared.role_brief(
             "senior-functional-consultant",
             "functional-manager",
             "senior-developer",
@@ -283,6 +315,7 @@ def system_prompt():
         + "give your recommendation, and say which reply chooses which option. "
         + "Do not ask something the excerpts already answer. "
         + "kind: summary — write the four sections below, in this order, with these headings. "
+        + "Start at the ## 1. Summary heading. Do not repeat an earlier comment before it. "
         + "Plain sentences. Lists where they are easier to read. "
         + "Use summary only when those four sections can be written, or when Must summarise now is yes. "
         + "Never use kind: plan.\n"
@@ -322,7 +355,7 @@ def call_planner(title, description, thread, images, code, previous_kind, questi
     try:
         response = client.messages.create(
             model=shared.MODEL,
-            max_tokens=8000,
+            max_tokens=MAX_TOKENS,
             system=system,
             messages=[{"role": "user", "content": content}],
         )
@@ -333,6 +366,9 @@ def call_planner(title, description, thread, images, code, previous_kind, questi
 
     if response.stop_reason == "refusal":
         print(f"Claude declined to plan this issue ({getattr(response.stop_details, 'category', None)}).")
+        return None
+    if response.stop_reason == "max_tokens":
+        print("The planning reply was cut off, so it was not posted.")
         return None
     parts = [block.text for block in response.content if block.type == "text" and block.text]
     return parse_turn("\n".join(parts))
@@ -405,8 +441,13 @@ def plan_issue(gl, issue):
         downloaded = gl.download(url)
         if downloaded:
             images.append(downloaded)
-    code, code_files = shared.relevant_code(title, description, thread)
-    code, std_files = shared.with_standard_code(code, title, description, thread)
+    code, code_files = shared.relevant_code(
+        title, description, thread, file_limit=CODE_FILES, char_limit=CODE_CHARS,
+    )
+    code, std_files = shared.with_standard_code(
+        code, title, description, thread,
+        file_limit=STANDARD_FILES, char_limit=STANDARD_CHARS,
+    )
     code_files += std_files
     asked = question_count(notes)
     turn = call_planner(
