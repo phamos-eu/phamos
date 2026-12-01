@@ -342,6 +342,30 @@ class TestIssueImplement(FrappeTestCase):
             "remove_labels": "plan-drafted",
         }])
 
+    def test_a_refusal_does_not_replace_plan_drafted_when_the_plan_lists_files(self):
+        script = _ci_script()
+        body = PLAN + "\n\nFiles to change:\n- phamos/page/dashboard.js\n"
+        plan = _plan_script().comment_body(3, "plan", "6", body)
+        gl = RecordingGitLab([{"id": 8, "body": plan, "system": False}])
+
+        def implement(*args):
+            return {
+                "kind": "no-change",
+                "body": "I could not see gitlab_issue_dashboard.js, so I made no edit.",
+            }
+
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch.object(script, "call_implement", side_effect=implement),
+            patch.dict(os.environ, {"AI_ISSUE_REPO": root}),
+        ):
+            script.analysis()._SOURCE_CACHE = None
+            posted = script.implement_issue(gl, _issue())
+
+        self.assertFalse(posted)
+        self.assertEqual(gl.posts, [])
+        self.assertEqual(gl.puts, [])
+
     def test_an_existing_result_does_not_open_another_merge_request(self):
         script = _ci_script()
         note = script.comment_body("mr", "Opened !15: Show the editor", "15")

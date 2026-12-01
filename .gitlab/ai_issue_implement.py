@@ -448,6 +448,20 @@ def plan_search_text(plan):
     return " ".join(found[:20])
 
 
+def plan_requires_code(plan):
+    """True when the approved plan asks for a code change.
+
+    A reply that refuses to edit is not a no-change result. No-change is only
+    for a plan that itself says nothing has to be written.
+    """
+    if files_to_change(plan):
+        return True
+    return bool(re.search(
+        r"(?im)^#{0,3}[ \t]*(?:\d+\.[ \t]*)?(?:which files we change|files to change)\b",
+        plan or "",
+    ))
+
+
 def files_to_change(plan):
     """Paths the plan lists under Files to change. Empty when it has no list."""
     match = _FILE_LIST.search(plan or "")
@@ -468,6 +482,38 @@ def files_to_change(plan):
         seen.add(path)
         paths.append(path)
     return paths
+
+
+def named_code(plan, root, char_limit):
+    """Excerpts of the files the plan names, so a later run can edit them."""
+    wanted = files_to_change(plan)
+    if not wanted or not root or not os.path.isdir(root):
+        return "", 0
+    shared = analysis()
+    by_rel = dict(shared._source_files(root))
+    terms = shared.search_terms(plan) or ["def"]
+    parts = []
+    used = 0
+    kept = 0
+    for path in wanted:
+        rel = path
+        text = by_rel.get(path)
+        if text is None:
+            name = os.path.basename(path)
+            matches = [item for item in by_rel if item == name or item.endswith("/" + name)]
+            if len(matches) != 1:
+                continue
+            rel = matches[0]
+            text = by_rel[rel]
+        block = f"### {rel}\n{shared._snippet(text, terms, window_limit=6)}"
+        if used and used + len(block) > char_limit:
+            break
+        if len(block) > char_limit:
+            block = block[:char_limit]
+        parts.append(block)
+        used += len(block)
+        kept += 1
+    return "\n\n".join(parts), kept
 
 
 def omitted_plan_files(plan, files):
@@ -953,8 +999,9 @@ def implement_issue(gl, issue):
 
     issue_iid = str(issue.get("iid"))
     notes = plan_script().issue_comments(gl, issue_iid)
+    plan = draft_text(notes)
     marker = latest_marker(notes)
-    if marker and marker["kind"] == "no-change":
+    if marker and marker["kind"] == "no-change" and not plan_requires_code(plan):
         swap_label(gl, issue, NO_CHANGE_LABEL)
         print(f"Issue #{issue_iid} already has a no-change result.")
         return False
@@ -970,7 +1017,6 @@ def implement_issue(gl, issue):
         print(f"Issue #{issue_iid} already has merge request !{existing.get('iid')}.")
         return True
 
-    plan = draft_text(notes)
     if not plan:
         finish(gl, issue, "failed", "This issue has no draft plan, so no merge request was opened.")
         print(f"Issue #{issue_iid} has no draft plan.")
@@ -981,14 +1027,18 @@ def implement_issue(gl, issue):
     description = issue.get("description") or ""
     thread = plan_script().thread_text(notes)
     focus = plan_search_text(plan) or title
+    named, named_files = named_code(plan, shared.repo_root(), CODE_CHARS // 2)
     code, code_files = shared.relevant_code(
         focus,
         f"{title}\n{description}",
         plan[:6000],
         file_limit=CODE_FILES,
-        char_limit=CODE_CHARS,
+        char_limit=max(0, CODE_CHARS - len(named)),
         window_limit=5,
     )
+    if named:
+        code = named + ("\n\n" + code if code else "")
+        code_files += named_files
     result = call_implement(
         title, description, plan, thread, _images(gl, issue, description, notes), code,
     )
@@ -1000,6 +1050,12 @@ def implement_issue(gl, issue):
         print(f"Issue #{issue_iid} could not be implemented.")
         return True
     if result["kind"] == "no-change":
+        if plan_requires_code(plan):
+            print(
+                f"Issue #{issue_iid}: the plan asks for code, so the no-change reply "
+                f"was not posted and the label stays {TRIGGER}."
+            )
+            return False
         finish(gl, issue, "no-change", result["body"])
         print(f"Issue #{issue_iid} needs no code change.")
         return True
