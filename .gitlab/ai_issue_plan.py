@@ -9,9 +9,10 @@ issue analysis: ANTHROPIC_API_KEY and GITLAB_API_TOKEN.
 
 The label stays on the issue while the draft is in progress. Each comment is
 the plan. It starts with the summary, then what we will do, which files we
-change, and the decisions still open. A later run waits until someone replies,
-then posts the plan again with that answer filled in. Replying "approved"
-posts the draft and replaces the label with plan-drafted.
+change, and the decisions still open. A later run reads a reply on the issue
+or in the plan's thread. When one is there, it posts the plan again as a reply
+on that comment, with the answer filled in. Replying "approved" posts the draft and replaces the label
+with plan-drafted.
 This does not write code. The plan-drafted label starts ai_issue_implement,
 which opens one merge request and does not merge it.
 """
@@ -229,20 +230,45 @@ def latest_plan(notes):
     return found[0]
 
 
+def _created(note):
+    return (note or {}).get("created_at") or ""
+
+
 def newer_humans(notes, plan_note):
-    """Human replies posted after the latest planning comment, oldest first."""
+    """Human replies posted after the latest planning comment, oldest first.
+
+    A reply in the plan's own thread counts, including one GitLab keeps on
+    the discussion rather than as a later top-level note.
+    """
     plan_id = _note_id(plan_note) if plan_note else None
-    if plan_id is None:
+    if plan_note is not None and plan_id is None:
         found = []
         for note in notes:
-            if plan_note is not None and note is plan_note:
+            if note is plan_note:
                 break
             if is_human(note):
                 found.append(note)
         found.reverse()
         return found
-    found = [note for note in notes if is_human(note) and (_note_id(note) or 0) > plan_id]
-    found.sort(key=_note_id)
+    plan_discussion = (plan_note or {}).get("discussion_id")
+    plan_created = _created(plan_note)
+    found = []
+    seen = set()
+    for note in notes:
+        if not is_human(note):
+            continue
+        note_id = _note_id(note)
+        later_id = plan_id is not None and note_id is not None and note_id > plan_id
+        same_thread = bool(plan_discussion) and note.get("discussion_id") == plan_discussion
+        later_in_thread = same_thread and _created(note) > plan_created
+        if not later_id and not later_in_thread:
+            continue
+        key = note_key(note)
+        if key in seen:
+            continue
+        seen.add(key)
+        found.append(note)
+    found.sort(key=lambda note: (_created(note), _note_id(note) or 0))
     return found
 
 
@@ -381,8 +407,88 @@ def issue_notes(gl, issue_iid):
     ) or []
 
 
-def post_note(gl, issue_iid, body):
+def discussion_notes(payload):
+    """Notes nested under GitLab discussions. A flat note list is left out."""
+    found = []
+    if not isinstance(payload, list):
+        return found
+    for item in payload:
+        if not isinstance(item, dict):
+            continue
+        children = item.get("notes")
+        if not isinstance(children, list):
+            continue
+        discussion_id = item.get("id")
+        for child in children:
+            if not isinstance(child, dict) or child.get("id") is None:
+                continue
+            note = child
+            if discussion_id and not child.get("discussion_id"):
+                note = dict(child)
+                note["discussion_id"] = discussion_id
+            found.append(note)
+    return found
+
+
+def merge_notes(notes, extra):
+    """Notes from both endpoints, with one entry per id.
+
+    A note already fetched from the issue keeps the discussion id, so a reply
+    in that thread is recognised on the next run.
+    """
+    merged = list(notes or [])
+    by_key = {note_key(note): note for note in merged}
+    for note in extra or []:
+        key = note_key(note)
+        current = by_key.get(key)
+        if current is not None:
+            if note.get("discussion_id") and not current.get("discussion_id"):
+                current["discussion_id"] = note.get("discussion_id")
+            continue
+        by_key[key] = note
+        merged.append(note)
+    return merged
+
+
+def issue_comments(gl, issue_iid):
+    """Issue notes plus replies that live only in a discussion thread."""
+    notes = list(issue_notes(gl, issue_iid) or [])
     quoted = urllib.parse.quote(str(issue_iid), safe="")
+    try:
+        payload = gl.get(f"/issues/{quoted}/discussions", per_page=100)
+    except urllib.error.HTTPError as exc:
+        print(f"Issue #{issue_iid}: discussions were not read ({exc.code}).")
+        payload = None
+    return merge_notes(notes, discussion_notes(payload))
+
+
+def reply_block(replies):
+    """The replies the next plan must apply. Empty when nobody has answered."""
+    lines = []
+    for note in replies or []:
+        who = (note.get("author") or {}).get("username") or "someone"
+        body = (note.get("body") or "").strip()
+        if body:
+            lines.append(f"{who}: {body}")
+    if not lines:
+        return ""
+    return (
+        "Reply to apply:\n"
+        + "\n\n".join(lines)
+        + "\n\nThis reply answers the open decisions. "
+        + "Write the plan again with each answered decision filled in, "
+        + "and drop that decision from Decisions to make. "
+        + "Leave a decision only when this reply does not answer it."
+    )
+
+
+def post_note(gl, issue_iid, body, discussion_id=None):
+    """Post a comment. A discussion id puts it in that thread, under the reply."""
+    quoted = urllib.parse.quote(str(issue_iid), safe="")
+    if discussion_id:
+        discussion = urllib.parse.quote(str(discussion_id), safe="")
+        gl.post(f"/issues/{quoted}/discussions/{discussion}/notes", {"body": body})
+        return
     gl.post(f"/issues/{quoted}/notes", {"body": body})
 
 
@@ -404,7 +510,7 @@ def plan_issue(gl, issue):
     issue_iid = str(issue.get("iid"))
     title = issue.get("title") or ""
     description = issue.get("description") or ""
-    notes = newest_first(issue_notes(gl, issue_iid))
+    notes = newest_first(issue_comments(gl, issue_iid))
     current = latest_plan(notes)
     fields = marker_fields(current.get("body")) if current else None
 
@@ -432,6 +538,9 @@ def plan_issue(gl, issue):
 
     shared = analysis()
     thread = thread_text(notes)
+    answered = reply_block(replies)
+    if answered:
+        thread = f"{thread}\n\n{answered}" if thread else answered
     web_url = shared.project_web_url(issue.get("web_url"))
     images = []
     for url in shared._issue_image_urls(description, notes, web_url, gl.server):
@@ -462,8 +571,16 @@ def plan_issue(gl, issue):
         print(f"Issue #{issue_iid}: the reply had no summary, so it was not posted.")
         return False
     reply = "0" if not replies else note_key(replies[-1])
-    post_note(gl, issue_iid, comment_body(next_turn_number(notes), kind, reply, text))
-    print(f"Commented on issue #{issue_iid} ({kind}, {len(images)} image(s), {code_files} code file(s)).")
+    discussion_id = replies[-1].get("discussion_id") if replies else None
+    post_note(
+        gl, issue_iid, comment_body(next_turn_number(notes), kind, reply, text),
+        discussion_id,
+    )
+    where = f"reply in discussion {discussion_id}" if discussion_id else "new comment"
+    print(
+        f"Commented on issue #{issue_iid} ({kind}, {where}, "
+        f"{len(images)} image(s), {code_files} code file(s))."
+    )
     return True
 
 
