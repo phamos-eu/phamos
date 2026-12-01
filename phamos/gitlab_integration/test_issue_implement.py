@@ -740,3 +740,5 @@ class TestIssueImplement(FrappeTestCase):
         )
         self.assertLess(len(shared.role_brief(*roles)), len(shared.role_preamble(*roles)) // 2)
         self.assertEqual(script.MAX_TOKENS, 6000)
+        self.assertIn("smallest edit", text)
+        self.assertIn("Do not rewrite a file", text)
