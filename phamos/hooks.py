@@ -423,6 +423,10 @@ has_permission = {
 raven_document_link_override = "phamos.api.issue_chat.document_link"
 
 doc_events = {
+	# Configurator follow-ups (#1787): Sent may start the chain, Won / Lost / Cancelled end it.
+	"Implementation Configuration": {
+		"on_update": "phamos.configurator.followups.engine.on_configuration_update",
+	},
 	# Personal Cockpit: closed-on stamp, reschedule count, per-user refresh (#1553).
 	"ToDo": {
 		"before_insert": "phamos.cockpits.todo_hooks.before_insert",
@@ -710,6 +714,8 @@ scheduler_events = {
         "phamos.phamos.doctype.employment_contract.employment_contract.update_contract_statuses",
         # Issue Assistant: runs nobody corrected become Accepted (#2225)
         "phamos.ai_agents.agents.issue_feedback.mark_accepted_daily",
+        # Configurator follow-ups: send what is due, remind, pause (#1787)
+        "phamos.configurator.followups.engine.send_due_followups",
     ],
     "weekly": [
         # Personal Cockpit: checklists left behind by ToDos deleted without hooks (#1554)
@@ -835,6 +841,8 @@ user_data_fields = [
 	# Phriend's rating questions and answers (#2014)
 	{"doctype": "Phriend Feedback", "filter_by": "user", "redact_fields": ["comment"]},
 	# Event attendees are matched by their email address (they have no user account).
+	# Configurator follow-ups and their answers, by the prospect's address (#1787)
+	{"doctype": "Configurator Follow-up", "filter_by": "contact_email"},
 	{"doctype": "Attendee", "filter_by": "email", "redact_fields": ["first_name", "last_name", "full_name",
 		"phone", "company_name", "job_title", "notes", "follow_up_notes"]},
 ]

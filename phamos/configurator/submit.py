@@ -267,6 +267,10 @@ def _send(contact, values, lang):
 	opportunity = _create_opportunity(match, contact, configuration, settings, source)
 
 	configuration.db_set({"lead": match.lead, "opportunity": opportunity.name}, update_modified=False)
+	# A Lead that already agreed to follow-up questions gets them for this configuration too (#1787).
+	from phamos.configurator.followups.engine import start_chain
+
+	start_chain(configuration)
 
 	# 4. Sales contact gets a ToDo, the visitor the summary.
 	_assign(opportunity, configuration)
@@ -350,6 +354,9 @@ def confirm_followups(c, t):
 		# The evidence: which configuration's link, and when (the comment's own timestamp).
 		frappe.get_doc("Lead", lead).add_comment("Info",
 			_("Agreed to follow-up questions from the summary link of configuration {0}.").format(c))
+		from phamos.configurator.followups.engine import on_consent
+
+		on_consent(lead)
 	return {"ok": True}
 
 
