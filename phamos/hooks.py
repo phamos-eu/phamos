@@ -265,6 +265,10 @@ SUBSCRIPTION_CONFIRMED_ROUTES = {"de": "de/anmeldung-bestaetigt", "en": "en/subs
 for _lang, _route in SUBSCRIPTION_CONFIRMED_ROUTES.items():
     website_route_rules.append({"from_route": f"/{_route}", "to_route": "web_profile/subscribed",
         "defaults": {"section": "events", "lang": _lang}})
+# Configurator (phamos/phamos#2246): a guest SPA, the language comes from the path.
+CONFIGURATOR_ROUTES = {"de": "de/konfigurator", "en": "en/configurator"}
+for _lang, _route in CONFIGURATOR_ROUTES.items():
+    website_route_rules.append({"from_route": f"/{_route}", "to_route": "configurator", "defaults": {"lang": _lang}})
 # Old URLs of the sections are redirected with Website Route Redirect records (Website Settings)
 # when a section goes live, not in code (phamos/phamos#1492).
 
@@ -313,6 +317,10 @@ update_website_context = [
 #	"methods": "phamos.utils.jinja_methods",
 #	"filters": "phamos.utils.jinja_filters"
 # }
+jinja = {
+	# print format "Configuration Summary" (#2247)
+	"methods": ["phamos.configurator.summary.configurator_summary"],
+}
 
 # Installation
 # ------------
@@ -338,6 +346,7 @@ after_migrate = [
 	"phamos.setup.contracts.after_migrate",  # Contract Type on Contract, AVV and NDA (#2148)
 	"phamos.setup.implementation_cockpit.after_migrate",  # Implementation Cockpit role (#1671)
 	"phamos.setup.issue_chat_card.after_migrate",  # fields on the Issue chat's card (#2234)
+	"phamos.configurator.setup.after_migrate",  # follow-up consent on Lead, Lead Source "Configurator" (#2247)
 ]
 
 # Uninstallation
@@ -706,6 +715,8 @@ scheduler_events = {
     "weekly": [
         # Personal Cockpit: checklists left behind by ToDos deleted without hooks (#1554)
         "phamos.cockpits.maintenance.cleanup_orphan_todo_checklists",
+        # Implementation Doctype library: doctypes of every module from its repository (#2267)
+        "phamos.implementation.doctype_fetch.fetch_all",
     ],
     "monthly": [
         "phamos.api.send_monthly_comment_summary"
