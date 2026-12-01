@@ -9,7 +9,9 @@ import importlib.util
 import io
 import os
 import subprocess
+import sys
 import tempfile
+import types
 import urllib.error
 import urllib.parse
 from pathlib import Path
@@ -742,3 +744,38 @@ class TestIssueImplement(FrappeTestCase):
         self.assertEqual(script.MAX_TOKENS, 6000)
         self.assertIn("smallest edit", text)
         self.assertIn("Do not rewrite a file", text)
+
+    def test_a_token_limit_keeps_a_finished_reply_and_rejects_a_cut_off_one(self):
+        script = _ci_script()
+        finished = '{"kind":"no-change","body":"The sidebar shows it."}'
+        cut_off = (
+            '{"kind":"change","title":"Show the editor","files":'
+            '[{"path":"phamos/test_form.py","content":"def test_'
+        )
+        trailing = finished + "\n" + cut_off
+
+        def run(body):
+            block = MagicMock()
+            block.type = "text"
+            block.text = body
+            response = MagicMock()
+            response.stop_reason = "max_tokens"
+            response.content = [block]
+            client = MagicMock()
+            client.messages.create.return_value = response
+            anthropic = types.ModuleType("anthropic")
+            anthropic.Anthropic = MagicMock(return_value=client)
+            anthropic.APIStatusError = type("APIStatusError", (Exception,), {})
+            anthropic.APIConnectionError = type("APIConnectionError", (Exception,), {})
+            with patch.dict(sys.modules, {"anthropic": anthropic}):
+                return script.call_implement("Save", "Clicking save", "Plan", "", [], "code")
+
+        self.assertIsNone(script.parse_implementation(cut_off))
+        self.assertFalse(script.json_fills_reply(trailing))
+        kept = run(finished)
+        self.assertEqual(kept["kind"], "no-change")
+        self.assertEqual(kept["body"], "The sidebar shows it.")
+        for body in (cut_off, trailing):
+            failed = run(body)
+            self.assertEqual(failed["kind"], "failed")
+            self.assertIn("cut off", failed["body"])
