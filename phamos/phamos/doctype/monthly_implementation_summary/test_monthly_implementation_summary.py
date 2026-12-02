@@ -126,6 +126,59 @@ class TestMonthlyImplementationSummary(FrappeTestCase):
 		self.assertEqual(self._linked_dns(ts), ["_T-DN-1"])
 
 
+class TestMisTimesheetLineHours(FrappeTestCase):
+	"""#2275: a Timesheet with several time logs shows each project's own hours, not the Timesheet total
+	on every log. Records are written with db_insert (no validation); every test is rolled back."""
+
+	IMPL = "_T-MIS-IMPL-2275"
+	OTHER = "_T-MIS-PROJ-2275-OTHER"
+
+	def tearDown(self):
+		frappe.db.rollback()
+
+	def _make_timesheet(self, name, logs):
+		"""logs: (project, hours, billing_hours, is_billable). The Timesheet totals hold every log, as
+		ERPNext sets them: total_billable_hours only counts billable logs."""
+		ts = frappe.get_doc({
+			"doctype": "Timesheet", "name": name, "employee": "_T-MIS-EMP-2275", "start_date": "2026-11-10",
+			"total_hours": sum(log[1] for log in logs),
+			"total_billable_hours": sum(log[2] for log in logs if log[3]),
+		})
+		ts.db_insert()
+		for i, (project, hours, billing_hours, is_billable) in enumerate(logs, start=1):
+			frappe.get_doc({
+				"doctype": "Timesheet Detail", "name": f"{name}-{i}", "parent": name, "parenttype": "Timesheet",
+				"parentfield": "time_logs", "idx": i, "project": project, "hours": hours,
+				"billing_hours": billing_hours, "is_billable": is_billable,
+			}).db_insert()
+
+	def _mis_rows(self):
+		frappe.get_doc({"doctype": "Employee", "name": "_T-MIS-EMP-2275", "employee_name": "T"}).db_insert()
+		frappe.get_doc({"doctype": "Project", "name": PROJECT, "custom_implementation": self.IMPL}).db_insert()
+		frappe.get_doc({"doctype": "Project", "name": self.OTHER}).db_insert()
+		self._make_timesheet("_T-MIS-TS-2275-1", [
+			(PROJECT, 1, 1, 1), (PROJECT, 2, 2, 1), (PROJECT, 0.5, 0.5, 0), (self.OTHER, 4, 4, 1),
+		])
+		self._make_timesheet("_T-MIS-TS-2275-2", [(PROJECT, 1.5, 1, 1)])
+		mis = frappe.get_doc({
+			"doctype": "Monthly Implementation Summary", "implementation": self.IMPL,
+			"year": "2026", "month": "November",
+		})
+		mis.set_timesheets_table()
+		return mis
+
+	def test_multi_log_timesheet_is_one_row_with_its_projects_hours(self):
+		mis = self._mis_rows()
+		rows = {r.timesheet: (r.project, r.total_hours, r.billable_hours) for r in mis.timesheets_table}
+		self.assertEqual(len(mis.timesheets_table), 2)
+		self.assertEqual(rows["_T-MIS-TS-2275-1"], (PROJECT, 3.5, 3))
+		self.assertEqual(rows["_T-MIS-TS-2275-2"], (PROJECT, 1.5, 1))
+
+	def test_project_hours_add_up_to_the_timesheet_logs(self):
+		mis = self._mis_rows()
+		self.assertEqual([(r.project, r.billable_hours) for r in mis.project_hours], [(PROJECT, 4)])
+
+
 class TestDeliveryNoteMonthlyImplementationSummary(FrappeTestCase):
 	"""The Delivery Note shows its MIS in the "phamos" section at the top of the form."""
 

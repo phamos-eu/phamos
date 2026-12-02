@@ -4,7 +4,8 @@
 import frappe
 from frappe.model.document import Document
 from frappe.utils import cint, get_first_day, get_last_day, flt, getdate, add_to_date, date_diff
-from frappe.query_builder import DocType, Order
+from frappe.query_builder import Case, DocType, Order
+from frappe.query_builder.functions import Sum
 from frappe.desk.form.assign_to import add
 from frappe.desk.form.assign_to import add as add_assignment
 
@@ -634,6 +635,10 @@ class MonthlyImplementationSummary(Document):
 		TS = DocType("Timesheet")
 		TD = DocType("Timesheet Detail")
 		Emp = DocType("Employee")
+		# One row per Timesheet and project, with the hours of that project's time logs only (#2275):
+		# the Timesheet's own totals counted every time log once per row and also held other projects' hours.
+		line_hours = Sum(TD.hours)
+		line_billable_hours = Sum(Case().when(TD.is_billable == 1, TD.billing_hours).else_(0))
 		rows = (
 			frappe.qb.from_(TS)
 			.inner_join(TD).on(TD.parent == TS.name)
@@ -641,8 +646,8 @@ class MonthlyImplementationSummary(Document):
 			.select(
 				TS.name.as_("ts_name"),
 				TS.start_date.as_("date"),
-				TS.total_hours,
-				TS.total_billable_hours,
+				line_hours.as_("total_hours"),
+				line_billable_hours.as_("total_billable_hours"),
 				TS.custom_rating.as_("rating"),
 				TD.project.as_("project"),
 				TS.employee,
@@ -653,8 +658,9 @@ class MonthlyImplementationSummary(Document):
 			.where(TD.project.isin(projects))
 			.where(TS.docstatus != 2)
 			.where(TS.start_date.between(from_date, to_date))
+			.groupby(TS.name, TD.project)
 			.orderby(Emp.employee_name, order=Order.asc)
-			.orderby(TS.total_billable_hours, order=Order.desc)
+			.orderby(line_billable_hours, order=Order.desc)
 		).run(as_dict=True)
 		self.timesheets_table = []
 		for row in rows:
