@@ -393,6 +393,23 @@ class TestMisDnMultiLine(FrappeTestCase):
 		with patch(f"{MOD}._get_hour_uom", return_value="Hour"):
 			self.assertEqual([d.hours for d in _delivery_notes_of_mis("_T-MIS-2290")], [3])
 
+	def test_delivered_hours_of_a_one_line_sales_order_in_another_unit(self):
+		# A one-line Sales Order's line is hours whatever its unit, as in _so_hour_items
+		from phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary import (
+			_delivery_notes_of_mis,
+		)
+
+		frappe.get_doc({"doctype": "Sales Order Item", "name": "_T-SOI-2290-ONE", "parent": "_T-SO-2290-ONE",
+			"parenttype": "Sales Order", "parentfield": "items", "idx": 1, "uom": "Nos"}).db_insert()
+		frappe.get_doc({"doctype": "Delivery Note", "name": "_T-DN-2290-ONE",
+			"custom_monthly_implementation_summary": "_T-MIS-2290"}).db_insert()
+		frappe.get_doc({"doctype": "Delivery Note Item", "name": "_T-DNI-2290-ONE", "parent": "_T-DN-2290-ONE",
+			"parenttype": "Delivery Note", "parentfield": "items", "idx": 1, "qty": 4, "uom": "Nos",
+			"stock_uom": "Nos", "against_sales_order": "_T-SO-2290-ONE",
+			"custom_against_monthly_implementation_summary": "_T-MIS-2290"}).db_insert()
+		with patch(f"{MOD}._get_hour_uom", return_value="Hour"):
+			self.assertEqual([d.hours for d in _delivery_notes_of_mis("_T-MIS-2290")], [4])
+
 	def test_line_of_another_sales_order_is_refused(self):
 		with self.assertRaises(frappe.ValidationError):
 			self._allocate([{"so_detail": "OTHER", "hours": 1}], {"L1": 2})
