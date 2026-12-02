@@ -47,6 +47,14 @@ watch(
   }
 );
 
+// Escape while the calendar is open closes only the calendar. Without this the key reaches the
+// Start/Stop panel or the sidebar Stop dialog, which close on Escape and drop what was typed.
+function onKeydown(e) {
+  if (e.key !== "Escape" || !control?.datepicker?.visible) return;
+  e.stopPropagation();
+  control.datepicker.hide();
+}
+
 onBeforeUnmount(() => {
   control?.datepicker?.destroy?.();
   control = null;
@@ -54,7 +62,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="el" class="fdt"></div>
+  <div ref="el" class="fdt" @keydown="onKeydown"></div>
 </template>
 
 <style scoped>
