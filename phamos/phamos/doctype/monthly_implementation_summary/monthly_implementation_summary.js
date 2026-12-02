@@ -158,47 +158,44 @@ function _mis_run_create_si(frm, delivery_notes, submit_after_create) {
 		.then(function() { frm.reload_doc(); });
 }
 
-function _mis_build_so_items_map(rows) {
-	const map = {};
-	rows.forEach(r => {
-		map[r.sales_order] = { project: r.project || "", items: r.items || [] };
-	});
-	return map;
-}
-
-function _mis_default_allocation_row(sales_order, so_items_map) {
-	const entry = so_items_map[sales_order] || { project: "", items: [] };
-	return {
-		sales_order,
-		project: entry.project,
-		so_remaining_hrs: flt(entry.items.reduce((s, i) => s + flt(i.remaining_qty), 0), 2),
-		hours: flt(entry.items.reduce((s, i) => s + flt(i.allocated_hours || 0), 0), 2),
-	};
-}
-
-function _mis_split_hours_across_items(items, hours) {
-	let left = flt(hours);
+// One dialog row per open Sales Order line (#2290): hours come pre-filled top to bottom,
+// the user can move them between lines and go above a line's open qty.
+function _mis_line_allocation_rows(so_rows) {
 	const out = [];
-	for (const item of items) {
-		if (left <= 0) break;
-		const alloc = flt(Math.min(flt(item.remaining_qty), left), 2);
-		if (alloc > 0) {
-			out.push({ so_detail: item.so_detail, hours: alloc });
-			left = flt(left - alloc, 2);
-		}
-	}
+	so_rows.forEach(so => {
+		(so.items || []).forEach(item => {
+			out.push({
+				sales_order: so.sales_order,
+				so_detail: item.so_detail,
+				item_code: item.item_code,
+				item_name: `${item.item_name || item.item_code}${item.uom ? ` (${item.uom})` : ""}`,
+				remaining_qty: flt(item.remaining_qty, 2),
+				hours: flt(item.allocated_hours || 0, 2),
+			});
+		});
+	});
 	return out;
 }
 
-function _mis_reset_dn_allocation_row(dialog, rows_data, idx, so_items_map) {
-	const row = rows_data.find(r => r.idx === idx);
-	if (!row) return;
-	Object.assign(row, _mis_default_allocation_row(row.sales_order, so_items_map));
-	dialog.fields_dict.allocations.grid.refresh();
+function _mis_allocations_from_line_rows(rows) {
+	const by_so = {};
+	const order = [];
+	rows.forEach(row => {
+		const hours = flt(row.hours, 2);
+		if (!row.sales_order || !row.so_detail || hours <= 0) return;
+		if (!by_so[row.sales_order]) {
+			by_so[row.sales_order] = [];
+			order.push(row.sales_order);
+		}
+		by_so[row.sales_order].push({ so_detail: row.so_detail, hours });
+	});
+	return order.map(so => ({ sales_order: so, items: by_so[so] }));
 }
 
 function _mis_load_dn_allocation_rows(frm, dialog, project, state) {
 	if (!project) return;
+	// The Link field fires onchange again on blur with the same value: keep the user's hour edits.
+	if (dialog.__mis_state && dialog.__mis_state.project === project) return;
 	frappe.call({
 		method: "phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary.get_dn_allocation_preview",
 		args: { docname: frm.doc.name, project: project, sales_orders: null },
@@ -208,13 +205,12 @@ function _mis_load_dn_allocation_rows(frm, dialog, project, state) {
 			const rows = data.rows || [];
 			const pool = flt(data.remaining_hours);
 
-			state.so_items_map = _mis_build_so_items_map(rows);
 			state.draft_hours_by_so = {};
 			rows.forEach(row => { state.draft_hours_by_so[row.sales_order] = flt(row.existing_draft_hours); });
 			dialog.__mis_state = { project, pool };
 
 			state.rows_data.length = 0;
-			rows.forEach(row => state.rows_data.push(_mis_default_allocation_row(row.sales_order, state.so_items_map)));
+			_mis_line_allocation_rows(rows).forEach(row => state.rows_data.push(row));
 			dialog.fields_dict.allocations.grid.refresh();
 
 			dialog.get_field("pool_html").$wrapper.html(
@@ -238,7 +234,6 @@ function _mis_show_create_dn_dialog(frm) {
 
 			const state = {
 				rows_data: [],
-				so_items_map: {},
 				draft_hours_by_so: {},
 			};
 
@@ -261,29 +256,19 @@ function _mis_show_create_dn_dialog(frm) {
 					{
 						fieldname: "allocations",
 						fieldtype: "Table",
-						label: __("Sales Orders"),
+						label: __("Sales Order Lines"),
+						description: __("Every line of the Sales Orders, also delivered ones. Lines with 0 hours are left out. A line can get more hours than it has open."),
 						cannot_add_rows: true,
 						cannot_delete_rows: true,
-						in_place_edit: false,
-						reqd: 1,
+						in_place_edit: true,
 						data: state.rows_data,
 						get_data: () => state.rows_data,
 						fields: [
-							{
-								fieldname: "sales_order",
-								fieldtype: "Link",
-								options: "Sales Order",
-								label: __("Sales Order"),
-								in_list_view: 1,
-								reqd: 1,
-								get_query: () => ({ filters: { name: ["in", Object.keys(state.so_items_map)] } }),
-								onchange: function() {
-									_mis_reset_dn_allocation_row(dialog, state.rows_data, this.doc.idx, state.so_items_map);
-								},
-							},
-							{ fieldname: "project", fieldtype: "Data", label: __("Project"), in_list_view: 1, read_only: 1 },
-							{ fieldname: "so_remaining_hrs", fieldtype: "Float", label: __("Remaining Hrs"), in_list_view: 1, read_only: 1, precision: 2 },
-							{ fieldname: "hours", fieldtype: "Float", label: __("Hours to Deliver"), in_list_view: 1, reqd: 1, precision: 2 },
+							{ fieldname: "sales_order", fieldtype: "Link", options: "Sales Order", label: __("Sales Order"), in_list_view: 1, read_only: 1, columns: 3 },
+							{ fieldname: "so_detail", fieldtype: "Data", label: __("Sales Order Item"), hidden: 1 },
+							{ fieldname: "item_name", fieldtype: "Data", label: __("Item"), in_list_view: 1, read_only: 1, columns: 3 },
+							{ fieldname: "remaining_qty", fieldtype: "Float", label: __("Open Hrs"), in_list_view: 1, read_only: 1, precision: 2, columns: 2 },
+							{ fieldname: "hours", fieldtype: "Float", label: __("Hours to Deliver"), in_list_view: 1, precision: 2, columns: 2 },
 						],
 					},
 					{
@@ -300,44 +285,28 @@ function _mis_show_create_dn_dialog(frm) {
 						frappe.show_alert({ message: __("Select a Project first."), indicator: "orange" });
 						return;
 					}
-					const items_by_so = {};
-					let total = 0;
-					let invalid = null;
-
-					state.rows_data.forEach(row => {
-						if (!row.sales_order) return;
-						const hours = flt(row.hours);
-						if (hours <= 0) return;
-						if (hours > flt(row.so_remaining_hrs) + 0.0001) {
-							invalid = row.sales_order;
-							return;
-						}
-						const entry = state.so_items_map[row.sales_order] || { items: [] };
-						total += hours;
-						items_by_so[row.sales_order] = _mis_split_hours_across_items(entry.items, hours);
-					});
-
-					if (invalid) {
-						frappe.show_alert({
-							message: __("Hours for {0} must be between 0 and its remaining hours.", [invalid]),
-							indicator: "orange",
-						});
+					if (state.rows_data.some(row => flt(row.hours) < 0)) {
+						frappe.show_alert({ message: __("Hours cannot be negative."), indicator: "orange" });
 						return;
 					}
+					const allocations = _mis_allocations_from_line_rows(state.rows_data);
+					const total = flt(allocations.reduce(
+						(s, a) => s + a.items.reduce((t, i) => t + flt(i.hours), 0), 0
+					), 2);
 					if (total > dstate.pool + 0.0001) {
 						frappe.show_alert({
-							message: __("Total allocated hours ({0}) exceed remaining hours for this Project ({1}).", [total, dstate.pool]),
+							message: __("Hours to Deliver ({0}) are more than the Remaining billable hours ({1}).", [_mis_number(total), _mis_number(dstate.pool)]),
 							indicator: "orange",
 						});
 						return;
 					}
-					const allocations = Object.keys(items_by_so).map(so => ({ sales_order: so, items: items_by_so[so] }));
 					if (!allocations.length) {
-						frappe.show_alert({ message: __("Assign hours to at least one Sales Order."), indicator: "orange" });
+						frappe.show_alert({ message: __("Assign hours to at least one Sales Order line."), indicator: "orange" });
 						return;
 					}
 
-					const draft_conflicts = Object.keys(items_by_so)
+					const draft_conflicts = allocations
+						.map(a => a.sales_order)
 						.filter(so => flt(state.draft_hours_by_so[so]) > 0)
 						.map(so => ({ sales_order: so, draft_hrs: flt(state.draft_hours_by_so[so]) }));
 
