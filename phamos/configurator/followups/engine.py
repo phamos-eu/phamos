@@ -346,8 +346,11 @@ def _advance_sales_stage(config, stage):
 # --- the page ------------------------------------------------------------------------------------------------
 
 
-def row_for(name, token, open_only=False):
-	"""The row behind a link, or DoesNotExistError: wrong or expired token, closed row, cancelled configuration."""
+def row_for(name, token, open_only=False, allow_closed=False):
+	"""The row behind a link, or DoesNotExistError: wrong or expired token, closed row, cancelled configuration.
+
+	`allow_closed`: only the token counts, for the opt-out. An unsubscribe link must work as long as its token is
+	valid, also in an older mail whose row was superseded, expired or skipped since."""
 	if not (isinstance(name, str) and isinstance(token, str) and verify_token(name, "followup", token)):
 		raise frappe.DoesNotExistError
 	if not frappe.db.exists(DOCTYPE, name):
@@ -356,6 +359,8 @@ def row_for(name, token, open_only=False):
 	frappe.db.get_value(DOCTYPE, name, "name", for_update=True)
 	row = frappe.get_doc(DOCTYPE, name)
 	config = _config(row.configuration)
+	if allow_closed:
+		return row, config
 	if row.status in CLOSED or config.status == "Cancelled" or is_superseded(config.name):
 		raise frappe.DoesNotExistError
 	if open_only and row.status == "Completed":
@@ -573,7 +578,7 @@ def pause_followup(name, token):
 
 
 def opt_out(name, token):
-	row, config = row_for(name, token)
+	row, config = row_for(name, token, allow_closed=True)
 	email = config.contact_email
 	if config.lead:
 		if not frappe.db.exists("Email Unsubscribe", {"email": email, "reference_doctype": "Lead",

@@ -73,6 +73,10 @@ class TestConfiguratorFollowups(FrappeTestCase):
 		frappe.set_user("Administrator")
 		self.notification = patch("frappe.desk.doctype.notification_log.notification_log.send_notification_email")
 		self.notification.start()
+		# The demo sets of a local test (site config) would count as open sets here.
+		demo = patch.dict(frappe.conf, {"configurator_demo_followups": 0})
+		demo.start()
+		self.addCleanup(demo.stop)
 		frappe.db.savepoint("configurator_followups_test")
 		self.company = frappe.db.get_value("Company", {}, "name")
 		frappe.db.set_value("Company", self.company, "default_holiday_list", None)
@@ -460,6 +464,18 @@ class TestConfiguratorFollowups(FrappeTestCase):
 		self.assertTrue(frappe.db.exists("Email Unsubscribe", {"email": "cfu-prospect@example.com",
 			"reference_doctype": "Lead", "reference_name": configuration.lead}))
 		self.assertRaises(frappe.DoesNotExistError, self.as_guest, engine.get_followup, row.name, self.token(row.name))
+
+	def test_the_opt_out_link_of_a_closed_row_still_works(self):
+		lead = self.lead()
+		first = self.configuration(lead)
+		old = self.sent_kickoff(first)
+		second = self.configuration(lead, submitted_on="2030-12-03 11:00:00")
+		self.assertEqual(frappe.db.get_value("Configurator Follow-up", old.name, "status"), "Skipped")
+		self.as_guest(engine.opt_out, old.name, self.token(old.name))
+		self.assertEqual(frappe.db.get_value("Lead", lead, "unsubscribed"), 1)
+		self.assertEqual([r.status for r in self.rows(second.name)], ["Opted out"], "the new chain ends too")
+		self.assertEqual(frappe.db.get_value("Configurator Follow-up", old.name, "status"), "Skipped", "closed rows keep their status")
+		self.assertRaises(frappe.DoesNotExistError, self.as_guest, engine.opt_out, old.name, "wrong-token")
 
 	def test_an_existing_unsubscribe_gets_no_mail(self):
 		configuration = self.configuration(self.lead())

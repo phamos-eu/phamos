@@ -6,7 +6,8 @@
 		<main class="mx-auto flex max-w-3xl flex-col gap-5 px-4 pb-16 pt-8">
 			<p v-if="loading" class="text-base text-ink-gray-5">{{ __("Loading…") }}</p>
 
-			<div v-else-if="error" class="flex flex-col gap-3" role="alert">
+			<!-- The opt-out of an older mail works even when its questions are closed: only the error stays hidden. -->
+			<div v-else-if="error && !(action === 'opt_out' && !actionDone)" class="flex flex-col gap-3" role="alert">
 				<p class="text-base text-ink-gray-9">{{ error }}</p>
 				<Button v-if="canRetry" size="md" class="self-start" @click="load">{{ __("Try again") }}</Button>
 			</div>
