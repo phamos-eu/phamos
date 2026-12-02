@@ -30,7 +30,7 @@ REPORT_TYPES = ("Bug", "Improvement", "Question", "Other")  # "Other" is "Someth
 # "Improvement" was "Idea" (#1924); a tab still running the old flow, or its saved draft, sends "Idea"
 OLD_REPORT_TYPES = {"Idea": "Improvement"}
 PRIORITIES = ("Low", "Medium", "High", "Urgent")
-CLOSED_STATUSES = ("Resolved", "Closed")
+CLOSED_STATUSES = ("Resolved", "Closed", "Merged")
 REPORT_LIST_CAP = 100  # badge and "Already reported here" count up to this
 DEFAULT_GITLAB_PROJECT = "phamos/phamos"
 TIMEOUT = 30

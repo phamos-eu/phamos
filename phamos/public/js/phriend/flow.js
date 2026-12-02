@@ -182,6 +182,7 @@ class Flow {
 						<textarea class="input" id="ph-in-comment" rows="6"></textarea>
 					</section>
 					<section class="pane" data-pane="3" hidden></section>
+					<section class="pane" data-pane="duplicates" hidden aria-live="polite"></section>
 				</main>
 				<footer>
 					<button type="button" class="link shortcut-link" data-shortcut hidden></button>
@@ -213,6 +214,8 @@ class Flow {
 			reported: $("[data-reported]"),
 			test_chip: $(`[data-type="${TEST}"]`),
 			summary: $('[data-pane="3"]'),
+			duplicates: $('[data-pane="duplicates"]'),
+			dots: $(".dots"),
 			footer: $("footer"),
 			back: $("[data-back]"),
 			hint: $("[data-hint]"),
@@ -305,7 +308,17 @@ class Flow {
 			else if (t.hasAttribute("data-sc-off")) this.save_shortcut("Off");
 			else if (t.hasAttribute("data-sc-default")) this.save_shortcut("");
 			else if (t.hasAttribute("data-sc-cancel")) this.stop_editing_shortcut();
+			else if (t.hasAttribute("data-find-duplicates") || t.hasAttribute("data-dup-retry")) this.show_duplicates();
+			else if (t.hasAttribute("data-dup-back")) this.hide_duplicates();
+			else if (t.hasAttribute("data-dup-merge")) this.show_merge(Number(t.dataset.dupMerge));
+			else if (t.hasAttribute("data-dup-not")) this.dismiss_group(Number(t.dataset.dupNot));
+			else if (t.hasAttribute("data-dup-review")) this.review_group(Number(t.dataset.dupReview));
+			else if (t.hasAttribute("data-merge-back")) this.back_to_groups();
+			else if (t.hasAttribute("data-merge-go")) this.do_merge();
 		});
+		// the duplicates view: ticks in a group, and the choices on the merge screen
+		layer.addEventListener("change", (e) => this.duplicates_input(e));
+		layer.addEventListener("input", (e) => this.duplicates_input(e));
 		const typing = (key, step) => (e) => {
 			this.values[key] = e.target.value;
 			this.touched.add(step);
@@ -356,6 +369,18 @@ class Flow {
 	keydown(e) {
 		if (!this.layer.isConnected) return;
 		if (this.phriend.recording) return this.record_shortcut(e);
+		if (this.in_duplicates) {
+			// the duplicates view: Escape goes back to the report, Tab stays in the panel
+			if (e.key === "Escape") {
+				e.preventDefault();
+				e.stopPropagation();
+				if (this.merge) this.back_to_groups();
+				else this.hide_duplicates();
+			} else if (e.key === "Tab") {
+				this.trap_focus(e);
+			}
+			return;
+		}
 		const asking = !this.el.back.isConnected; // "Discard this report?" is showing
 		if (e.key === "Escape") {
 			e.preventDefault();
@@ -419,7 +444,7 @@ class Flow {
 	}
 
 	trap_focus(e) {
-		const focusable = [...this.layer.querySelectorAll("button, input, textarea, summary, a[href]")].filter(
+		const focusable = [...this.layer.querySelectorAll("button, input, select, textarea, summary, a[href]")].filter(
 			(el) => !el.hidden && !el.closest("[hidden]") && el.offsetParent !== null
 		);
 		if (!focusable.length) return;
@@ -787,37 +812,332 @@ class Flow {
 		const cockpit = this.phriend.host.open_status
 			? `<button type="button" class="link reported-cockpit" data-reported-cockpit>${escape_html(__("See their status"))} ↗</button>`
 			: "";
+		// on the Issue list only: look for duplicates among all open Phriend reports
+		const find = this.can_find_duplicates()
+			? `<button type="button" class="btn small red" data-find-duplicates>${escape_html(__("Identify duplicates"))}</button>`
+			: "";
+		const actions = find || cockpit ? `<span class="reported-actions">${find}${cockpit}</span>` : "";
 		const bind_cockpit = () => {
 			const link = box.querySelector("[data-reported-cockpit]");
 			if (link) link.addEventListener("click", () => this.phriend.host.open_status(this.ctx));
 		};
 		if (!reports.length) {
-			box.innerHTML = `<p class="reported-empty">${escape_html(__("No open reports about this page yet."))}${cockpit}</p>`;
+			box.innerHTML = `<p class="reported-empty">${escape_html(__("No open reports about this page yet."))}${actions}</p>`;
 			bind_cockpit();
 			return;
 		}
-		// one row per report, in columns that line up across rows: type, title, reporter, age, status
-		const items = reports
-			.map(
-				(r) => `<li><a href="${escape_html(this.phriend.host.issue_url(r.name))}" target="_blank" rel="noopener">
-					<span class="reported-type"><span>${escape_html(__(type_label(r.type)))}</span></span>
-					<span class="reported-title" title="${escape_html(r.title)}">${escape_html(r.title)}</span>
-					<span class="reported-by" title="${escape_html(r.reported_by)}">${escape_html(r.reported_by)}</span>
-					<span class="reported-when">${escape_html(r.when)}</span>
-					<span class="reported-status">${escape_html(r.status)}</span>
-				</a></li>`
-			)
-			.join("");
+		const items = reports.map((r) => this.report_row(r)).join("");
 		const more =
 			result.count > reports.length && this.phriend.host.open_reports
 				? `<button type="button" class="link reported-all" data-reported-all>${escape_html(__("Show all {0}", [result.count]))}</button>`
 				: "";
 		box.innerHTML = `
-			<p class="reported-head">${escape_html(__("Already reported here"))} <span class="reported-count">${escape_html(String(result.count))}</span>${cockpit}</p>
+			<p class="reported-head">${escape_html(__("Already reported here"))} <span class="reported-count">${escape_html(String(result.count))}</span>${actions}</p>
 			<ul>${items}</ul>${more}`;
 		const all = box.querySelector("[data-reported-all]");
 		if (all) all.addEventListener("click", () => this.phriend.host.open_reports());
 		bind_cockpit();
+	}
+
+	// One report as a row, in columns that line up across rows: type, title, reporter, age, status.
+	// Opens in a new tab, so the report in progress stays.
+	// pick: a tick box in front, for choosing what to merge (ticked at first)
+	report_row(r, pick = false) {
+		const __ = this.__;
+		const by = r.gitlab ? `${r.reported_by} · GitLab ${r.gitlab}` : r.reported_by;
+		const box = pick
+			? `<input type="checkbox" class="dup-pick" data-pick="${escape_html(r.name)}" checked aria-label="${escape_html(__("Select {0}", [r.name]))}">`
+			: "";
+		return `<li>${box}<a href="${escape_html(this.phriend.host.issue_url(r.name))}" target="_blank" rel="noopener">
+			<span class="reported-type"><span>${escape_html(__(type_label(r.type)))}</span></span>
+			<span class="reported-title" title="${escape_html(r.title)}">${escape_html(r.title)}</span>
+			<span class="reported-by" title="${escape_html(by)}">${escape_html(by)}</span>
+			<span class="reported-when">${escape_html(r.when)}</span>
+			<span class="reported-status">${escape_html(r.status)}</span>
+		</a></li>`;
+	}
+
+	// ----------------------------------------------------------- duplicates
+
+	// Only on the Issue list in Desk: that is where the reports are triaged.
+	can_find_duplicates() {
+		const ctx = this.ctx;
+		const app = ctx.context && ctx.context.app;
+		return app === "Desk" && ctx.ref_doctype === "Issue" && !ctx.ref_docname && !String(ctx.route || "").startsWith("Form");
+	}
+
+	// "Identify duplicates": the open Phriend reports that look the same or contradict each other,
+	// in place of the first step. Nothing is changed; Back returns to the report.
+	async show_duplicates() {
+		const __ = this.__;
+		this.in_duplicates = true;
+		this.merge = null;
+		this.dup_banner = null;
+		this.layer.querySelectorAll(".pane").forEach((pane) => (pane.hidden = pane !== this.el.duplicates));
+		this.el.dots.hidden = true;
+		this.groups_footer();
+		this.el.duplicates.innerHTML = `<p class="reported-empty"><span class="spinner"></span>${escape_html(__("Checking the open Phriend reports…"))}</p>`;
+		setTimeout(() => this.el.footer.querySelector("[data-dup-back]").focus({ preventScroll: true }), 0);
+
+		const run = (this.duplicates_run = (this.duplicates_run || 0) + 1);
+		let result;
+		try {
+			result = await call("phamos.phriend.duplicates.find_duplicates", {}, this.phriend.host.csrf_token());
+		} catch (e) {
+			if (run !== this.duplicates_run || !this.in_duplicates) return;
+			this.el.duplicates.innerHTML = `<p class="reported-empty warn">${escape_html(
+				e.message && e.kind === "server" ? e.message : __("That didn't work. Try again.")
+			)}<button type="button" class="btn small" data-dup-retry>${escape_html(__("Try again"))}</button></p>`;
+			return;
+		}
+		if (run !== this.duplicates_run || !this.in_duplicates) return; // Back was pressed meanwhile
+		this.dup_result = { checked: 0, capped: false, groups: [], ...(result || {}) };
+		this.render_duplicates();
+	}
+
+	groups_footer() {
+		const __ = this.__;
+		this.el.title.textContent = __("Possible duplicates");
+		this.el.announce.textContent = __("Possible duplicates");
+		this.el.footer.innerHTML = `<button type="button" class="btn" data-dup-back>${escape_html(__("Back"))}</button><span class="grow"></span>`;
+	}
+
+	// The groups. Looks the same: tick what really is, then merge, or say it's not the same.
+	// Contradicting: can't be merged, a person decides (Send for review).
+	render_duplicates() {
+		const __ = this.__;
+		const { checked, capped, groups } = this.dup_result;
+		const count = groups.length === 1 ? __("1 group found") : __("{0} groups found", [groups.length]);
+		const summary = groups.length
+			? __("{0} open Phriend reports checked · {1}", [checked, count])
+			: __("No duplicates found in {0} open Phriend reports.", [checked]);
+		const note = capped ? ` ${__("Only the newest {0} were checked.", [checked])}` : "";
+		const kinds = {
+			same: ["same", __("Looks the same")],
+			contradicting: ["conflict", __("Contradicting")],
+		};
+		const html = groups
+			.map((g, i) => {
+				const [cls, label] = kinds[g.kind] || kinds.same;
+				const same = g.kind !== "contradicting";
+				const actions = same
+					? `<button type="button" class="btn small" data-dup-not="${i}">${escape_html(__("Not the same"))}</button>
+						<button type="button" class="btn small primary" data-dup-merge="${i}">${escape_html(__("Merge selected"))}</button>`
+					: `<button type="button" class="btn small primary" data-dup-review="${i}">${escape_html(__("Send for review"))}</button>`;
+				return `<div class="reported dup-group${same ? " pickable" : ""}" data-group="${i}">
+					<p class="dup-head"><strong>${escape_html(g.title || "")}</strong><span class="dup-kind ${cls}">${escape_html(label)}</span></p>
+					<ul>${(g.issues || []).map((r) => this.report_row(r, same)).join("")}</ul>
+					${g.reason ? `<p class="dup-why">${escape_html(g.reason)}</p>` : ""}
+					<div class="dup-actions">${actions}</div>
+				</div>`;
+			})
+			.join("");
+		const banner = this.dup_banner
+			? `<p class="dup-banner${this.dup_banner.ok ? "" : " warn"}">${escape_html(this.dup_banner.text)}${
+					this.dup_banner.issue
+						? ` <a href="${escape_html(this.phriend.host.issue_url(this.dup_banner.issue))}" target="_blank" rel="noopener">${escape_html(__("Open {0}", [this.dup_banner.issue]))} ↗</a>`
+						: ""
+			  }</p>`
+			: "";
+		this.el.duplicates.innerHTML = `${banner}<p class="dup-summary">${escape_html(summary + note)}</p>${html}`;
+	}
+
+	// The ticked Issues of a group (the rows, as the server sent them)
+	picked(i) {
+		const group = this.dup_result.groups[i];
+		const box = this.el.duplicates.querySelector(`[data-group="${i}"]`);
+		if (!group || !box) return [];
+		const names = [...box.querySelectorAll(".dup-pick:checked")].map((el) => el.dataset.pick);
+		return group.issues.filter((r) => names.includes(r.name));
+	}
+
+	duplicates_input(e) {
+		if (!this.in_duplicates) return;
+		const t = e.target;
+		if (t.classList.contains("dup-pick")) {
+			// Merge selected needs two ticks
+			const box = t.closest("[data-group]");
+			const button = box && box.querySelector("[data-dup-merge]");
+			if (button) button.disabled = box.querySelectorAll(".dup-pick:checked").length < 2;
+		} else if (this.merge && t.name === "ph-merge-mode") {
+			this.merge.mode = t.value;
+			this.sync_merge();
+		} else if (this.merge && t.hasAttribute("data-merge-keep")) {
+			this.merge.keep = t.value;
+			this.sync_merge();
+		} else if (this.merge && t.hasAttribute("data-merge-title")) {
+			this.merge.title = t.value;
+		}
+	}
+
+	// Removes Issues (merged, or decided on) from the groups; a group with fewer than two goes.
+	drop_from_groups(names) {
+		this.dup_result.groups = this.dup_result.groups
+			.map((g) => ({ ...g, issues: g.issues.filter((r) => !names.includes(r.name)) }))
+			.filter((g) => g.issues.length >= 2);
+	}
+
+	// one call for a group's action; the outcome shows as a line above the groups
+	async group_call(method, args, done) {
+		const __ = this.__;
+		this.el.duplicates.querySelectorAll(".dup-actions button").forEach((b) => (b.disabled = true));
+		try {
+			const result = await call(method, args, this.phriend.host.csrf_token());
+			if (!this.in_duplicates) return;
+			this.dup_banner = { ok: true, ...done(result || {}) };
+		} catch (e) {
+			if (!this.in_duplicates) return;
+			this.dup_banner = { ok: false, text: e.kind === "server" && e.message ? e.message : __("That didn't work. Try again.") };
+		}
+		this.render_duplicates();
+	}
+
+	dismiss_group(i) {
+		const __ = this.__;
+		const names = this.dup_result.groups[i].issues.map((r) => r.name);
+		this.group_call("phamos.phriend.duplicates.mark_not_duplicates", { issues: names }, () => {
+			this.drop_from_groups(names);
+			return { text: __("Got it. These won't be suggested together again.") };
+		});
+	}
+
+	review_group(i) {
+		const __ = this.__;
+		const group = this.dup_result.groups[i];
+		const names = group.issues.map((r) => r.name);
+		this.group_call("phamos.phriend.duplicates.request_review", { issues: names, reason: group.reason || "" }, (r) => {
+			this.drop_from_groups(names);
+			return {
+				text: r.assigned_to
+					? __("Sent for review to {0}. A comment is on each Issue.", [r.assigned_to])
+					: __("A comment is on each Issue. Set “Assign To” in Phriend Settings to send it to someone."),
+			};
+		});
+	}
+
+	// ---------------------------------------------------------------- merge
+
+	// The merge screen, for the ticked Issues of a group: keep one (the one with a GitLab issue,
+	// else the oldest) or merge all into a new one.
+	show_merge(i) {
+		const issues = this.picked(i);
+		if (issues.length < 2) return;
+		const by_age = [...issues].sort((a, b) => String(a.creation).localeCompare(String(b.creation)));
+		const keep = (issues.find((r) => r.gitlab) || by_age[0]).name;
+		this.merge = { group: i, issues, mode: "keep", keep, title: this.dup_result.groups[i].title || "", busy: false };
+		this.render_merge();
+	}
+
+	render_merge() {
+		const __ = this.__;
+		const m = this.merge;
+		const label = (r) => `${r.name} · ${r.title}${r.gitlab ? ` (${__("has GitLab {0}", [r.gitlab])})` : ""}`;
+		this.el.title.textContent = __("Merge {0} issues", [m.issues.length]);
+		this.el.announce.textContent = this.el.title.textContent;
+		this.el.duplicates.innerHTML = `
+			<p class="dup-summary">${escape_html(m.issues.map((r) => r.name).join(" · "))}</p>
+			<label class="merge-opt" data-opt="keep">
+				<input type="radio" name="ph-merge-mode" value="keep">
+				<span><strong>${escape_html(__("Keep one, merge the others into it"))}</strong>
+				<small>${escape_html(__("Comments and screenshots stay on their Issues and are linked."))}</small></span>
+			</label>
+			<select class="input merge-field" data-merge-keep aria-label="${escape_html(__("Issue to keep"))}">
+				${m.issues.map((r) => `<option value="${escape_html(r.name)}">${escape_html(__("Keep: {0}", [label(r)]))}</option>`).join("")}
+			</select>
+			<label class="merge-opt" data-opt="new">
+				<input type="radio" name="ph-merge-mode" value="new">
+				<span><strong>${escape_html(__("Merge all into a new Issue"))}</strong>
+				<small>${escape_html(__("The new Issue gets all descriptions and links to the merged ones."))}</small></span>
+			</label>
+			<input class="input merge-field" data-merge-title maxlength="120" aria-label="${escape_html(__("Title of the new Issue"))}" placeholder="${escape_html(__("Title of the new Issue"))}">
+			<p class="merge-result" data-merge-result></p>`;
+		this.el.duplicates.querySelector(`[name="ph-merge-mode"][value="${m.mode}"]`).checked = true;
+		this.el.duplicates.querySelector("[data-merge-keep]").value = m.keep;
+		this.el.duplicates.querySelector("[data-merge-title]").value = m.title;
+		this.el.footer.innerHTML = `
+			<button type="button" class="btn" data-merge-back>${escape_html(__("Back"))}</button>
+			<span class="grow"></span>
+			<span class="hint warn" data-merge-msg></span>
+			<button type="button" class="btn primary" data-merge-go>${escape_html(__("Merge"))}</button>`;
+		this.sync_merge();
+		setTimeout(() => this.el.duplicates.querySelector(`[name="ph-merge-mode"]:checked`).focus({ preventScroll: true }), 0);
+	}
+
+	// what the chosen option will do, in a line, before Merge is pressed
+	sync_merge() {
+		const __ = this.__;
+		const m = this.merge;
+		const pane = this.el.duplicates;
+		const keep = m.mode === "keep";
+		pane.querySelectorAll(".merge-opt").forEach((el) => el.classList.toggle("on", el.dataset.opt === m.mode));
+		pane.querySelector("[data-merge-keep]").disabled = !keep;
+		pane.querySelector("[data-merge-title]").disabled = keep;
+		const closing = keep ? m.issues.filter((r) => r.name !== m.keep) : m.issues;
+		const into = keep ? m.keep : __("the new Issue");
+		const reporters = [...new Set(closing.map((r) => r.reported_by).filter(Boolean))];
+		pane.querySelector("[data-merge-result]").textContent = [
+			__("{0} → Merged, “Merged into {1}”.", [closing.map((r) => r.name).join(", "), into]),
+			reporters.length ? __("{0}: told where to follow it.", [reporters.join(", ")]) : "",
+		]
+			.filter(Boolean)
+			.join(" ");
+	}
+
+	back_to_groups() {
+		this.merge = null;
+		this.groups_footer();
+		this.render_duplicates();
+		setTimeout(() => this.el.footer.querySelector("[data-dup-back]").focus({ preventScroll: true }), 0);
+	}
+
+	async do_merge() {
+		const __ = this.__;
+		const m = this.merge;
+		if (!m || m.busy) return;
+		const msg = this.el.footer.querySelector("[data-merge-msg]");
+		const go = this.el.footer.querySelector("[data-merge-go]");
+		if (m.mode === "new" && !m.title.trim()) {
+			msg.textContent = __("Give the new Issue a title.");
+			this.el.duplicates.querySelector("[data-merge-title]").focus();
+			return;
+		}
+		m.busy = true;
+		go.disabled = true;
+		go.textContent = __("Merging…");
+		msg.textContent = "";
+		const names = m.issues.map((r) => r.name);
+		let result;
+		try {
+			result = await call(
+				"phamos.phriend.duplicates.merge_issues",
+				{ issues: names, keep: m.mode === "keep" ? m.keep : null, title: m.mode === "new" ? m.title.trim() : null },
+				this.phriend.host.csrf_token()
+			);
+		} catch (e) {
+			if (this.merge !== m) return;
+			m.busy = false;
+			go.disabled = false;
+			go.textContent = __("Merge");
+			msg.textContent = e.kind === "server" && e.message ? e.message : __("That didn't work. Try again.");
+			return;
+		}
+		if (this.merge !== m) return;
+		// the merged ones leave the groups; the one kept stays open
+		this.drop_from_groups(names);
+		this.dup_banner = {
+			ok: true,
+			text: __("Merged into {0}: {1}.", [result.name, (result.merged || []).join(", ")]),
+			issue: result.name,
+		};
+		this.back_to_groups();
+	}
+
+	hide_duplicates() {
+		this.in_duplicates = false;
+		this.merge = null;
+		this.el.dots.hidden = false;
+		this.restore_footer();
+		this.show(STEP.kind);
 	}
 
 	// ------------------------------------------------------------- shortcut

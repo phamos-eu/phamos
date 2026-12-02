@@ -101,6 +101,44 @@ input.input:focus, textarea.input:focus, select.input:focus { border-color: var(
 	.reported-by, .reported-status { display: none; }
 }
 .reported-all { margin: 6px 8px 0; font-size: 13px; color: var(--ph-muted); }
+/* "Identify duplicates", on the Issue list: the button next to "See their status", and the groups it finds */
+.reported-actions { margin-left: auto; display: flex; align-items: baseline; gap: 12px; }
+.reported-actions .reported-cockpit { margin-left: 0; }
+button.btn.small { height: 28px; padding: 0 10px; font-size: 13px; }
+button.btn.red { background: var(--ph-red); border-color: var(--ph-red); color: #ffffff; font-weight: 600; }
+button.btn.red:hover { background: #c41a22; border-color: #c41a22; }
+.reported-empty.warn { color: var(--ph-danger); align-items: center; }
+.dots[hidden] { display: none; }
+.dup-summary { margin: 0 0 12px; font-size: 13px; color: var(--ph-muted); }
+.dup-group.reported { margin: 0 0 12px; padding: 8px; border: 1px solid var(--ph-border); border-radius: 10px; min-height: 0; }
+.dup-head { margin: 0 8px 6px; display: flex; align-items: baseline; gap: 10px; font-size: 14px; }
+.dup-kind { margin-left: auto; padding: 1px 8px; border: 1px solid currentColor; border-radius: 9px; font-size: 11px; white-space: nowrap; }
+.dup-kind.same { color: var(--ph-success); }
+.dup-kind.conflict { color: var(--ph-danger); }
+.dup-why { margin: 6px 8px 2px; font-size: 13px; color: var(--ph-muted); }
+/* a tick box in front of each row of a "Looks the same" group */
+.dup-group.pickable ul { grid-template-columns: max-content max-content minmax(0, 1fr) minmax(0, max-content) max-content max-content; }
+.dup-group.pickable a { grid-column: 2 / -1; }
+.dup-pick { width: 16px; height: 16px; margin: 0 2px 0 8px; align-self: center; accent-color: var(--ph-focus); cursor: pointer; }
+@media (max-width: 720px) {
+	.dup-group.pickable ul { grid-template-columns: max-content max-content minmax(0, 1fr) max-content; }
+}
+.dup-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin: 8px 8px 2px; padding-top: 8px; border-top: 1px solid var(--ph-border); }
+button.btn:disabled { opacity: 0.5; cursor: default; }
+.dup-banner { margin: 0 0 12px; padding: 8px 12px; border-radius: 8px; background: var(--ph-surface); font-size: 13px; }
+.dup-banner a { color: inherit; font-weight: 600; }
+.dup-banner.warn, .hint.warn { color: var(--ph-danger); }
+/* the merge screen */
+.merge-opt { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; margin: 0 0 8px;
+	border: 1px solid var(--ph-border-strong); border-radius: 10px; cursor: pointer; }
+.merge-opt.on { background: var(--ph-chip); border-color: var(--ph-chip-border); color: var(--ph-chip-text); }
+.merge-opt input { margin-top: 3px; accent-color: var(--ph-focus); }
+.merge-opt strong { display: block; font-size: 14px; }
+.merge-opt small { font-size: 12px; color: var(--ph-muted); }
+.merge-opt.on small { color: var(--ph-chip-text); }
+.merge-field { margin: 0 0 12px 26px; width: calc(100% - 26px); font-size: 14px; }
+.merge-field:disabled { opacity: 0.5; }
+.merge-result { margin: 4px 0 0; padding: 8px 12px; border-radius: 8px; background: var(--ph-surface); font-size: 13px; color: var(--ph-muted); }
 .shot { position: relative; }
 .skeleton { display: flex; align-items: center; justify-content: center; gap: 10px; height: var(--ph-shot-h);
 	border: 1px dashed var(--ph-border-strong); border-radius: 10px; color: var(--ph-muted);

@@ -578,7 +578,7 @@ ISSUE_LIST_FIELDS = (
 	"opening_date",
 	"modified",
 )
-CLOSED_ISSUE_STATUSES = ("Resolved", "Closed")
+CLOSED_ISSUE_STATUSES = ("Resolved", "Closed", "Merged")
 # GitLab labels that move an issue on (phamos label workflow); anything else open counts as "In GitLab".
 TESTING_LABELS = ("testing", "ready for production")
 WORKING_LABELS = ("working", "in progress", "doing")
