@@ -268,6 +268,20 @@ class TestFromExistingTeams(TeamAssignmentTestCase):
 		self.assertEqual(result["skipped"], [f"{self.anna} in {TEAM_B}"])
 		self.assertEqual(result["created"], [])
 
+	def test_a_person_in_three_teams_gets_ended_assignments_that_do_not_overlap(self):
+		team_c = "_Test Assignment Team C"
+		frappe.get_doc({"doctype": "Team", "team_name": team_c}).insert(ignore_permissions=True)
+		# same role: A is kept (first by name); B and C are older and must not overlap each other
+		self._fill(TEAM_A, "2025-06-01", members=[self.anna])
+		self._fill(TEAM_B, "2024-03-01", members=[self.anna])
+		self._fill(team_c, "2024-01-01", members=[self.anna])
+		result = ta.assignments_from_teams([TEAM_A, TEAM_B, team_c])
+		rows = self._rows(result["created"])
+		self.assertIsNone(rows[(self.anna, TEAM_A)].until_date)
+		self.assertEqual(getdate(rows[(self.anna, TEAM_B)].until_date), date(2025, 5, 31))
+		self.assertEqual(getdate(rows[(self.anna, team_c)].until_date), date(2024, 2, 29))
+		self.assertEqual(len(result["ended"]), 2)
+
 	def test_a_team_without_assignments_is_left_alone(self):
 		self._fill(TEAM_A, "2024-01-01", members=[self.anna])
 		ta.sync_all_teams()
