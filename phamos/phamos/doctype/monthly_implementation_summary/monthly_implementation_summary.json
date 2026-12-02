@@ -33,6 +33,7 @@
     "timesheets_table",
     "total_hours",
     "billable_hours",
+    "billable_hours_manual",
     "delivered_hours",
     "remaining_billable_hours"
   ],
@@ -201,10 +202,20 @@
       "label": "Total Hours"
     },
     {
-      "description": "Total from the timesheets table.",
+      "description": "Total from the timesheets table. Type a value to set it by hand; a Billable hours change in Timesheet Approval goes back to the timesheets' total.",
       "fieldname": "billable_hours",
       "fieldtype": "Float",
       "label": "Billable Hours"
+    },
+    {
+      "default": "0",
+      "description": "Billable Hours was typed on the MIS, not taken from the timesheets.",
+      "fieldname": "billable_hours_manual",
+      "fieldtype": "Check",
+      "hidden": 1,
+      "label": "Billable Hours Set by Hand",
+      "no_copy": 1,
+      "read_only": 1
     },
     {
       "allow_on_submit": 1,
@@ -232,7 +243,7 @@
   "index_web_pages_for_search": 1,
   "is_submittable": 1,
   "links": [],
-  "modified": "2026-09-30 12:00:00.000000",
+  "modified": "2026-12-02 14:00:00.000000",
   "modified_by": "Administrator",
   "module": "Phamos",
   "name": "Monthly Implementation Summary",
