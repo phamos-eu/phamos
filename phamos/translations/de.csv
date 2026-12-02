@@ -3560,3 +3560,8 @@ Nothing needs attention.,Nichts braucht Aufmerksamkeit.
 {0}+ records,{0}+ Datensätze
 1 record,1 Datensatz
 MRs merged,MRs gemergt
+Issue Assistant: queued {0}. It starts when a background worker is free.,"Anfrage-Assistent: in der Warteschlange {0}. Er startet, sobald ein Hintergrund-Prozess frei ist."
+Issue Assistant: working on it since {0}.,Anfrage-Assistent: arbeitet daran seit {0}.
+Issue Assistant: done {0}. Its brief is in the Issue chat.,Anfrage-Assistent: fertig {0}. Seine Kurzinfo steht im Anfrage-Chat.
+Issue Assistant: failed {0}: {1},Anfrage-Assistent: fehlgeschlagen {0}: {1}
+Issue Assistant: {0},Anfrage-Assistent: {0}
