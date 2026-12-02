@@ -364,6 +364,10 @@ function onStopKey(e)  { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) conf
               Elapsed: <strong>{{ fmtElapsed(elapsedSeconds) }}</strong>
             </span>
           </div>
+          <div v-if="activeSession?.goal" class="ic__panel-goal">
+            <span class="ic__panel-label">Goal</span>
+            <span class="ic__panel-goal-text">{{ activeSession.goal }}</span>
+          </div>
           <div class="ic__panel-field ic__panel-field--full">
             <label class="ic__panel-label">What did you accomplish?</label>
             <textarea
@@ -562,6 +566,8 @@ function onStopKey(e)  { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) conf
 .ic__panel-inner { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
 .ic__panel-field { display: flex; flex-direction: column; gap: 4px; }
 .ic__panel-field--full { flex: 1; }
+.ic__panel-goal { display: flex; align-items: baseline; gap: 8px; }
+.ic__panel-goal-text { font-size: 13px; font-weight: 600; color: var(--text-color); overflow-wrap: anywhere; }
 .ic__panel-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
 .ic__panel-input-row { display: flex; align-items: center; gap: 8px; }
 .ic__panel-input {
