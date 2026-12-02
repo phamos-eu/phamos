@@ -3,8 +3,9 @@
 
 """The follow-up engine (#1787): starts, sends, reminds, stops and closes the chain of question sets.
 
-- **Start** only with the Lead's consent (double opt-in, #2247): when the prospect confirms on the summary page
-  (`on_consent`), or when a later configuration is Sent by a Lead that already agreed (`start_chain`). Only
+- **Start** only with the prospect's yes on this configuration's own summary page (double opt-in, #2247;
+  `followups_confirmed_on`, set by `submit.confirm_followups`, which calls `on_consent`). A Lead's yes for an
+  earlier configuration does not start a later one: anyone can type an address (PM, 2026-12-02). Only
   configurations of origin Visitor and status Sent; never without a Lead (a Customer's e-mail) or while
   follow-ups are off.
 - **Kick-off** first: the prospect picks the first set. After every completed set the remaining ones are offered;
@@ -95,7 +96,8 @@ def start_chain(configuration):
 	if not (enabled() and config.origin == "Visitor" and config.status == "Sent" and config.lead
 			and config.contact_email):
 		return None
-	if not has_consent(config.lead) or not question_sets() or is_superseded(config.name):
+	confirmed_on = frappe.db.get_value("Implementation Configuration", config.name, "followups_confirmed_on")
+	if not confirmed_on or not has_consent(config.lead) or not question_sets() or is_superseded(config.name):
 		return None
 	# Lock the configuration: two confirmations at once must not plan two kick-offs.
 	frappe.db.get_value("Implementation Configuration", config.name, "name", for_update=True)
@@ -103,8 +105,7 @@ def start_chain(configuration):
 		return None
 	_supersede(config)
 	s = settings()
-	consent_on = frappe.db.get_value("Lead", config.lead, CONSENT_ON_FIELD)
-	base = max(get_datetime(consent_on or now_datetime()), get_datetime(config.submitted_on or now_datetime()))
+	base = max(get_datetime(confirmed_on), get_datetime(config.submitted_on or now_datetime()))
 	row = _new_row(config, KICKOFF, sequence=1, part=1, parts=1,
 		scheduled_on=calendar.add_working_days(base, s.first_followup_days or 0, calendar.company_holidays(s.company)))
 	if frappe.db.get_value("Lead", config.lead, "qualification_status") in (None, "", "Unqualified"):

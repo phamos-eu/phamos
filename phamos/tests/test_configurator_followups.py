@@ -99,7 +99,8 @@ class TestConfiguratorFollowups(FrappeTestCase):
 		return lead.name
 
 	def configuration(self, lead, modules=2, origin="Visitor", status="Sent", email="cfu-prospect@example.com",
-			submitted_on="2030-11-29 09:00:00"):
+			submitted_on="2030-11-29 09:00:00", confirmed=True):
+		"""A Sent configuration; `confirmed`: the prospect's yes on its summary page (as confirm_followups)."""
 		opportunity = frappe.get_doc({"doctype": "Opportunity", "opportunity_from": "Lead", "party_name": lead,
 			"company": self.company}).insert(ignore_permissions=True).name if lead else None
 		doc = frappe.get_doc({"doctype": "Implementation Configuration", "origin": origin, "status": "Draft",
@@ -110,7 +111,14 @@ class TestConfiguratorFollowups(FrappeTestCase):
 		doc.reload()
 		doc.status = status
 		doc.save(ignore_permissions=True)  # Draft → Sent runs the hook like a status change in Desk
+		if confirmed and lead:
+			self.confirm(doc)
 		return doc
+
+	def confirm(self, doc, on=MONDAY):
+		frappe.db.set_value("Implementation Configuration", doc.name, "followups_confirmed_on", on,
+			update_modified=False)
+		engine.on_consent(doc.lead, doc.name)
 
 	def rows(self, configuration, **filters):
 		return frappe.get_all("Configurator Follow-up", filters={"configuration": configuration, **filters},
@@ -148,11 +156,11 @@ class TestConfiguratorFollowups(FrappeTestCase):
 
 	def test_no_chain_without_consent_then_the_yes_starts_it(self):
 		lead = self.lead(consent=False)
-		configuration = self.configuration(lead)
+		configuration = self.configuration(lead, confirmed=False)
 		self.assertEqual(self.rows(configuration.name), [])
 
 		frappe.db.set_value("Lead", lead, {"phamos_contact_consent": 1, "phamos_contact_consent_on": MONDAY})
-		engine.on_consent(lead, configuration.name)
+		self.confirm(configuration)
 		[row] = self.rows(configuration.name)
 		self.assertEqual((row.question_set, row.status, row.sequence), ("kickoff", "Planned", 1))
 		self.assertEqual(get_datetime(row.scheduled_on), get_datetime("2030-12-05 10:00:00"), "Monday + 3 working days")
@@ -188,19 +196,39 @@ class TestConfiguratorFollowups(FrappeTestCase):
 		from phamos.configurator.submit import confirm_followups
 
 		lead = self.lead(consent=False)
-		configuration = self.configuration(lead)
+		configuration = self.configuration(lead, confirmed=False)
 		self.as_guest(confirm_followups, configuration.name, make_token(configuration.name, "summary", 90))
 		self.assertEqual([r.question_set for r in self.rows(configuration.name)], ["kickoff"])
 
 	def test_the_yes_starts_the_confirmed_configuration_not_the_newest(self):
 		# Someone else sent a newer configuration with the same address; the yes on the older one is for that one.
 		lead = self.lead(consent=False)
-		older = self.configuration(lead)
-		newer = self.configuration(lead, submitted_on="2030-12-03 11:00:00")
+		older = self.configuration(lead, confirmed=False)
+		newer = self.configuration(lead, submitted_on="2030-12-03 11:00:00", confirmed=False)
 		frappe.db.set_value("Lead", lead, {"phamos_contact_consent": 1, "phamos_contact_consent_on": MONDAY})
-		engine.on_consent(lead, older.name)
+		self.confirm(older)
 		self.assertEqual([r.question_set for r in self.rows(older.name)], ["kickoff"])
 		self.assertEqual(self.rows(newer.name), [])
+
+	def test_a_later_configuration_needs_its_own_yes(self):
+		# PM 2026-12-02: anyone can type an address, so the Lead's yes for X doesn't start Y.
+		from phamos.configurator.submit import confirm_followups, followup_state
+
+		lead = self.lead()
+		first = self.configuration(lead)
+		second = self.configuration(lead, submitted_on="2030-12-03 11:00:00", confirmed=False)
+		self.assertEqual(self.rows(second.name), [])
+		self.assertEqual([r.status for r in self.rows(first.name)], ["Planned"], "not superseded without a yes")
+		second.reload()
+		self.assertEqual(followup_state(second), "ask")
+
+		self.as_guest(confirm_followups, second.name, make_token(second.name, "summary", 90))
+		self.assertEqual([r.question_set for r in self.rows(second.name)], ["kickoff"])
+		self.assertEqual([(r.status, r.skip_reason) for r in self.rows(first.name)], [("Skipped", "superseded")])
+		self.assertEqual(get_datetime(frappe.db.get_value("Lead", lead, "phamos_contact_consent_on")),
+			get_datetime(MONDAY), "the Lead keeps the date of its first yes")
+		second.reload()
+		self.assertEqual(followup_state(second), "confirmed")
 
 	def test_a_superseded_configuration_never_comes_back(self):
 		lead = self.lead()

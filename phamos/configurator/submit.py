@@ -267,10 +267,7 @@ def _send(contact, values, lang):
 	opportunity = _create_opportunity(match, contact, configuration, settings, source)
 
 	configuration.db_set({"lead": match.lead, "opportunity": opportunity.name}, update_modified=False)
-	# A Lead that already agreed to follow-up questions gets them for this configuration too (#1787).
-	from phamos.configurator.followups.engine import start_chain
-
-	start_chain(configuration)
+	# No follow-ups yet, even for a Lead that agreed before: every configuration needs its own yes (#1787).
 
 	# 4. Sales contact gets a ToDo, the visitor the summary.
 	_assign(opportunity, configuration)
@@ -328,11 +325,12 @@ def _assign(opportunity, configuration):
 
 
 def followup_state(configuration):
-	"""For the summary page: None (no Lead, nothing to ask), "ask" or "confirmed"."""
-	lead = configuration.lead
-	if not lead or not frappe.db.has_column("Lead", CONSENT_FIELD):
+	"""For the summary page: None (no Lead, nothing to ask), "ask" or "confirmed".
+
+	Per configuration: a Lead's yes for an earlier configuration doesn't count for this one (#1787)."""
+	if not configuration.lead or not frappe.db.has_column("Lead", CONSENT_FIELD):
 		return None
-	return "confirmed" if cint(frappe.db.get_value("Lead", lead, CONSENT_FIELD)) else "ask"
+	return "confirmed" if configuration.get("followups_confirmed_on") else "ask"
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
@@ -341,22 +339,28 @@ def confirm_followups(c, t):
 	"""The visitor's yes to follow-up questions, from the button on the summary page they reached by the mailed
 	link. A button, not the link itself: mail scanners open links, but they don't press buttons.
 
-	The summary token proves the person can read mail at the address; the yes goes to the configuration's Lead."""
+	The summary token proves the person can read mail at the address. The yes counts for this configuration only
+	(`followups_confirmed_on`); the Lead's consent keeps the date of its first yes."""
 	from phamos.configurator.tokens import verify_token
 
 	if not (isinstance(c, str) and isinstance(t, str) and verify_token(c, "summary", t)):
 		raise frappe.DoesNotExistError
-	lead = frappe.db.get_value("Implementation Configuration", c, "lead")
-	if not lead:
+	config = frappe.db.get_value("Implementation Configuration", c, ["lead", "followups_confirmed_on"], as_dict=True,
+		for_update=True)
+	if not config or not config.lead:
 		raise frappe.DoesNotExistError
-	if not cint(frappe.db.get_value("Lead", lead, CONSENT_FIELD)):
-		frappe.db.set_value("Lead", lead, {CONSENT_FIELD: 1, CONSENT_ON_FIELD: now_datetime()})
-		# The evidence: which configuration's link, and when (the comment's own timestamp).
-		frappe.get_doc("Lead", lead).add_comment("Info",
-			_("Agreed to follow-up questions from the summary link of configuration {0}.").format(c))
-		from phamos.configurator.followups.engine import on_consent
+	if config.followups_confirmed_on:
+		return {"ok": True}
+	now = now_datetime()
+	if not cint(frappe.db.get_value("Lead", config.lead, CONSENT_FIELD)):
+		frappe.db.set_value("Lead", config.lead, {CONSENT_FIELD: 1, CONSENT_ON_FIELD: now})
+	frappe.db.set_value("Implementation Configuration", c, "followups_confirmed_on", now, update_modified=False)
+	# The evidence: which configuration's link, and when (the comment's own timestamp).
+	frappe.get_doc("Lead", config.lead).add_comment("Info",
+		_("Agreed to follow-up questions from the summary link of configuration {0}.").format(c))
+	from phamos.configurator.followups.engine import on_consent
 
-		on_consent(lead, c)
+	on_consent(config.lead, c)
 	return {"ok": True}
 
 

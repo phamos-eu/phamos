@@ -43,6 +43,7 @@
   "skipped",
   "followups_section",
   "followups_paused",
+  "followups_confirmed_on",
   "column_break_followups",
   "reference_consent",
   "reference_consent_on"
@@ -282,6 +283,14 @@
    "description": "Stops sending follow-up questions for this configuration until unticked."
   },
   {
+   "fieldname": "followups_confirmed_on",
+   "fieldtype": "Datetime",
+   "label": "Follow-ups Confirmed On",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "When the prospect agreed on this configuration's summary page to get follow-up questions. Its questions start only after this, even if the Lead agreed for an earlier configuration."
+  },
+  {
    "fieldname": "column_break_followups",
    "fieldtype": "Column Break"
   },
@@ -301,7 +310,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-01 20:00:00.000000",
+ "modified": "2026-12-02 09:00:00.000000",
  "modified_by": "Administrator",
  "module": "Configurator",
  "name": "Implementation Configuration",
