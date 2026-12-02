@@ -170,3 +170,15 @@ const filteredProjects = computed(() => {
 .pv__empty-title { margin: 0; font-size: 14px; font-weight: 600; color: var(--text-muted); }
 .pv__empty-sub   { margin: 0; font-size: 13px; color: var(--text-muted); }
 </style>
+
+<style>
+/* Dark mode: --primary is dark there, so the active tab text and count disappear. */
+[data-theme="dark"] .pv .pv__tab--active {
+  color: #e2e8f0;
+  border-bottom-color: #60a5fa;
+}
+[data-theme="dark"] .pv .pv__tab--active .pv__tab-count {
+  background: rgba(255,255,255,0.12);
+  color: #cbd5e1;
+}
+</style>
