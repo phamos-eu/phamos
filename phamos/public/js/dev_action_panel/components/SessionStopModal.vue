@@ -2,9 +2,10 @@
 // Stop & submit the running timesheet from the sidebar session widget.
 // Same fields and payload as the Stop panel on ProjectCard / IssueCard, so App.vue's
 // onStop / onStopProjectTimer handle it unchanged.
-// version-15 adaptation: no Value Add (#1744) and no End time field (the project Stop on
-// version-15 has none either); the timesheet ends now. The card's Stop panel keeps its options.
+// version-15 adaptation: no Value Add (#1744). End time as on develop; left untouched, the
+// timesheet ends at the server's now.
 import { ref, onMounted } from "vue";
+import FrappeDatetime from "./FrappeDatetime.vue";
 import { RATING_OPTIONS, percentBillablePreset } from "../timesheetRating.js";
 
 const props = defineProps({
@@ -14,10 +15,12 @@ const props = defineProps({
 const emit = defineEmits(["confirm", "cancel"]);
 
 const activityTypes = ["Working Alone", "Working with Customer", "Working With Team"];
+const userTz = frappe.boot?.time_zone?.user || frappe.boot?.sysdefaults?.time_zone || "";
 const t = {
   title: __("Stop & Submit Timesheet"),
   result: __("What did you accomplish?"),
   activity: __("Activity Type"),
+  endTime: __("End time"),
   cancel: __("Cancel"),
   complete: __("Complete"),
 };
@@ -29,18 +32,24 @@ const result = ref("");
 const activityType = ref("");
 // The project's preset: 100 for a customer project, 0 for phamos' own (#1896).
 const percentBillable = ref(percentBillablePreset(props.session?.project_percent_billable));
+const endTime = ref(frappe.datetime.system_datetime());
+const endTimeModified = ref(false);
 const resultRef = ref(null);
 
 onMounted(() => resultRef.value?.focus());
 
+function onEndTimeChange(value) { endTime.value = value; endTimeModified.value = true; }
+
 function submit() {
   if (!result.value.trim()) { frappe.msgprint(__("Please describe what you accomplished.")); return; }
   if (!activityType.value) { frappe.msgprint(__("Please select an Activity Type.")); return; }
-  emit("confirm", {
+  const payload = {
     result: result.value.trim(),
     percentBillable: percentBillable.value,
     activityType: activityType.value,
-  });
+  };
+  if (endTimeModified.value && endTime.value) payload.manualEndTime = endTime.value;
+  emit("confirm", payload);
 }
 
 function onKey(e) {
@@ -88,6 +97,11 @@ function onKey(e) {
               <option v-for="v in RATING_OPTIONS" :key="v" :value="v">{{ v }}%</option>
             </select>
           </div>
+        </div>
+
+        <div class="ssm__field">
+          <label class="ssm__label">{{ t.endTime }} <span class="ssm__optional">{{ userTz }}</span></label>
+          <FrappeDatetime :model-value="endTime" @update:model-value="onEndTimeChange" />
         </div>
       </div>
 
