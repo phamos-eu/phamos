@@ -566,7 +566,7 @@ def update_lead_data_fields(lead_data_name: str, values=None, create_after: int 
 
 
 OPEN_ISSUE_STATUSES = ("Open", "Replied", "On Hold")
-CLOSED_ISSUE_STATUSES = ("Resolved", "Closed")
+CLOSED_ISSUE_STATUSES = ("Resolved", "Closed", "Merged")
 LEAD_SCAN_SUBJECT_PREFIX = "Lead Scan:"
 
 
