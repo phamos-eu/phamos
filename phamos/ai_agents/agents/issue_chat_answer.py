@@ -134,7 +134,7 @@ def queue_answer(issue, message_name, asker):
 		"reference_name": issue.name, "trigger": CHAT_TRIGGER, "mode": "Fill Empty", "status": "Queued",
 		"triggered_by": asker, "chat_message": message_name,
 	}).insert(ignore_permissions=True)
-	frappe.enqueue(execute, queue="long", timeout=300, run_name=run.name, enqueue_after_commit=True,
+	frappe.enqueue(execute, queue="default", timeout=300,  # not behind the GitLab sync (#2278) run_name=run.name, enqueue_after_commit=True,
 		job_id=f"issue_assistant_chat::{run.name}")
 	return run.name
 
