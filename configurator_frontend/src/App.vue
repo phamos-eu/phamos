@@ -1,5 +1,6 @@
 <template>
-	<div class="min-h-screen bg-surface-gray-1 text-ink-gray-9">
+	<FollowupPage v-if="boot.followup" :link="boot.followup" />
+	<div v-else class="min-h-screen bg-surface-gray-1 text-ink-gray-9">
 		<div v-if="error" class="mx-auto max-w-3xl px-4 py-10 text-base" role="alert">
 			<p class="text-ink-gray-9">{{ error }}</p>
 			<Button class="mt-4" size="md" @click="load">{{ __("Try again") }}</Button>
@@ -27,6 +28,7 @@ import { normalizeAnswers } from "@spa/configurator/model.js"
 import { __ } from "@spa/utils/i18n.js"
 import Button from "frappe-ui/src/components/Button/Button.vue"
 import { computed, onMounted, ref } from "vue"
+import FollowupPage from "./views/FollowupPage.vue"
 
 const boot = window.frappe?.boot || {}
 const lang = boot.lang || "de"
@@ -57,5 +59,8 @@ async function load() {
 	}
 }
 
-onMounted(load)
+// A follow-up link (#1787) shows its questions instead of the configurator.
+onMounted(() => {
+	if (!boot.followup) load()
+})
 </script>

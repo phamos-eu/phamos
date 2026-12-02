@@ -221,14 +221,22 @@ class TestConfiguratorSubmit(FrappeTestCase):
 		self.assertTrue(frappe.db.exists("Comment", {"reference_doctype": "Lead", "reference_name": lead.name,
 			"comment_type": "Info", "content": ["like", f"%{name}%"]}))
 
-		# A second yes, here or from a later configuration's link, keeps the first date and evidence.
+		# A second yes on the same link changes nothing.
+		self.confirm(name, make_token(name, "summary", 90))
+		self.assertEqual(frappe.db.count("Comment", {"reference_doctype": "Lead", "reference_name": lead.name,
+			"comment_type": "Info"}), 1)
+
+		# A later configuration asks again (#1787: every configuration needs its own yes). Its yes is recorded
+		# for it; the Lead keeps the date of the first one.
 		self.send()
 		later = frappe.get_all("Implementation Configuration", filters={"contact_email": "send-new@example.com",
 			"name": ["!=", name]}, pluck="name")[0]
+		self.assertEqual(configurator.followup_state(frappe.get_doc("Implementation Configuration", later)), "ask")
 		self.confirm(later, make_token(later, "summary", 90))
+		self.assertTrue(frappe.db.get_value("Implementation Configuration", later, "followups_confirmed_on"))
 		self.assertEqual(self.consent().phamos_contact_consent_on, lead.phamos_contact_consent_on)
 		self.assertEqual(frappe.db.count("Comment", {"reference_doctype": "Lead", "reference_name": lead.name,
-			"comment_type": "Info"}), 1)
+			"comment_type": "Info"}), 2)
 
 	def test_the_yes_needs_the_configuration_s_own_summary_token(self):
 		self.send(payload(email="send-one@example.com"))

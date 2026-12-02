@@ -400,6 +400,10 @@ has_permission = {
 raven_document_link_override = "phamos.api.issue_chat.document_link"
 
 doc_events = {
+	# Configurator follow-ups (#1787): Sent may start the chain, Won / Lost / Cancelled end it.
+	"Implementation Configuration": {
+		"on_update": "phamos.configurator.followups.engine.on_configuration_update",
+	},
 	# Personal Cockpit: closed-on stamp, reschedule count, per-user refresh (#1553).
 	# Closing or rescheduling a checklist item's ToDo updates the item (#1625).
 	"ToDo": {
@@ -668,6 +672,10 @@ scheduler_events = {
         "phamos.api.send_monthly_comment_summary"
     ],
     "cron": {
+        # Configurator follow-ups (#1787): send what is due, remind, pause. Working days at 08:00, never at night.
+        "0 8 * * 1-5": [
+            "phamos.configurator.followups.engine.send_due_followups",
+        ],
         # Weekly customer report — every Monday at 07:00 server time.
         "0 7 * * 1": [
             "phamos.gitlab_integration.generate_weekly_report.send_weekly_reports_for_all_implementations",
@@ -784,6 +792,8 @@ user_data_fields = [
 	{"doctype": "Idea Vote", "filter_by": "user"},
 	# Phriend's rating questions and answers (#2014)
 	{"doctype": "Phriend Feedback", "filter_by": "user", "redact_fields": ["comment"]},
+	# Configurator follow-ups and their answers, by the prospect's address (#1787)
+	{"doctype": "Configurator Follow-up", "filter_by": "contact_email"},
 ]
 
 # Authentication and authorization
