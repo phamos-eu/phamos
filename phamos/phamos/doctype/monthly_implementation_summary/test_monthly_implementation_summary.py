@@ -178,6 +178,41 @@ class TestMisTimesheetLineHours(FrappeTestCase):
 		mis = self._mis_rows()
 		self.assertEqual([(r.project, r.billable_hours) for r in mis.project_hours], [(PROJECT, 4)])
 
+	def test_timesheet_on_two_projects_of_the_implementation_gives_one_row_per_project(self):
+		second = "_T-MIS-PROJ-2275-B"
+		frappe.get_doc({"doctype": "Project", "name": second, "custom_implementation": self.IMPL}).db_insert()
+		self._make_timesheet("_T-MIS-TS-2275-3", [(PROJECT, 1, 1, 1), (second, 2, 2, 1), (second, 0.5, 0.5, 1)])
+		mis = self._mis_rows()
+		rows = sorted(
+			(r.project, r.total_hours, r.billable_hours)
+			for r in mis.timesheets_table if r.timesheet == "_T-MIS-TS-2275-3"
+		)
+		self.assertEqual(rows, [(PROJECT, 1, 1), (second, 2.5, 2.5)])
+		self.assertEqual(
+			sorted((r.project, r.billable_hours) for r in mis.project_hours), [(PROJECT, 5), (second, 2.5)]
+		)
+
+	def test_billable_edit_of_one_project_row_keeps_the_other_projects_logs(self):
+		from types import SimpleNamespace
+
+		from phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary import (
+			_set_timesheet_billable_hours,
+		)
+
+		logs = [
+			frappe._dict(project=PROJECT, hours=1, billing_hours=1),
+			frappe._dict(project=PROJECT, hours=3, billing_hours=3),
+			frappe._dict(project=self.OTHER, hours=2, billing_hours=2),
+		]
+		ts = SimpleNamespace(
+			name="_T-MIS-TS-2275-EDIT", docstatus=0, time_logs=logs,
+			get=lambda field: logs if field == "time_logs" else None,
+			save=lambda **kw: None, reload=lambda: None,
+		)
+		with patch("frappe.db.set_value"):
+			_set_timesheet_billable_hours(ts, 2, PROJECT)
+		self.assertEqual([log.billing_hours for log in logs], [0.5, 1.5, 2])
+
 
 class TestDeliveryNoteMonthlyImplementationSummary(FrappeTestCase):
 	"""The Delivery Note shows its MIS in the "phamos" section at the top of the form."""

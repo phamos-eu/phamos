@@ -1039,15 +1039,21 @@ def _parse_timesheet_billable_rows(rows):
 		ts_name = (str(row.get("timesheet") or "")).strip()
 		if not ts_name:
 			continue
-		out.append({"timesheet": ts_name, "billable_hours": flt(row.get("billable_hours"))})
+		out.append({
+			"timesheet": ts_name,
+			"project": (str(row.get("project") or "")).strip() or None,
+			"billable_hours": flt(row.get("billable_hours")),
+		})
 	return out
 
 
-def _set_timesheet_billable_hours(ts_doc, target_billable_hours):
+def _set_timesheet_billable_hours(ts_doc, target_billable_hours, project=None):
+	"""Spread `target_billable_hours` over the time logs of `project` (all logs when no project is given).
+	An MIS row is one Timesheet and project (#2275), so the other projects' logs keep their billing hours."""
 	if cint(ts_doc.docstatus) != 0:
 		frappe.throw(frappe._("Timesheet {0} is not in Draft.").format(frappe.bold(ts_doc.name)))
 
-	logs = list(ts_doc.get("time_logs") or [])
+	logs = [log for log in (ts_doc.get("time_logs") or []) if not project or log.project == project]
 	if not logs:
 		frappe.throw(frappe._("Timesheet {0} has no time logs.").format(frappe.bold(ts_doc.name)))
 
@@ -1177,7 +1183,7 @@ def save_timesheet_billable_in_mis(docname: str, rows):
 		try:
 			ts_doc = frappe.get_doc("Timesheet", ts_name)
 			# MIS action should be able to persist draft-hour corrections for linked timesheets.
-			_set_timesheet_billable_hours(ts_doc, row["billable_hours"])
+			_set_timesheet_billable_hours(ts_doc, row["billable_hours"], row["project"])
 			updated += 1
 			updated_timesheets.append(ts_name)
 		except Exception as e:

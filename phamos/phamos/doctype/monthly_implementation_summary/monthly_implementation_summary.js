@@ -553,14 +553,19 @@ function _mis_get_selected_timesheets(dialog) {
 	return dialog.fields_dict.timesheet_approval.grid
 		.get_selected_children()
 		.map((row) => row.timesheet)
-		.filter(Boolean);
+		.filter((name, i, names) => name && names.indexOf(name) === i);
+}
+
+// A Timesheet with logs on several projects has one row per project (#2275)
+function _mis_ts_row_key(row) {
+	return `${row.timesheet}::${row.project || ""}`;
 }
 
 function _mis_get_billable_updates(dialog) {
 	const originals = dialog.__mis_ts_original_billable || {};
 	return dialog.__mis_ts_rows
-		.filter((row) => row.timesheet && Math.abs(flt(row.billable_hours) - flt(originals[row.timesheet])) >= 0.0001)
-		.map((row) => ({ timesheet: row.timesheet, billable_hours: flt(row.billable_hours) }));
+		.filter((row) => row.timesheet && Math.abs(flt(row.billable_hours) - flt(originals[_mis_ts_row_key(row)])) >= 0.0001)
+		.map((row) => ({ timesheet: row.timesheet, project: row.project || null, billable_hours: flt(row.billable_hours) }));
 }
 
 function _mis_save_billable_changes(frm, dialog) {
@@ -737,7 +742,7 @@ function _mis_load_timesheet_approval_rows(frm, dialog) {
 		dialog.__mis_ts_original_billable = {};
 		rows.forEach((row) => {
 			if (row.timesheet) {
-				dialog.__mis_ts_original_billable[row.timesheet] = flt(row.billable_hours);
+				dialog.__mis_ts_original_billable[_mis_ts_row_key(row)] = flt(row.billable_hours);
 			}
 		});
 		dialog.__mis_ts_rows.length = 0;
