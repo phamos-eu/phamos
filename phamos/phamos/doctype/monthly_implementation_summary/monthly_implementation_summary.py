@@ -57,13 +57,23 @@ def _so_hour_items(sales_order):
 
 
 def _so_all_items(sales_order):
-	"""Every line of the Sales Order, any unit, delivered or not (#2290): the DN dialog shows them all."""
-	return frappe.get_all(
+	"""Every line of the Sales Order, any unit, delivered or not (#2290): the DN dialog shows them all.
+	`counts_as_hours`: the line's quantity is hours (hour unit, or the Sales Order's only line, as in
+	_so_hour_items). Only those use up billable hours and count as delivered hours."""
+	items = frappe.get_all(
 		"Sales Order Item",
 		filters={"parent": sales_order},
-		fields=["name", "item_code", "item_name", "qty", "delivered_qty", "uom"],
+		fields=["name", "item_code", "item_name", "qty", "delivered_qty", "uom", "stock_uom"],
 		order_by="idx asc",
 	)
+	hour_uom = _get_hour_uom()
+	for i in items:
+		i.counts_as_hours = len(items) == 1 or _is_hour_line(i, hour_uom)
+	return items
+
+
+def _is_hour_line(line, hour_uom):
+	return (line.get("uom") or "").strip() == hour_uom or (line.get("stock_uom") or "").strip() == hour_uom
 
 
 def _add_unmapped_so_lines(dn, sales_order, hours_by_detail):
@@ -152,6 +162,15 @@ def _delivery_notes_of_mis(mis_name):
 	):
 		lines_by_dn.setdefault(line.parent, []).append(line)
 	hour_uom = _get_hour_uom()
+	sos = {l.against_sales_order for ls in lines_by_dn.values() for l in ls if l.against_sales_order}
+	one_line_so = {
+		r.parent: True
+		for r in frappe.get_all(
+			"Sales Order Item", filters={"parent": ["in", list(sos)]},
+			fields=["parent", "count(name) as n"], group_by="parent",
+		)
+		if cint(r.n) == 1
+	} if sos else {}
 	out = []
 	for dn in frappe.get_all(
 		"Delivery Note",
@@ -160,10 +179,13 @@ def _delivery_notes_of_mis(mis_name):
 		order_by="posting_date asc, creation asc",
 	):
 		lines = lines_by_dn.get(dn.name, [])
-		counted = [l for l in lines if l.get(DN_LINE_MIS_FIELD) == mis_name] or [
-			l for l in lines
-			if (l.uom or "").strip() == hour_uom or (l.stock_uom or "").strip() == hour_uom
-		]
+		mis_lines = [l for l in lines if l.get(DN_LINE_MIS_FIELD) == mis_name]
+		# The MIS's own lines that are hours (#2290: a DN can also hold lines in other units, they are no
+		# hours): hour unit, or the only line of a one-line Sales Order. Without such lines, the hour lines.
+		counted = [
+			l for l in mis_lines
+			if _is_hour_line(l, hour_uom) or one_line_so.get(l.against_sales_order)
+		] if mis_lines else [l for l in lines if _is_hour_line(l, hour_uom)]
 		out.append(frappe._dict(
 			delivery_note=dn.name,
 			docstatus=cint(dn.docstatus),
@@ -302,6 +324,13 @@ class MonthlyImplementationSummary(Document):
 			return None
 		typed = flt(self.billable_hours, 2)
 		if prev and abs(typed - flt(prev.billable_hours, 2)) >= 0.005:
+			if self.timesheets_table and abs(
+				typed - flt(sum(flt(r.billable_hours) for r in self.timesheets_table), 2)
+			) < 0.005:
+				# The new value is the timesheets' total: a recalculation (the form script on a Timesheets
+				# row change, or server code), not a typed value. It keeps following the timesheets.
+				self.billable_hours_manual = 0
+				return None
 			self.billable_hours_manual = 1
 			return typed
 		return typed if cint(self.billable_hours_manual) else None
@@ -531,7 +560,8 @@ class MonthlyImplementationSummary(Document):
 		for t in target.values():
 			self.append("sales_order_status_information", t)
 
-	def _create_dn_for_so_hours(self, sales_order, item_allocations, project, skip_default_stamp=False):
+	def _create_dn_for_so_hours(self, sales_order, item_allocations, project, skip_default_stamp=False,
+			counted_hours=None):
 		if not item_allocations:
 			frappe.throw(frappe._("No item hours given for Sales Order {0}.").format(sales_order))
 		from erpnext.selling.doctype.sales_order.sales_order import make_delivery_note
@@ -552,7 +582,8 @@ class MonthlyImplementationSummary(Document):
 		dn.custom_monthly_implementation_summary = self.name
 		dn.run_method("calculate_taxes_and_totals")
 		dn.insert()
-		total_hours = flt(sum(hours_by_detail.values()))
+		# The hours on lines in hours only (#2290); a caller without that split counts every line
+		total_hours = flt(sum(hours_by_detail.values()) if counted_hours is None else counted_hours)
 		_mirror_dn_items_into_mis(self.name, dn.name)
 		if not skip_default_stamp:
 			self._stamp_timesheets_for_delivered_hours(dn.name, total_hours, project)
@@ -813,12 +844,11 @@ def _build_dn_allocation_rows(doc, pool, wanted=None, project=None):
 		if wanted is not None and r.sales_order not in wanted:
 			continue
 		item_rows = []
-		hour_uom = _get_hour_uom()
 		# Every line of the Sales Order is shown (#2290); hours are pre-filled top to bottom on the
-		# open lines in the hour unit only, every other line starts at 0.
+		# open lines in hours only, every other line starts at 0.
 		for i in _so_all_items(r.sales_order):
 			remaining = max(flt(flt(i.qty) - flt(i.delivered_qty), 2), 0)
-			prefill = remaining > 0.0001 and (i.uom or "").strip() == hour_uom
+			prefill = remaining > 0.0001 and i.counts_as_hours
 			alloc = flt(min(remaining, pool), 2) if prefill and pool > 0 else 0
 			pool = flt(pool - alloc, 2)
 			item_rows.append({
@@ -826,6 +856,7 @@ def _build_dn_allocation_rows(doc, pool, wanted=None, project=None):
 				"item_code": i.item_code,
 				"item_name": i.item_name,
 				"uom": i.uom,
+				"counts_as_hours": 1 if i.counts_as_hours else 0,
 				"remaining_qty": remaining,
 				"allocated_hours": alloc,
 			})
@@ -919,7 +950,7 @@ def _create_dns_for_allocations(doc, allocations, pool, project, stamp_fn=None):
 		so = a["sales_order"]
 		if so not in eligible_so:
 			frappe.throw(frappe._("Sales Order {0} is not eligible for delivery against Project {1}.").format(so, project))
-		so_lines = {i.name for i in _so_all_items(so)}
+		so_lines = {i.name: i for i in _so_all_items(so)}
 		so_items, so_total = [], 0.0
 		for it in a["items"]:
 			so_detail, hours = it["so_detail"], flt(it["hours"], 2)
@@ -927,14 +958,17 @@ def _create_dns_for_allocations(doc, allocations, pool, project, stamp_fn=None):
 				frappe.throw(frappe._("Sales Order Item {0} is not a line of Sales Order {1}.").format(so_detail, so))
 			# Any line of the Sales Order may get hours, also one that is fully delivered or has fewer
 			# hours open: billing extra hours can be part of the customer agreement (#2290).
-			# Only the project's remaining billable hours cap the total.
+			# Only lines in hours use up the project's remaining billable hours.
 			so_items.append({"so_detail": so_detail, "hours": hours})
-			so_total += hours
+			if so_lines[so_detail].counts_as_hours:
+				so_total += hours
 		if not so_items:
 			continue
 		if so_total > pool + 0.0001:
 			frappe.throw(frappe._("Hours for {0} exceed the remaining billable hours ({1}).").format(so, pool))
-		dn_name = doc._create_dn_for_so_hours(so, so_items, project, skip_default_stamp=bool(stamp_fn))
+		dn_name = doc._create_dn_for_so_hours(
+			so, so_items, project, skip_default_stamp=bool(stamp_fn), counted_hours=so_total
+		)
 		if stamp_fn:
 			stamp_fn(dn_name, so_total)
 		created.append(dn_name)

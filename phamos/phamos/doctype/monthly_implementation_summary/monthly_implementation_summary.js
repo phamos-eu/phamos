@@ -168,7 +168,9 @@ function _mis_line_allocation_rows(so_rows) {
 				sales_order: so.sales_order,
 				so_detail: item.so_detail,
 				item_code: item.item_code,
-				item_name: `${item.item_name || item.item_code}${item.uom ? ` (${item.uom})` : ""}`,
+				item_name: `${item.item_name || item.item_code}${item.uom ? ` (${item.uom})` : ""}`
+					+ (item.counts_as_hours ? "" : ` · ${__("not hours")}`),
+				counts_as_hours: cint(item.counts_as_hours),
 				remaining_qty: flt(item.remaining_qty, 2),
 				hours: flt(item.allocated_hours || 0, 2),
 			});
@@ -257,7 +259,7 @@ function _mis_show_create_dn_dialog(frm) {
 						fieldname: "allocations",
 						fieldtype: "Table",
 						label: __("Sales Order Lines"),
-						description: __("Every line of the Sales Orders, also delivered ones. Lines with 0 hours are left out. A line can get more hours than it has open."),
+						description: __("Every line of the Sales Orders, also delivered ones. Lines with 0 are left out. A line can get more than it has open. Only lines in hours count against the remaining billable hours."),
 						cannot_add_rows: true,
 						cannot_delete_rows: true,
 						in_place_edit: true,
@@ -290,9 +292,10 @@ function _mis_show_create_dn_dialog(frm) {
 						return;
 					}
 					const allocations = _mis_allocations_from_line_rows(state.rows_data);
-					const total = flt(allocations.reduce(
-						(s, a) => s + a.items.reduce((t, i) => t + flt(i.hours), 0), 0
-					), 2);
+					// Only lines in hours use up the remaining billable hours (#2290)
+					const total = flt(state.rows_data
+						.filter(row => row.counts_as_hours && flt(row.hours) > 0)
+						.reduce((s, row) => s + flt(row.hours), 0), 2);
 					if (total > dstate.pool + 0.0001) {
 						frappe.show_alert({
 							message: __("Hours to Deliver ({0}) are more than the Remaining billable hours ({1}).", [_mis_number(total), _mis_number(dstate.pool)]),

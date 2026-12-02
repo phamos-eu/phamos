@@ -318,6 +318,13 @@ class TestMisDnMultiLine(FrappeTestCase):
 	def test_untyped_billable_hours_follow_the_timesheets(self):
 		self.assertEqual(self._typed(7, 7), (7, 0, []))
 
+	def test_recalculated_total_is_not_a_typed_value(self):
+		# The form script sets Billable Hours to the Timesheets table's total when a row changes
+		mis = frappe.get_doc({"doctype": "Monthly Implementation Summary", "billable_hours": 9,
+			"billable_hours_manual": 1, "timesheets_table": [{"billable_hours": 4}, {"billable_hours": 5}]})
+		self.assertIsNone(mis._typed_billable_hours(frappe._dict(billable_hours=3)))
+		self.assertEqual(mis.billable_hours_manual, 0)
+
 	def test_dn_hours_follow_the_typed_total(self):
 		from phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary import (
 			_project_billable_hours,
@@ -329,7 +336,7 @@ class TestMisDnMultiLine(FrappeTestCase):
 		doc.billable_hours_manual = 0
 		self.assertEqual(_project_billable_hours(doc), {"P1": 6, "P2": 2})
 
-	def _allocate(self, items, open_qty):
+	def _allocate(self, items, open_qty, not_hours=()):
 		from types import SimpleNamespace
 
 		from phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary import (
@@ -337,7 +344,10 @@ class TestMisDnMultiLine(FrappeTestCase):
 		)
 
 		doc = SimpleNamespace(delivered_hours=0, _create_dn_for_so_hours=lambda so, its, *a, **kw: f"DN-{so}")
-		so_items = [frappe._dict(name=d, qty=q, delivered_qty=0) for d, q in open_qty.items()]
+		so_items = [
+			frappe._dict(name=d, qty=q, delivered_qty=0, counts_as_hours=d not in not_hours)
+			for d, q in open_qty.items()
+		]
 		with (
 			patch(f"{MOD}._eligible_so_allocation_rows", return_value=[frappe._dict(sales_order="_T-SO-1")]),
 			patch(f"{MOD}._so_all_items", return_value=so_items),
@@ -358,6 +368,31 @@ class TestMisDnMultiLine(FrappeTestCase):
 		created, doc = self._allocate([{"so_detail": "L1", "hours": 1}], {"L1": 0})
 		self.assertEqual((created, doc.delivered_hours), (["DN-_T-SO-1"], 1))
 
+	def test_lines_not_in_hours_use_no_billable_hours(self):
+		# 20 licences + 5 h against 10 remaining billable hours: only the 5 h count
+		created, doc = self._allocate(
+			[{"so_detail": "LIC", "hours": 20}, {"so_detail": "H", "hours": 5}], {"LIC": 1, "H": 5}, not_hours=("LIC",)
+		)
+		self.assertEqual((created, doc.delivered_hours), (["DN-_T-SO-1"], 5))
+
+	def test_delivered_hours_leave_out_lines_not_in_hours(self):
+		from phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary import (
+			_delivery_notes_of_mis,
+		)
+
+		for i, uom in enumerate(("Hour", "Nos"), start=1):
+			frappe.get_doc({"doctype": "Sales Order Item", "name": f"_T-SOI-2290-{i}", "parent": "_T-SO-2290",
+				"parenttype": "Sales Order", "parentfield": "items", "idx": i, "uom": uom}).db_insert()
+		frappe.get_doc({"doctype": "Delivery Note", "name": "_T-DN-2290",
+			"custom_monthly_implementation_summary": "_T-MIS-2290"}).db_insert()
+		for i, (qty, uom) in enumerate(((3, "Hour"), (7, "Nos")), start=1):
+			frappe.get_doc({"doctype": "Delivery Note Item", "name": f"_T-DNI-2290-{i}", "parent": "_T-DN-2290",
+				"parenttype": "Delivery Note", "parentfield": "items", "idx": i, "qty": qty, "uom": uom,
+				"stock_uom": uom, "against_sales_order": "_T-SO-2290",
+				"custom_against_monthly_implementation_summary": "_T-MIS-2290"}).db_insert()
+		with patch(f"{MOD}._get_hour_uom", return_value="Hour"):
+			self.assertEqual([d.hours for d in _delivery_notes_of_mis("_T-MIS-2290")], [3])
+
 	def test_line_of_another_sales_order_is_refused(self):
 		with self.assertRaises(frappe.ValidationError):
 			self._allocate([{"so_detail": "OTHER", "hours": 1}], {"L1": 2})
@@ -375,14 +410,15 @@ class TestMisDnMultiLine(FrappeTestCase):
 		]
 		with (
 			patch(f"{MOD}._eligible_so_allocation_rows", return_value=[frappe._dict(sales_order="_T-SO-1")]),
-			patch(f"{MOD}._so_all_items", return_value=lines),
+			patch("frappe.get_all", return_value=lines),
 			patch(f"{MOD}._existing_draft_dn_hours", return_value={}),
 			patch(f"{MOD}._get_hour_uom", return_value="Hour"),
 		):
 			rows = _build_dn_allocation_rows(frappe._dict(), 10, project=PROJECT)
-		got = [(i["so_detail"], i["remaining_qty"], i["allocated_hours"]) for i in rows[0]["items"]]
+		got = [(i["so_detail"], i["remaining_qty"], i["allocated_hours"], i["counts_as_hours"])
+			for i in rows[0]["items"]]
 		# delivered and non-hour lines are shown with 0 pre-filled; only the open hour line gets hours
-		self.assertEqual(got, [("DONE", 0, 0), ("OPEN", 4, 4), ("LIC", 1, 0), ("OVER", 0, 0)])
+		self.assertEqual(got, [("DONE", 0, 0, 1), ("OPEN", 4, 4, 1), ("LIC", 1, 0, 0), ("OVER", 0, 0, 1)])
 
 	def test_fully_delivered_line_is_put_on_the_dn(self):
 		from phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary import (
