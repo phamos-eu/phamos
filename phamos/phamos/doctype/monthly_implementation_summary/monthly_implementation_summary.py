@@ -1437,6 +1437,8 @@ def approve_timesheets_in_mis(docname: str, timesheets):
 			refresh_mis_timesheet_hours(doc.name)
 			frappe.db.commit()
 		except Exception:
+			# Safe: the approvals and their after-commit work were committed above, so this
+			# only discards the half-done refresh.
 			frappe.db.rollback()
 			frappe.log_error(title=f"MIS refresh after timesheet approval failed: {doc.name}")
 			# Try again in the background, where a collision with another refresh is retried.
