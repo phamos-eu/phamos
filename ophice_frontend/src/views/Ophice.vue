@@ -1886,7 +1886,8 @@ async function openBubble(other, { focus = false, fromPeer = false, answer = fal
 		loading: true,
 		error: "",
 		sending: false,
-		// The other person walked up (#2165): my call joins at once, with mic and camera off.
+		// The other person walked up (#2165): my call joins at once. Muted until the server says
+		// otherwise (#2292); the call only starts once `video` is set below.
 		callOff: opening.callOff,
 	})
 	bubbles[other.user] = bubble
@@ -1898,6 +1899,8 @@ async function openBubble(other, { focus = false, fromPeer = false, answer = fal
 		const data = await call(`${API}.open_encounter`, { with_user: other.user })
 		bubble.encounter = data.encounter
 		bubble.messages = data.messages || []
+		// Approached: mic and camera on right away, unless the server says I join muted (#2292).
+		bubble.callOff = encounterOpening({ fromPeer, answer, approachedMuted: !!data.approached_muted }).callOff
 		bubble.video = data.video || null
 		encounterByUser.set(other.user, data.encounter)
 		// Met again before the chat burned: it goes on.
@@ -3013,6 +3016,7 @@ async function saveArea(values) {
 			chat_mode: values.chat_mode || "Saved",
 			kind: values.kind || "Meeting",
 			cockpit: values.cockpit || "",
+			approached_join_muted: values.approached_join_muted ? 1 : 0,
 		})
 	} catch (e) {
 		throw new Error(errorText(e) || __("The area could not be saved."))

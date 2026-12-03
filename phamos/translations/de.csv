@@ -4140,3 +4140,7 @@ Unknown GitLab labels,Unbekannte GitLab-Labels
 Milestone {0} is not an open milestone of this GitLab project.,Meilenstein {0} ist kein offener Meilenstein dieses GitLab-Projekts.
 Follow-ups Confirmed On,Rückfragen bestätigt am
 "When the prospect agreed on this configuration's summary page to get follow-up questions. Its questions start only after this, even if the Lead agreed for an earlier configuration.","Wann der Interessent auf der Zusammenfassung dieser Konfiguration Rückfragen zugestimmt hat. Erst danach beginnen ihre Rückfragen, auch wenn der Lead für eine frühere Konfiguration zugestimmt hat."
+Join muted when approached,Beim Ansprechen stumm beitreten
+Being approached,Angesprochen werden
+Mic and camera on when approached only after check-in,Mikrofon und Kamera beim Ansprechen nur nach dem Einstempeln an
+"Someone approached while standing here joins the call with microphone and camera off, and turns them on themselves.","Wer hier angesprochen wird, tritt dem Anruf mit ausgeschaltetem Mikrofon und ausgeschalteter Kamera bei und schaltet sie selbst ein."

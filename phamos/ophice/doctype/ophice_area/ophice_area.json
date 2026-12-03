@@ -21,6 +21,8 @@
   "jitsi_domain",
   "jitsi_room",
   "color_hue",
+  "section_approached",
+  "approached_join_muted",
   "section_chat",
   "chat_mode"
  ],
@@ -136,6 +138,18 @@
    "fieldtype": "Int",
    "label": "Color Hue",
    "read_only": 1
+  },
+  {
+   "fieldname": "section_approached",
+   "fieldtype": "Section Break",
+   "label": "Being approached"
+  },
+  {
+   "default": "0",
+   "description": "Someone approached while standing here joins the call muted, with no device opened, and turns mic and camera on themselves. Elsewhere they are on right away (#2292).",
+   "fieldname": "approached_join_muted",
+   "fieldtype": "Check",
+   "label": "Join muted when approached"
   },
   {
    "fieldname": "section_chat",

@@ -297,6 +297,17 @@ class OphiceEncounterTestCase(FrappeTestCase):
 			ophice.set_status("")
 		self.assertTrue(self._open(self.A, self.B)["encounter"])
 
+	def test_payload_says_whether_i_join_muted_when_approached(self):
+		"""#2292: each page learns only its own `approached_muted`."""
+		self.assertFalse(self._open(self.B, self.A)["approached_muted"])
+		frappe.set_user("Administrator")
+		frappe.get_doc(
+			{"doctype": ophice.AREA_DOCTYPE, "title": "Quiet", "kind": "Meeting", "x": 5.5, "y": 4, "width": 1, "height": 2,
+			 "approached_join_muted": 1}
+		).insert(ignore_permissions=True)
+		self.assertTrue(self._open(self.B, self.A)["approached_muted"])
+		self.assertFalse(self._open(self.A, self.B)["approached_muted"])
+
 	def test_both_pages_opening_at_once_get_the_same_encounter(self):
 		"""The page that loses the race to insert takes the winner's encounter (Pair Key unique)."""
 		first = self._open(self.A, self.B)
@@ -2007,3 +2018,89 @@ class OphiceFlagTestCase(FrappeTestCase):
 			ophice.set_my_flag(1, 1)
 		with self.assertRaises(frappe.PermissionError):
 			ophice.take_down_my_flag()
+
+
+class OphiceApproachedTestCase(FrappeTestCase):
+	"""#2292: whoever is approached joins with mic and camera on right away, unless they stand in a
+	space marked "Join muted when approached", or the check-in toggle is on and they are not in."""
+
+	USER = "ophice-approached@example.com"
+
+	def setUp(self):
+		frappe.set_user("Administrator")
+		frappe.db.delete(ophice.AREA_DOCTYPE)  # independent of the site's map (rolled back)
+		frappe.db.set_single_value("Cockpit Settings", ophice.CHECKIN_TOGGLE, 0)
+
+	def tearDown(self):
+		frappe.set_user("Administrator")
+		frappe.db.rollback()
+
+	def _area(self, muted, x=4, y=4):
+		return frappe.get_doc(
+			{
+				"doctype": ophice.AREA_DOCTYPE,
+				"title": f"Space {x}",
+				"kind": "Meeting",
+				"x": x,
+				"y": y,
+				"width": 3,
+				"height": 3,
+				"approached_join_muted": muted,
+			}
+		).insert(ignore_permissions=True)
+
+	def test_on_right_away_in_a_normal_spot(self):
+		self._area(0)
+		self.assertFalse(ophice._approached_muted(self.USER, (5, 5)))
+		self.assertFalse(ophice._approached_muted(self.USER, (20, 20)))
+
+	def test_muted_inside_a_quiet_space_only(self):
+		self._area(1)
+		self.assertTrue(ophice._approached_muted(self.USER, (5, 5)))
+		self.assertFalse(ophice._approached_muted(self.USER, (8, 5)))
+		self.assertFalse(ophice._approached_muted(self.USER, None))
+
+	def test_checkin_toggle(self):
+		with patch.object(ophice, "_checked_in_today", return_value=False) as checked:
+			# Toggle off: check-in plays no part, it is not even read.
+			self.assertFalse(ophice._approached_muted(self.USER, (5, 5)))
+			checked.assert_not_called()
+			frappe.db.set_single_value("Cockpit Settings", ophice.CHECKIN_TOGGLE, 1)
+			self.assertTrue(ophice._approached_muted(self.USER, (5, 5)))
+			checked.assert_called_with(self.USER)
+		with patch.object(ophice, "_checked_in_today", return_value=True):
+			self.assertFalse(ophice._approached_muted(self.USER, (5, 5)))
+			# A quiet space wins over a check-in.
+			self._area(1)
+			self.assertTrue(ophice._approached_muted(self.USER, (5, 5)))
+
+	def test_checked_in_today_reads_the_last_log(self):
+		now = frappe.utils.now_datetime()
+		yesterday = frappe.utils.add_days(now, -1)
+		cases = (
+			([], False),
+			([frappe._dict(log_type="IN", time=now)], True),
+			([frappe._dict(log_type="OUT", time=now)], False),
+			# Checked in yesterday and never out: not today.
+			([frappe._dict(log_type="IN", time=yesterday)], False),
+		)
+		with patch.object(ophice.personal_checkin, "available", return_value=True), patch.object(
+			ophice, "_employee", return_value="EMP-TEST"
+		):
+			for rows, expected in cases:
+				with patch.object(ophice.frappe, "get_all", return_value=rows):
+					self.assertEqual(ophice._checked_in_today(self.USER), expected, rows)
+		with patch.object(ophice.personal_checkin, "available", return_value=True), patch.object(
+			ophice, "_employee", return_value=None
+		):
+			self.assertFalse(ophice._checked_in_today(self.USER))
+		with patch.object(ophice.personal_checkin, "available", return_value=False):
+			self.assertFalse(ophice._checked_in_today(self.USER))
+
+	def test_save_area_keeps_the_setting(self):
+		name = ophice.save_area("Quiet", "https://meet.systemli.org/QuietRoom", 10, 10, 2, 2, approached_join_muted=1)
+		self.assertEqual(frappe.db.get_value(ophice.AREA_DOCTYPE, name, "approached_join_muted"), 1)
+		area = next(a for a in ophice._areas() if a.name == name)
+		self.assertEqual(area.approached_join_muted, 1)
+		ophice.save_area("Quiet", "https://meet.systemli.org/QuietRoom", 10, 10, 2, 2, name=name)
+		self.assertEqual(frappe.db.get_value(ophice.AREA_DOCTYPE, name, "approached_join_muted"), 0)

@@ -96,6 +96,16 @@
 					data-testid="area-chat-mode-select"
 				/>
 				</template>
+				<!-- Being approached here (#2292): elsewhere mic and camera are on right away. -->
+				<FormControl
+					v-model="approachedJoinMuted"
+					type="checkbox"
+					:label="__('Join muted when approached')"
+					data-testid="area-approached-muted"
+				/>
+				<p class="text-xs text-ink-gray-5">
+					{{ __("Someone approached while standing here joins the call with microphone and camera off, and turns them on themselves.") }}
+				</p>
 				<p v-if="error" class="text-sm text-ink-red-4">{{ error }}</p>
 				<button type="submit" class="hidden" />
 			</form>
@@ -168,6 +178,7 @@ watch(kind, (value) => value === "Cockpit" && loadCockpits(), { immediate: true 
 const title = ref("")
 const url = ref("")
 const chatMode = ref("Saved")
+const approachedJoinMuted = ref(false)
 const error = ref("")
 const busy = ref("")
 
@@ -195,6 +206,7 @@ watch(
 		title.value = area?.title || ""
 		url.value = area?.meeting_url || ""
 		chatMode.value = area?.chat_mode || "Saved"
+		approachedJoinMuted.value = !!area?.approached_join_muted
 		error.value = ""
 		readyUrl.value = ""
 		if (area && !area.name) prefillMeetingUrl(area)
@@ -225,6 +237,7 @@ async function save() {
 			title: title.value,
 			meeting_url: kind.value === "Start" || kind.value === "Phriend" ? "" : url.value,
 			chat_mode: chatMode.value,
+			approached_join_muted: approachedJoinMuted.value ? 1 : 0,
 			cockpit: kind.value === "Cockpit" ? cockpit.value : "",
 			shape: shape.value,
 			// A polygon keeps its corners; a rectangle or ellipse turned into one starts with its box's.
