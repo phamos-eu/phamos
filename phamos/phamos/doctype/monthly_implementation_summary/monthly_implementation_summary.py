@@ -1431,8 +1431,20 @@ def approve_timesheets_in_mis(docname: str, timesheets):
 			failed_details.append({"timesheet": ts_name, "error": str(e)})
 
 	if approved:
-		refresh_mis_timesheet_hours(doc.name)
+		# Keep the approvals even if the MIS refresh below fails.
 		frappe.db.commit()
+		try:
+			refresh_mis_timesheet_hours(doc.name)
+			frappe.db.commit()
+		except Exception:
+			frappe.db.rollback()
+			frappe.log_error(title=f"MIS refresh after timesheet approval failed: {doc.name}")
+			# Try again in the background, where a collision with another refresh is retried.
+			frappe.enqueue(
+				"phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary.refresh_mis_timesheet_hours_job",
+				queue="short",
+				mis_name=doc.name,
+			)
 
 	return {
 		"approved": approved,

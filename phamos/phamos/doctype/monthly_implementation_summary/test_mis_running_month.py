@@ -250,6 +250,30 @@ class TestTimesheetSaveRefreshesMis(FrappeTestCase):
 		log.assert_called_once()
 
 
+class TestApproveKeepsApprovals(FrappeTestCase):
+	def test_failed_refresh_after_approve_keeps_the_approvals(self):
+		mis_doc = MagicMock()
+		mis_doc.name = "MIS-A"
+		mis_doc.timesheets_table = [frappe._dict(timesheet="TS-1")]
+		ts_doc = MagicMock()
+		ts_doc.docstatus = 0
+		ts_doc.flags = frappe._dict()
+		with patch(f"{MIS}.frappe.get_doc", side_effect=lambda dt, name: mis_doc if dt != "Timesheet" else ts_doc), patch(
+			f"{MIS}.frappe.db.exists", return_value=True
+		), patch(f"{MIS}._timesheet_is_pending_for_approval", return_value=True), patch(
+			f"{MIS}.refresh_mis_timesheet_hours", side_effect=Exception("boom")
+		), patch(f"{MIS}.frappe.db.commit") as commit, patch(f"{MIS}.frappe.db.rollback") as rb, patch(
+			f"{MIS}.frappe.log_error"
+		) as log, patch(f"{MIS}.frappe.enqueue") as enqueue:
+			result = mis.approve_timesheets_in_mis("MIS-A", ["TS-1"])
+		ts_doc.submit.assert_called_once()
+		self.assertEqual(result["approved"], 1)
+		commit.assert_called_once()  # the approvals, before the refresh
+		rb.assert_called_once()
+		log.assert_called_once()
+		self.assertEqual(enqueue.call_args.kwargs["mis_name"], "MIS-A")
+
+
 class TestMisAssignmentNotResent(FrappeTestCase):
 	def _on_update(self, open_todo_exists, month="December"):
 		doc = frappe.get_doc({
