@@ -1286,15 +1286,24 @@ def _mis_names_for_timesheet(ts):
 
 
 def _timesheet_mis_fingerprint(ts):
-	"""What an MIS shows of a Timesheet; a draft save that changes none of it needs no refresh."""
+	"""What an MIS shows of a Timesheet; a draft save that changes none of it needs no refresh.
+	Hours are compared per project, as the MIS shows them (#2275): moving hours between
+	projects or changing a log's Billable flag keeps the totals but changes the MIS rows."""
+	per_project = {}
+	for r in ts.get("time_logs") or []:
+		if not r.project:
+			continue
+		hours, billable = per_project.get(r.project, (0, 0))
+		per_project[r.project] = (
+			hours + flt(r.hours),
+			billable + (flt(r.billing_hours) if cint(r.is_billable) else 0),
+		)
 	return (
 		str(ts.get("start_date") or ""),
-		flt(ts.get("total_hours")),
-		flt(ts.get("total_billable_hours")),
 		ts.get("custom_rating") or "",
 		ts.get("note") or "",
 		ts.get("employee") or "",
-		tuple(sorted({r.project for r in (ts.get("time_logs") or []) if r.project})),
+		tuple(sorted((p, flt(h, 6), flt(b, 6)) for p, (h, b) in per_project.items())),
 	)
 
 

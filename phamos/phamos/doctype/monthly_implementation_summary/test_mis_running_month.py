@@ -83,11 +83,15 @@ class TestMisCreationEligibility(FrappeTestCase):
 		self.assertEqual(audit["reason"], "no_projects_linked_to_implementation")
 
 
+def _log(project="PROJ-1", hours=2, billing_hours=2, is_billable=1):
+	return frappe._dict(project=project, hours=hours, billing_hours=billing_hours, is_billable=is_billable)
+
+
 def _ts(**kw):
 	d = frappe._dict(
 		start_date="2026-12-01", total_hours=2, total_billable_hours=2,
 		custom_rating="", note="", employee="EMP-1",
-		time_logs=[frappe._dict(project="PROJ-1")],
+		time_logs=[_log()],
 	)
 	d.update(kw)
 	return d
@@ -108,10 +112,19 @@ class TestTimesheetSaveRefreshesMis(FrappeTestCase):
 		self.assertTrue(self._save(None, _ts()))
 
 	def test_changed_hours_refresh_the_mis(self):
-		self.assertTrue(self._save(_ts(), _ts(total_hours=3, total_billable_hours=3)))
+		self.assertTrue(self._save(_ts(), _ts(time_logs=[_log(hours=3, billing_hours=3)])))
 
 	def test_moved_to_another_project_refreshes_the_mis(self):
-		self.assertTrue(self._save(_ts(), _ts(time_logs=[frappe._dict(project="PROJ-2")])))
+		self.assertTrue(self._save(_ts(), _ts(time_logs=[_log("PROJ-2")])))
+
+	def test_hours_moved_between_projects_refresh_the_mis(self):
+		# same totals and same projects, but the MIS rows are per project (#2275)
+		before = _ts(time_logs=[_log("PROJ-1", 3, 3), _log("PROJ-2", 1, 1)])
+		after = _ts(time_logs=[_log("PROJ-1", 1, 1), _log("PROJ-2", 3, 3)])
+		self.assertTrue(self._save(before, after))
+
+	def test_billable_flag_change_refreshes_the_mis(self):
+		self.assertTrue(self._save(_ts(), _ts(time_logs=[_log(is_billable=0)])))
 
 	def test_save_without_visible_change_does_not_touch_the_mis(self):
 		self.assertFalse(self._save(_ts(), _ts()))
