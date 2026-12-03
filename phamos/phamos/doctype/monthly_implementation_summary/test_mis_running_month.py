@@ -273,6 +273,12 @@ class TestApproveKeepsApprovals(FrappeTestCase):
 		log.assert_called_once()
 		self.assertEqual(enqueue.call_args.kwargs["mis_name"], "MIS-A")
 
+	def test_enqueued_job_path_resolves_and_takes_mis_name(self):
+		import inspect
+
+		job = frappe.get_attr(f"{MIS}.refresh_mis_timesheet_hours_job")
+		self.assertIn("mis_name", inspect.signature(job).parameters)
+
 
 class TestMisAssignmentNotResent(FrappeTestCase):
 	def _on_update(self, open_todo_exists, month="December"):
