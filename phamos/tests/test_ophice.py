@@ -302,7 +302,7 @@ class OphiceEncounterTestCase(FrappeTestCase):
 		self.assertFalse(self._open(self.B, self.A)["approached_muted"])
 		frappe.set_user("Administrator")
 		frappe.get_doc(
-			{"doctype": ophice.AREA_DOCTYPE, "title": "Quiet", "kind": "Meeting", "x": 5.5, "y": 4, "width": 1, "height": 2,
+			{"doctype": ophice.AREA_DOCTYPE, "title": "Quiet", "kind": "Meeting", "x": 6, "y": 4, "width": 1, "height": 2,
 			 "approached_join_muted": 1}
 		).insert(ignore_permissions=True)
 		self.assertTrue(self._open(self.B, self.A)["approached_muted"])
