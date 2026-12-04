@@ -81,7 +81,8 @@ def on_raven_message(doc, method=None):
 		if not assistant_works_on(issue):
 			return
 		if asks_for_silence(doc):
-			silence(issue_name, asker)
+			if not is_silent(issue_name):  # it confirms once
+				silence(issue_name, asker, doc.channel_id)
 			return
 		if is_silent(issue_name):
 			if not mentions_bot(doc):
@@ -143,16 +144,19 @@ def follows_up(message, issue_name):
 
 
 # --- silencing (PM, 2026-11-28) ------------------------------------------------------------------
-# A short message to the assistant with one of these words silences it in that Issue chat: it confirms
-# once and then answers only explicit @mentions; an @mention wakes it up again.
+# A short message to the assistant made of one of these words (and filler words) silences it in that Issue
+# chat: it confirms once and then answers only explicit @mentions; an @mention wakes it up again.
 SILENCE_WORDS = {"stop", "quiet", "silence", "mute", "shush", "ruhe", "stopp", "leise", "psst"}
+# any other word makes it a request ("stop the timer", "mute notifications?"), which gets an answer
+SILENCE_FILLER = {"please", "pls", "bitte", "be", "now", "jetzt", "mal", "sei", "seien", "sie", "du"}
 SILENCE_MAX_WORDS = 3  # "stop", "be quiet", "Ruhe bitte"; longer messages are questions
 
 
 def asks_for_silence(message):
 	words = re.findall(r"[\wäöüß]+", html.unescape(strip_html_tags(cstr(message.text))).lower())
-	words = [w for w in words if not w.startswith("phamos") and w not in ("issue", "assistant", "please", "bitte")]
-	return bool(words) and len(words) <= SILENCE_MAX_WORDS and any(w in SILENCE_WORDS for w in words)
+	words = [w for w in words if not w.startswith("phamos") and w not in ("issue", "assistant")]
+	return (0 < len(words) <= SILENCE_MAX_WORDS and any(w in SILENCE_WORDS for w in words)
+		and all(w in SILENCE_WORDS or w in SILENCE_FILLER for w in words))
 
 
 def _silence_key(issue_name):
@@ -163,24 +167,22 @@ def is_silent(issue_name):
 	return bool(frappe.db.get_global(_silence_key(issue_name)))
 
 
-def silence(issue_name, user):
+def silence(issue_name, user, channel_id):
 	frappe.db.set_global(_silence_key(issue_name), user)
-	_say_in_chat(issue_name, _("OK, I'll stay quiet in this chat. @mention me when you need me."))
+	# the confirmation goes where "stop" was said: the main chat or a thread
+	_say_in(channel_id, _("OK, I'll stay quiet in this chat. @mention me when you need me."))
 
 
 def wake(issue_name):
 	frappe.db.set_global(_silence_key(issue_name), None)
 
 
-def _say_in_chat(issue_name, text):
-	from phamos.api.issue_chat import find_channel
-
+def _say_in(channel_id, text):
 	bot_name, _agent = assistant_bot()
-	channel = find_channel("Issue", issue_name)
-	if not bot_name or not channel:
+	if not bot_name or not channel_id:
 		return
 	bot = frappe.get_doc("Raven Bot", bot_name)
-	name = bot.send_message(channel.name, f"<p>{escape_html(text)}</p>")
+	name = bot.send_message(channel_id, f"<p>{escape_html(text)}</p>")
 	if bot.raven_user:
 		frappe.db.set_value("Raven Message", name, "owner", bot.raven_user, update_modified=False)
 

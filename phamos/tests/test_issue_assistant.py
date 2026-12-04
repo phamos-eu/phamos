@@ -924,12 +924,20 @@ class TestChat(IssueAssistantTestCase):
 		self.answer(doc, self.reply_in_thread(brief, "first question"))
 		self.addressed(self.say(brief, "Stop please!")).assert_not_called()
 		self.assertTrue(self.chat.is_silent(doc.name))
-		bot_texts = frappe.get_all("Raven Message", filters={"channel_id": channel, "is_bot_message": 1}, pluck="text")
-		self.assertTrue(any("quiet" in (t or "") for t in bot_texts), bot_texts)
+		def confirmations():  # in the thread where "stop" was said
+			texts = frappe.get_all("Raven Message", filters={"channel_id": brief, "is_bot_message": 1}, pluck="text")
+			return [t for t in texts if "quiet" in (t or "")]
+		self.assertEqual(len(confirmations()), 1)
+		# "stop" again with an @mention: still silent, no second confirmation
+		bot_user = frappe.db.get_value("Raven Bot", setup.ASSISTANT_NAME, "raven_user")
+		again = self.say(brief, "stop")
+		again.append("mentions", {"user": bot_user})
+		self.addressed(again).assert_not_called()
+		self.assertEqual(len(confirmations()), 1)
+		self.assertTrue(self.chat.is_silent(doc.name))
 		# silent: neither the window nor a thread reply wakes it
 		self.addressed(self.reply_in_thread(brief, "and the invoice?")).assert_not_called()
 		# an @mention does
-		bot_user = frappe.db.get_value("Raven Bot", setup.ASSISTANT_NAME, "raven_user")
 		message = self.say(channel, "please check again")
 		message.append("mentions", {"user": bot_user})
 		self.addressed(message).assert_called_once()
@@ -939,6 +947,10 @@ class TestChat(IssueAssistantTestCase):
 		message = frappe._dict(text="<p>stop</p>")
 		self.assertTrue(self.chat.asks_for_silence(message))
 		self.assertTrue(self.chat.asks_for_silence(frappe._dict(text="<p>Ruhe bitte</p>")))
+		self.assertTrue(self.chat.asks_for_silence(frappe._dict(text="<p>Be quiet!</p>")))
+		# a silence word with any other word is a request, not a silence
+		self.assertFalse(self.chat.asks_for_silence(frappe._dict(text="<p>stop timer please</p>")))
+		self.assertFalse(self.chat.asks_for_silence(frappe._dict(text="<p>mute notifications?</p>")))
 		self.assertFalse(self.chat.asks_for_silence(frappe._dict(text="<p>can you stop the timer on this Issue</p>")))
 		self.assertFalse(self.chat.asks_for_silence(frappe._dict(text="<p>are you still there?</p>")))
 
