@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { STOP_DELAY, stopTimer } from "./ophiceStop.js"
+import { MAX_ENCOUNTER_DELAY, STOP_DELAY, encounterDelayMs, stopTimer } from "./ophiceStop.js"
 
 describe("stopTimer (#2171)", () => {
 	beforeEach(() => vi.useFakeTimers())
@@ -64,5 +64,42 @@ describe("stopTimer (#2171)", () => {
 		expect(stop.pending).toBe(false)
 		vi.advanceTimersByTime(STOP_DELAY)
 		expect(open).toHaveBeenCalledTimes(1)
+	})
+})
+
+describe("encounter delay setting (#2303)", () => {
+	beforeEach(() => vi.useFakeTimers())
+	afterEach(() => vi.useRealTimers())
+
+	it("reads the delay at every stop, so a setting that arrives later counts", () => {
+		const open = vi.fn()
+		let delay = STOP_DELAY
+		const stop = stopTimer(open, () => true, () => delay)
+		delay = 3000
+		stop.stopped()
+		vi.advanceTimersByTime(2999)
+		expect(open).not.toHaveBeenCalled()
+		vi.advanceTimersByTime(1)
+		expect(open).toHaveBeenCalledTimes(1)
+	})
+
+	it("0 opens on the next tick", () => {
+		const open = vi.fn()
+		const stop = stopTimer(open, () => true, () => 0)
+		stop.stopped()
+		vi.advanceTimersByTime(0)
+		expect(open).toHaveBeenCalledTimes(1)
+	})
+
+	it("takes the server value in ms, within 0 to the maximum", () => {
+		expect(encounterDelayMs(1500)).toBe(1500)
+		expect(encounterDelayMs("2000")).toBe(2000)
+		expect(encounterDelayMs(0)).toBe(0)
+		expect(encounterDelayMs(-5)).toBe(0)
+		expect(encounterDelayMs(99999)).toBe(MAX_ENCOUNTER_DELAY)
+	})
+
+	it("falls back to 800 ms when the server sends nothing usable", () => {
+		for (const value of [undefined, null, "", "abc", NaN]) expect(encounterDelayMs(value)).toBe(STOP_DELAY)
 	})
 })

@@ -9,6 +9,11 @@ from frappe.model.document import Document
 # Privacy mode of the HR Cockpit (#1839): shorter than this and the data is gone before it can be read.
 MIN_PRIVACY_REVEAL_SECONDS = 10
 
+# Ophice encounter delay (#2303), in ms: the pause after a stop before the chat and call open.
+# The page uses the same range (ophice_frontend/src/utils/ophiceStop.js).
+DEFAULT_ENCOUNTER_DELAY = 800
+MAX_ENCOUNTER_DELAY = 10000
+
 
 # Ophice as the start page (#2077): Frappe's own "Default App" (System Settings) takes the first
 # Apps-screen tile of the app it shows; while the switch is on, that is Ophice (see the two Ophice
@@ -54,4 +59,9 @@ class CockpitSettings(Document):
 		if seconds is not None and seconds < MIN_PRIVACY_REVEAL_SECONDS:
 			frappe.throw(
 				frappe._("Privacy mode must show data for at least {0} seconds.").format(MIN_PRIVACY_REVEAL_SECONDS)
+			)
+		delay = self.ophice_encounter_delay
+		if delay is not None and not 0 <= delay <= MAX_ENCOUNTER_DELAY:
+			frappe.throw(
+				frappe._("The encounter delay must be between 0 and {0} milliseconds.").format(MAX_ENCOUNTER_DELAY)
 			)

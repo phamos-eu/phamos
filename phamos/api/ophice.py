@@ -499,6 +499,8 @@ def get_space():
 		"can_edit_map": can_edit_map(user),
 		# Cockpit spaces open their cockpit when I stop inside (#2076), unless I switched it off.
 		"auto_cockpit": _auto_cockpit(user),
+		# The pause after a stop before an encounter opens, in ms (#2303).
+		"encounter_delay": _encounter_delay(),
 	}
 
 
@@ -2519,6 +2521,14 @@ def set_auto_cockpit(on=1):
 
 def _auto_cockpit(user):
 	return frappe.db.get_value("DefaultValue", {"parent": user, "defkey": AUTO_COCKPIT_KEY}, "defvalue") != "1"
+
+
+def _encounter_delay():
+	"""Cockpit Settings → Ophice → Encounter delay (ms), kept within the range the form allows."""
+	from phamos.cockpits.doctype.cockpit_settings.cockpit_settings import MAX_ENCOUNTER_DELAY
+
+	delay = frappe.db.get_single_value("Cockpit Settings", "ophice_encounter_delay") or 0
+	return min(MAX_ENCOUNTER_DELAY, max(0, int(delay)))
 
 
 @frappe.whitelist()
