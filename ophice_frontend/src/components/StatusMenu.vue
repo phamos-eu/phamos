@@ -33,6 +33,7 @@
 					:disabled="busy"
 					:data-testid="`status-${option.kind || 'available'}`"
 					@click="pick(option)"
+					@keydown.enter.prevent="pickAndSet(option)"
 				>
 					<span class="flex items-center gap-1.5" :class="{ 'font-medium': kind === option.kind }">
 						<FeatherIcon :name="option.icon" class="h-4 w-4 flex-shrink-0" />
@@ -227,6 +228,9 @@ watch(kind, focusFirst)
 onMounted(focusFirst)
 
 // My notes per status (#2292): pinned first, then recent, nine at most; shown right away under the note field.
+// Same as NOTES_SHOWN in phamos/api/ophice.py; the server list is the truth, this only keeps the
+// list right between a save and the next load.
+const NOTES_SHOWN = 9
 const recentNotes = ref({})
 const recent = computed(() => recentNotes.value[kind.value] || [])
 const selected = computed(() => options.find((option) => option.kind === kind.value) || options[0])
@@ -283,7 +287,7 @@ function rememberNote() {
 	const pinned = recent.value.filter((n) => n.pinned)
 	const rest = recent.value.filter((n) => !n.pinned && !same(n))
 	const fresh = pinned.some(same) ? [] : [{ text, pinned: false }]
-	recentNotes.value = { ...recentNotes.value, [kind.value]: [...pinned, ...fresh, ...rest].slice(0, 9) }
+	recentNotes.value = { ...recentNotes.value, [kind.value]: [...pinned, ...fresh, ...rest].slice(0, NOTES_SHOWN) }
 }
 
 // The key the hint names: ⌘ on a Mac, Ctrl elsewhere.
@@ -292,6 +296,12 @@ const saveModifier = /Mac|iPhone|iPad/.test(navigator.platform || navigator.user
 /** A tile picks the status; nothing is saved until "Set status", Enter or Ctrl/Cmd+S (#2292). */
 function pick(option) {
 	kind.value = option.kind
+}
+
+/** Enter on a tile picks it and sets it, as the hint says (a click only picks). */
+function pickAndSet(option) {
+	kind.value = option.kind
+	return save({ close: true })
 }
 
 /** Ctrl/Cmd+S sets the status, as everywhere in the cockpits (#2032). Keys pressed in the menu stay
