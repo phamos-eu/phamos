@@ -18,11 +18,12 @@ KEY = "integrations_data"
 DEFINITION = {
 	"key": KEY,
 	"version": 1,
-	"minutes": 3,
+	"ai_question": "last",
 	"title": _lt("Integrations and data in depth"),
 	"summary": _lt("Per connection: direction, depth and volume; then the state of your data."),
 	"intro": _lt("Four short questions per system you want to connect, one system per page, then a few about your data. Rough answers are fine."),
 	"questions_part": "own",
+	"questions_title": _lt("your data"),
 	"blocks": {"items": "integrations", "per_part": 1, "questions": [
 		{"key": "direction", "type": "single", "required": True,
 			"label": _lt("Which direction?"),

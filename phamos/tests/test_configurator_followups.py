@@ -824,9 +824,23 @@ class TestIntegrationsData(FollowupTestBase):
 	def test_each_integration_has_a_page_and_the_data_questions_one_of_their_own(self):
 		rows = self.parts(["DATEV", "Webshop", "Bank"])
 		self.assertEqual([(r.part, r.part_count) for r in rows], [(1, 4), (2, 4), (3, 4), (4, 4)])
-		ai = ["ai_used", "ai_tool"]
-		self.assertEqual([self.layout(r) for r in rows], [(["DATEV"], ai), (["Webshop"], ai), (["Bank"], ai),
-			([], self.DATA_KEYS + ai)], "the name typed in step 1 is the heading")
+		self.assertEqual([self.layout(r) for r in rows], [(["DATEV"], []), (["Webshop"], []), (["Bank"], []),
+			([], self.DATA_KEYS + ["ai_used", "ai_tool"])], "the heading is the name typed in step 1; AI on the last part")
+
+	def test_the_time_hint_is_estimated_per_part_and_the_next_part_is_named(self):
+		rows = self.parts(["DATEV", "Webshop", "Bank"])
+		# an integration: 3 closed questions and a text, 70 s; the data part: 2 texts, 3 closed questions, 110 s
+		self.assertEqual([self.page(r)["set"]["minutes"] for r in rows], [1, 1, 1, 2])
+		definition = followups.get_set(self.KEY)
+		configuration = frappe.get_doc("Implementation Configuration", rows[0].configuration)
+		self.assertEqual(followups.minutes_of(definition, configuration), 5, "the card shows all parts together")
+		for row in rows[1:]:
+			row.db_set("status", "Planned")  # as the engine leaves them, so the Finish screen offers the next one
+		for row, item, following in zip(rows, ("DATEV", "Webshop", "Bank"), ("Webshop", "Bank", "your data")):
+			row.db_set("status", "Sent")
+			self.save(row, {f"direction|{item}": "Both ways", f"depth|{item}": "Manual"})
+			finish = self.page(row)["finish"]
+			self.assertEqual((finish["next_title"], finish["next_minutes"]), (following, 2 if following == "your data" else 1))
 
 	def test_no_integrations_is_one_part_with_the_data_questions_only(self):
 		(row,) = self.parts([])
@@ -852,6 +866,7 @@ class TestIntegrationsData(FollowupTestBase):
 	def test_register_checks_per_part_and_questions_part(self):
 		from phamos.configurator.followups.integrations_data import DEFINITION
 
-		for change in ({"blocks": {**DEFINITION["blocks"], "per_part": 0}}, {"questions_part": "first"}):
+		for change in ({"blocks": {**DEFINITION["blocks"], "per_part": 0}}, {"questions_part": "first"},
+				{"ai_question": "first"}):
 			self.assertRaises(ValueError, followups.register, {**DEFINITION, "key": "_test_bad", **change})
 		self.assertNotIn("_test_bad", followups._registry)

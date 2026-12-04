@@ -8,7 +8,8 @@ A set is a dict::
 	{
 		"key": "prior_erp_experience", "version": 1, "minutes": 3,
 		"title": _lt("..."), "summary": _lt("..."), "intro": _lt("..."),
-		"ai_question": True,  # the closing "Did you use an AI assistant?" (default True)
+		"ai_question": True | False | "last",  # the closing "Did you use an AI assistant?": every part, none, last part
+		"minutes": 3,  # the time hint; left out, it is estimated per part from the questions (SECONDS)
 		"questions": [{"key", "type", "label", "options": [(value, _lt(label))], "show_if": {key: value or [values]},
 			"required", "help", "max_length", "min" and "integer" (number), "write_to": ("Opportunity", "<field>"),
 			"heading": _lt("..."), "default_from": "<configuration field>",
@@ -16,6 +17,7 @@ A set is a dict::
 			"columns": [{"key", "type", "label", "required", "max_length"}], "add_label": _lt("...")}],
 		"blocks": {"items": "modules" | "integrations", "order": "level", "per_part": 4, "questions": [...]},
 		"questions_part": "last" | "own",  # with blocks: set-level questions on the last block part, or a part of their own
+		"questions_title": _lt("..."),  # names the part of its own, e.g. on "Continue with ... now"
 	}
 
 Types: single, multi, scale (1–5), text, yesno, number, date, reference, table, set_choice (kick-off only).
@@ -94,6 +96,8 @@ def register(definition):
 		raise ValueError(f"{key}: blocks can only be ordered by level, and only modules")
 	if blocks and "per_part" in blocks and not (isinstance(blocks["per_part"], int) and blocks["per_part"] >= 1):
 		raise ValueError(f"{key}: per_part must be a whole number of 1 or more")
+	if definition.get("ai_question", True) not in (True, False, "last"):
+		raise ValueError(f"{key}: ai_question is True, False or 'last'")
 	if definition.get("questions_part", "last") not in ("last", "own"):
 		raise ValueError(f"{key}: questions_part is 'last' or 'own'")
 	_registry[key] = definition
@@ -186,6 +190,34 @@ def items_of_part(definition, configuration, part):
 # --- the questions of one part --------------------------------------------------------------------------------
 
 
+# Seconds a prospect needs per question, by type: a first guess from survey practice (a closed question takes
+# 5–10 seconds, a free text half a minute to a minute, often less as many leave it empty). Questions behind a
+# show_if are not counted. To be replaced by the measured median once enough parts are answered.
+SECONDS = {"single": 10, "yesno": 5, "scale": 10, "multi": 15, "number": 15, "date": 15, "reference": 15,
+	"text": 40, "table": 40, "set_choice": 15}
+
+
+def part_title(definition, configuration, part, titles=None):
+	"""What a part is about, for "Continue with ... now": its blocks' headings, or the set's questions_title."""
+	items = items_of_part(definition, configuration, part)
+	if items:
+		return ", ".join(str((titles or {}).get(item, item)) for item in items)
+	return str(definition.get("questions_title") or "") or None
+
+
+def minutes_of(definition, configuration, part=None):
+	"""The time hint in whole minutes, at least 1: the set's fixed "minutes", else estimated from the questions of
+	`part`, or of all parts together when `part` is None (the card that offers the set)."""
+	if definition.get("minutes"):
+		return cint(definition["minutes"])
+	parts = part_count(definition, configuration)
+	seconds = 0
+	for one in [part] if part else range(1, parts + 1):
+		for section in questions_of_part(definition, configuration, one, parts):
+			seconds += sum(SECONDS.get(q["type"], 15) for q in section["questions"] if not q.get("show_if"))
+	return max(1, round(seconds / 60))
+
+
 def ai_questions():
 	return [
 		{"key": "ai_used", "type": "single", "required": False,
@@ -204,7 +236,8 @@ def questions_of_part(definition, configuration, part, parts, titles=None):
 		sections.append({"item": item, "title": titles.get(item, item), "questions": definition["blocks"]["questions"]})
 	if part == parts and definition.get("questions"):
 		sections.append({"item": None, "title": None, "questions": definition["questions"]})
-	if definition.get("ai_question", True) and definition["key"] != KICKOFF:
+	ai = definition.get("ai_question", True)
+	if ai and (ai != "last" or part == parts) and definition["key"] != KICKOFF:
 		sections.append({"item": None, "title": None, "questions": ai_questions()})
 	return sections
 

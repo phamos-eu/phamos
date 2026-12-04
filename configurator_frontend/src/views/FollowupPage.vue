@@ -50,7 +50,7 @@
 
 					<div v-if="finish.next_part" class="flex flex-wrap gap-2">
 						<Button variant="solid" size="md" :loading="busy" @click="continuePart">
-							{{ __("Continue with part {0} now", [finish.next_part]) }}
+							{{ finish.next_title ? __("Continue with {0} now", [finish.next_title]) : __("Continue with part {0} now", [finish.next_part]) }}
 						</Button>
 						<Button size="md" variant="ghost" @click="later">{{ __("Later") }}</Button>
 					</div>
