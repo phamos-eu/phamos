@@ -573,7 +573,8 @@ def load_modules(lang):
 		item["summary"] = localized(r, "summary", lang)
 		item["body"] = localized(r, "content", lang)
 		item["data"] = {"complexity": r.complexity, "duration": _duration(r.typical_duration), "key_person": r.key_person,
-			"books": module_books.get(r.name, [])}  # Bookstack Book names, shown when published (#2006)
+			"books": module_books.get(r.name, []),  # Bookstack Book names, shown when published (#2006)
+			"module": r.module}  # Implementation Module: dependencies and popularity (#2244)
 		items.append(item)
 	return items
 
@@ -999,7 +1000,13 @@ def build_profile(item, lang):
 			facts.append({"label": _("Complexity"), "value": _(item.data["complexity"])})
 		if item.data.get("duration"):
 			facts.append({"label": _("Typical duration"), "value": item.data["duration"]})
-		overview = [_("{0} is an ERPNext module that phamos introduces step by step, together with the people who will use it.").format(item.title)]
+		module = item.data.get("module") or frappe.db.get_value("Module Web Profile", item.name, "module")
+		popularity = module_popularity_label(module)
+		if popularity:  # a relative label only, never a number (#2244)
+			facts.append({"label": _("Popularity"), "value": popularity})
+		is_app = module and (frappe.db.get_value("Implementation Module", module, "kind") or "ERPNext module") != "ERPNext module"
+		overview = [(_("{0} is an app for ERPNext that phamos introduces step by step, together with the people who will use it.") if is_app
+			else _("{0} is an ERPNext module that phamos introduces step by step, together with the people who will use it.")).format(item.title)]
 		# Content first (guides, projects, industries), the people afterwards; the sidebar keeps the key person.
 		book_tiles = documentation_tiles(item.data.get("books"), lang)
 		if book_tiles:
@@ -1008,6 +1015,10 @@ def build_profile(item, lang):
 				intro += " " + _("The documentation is in German.")
 			sections.append({"title": _("Documentation"), "intro": intro, "tiles": book_tiles,
 				"count": len(book_tiles), "see_all": None})
+		together = works_best_together_tiles(module, lang)
+		if together:
+			sections.append({"title": _("Works best together with"), "tiles": together, "count": len(together), "see_all": None,
+				"intro": _("Modules and apps that {0} works best with, and why.").format(item.title)})
 		add_related(_("Implementations"), _("Projects in which {0} was introduced.").format(item.title),
 			"implementations", facet="module", values=[item.slug])
 		add_related(_("Industries"), _("Industries where {0} plays a central role.").format(item.title),
@@ -1125,6 +1136,38 @@ def documentation_tiles(book_names, lang):
 			icon=module_icon("file"), initials=books[n].title[:1], chips=[] if lang == "de" else [_("in German")])
 		for n in book_names if n in books
 	]
+
+
+# How strongly a module depends on another, as shown on the module page (#2244).
+DEPENDENCY_STRENGTH = {"High": "Strong dependency", "Medium": "Medium dependency", "Low": "Light dependency"}
+
+
+def works_best_together_tiles(module, lang):
+	"""Tiles for the modules ``module`` works best together with (Implementation Module > Works Best
+	Together With): the module's card with the reason as subtitle and the strength as chip. A module
+	without a published page gets a card without a link (phamos/phamos#2244)."""
+	from phamos.configurator.catalog import dependencies
+
+	if not module:
+		return []
+	pages = {m.data.get("module") or m.name: m for m in get_items("modules", lang)}
+	tiles = []
+	for dep in dependencies(module, lang):
+		page = pages.get(dep.module)
+		tile = dict(page) if page else _item("modules", frappe._dict(name=dep.module), lang, _(dep.module), None)
+		if not page:
+			tile["url"] = None
+		tile.update(subtitle=dep.reason, chips=[_(DEPENDENCY_STRENGTH.get(dep.strength, dep.strength))])
+		tiles.append(frappe._dict(tile))
+	return tiles
+
+
+def module_popularity_label(module):
+	"""The translated public popularity label of a module, or None (no numbers on the website)."""
+	from phamos.configurator.catalog import popularity, popularity_label
+
+	label = popularity_label(popularity(module).share) if module else None
+	return _(label) if label else None
 
 
 def modules_for_book(book_name, lang):

@@ -100,8 +100,9 @@ add_to_apps_screen = [
 		"route": "/ophice",
 		"has_permission": "phamos.api.ophice.check_tile_permission",
 	},
-	# Not a cockpit: opens the Desk workspace (#2028). The cockpit switcher and "Open in Cockpit"
-	# skip it (no route in spa_boot.COCKPITS, no phamos.api.bookstack module).
+	# Not a cockpit: opens the Desk workspace (#2028). The cockpit switcher only offers routes in
+	# spa_boot.COCKPITS; "Open in Cockpit" only takes tiles whose phamos.api.<name> module has a
+	# CockpitConfig. Neither applies to this tile.
 	{
 		"name": "bookstack",
 		"logo": "/assets/phamos/manifest/bookstack-icon-192.png",
@@ -264,6 +265,10 @@ SUBSCRIPTION_CONFIRMED_ROUTES = {"de": "de/anmeldung-bestaetigt", "en": "en/subs
 for _lang, _route in SUBSCRIPTION_CONFIRMED_ROUTES.items():
     website_route_rules.append({"from_route": f"/{_route}", "to_route": "web_profile/subscribed",
         "defaults": {"section": "events", "lang": _lang}})
+# Configurator (phamos/phamos#2246): a guest SPA, the language comes from the path.
+CONFIGURATOR_ROUTES = {"de": "de/konfigurator", "en": "en/configurator"}
+for _lang, _route in CONFIGURATOR_ROUTES.items():
+    website_route_rules.append({"from_route": f"/{_route}", "to_route": "configurator", "defaults": {"lang": _lang}})
 # Old URLs of the sections are redirected with Website Route Redirect records (Website Settings)
 # when a section goes live, not in code (phamos/phamos#1492).
 
@@ -312,6 +317,10 @@ update_website_context = [
 #	"methods": "phamos.utils.jinja_methods",
 #	"filters": "phamos.utils.jinja_filters"
 # }
+jinja = {
+	# print format "Configuration Summary" (#2247)
+	"methods": ["phamos.configurator.summary.configurator_summary"],
+}
 
 # Installation
 # ------------
@@ -334,7 +343,10 @@ after_migrate = [
 	"phamos.setup.event_schedule.ensure_event_schedule_fields",  # Event Schedule on Department (#1949)
 	"phamos.setup.item_grid.after_migrate",  # description column in item tables (#1858)
 	"phamos.setup.general_management.after_migrate",  # General Management Cockpit role and rights (#1946)
+	"phamos.setup.contracts.after_migrate",  # Contract Type on Contract, AVV and NDA (#2148)
 	"phamos.setup.implementation_cockpit.after_migrate",  # Implementation Cockpit role (#1671)
+	"phamos.setup.issue_chat_card.after_migrate",  # fields on the Issue chat's card (#2234)
+	"phamos.configurator.setup.after_migrate",  # follow-up consent on Lead, Lead Source "Configurator" (#2247)
 ]
 
 # Uninstallation
@@ -371,6 +383,9 @@ permission_query_conditions = {
 	"Idea Writing Session": "phamos.cockpits.permissions.idea_writing_session_query",
 	"Idea Vote": "phamos.cockpits.permissions.idea_vote_query",
 	"Version": "phamos.cockpits.permissions.version_query",
+	# trainers see only the Issue Assistant's skills (#2225)
+	"AI Skill": "phamos.ai_agents.permissions.ai_skill_query",
+	"AI Agent Run": "phamos.ai_agents.permissions.ai_agent_run_query",
 }
 
 has_permission = {
@@ -381,6 +396,8 @@ has_permission = {
 	"Idea Writing Session": "phamos.cockpits.permissions.idea_writing_session_has_permission",
 	"Idea Vote": "phamos.cockpits.permissions.idea_vote_has_permission",
 	"Version": "phamos.cockpits.permissions.version_has_permission",
+	"AI Skill": "phamos.ai_agents.permissions.ai_skill_has_permission",
+	"AI Agent Run": "phamos.ai_agents.permissions.ai_agent_run_has_permission",
 }
 
 # DocType Class
@@ -407,6 +424,10 @@ has_permission = {
 raven_document_link_override = "phamos.api.issue_chat.document_link"
 
 doc_events = {
+	# Configurator follow-ups (#1787): Sent may start the chain, Won / Lost / Cancelled end it.
+	"Implementation Configuration": {
+		"on_update": "phamos.configurator.followups.engine.on_configuration_update",
+	},
 	# Personal Cockpit: closed-on stamp, reschedule count, per-user refresh (#1553).
 	"ToDo": {
 		"before_insert": "phamos.cockpits.todo_hooks.before_insert",
@@ -417,6 +438,8 @@ doc_events = {
 			"phamos.api.issue_chat.sync_assignee",
 			# Closing or rescheduling a checklist item's ToDo updates the item (#1625).
 			"phamos.phamos.doctype.checklist.checklist_assignment.sync_item_from_todo",
+			# A person changing the Issue Assistant's assignment is a correction (#2225).
+			"phamos.ai_agents.agents.issue_feedback.on_todo_update",
 		],
 		"on_trash": [
 			"phamos.cockpits.todo_hooks.on_trash",
@@ -450,8 +473,14 @@ doc_events = {
         "on_update": [
             "phamos.events.team_daily_schedule.sync_events_from_parent",
             "phamos.web_profile.mirror.push_to_profiles",
+            # the team chat's members follow the team (#1978)
+            "phamos.cockpits.team_chat.on_team_update",
         ],
         "on_trash": "phamos.events.team_daily_schedule.cleanup_events_on_parent_trash"
+    },
+    # a team's chat is for the team's people only (#1978)
+    "Raven Channel Member": {
+        "before_insert": "phamos.cockpits.team_chat.check_channel_member",
     },
     "Communication": {
         "on_update": "phamos.events.communication.copy_attachments_to_reference_doc"
@@ -461,7 +490,13 @@ doc_events = {
     },
 	# Status changes and conversions show up in the record chats; closing archives them (#1621, #1622).
 	"Issue": {
-		"on_update": "phamos.api.issue_chat.on_record_update",
+		"on_update": [
+			# a new card in the chat when a field on it changes (#2234); before the chat may be archived
+			"phamos.api.issue_chat.post_card_on_change",
+			"phamos.api.issue_chat.on_record_update",
+			# the Issue Assistant learns from people correcting it (#2225)
+			"phamos.ai_agents.agents.issue_feedback.on_issue_update",
+		],
 		# the Issue Assistant's first look at a new Issue, in the background (#2111)
 		"after_insert": "phamos.ai_agents.agents.issue.on_issue_insert",
 	},
@@ -669,6 +704,8 @@ scheduler_events = {
         "phamos.phamos.doctype.implementation_release.implementation_release.refresh_all_release_checks",
         "phamos.api.send_daily_timesheet_comment_summary",
         "phamos.phamos.doctype.team.team.update_all_teams_weekly_holidays",
+        # Team Cockpit: successes found by the daily rules (#1981)
+        "phamos.cockpits.team_successes.run_all_teams",
         # MIS: on 1st only — previous calendar month; see create_monthly_implementation_summaries docstring
         "phamos.phamos.doctype.monthly_implementation_summary.create_monthly_implementation_summaries.create_monthly_implementation_summaries",
         "phamos.api.send_daily_birthday_wishes",
@@ -680,15 +717,23 @@ scheduler_events = {
         "phamos.marketing.billing.sync_payment_status",
         # Employment Contract: Upcoming -> Active -> Expired as dates pass (#1596)
         "phamos.phamos.doctype.employment_contract.employment_contract.update_contract_statuses",
+        # Issue Assistant: runs nobody corrected become Accepted (#2225)
+        "phamos.ai_agents.agents.issue_feedback.mark_accepted_daily",
     ],
     "weekly": [
         # Personal Cockpit: checklists left behind by ToDos deleted without hooks (#1554)
         "phamos.cockpits.maintenance.cleanup_orphan_todo_checklists",
+        # Implementation Doctype library: doctypes of every module from its repository (#2267)
+        "phamos.implementation.doctype_fetch.fetch_all",
     ],
     "monthly": [
         "phamos.api.send_monthly_comment_summary"
     ],
     "cron": {
+        # Configurator follow-ups (#1787): send what is due, remind, pause. Working days at 08:00, never at night.
+        "0 8 * * 1-5": [
+            "phamos.configurator.followups.engine.send_due_followups",
+        ],
         # Weekly customer report — every Monday at 07:00 server time.
         "0 7 * * 1": [
             "phamos.gitlab_integration.generate_weekly_report.send_weekly_reports_for_all_implementations",
@@ -696,6 +741,10 @@ scheduler_events = {
         # Keep GitLab projects/milestones/issues fresh, including already synced issues.
         "30 */2 * * *": [
             "phamos.gitlab_integration.gitlab_utils.sync_gitlab_data_background",
+        ],
+        # Team Cockpit: morning summary of what needs attention, weekdays (#2235).
+        "30 7 * * 1-5": [
+            "phamos.cockpits.team_attention.post_all_summaries",
         ],
         # Personal Cockpit: end focus sessions that ran past their limit (#1556).
         "*/5 * * * *": [
@@ -798,10 +847,15 @@ user_data_fields = [
 	{"doctype": "Idea Vote", "filter_by": "user"},
 	# Phriend's rating questions and answers (#2014)
 	{"doctype": "Phriend Feedback", "filter_by": "user", "redact_fields": ["comment"]},
+	# Configurator follow-ups and their answers, by the prospect's address (#1787)
+	{"doctype": "Configurator Follow-up", "filter_by": "contact_email"},
 	# Event attendees are matched by their email address (they have no user account).
 	{"doctype": "Attendee", "filter_by": "email", "redact_fields": ["first_name", "last_name", "full_name",
 		"phone", "company_name", "job_title", "notes", "follow_up_notes"]},
 ]
+
+# Automatically update python controller files with type annotations for this app.
+export_python_type_annotations = True
 
 # Authentication and authorization
 # --------------------------------

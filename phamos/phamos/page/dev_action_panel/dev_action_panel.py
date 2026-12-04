@@ -396,7 +396,10 @@ def get_time_stats():
             f"""
             SELECT
                 SUM(tr.actual_time)                     AS total_seconds,
-                SUM({billable_seconds_sql("tr")})       AS billable_seconds
+                SUM({billable_seconds_sql("tr")})       AS billable_seconds,
+                SUM(tr.timesheet_record_color = 'Green') AS green,
+                SUM(tr.timesheet_record_color = 'Amber') AS amber,
+                SUM(tr.timesheet_record_color = 'Red')   AS red
             FROM `tabTimesheet Record` tr
             WHERE tr.employee = %(employee)s
               AND tr.docstatus != 2
@@ -409,6 +412,7 @@ def get_time_stats():
         return {
             "total_seconds": int(row.get("total_seconds") or 0),
             "billable_seconds": int(row.get("billable_seconds") or 0),
+            "on_time": _on_time_shares(row.get("green"), row.get("amber"), row.get("red")),
         }
 
     return {
@@ -418,8 +422,27 @@ def get_time_stats():
     }
 
 
+def _on_time_shares(green, amber, red):
+    """On-time booking colour bar as in the Project Action Panel (#1965): the share of the period's
+    Timesheet Records per colour (Green: booked within an hour of its end, Amber: later that day,
+    Red: on another day), in percent of the records with a colour."""
+    green, amber, red = int(green or 0), int(amber or 0), int(red or 0)
+    total = green + amber + red
+    if not total:
+        return {"green": 0, "amber": 0, "red": 0}
+    return {
+        "green": round(green / total * 100, 2),
+        "amber": round(amber / total * 100, 2),
+        "red": round(red / total * 100, 2),
+    }
+
+
 def _empty_stats():
-    empty = {"total_seconds": 0, "billable_seconds": 0}
+    empty = {
+        "total_seconds": 0,
+        "billable_seconds": 0,
+        "on_time": {"green": 0, "amber": 0, "red": 0},
+    }
     return {"today": empty, "week": empty, "month": empty}
 
 

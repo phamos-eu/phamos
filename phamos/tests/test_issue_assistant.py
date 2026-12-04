@@ -912,8 +912,9 @@ class TestChat(IssueAssistantTestCase):
 		frappe.db.set_single_value("phamos Settings", "enable_issue_chat", 1)
 		if not frappe.db.exists("User", self.CHAT_USER):
 			frappe.get_doc({"doctype": "User", "email": self.CHAT_USER, "first_name": "Chat Colleague",
-				"send_welcome_email": 0, "roles": [{"role": "Support Team"}, {"role": "Raven User"}]}).insert(
-				ignore_permissions=True)
+				"send_welcome_email": 0, "roles": [{"role": "Support Team"}, {"role": "Raven User"},
+				# a colleague who may read the customers and projects they link (#2239 checks read on links)
+				{"role": "Sales User"}, {"role": "Projects User"}]}).insert(ignore_permissions=True)
 		self.project = frappe.db.exists("Project", {"project_name": self.PROJECT}) or frappe.get_doc(
 			{"doctype": "Project", "project_name": self.PROJECT, "status": "Open"}).insert(ignore_permissions=True).name
 		from phamos.ai_agents.agents import issue_chat_answer as chat
@@ -1001,12 +1002,20 @@ class TestChat(IssueAssistantTestCase):
 		self.answer(doc, self.reply_in_thread(brief, "first question"))
 		self.addressed(self.say(brief, "Stop please!")).assert_not_called()
 		self.assertTrue(self.chat.is_silent(doc.name))
-		bot_texts = frappe.get_all("Raven Message", filters={"channel_id": channel, "is_bot_message": 1}, pluck="text")
-		self.assertTrue(any("quiet" in (t or "") for t in bot_texts), bot_texts)
+		def confirmations():  # in the thread where "stop" was said
+			texts = frappe.get_all("Raven Message", filters={"channel_id": brief, "is_bot_message": 1}, pluck="text")
+			return [t for t in texts if "quiet" in (t or "")]
+		self.assertEqual(len(confirmations()), 1)
+		# "stop" again with an @mention: still silent, no second confirmation
+		bot_user = frappe.db.get_value("Raven Bot", setup.ASSISTANT_NAME, "raven_user")
+		again = self.say(brief, "stop")
+		again.append("mentions", {"user": bot_user})
+		self.addressed(again).assert_not_called()
+		self.assertEqual(len(confirmations()), 1)
+		self.assertTrue(self.chat.is_silent(doc.name))
 		# silent: neither the window nor a thread reply wakes it
 		self.addressed(self.reply_in_thread(brief, "and the invoice?")).assert_not_called()
 		# an @mention does
-		bot_user = frappe.db.get_value("Raven Bot", setup.ASSISTANT_NAME, "raven_user")
 		message = self.say(channel, "please check again")
 		message.append("mentions", {"user": bot_user})
 		self.addressed(message).assert_called_once()
@@ -1016,6 +1025,10 @@ class TestChat(IssueAssistantTestCase):
 		message = frappe._dict(text="<p>stop</p>")
 		self.assertTrue(self.chat.asks_for_silence(message))
 		self.assertTrue(self.chat.asks_for_silence(frappe._dict(text="<p>Ruhe bitte</p>")))
+		self.assertTrue(self.chat.asks_for_silence(frappe._dict(text="<p>Be quiet!</p>")))
+		# a silence word with any other word is a request, not a silence
+		self.assertFalse(self.chat.asks_for_silence(frappe._dict(text="<p>stop timer please</p>")))
+		self.assertFalse(self.chat.asks_for_silence(frappe._dict(text="<p>mute notifications?</p>")))
 		self.assertFalse(self.chat.asks_for_silence(frappe._dict(text="<p>can you stop the timer on this Issue</p>")))
 		self.assertFalse(self.chat.asks_for_silence(frappe._dict(text="<p>are you still there?</p>")))
 
@@ -1125,9 +1138,141 @@ class TestChat(IssueAssistantTestCase):
 		self.assertIn("raven down", run.error)
 		self.assertIn("project", run.fields_set)
 
+	def test_any_writable_field_is_set_as_the_asker(self):
+		frappe.db.set_value("Customer", CUSTOMER, setup.AI_ALLOWED_FIELD, 1)
+		doc, channel, brief = self.issue_with_brief()
+		self.llm.return_value = ({"answer": "Done.", "actions": [{"type": "set", "field": "resolution_details",
+			"value": "Reprinted with the new template."}]}, "mistral-test")
+		run, reply = self.answer(doc, self.reply_in_thread(brief, "set the resolution details: reprinted"))
+		self.assertEqual(run.status, "Completed", run.error)
+		self.assertIn("Reprinted", frappe.db.get_value("Issue", doc.name, "resolution_details") or "")
+		self.assertEqual(frappe.db.get_value("Issue", doc.name, "modified_by"), self.CHAT_USER)
+
+	def test_read_only_or_wrong_values_are_refused(self):
+		frappe.db.set_value("Customer", CUSTOMER, setup.AI_ALLOWED_FIELD, 1)
+		doc, channel, brief = self.issue_with_brief()
+		read_only = next(df.fieldname for df in frappe.get_meta("Issue").fields
+			if df.read_only and df.fieldtype in ("Data", "Datetime", "Date"))
+		self.llm.return_value = ({"answer": "ok", "actions": [{"type": "set", "field": read_only, "value": "x"},
+			{"type": "set", "field": "status", "value": "Bogus"}]}, "mistral-test")
+		run, reply = self.answer(doc, self.reply_in_thread(brief, "change those"))
+		self.assertEqual(frappe.db.get_value("Issue", doc.name, "status"), "Open")
+		self.assertEqual(reply.count(frappe._("I can't do that here: {0}").split(":")[0]), 2, reply)
+
+	def test_closing_asks_back_and_closes_on_yes(self):
+		frappe.db.set_value("Customer", CUSTOMER, setup.AI_ALLOWED_FIELD, 1)
+		doc, channel, brief = self.issue_with_brief()
+		self.llm.return_value = ({"answer": "OK.", "actions": [{"type": "set", "field": "status", "value": "Closed"}]},
+			"mistral-test")
+		run, reply = self.answer(doc, self.reply_in_thread(brief, "close it"))
+		self.assertEqual(frappe.db.get_value("Issue", doc.name, "status"), "Open")
+		self.assertIn(doc.name, reply)
+		self.llm.reset_mock()
+		run, reply = self.answer(doc, self.reply_in_thread(brief, "yes"))
+		self.assertEqual(frappe.db.get_value("Issue", doc.name, "status"), "Closed")
+		self.llm.assert_not_called()  # the yes is handled in code
+
+	def test_a_typo_in_the_customer_counts_when_it_is_clear(self):
+		frappe.db.set_value("Customer", CUSTOMER, setup.AI_ALLOWED_FIELD, 1)
+		doc, channel, brief = self.issue_with_brief()
+		frappe.db.set_value("Issue", doc.name, "customer", None)
+		typo = CUSTOMER.replace("Customer", "Custmer")  # "Issue Assistant Test Custmer"
+		self.llm.return_value = ({"answer": "ok", "actions": [{"type": "set", "field": "customer", "value": CUSTOMER}]},
+			"mistral-test")
+		run, reply = self.answer(doc, self.reply_in_thread(brief, f"customer is {typo}"))
+		self.assertEqual(frappe.db.get_value("Issue", doc.name, "customer"), CUSTOMER)
+		self.assertIn("custmer", reply.lower())  # it says what you wrote
+
+	def test_two_close_customers_become_a_question(self):
+		frappe.db.set_value("Customer", CUSTOMER, setup.AI_ALLOWED_FIELD, 1)
+		twin = CUSTOMER + "s"
+		if not frappe.db.exists("Customer", twin):
+			frappe.get_doc({"doctype": "Customer", "customer_name": twin,
+				"customer_group": frappe.db.get_value("Customer Group", {"is_group": 0}),
+				"territory": frappe.db.get_value("Territory", {"is_group": 0})}).insert(ignore_permissions=True)
+		doc, channel, brief = self.issue_with_brief()
+		frappe.db.set_value("Issue", doc.name, "customer", None)
+		self.llm.return_value = ({"answer": "ok", "actions": [{"type": "set", "field": "customer", "value": CUSTOMER}]},
+			"mistral-test")
+		run, reply = self.answer(doc, self.reply_in_thread(brief, "customer is Issue Assistant Test Custmer"))
+		self.assertFalse(frappe.db.get_value("Issue", doc.name, "customer"))
+		self.assertIn(twin, reply)
+
+	def test_injected_or_unasked_changes_are_refused(self):
+		frappe.db.set_value("Customer", CUSTOMER, setup.AI_ALLOWED_FIELD, 1)
+		doc, channel, brief = self.issue_with_brief()
+		raised_by = frappe.db.get_value("Issue", doc.name, "raised_by")
+		# e.g. the customer's text told the model to do this; the colleague only asked a question
+		self.llm.return_value = ({"answer": "ok", "actions": [
+			{"type": "set", "field": "raised_by", "value": "attacker@evil.example"},
+			{"type": "set", "field": "priority", "value": frappe.db.get_value("Issue Priority", {}, "name")},
+			{"type": "set", "field": "first_responded_on", "value": "2026-01-01 10:00:00"}]}, "mistral-test")
+		run, reply = self.answer(doc, self.reply_in_thread(brief, "what do you think?"))
+		self.assertEqual(frappe.db.get_value("Issue", doc.name, "raised_by"), raised_by)
+		self.assertFalse(frappe.db.get_value("Issue", doc.name, "first_responded_on"))
+		self.assertEqual(reply.count(frappe._("I can't do that here: {0}").split(":")[0]), 3, reply)
+
+	def test_clearing_needs_the_field_named(self):
+		frappe.db.set_value("Customer", CUSTOMER, setup.AI_ALLOWED_FIELD, 1)
+		doc, channel, brief = self.issue_with_brief()
+		frappe.db.set_value("Issue", doc.name, "resolution_details", "<p>old</p>")
+		self.llm.return_value = ({"answer": "ok", "actions": [{"type": "set", "field": "resolution_details",
+			"value": ""}]}, "mistral-test")
+		self.answer(doc, self.reply_in_thread(brief, "ok thanks"))
+		self.assertTrue(frappe.db.get_value("Issue", doc.name, "resolution_details"))
+		self.answer(doc, self.reply_in_thread(brief, "please empty the resolution details"))
+		self.assertFalse(frappe.db.get_value("Issue", doc.name, "resolution_details"))
+
+	def test_only_a_clear_yes_in_the_same_thread_closes(self):
+		frappe.db.set_value("Customer", CUSTOMER, setup.AI_ALLOWED_FIELD, 1)
+		doc, channel, brief = self.issue_with_brief()
+		self.llm.return_value = ({"answer": "OK.", "actions": [{"type": "set", "field": "status", "value": "Closed"}]},
+			"mistral-test")
+		self.answer(doc, self.reply_in_thread(brief, "close it"))
+		self.llm.return_value = ({"answer": "noted", "actions": []}, "mistral-test")
+		self.answer(doc, self.reply_in_thread(brief, "das ist falsch"))
+		self.answer(doc, self.reply_in_thread(brief, "bitte offen lassen"))
+		self.assertEqual(frappe.db.get_value("Issue", doc.name, "status"), "Open")
+		# a yes somewhere else (the main chat) is no answer to it
+		self.answer(doc, self.say(channel, "ok"))
+		self.assertEqual(frappe.db.get_value("Issue", doc.name, "status"), "Open")
+
+	def test_clearing_the_project_by_naming_the_field(self):
+		frappe.db.set_value("Customer", CUSTOMER, setup.AI_ALLOWED_FIELD, 1)
+		doc, channel, brief = self.issue_with_brief(project=self.project)
+		self.llm.return_value = ({"answer": "ok", "actions": [{"type": "set", "field": "project", "value": ""}]},
+			"mistral-test")
+		self.answer(doc, self.reply_in_thread(brief, "please remove the project"))
+		self.assertFalse(frappe.db.get_value("Issue", doc.name, "project"))
+
+	def test_field_list_and_value_checks(self):
+		from phamos.ai_agents.agents import issue_chat_fields as fields
+
+		doc, channel, brief = self.issue_with_brief()
+		writable = fields.writable_fields(doc, self.CHAT_USER)
+		self.assertNotIn("first_responded_on", writable)  # kept by the system
+		self.assertNotIn("company", writable)
+		self.assertFalse([f for f, df in writable.items() if df.hidden or df.read_only])
+		meta = frappe.get_meta("Issue")
+		check = next((df for df in meta.fields if df.fieldtype == "Check"), None)
+		if check:
+			self.assertEqual(fields.check_value(check, "yes"), (1, None))
+			self.assertTrue(fields.check_value(check, "maybe")[1])
+		date = next((df for df in meta.fields if df.fieldtype == "Date"), None)
+		if date:
+			self.assertEqual(fields.check_value(date, "2026-11-28"), ("2026-11-28", None))
+			self.assertTrue(fields.check_value(date, "someday")[1])
+		self.assertEqual(fields._score("Tim", ["time"]), 0)  # short names only when exact
+		described = fields.describe(doc, writable)
+		self.assertFalse([f for f, e in described.items() if writable[f].permlevel and "current" in e])
+		self.assertTrue(fields.says_yes("Ja"))
+		self.assertFalse(fields.says_yes("ok, warte noch"))
+
 	def test_named_means_a_whole_word(self):
-		self.assertTrue(self.chat.named_in_message("custom_implementation", "AG", "die ag soll es sein"))
-		self.assertFalse(self.chat.named_in_message("custom_implementation", "AG", "guten tag, bitte"))
+		from phamos.ai_agents.agents import issue_chat_fields as fields
+
+		self.assertTrue(fields._exact("AG", "die ag soll es sein"))
+		self.assertFalse(fields._exact("AG", "guten tag, bitte"))
 
 	def test_actions_outside_the_list_or_when_asking_back_are_not_applied(self):
 		frappe.db.set_value("Customer", CUSTOMER, setup.AI_ALLOWED_FIELD, 1)  # the model may be used
@@ -1159,3 +1304,482 @@ class TestChat(IssueAssistantTestCase):
 		self.assertIn("what do you know?", prompt)
 		self.assertIn(doc.name, prompt)
 		self.assertNotIn("Another customer's secret Issue", prompt)
+
+
+class TestChatContext(IssueAssistantTestCase):
+	"""#2238: what the chat answer knows beyond the Issue, only what every chat member may read."""
+
+	CHAT_USER = TestChat.CHAT_USER
+	PROJECT = TestChat.PROJECT
+	OTHER = "Issue Assistant Context Other Customer"
+	NO_READ = "issue-assistant-no-read@example.com"
+	# TestChat's helpers, without running its tests again
+	issue_with_brief = TestChat.issue_with_brief
+	say = TestChat.say
+	reply_in_thread = TestChat.reply_in_thread
+
+	def setUp(self):
+		super().setUp()
+		if "raven" not in frappe.get_installed_apps() or not frappe.get_all("Raven Workspace", limit=1):
+			self.skipTest("Raven with a workspace is needed")
+		frappe.db.set_single_value("phamos Settings", "enable_issue_chat", 1)
+		if not frappe.db.exists("User", self.CHAT_USER):
+			frappe.get_doc({"doctype": "User", "email": self.CHAT_USER, "first_name": "Chat Colleague",
+				"send_welcome_email": 0, "roles": [{"role": "Support Team"}, {"role": "Raven User"}]}).insert(
+				ignore_permissions=True)
+		from phamos.ai_agents.agents import issue_chat_answer as chat
+		from phamos.ai_agents.agents import issue_context
+
+		self.chat = chat
+		patch("phamos.ai_agents.agents.issue_chat_answer.llm.chat_json").start()
+
+		self.context = issue_context
+		for name in (CUSTOMER, self.OTHER):
+			if not frappe.db.exists("Customer", name):
+				frappe.get_doc({"doctype": "Customer", "customer_name": name,
+					"customer_group": frappe.db.get_value("Customer Group", {"is_group": 0}),
+					"territory": frappe.db.get_value("Territory", {"is_group": 0})}).insert(ignore_permissions=True)
+
+	def context_of(self, doc, asker=None):
+		# the chat only answers when the gate allows the Issue; related Issues follow their own gate
+		frappe.db.set_value("Customer", CUSTOMER, setup.AI_ALLOWED_FIELD, 1)
+		return self.context.build(doc, self.context.readers(doc.name, asker or self.CHAT_USER))
+
+	def test_related_issues_of_the_same_customer_only(self):
+		doc, channel, brief = self.issue_with_brief(customer=CUSTOMER)
+		same = self.issue(raised_by=self.CHAT_USER, customer=CUSTOMER, subject="Same customer, older")
+		other = self.issue(raised_by=self.CHAT_USER, customer=self.OTHER, subject="Other customer",
+			custom_implementation=doc.custom_implementation)
+		names = [r["name"] for r in self.context_of(doc)["related_issues"]]
+		self.assertIn(same.name, names)
+		self.assertNotIn(other.name, names)
+
+	def test_a_member_who_cannot_read_keeps_it_out(self):
+		doc, channel, brief = self.issue_with_brief(customer=CUSTOMER)
+		self.issue(raised_by=self.CHAT_USER, customer=CUSTOMER, subject="Related")
+		self.assertTrue(self.context_of(doc)["related_issues"])
+		if not frappe.db.exists("User", self.NO_READ):
+			frappe.get_doc({"doctype": "User", "email": self.NO_READ, "first_name": "No Read", "send_welcome_email": 0,
+				"roles": [{"role": "Raven User"}]}).insert(ignore_permissions=True)
+		raven_user = frappe.db.get_value("Raven User", {"user": self.NO_READ}, "name")
+		frappe.get_doc({"doctype": "Raven Channel Member", "channel_id": channel, "user_id": raven_user}).insert(
+			ignore_permissions=True)
+		context = self.context_of(doc)
+		self.assertEqual(context["related_issues"], [])
+		self.assertEqual(context["activity"], {})
+
+	def test_comments_and_emails_of_the_issue(self):
+		doc, channel, brief = self.issue_with_brief(customer=CUSTOMER)
+		doc.add_comment("Comment", "Customer called, it is about the March invoice")
+		frappe.get_doc({"doctype": "Communication", "communication_type": "Communication", "communication_medium": "Email",
+			"sent_or_received": "Received", "subject": "Re: invoice", "content": "<p>Here is the invoice number 4711</p>",
+			"sender": "anna@example.com", "reference_doctype": "Issue", "reference_name": doc.name}).insert(
+			ignore_permissions=True)
+		activity = self.context_of(doc)["activity"]
+		self.assertTrue(any("March invoice" in c["text"] for c in activity["comments"]))
+		self.assertTrue(any("4711" in e["text"] for e in activity["emails"]))
+
+	def test_time_without_money(self):
+		doc, channel, brief = self.issue_with_brief(customer=CUSTOMER)
+		task = frappe.get_doc({"doctype": "Task", "subject": "Look into it", "issue": doc.name}).insert(ignore_permissions=True)
+		sheet = frappe.get_doc({"doctype": "Timesheet", "time_logs": [{"activity_type": frappe.db.get_value("Activity Type", {}),
+			"from_time": frappe.utils.now_datetime(), "hours": 1.5, "task": task.name, "billing_rate": 120,
+			"costing_rate": 80}]})
+		sheet.flags.ignore_mandatory = True
+		sheet.flags.ignore_validate = True
+		sheet.insert(ignore_permissions=True)
+		# a colleague without read on Timesheet: the time stays out
+		self.assertEqual(self.context_of(doc)["time"], [])
+		frappe.get_doc("User", self.CHAT_USER).add_roles("Projects User")
+		rows = self.context_of(doc)["time"]
+		self.assertEqual([r["hours"] for r in rows], [1.5])
+		self.assertNotIn(self.assistant, self.context.readers(doc.name))  # the assistant is no reader
+		self.assertFalse(any("rate" in k or "amount" in k or "cost" in k for r in rows for k in r))
+
+	def test_context_is_in_the_prompt(self):
+		frappe.db.set_value("Customer", CUSTOMER, setup.AI_ALLOWED_FIELD, 1)
+		doc, channel, brief = self.issue_with_brief(customer=CUSTOMER)
+		related = self.issue(raised_by=self.CHAT_USER, customer=CUSTOMER, subject="Printing fails again")
+		message = self.reply_in_thread(brief, "is there a similar issue?")
+		prompt = self.chat.build_prompt(doc, message, self.CHAT_USER, False)
+		self.assertIn(related.name, prompt)
+		self.assertIn('"related_issues"', prompt)
+
+	def test_linked_records_of_another_customer_stay_out(self):
+		doc, channel, brief = self.issue_with_brief(customer=CUSTOMER)
+		foreign = frappe.get_doc({"doctype": "Project", "project_name": "Context Foreign Project", "status": "Open",
+			"customer": self.OTHER}).insert(ignore_permissions=True).name
+		frappe.db.set_value("Issue", doc.name, "project", foreign)
+		doc.reload()
+		self.assertNotIn("project", self.context_of(doc)["linked_records"])
+
+	def test_change_history_hides_hidden_fields(self):
+		doc, channel, brief = self.issue_with_brief(customer=CUSTOMER)
+		frappe.get_doc({"doctype": "Version", "ref_doctype": "Issue", "docname": doc.name, "data": frappe.as_json(
+			{"changed": [["priority", "Low", "High"], ["first_responded_on", "", "2026-11-28"]]})}).insert(
+			ignore_permissions=True)
+		fields = {c["field"] for c in self.context_of(doc)["activity"]["changes"]}
+		self.assertIn("priority", fields)
+		hidden = frappe.get_meta("Issue").get_field("first_responded_on")
+		if hidden and hidden.hidden and not hidden.show_on_timeline:
+			self.assertNotIn("first_responded_on", fields)
+
+	def test_nobody_known_means_nothing(self):
+		doc, channel, brief = self.issue_with_brief(customer=CUSTOMER)
+		self.assertFalse(self.context.readable("Issue", doc.name, []))
+		# an Issue chat that isn't private has readers we can't list: nothing is shared
+		self.assertEqual(frappe.db.get_value("Raven Channel", channel, "type"), "Private")
+		frappe.db.set_value("Raven Channel", channel, "type", "Public")
+		self.assertEqual(self.context.readers(doc.name, self.CHAT_USER), [])
+
+	def test_related_issues_follow_their_own_gate(self):
+		internal_project = frappe.get_doc({"doctype": "Project", "project_name": "Context Internal Project",
+			"status": "Open"}).insert(ignore_permissions=True).name
+		doc, channel, brief = self.issue_with_brief(custom_implementation=None, project=internal_project)
+		internal = self.issue(raised_by=DESK_USER, subject="Internal, same project", project=internal_project)
+		outside = self.issue(raised_by="someone@outside.example", subject="Outside sender", project=internal_project)
+		frappe.db.set_value("Issue", outside.name, "owner", "Guest")  # came in by e-mail, nobody logged in
+		frappe.db.set_value("Issue", internal.name, "owner", DESK_USER)  # a colleague, logged in
+		for name in (doc.name, internal.name):
+			frappe.db.set_value("Issue", name, "customer", None)
+		frappe.db.set_value("Issue", outside.name, "customer", None)
+		doc.reload()
+		names = [r["name"] for r in self.context_of(doc)["related_issues"]]
+		self.assertIn(internal.name, names)
+		self.assertNotIn(outside.name, names)
+
+	def test_open_todos_of_a_readable_issue(self):
+		doc, channel, brief = self.issue_with_brief(customer=CUSTOMER)
+		self.assertTrue(self.context_of(doc)["linked_records"]["open_todos"])  # the assistant's own assignment
+
+
+class LearningTestCase(IssueAssistantTestCase):
+	"""Fixtures for #2225 / #2226: a customer with one contact, Implementation and project, and a trainer."""
+
+	CUSTOMER = "Issue Assistant Learning Customer"
+	SENDER = "issue-assistant-learning@learning.example"
+	IMPLEMENTATION = "IA-LEARN-TEST"
+	TRAINER = "issue-assistant-trainer@example.com"
+
+	def setUp(self):
+		super().setUp()
+		frappe.reload_doc("ai_agents", "doctype", "issue_assistant_settings")
+		from phamos.ai_agents import feedback
+		from phamos.ai_agents.agents import issue_feedback
+
+		self.feedback, self.learning = feedback, issue_feedback
+		self.enqueue = patch("phamos.ai_agents.agents.issue_feedback.frappe.enqueue").start()
+		if not frappe.db.exists("Customer", self.CUSTOMER):
+			frappe.get_doc({"doctype": "Customer", "customer_name": self.CUSTOMER,
+				"customer_group": frappe.db.get_value("Customer Group", {"is_group": 0}),
+				"territory": frappe.db.get_value("Territory", {"is_group": 0})}).insert(ignore_permissions=True)
+		frappe.db.set_value("Customer", self.CUSTOMER, setup.AI_ALLOWED_FIELD, 1)
+		frappe.get_doc({"doctype": "Contact", "first_name": "Learning Sender",
+			"email_ids": [{"email_id": self.SENDER, "is_primary": 1}],
+			"links": [{"link_doctype": "Customer", "link_name": self.CUSTOMER}]}).insert(ignore_permissions=True)
+		self.implementation(self.IMPLEMENTATION, customer=self.CUSTOMER)
+		self.project = self.make_project("Issue Assistant Learning Project", users=[DESK_USER], own=True)
+		if not frappe.db.exists("User", self.TRAINER):
+			frappe.get_doc({"doctype": "User", "email": self.TRAINER, "first_name": "Trainer", "send_welcome_email": 0,
+				"roles": [{"role": "Issue Assistant Trainer"}]}).insert(ignore_permissions=True)
+
+	def make_project(self, name, users=(), own=False):
+		"""A project; only the first one belongs to the Implementation, so Identify finds exactly one."""
+		return frappe.get_doc({"doctype": "Project", "project_name": name, "status": "Open", "customer": self.CUSTOMER,
+			"custom_implementation": self.IMPLEMENTATION if own else None, "users": [{"user": u} for u in users]}).insert(
+			ignore_permissions=True).name
+
+	def run_with(self, doc, answer=None):
+		with patch("phamos.ai_agents.agents.issue_classify.llm.chat_json", return_value=(answer or {}, "mistral-test")):
+			return self.run_assistant(doc)
+
+	def as_user(self, user):
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user(user)
+
+	def change(self, doc, user=DESK_USER, **values):
+		"""A person changes the Issue (the hooks of this branch run on save)."""
+		doc.reload()
+		doc.update(values)
+		self.as_user(user)
+		doc.save(ignore_permissions=True)
+		frappe.set_user("Administrator")
+		return frappe.get_doc("AI Agent Run", frappe.db.get_value("AI Agent Run", {"reference_name": doc.name}, "name",
+			order_by="creation desc"))
+
+
+
+class TestLearning(LearningTestCase):
+	"""#2225: the assistant learns from people correcting it; nothing applies before a trainer accepts."""
+
+	def test_settings_have_the_learning_defaults(self):
+		frappe.db.sql("delete from `tabSingles` where doctype=%s and field in ('accept_after_days', 'stats_window_days')",
+			(setup.SETTINGS,))
+		from phamos.patches.v1_0 import issue_assistant_learning_defaults
+
+		issue_assistant_learning_defaults.execute()
+		frappe.db.value_cache.pop(setup.SETTINGS, None)
+		self.assertEqual(frappe.db.get_single_value(setup.SETTINGS, "accept_after_days"), 7)
+		self.assertEqual(frappe.db.get_single_value(setup.SETTINGS, "stats_window_days"), 90)
+		frappe.db.set_single_value(setup.SETTINGS, "accept_after_days", 3)
+		issue_assistant_learning_defaults.execute()  # a chosen value stays
+		frappe.db.value_cache.pop(setup.SETTINGS, None)
+		self.assertEqual(frappe.db.get_single_value(setup.SETTINGS, "accept_after_days"), 3)
+
+	def test_changed_project_is_a_correction_and_suggests_a_mapping_rule(self):
+		doc = self.issue(raised_by=self.SENDER)
+		run = self.run_with(doc)
+		self.assertIn("project", run.fields_set)
+		other = self.make_project("Issue Assistant Learning Other")
+		run = self.change(doc, project=other)
+		self.assertEqual((run.outcome, run.corrected_by), ("Corrected", DESK_USER))
+		key = self.learning.suggestion_key("sender", "project", self.SENDER, other)
+		skill = frappe.get_doc("AI Skill", {"suggestion_key": key})
+		self.assertEqual((skill.origin, skill.enabled, skill.handler, skill.occurrences), ("Suggested", 0, "sender_mapping", 1))
+		self.assertEqual(frappe.parse_json(skill.params)["values"], {"project": other})
+		# the same correction on the next Issue counts the suggestion again
+		second = self.issue(raised_by=self.SENDER, subject="Second")
+		self.run_with(second)
+		self.change(second, project=other)
+		self.assertEqual(frappe.db.get_value("AI Skill", skill.name, "occurrences"), 2)
+
+	def test_a_change_by_an_ai_user_is_no_correction(self):
+		doc = self.issue(raised_by=self.SENDER)
+		self.run_with(doc)
+		run = self.change(doc, user=self.assistant, project=self.make_project("Issue Assistant Learning AI"))
+		self.assertFalse(run.outcome)
+		self.assertFalse(frappe.db.exists("AI Skill", {"suggestion_key": ("like", "Issue::sender::project::%")}))
+
+	def test_reassigning_away_from_its_person_suggests_a_prompt_rule(self):
+		doc = self.issue(raised_by=self.SENDER, priority="High")
+		answer = {"person": {"user": DESK_USER, "confidence": "strong", "reason": "project member"}}
+		self.run_with(doc, answer)
+		self.assertIn(DESK_USER, self.assignees(doc))
+		from frappe.desk.form.assign_to import remove
+
+		remove("Issue", doc.name, DESK_USER)  # by Administrator, a person
+		run = frappe.get_doc("AI Agent Run", {"reference_name": doc.name})
+		self.assertEqual(run.outcome, "Corrected")
+		skill = frappe.get_doc("AI Skill", {"suggestion_key": ("like", "Issue::rule::person::%")})
+		self.assertEqual((skill.phase, skill.party_doctype, skill.party, skill.enabled), ("Classify", "Customer", doc.customer, 0))
+		self.assertIn(frappe.utils.get_fullname(DESK_USER), skill.prompt_rules[0].action)
+		# the model may word it better, in the background
+		self.assertTrue(any(c.args and c.args[0] is self.learning.draft_wording for c in self.enqueue.call_args_list))
+
+	def test_runs_without_correction_become_accepted(self):
+		doc = self.issue(raised_by=self.SENDER)
+		run = self.run_with(doc)
+		self.learning.mark_accepted_daily()
+		self.assertFalse(frappe.db.get_value("AI Agent Run", run.name, "outcome"))
+		run.db_set("finished_at", frappe.utils.add_days(frappe.utils.now_datetime(), -8))
+		self.learning.mark_accepted_daily()
+		self.assertEqual(frappe.db.get_value("AI Agent Run", run.name, "outcome"), "Accepted")
+		# closed earlier: accepted at once
+		closed = self.issue(raised_by=self.SENDER, subject="Closed early")
+		run = self.run_with(closed)
+		frappe.db.set_value("Issue", closed.name, "status", "Closed")
+		self.learning.mark_accepted_daily()
+		self.assertEqual(frappe.db.get_value("AI Agent Run", run.name, "outcome"), "Accepted")
+
+	def test_accepted_mapping_rule_sets_the_implementation_for_that_sender(self):
+		sender = "nobody-knows-me@unknown-learning.example"
+		doc = self.issue(raised_by=sender)
+		run = self.run_with(doc)
+		self.assertFalse(frappe.db.get_value("Issue", doc.name, "custom_implementation"))
+		self.change(doc, custom_implementation=self.IMPLEMENTATION)
+		skill = frappe.db.get_value("AI Skill", {"suggestion_key": ("like", "Issue::sender::custom_implementation::%")})
+		self.assertFalse(skill, "nothing set by the run, so nothing to correct")
+		# a rule written from a correction elsewhere, accepted by a trainer
+		key = self.learning.suggestion_key("sender", "custom_implementation", sender, self.IMPLEMENTATION)
+		name = self.feedback.suggestion(key, run, lambda: {"skill_name": "rule", "phase": "Identify", "order": 5,
+			"handler": "sender_mapping", "params": frappe.as_json({"match": sender,
+			"values": {"custom_implementation": self.IMPLEMENTATION}})})
+		next_doc = self.issue(raised_by=sender, subject="Next")
+		self.run_with(next_doc)
+		self.assertFalse(frappe.db.get_value("Issue", next_doc.name, "custom_implementation"), "not before accepting")
+		self.as_user(self.TRAINER)
+		self.feedback.accept_suggestion(name)
+		frappe.set_user("Administrator")
+		third = self.issue(raised_by=sender, subject="Third")
+		self.run_with(third)
+		self.assertEqual(frappe.db.get_value("Issue", third.name, "custom_implementation"), self.IMPLEMENTATION)
+
+	def test_ai_users_never_accept_trainers_do_dismissed_stays_dismissed(self):
+		doc = self.issue(raised_by=self.SENDER)
+		self.run_with(doc)
+		other = self.make_project("Issue Assistant Learning Dismiss")
+		run = self.change(doc, project=other)
+		key = self.learning.suggestion_key("sender", "project", self.SENDER, other)
+		name = frappe.db.get_value("AI Skill", {"suggestion_key": key})
+		self.as_user(self.assistant)
+		# refused for being an AI agent, not merely for lacking write
+		with patch("frappe.model.document.Document.check_permission"), self.assertRaises(frappe.PermissionError):
+			self.feedback.accept_suggestion(name)
+		frappe.set_user(self.TRAINER)
+		self.feedback.dismiss_suggestion(name)
+		frappe.set_user("Administrator")
+		self.feedback.suggestion(key, run, lambda: {"skill_name": "again"})
+		row = frappe.db.get_value("AI Skill", name, ["dismissed", "occurrences", "enabled"], as_dict=True)
+		self.assertEqual((row.dismissed, row.occurrences, row.enabled), (1, 1, 0))
+		self.assertEqual(frappe.db.count("AI Skill", {"suggestion_key": key}), 1)
+
+	def test_trainer_writes_only_the_issue_assistants_skills(self):
+		from phamos.ai_agents import permissions
+
+		mine = frappe.get_doc({"doctype": "AI Skill", "agent": setup.ASSISTANT_NAME})
+		other = frappe.get_doc({"doctype": "AI Skill", "agent": "Some Accounting Agent"})
+		self.assertTrue(permissions.ai_skill_has_permission(mine, "write", self.TRAINER))
+		self.assertFalse(permissions.ai_skill_has_permission(other, "write", self.TRAINER))
+		self.assertFalse(permissions.ai_skill_has_permission(mine, "write", DESK_USER))
+		self.assertIn(setup.ASSISTANT_NAME, permissions.ai_skill_query(self.TRAINER))
+		# the assistant's own role has no write on AI Skill
+		self.assertFalse(frappe.has_permission("AI Skill", "write", user=self.assistant))
+
+	def test_prompt_rules_of_the_customer_reach_the_model(self):
+		doc = self.issue(raised_by=self.SENDER)
+		skill = frappe.get_doc({"doctype": "AI Skill", "agent": setup.ASSISTANT_NAME, "skill_name": "rule", "enabled": 1,
+			"origin": "Learned", "phase": "Classify", "order": 50, "party_doctype": "Customer", "party": doc.customer,
+			"prompt_rules": [{"enabled": 1, "order": 1, "case_description": "Payroll exports",
+				"action": "Suggest Maria as the person."}]}).insert(ignore_permissions=True)
+		with patch("phamos.ai_agents.agents.issue_classify.llm.chat_json", return_value=({}, "mistral-test")) as chat:
+			self.run_assistant(doc)
+		self.assertIn("Suggest Maria as the person.", chat.call_args[0][0])
+		self.assertTrue(skill.name)
+
+	def test_a_closed_assignment_is_no_correction(self):
+		doc = self.issue(raised_by=self.SENDER, priority="High")
+		self.run_with(doc, {"person": {"user": DESK_USER, "confidence": "strong", "reason": "project member"}})
+		todo = frappe.get_doc("ToDo", {"reference_name": doc.name, "allocated_to": DESK_USER})
+		self.as_user(DESK_USER)
+		todo.status = "Closed"  # done, not removed
+		todo.save(ignore_permissions=True)
+		frappe.set_user("Administrator")
+		self.assertFalse(frappe.db.get_value("AI Agent Run", {"reference_name": doc.name}, "outcome"))
+
+	def test_a_suggested_prompt_rule_does_not_reach_the_model(self):
+		doc = self.issue(raised_by=self.SENDER)
+		frappe.get_doc({"doctype": "AI Skill", "agent": setup.ASSISTANT_NAME, "skill_name": "rule", "enabled": 0,
+			"origin": "Suggested", "phase": "Classify", "order": 50, "party_doctype": "Customer", "party": doc.customer,
+			"prompt_rules": [{"enabled": 1, "order": 1, "case_description": "x", "action": "Never seen."}]}).insert(
+			ignore_permissions=True)
+		with patch("phamos.ai_agents.agents.issue_classify.llm.chat_json", return_value=({}, "mistral-test")) as chat:
+			self.run_assistant(doc)
+		self.assertNotIn("Never seen.", chat.call_args[0][0])
+
+	def test_trainer_permissions_end_to_end(self):
+		mine = frappe.get_doc({"doctype": "AI Skill", "agent": setup.ASSISTANT_NAME, "skill_name": "x"})
+		self.assertTrue(frappe.has_permission("AI Skill", "write", doc=mine, user=self.TRAINER))
+		self.assertFalse(frappe.has_permission("AI Skill", "write", doc=mine, user=DESK_USER))
+		from phamos.ai_agents import permissions
+
+		other_run = frappe.get_doc({"doctype": "AI Agent Run", "agent": "Some Accounting Agent"})
+		own_run = frappe.get_doc({"doctype": "AI Agent Run", "agent": setup.ASSISTANT_NAME})
+		self.assertFalse(permissions.ai_agent_run_has_permission(other_run, "read", self.TRAINER))
+		self.assertTrue(permissions.ai_agent_run_has_permission(own_run, "read", self.TRAINER))
+		self.assertIn(setup.ASSISTANT_NAME, permissions.ai_agent_run_query(self.TRAINER))
+
+	def test_model_wording_never_overwrites_an_accepted_rule(self):
+		doc = self.issue(raised_by=self.SENDER)
+		skill = frappe.get_doc({"doctype": "AI Skill", "agent": setup.ASSISTANT_NAME, "skill_name": "rule", "enabled": 0,
+			"origin": "Suggested", "phase": "Classify", "order": 50, "party_doctype": "Customer", "party": doc.customer,
+			"prompt_rules": [{"enabled": 1, "order": 1, "case_description": "case", "action": "template"}]}).insert(
+			ignore_permissions=True)
+
+		def accept_meanwhile(*args, **kwargs):
+			frappe.db.set_value("AI Skill", skill.name, {"origin": "Learned", "enabled": 1})
+			return ({"case_description": "from the model", "action": "model text"}, "mistral-test")
+
+		with patch("phamos.ai_agents.llm.chat_json", side_effect=accept_meanwhile), \
+				patch("phamos.ai_agents.agents.issue_feedback.frappe.db.commit"):
+			self.learning.draft_wording(skill.name, doc.name)
+		self.assertEqual(frappe.db.get_value("AI Prompt Rule", skill.prompt_rules[0].name, "action"), "template")
+
+	def test_a_different_value_is_a_different_suggestion(self):
+		doc = self.issue(raised_by=self.SENDER)
+		self.run_with(doc)
+		first, second = self.make_project("Issue Assistant Learning A"), self.make_project("Issue Assistant Learning B")
+		self.change(doc, project=first)
+		self.change(doc, project=second)
+		keys = frappe.get_all("AI Skill", filters={"suggestion_key": ("like", "Issue::sender::project::%")},
+			pluck="suggestion_key")
+		self.assertEqual(sorted(keys), sorted([self.learning.suggestion_key("sender", "project", self.SENDER, first),
+			self.learning.suggestion_key("sender", "project", self.SENDER, second)]))
+
+	def test_changes_after_the_accept_window_are_no_correction(self):
+		doc = self.issue(raised_by=self.SENDER)
+		run = self.run_with(doc)
+		run.db_set("finished_at", frappe.utils.add_days(frappe.utils.now_datetime(), -8))
+		run = self.change(doc, project=self.make_project("Issue Assistant Learning Late"))
+		self.assertFalse(run.outcome)
+		# an Accepted run stays Accepted, also inside the window
+		second = self.issue(raised_by=self.SENDER, subject="Accepted")
+		run = self.run_with(second)
+		run.db_set("outcome", "Accepted")
+		run = self.change(second, project=self.make_project("Issue Assistant Learning Late 2"))
+		self.assertEqual(run.outcome, "Accepted")
+
+	def test_person_rate_counts_uncorrected_picks(self):
+		before = self.learning.rates()["groups"].get("person", {"set": 0, "corrected": 0})
+		doc = self.issue(raised_by=self.SENDER, priority="High")
+		self.run_with(doc, {"person": {"user": DESK_USER, "confidence": "strong", "reason": "project member"}})
+		after = self.learning.rates()["groups"]["person"]
+		# other runs in the window may exist: compare before and after (AI review on !1392)
+		self.assertEqual((after["set"], after["corrected"]), (before["set"] + 1, before["corrected"]))
+
+	def test_settings_need_at_least_one_day(self):
+		settings = frappe.get_single(setup.SETTINGS)
+		settings.accept_after_days = 0
+		with self.assertRaises(frappe.ValidationError):
+			settings.save(ignore_permissions=True)
+
+	def test_chat_answers_are_not_compared_or_counted(self):
+		doc = self.issue(raised_by=self.SENDER)
+		run = self.run_with(doc)
+		# a later chat answer (#2116) must not hide the intake run from the comparison
+		frappe.get_doc({"doctype": "AI Agent Run", "agent": setup.ASSISTANT_NAME, "reference_doctype": "Issue",
+			"reference_name": doc.name, "trigger": "Chat", "status": "Completed", "fields_set": "status"}).insert(
+			ignore_permissions=True)
+		self.assertEqual(self.feedback.latest_run(setup.ASSISTANT_NAME, "Issue", doc.name).name, run.name)
+		self.assertNotIn("status", self.learning.rates()["fields"])
+
+	def test_rates_count_corrections_per_step(self):
+		doc = self.issue(raised_by=self.SENDER)
+		self.run_with(doc)
+		self.change(doc, project=self.make_project("Issue Assistant Learning Rates"))
+		rates = self.learning.rates()
+		self.assertGreaterEqual(rates["groups"]["identify"]["corrected"], 1)
+		self.assertGreaterEqual(rates["fields"]["project"]["set"], 1)
+
+
+class TestLearningView(LearningTestCase):
+	"""#2226: the shared learning view's API for the Issue Assistant."""
+
+	def test_issue_learning_needs_the_trainer_role(self):
+		from phamos.api import ai_skills
+
+		self.as_user(DESK_USER)
+		with self.assertRaises(frappe.PermissionError):
+			ai_skills.get_learning("Issue")
+		self.assertEqual(ai_skills.can_see_learning("Issue"), 0)
+		frappe.set_user(self.TRAINER)
+		data = ai_skills.get_learning("Issue")
+		self.assertEqual(ai_skills.can_see_learning("Issue"), 1)
+		self.assertEqual((data["can_write"], data["days"]), (1, 90))
+		self.assertEqual(set(data["rates"]) >= {"groups", "fields", "field_groups"}, True)
+		self.assertIn("recent_runs", data)
+
+	def test_trainer_accepts_with_edited_wording(self):
+		from phamos.api import ai_skills
+
+		doc = self.issue(raised_by=self.SENDER, priority="High")
+		self.run_with(doc, {"person": {"user": DESK_USER, "confidence": "strong", "reason": "project member"}})
+		from frappe.desk.form.assign_to import remove
+
+		remove("Issue", doc.name, DESK_USER)
+		name = frappe.db.get_value("AI Skill", {"suggestion_key": ("like", "Issue::rule::person::%")})
+		self.as_user(self.TRAINER)
+		suggestion = next(s for s in ai_skills.get_learning("Issue")["suggestions"] if s["name"] == name)
+		rule = dict(suggestion["rules"][0], case_description="Payroll exports", action="Suggest nobody.")
+		ai_skills.accept_suggestion(name, prompt_rules=frappe.as_json([rule]), modified=suggestion["modified"])
+		skill = frappe.get_doc("AI Skill", name)
+		self.assertEqual((skill.origin, skill.enabled, skill.prompt_rules[0].action), ("Learned", 1, "Suggest nobody."))
