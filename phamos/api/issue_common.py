@@ -18,7 +18,7 @@ from frappe.desk.form.load import get_assignments
 from frappe.utils import get_fullname
 
 ACTIVE_STATUSES = ("Open", "Replied", "On Hold", "Resolved")
-ALLOWED_STATUSES = ("Open", "Replied", "On Hold", "Resolved", "Closed")
+ALLOWED_STATUSES = ("Open", "Replied", "On Hold", "Resolved", "Closed", "Merged")
 LIST_FIELDS = [
 	"name",
 	"subject",

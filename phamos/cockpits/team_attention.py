@@ -28,7 +28,7 @@ NOTICE = "Team Attention Notice"
 
 DONE_STATUS = {
 	# Issue statuses that are done; Task statuses that are done or not real work
-	"Issue": ["Resolved", "Closed"],
+	"Issue": ["Resolved", "Closed", "Merged"],  # Merged: a Phriend report merged into another
 	"Task": ["Completed", "Cancelled", "Template"],
 }
 # Issues waiting on the customer: nothing the team can do, so not "idle" (plus each SLA's pause statuses)
