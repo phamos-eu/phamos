@@ -65,9 +65,54 @@ def enabled():
 	return bool(cint(frappe.db.get_single_value("Configurator Settings", "followups_enabled")))
 
 
+# A reference matches with the prospect's industry (+3) or at least two modules in common (+1 each) (#1792).
+INDUSTRY_SCORE = 3
+MIN_REFERENCE_SCORE = 2
+
+
 def find_reference(configuration):
-	"""The customer reference matching the configuration, or None. #1792 brings the picker."""
-	return None
+	"""The published customer reference (Implementation Web Profile) closest to the configuration, or None below
+	MIN_REFERENCE_SCORE. The industry is the Lead's (step 1 doesn't ask it); ties go by sort order, then name."""
+	config = _config(configuration)
+	industry = frappe.db.get_value("Lead", config.lead, "industry") if config.lead else None
+	modules = {row.module for row in config.modules if row.module}
+	profiles = frappe.get_all("Implementation Web Profile", filters={"published": 1,
+		"implementation_status": ["!=", "Cancelled"]}, fields=["name", "industry", "sort_order"])
+	if not profiles:
+		return None
+	# A reference lists Module Web Profiles; each belongs to an Implementation Module, as the configuration's do.
+	module_of = dict(frappe.get_all("Module Web Profile", fields=["name", "module"], as_list=True))
+	shown = {}
+	for row in frappe.get_all("Web Profile Module", filters={"parenttype": "Implementation Web Profile",
+			"parent": ["in", [p.name for p in profiles]]}, fields=["parent", "module"]):
+		shown.setdefault(row.parent, set()).add(module_of.get(row.module) or row.module)
+	best = None
+	for profile in profiles:
+		score = (INDUSTRY_SCORE if industry and profile.industry == industry else 0) + len(
+			modules & shown.get(profile.name, set()))
+		key = (-score, cint(profile.sort_order), profile.name)
+		if score >= MIN_REFERENCE_SCORE and (best is None or key < best[0]):
+			best = (key, profile.name)
+	return best[1] if best else None
+
+
+def reference_card(name, lang):
+	"""What the page shows of the reference: {name, title, subtitle, url, industry, modules: [(module, label)]}."""
+	from phamos.web_profile.sections import get_items
+
+	item = next((one for one in get_items("implementations", lang) if one["name"] == name), None)
+	if not item:
+		return None
+	module_of = dict(frappe.get_all("Module Web Profile", fields=["name", "module"], as_list=True))
+	titles = _titles()
+	modules = []
+	for row in frappe.get_all("Web Profile Module", filters={"parenttype": "Implementation Web Profile", "parent": name},
+			fields=["module"], order_by="idx asc"):
+		module = module_of.get(row.module) or row.module
+		modules.append((module, _(titles.get(module) or module)))
+	industry = next(iter((item["labels"].get("industry") or {}).values()), "")
+	return {"name": name, "title": item["title"], "subtitle": item["subtitle"], "url": item["url"],
+		"industry": industry, "modules": modules}
 
 
 # --- start and stop ------------------------------------------------------------------------------------------
@@ -273,6 +318,8 @@ def send_invite(row, now=None):
 	config = _config(row.configuration)
 	if _stopped(row, config) or cint(config.followups_paused):
 		return False
+	if row.question_set == REFERENCE_SET and not _has_reference(row, config):
+		return False
 	row.communication = send_mail(row, config, "invite")
 	row.status = "Sent"
 	row.sent_on = now or now_datetime()
@@ -282,6 +329,24 @@ def send_invite(row, now=None):
 	row.last_reminder_on = None
 	row.save(ignore_permissions=True)
 	return True
+
+
+def _has_reference(row, config):
+	"""The reading set needs a published reference: the one on the row (Sales may have set it by hand), else the
+	picker's. None, e.g. unpublished meanwhile: Skipped no_matching_reference, a ToDo for Sales, and the next set."""
+	if row.reference and frappe.db.get_value("Implementation Web Profile", row.reference, "published"):
+		return True
+	row.reference = find_reference(config)
+	if row.reference:
+		return True
+	_close(row, "Skipped", "no_matching_reference")
+	_assign(row, config, _("No matching customer reference for the follow-up questions; pick one by hand on {0}.").format(
+		row.name))
+	row.save(ignore_permissions=True)
+	remaining = remaining_sets(config)
+	if remaining:
+		schedule_set(config, remaining[0], now=False)
+	return False
 
 
 def send_due_followups():
@@ -400,7 +465,23 @@ def sections(row, config):
 				continue
 			questions.append(question)
 		definition["questions"] = questions
+	elif row.question_set == REFERENCE_SET:
+		definition = _with_reference(definition, row)
 	return definition, questions_of_part(definition, config, row.part, row.part_count, _titles())
+
+
+def _with_reference(definition, row):
+	"""The reading set with the row's reference: the card on the reference question, its modules as options."""
+	card = reference_card(row.reference, frappe.local.lang) if row.reference else None
+	aspects = [*(card["modules"] if card else []), ("Industry", _("The industry")), ("Company size", _("The company size"))]
+	questions = []
+	for question in definition["questions"]:
+		if question["type"] == "reference":
+			question = {**question, "reference": card}
+		elif question.get("options_from") == "reference":
+			question = {**question, "options": aspects}
+		questions.append(question)
+	return {**definition, "questions": questions}
 
 
 def _titles():
@@ -578,6 +659,8 @@ def schedule_set(config, set_key, now=False):
 		for part in range(1, parts + 1):
 			new = _new_row(config, set_key, sequence, part, parts)
 			row = row or new
+		if set_key == REFERENCE_SET:
+			row.db_set("reference", find_reference(config))  # stored, so the answers are read against it later
 	s = settings()
 	if not (now and send_invite(row)):
 		# Also when sending now was held (follow-ups paused): the scheduler picks it up later, it never gets stuck.

@@ -955,3 +955,121 @@ class TestDataMigration(FollowupTestBase):
 
 	def test_a_set_of_one_part_keeps_its_title_in_the_subject(self):
 		self.assertEqual(mail_subject(self.row()), "Data migration: a few questions for your quotation")
+
+
+class TestReferenceReading(FollowupTestBase):
+	"""The question set "Reference reading and reaction" (phamos/phamos#1792) and its picker."""
+
+	KEY = followups.REFERENCE_SET
+	INDUSTRY = PREFIX + "Industry"
+	ANSWERS = {"read": "Skimmed", "relevance": "4"}
+
+	def setUp(self):
+		super().setUp()
+		from phamos.configurator.followups.reference_reading import DEFINITION
+		from phamos.web_profile.sections import CACHE_KEY
+
+		followups._registry[self.KEY] = DEFINITION
+		# Only this test's references count; the site's own are unpublished until the rollback.
+		frappe.db.set_value("Implementation Web Profile", {"published": 1}, "published", 0)
+		if not frappe.db.exists("Industry Type", self.INDUSTRY):
+			frappe.get_doc({"doctype": "Industry Type", "name": self.INDUSTRY, "industry": self.INDUSTRY}).db_insert()
+		for module in MODULES:
+			if not frappe.db.exists("Module Web Profile", module):
+				frappe.get_doc({"doctype": "Module Web Profile", "name": module, "module": module}).db_insert()
+
+		def clear_cache():
+			frappe.cache.delete_value(CACHE_KEY)
+			frappe.local.web_profile_items = None
+
+		clear_cache()
+		self.addCleanup(clear_cache)
+
+	def reference(self, name, modules, industry=None, sort_order=0):
+		doc = frappe.get_doc({"doctype": "Implementation Web Profile", "name": PREFIX + name, "published": 1,
+			"industry": industry, "sort_order": sort_order, "route": name.lower().replace(" ", "-"),
+			"implementation_status": "Completed"})
+		doc.db_insert()
+		for idx, module in enumerate(modules, 1):
+			frappe.get_doc({"doctype": "Web Profile Module", "name": frappe.generate_hash(length=10), "parent": doc.name,
+				"parenttype": "Implementation Web Profile", "parentfield": "modules", "idx": idx,
+				"module": module}).db_insert()
+		return doc.name
+
+	def config(self, modules=3, industry=None, consent=True, email="cfu-prospect@example.com"):
+		configuration = self.configuration(self.lead(email), modules=modules, email=email)
+		if industry:
+			frappe.db.set_value("Lead", configuration.lead, "industry", industry)
+		if consent:
+			configuration.db_set("reference_consent", 1)
+		return frappe.get_doc("Implementation Configuration", configuration.name)
+
+	def row(self, configuration):
+		row = engine.schedule_set(configuration, self.KEY)
+		row.db_set("status", "Sent")
+		return frappe.get_doc("Configurator Follow-up", row.name)
+
+	def page(self, row):
+		return self.as_guest(engine.get_followup, row.name, self.token(row.name))
+
+	def test_the_picker_prefers_the_industry_then_modules_in_common(self):
+		configuration = self.config(modules=3, industry=self.INDUSTRY)
+		two = self.reference("Two modules", MODULES[:2])
+		self.reference("One module", MODULES[:1])
+		self.assertEqual(engine.find_reference(configuration), two)
+		industry = self.reference("Same industry", [MODULES[5]], industry=self.INDUSTRY)
+		self.assertEqual(engine.find_reference(configuration), industry, "the industry (+3) beats two modules")
+		first = self.reference("A tie, sorted first", MODULES[5:6], industry=self.INDUSTRY, sort_order=-1)
+		self.assertEqual(engine.find_reference(configuration), first, "ties go by sort order")
+
+	def test_below_the_threshold_there_is_no_reference_and_no_consent_question(self):
+		configuration = self.config(modules=3, consent=False)
+		self.reference("One module", MODULES[:1])
+		self.assertIsNone(engine.find_reference(configuration), "one module in common is not enough")
+		kickoff = engine.start_chain(configuration.name) or self.rows(configuration.name)[0].name
+		row = frappe.get_doc("Configurator Follow-up", kickoff)
+		row.db_set("status", "Sent")
+		keys = lambda: [q["key"] for s in self.page(row)["sections"] for q in s["questions"]]  # noqa: E731
+		self.assertNotIn("reference_consent", keys())
+		self.reference("Two modules", MODULES[1:3])
+		self.assertIn("reference_consent", keys(), "a match: the kick-off asks for the yes")
+
+	def test_offered_only_with_the_yes_and_a_match(self):
+		self.reference("Two modules", MODULES[:2])
+		self.assertNotIn(self.KEY, engine.remaining_sets(self.config(consent=False)))
+		self.assertIn(self.KEY, engine.remaining_sets(self.config(email="cfu-second@example.com")))
+
+	def test_the_page_shows_the_reference_and_its_modules_as_options(self):
+		name = self.reference("Two modules", MODULES[:2])
+		row = self.row(self.config())
+		self.assertEqual(row.reference, name, "stored on the row")
+		questions = {q["key"]: q for s in self.page(row)["sections"] for q in s["questions"]}
+		card = questions["read"]["reference"]
+		self.assertEqual((card["name"], card["url"]), (name, "/en/implementations/two-modules"))
+		self.assertEqual([o["value"] for o in questions["match"]["options"]],
+			[*MODULES[:2], "Industry", "Company size"])
+		self.assertEqual(questions["not_apply"]["options"], questions["match"]["options"])
+
+	def test_answers_are_checked_against_the_reference(self):
+		self.reference("Two modules", MODULES[:2])
+		row = self.row(self.config())
+		for missing in self.ANSWERS:
+			self.assertRaises(frappe.ValidationError, self.as_guest, engine.save_followup, row.name,
+				self.token(row.name), {k: v for k, v in self.ANSWERS.items() if k != missing}, 1)
+		self.as_guest(engine.save_followup, row.name, self.token(row.name),
+			{**self.ANSWERS, "match": [MODULES[0], "Industry", "Not a module"], "not_apply": ["Company size"]}, 1)
+		row.reload()
+		self.assertEqual(sorted((a.question_key, a.value) for a in row.answers if a.question_key in ("match", "not_apply")),
+			[("match", "Industry"), ("match", MODULES[0]), ("not_apply", "Company size")], "unknown options are dropped")
+
+	def test_a_reference_gone_before_sending_skips_the_set_with_a_todo(self):
+		name = self.reference("Two modules", MODULES[:2])
+		configuration = self.config()
+		row = engine.schedule_set(configuration, self.KEY)
+		frappe.db.set_value("Implementation Web Profile", name, "published", 0)
+		self.assertFalse(engine.send_invite(frappe.get_doc("Configurator Follow-up", row.name)))
+		row.reload()
+		self.assertEqual((row.status, row.skip_reason), ("Skipped", "no_matching_reference"))
+		self.assertEqual(frappe.db.get_value("ToDo", row.todo, "allocated_to"), SALES)
+		self.assertTrue(self.rows(configuration.name, question_set=["not in", [self.KEY, followups.KICKOFF]]),
+			"the next set is planned")

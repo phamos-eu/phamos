@@ -70,6 +70,7 @@ SET_MODULES = [
 	"phamos.configurator.followups.processes_team",
 	"phamos.configurator.followups.integrations",
 	"phamos.configurator.followups.data_migration",
+	"phamos.configurator.followups.reference_reading",
 ]
 
 _registry = {}
@@ -295,6 +296,7 @@ def render_question(question, item=None):
 		"show_if": question.get("show_if") or None,
 		"options": [{"value": value, "label": str(label), **(extra[0] if extra else {})}
 			for value, label, *extra in question.get("options") or []],
+		"reference": question.get("reference"),
 	}
 
 
@@ -423,7 +425,7 @@ def _clean_value(question, value):
 		limit = cint(question.get("max_length")) or MAX_TEXT
 		return value.strip()[:limit] or None
 	if kind == "reference":
-		return value if value in ("read", "skipped") else None
+		return value if value in {option[0] for option in question.get("options") or []} else None
 	if kind == "table":
 		return _clean_table(question, value)
 	return None
