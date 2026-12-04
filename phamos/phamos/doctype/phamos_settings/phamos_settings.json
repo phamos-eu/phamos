@@ -60,7 +60,10 @@
   "checklist_section",
   "checklist_popup",
   "ticketing_tab",
-  "walk_in_customer"
+  "walk_in_customer",
+  "team_cockpit_tab",
+  "team_cockpit_section",
+  "show_member_hours_to_team_leads"
  ],
  "fields": [
   {
@@ -362,12 +365,29 @@
    "fieldtype": "Link",
    "label": "Walk In Customer",
    "options": "Customer"
+  },
+  {
+   "fieldname": "team_cockpit_tab",
+   "fieldtype": "Tab Break",
+   "label": "Team Cockpit"
+  },
+  {
+   "fieldname": "team_cockpit_section",
+   "fieldtype": "Section Break",
+   "label": "Statistics"
+  },
+  {
+   "default": "0",
+   "fieldname": "show_member_hours_to_team_leads",
+   "fieldtype": "Check",
+   "label": "Show member hours to team leads",
+   "description": "Team leads and co-leads see logged and available hours of each member on the Team Cockpit's Statistics page. Members always see their own. Switch on only after the privacy owner has confirmed it (#1975)."
   }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-10-14 10:00:00.000000",
+ "modified": "2026-11-28 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Phamos",
  "name": "phamos Settings",

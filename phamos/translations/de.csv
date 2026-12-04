@@ -3249,7 +3249,6 @@ Install app,App installieren
 Too late to undo. Change the idea in the Personal Cockpit instead.,Zu spät zum Rückgängigmachen. Ändern Sie die Idee stattdessen im Personal Cockpit.
 "{0} was changed in the meantime, so this cannot be undone.","{0} wurde inzwischen geändert, daher lässt sich das nicht rückgängig machen."
 Add to this idea,Zu dieser Idee hinzufügen
-Added,Hinzugefügt
 Another thought on this idea …,Ein weiterer Gedanke zu dieser Idee …
 Catch,Festhalten
 Grow to {0},Wachsen zu {0}
@@ -3268,3 +3267,301 @@ Take back my vote,Meine Stimme zurücknehmen
 This idea was changed elsewhere. Reload it to see the latest version.,"Diese Idee wurde anderswo geändert. Laden Sie sie neu, um die aktuelle Fassung zu sehen."
 Title is required,Titel ist erforderlich
 Up for vote,Zur Abstimmung
+Team Cockpit,Team-Cockpit
+Cockpits,Cockpits
+Switch cockpit,Cockpit wechseln
+Could not switch the team,Das Team konnte nicht gewechselt werden
+You are not a member of any team.,Sie gehören keinem Team an.
+You are not a member of team {0}.,Sie gehören dem Team {0} nicht an.
+This issue does not belong to your team.,Diese Anfrage gehört nicht zu Ihrem Team.
+This task does not belong to your team.,Diese Aufgabe gehört nicht zu Ihrem Team.
+Select an Issue or Task of your team.,Bitte eine Anfrage oder Aufgabe Ihres Teams wählen.
+You do not have permission to access the Team Cockpit,Sie haben keine Berechtigung für das Team-Cockpit
+The team this task belongs to. It shows in that team's Team Cockpit.,"Das Team, zu dem diese Aufgabe gehört. Sie erscheint im Team-Cockpit dieses Teams."
+The team this issue belongs to. It shows in that team's Team Cockpit.,"Das Team, zu dem diese Anfrage gehört. Sie erscheint im Team-Cockpit dieses Teams."
+The team is changed outside the Team Cockpit.,Das Team wird außerhalb des Team-Cockpits geändert.
+You can only move records into or out of your own team.,Sie können Einträge nur in Ihr eigenes Team aufnehmen oder aus ihm entfernen.
+Team Assignment,Teamzuordnung
+Co-Lead,Co-Lead
+Empty while the assignment is open.,"Leer, solange die Zuordnung offen ist."
+Change membership through Team Assignment.,Die Mitgliedschaft wird über die Teamzuordnung geändert.
+"Change membership through Team Assignment. Weekly capacity comes from Weekly Working Hours, or the Employment Contract.","Die Mitgliedschaft wird über die Teamzuordnung geändert. Die Wochenkapazität kommt aus den Wochenarbeitszeiten oder dem Arbeitsvertrag."
+"Who is in which team, and when. The Team's lead, co-lead and member table follow the assignments open today.","Wer wann in welchem Team ist. Teamleitung, Co-Leitung und Mitgliedertabelle des Teams folgen den heute offenen Zuordnungen."
+The end date of a team assignment cannot be before its start date.,Das Enddatum einer Teamzuordnung darf nicht vor ihrem Startdatum liegen.
+{0} is already assigned to team {1} in this period ({2}). One team at a time: end that assignment first.,"{0} ist in diesem Zeitraum bereits Team {1} zugeordnet ({2}). Immer nur ein Team: Beenden Sie zuerst diese Zuordnung."
+Team {0} already has a {1} in this period ({2}).,Team {0} hat in diesem Zeitraum bereits eine Rolle {1} ({2}).
+"The assignment is saved, but team {0} could not be updated. The daily job tries again; see the Error Log.","Die Zuordnung ist gespeichert, aber Team {0} konnte nicht aktualisiert werden. Der tägliche Job versucht es erneut; siehe Fehlerprotokoll."
+Actual hours per month; the line is the predicted hours per month,Ist-Stunden pro Monat; die Linie zeigt die geplanten Stunden pro Monat
+Billable rate,Abrechenbare Quote
+Billable · non-billable,Abrechenbar · nicht abrechenbar
+"Billable, non-billable customer work and internal hours; the line below each month is the booked rate.",Abrechenbare und nicht abrechenbare Kundenarbeit sowie interne Stunden; unter jedem Monat steht die Buchungsquote.
+Booked rate,Buchungsquote
+Could not load the implementations.,Die Implementierungen konnten nicht geladen werden.
+Could not load the statistics.,Die Statistik konnte nicht geladen werden.
+Health,Zustand
+Hours on this project count as internal in the Team Cockpit's statistics.,Stunden auf diesem Projekt zählen in der Statistik des Team-Cockpits als intern.
+Hours per FTE,Stunden pro VZÄ
+Hours this month,Stunden in diesem Monat
+Is Internal Project,Internes Projekt
+Last 6 months,Letzte 6 Monate
+Level {0},Stufe {0}
+Loading implementations…,Implementierungen werden geladen…
+Loading statistics…,Statistik wird geladen…
+Logged / available,Gebucht / verfügbar
+Logged against available hours,Gebuchte gegenüber verfügbaren Stunden
+Logged hours — 12 months,Gebuchte Stunden – 12 Monate
+"Maturity level, forecast and trend","Reifegrad, Prognose und Trend"
+Members this month,Mitglieder in diesem Monat
+No hours to show.,Keine Stunden vorhanden.
+No limit,Kein Limit
+No open implementation belongs to this team.,Zu diesem Team gehört keine offene Implementierung.
+Non-billable customer work,Nicht abrechenbare Kundenarbeit
+Open implementations,Offene Implementierungen
+Over their time limit,Über dem Zeitlimit
+Predicted per month,Geplant pro Monat
+Predicted: {0} h per month,Geplant: {0} h pro Monat
+Show member hours to team leads,Stunden der Mitglieder für Teamleitungen anzeigen
+Sold · delivered · left,Verkauft · geliefert · offen
+Sold · delivered · remaining hours,Verkaufte · gelieferte · verbleibende Stunden
+Sorted by name. Rates against each person's available hours after leave and holidays.,Nach Name sortiert. Quoten bezogen auf die verfügbaren Stunden jeder Person nach Urlaub und Feiertagen.
+Team leads and co-leads see logged and available hours of each member on the Team Cockpit's Statistics page. Members always see their own. Switch on only after the privacy owner has confirmed it (#1975).,"Teamleitung und Co-Leitung sehen auf der Statistikseite des Team-Cockpits die gebuchten und verfügbaren Stunden jedes Mitglieds. Mitglieder sehen immer ihre eigenen. Erst einschalten, wenn die Datenschutzverantwortliche Person es bestätigt hat (#1975)."
+"The team's implementations, in hours","Die Implementierungen des Teams, in Stunden"
+"Year to date: {0} h logged, booked rate {1}","Seit Jahresbeginn: {0} h gebucht, Buchungsquote {1}"
+Your hours this month,Ihre Stunden in diesem Monat
+from the 3-month prediction,aus der 3-Monats-Planung
+of logged hours,der gebuchten Stunden
+of {0} with a limit,von {0} mit Limit
+so far,bisher
+"so far, all implementations","bisher, alle Implementierungen"
+vs last year,ggü. Vorjahr
+vs {0},ggü. {0}
+{0} of {1} at target,{0} von {1} am Ziel
+{0} of {1} h,{0} von {1} h
+"{0} without working hours (no Weekly Working Hours, no contract): left out of the rates.","{0} ohne Arbeitszeit (keine Wochenarbeitszeit, kein Vertrag): in den Quoten nicht berücksichtigt."
+"{0} · this month to {1}, compared with the same days of the previous month and of last year","{0} · dieser Monat bis {1}, verglichen mit denselben Tagen des Vormonats und des Vorjahres"
+Average first response,Durchschnittliche erste Antwort
+Closed items — 12 months,Geschlossene Einträge – 12 Monate
+Closing time this month,Durchlaufzeit in diesem Monat
+"Closing time, parent items","Durchlaufzeit, übergeordnete Einträge"
+"Closing time, work items","Durchlaufzeit, Arbeitseinträge"
+Closing times and SLA of the team,Durchlaufzeiten und SLA des Teams
+Comments per closed item,Kommentare pro geschlossenem Eintrag
+Every item that is not a parent of others,"Jeder Eintrag, der keinem anderen übergeordnet ist"
+First responses in time,Erste Antworten rechtzeitig
+"GitLab items assigned to the team's people, wherever they work; this month to {0}, compared with the same days of the previous month and of last year.","GitLab-Einträge, die Personen des Teams zugewiesen sind, egal wo sie arbeiten; dieser Monat bis {0}, verglichen mit denselben Tagen des Vormonats und des Vorjahres."
+Items other items point to,"Einträge, auf die andere Einträge verweisen"
+Median,Median
+Open items,Offene Einträge
+Other implementations,Andere Implementierungen
+Own implementations,Eigene Implementierungen
+"Own implementations, other implementations and internal repositories; opened items under each month.","Eigene Implementierungen, andere Implementierungen und interne Repositories; unter jedem Monat die eröffneten Einträge."
+Parent items,Übergeordnete Einträge
+Resolutions in time,Lösungen rechtzeitig
+SLA of the team's Issues,SLA der Issues des Teams
+SLA tracking is switched off in Support Settings.,Die SLA-Nachverfolgung ist in den Support-Einstellungen ausgeschaltet.
+Work items,Arbeitseinträge
+median,Median
+"median age {0}, oldest {1}","Alter im Median {0}, ältester {1}"
+{0} open or this month's items in the team's own implementations have an assignee that matches no employee by email; they are not counted.,"{0} offene oder in diesem Monat geschlossene Einträge in den eigenen Implementierungen des Teams haben eine zugewiesene Person, die per E-Mail keinem Mitarbeiter zugeordnet werden kann; sie werden nicht gezählt."
+{0} opened,{0} eröffnet
+{0} opened so far,{0} bisher eröffnet
+Opened,Eröffnet
+Average,Durchschnitt
+Internal,Intern
+Lines changed — 12 months,Geänderte Zeilen – 12 Monate
+"Lines added (full bar) and removed (pale bar) in merged merge requests, without generated files; merged merge requests under each month.","Hinzugefügte (voller Balken) und entfernte Zeilen (blasser Balken) in gemergten Merge Requests, ohne generierte Dateien; unter jedem Monat die gemergten Merge Requests."
+Merge requests this month,Merge Requests in diesem Monat
+Lines added,Zeilen hinzugefügt
+Lines removed,Zeilen entfernt
+Time to merge (median),Zeit bis zum Merge (Median)
+Removed,Entfernt
+{0} merged so far,bisher {0} gemergt
+{0} merged,{0} gemergt
+GitLab Merge Request,GitLab Merge Request
+GitLab Merge Request Issue,GitLab Merge Request Issue
+Linked GitLab Issues,Verknüpfte GitLab Issues
+Head SHA,Head-SHA
+Author Username,Benutzername des Autors
+Author Email,E-Mail des Autors
+Source Branch,Quell-Branch
+Target Branch,Ziel-Branch
+Merged At,Gemergt am
+Closed At,Geschlossen am
+Files Changed,Geänderte Dateien
+Lines Added,Zeilen hinzugefügt
+Lines Removed,Zeilen entfernt
+Merge Requests,Merge Requests
+Paths left out of line counts,Bei Zeilenzahlen ausgelassene Pfade
+Merge Requests Synced At,Merge Requests synchronisiert am
+IID,IID
+The line counts are taken again when it changes.,"Ändert er sich, werden die Zeilen neu gezählt."
+"UTC, as GitLab sends it","UTC, wie GitLab es sendet"
+Without the excluded paths in GitLab Settings,Ohne die in den GitLab-Einstellungen ausgeschlossenen Pfade
+"One pattern per line (* matches any characters, also /). Changes in these files don't count as lines added or removed (#1977).","Ein Muster pro Zeile (* passt auf beliebige Zeichen, auch /). Änderungen in diesen Dateien zählen nicht als hinzugefügte oder entfernte Zeilen (#1977)."
+Last merge request sync; the next one fetches what changed since then (#1977).,"Letzte Synchronisierung der Merge Requests; die nächste holt, was sich seitdem geändert hat (#1977)."
+"A GitLab merge request, synced every 2 hours and by webhook (#1977).","Ein GitLab Merge Request, alle 2 Stunden und per Webhook synchronisiert (#1977)."
+Added,Hinzugefügt
+Merged,Gemergt
+{0} of {1} checked in · updated {2},{0} von {1} eingecheckt · aktualisiert {2}
+Loading team mates…,Teammitglieder werden geladen…
+Nobody is in this team today.,Heute ist niemand in diesem Team.
+In focus,Im Fokus
+No project,Kein Projekt
+On a break,In der Pause
+No timer running,Kein Timer läuft
+Public holiday,Feiertag
+Day off,Freier Tag
+Checked in since {0},Eingecheckt seit {0}
+Not checked in,Nicht eingecheckt
+Could not load the team mates.,Die Teammitglieder konnten nicht geladen werden.
+Team mates,Teammitglieder
+"Who is there, and on what they work",Wer da ist und woran gearbeitet wird
+No team chat yet.,Noch kein Teamchat.
+Start one with the people of this team. Messages also show up in Raven.,Starten Sie ihn mit den Personen dieses Teams. Nachrichten erscheinen auch in Raven.
+Start the team chat in Raven,Teamchat in Raven starten
+Join the team chat in Raven,Dem Teamchat in Raven beitreten
+Read the team chat,Teamchat lesen
+Open the team chat in Raven,Teamchat in Raven öffnen
+Everyone in the team is in this chat.,Alle im Team sind in diesem Chat.
+Team chat of {0},Teamchat von {0}
+Only the people of team {0} can join its chat.,Nur die Personen des Teams {0} können seinem Chat beitreten.
+{0} absent (half day),{0} abwesend (halber Tag)
+{0} absent,{0} abwesend
+"The team's appointments, leave and public holidays","Termine, Abwesenheiten und Feiertage des Teams"
+Pick a shorter period.,Wählen Sie einen kürzeren Zeitraum.
+Invites go out from the team mailbox. Set one on the Team in Desk first.,Einladungen gehen vom Team-Postfach aus. Legen Sie es zuerst im Team in Desk fest.
+Set a team mailbox with a Mailcow calendar on team {0} first.,Legen Sie zuerst ein Team-Postfach mit Mailcow-Kalender für Team {0} fest.
+Team Mailbox,Team-Postfach
+The shared mailbox the team's appointments are sent from (needs a Mailcow DAV password). Team members can send invites only from this mailbox (#1979).,"Das gemeinsame Postfach, von dem die Termine des Teams versendet werden (braucht ein Mailcow-DAV-Passwort). Teammitglieder können Einladungen nur von diesem Postfach senden (#1979)."
+"Ideas shared with {0}: the same vote as the company's, read by the team only.","Mit {0} geteilte Ideen: dieselbe Abstimmung wie im Unternehmen, nur vom Team gelesen."
+the team,dem Team
+New team idea,Neue Team-Idee
+Loading ideas…,Ideen werden geladen…
+"No idea is shared with the team yet. Share one of yours from your Personal Cockpit, or start a new one here.",Noch keine Idee mit dem Team geteilt. Teilen Sie eine Ihrer Ideen im Personal Cockpit oder beginnen Sie hier eine neue.
+Voted,Abgestimmt
+Edit in my Personal Cockpit,Im Personal Cockpit bearbeiten
+"It is your idea: you write it out in your Personal Cockpit. Your team can read it, vote and chat right away.","Es ist Ihre Idee: Sie schreiben sie im Personal Cockpit aus. Ihr Team kann sie sofort lesen, abstimmen und darüber chatten."
+Share with team,Mit dem Team teilen
+Could not open the idea,Die Idee konnte nicht geöffnet werden
+Could not vote,Die Stimme konnte nicht abgegeben werden
+Could not load the ideas.,Die Ideen konnten nicht geladen werden.
+Ideas shared with the team,Mit dem Team geteilte Ideen
+Shared with {0},Geteilt mit {0}
+Open to the company,Für das Unternehmen öffnen
+"Share this idea with your team? Only your team can then read it, vote for it and chat about it. Your writing sessions and history stay private.","Diese Idee mit Ihrem Team teilen? Dann kann nur Ihr Team sie lesen, für sie stimmen und darüber chatten. Ihre Schreibsitzungen und der Verlauf bleiben privat."
+Idea shared with your team,Idee mit Ihrem Team geteilt
+Could not share the idea,Die Idee konnte nicht geteilt werden
+Team {0} only,Nur Team {0}
+A composted idea cannot be shared. Take it up again first.,Eine kompostierte Idee kann nicht geteilt werden. Nehmen Sie sie zuerst wieder auf.
+You are not in a team to share it with.,"Sie sind in keinem Team, mit dem Sie sie teilen können."
+Only the people of the idea's team can join its chat.,Nur die Personen des Teams der Idee können ihrem Chat beitreten.
+Shared with this team: only its people read and vote on the idea (#1980). Empty while it is open to the whole company.,"Mit diesem Team geteilt: nur seine Personen lesen die Idee und stimmen ab (#1980). Leer, solange sie für das ganze Unternehmen offen ist."
+Move to my team,In mein Team verschieben
+"Move this idea to your team? Only your team can then read it, vote for it and chat about it; the votes stay.","Diese Idee in Ihr Team verschieben? Dann kann nur Ihr Team sie lesen, für sie stimmen und darüber chatten; die Stimmen bleiben."
+"A success of a team: found by a daily rule, or kudos and customer praise (#1981).","Ein Erfolg eines Teams: von einer täglichen Regel gefunden, oder Kudos und Kundenlob (#1981)."
+About (name),Über (Name)
+About (optional),Über (optional)
+Add praise,Lob hinzufügen
+An Issue with no team counts as picked up when it had no activity for this many days before a team took it on (#1981).,"Ein Issue ohne Team gilt als aufgegriffen, wenn es so viele Tage ohne Aktivität war, bevor ein Team es übernahm (#1981)."
+Could not load the successes.,Die Erfolge konnten nicht geladen werden.
+Could not save.,Konnte nicht gespeichert werden.
+Customer praise,Kundenlob
+Each of the {0} members with working hours booked at least {1} %.,Jedes der {0} Mitglieder mit Arbeitszeit hat mindestens {1} % gebucht.
+Everyone booked their hours in {0},Alle haben im {0} ihre Stunden gebucht
+Fastest month: items closed in {0} days (median),Schnellster Monat: Einträge in {0} Tagen geschlossen (Median)
+For what,Wofür
+Give kudos,Kudos geben
+Given By,Gegeben von
+Idea harvested: {0},Idee geerntet: {0}
+Idle for {0} days before the team took it on.,"{0} Tage ohne Aktivität, bevor das Team es übernahm."
+Kudos,Kudos
+Kudos and customer praise: who entered it,Kudos und Kundenlob: wer es eingetragen hat
+Kudos go to someone else.,Kudos gehen an jemand anderen.
+Kudos go to someone in team {0}.,Kudos gehen an jemanden im Team {0}.
+Loading successes…,Erfolge werden geladen…
+Milestone on time: {0},Meilenstein pünktlich: {0}
+More than in any of the {0} months before.,Mehr als in jedem der {0} Monate davor.
+No open item older than {0} days,Kein offener Eintrag älter als {0} Tage
+No successes yet. The daily rules add them as the team delivers; kudos and praise you can add now.,"Noch keine Erfolge. Die täglichen Regeln fügen sie hinzu, wenn das Team liefert; Kudos und Lob können Sie jetzt hinzufügen."
+Nobody in particular,Niemand Bestimmtes
+"One success per team, rule and period (#1981)","Ein Erfolg je Team, Regel und Zeitraum (#1981)"
+Pick a customer…,Kunden wählen…
+Pick a team mate…,Teammitglied wählen…
+Pick the customer who praised.,"Wählen Sie den Kunden, der gelobt hat."
+Picked up,Aufgegriffen
+Picked up: idle days,Aufgegriffen: Tage ohne Aktivität
+Picked up: {0},Aufgegriffen: {0}
+Praise from {0},Lob von {0}
+Quick responses: {0} Issues answered within their SLA time last week,Schnelle Antworten: {0} Issues letzte Woche innerhalb ihrer SLA-Zeit beantwortet
+Record month: {0} items closed,Rekordmonat: {0} Einträge geschlossen
+Resolved in time: {0} Issues within their SLA last week,Rechtzeitig gelöst: {0} Issues letzte Woche innerhalb ihrer SLA
+a module,ein Modul
+SLA,SLA
+Say what the kudos are for.,"Sagen Sie, wofür die Kudos sind."
+Shipped: {0},Ausgeliefert: {0}
+Successes,Erfolge
+Team Success,Teamerfolg
+Team ideas,Team-Ideen
+The parent item and all {0} of its items are closed.,Der übergeordnete Eintrag und alle {0} seiner Einträge sind geschlossen.
+The praise goes to someone in team {0}.,Das Lob geht an jemanden im Team {0}.
+"The rule that found it, or Kudos / Customer praise","Die Regel, die ihn gefunden hat, oder Kudos / Kundenlob"
+The team booked at least {0} % of its available hours every week.,Das Team hat jede Woche mindestens {0} % seiner verfügbaren Stunden gebucht.
+The team sees the kudos and that they are from you; they are also posted in the team chat.,Das Team sieht die Kudos und dass sie von Ihnen sind; sie werden auch im Teamchat gepostet.
+What did the customer say?,Was hat der Kunde gesagt?
+What the team achieved,Was das Team erreicht hat
+What they said,Was gesagt wurde
+"Who the success is about, if one person","Um wen es beim Erfolg geht, falls um eine Person"
+entered by {0},eingetragen von {0}
+{0} complete weeks in a row,{0} vollständige Wochen in Folge
+"{0} items open, the oldest {1} days.","{0} Einträge offen, der älteste {1} Tage."
+{0} reached maturity level {1},{0} hat Reifegrad {1} erreicht
+{0} → {1},{0} → {1}
+{0}: hours budget kept three months in a row,{0}: Stundenbudget drei Monate in Folge eingehalten
+{0}: the forecast improved,{0}: die Prognose hat sich verbessert
+"{0}: {1} h, within 10 % of the {2} h predicted","{0}: {1} h, innerhalb von 10 % der geplanten {2} h"
+{0}: {1} reached level {2},{0}: {1} hat Stufe {2} erreicht
+No activity for {0} days,Seit {0} Tagen keine Aktivität
+First response missed,Erste Antwort verpasst
+First response due,Erste Antwort bald fällig
+Resolution missed,Lösung verpasst
+Resolution due,Lösung bald fällig
+and {0} more in the Team Cockpit,und {0} weitere im Team-Cockpit
+Needs attention since the last summary,Braucht Aufmerksamkeit seit der letzten Übersicht
+Needs attention,Braucht Aufmerksamkeit
+What lies around or misses its SLA,Was liegen bleibt oder sein SLA verpasst
+"Issues whose SLA is missed or due soon, and open Issues and Tasks of the team without activity for {0} days.","Issues, deren SLA verpasst oder bald fällig ist, und offene Issues und Aufgaben des Teams ohne Aktivität seit {0} Tagen."
+Open Issues and Tasks of the team without activity for {0} days.,Offene Issues und Aufgaben des Teams ohne Aktivität seit {0} Tagen.
+Nothing needs attention. Every open record of the team moved recently.,Nichts braucht Aufmerksamkeit. Jeder offene Datensatz des Teams hat sich zuletzt bewegt.
+Could not load what needs attention.,"Konnte nicht laden, was Aufmerksamkeit braucht."
+Not assigned,Nicht zugewiesen
+Needs attention: idle days,Braucht Aufmerksamkeit: Tage ohne Aktivität
+Needs attention: SLA due within hours,Braucht Aufmerksamkeit: SLA fällig innerhalb von Stunden
+Only the first {0} are shown.,Nur die ersten {0} werden gezeigt.
+Needs attention: morning summary in the team chat,Braucht Aufmerksamkeit: Morgenübersicht im Team-Chat
+Team Attention Notice,Team-Aufmerksamkeitshinweis
+Who is here today,Wer ist heute da
+{0} of {1} checked in,{0} von {1} eingecheckt
+Next appointment,Nächster Termin
+{0} is absent,{0} ist abwesend
+{0} is absent (half day),{0} ist abwesend (halber Tag)
+Nobody is absent,Niemand ist abwesend
+of {0} available,von {0} verfügbar
+GitLab this month,GitLab in diesem Monat
+Items closed,Items geschlossen
+Items opened,Items eröffnet
+Merge requests merged,Merge Requests gemergt
+Latest successes,Neueste Erfolge
+No successes yet,Noch keine Erfolge
+{0} records,{0} Datensätze
+Could not load the overview.,Die Übersicht konnte nicht geladen werden.
+Not available,Nicht verfügbar
+The team today and this month,Das Team heute und in diesem Monat
+Nothing needs attention.,Nichts braucht Aufmerksamkeit.
+{0}+ records,{0}+ Datensätze
+1 record,1 Datensatz
+MRs merged,MRs gemergt
+Issue Assistant: queued {0}. It starts when a background worker is free.,"Anfrage-Assistent: in der Warteschlange {0}. Er startet, sobald ein Hintergrund-Prozess frei ist."
+Issue Assistant: working on it since {0}.,Anfrage-Assistent: arbeitet daran seit {0}.
+Issue Assistant: done {0}. Its brief is in the Issue chat.,Anfrage-Assistent: fertig {0}. Seine Kurzinfo steht im Anfrage-Chat.
+Issue Assistant: failed {0}: {1},Anfrage-Assistent: fehlgeschlagen {0}: {1}
+Issue Assistant: {0},Anfrage-Assistent: {0}

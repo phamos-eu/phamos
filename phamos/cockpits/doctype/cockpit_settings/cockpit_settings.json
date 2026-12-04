@@ -121,6 +121,21 @@
   "implementation_glow_bottom",
   "implementation_glow_right",
   "implementation_glow_breathing",
+  "team_cockpit_tab",
+  "team_open_cockpit",
+  "team_window_section",
+  "team_color",
+  "column_break_team_window",
+  "team_glow",
+  "team_picked_up_idle_days",
+  "team_attention_summary",
+  "team_attention_idle_days",
+  "team_attention_sla_due_hours",
+  "team_glow_top",
+  "team_glow_left",
+  "team_glow_bottom",
+  "team_glow_right",
+  "team_glow_breathing",
   "ophice_tab",
   "ophice_start_page"
  ],
@@ -858,6 +873,104 @@
    "label": "Breathe like Phriend"
   },
   {
+   "fieldname": "team_cockpit_tab",
+   "fieldtype": "Tab Break",
+   "label": "Team Cockpit"
+  },
+  {
+   "fieldname": "team_open_cockpit",
+   "fieldtype": "Button",
+   "label": "Open Cockpit"
+  },
+  {
+   "fieldname": "team_window_section",
+   "fieldtype": "Section Break",
+   "label": "Window"
+  },
+  {
+   "default": "#1d4ed8",
+   "description": "Colour of the cockpit's window title bar and edge glow, so the cockpit can be told apart when switching windows. Empty: neutral title bar, no glow.",
+   "fieldname": "team_color",
+   "fieldtype": "Color",
+   "label": "Colour"
+  },
+  {
+   "fieldname": "column_break_team_window",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Off",
+   "description": "A soft glow in the cockpit colour along the window edges. On focus: lights up when switching to the window, then fades.",
+   "fieldname": "team_glow",
+   "fieldtype": "Select",
+   "label": "Edge Glow",
+   "options": "Off\nAlways\nOn focus\nAlways + on focus"
+  },
+  {
+   "default": "14",
+   "fieldname": "team_picked_up_idle_days",
+   "fieldtype": "Int",
+   "label": "Picked up: idle days",
+   "description": "An Issue with no team counts as picked up when it had no activity for this many days before a team took it on (#1981)."
+  },
+  {
+   "default": "1",
+   "fieldname": "team_attention_summary",
+   "fieldtype": "Check",
+   "label": "Needs attention: morning summary in the team chat",
+   "description": "On weekdays at 07:30, one message per team with what newly needs attention (#2235)."
+  },
+  {
+   "default": "10",
+   "fieldname": "team_attention_idle_days",
+   "fieldtype": "Int",
+   "label": "Needs attention: idle days",
+   "description": "An open Issue or Task of a team needs attention after this many days without a change, comment, mail or timesheet (#2235)."
+  },
+  {
+   "default": "24",
+   "fieldname": "team_attention_sla_due_hours",
+   "fieldtype": "Int",
+   "label": "Needs attention: SLA due within hours",
+   "description": "An Issue whose SLA response or resolution is due within this many hours needs attention; only while SLA tracking is on (#2235)."
+  },
+  {
+   "default": "0",
+   "depends_on": "eval:doc.team_glow && doc.team_glow != 'Off'",
+   "fieldname": "team_glow_top",
+   "fieldtype": "Check",
+   "label": "Glow from Top"
+  },
+  {
+   "default": "0",
+   "depends_on": "eval:doc.team_glow && doc.team_glow != 'Off'",
+   "fieldname": "team_glow_left",
+   "fieldtype": "Check",
+   "label": "Glow from Left"
+  },
+  {
+   "default": "1",
+   "depends_on": "eval:doc.team_glow && doc.team_glow != 'Off'",
+   "fieldname": "team_glow_bottom",
+   "fieldtype": "Check",
+   "label": "Glow from Bottom"
+  },
+  {
+   "default": "1",
+   "depends_on": "eval:doc.team_glow && doc.team_glow != 'Off'",
+   "fieldname": "team_glow_right",
+   "fieldtype": "Check",
+   "label": "Glow from Right"
+  },
+  {
+   "default": "1",
+   "depends_on": "eval:doc.team_glow && doc.team_glow != 'Off'",
+   "description": "The glow fades in and out ever so slightly, in Phriend's breathing rhythm.",
+   "fieldname": "team_glow_breathing",
+   "fieldtype": "Check",
+   "label": "Breathe like Phriend"
+  },
+  {
    "fieldname": "ophice_tab",
    "fieldtype": "Tab Break",
    "label": "Ophice"
@@ -872,7 +985,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-11-27 10:00:00.000000",
+ "modified": "2026-11-29 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Cockpits",
  "name": "Cockpit Settings",

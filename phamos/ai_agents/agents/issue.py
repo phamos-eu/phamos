@@ -357,6 +357,24 @@ def get_run_result(run):
 	return row
 
 
+@frappe.whitelist()
+def get_assistant_status(issue):
+	"""The assistant's latest own run on an Issue, for the line on the Issue form (#2278): status and times,
+	a short reason when it failed. For whoever may read the Issue; the runs themselves stay System Manager
+	only. None when it never ran. Chat answers don't count."""
+	from phamos.ai_agents import runner
+
+	frappe.get_doc("Issue", issue).check_permission("read")
+	row = frappe.db.get_value(runner.RUN_DOCTYPE, {"reference_doctype": "Issue", "reference_name": issue,
+		"trigger": ("!=", "Chat")}, ["name", "status", "creation", "started_at", "finished_at", "error"],
+		as_dict=True, order_by="creation desc")
+	if not row:
+		return None
+	return {"run": row.name, "status": row.status, "queued_at": str(row.creation or ""),
+		"started_at": str(row.started_at or ""), "finished_at": str(row.finished_at or ""),
+		"error": (row.error or "")[:200] if row.status == "Failed" else ""}
+
+
 AUTO_KEYS = ("settings_enabled", "agent_enabled", "project_scope", "issue_type_scope")
 
 
