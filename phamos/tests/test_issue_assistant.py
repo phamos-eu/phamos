@@ -231,6 +231,32 @@ class TestBriefInChat(IssueAssistantTestCase):
 		self.assertTrue(frappe.db.exists("Raven Channel Member", {"channel_id": channel, "user_id": bot_user}))
 
 
+class TestQueueAndStatus(IssueAssistantTestCase):
+	"""#2278: runs don't wait behind the long queue; everyone who may read the Issue sees what the assistant does."""
+
+	def test_runs_go_to_the_default_queue(self):
+		doc = self.issue(raised_by=DESK_USER)
+		from phamos.ai_agents import locks
+
+		self.addCleanup(locks.release, "Issue", doc.name)  # the patched job never runs to release it
+		with patch("phamos.ai_agents.runner.frappe.enqueue") as enqueue:
+			result = runner.enqueue_run("Issue", doc.name, trigger="Manual")
+		self.assertTrue(result["queued"], result)
+		self.assertEqual(enqueue.call_args.kwargs["queue"], "default")
+
+	def test_status_for_readers_of_the_issue(self):
+		doc = self.issue(raised_by=DESK_USER)
+		self.assertIsNone(assistant.get_assistant_status(doc.name))
+		self.run_assistant(doc)
+		status = assistant.get_assistant_status(doc.name)
+		self.assertEqual(status["status"], "Completed")
+		self.assertTrue(status["finished_at"])
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user(WEBSITE_USER)  # can't read this Issue
+		with self.assertRaises(frappe.PermissionError):
+			assistant.get_assistant_status(doc.name)
+
+
 class TestManualRun(IssueAssistantTestCase):
 	def checks(self, doc):
 		return {c["key"]: c for c in assistant.get_manual_run_info(doc.name)["checks"]}
