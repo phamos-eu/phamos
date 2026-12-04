@@ -633,8 +633,8 @@
    "label": "Team Capacity Share",
    "non_negative": 1,
    "description": "The share of the team's capacity agreed for this implementation, because teams work for several customers. Used by the realistic check of releases."
-   },
-   {
+  },
+  {
    "fieldname": "time_limit_tab",
    "fieldtype": "Tab Break",
    "label": "Time Limit"
@@ -777,7 +777,7 @@
    "group": "Planning"
   }
  ],
- "modified": "2026-12-03 12:00:00.000000",
+ "modified": "2026-11-18 22:00:00.000000",
  "modified_by": "Administrator",
  "module": "Phamos",
  "name": "Implementation",
