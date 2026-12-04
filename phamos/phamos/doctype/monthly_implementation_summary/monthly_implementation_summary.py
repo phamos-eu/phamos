@@ -3,8 +3,9 @@
 
 import frappe
 from frappe.model.document import Document
-from frappe.utils import cint, get_first_day, get_last_day, flt, getdate, add_to_date
-from frappe.query_builder import DocType, Order
+from frappe.utils import cint, get_first_day, get_last_day, flt, getdate, add_to_date, date_diff
+from frappe.query_builder import Case, DocType, Order
+from frappe.query_builder.functions import Sum
 from frappe.desk.form.assign_to import add
 from frappe.desk.form.assign_to import add as add_assignment
 
@@ -53,6 +54,51 @@ def _so_hour_items(sales_order):
 		alert=True,
 	)
 	return []
+
+
+def _so_all_items(sales_order):
+	"""Every line of the Sales Order, any unit, delivered or not (#2290): the DN dialog shows them all.
+	`counts_as_hours`: the line's quantity is hours (hour unit, or the Sales Order's only line, as in
+	_so_hour_items). Only those use up billable hours and count as delivered hours."""
+	items = frappe.get_all(
+		"Sales Order Item",
+		filters={"parent": sales_order},
+		fields=["name", "item_code", "item_name", "qty", "delivered_qty", "uom", "stock_uom"],
+		order_by="idx asc",
+	)
+	hour_uom = _get_hour_uom()
+	for i in items:
+		i.counts_as_hours = len(items) == 1 or _is_hour_line(i, hour_uom)
+	return items
+
+
+def _is_hour_line(line, hour_uom):
+	return (line.get("uom") or "").strip() == hour_uom or (line.get("stock_uom") or "").strip() == hour_uom
+
+
+def _add_unmapped_so_lines(dn, sales_order, hours_by_detail):
+	"""ERPNext's make_delivery_note leaves out a Sales Order line that is fully delivered (or already on
+	a draft Delivery Note). The MIS may deliver more hours on any line (#2290): map those lines here,
+	with the same field map as ERPNext, and keep the Sales Order's line order."""
+	from frappe.model.mapper import map_child_doc
+
+	mapped = {item.so_detail for item in dn.items}
+	missing = [d for d in hours_by_detail if d not in mapped]
+	if not missing:
+		return
+	so = frappe.get_doc("Sales Order", sales_order)
+	table_map = {
+		"doctype": "Delivery Note Item",
+		"field_map": {"rate": "rate", "name": "so_detail", "parent": "against_sales_order"},
+	}
+	for line in so.items:
+		if line.name in missing:
+			map_child_doc(line, dn, table_map, so)
+	order = {line.name: pos for pos, line in enumerate(so.items)}
+	dn.items = sorted(dn.items, key=lambda item: order.get(item.so_detail, 0))
+	for idx, item in enumerate(dn.items, start=1):
+		item.idx = idx
+	dn.run_method("set_missing_values")
 
 
 def _get_month_date_range(year_str, month_name):
@@ -116,6 +162,15 @@ def _delivery_notes_of_mis(mis_name):
 	):
 		lines_by_dn.setdefault(line.parent, []).append(line)
 	hour_uom = _get_hour_uom()
+	sos = {l.against_sales_order for ls in lines_by_dn.values() for l in ls if l.against_sales_order}
+	one_line_so = {
+		r.parent: True
+		for r in frappe.get_all(
+			"Sales Order Item", filters={"parent": ["in", list(sos)]},
+			fields=["parent", "count(name) as n"], group_by="parent",
+		)
+		if cint(r.n) == 1
+	} if sos else {}
 	out = []
 	for dn in frappe.get_all(
 		"Delivery Note",
@@ -124,10 +179,13 @@ def _delivery_notes_of_mis(mis_name):
 		order_by="posting_date asc, creation asc",
 	):
 		lines = lines_by_dn.get(dn.name, [])
-		counted = [l for l in lines if l.get(DN_LINE_MIS_FIELD) == mis_name] or [
-			l for l in lines
-			if (l.uom or "").strip() == hour_uom or (l.stock_uom or "").strip() == hour_uom
-		]
+		mis_lines = [l for l in lines if l.get(DN_LINE_MIS_FIELD) == mis_name]
+		# The MIS's own lines that are hours (#2290: a DN can also hold lines in other units, they are no
+		# hours): hour unit, or the only line of a one-line Sales Order. Without such lines, the hour lines.
+		counted = [
+			l for l in mis_lines
+			if _is_hour_line(l, hour_uom) or one_line_so.get(l.against_sales_order)
+		] if mis_lines else [l for l in lines if _is_hour_line(l, hour_uom)]
 		out.append(frappe._dict(
 			delivery_note=dn.name,
 			docstatus=cint(dn.docstatus),
@@ -228,7 +286,9 @@ class MonthlyImplementationSummary(Document):
 		self.validate_month()
 		if self.implementation and self.year and self.month and not self.timesheets_table:
 			self.set_timesheets_table()
+		typed_billable = self._typed_billable_hours(prev)
 		self._recalculate_totals_from_timesheets_table()
+		self._apply_typed_billable_hours(prev, typed_billable)
 		self._recalculate_delivered_hours()
 		self._sync_month_year_from_timesheet_dates()
 		self.validate_year()
@@ -238,6 +298,51 @@ class MonthlyImplementationSummary(Document):
 		if not self.is_closed():
 			self._set_sales_order_status_information()
 			self.populate_financial_history_fields()
+
+	def _apply_typed_billable_hours(self, prev, typed_billable):
+		"""After the totals are recalculated from the timesheets: put a typed Billable Hours back,
+		within Total Hours, and log the change in the Activity (#2290)."""
+		if typed_billable is not None:
+			if prev and abs(typed_billable - flt(prev.billable_hours, 2)) >= 0.005:
+				self._check_typed_billable_hours(typed_billable)
+				self.add_comment("Info", frappe._("changed Billable Hours from {0} to {1}").format(
+					_hours_text(prev.billable_hours), _hours_text(typed_billable)))
+			elif typed_billable > flt(self.total_hours, 2) + 0.005:
+				# Timesheet hours went down since the value was typed: keep it within Total Hours
+				self.add_comment("Info", frappe._(
+					"lowered Billable Hours from {0} to {1}, the Total Hours on the timesheets"
+				).format(_hours_text(typed_billable), _hours_text(self.total_hours)))
+				typed_billable = flt(self.total_hours, 2)
+			self.billable_hours = typed_billable
+
+	def _typed_billable_hours(self, prev):
+		"""Billable Hours typed on the MIS is kept on every save, instead of the timesheets' total (#2290).
+		A Billable hours edit in Timesheet Approval (flag
+		billable_from_timesheets) goes back to the timesheets' total."""
+		if self.flags.billable_from_timesheets:
+			self.billable_hours_manual = 0
+			return None
+		typed = flt(self.billable_hours, 2)
+		if prev and abs(typed - flt(prev.billable_hours, 2)) >= 0.005:
+			if self.timesheets_table and abs(
+				typed - flt(sum(flt(r.billable_hours) for r in self.timesheets_table), 2)
+			) < 0.005:
+				# The new value is the timesheets' total: a recalculation (the form script on a Timesheets
+				# row change, or server code), not a typed value. It keeps following the timesheets.
+				self.billable_hours_manual = 0
+				return None
+			self.billable_hours_manual = 1
+			return typed
+		return typed if cint(self.billable_hours_manual) else None
+
+	def _check_typed_billable_hours(self, typed):
+		"""A typed Billable Hours can't be more than the hours on the timesheets (Total Hours) (#2290)."""
+		if typed < 0:
+			frappe.throw(frappe._("Billable Hours cannot be negative."))
+		if typed > flt(self.total_hours, 2) + 0.005:
+			frappe.throw(frappe._(
+				"Billable Hours ({0}) cannot be more than the Total Hours on the timesheets ({1})."
+			).format(_hours_text(typed), _hours_text(self.total_hours)))
 
 	def is_closed(self):
 		return cint(self.docstatus) == 1 and self.status == "Closed"
@@ -455,7 +560,8 @@ class MonthlyImplementationSummary(Document):
 		for t in target.values():
 			self.append("sales_order_status_information", t)
 
-	def _create_dn_for_so_hours(self, sales_order, item_allocations, project, skip_default_stamp=False):
+	def _create_dn_for_so_hours(self, sales_order, item_allocations, project, skip_default_stamp=False,
+			counted_hours=None):
 		if not item_allocations:
 			frappe.throw(frappe._("No item hours given for Sales Order {0}.").format(sales_order))
 		from erpnext.selling.doctype.sales_order.sales_order import make_delivery_note
@@ -463,6 +569,7 @@ class MonthlyImplementationSummary(Document):
 		hours_by_detail = {a["so_detail"]: flt(a["hours"]) for a in item_allocations}
 		dn = make_delivery_note(sales_order, kwargs={"filtered_children": list(hours_by_detail)})
 		dn.items = [item for item in dn.items if item.so_detail in hours_by_detail]
+		_add_unmapped_so_lines(dn, sales_order, hours_by_detail)
 		if not dn.items:
 			frappe.throw(frappe._("Could not map any items for Sales Order {0}.").format(sales_order))
 		for item in dn.items:
@@ -475,7 +582,8 @@ class MonthlyImplementationSummary(Document):
 		dn.custom_monthly_implementation_summary = self.name
 		dn.run_method("calculate_taxes_and_totals")
 		dn.insert()
-		total_hours = flt(sum(hours_by_detail.values()))
+		# The hours on lines in hours only (#2290); a caller without that split counts every line
+		total_hours = flt(sum(hours_by_detail.values()) if counted_hours is None else counted_hours)
 		_mirror_dn_items_into_mis(self.name, dn.name)
 		if not skip_default_stamp:
 			self._stamp_timesheets_for_delivered_hours(dn.name, total_hours, project)
@@ -634,6 +742,10 @@ class MonthlyImplementationSummary(Document):
 		TS = DocType("Timesheet")
 		TD = DocType("Timesheet Detail")
 		Emp = DocType("Employee")
+		# One row per Timesheet and project, with the hours of that project's time logs only (#2275):
+		# the Timesheet's own totals counted every time log once per row and also held other projects' hours.
+		line_hours = Sum(TD.hours)
+		line_billable_hours = Sum(Case().when(TD.is_billable == 1, TD.billing_hours).else_(0))
 		rows = (
 			frappe.qb.from_(TS)
 			.inner_join(TD).on(TD.parent == TS.name)
@@ -641,8 +753,8 @@ class MonthlyImplementationSummary(Document):
 			.select(
 				TS.name.as_("ts_name"),
 				TS.start_date.as_("date"),
-				TS.total_hours,
-				TS.total_billable_hours,
+				line_hours.as_("total_hours"),
+				line_billable_hours.as_("total_billable_hours"),
 				TS.custom_rating.as_("rating"),
 				TD.project.as_("project"),
 				TS.employee,
@@ -653,8 +765,9 @@ class MonthlyImplementationSummary(Document):
 			.where(TD.project.isin(projects))
 			.where(TS.docstatus != 2)
 			.where(TS.start_date.between(from_date, to_date))
+			.groupby(TS.name, TD.project)
 			.orderby(Emp.employee_name, order=Order.asc)
-			.orderby(TS.total_billable_hours, order=Order.desc)
+			.orderby(line_billable_hours, order=Order.desc)
 		).run(as_dict=True)
 		self.timesheets_table = []
 		for row in rows:
@@ -731,16 +844,19 @@ def _build_dn_allocation_rows(doc, pool, wanted=None, project=None):
 		if wanted is not None and r.sales_order not in wanted:
 			continue
 		item_rows = []
-		for i in _so_hour_items(r.sales_order):
-			remaining = flt(flt(i.qty) - flt(i.delivered_qty), 2)
-			if remaining <= 0.0001:
-				continue
-			alloc = flt(min(remaining, pool), 2) if pool > 0 else 0
+		# Every line of the Sales Order is shown (#2290); hours are pre-filled top to bottom on the
+		# open lines in hours only, every other line starts at 0.
+		for i in _so_all_items(r.sales_order):
+			remaining = max(flt(flt(i.qty) - flt(i.delivered_qty), 2), 0)
+			prefill = remaining > 0.0001 and i.counts_as_hours
+			alloc = flt(min(remaining, pool), 2) if prefill and pool > 0 else 0
 			pool = flt(pool - alloc, 2)
 			item_rows.append({
 				"so_detail": i.name,
 				"item_code": i.item_code,
 				"item_name": i.item_name,
+				"uom": i.uom,
+				"counts_as_hours": 1 if i.counts_as_hours else 0,
 				"remaining_qty": remaining,
 				"allocated_hours": alloc,
 			})
@@ -763,10 +879,24 @@ def _project_hours_row(doc, project):
 	return row
 
 
+def _project_billable_hours(doc):
+	"""Billable hours per project. When Billable Hours was typed on the MIS (#2290), every project's
+	timesheet hours are scaled by the same factor, so they add up to the typed total."""
+	hours = {r.project: flt(r.billable_hours) for r in (doc.project_hours or []) if r.project}
+	if not cint(doc.get("billable_hours_manual")):
+		return hours
+	total = sum(hours.values())
+	typed = flt(doc.billable_hours)
+	if total <= 0.0001:
+		# no timesheet hours to scale: a single project gets the typed total
+		return {p: typed for p in hours} if len(hours) == 1 else hours
+	return {p: flt(h * typed / total, 2) for p, h in hours.items()}
+
+
 def _project_remaining_hours(doc, project):
-	row = _project_hours_row(doc, project)
+	_project_hours_row(doc, project)
 	delivered = flt(_delivered_hours_by_project(doc).get(project, 0))
-	return flt(flt(row.billable_hours) - delivered, 2)
+	return flt(flt(_project_billable_hours(doc).get(project, 0)) - delivered, 2)
 
 
 @frappe.whitelist()
@@ -792,11 +922,12 @@ def get_dn_allocation_project_summary(docname: str, timesheets=None):
 		return {"rows": rows}
 
 	delivered_by_project = _delivered_hours_by_project(doc)
+	billable_by_project = _project_billable_hours(doc)
 	rows = []
 	for r in doc.project_hours or []:
 		if not r.project:
 			continue
-		remaining = flt(flt(r.billable_hours) - flt(delivered_by_project.get(r.project, 0)), 2)
+		remaining = flt(flt(billable_by_project.get(r.project, 0)) - flt(delivered_by_project.get(r.project, 0)), 2)
 		if remaining > 0.0001:
 			rows.append({"project": r.project, "project_name": labels.get(r.project) or r.project, "hours": remaining})
 	return {"rows": rows}
@@ -819,25 +950,25 @@ def _create_dns_for_allocations(doc, allocations, pool, project, stamp_fn=None):
 		so = a["sales_order"]
 		if so not in eligible_so:
 			frappe.throw(frappe._("Sales Order {0} is not eligible for delivery against Project {1}.").format(so, project))
-		item_remaining = {i.name: flt(i.qty) - flt(i.delivered_qty) for i in _so_hour_items(so)}
+		so_lines = {i.name: i for i in _so_all_items(so)}
 		so_items, so_total = [], 0.0
 		for it in a["items"]:
 			so_detail, hours = it["so_detail"], flt(it["hours"], 2)
-			if so_detail not in item_remaining:
-				frappe.throw(frappe._("Sales Order Item {0} is not eligible for delivery.").format(so_detail))
-			if hours > item_remaining[so_detail] + 0.0001:
-				frappe.throw(
-					frappe._("Hours for item {0} exceed its remaining hours ({1}).").format(
-						so_detail, item_remaining[so_detail]
-					)
-				)
+			if so_detail not in so_lines:
+				frappe.throw(frappe._("Sales Order Item {0} is not a line of Sales Order {1}.").format(so_detail, so))
+			# Any line of the Sales Order may get hours, also one that is fully delivered or has fewer
+			# hours open: billing extra hours can be part of the customer agreement (#2290).
+			# Only lines in hours use up the project's remaining billable hours.
 			so_items.append({"so_detail": so_detail, "hours": hours})
-			so_total += hours
+			if so_lines[so_detail].counts_as_hours:
+				so_total += hours
 		if not so_items:
 			continue
 		if so_total > pool + 0.0001:
 			frappe.throw(frappe._("Hours for {0} exceed the remaining billable hours ({1}).").format(so, pool))
-		dn_name = doc._create_dn_for_so_hours(so, so_items, project, skip_default_stamp=bool(stamp_fn))
+		dn_name = doc._create_dn_for_so_hours(
+			so, so_items, project, skip_default_stamp=bool(stamp_fn), counted_hours=so_total
+		)
 		if stamp_fn:
 			stamp_fn(dn_name, so_total)
 		created.append(dn_name)
@@ -1033,15 +1164,21 @@ def _parse_timesheet_billable_rows(rows):
 		ts_name = (str(row.get("timesheet") or "")).strip()
 		if not ts_name:
 			continue
-		out.append({"timesheet": ts_name, "billable_hours": flt(row.get("billable_hours"))})
+		out.append({
+			"timesheet": ts_name,
+			"project": (str(row.get("project") or "")).strip() or None,
+			"billable_hours": flt(row.get("billable_hours")),
+		})
 	return out
 
 
-def _set_timesheet_billable_hours(ts_doc, target_billable_hours):
+def _set_timesheet_billable_hours(ts_doc, target_billable_hours, project=None):
+	"""Spread `target_billable_hours` over the time logs of `project` (all logs when no project is given).
+	An MIS row is one Timesheet and project (#2275), so the other projects' logs keep their billing hours."""
 	if cint(ts_doc.docstatus) != 0:
 		frappe.throw(frappe._("Timesheet {0} is not in Draft.").format(frappe.bold(ts_doc.name)))
 
-	logs = list(ts_doc.get("time_logs") or [])
+	logs = [log for log in (ts_doc.get("time_logs") or []) if not project or log.project == project]
 	if not logs:
 		frappe.throw(frappe._("Timesheet {0} has no time logs.").format(frappe.bold(ts_doc.name)))
 
@@ -1067,6 +1204,12 @@ def _set_timesheet_billable_hours(ts_doc, target_billable_hours):
 				bill = flt(target * flt(getattr(log, "hours", 0)) / total_hours, 2)
 				running += bill
 			log.billing_hours = min(max(bill, 0), flt(getattr(log, "hours", 0)))
+
+	# ERPNext's Timesheet.update_billing_hours resets billing hours on save: 0 on a billable log
+	# becomes the full hours, and any hours on a non-billable log become 0 (#2290).
+	# The Billable flag follows the hours, so the edit survives the save.
+	for log in logs:
+		log.is_billable = 1 if flt(log.billing_hours) > 0 else 0
 
 	ts_doc.save(ignore_permissions=True)
 	ts_doc.reload()
@@ -1139,6 +1282,35 @@ def get_timesheet_approval_rows(docname: str):
 	return result
 
 
+def _hours_text(hours):
+	return f"{flt(hours, 2):g}"
+
+
+def _billable_by_timesheet_row(doc):
+	return {
+		(r.timesheet, r.project or ""): flt(r.billable_hours, 2)
+		for r in (doc.timesheets_table or []) if r.timesheet
+	}
+
+
+def _log_billable_change(doc, before_total, before_rows):
+	"""Billable hours edited from the MIS show in its Activity: the MIS total and each changed
+	Timesheet row, old -> new (#2290)."""
+	num = _hours_text
+	after_total, after_rows = flt(doc.billable_hours, 2), _billable_by_timesheet_row(doc)
+	lines = [
+		frappe._("{0} ({1}): {2} → {3}").format(ts, project or "-", num(before_rows.get((ts, project), 0)), num(hours))
+		for (ts, project), hours in after_rows.items()
+		if abs(hours - before_rows.get((ts, project), 0)) >= 0.005
+	]
+	if not lines and abs(after_total - flt(before_total, 2)) < 0.005:
+		return
+	text = frappe._("changed Billable Hours from {0} to {1}").format(num(before_total), num(after_total))
+	if lines:
+		text += "<br>" + "<br>".join(lines)
+	doc.add_comment("Info", text)
+
+
 @frappe.whitelist()
 def save_timesheet_billable_in_mis(docname: str, rows):
 	_require_docname(docname)
@@ -1171,19 +1343,22 @@ def save_timesheet_billable_in_mis(docname: str, rows):
 		try:
 			ts_doc = frappe.get_doc("Timesheet", ts_name)
 			# MIS action should be able to persist draft-hour corrections for linked timesheets.
-			_set_timesheet_billable_hours(ts_doc, row["billable_hours"])
+			_set_timesheet_billable_hours(ts_doc, row["billable_hours"], row["project"])
 			updated += 1
 			updated_timesheets.append(ts_name)
 		except Exception as e:
 			failed_details.append({"timesheet": ts_name, "error": str(e)})
 
 	if updated:
+		before_total, before_rows = flt(doc.billable_hours), _billable_by_timesheet_row(doc)
 		doc.reload()
 		doc.set_timesheets_table()
 		doc._recalculate_totals_from_timesheets_table()
 		doc.flags.ignore_permissions = True
 		doc.flags.ignore_validate_update_after_submit = True
+		doc.flags.billable_from_timesheets = True
 		doc.save()
+		_log_billable_change(doc, before_total, before_rows)
 		frappe.db.commit()
 
 	return {
@@ -1520,3 +1695,101 @@ def get_deliveries_overview(docname: str):
 		"billable_hours": flt(doc.billable_hours, 2),
 		"not_invoiced_hours": flt(sum(dn.hours for dn in delivery_notes if dn.status == "To Bill"), 2),
 	}
+
+
+# ── Sales Order hours banner (#1484) ────────────────────────────────────────
+
+SO_RUNWAY_RED_DAYS = 28
+DAYS_PER_MONTH = 30.44
+
+
+def so_hours_runway(total_hours, delivered_hours, so_date, today=None):
+	"""How long the remaining hours of one Sales Order last at its average monthly pace (#1484).
+
+	rate = delivered hours / months since the SO date (at least 1 month); runway = remaining / rate.
+	level is "red" when the hours are used up or last 4 weeks or less, else "orange"."""
+	total = flt(total_hours, 2)
+	delivered = flt(delivered_hours, 2)
+	remaining = flt(total - delivered, 2)
+	out = {
+		"total_hours": total,
+		"delivered_hours": delivered,
+		"remaining_hours": remaining,
+		"monthly_rate": 0,
+		"runway_days": None,
+		"used_up": False,
+		"level": "orange",
+	}
+	rate = 0
+	if delivered > 0.0001:
+		months = 1
+		if so_date:
+			months = max(date_diff(getdate(today), getdate(so_date)) / DAYS_PER_MONTH, 1)
+		rate = delivered / months
+	return _with_runway(out, rate)
+
+
+def _with_runway(out, rate):
+	"""Set monthly_rate, runway_days, used_up and level from remaining_hours and a monthly rate."""
+	remaining = out["remaining_hours"]
+	if remaining <= 0.0001:
+		out.update(used_up=True, level="red")
+		return out
+	if rate <= 0:
+		return out  # no deliveries yet: no pace, no runway
+	runway_days = remaining / rate * DAYS_PER_MONTH
+	out["monthly_rate"] = flt(rate, 2)
+	out["runway_days"] = flt(runway_days, 1)
+	if runway_days <= SO_RUNWAY_RED_DAYS:
+		out["level"] = "red"
+	return out
+
+
+def so_hours_total(rows):
+	"""One line for the whole MIS: the Sales Orders' hours added up, and how long the remaining
+	hours last at their combined monthly pace (the sum of each SO's rate).
+
+	An over-delivered SO counts as 0 remaining, not negative, so it can't eat the other SOs' hours;
+	an SO with no hours left adds nothing to the pace, since its hours can't be spent any more."""
+	open_rows = [r for r in rows if r["remaining_hours"] > 0]
+	out = {
+		"total_hours": flt(sum(r["total_hours"] for r in rows), 2),
+		"delivered_hours": flt(sum(r["delivered_hours"] for r in rows), 2),
+		"remaining_hours": flt(sum(r["remaining_hours"] for r in open_rows), 2),
+		"monthly_rate": 0,
+		"runway_days": None,
+		"used_up": False,
+		"level": "orange",
+	}
+	return _with_runway(out, sum(flt(r["monthly_rate"]) for r in open_rows))
+
+
+@frappe.whitelist()
+def get_so_hours_alert(docname: str):
+	"""Delivered / remaining hours and runway of the deliverable Sales Orders on this MIS (#1484):
+	each SO in rows, all of them added up in total. Nothing for a closed MIS."""
+	_require_docname(docname)
+	doc = frappe.get_doc("Monthly Implementation Summary", docname)
+	doc.check_permission("read")
+	if doc.is_closed():
+		return {"rows": [], "total": None}
+	so_rows = [
+		r for r in (doc.sales_order_status_information or [])
+		if r.sales_order and r.status in ("To Deliver", "To Deliver and Bill")
+	]
+	if not so_rows:
+		return {"rows": [], "total": None}
+	so_dates = dict(
+		frappe.get_all(
+			"Sales Order",
+			filters={"name": ["in", [r.sales_order for r in so_rows]]},
+			fields=["name", "transaction_date"],
+			as_list=True,
+		)
+	)
+	rows = []
+	for r in so_rows:
+		row = so_hours_runway(r.total_hrs, r.delivered_total_hrs, so_dates.get(r.sales_order))
+		row.update(sales_order=r.sales_order, so_title=r.so_title or "", project=r.project or "")
+		rows.append(row)
+	return {"rows": rows, "total": so_hours_total(rows)}

@@ -126,6 +126,334 @@ class TestMonthlyImplementationSummary(FrappeTestCase):
 		self.assertEqual(self._linked_dns(ts), ["_T-DN-1"])
 
 
+class TestMisTimesheetLineHours(FrappeTestCase):
+	"""#2275: a Timesheet with several time logs shows each project's own hours, not the Timesheet total
+	on every log. Records are written with db_insert (no validation); every test is rolled back."""
+
+	IMPL = "_T-MIS-IMPL-2275"
+	OTHER = "_T-MIS-PROJ-2275-OTHER"
+
+	def tearDown(self):
+		frappe.db.rollback()
+
+	def _make_timesheet(self, name, logs):
+		"""logs: (project, hours, billing_hours, is_billable). The Timesheet totals hold every log, as
+		ERPNext sets them: total_billable_hours only counts billable logs."""
+		ts = frappe.get_doc({
+			"doctype": "Timesheet", "name": name, "employee": "_T-MIS-EMP-2275", "start_date": "2026-11-10",
+			"total_hours": sum(log[1] for log in logs),
+			"total_billable_hours": sum(log[2] for log in logs if log[3]),
+		})
+		ts.db_insert()
+		for i, (project, hours, billing_hours, is_billable) in enumerate(logs, start=1):
+			frappe.get_doc({
+				"doctype": "Timesheet Detail", "name": f"{name}-{i}", "parent": name, "parenttype": "Timesheet",
+				"parentfield": "time_logs", "idx": i, "project": project, "hours": hours,
+				"billing_hours": billing_hours, "is_billable": is_billable,
+			}).db_insert()
+
+	def _mis_rows(self):
+		frappe.get_doc({"doctype": "Employee", "name": "_T-MIS-EMP-2275", "employee_name": "T"}).db_insert()
+		frappe.get_doc({"doctype": "Project", "name": PROJECT, "custom_implementation": self.IMPL}).db_insert()
+		frappe.get_doc({"doctype": "Project", "name": self.OTHER}).db_insert()
+		self._make_timesheet("_T-MIS-TS-2275-1", [
+			(PROJECT, 1, 1, 1), (PROJECT, 2, 2, 1), (PROJECT, 0.5, 0.5, 0), (self.OTHER, 4, 4, 1),
+		])
+		self._make_timesheet("_T-MIS-TS-2275-2", [(PROJECT, 1.5, 1, 1)])
+		mis = frappe.get_doc({
+			"doctype": "Monthly Implementation Summary", "implementation": self.IMPL,
+			"year": "2026", "month": "November",
+		})
+		mis.set_timesheets_table()
+		return mis
+
+	def test_multi_log_timesheet_is_one_row_with_its_projects_hours(self):
+		mis = self._mis_rows()
+		rows = {r.timesheet: (r.project, r.total_hours, r.billable_hours) for r in mis.timesheets_table}
+		self.assertEqual(len(mis.timesheets_table), 2)
+		self.assertEqual(rows["_T-MIS-TS-2275-1"], (PROJECT, 3.5, 3))
+		self.assertEqual(rows["_T-MIS-TS-2275-2"], (PROJECT, 1.5, 1))
+
+	def test_project_hours_add_up_to_the_timesheet_logs(self):
+		mis = self._mis_rows()
+		self.assertEqual([(r.project, r.billable_hours) for r in mis.project_hours], [(PROJECT, 4)])
+
+	def test_timesheet_on_two_projects_of_the_implementation_gives_one_row_per_project(self):
+		second = "_T-MIS-PROJ-2275-B"
+		frappe.get_doc({"doctype": "Project", "name": second, "custom_implementation": self.IMPL}).db_insert()
+		self._make_timesheet("_T-MIS-TS-2275-3", [(PROJECT, 1, 1, 1), (second, 2, 2, 1), (second, 0.5, 0.5, 1)])
+		mis = self._mis_rows()
+		rows = sorted(
+			(r.project, r.total_hours, r.billable_hours)
+			for r in mis.timesheets_table if r.timesheet == "_T-MIS-TS-2275-3"
+		)
+		self.assertEqual(rows, [(PROJECT, 1, 1), (second, 2.5, 2.5)])
+		self.assertEqual(
+			sorted((r.project, r.billable_hours) for r in mis.project_hours), [(PROJECT, 5), (second, 2.5)]
+		)
+
+	def test_billable_edit_of_one_project_row_keeps_the_other_projects_logs(self):
+		from types import SimpleNamespace
+
+		from phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary import (
+			_set_timesheet_billable_hours,
+		)
+
+		logs = [
+			frappe._dict(project=PROJECT, hours=1, billing_hours=1),
+			frappe._dict(project=PROJECT, hours=3, billing_hours=3),
+			frappe._dict(project=self.OTHER, hours=2, billing_hours=2),
+		]
+		ts = SimpleNamespace(
+			name="_T-MIS-TS-2275-EDIT", docstatus=0, time_logs=logs,
+			get=lambda field: logs if field == "time_logs" else None,
+			save=lambda **kw: None, reload=lambda: None,
+		)
+		with patch("frappe.db.set_value"):
+			_set_timesheet_billable_hours(ts, 2, PROJECT)
+		self.assertEqual([log.billing_hours for log in logs], [0.5, 1.5, 2])
+
+
+class TestMisDnMultiLine(FrappeTestCase):
+	"""#2290: Billable hours edits survive the Timesheet save, and a DN line may get more hours than it has open."""
+
+	def tearDown(self):
+		frappe.db.rollback()
+
+	def _edit_billable(self, logs, target):
+		"""Run the MIS edit, then save the way ERPNext does: Timesheet.update_billing_hours on every log."""
+		from types import SimpleNamespace
+
+		from erpnext.projects.doctype.timesheet.timesheet import Timesheet
+
+		from phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary import (
+			_set_timesheet_billable_hours,
+		)
+
+		def save(**kw):
+			for log in logs:
+				Timesheet.update_billing_hours(None, log)
+
+		ts = SimpleNamespace(
+			name="_T-MIS-TS-2290", docstatus=0, time_logs=logs,
+			get=lambda field: logs if field == "time_logs" else None,
+			save=save, reload=lambda: None,
+		)
+		with patch("frappe.db.set_value"), patch("frappe.msgprint"):
+			_set_timesheet_billable_hours(ts, target, PROJECT)
+		return [(log.billing_hours, log.is_billable) for log in logs]
+
+	def test_billable_set_to_zero_stays_zero(self):
+		logs = [frappe._dict(idx=1, project=PROJECT, hours=2, billing_hours=2, is_billable=1)]
+		self.assertEqual(self._edit_billable(logs, 0), [(0, 0)])
+
+	def test_billable_hours_on_a_non_billable_log_are_kept(self):
+		logs = [frappe._dict(idx=1, project=PROJECT, hours=2, billing_hours=0, is_billable=0)]
+		self.assertEqual(self._edit_billable(logs, 1.5), [(1.5, 1)])
+
+	def _logged_comment(self, before_total, before_rows, after_rows):
+		from types import SimpleNamespace
+
+		from phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary import (
+			_log_billable_change,
+		)
+
+		comments = []
+		doc = SimpleNamespace(
+			billable_hours=sum(h for _ts, _p, h in after_rows),
+			timesheets_table=[frappe._dict(timesheet=ts, project=p, billable_hours=h) for ts, p, h in after_rows],
+			add_comment=lambda kind, text: comments.append((kind, text)),
+		)
+		_log_billable_change(doc, before_total, before_rows)
+		return comments
+
+	def test_billable_change_shows_in_the_activity(self):
+		comments = self._logged_comment(
+			19, {("TS-1", PROJECT): 15, ("TS-2", PROJECT): 4}, [("TS-1", PROJECT, 3), ("TS-2", PROJECT, 4)]
+		)
+		self.assertEqual(len(comments), 1)
+		kind, text = comments[0]
+		self.assertEqual(kind, "Info")
+		self.assertIn("changed Billable Hours from 19 to 7<br>", text)
+		self.assertIn(f"TS-1 ({PROJECT}): 15 → 3", text)
+		self.assertNotIn("TS-2", text)
+
+	def test_no_activity_when_nothing_changed(self):
+		self.assertEqual(self._logged_comment(4, {("TS-2", PROJECT): 4}, [("TS-2", PROJECT, 4)]), [])
+
+	def _typed(self, typed, prev_billable, manual=0, from_timesheets=False, total_hours=19, timesheet_billable=7):
+		"""What validate does with Billable Hours: read the typed value, recalculate from the timesheets
+		(Total Hours `total_hours`, their billable `timesheet_billable`), put the typed value back."""
+		mis = frappe.get_doc({"doctype": "Monthly Implementation Summary", "billable_hours": typed,
+			"billable_hours_manual": manual})
+		mis.flags.billable_from_timesheets = from_timesheets
+		prev = frappe._dict(billable_hours=prev_billable)
+		with patch.object(type(mis), "add_comment") as add_comment:
+			kept = mis._typed_billable_hours(prev)
+			mis.total_hours, mis.billable_hours = total_hours, timesheet_billable
+			mis._apply_typed_billable_hours(prev, kept)
+		return mis.billable_hours, mis.billable_hours_manual, [c.args for c in add_comment.call_args_list]
+
+	def test_typed_billable_hours_are_kept_and_logged(self):
+		self.assertEqual(self._typed(3, 7), (3, 1, [("Info", "changed Billable Hours from 7 to 3")]))
+
+	def test_billable_hours_can_go_up_to_the_total_hours(self):
+		self.assertEqual(self._typed(19, 7)[:2], (19, 1))
+
+	def test_billable_hours_above_the_total_hours_are_refused(self):
+		with self.assertRaises(frappe.ValidationError):
+			self._typed(20, 7)
+
+	def test_typed_billable_hours_stay_on_the_next_save(self):
+		self.assertEqual(self._typed(3, 3, manual=1), (3, 1, []))
+
+	def test_typed_billable_hours_go_down_with_the_total_hours(self):
+		billable, manual, comments = self._typed(10, 10, manual=1, total_hours=8)
+		self.assertEqual((billable, manual), (8, 1))
+		self.assertEqual(comments, [("Info", "lowered Billable Hours from 10 to 8, the Total Hours on the timesheets")])
+
+	def test_timesheet_approval_edit_goes_back_to_the_timesheets_total(self):
+		self.assertEqual(self._typed(5, 3, manual=1, from_timesheets=True), (7, 0, []))
+
+	def test_untyped_billable_hours_follow_the_timesheets(self):
+		self.assertEqual(self._typed(7, 7), (7, 0, []))
+
+	def test_recalculated_total_is_not_a_typed_value(self):
+		# The form script sets Billable Hours to the Timesheets table's total when a row changes
+		mis = frappe.get_doc({"doctype": "Monthly Implementation Summary", "billable_hours": 9,
+			"billable_hours_manual": 1, "timesheets_table": [{"billable_hours": 4}, {"billable_hours": 5}]})
+		self.assertIsNone(mis._typed_billable_hours(frappe._dict(billable_hours=3)))
+		self.assertEqual(mis.billable_hours_manual, 0)
+
+	def test_dn_hours_follow_the_typed_total(self):
+		from phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary import (
+			_project_billable_hours,
+		)
+
+		rows = [frappe._dict(project="P1", billable_hours=6), frappe._dict(project="P2", billable_hours=2)]
+		doc = frappe._dict(project_hours=rows, billable_hours=4, billable_hours_manual=1)
+		self.assertEqual(_project_billable_hours(doc), {"P1": 3, "P2": 1})
+		doc.billable_hours_manual = 0
+		self.assertEqual(_project_billable_hours(doc), {"P1": 6, "P2": 2})
+
+	def _allocate(self, items, open_qty, not_hours=()):
+		from types import SimpleNamespace
+
+		from phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary import (
+			_create_dns_for_allocations,
+		)
+
+		doc = SimpleNamespace(delivered_hours=0, _create_dn_for_so_hours=lambda so, its, *a, **kw: f"DN-{so}")
+		so_items = [
+			frappe._dict(name=d, qty=q, delivered_qty=0, counts_as_hours=d not in not_hours)
+			for d, q in open_qty.items()
+		]
+		with (
+			patch(f"{MOD}._eligible_so_allocation_rows", return_value=[frappe._dict(sales_order="_T-SO-1")]),
+			patch(f"{MOD}._so_all_items", return_value=so_items),
+		):
+			return _create_dns_for_allocations(doc, [{"sales_order": "_T-SO-1", "items": items}], 10, PROJECT), doc
+
+	def test_line_can_get_more_hours_than_it_has_open(self):
+		# Suncycle: all 8 h on line 1 (2 h open), nothing on line 2 -> one DN
+		created, doc = self._allocate([{"so_detail": "L1", "hours": 8}], {"L1": 2, "L2": 5})
+		self.assertEqual(created, ["DN-_T-SO-1"])
+		self.assertEqual(doc.delivered_hours, 8)
+
+	def test_total_is_still_capped_by_the_remaining_billable_hours(self):
+		with self.assertRaises(frappe.ValidationError):
+			self._allocate([{"so_detail": "L1", "hours": 11}], {"L1": 2})
+
+	def test_fully_delivered_line_can_get_hours(self):
+		created, doc = self._allocate([{"so_detail": "L1", "hours": 1}], {"L1": 0})
+		self.assertEqual((created, doc.delivered_hours), (["DN-_T-SO-1"], 1))
+
+	def test_lines_not_in_hours_use_no_billable_hours(self):
+		# 20 licences + 5 h against 10 remaining billable hours: only the 5 h count
+		created, doc = self._allocate(
+			[{"so_detail": "LIC", "hours": 20}, {"so_detail": "H", "hours": 5}], {"LIC": 1, "H": 5}, not_hours=("LIC",)
+		)
+		self.assertEqual((created, doc.delivered_hours), (["DN-_T-SO-1"], 5))
+
+	def test_delivered_hours_leave_out_lines_not_in_hours(self):
+		from phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary import (
+			_delivery_notes_of_mis,
+		)
+
+		for i, uom in enumerate(("Hour", "Nos"), start=1):
+			frappe.get_doc({"doctype": "Sales Order Item", "name": f"_T-SOI-2290-{i}", "parent": "_T-SO-2290",
+				"parenttype": "Sales Order", "parentfield": "items", "idx": i, "uom": uom}).db_insert()
+		frappe.get_doc({"doctype": "Delivery Note", "name": "_T-DN-2290",
+			"custom_monthly_implementation_summary": "_T-MIS-2290"}).db_insert()
+		for i, (qty, uom) in enumerate(((3, "Hour"), (7, "Nos")), start=1):
+			frappe.get_doc({"doctype": "Delivery Note Item", "name": f"_T-DNI-2290-{i}", "parent": "_T-DN-2290",
+				"parenttype": "Delivery Note", "parentfield": "items", "idx": i, "qty": qty, "uom": uom,
+				"stock_uom": uom, "against_sales_order": "_T-SO-2290",
+				"custom_against_monthly_implementation_summary": "_T-MIS-2290"}).db_insert()
+		with patch(f"{MOD}._get_hour_uom", return_value="Hour"):
+			self.assertEqual([d.hours for d in _delivery_notes_of_mis("_T-MIS-2290")], [3])
+
+	def test_delivered_hours_of_a_one_line_sales_order_in_another_unit(self):
+		# A one-line Sales Order's line is hours whatever its unit, as in _so_hour_items
+		from phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary import (
+			_delivery_notes_of_mis,
+		)
+
+		frappe.get_doc({"doctype": "Sales Order Item", "name": "_T-SOI-2290-ONE", "parent": "_T-SO-2290-ONE",
+			"parenttype": "Sales Order", "parentfield": "items", "idx": 1, "uom": "Nos"}).db_insert()
+		frappe.get_doc({"doctype": "Delivery Note", "name": "_T-DN-2290-ONE",
+			"custom_monthly_implementation_summary": "_T-MIS-2290"}).db_insert()
+		frappe.get_doc({"doctype": "Delivery Note Item", "name": "_T-DNI-2290-ONE", "parent": "_T-DN-2290-ONE",
+			"parenttype": "Delivery Note", "parentfield": "items", "idx": 1, "qty": 4, "uom": "Nos",
+			"stock_uom": "Nos", "against_sales_order": "_T-SO-2290-ONE",
+			"custom_against_monthly_implementation_summary": "_T-MIS-2290"}).db_insert()
+		with patch(f"{MOD}._get_hour_uom", return_value="Hour"):
+			self.assertEqual([d.hours for d in _delivery_notes_of_mis("_T-MIS-2290")], [4])
+
+	def test_line_of_another_sales_order_is_refused(self):
+		with self.assertRaises(frappe.ValidationError):
+			self._allocate([{"so_detail": "OTHER", "hours": 1}], {"L1": 2})
+
+	def test_dialog_shows_every_sales_order_line(self):
+		from phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary import (
+			_build_dn_allocation_rows,
+		)
+
+		lines = [
+			frappe._dict(name="DONE", item_code="H", item_name="H", qty=2, delivered_qty=2, uom="Hour"),
+			frappe._dict(name="OPEN", item_code="H", item_name="H", qty=5, delivered_qty=1, uom="Hour"),
+			frappe._dict(name="LIC", item_code="L", item_name="L", qty=1, delivered_qty=0, uom="Nos"),
+			frappe._dict(name="OVER", item_code="H", item_name="H", qty=1, delivered_qty=3, uom="Hour"),
+		]
+		with (
+			patch(f"{MOD}._eligible_so_allocation_rows", return_value=[frappe._dict(sales_order="_T-SO-1")]),
+			patch("frappe.get_all", return_value=lines),
+			patch(f"{MOD}._existing_draft_dn_hours", return_value={}),
+			patch(f"{MOD}._get_hour_uom", return_value="Hour"),
+		):
+			rows = _build_dn_allocation_rows(frappe._dict(), 10, project=PROJECT)
+		got = [(i["so_detail"], i["remaining_qty"], i["allocated_hours"], i["counts_as_hours"])
+			for i in rows[0]["items"]]
+		# delivered and non-hour lines are shown with 0 pre-filled; only the open hour line gets hours
+		self.assertEqual(got, [("DONE", 0, 0, 1), ("OPEN", 4, 4, 1), ("LIC", 1, 0, 0), ("OVER", 0, 0, 1)])
+
+	def test_fully_delivered_line_is_put_on_the_dn(self):
+		from phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary import (
+			_add_unmapped_so_lines,
+		)
+
+		so = frappe.get_doc({"doctype": "Sales Order", "name": "_T-SO-1", "items": [
+			{"name": "DONE", "item_code": "H", "qty": 2, "delivered_qty": 2, "rate": 100},
+			{"name": "OPEN", "item_code": "H", "qty": 5, "delivered_qty": 1, "rate": 100},
+		]})
+		dn = frappe.new_doc("Delivery Note")
+		dn.append("items", {"so_detail": "OPEN", "item_code": "H"})  # what ERPNext mapped
+		with patch("frappe.get_doc", return_value=so), patch.object(type(dn), "run_method"):
+			_add_unmapped_so_lines(dn, "_T-SO-1", {"DONE": 3, "OPEN": 1})
+		self.assertEqual([i.so_detail for i in dn.items], ["DONE", "OPEN"])  # Sales Order line order
+		self.assertEqual((dn.items[0].against_sales_order, dn.items[0].rate), ("_T-SO-1", 100))
+
+
 class TestDeliveryNoteMonthlyImplementationSummary(FrappeTestCase):
 	"""The Delivery Note shows its MIS in the "phamos" section at the top of the form."""
 
@@ -394,3 +722,126 @@ class TestMisOneWayLinks(FrappeTestCase):
 		got = {n: frappe.db.get_value("Sales Invoice", n, "custom_monthly_implementation_summary")
 			for n in ("_T-SI-BOTH", "_T-SI-SET", "_T-SI-CANC", "_T-SI-NONE")}
 		self.assertEqual(got, {"_T-SI-BOTH": "_T-MIS-A", "_T-SI-SET": "_T-MIS-X", "_T-SI-CANC": None, "_T-SI-NONE": None})
+
+
+class TestSalesOrderHoursAlert(FrappeTestCase):
+	"""Sales Order hours banner on the MIS (#1484)."""
+
+	def tearDown(self):
+		frappe.db.rollback()
+
+	def runway(self, total, delivered, so_date, today="2026-11-20"):
+		from phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary import (
+			so_hours_runway,
+		)
+
+		return so_hours_runway(total, delivered, so_date, today)
+
+	def test_runway_from_average_since_so_date(self):
+		# 142 days = ~4.66 months since the SO; 40 h delivered -> ~8.57 h/month; 160 h left -> ~19 months
+		r = self.runway(200, 40, "2026-07-01")
+		self.assertEqual(r["remaining_hours"], 160)
+		self.assertAlmostEqual(r["monthly_rate"], 8.57, delta=0.02)
+		self.assertGreater(r["runway_days"], 500)
+		self.assertEqual(r["level"], "orange")
+
+	def test_red_when_runway_is_four_weeks_or_less(self):
+		# 100 h in 2 months -> 50 h/month; 15 h left -> ~9 days
+		r = self.runway(115, 100, "2026-09-20")
+		self.assertLessEqual(r["runway_days"], 28)
+		self.assertEqual(r["level"], "red")
+
+	def test_young_so_counts_as_one_month(self):
+		# SO is 10 days old: rate = delivered / 1 month, not / 0.3 months
+		r = self.runway(100, 20, "2026-11-10")
+		self.assertEqual(r["monthly_rate"], 20)
+		self.assertEqual(r["level"], "orange")
+
+	def test_no_deliveries_yet_has_no_runway(self):
+		r = self.runway(200, 0, "2026-10-01")
+		self.assertIsNone(r["runway_days"])
+		self.assertEqual(r["level"], "orange")
+
+	def test_used_up_is_red(self):
+		r = self.runway(100, 100, "2026-10-01")
+		self.assertTrue(r["used_up"])
+		self.assertEqual(r["level"], "red")
+
+	def _mis_with_so_rows(self, status="Open", docstatus=1):
+		for so, date in (("_T-SO-A", "2026-07-01"), ("_T-SO-B", "2026-09-20"), ("_T-SO-DONE", "2026-01-01")):
+			frappe.get_doc({"doctype": "Sales Order", "name": so, "transaction_date": date}).db_insert()
+		mis = frappe.get_doc({
+			"doctype": "Monthly Implementation Summary", "name": "_T-MIS-SOH",
+			"docstatus": docstatus, "status": status,
+		})
+		mis.db_insert()
+		for i, (so, st, tot, deliv) in enumerate([
+			("_T-SO-A", "To Deliver and Bill", "200", "40"),
+			("_T-SO-B", "To Deliver", "115", "100"),
+			("_T-SO-DONE", "Completed", "50", "50"),
+		], start=1):
+			frappe.get_doc({
+				"doctype": "Sales Order Status", "name": f"_T-SOS-{i}", "parent": mis.name,
+				"parenttype": "Monthly Implementation Summary", "parentfield": "sales_order_status_information",
+				"idx": i, "sales_order": so, "status": st, "total_hrs": tot, "delivered_total_hrs": deliv,
+				"so_title": f"Title {i}",
+			}).db_insert()
+		return mis
+
+	def test_api_lists_only_deliverable_sales_orders(self):
+		from phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary import (
+			get_so_hours_alert,
+		)
+
+		mis = self._mis_with_so_rows()
+		with patch(f"{MOD}.getdate", side_effect=lambda d=None: frappe.utils.getdate(d or "2026-11-20")):
+			rows = get_so_hours_alert(mis.name)["rows"]
+		self.assertEqual([r["sales_order"] for r in rows], ["_T-SO-A", "_T-SO-B"])
+		self.assertEqual([r["level"] for r in rows], ["orange", "red"])
+		self.assertEqual(rows[0]["so_title"], "Title 1")
+
+	def test_api_total_adds_up_the_deliverable_sales_orders(self):
+		from phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary import (
+			get_so_hours_alert,
+		)
+
+		mis = self._mis_with_so_rows()
+		with patch(f"{MOD}.getdate", side_effect=lambda d=None: frappe.utils.getdate(d or "2026-11-20")):
+			total = get_so_hours_alert(mis.name)["total"]
+		# _T-SO-A 200/40 and _T-SO-B 115/100; the completed SO is left out
+		self.assertEqual((total["total_hours"], total["delivered_hours"], total["remaining_hours"]), (315, 140, 175))
+		# combined pace ~8.57 + ~49.9 h/month -> 175 h last about 3 months: orange
+		self.assertAlmostEqual(total["monthly_rate"], 58.5, delta=0.2)
+		self.assertEqual(total["level"], "orange")
+
+	def test_total_is_red_when_the_combined_runway_is_four_weeks_or_less(self):
+		from phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary import (
+			so_hours_total,
+		)
+
+		rows = [self.runway(115, 100, "2026-09-20"), self.runway(20, 20, "2026-10-01")]
+		total = so_hours_total(rows)
+		self.assertEqual(total["remaining_hours"], 15)
+		self.assertLessEqual(total["runway_days"], 28)
+		self.assertEqual(total["level"], "red")
+
+	def test_over_delivered_so_does_not_eat_the_other_sos_hours(self):
+		from phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary import (
+			so_hours_total,
+		)
+
+		open_so = self.runway(200, 40, "2026-07-01")
+		over = self.runway(50, 70, "2026-09-01")  # 20 h over: remaining -20
+		total = so_hours_total([open_so, over])
+		self.assertEqual((total["total_hours"], total["delivered_hours"]), (250, 110))
+		self.assertEqual(total["remaining_hours"], 160)  # not 140
+		self.assertEqual(total["monthly_rate"], open_so["monthly_rate"])
+		self.assertEqual(total["level"], "orange")
+
+	def test_api_is_empty_on_a_closed_mis(self):
+		from phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary import (
+			get_so_hours_alert,
+		)
+
+		mis = self._mis_with_so_rows(status="Closed")
+		self.assertEqual(get_so_hours_alert(mis.name), {"rows": [], "total": None})

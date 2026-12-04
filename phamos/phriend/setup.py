@@ -14,6 +14,8 @@ first one, is set); the Phriend-only fields stay hidden on GitLab issues too.
 
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+from frappe.custom.doctype.property_setter.property_setter import make_property_setter
+
 
 MODULE = "Phriend"
 REPORT_DOCTYPE = "Issue"
@@ -21,6 +23,8 @@ IMPLEMENTATION_SECTION = "custom_implementation_specific"
 ONLY_PHRIEND = "eval:doc.phriend_type"
 PHRIEND_OR_GITLAB = "eval:doc.phriend_type || doc.gitlab_issue_url"
 TEAM_FIELD = "custom_team"
+# "Identify duplicates": the status of a report merged into another one (not Closed: it was not solved on its own)
+MERGED_STATUS = "Merged"
 
 _FIELDS = [
 	{
@@ -80,6 +84,28 @@ _FIELDS = [
 		"depends_on": ONLY_PHRIEND,
 		"insert_after": "phriend_type",
 	},
+	# "Identify duplicates": the Issue this report was merged into (closed then), and the Issues a
+	# person already reviewed it with, so they are not suggested together again
+	{
+		"fieldname": "phriend_merged_into",
+		"label": "Merged Into",
+		"fieldtype": "Link",
+		"options": "Issue",
+		"read_only": 1,
+		"no_copy": 1,
+		"in_standard_filter": 1,
+		"depends_on": "eval:doc.phriend_merged_into",
+		"insert_after": "phriend_comment",
+	},
+	{
+		"fieldname": "phriend_reviewed_with",
+		"label": "Reviewed Together With",
+		"fieldtype": "Small Text",
+		"read_only": 1,
+		"hidden": 1,
+		"no_copy": 1,
+		"insert_after": "phriend_merged_into",
+	},
 	# the first GitLab issue; the block below lists all of them (GitLab Issue.issue)
 	{
 		"fieldname": "gitlab_issue_url",
@@ -89,7 +115,7 @@ _FIELDS = [
 		"read_only": 1,
 		"hidden": 1,
 		"no_copy": 1,
-		"insert_after": "phriend_comment",
+		"insert_after": "phriend_reviewed_with",
 	},
 	{
 		"fieldname": "phriend_gitlab_issues",
@@ -192,6 +218,7 @@ REMOTE_ROLE = "Phriend Remote"
 
 def after_migrate():
 	ensure_issue_fields()
+	ensure_merged_status()
 	ensure_default_settings()
 	ensure_remote_role()
 
@@ -199,7 +226,9 @@ def after_migrate():
 def ensure_remote_role():
 	"""The role of the API user a develop or test system sends its reports with (phamos.phriend.remote)."""
 	if not frappe.db.exists("Role", REMOTE_ROLE):
-		frappe.get_doc({"doctype": "Role", "role_name": REMOTE_ROLE, "desk_access": 0}).insert(ignore_permissions=True)
+		frappe.get_doc({"doctype": "Role", "role_name": REMOTE_ROLE, "desk_access": 0}).insert(
+			ignore_permissions=True
+		)
 
 
 def ensure_issue_fields():
@@ -209,6 +238,19 @@ def ensure_issue_fields():
 
 	cockpits_setup.ensure_issue_fields()
 	create_custom_fields({REPORT_DOCTYPE: ISSUE_FIELDS}, update=True)
+
+
+def ensure_merged_status():
+	"""Add "Merged" to the Issue statuses, after the ones there already (ERPNext's or a site's own)."""
+	options = (frappe.get_meta(REPORT_DOCTYPE).get_field("status").options or "").split("\n")
+	if MERGED_STATUS in options:
+		return
+	setter = make_property_setter(
+		REPORT_DOCTYPE, "status", "options", "\n".join([*options, MERGED_STATUS]), "Text"
+	)
+	# module Phriend: kept out of the Phamos fixtures, created here on every site
+	setter.db_set("module", MODULE, update_modified=False)
+	frappe.clear_cache(doctype=REPORT_DOCTYPE)
 
 
 def ensure_default_settings():

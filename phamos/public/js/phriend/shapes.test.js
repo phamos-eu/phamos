@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { History, bounds, hit, moved, shape_at } from "./shapes.js"
+import { History, bounds, hit, moved, shape_at, wrap_text } from "./shapes.js"
 
 const text = (x, y, extra = {}) => ({ type: "text", x, y, text: "Hi", size: 10, width: 20, w: 4, ...extra })
 const box = (x1, y1, x2, y2) => ({ type: "box", x1, y1, x2, y2, w: 4 })
@@ -159,5 +159,25 @@ describe("History", () => {
 		h.undo()
 		expect(shapes[1].x).toBe(50)
 		expect(shapes[0].x).toBe(1)
+	})
+})
+
+describe("wrap_text", () => {
+	const measure = (t) => t.length * 10 // 10px a character
+
+	it("keeps the lines typed with Enter", () => {
+		expect(wrap_text("one\ntwo", 1000, measure)).toEqual(["one", "two"])
+	})
+
+	it("wraps between words at the width", () => {
+		expect(wrap_text("aaa bbb ccc", 75, measure)).toEqual(["aaa bbb", "ccc"])
+	})
+
+	it("breaks a word too long for one line", () => {
+		expect(wrap_text("aaaaabbbbbbbbbb", 50, measure)).toEqual(["aaaaa", "bbbbb", "bbbbb"])
+	})
+
+	it("counts every line in the bounds of a label", () => {
+		expect(bounds(text(100, 50, { lines: ["a", "b", "c"] })).y2).toBe(50 + 3 * 12 + 3)
 	})
 })
