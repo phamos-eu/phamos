@@ -4102,8 +4102,6 @@ These questions can't be sent at the moment.,Diese Fragen können gerade nicht v
 All follow-up questions answered: read the answers of {0},Alle Rückfragen beantwortet: Antworten zu {0} lesen
 All follow-up questions answered: {0},Alle Rückfragen beantwortet: {0}
 About {0} minutes,Etwa {0} Minuten
-I have read it,Ich habe sie gelesen
-Not for me,Nichts für mich
 Stop all follow-up questions?,Alle Rückfragen beenden?
 Pause these questions?,Diese Fragen pausieren?
 We will send you no more follow-up questions. Your configuration and your quotation request stay as they are.,Wir schicken Ihnen keine weiteren Rückfragen. Ihre Konfiguration und Ihre Angebotsanfrage bleiben bestehen.
@@ -4385,3 +4383,19 @@ Real time,In Echtzeit,Configurator follow-up
 Spreadsheets,Tabellen (z. B. Excel),Configurator follow-up
 Stock levels,Lagerbestände,Configurator follow-up
 Suppliers,Lieferanten,Configurator follow-up
+"1 = not relevant, 5 = very relevant","1 = nicht relevant, 5 = sehr relevant"
+Did you read the reference?,Haben Sie die Referenz gelesen?
+"Here is a customer reference that resembles your project. Please read it, about three minutes, then tell us what fits and what doesn't.","Hier ist eine Kundenreferenz, die Ihrem Projekt ähnelt. Bitte lesen Sie sie, etwa drei Minuten, und sagen Sie uns dann, was passt und was nicht."
+How relevant is this reference for your project?,Wie relevant ist diese Referenz für Ihr Projekt?
+No matching customer reference for the follow-up questions; pick one by hand on {0}.,Keine passende Kundenreferenz für die Rückfragen; bitte auf {0} von Hand eine wählen.
+"Read how a company like yours works with ERPNext, and tell us what fits.","Lesen Sie, wie ein Unternehmen wie Ihres mit ERPNext arbeitet, und sagen Sie uns, was passt."
+Read the reference,Referenz lesen
+Reference reading and reaction,Referenz lesen und einschätzen
+Skimmed it,Überflogen
+The company size,Die Unternehmensgröße
+The industry,Die Branche
+What surprised you?,Was hat Sie überrascht?
+What would you need that this reference does not show?,"Was bräuchten Sie, das diese Referenz nicht zeigt?"
+Which parts do not apply to you?,Was trifft auf Sie nicht zu?
+Which parts match your situation?,Was passt zu Ihrer Situation?
+"Yes, fully","Ja, vollständig",Configurator follow-up
