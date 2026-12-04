@@ -1474,9 +1474,11 @@ function liveBubble(user) {
 // encounter delay (#2303, Cockpit Settings → Ophice); walking on, jumping or Go to within it opens
 // nothing. Meeting and cockpit spaces open at once (PM, 2026-12-04).
 let encounterDelay = DEFAULT_ENCOUNTER_DELAY
-const pendingStop = stopTimer(openEncounterOnStop, () => !held.size && !flying.value && !jump && !travel, () => encounterDelay)
+const standing = () => !held.size && !flying.value && !jump && !travel
+const pendingStop = stopTimer(openEncounterOnStop, standing, () => encounterDelay)
 function chatOnStop() {
-	openSpaceOnStop()
+	// Same check as the encounter's pause, without the pause (AI review of !1458).
+	if (standing()) openSpaceOnStop()
 	pendingStop.stopped()
 }
 

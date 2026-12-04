@@ -4144,6 +4144,22 @@ Issue Assistant: failed {0}: {1},Anfrage-Assistent: fehlgeschlagen {0}: {1}
 Issue Assistant: failed {0}.,Anfrage-Assistent: fehlgeschlagen {0}.
 Follow-ups Confirmed On,Rückfragen bestätigt am
 "When the prospect agreed on this configuration's summary page to get follow-up questions. Its questions start only after this, even if the Lead agreed for an earlier configuration.","Wann der Interessent auf der Zusammenfassung dieser Konfiguration Rückfragen zugestimmt hat. Erst danach beginnen ihre Rückfragen, auch wenn der Lead für eine frühere Konfiguration zugestimmt hat."
+Implementation Process,Implementierungsprozess
+Implementation Customer Process,Kundenprozess der Implementierung
+Implementation Process Step,Schritt im Implementierungsprozess
+DocType Name,DocType-Name
+Steps,Schritte
+Title,Titel
+"A best-practice path: a named process with ordered steps, each step an entry of the Implementation Doctype library. Example: ""Tax setup, domestic"".","Ein Best-Practice-Pfad: ein benannter Prozess mit geordneten Schritten, jeder Schritt ein Eintrag der Implementierungs-DocType-Bibliothek. Beispiel: „Steuer-Einrichtung, Inland“."
+"The process a customer actually runs, copied from a best-practice path and then edited.","Der Prozess, den ein Kunde tatsächlich nutzt, aus einem Best-Practice-Pfad kopiert und dann bearbeitet."
+"The doctype involved in this step, as an entry of the Implementation Doctype library.","Der an diesem Schritt beteiligte DocType, als Eintrag der Implementierungs-DocType-Bibliothek."
+"The name of the path, e.g. ""Tax setup, domestic"" or ""Purchase, short path"". Must be unique.","Der Name des Pfads, z. B. „Steuer-Einrichtung, Inland“ oder „Einkauf, kurzer Weg“. Muss eindeutig sein."
+Optional: what the path is for and when it fits a customer.,Optional: wofür der Pfad gedacht ist und wann er zu einem Kunden passt.
+"The doctypes involved, in the order they are set up or used. Drag rows to change the order.","Die beteiligten DocTypes in der Reihenfolge, in der sie eingerichtet oder genutzt werden. Zeilen ziehen, um die Reihenfolge zu ändern."
+"The name of the customer's process, e.g. ""Purchase"".","Der Name des Kundenprozesses, z. B. „Einkauf“."
+Optional: the best-practice path this process started from. Choosing it while the steps are empty copies its steps; afterwards the steps are edited here and never synced with the path.,"Optional: der Best-Practice-Pfad, von dem dieser Prozess ausgeht. Wird er gewählt, solange die Schritte leer sind, werden seine Schritte kopiert; danach werden die Schritte hier bearbeitet und nie mit dem Pfad abgeglichen."
+"The doctypes involved in the customer's process, in order. Drag rows to change the order.","Die am Kundenprozess beteiligten DocTypes in ihrer Reihenfolge. Zeilen ziehen, um die Reihenfolge zu ändern."
+"Optional: what matters in this step, e.g. ""type Tax"" or ""only for EU customers"".","Optional: worauf es bei diesem Schritt ankommt, z. B. „Typ Steuer“ oder „nur für EU-Kunden“."
 Decisions,Entscheidungen
 Waiting for you,Wartet auf Sie
 Waiting for the other side,Wartet auf die andere Seite
@@ -4178,9 +4194,6 @@ Both sides agreed; it is applied when its Planning meeting is submitted.,"Beide 
 Applied,Angewendet
 Planned Start,Geplanter Start
 Target Date,Zieldatum
-Encounter delay (ms),Verzögerung bei Begegnungen (ms)
-"How long someone stands next to another person before the chat and the call open, in milliseconds (0 to 10000). Walking past opens nothing. Meeting and cockpit spaces open at once.","Wie lange jemand neben einer anderen Person stehen muss, bevor Chat und Anruf sich öffnen, in Millisekunden (0 bis 10000). Wer vorbeigeht, öffnet nichts. Besprechungs- und Cockpit-Bereiche öffnen sich sofort."
-The encounter delay must be between 0 and {0} milliseconds.,Die Verzögerung bei Begegnungen muss zwischen 0 und {0} Millisekunden liegen.
 A change is proposed,Eine Änderung ist vorgeschlagen
 A date proposal is open; decide on it first.,Ein Terminvorschlag ist offen; entscheiden Sie zuerst darüber.
 A target level proposal is open; decide on it first.,Ein Vorschlag zum Ziellevel ist offen; entscheiden Sie zuerst darüber.
@@ -4199,3 +4212,7 @@ Proposed by {0},Vorgeschlagen von {0}
 Proposed. The other side decides now.,Vorgeschlagen. Jetzt entscheidet die andere Seite.
 Proposed: {0} – {1},Vorgeschlagen: {0} – {1}
 proposed,vorgeschlagen
+A level is a number from 1 to 6.,Ein Level ist eine Zahl von 1 bis 6.
+Encounter delay (ms),Verzögerung bei Begegnungen (ms)
+"How long someone stands next to another person before the chat and the call open, in milliseconds (0 to 10000). Walking past opens nothing. Meeting and cockpit spaces open at once.","Wie lange jemand neben einer anderen Person stehen muss, bevor Chat und Anruf sich öffnen, in Millisekunden (0 bis 10000). Wer vorbeigeht, öffnet nichts. Besprechungs- und Cockpit-Bereiche öffnen sich sofort."
+The encounter delay must be between 0 and {0} milliseconds.,Die Verzögerung bei Begegnungen muss zwischen 0 und {0} Millisekunden liegen.
