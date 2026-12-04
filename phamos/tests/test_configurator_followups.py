@@ -659,6 +659,27 @@ class TestCommitmentConfidence(FollowupTestBase):
 		self.assertEqual(frappe.db.get_value("Implementation Configuration", configuration.name,
 			"planned_hours_per_week"), 9)
 
+	def test_hours_are_whole_numbers_and_zero_keeps_the_step_1_hours(self):
+		configuration, row = self.set_row(planned_hours=20)
+		self.save(row, {**self.ANSWERS, "hours_project_lead": "4.4", "hours_key_users": "4.6", "hours_management": "0",
+			"hours_total": "9.4"})
+		answers = {k: v for k, v, _t in self.answer_rows(row)}
+		self.assertEqual((answers["hours_project_lead"], answers["hours_key_users"], answers["hours_total"]),
+			("4", "5", "9"), "rounded before the sum check")
+		self.assertEqual(frappe.db.get_value("Implementation Configuration", configuration.name,
+			"planned_hours_per_week"), 9)
+		configuration, row = self.set_row(planned_hours=20)
+		self.save(row, {**self.ANSWERS, "hours_project_lead": "0", "hours_management": "0", "hours_total": "0"})
+		self.assertEqual(frappe.db.get_value("Implementation Configuration", configuration.name,
+			"planned_hours_per_week"), 20, "a total of 0 does not wipe the step-1 hours")
+		configuration, row = self.set_row(planned_hours=20)
+		self.save(row, {**self.ANSWERS, "hours_project_lead": "2.5", "hours_key_users": "4.5", "hours_management": "0",
+			"hours_total": "8"})
+		answers = {k: v for k, v, _t in self.answer_rows(row)}
+		self.assertEqual((answers["hours_project_lead"], answers["hours_key_users"]), ("3", "5"), "half rounds up")
+		_configuration, row = self.set_row()
+		self.assertRaises(frappe.ValidationError, self.save, row, {**self.ANSWERS, "hours_it": "1e999"})
+
 	def test_required_questions_and_hours_of_zero(self):
 		for key in ("budget_approved", "decision_maker", "hours_project_lead", "hours_key_users", "hours_it",
 				"hours_management", "hours_total", "adoption_confidence"):
@@ -696,3 +717,68 @@ class TestCommitmentConfidence(FollowupTestBase):
 		self.save(row, {**self.ANSWERS, "hard_deadline": "No", "deadlines": [{"date": "2027-09-30"}]})
 		self.assertNotIn("deadlines", [k for k, _v, _t in self.answer_rows(row)])
 		self.assertIsNone(self.closing(configuration))
+
+
+class TestProcessesTeam(FollowupTestBase):
+	"""The question set "Processes and team in depth" (phamos/phamos#1790): blocks per module, four per part."""
+
+	KEY = "processes_team"
+
+	def setUp(self):
+		super().setUp()
+		from phamos.configurator.followups.processes_team import DEFINITION
+
+		followups._registry[self.KEY] = DEFINITION  # the base narrows the registry to the test sets
+
+	def parts(self, levels, complexity=None):
+		"""The set's rows for a configuration whose modules have `levels` (in MODULES order)."""
+		configuration = self.configuration(self.lead(), modules=len(levels))
+		for row, level in zip(configuration.modules, levels):
+			row.db_set("target_level", level)
+		for module, value in (complexity or {}).items():
+			frappe.get_doc({"doctype": "Module Web Profile", "name": module, "module": module,
+				"complexity": value}).db_insert()
+		configuration.reload()
+		first = engine.schedule_set(configuration, self.KEY)
+		rows = [frappe.get_doc("Configurator Follow-up", r.name) for r in self.rows(configuration.name,
+			question_set=self.KEY)]
+		for row in rows:
+			row.db_set("status", "Sent")
+		self.assertEqual(first.name, rows[0].name)
+		return rows
+
+	def page(self, row):
+		return self.as_guest(engine.get_followup, row.name, self.token(row.name))
+
+	def test_nine_modules_come_in_three_parts_highest_level_first(self):
+		levels = [2, 6, 4, 4, 1, 3, 5, 4, 2]  # MODULES[0..8]
+		rows = self.parts(levels, complexity={MODULES[7]: "Critical", MODULES[2]: "Low"})
+		self.assertEqual([(r.part, r.part_count) for r in rows], [(1, 3), (2, 3), (3, 3)])
+		blocks = [[s["item"] for s in self.page(r)["sections"] if s["item"]] for r in rows]
+		# level 6, 5, then the three of level 4: Critical, Low, no profile; equal ones keep their order
+		self.assertEqual(blocks, [[MODULES[1], MODULES[6], MODULES[7], MODULES[2]],
+			[MODULES[3], MODULES[5], MODULES[0], MODULES[8]], [MODULES[4]]])
+		self.assertEqual([s["title"] for s in self.page(rows[0])["sections"]][:1], [MODULES[1]], "the module is the heading")
+
+	def test_the_closing_questions_only_on_the_last_part(self):
+		rows = self.parts([4] * 6)
+		keys = [[q["key"] for s in self.page(r)["sections"] if not s["item"] for q in s["questions"]] for r in rows]
+		self.assertEqual(keys, [["ai_used", "ai_tool"], ["it_support", "daily_users", "ai_used", "ai_tool"]])
+
+	def test_block_answers_are_keyed_by_module_and_the_owner_is_required(self):
+		first, last = self.parts([4] * 5)
+		answers = {f"owner|{m}": f"Owner of {m}" for m in MODULES[:4]}
+		answers[f"pain|{MODULES[0]}"] = "Typing twice"
+		self.assertRaises(frappe.ValidationError, self.as_guest, engine.save_followup, first.name,
+			self.token(first.name), {k: v for k, v in answers.items() if k != f"owner|{MODULES[3]}"}, 1)
+		self.as_guest(engine.save_followup, first.name, self.token(first.name), answers, 1)
+		first.reload()
+		self.assertEqual([(a.question_key, a.block_item, a.value_text) for a in first.answers],
+			[("owner", MODULES[0], f"Owner of {MODULES[0]}"), ("pain", MODULES[0], "Typing twice"),
+			*[("owner", m, f"Owner of {m}") for m in MODULES[1:4]]])
+		last_answers = {f"owner|{MODULES[4]}": "Me"}
+		self.assertRaises(frappe.ValidationError, self.as_guest, engine.save_followup, last.name,
+			self.token(last.name), last_answers, 1)  # the IT question is required on the last part
+		self.as_guest(engine.save_followup, last.name, self.token(last.name),
+			{**last_answers, "it_support": "External partner", "daily_users": "6–20"}, 1)
+		self.assertEqual(frappe.db.get_value("Configurator Follow-up", last.name, "status"), "Completed")

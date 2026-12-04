@@ -82,6 +82,7 @@
 						v-else-if="question.type === 'number' || question.type === 'date'"
 						:type="question.type"
 						:min="question.type === 'number' && question.min != null ? question.min : undefined"
+						:step="question.type === 'number' ? (question.integer ? 1 : 'any') : undefined"
 						class="form-input w-48 rounded border-outline-gray-2 bg-surface-white text-base text-ink-gray-9"
 						:value="values[answerKey(question)] || ''"
 						:aria-label="question.label"

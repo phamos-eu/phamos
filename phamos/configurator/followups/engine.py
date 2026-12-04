@@ -284,11 +284,13 @@ def send_due_followups():
 		pluck="name", order_by="scheduled_on asc")
 	waiting = frappe.get_all(DOCTYPE, filters={"status": ["in", WAITING]}, pluck="name")
 	for name, action in [*((n, send_invite) for n in due), *((n, _remind) for n in waiting)]:
+		frappe.db.savepoint("followup_row")
 		try:
 			action(frappe.get_doc(DOCTYPE, name))
 			frappe.db.commit()  # nosemgrep: one row's error must not undo the mails already queued
 		except Exception:
-			frappe.db.rollback()
+			# Undo this row only: the rows before it are committed, and a caller's own transaction stays intact.
+			frappe.db.rollback(save_point="followup_row")
 			frappe.log_error(title="Configurator follow-up failed", reference_doctype=DOCTYPE, reference_name=name)
 
 
@@ -510,7 +512,8 @@ def _after_complete(row, config, definition, rows, values):
 	for (doctype, field), value in write_to_fields(definition, rows).items():
 		if doctype == CONFIGURATION and field in CONFIGURATION_FIELDS:
 			# The prospect corrects their own step-1 answer; the revision "Sent" (#2269) keeps the original.
-			if value is not None:
+			# 0 is no correction: it would wipe a real step-1 answer.
+			if cint(value) > 0:
 				config.db_set(field, cint(value))
 			continue
 		target = config.opportunity if doctype == "Opportunity" else config.lead if doctype == "Lead" else None
