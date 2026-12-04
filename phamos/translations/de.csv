@@ -4142,5 +4142,6 @@ Issue Assistant: queued {0}. It starts when a background worker is free.,"Anfrag
 Issue Assistant: working on it since {0}.,Anfrage-Assistent: arbeitet daran seit {0}.
 Issue Assistant: done {0}. Its brief is in the Issue chat.,Anfrage-Assistent: fertig {0}. Seine Kurzinfo steht im Anfrage-Chat.
 Issue Assistant: failed {0}: {1},Anfrage-Assistent: fehlgeschlagen {0}: {1}
+Issue Assistant: failed {0}.,Anfrage-Assistent: fehlgeschlagen {0}.
 Follow-ups Confirmed On,Rückfragen bestätigt am
 "When the prospect agreed on this configuration's summary page to get follow-up questions. Its questions start only after this, even if the Lead agreed for an earlier configuration.","Wann der Interessent auf der Zusammenfassung dieser Konfiguration Rückfragen zugestimmt hat. Erst danach beginnen ihre Rückfragen, auch wenn der Lead für eine frühere Konfiguration zugestimmt hat."

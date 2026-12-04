@@ -410,6 +410,8 @@ def get_assistant_status(issue):
 	from phamos.ai_agents import runner
 
 	frappe.get_doc("Issue", issue).check_permission("read")
+	# no agent filter: runner.get_agent gives one agent per doctype, so every run on an Issue is the assistant's
+	# (as in runner.latest_run); a renamed or replaced agent's runs still count
 	row = frappe.db.get_value(runner.RUN_DOCTYPE, {"reference_doctype": "Issue", "reference_name": issue,
 		"trigger": ("!=", "Chat")}, ["name", "status", "creation", "started_at", "finished_at", "error"],
 		as_dict=True, order_by="creation desc")

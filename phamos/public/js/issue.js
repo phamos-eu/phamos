@@ -44,7 +44,10 @@ function phamos_show_issue_assistant_status(frm) {
 				Queued: [__("Issue Assistant: queued {0}. It starts when a background worker is free.", [when(s.queued_at)]), "blue"],
 				Running: [__("Issue Assistant: working on it since {0}.", [when(s.started_at)]), "blue"],
 				Completed: [__("Issue Assistant: done {0}. Its brief is in the Issue chat.", [when(s.finished_at)]), "green"],
-				Failed: [__("Issue Assistant: failed {0}: {1}", [when(s.finished_at), frappe.utils.escape_html(s.error || "")]), "red"],
+				// no reason given (none stored, or not for this user): no dangling colon
+				Failed: [s.error
+					? __("Issue Assistant: failed {0}: {1}", [when(s.finished_at), frappe.utils.escape_html(s.error)])
+					: __("Issue Assistant: failed {0}.", [when(s.finished_at)]), "red"],
 			};
 			const [text, color] = lines[s.status] || [__("Issue Assistant: {0}", [s.status]), "blue"];
 			frm.set_intro(text, color);

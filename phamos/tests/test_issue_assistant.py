@@ -316,7 +316,6 @@ class TestQueueAndStatus(IssueAssistantTestCase):
 		with self.assertRaises(frappe.PermissionError):
 			assistant.get_assistant_status(doc.name)
 
-
 	def test_failure_reason_for_staff_only(self):
 		doc = self.issue(raised_by=WEBSITE_USER)
 		frappe.get_doc({"doctype": runner.RUN_DOCTYPE, "agent": setup.ASSISTANT_NAME, "reference_doctype": "Issue",
