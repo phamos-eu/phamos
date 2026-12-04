@@ -64,42 +64,21 @@
 			</div>
 		</div>
 
-		<Dialog
-			v-model="dialog.open"
-			:options="{
-				title: dialog.title,
-				actions: [
-					{ label: __('Cancel'), variant: 'subtle', onClick: () => (dialog.open = false) },
-					{ label: dialog.confirm, variant: 'solid', loading: Boolean(busy), onClick: submitDialog },
-				],
-			}"
-		>
-			<template #body-content>
-				<div class="flex flex-col gap-3">
-					<p class="text-sm text-ink-gray-7">{{ dialog.target }}</p>
-					<FormControl
-						v-model="dialog.reason"
-						type="textarea"
-						:label="dialog.required ? __('Reason') : __('Reason (optional)')"
-						:rows="3"
-					/>
-					<ErrorMessage :message="dialog.error" />
-				</div>
-			</template>
-		</Dialog>
+		<DecisionDialog :dialog="dialog" :busy="Boolean(busy)" @submit="submitDialog" />
 	</div>
 </template>
 
 <script setup>
-import { computed, reactive, ref, watch } from "vue"
+import { computed, ref, watch } from "vue"
 import { call } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
-import { notifySuccess } from "@spa/utils/notify.js"
+import DecisionDialog from "../components/DecisionDialog.vue"
 import DecisionRow from "../components/DecisionRow.vue"
 import MethodNote from "../components/MethodNote.vue"
+import { useDecision } from "../composables/useDecision.js"
 import spaConfig from "../config"
 import { current } from "../implementationStore.js"
-import { ACTIONS, CHANGE_API, doneMessage, groupChanges, reasonFor } from "../utils/decisions.js"
+import { groupChanges } from "../utils/decisions.js"
 
 const props = defineProps({
 	implementation: { type: String, required: true },
@@ -108,9 +87,8 @@ const props = defineProps({
 const data = ref(null)
 const loading = ref(false)
 const error = ref("")
-// the change whose decision is on its way, so its buttons wait
-const busy = ref(null)
 const showHistory = ref(false)
+const { busy, dialog, act, submitDialog } = useDecision({ onDone: () => load(), onError: (message) => (error.value = message) })
 
 const note = {
 	summary: __("Nothing in the agreed plan changes without both sides. Here you decide on proposals and confirm changes made directly."),
@@ -146,57 +124,6 @@ async function load() {
 		if (id === requestId) error.value = e?.messages?.[0] || e?.message || __("Could not load the decisions")
 	} finally {
 		if (id === requestId) loading.value = false
-	}
-}
-
-// --- Deciding ---------------------------------------------------------------------------------
-
-const dialog = reactive({ open: false, title: "", confirm: "", target: "", reason: "", required: false, error: "", change: null, action: null })
-
-const DIALOG_TEXT = {
-	reject: () => ({ title: __("Reject the proposal"), confirm: __("Reject") }),
-	withdraw: () => ({ title: __("Withdraw your proposal"), confirm: __("Withdraw") }),
-	dispute: () => ({ title: __("Dispute the change"), confirm: __("Dispute") }),
-}
-
-function act(change, action) {
-	if (!ACTIONS[action] || busy.value) return
-	if (!reasonFor(action)) return send(change, action)
-	Object.assign(dialog, {
-		...DIALOG_TEXT[action](),
-		open: true,
-		target: `${__(change.change_type)} · ${change.target?.label || ""}`,
-		reason: "",
-		required: reasonFor(action) === "required",
-		error: "",
-		change,
-		action,
-	})
-}
-
-function submitDialog() {
-	if (dialog.required && !dialog.reason.trim()) {
-		dialog.error = __("Give a short reason.")
-		return
-	}
-	send(dialog.change, dialog.action, dialog.reason.trim())
-}
-
-async function send(change, action, reason) {
-	busy.value = change.name
-	error.value = ""
-	try {
-		const status = await call(`${CHANGE_API}.${ACTIONS[action].method}`, { name: change.name, ...(reason !== undefined ? { reason } : {}) })
-		dialog.open = false
-		notifySuccess(doneMessage(action, status, __))
-		await load()
-	} catch (e) {
-		const message = e?.messages?.[0] || e?.message || __("Could not save the decision")
-		if (dialog.open) dialog.error = message
-		else error.value = message
-		await load()
-	} finally {
-		busy.value = null
 	}
 }
 </script>
