@@ -236,6 +236,7 @@ def send_mail(row, config, kind):
 	back_on = calendar.contact_back_on(config.sales_contact, None, holidays) if config.sales_contact else None
 	token = make_token(row.name, "followup", cint(s.token_valid_days) or 60)
 	several = row.part_count > 1
+	count = question_count(definition, config, row.part)
 	with print_language(lang):
 		context = {
 			"doc": row,
@@ -245,8 +246,7 @@ def send_mail(row, config, kind):
 			# for the subject: the part's name when the set has several parts, else the set's title
 			"topic": (part_title(definition, config, row.part, _titles()) if several else None)
 				or str(definition.get("title") or row.question_set),
-			"questions": _("{0} short questions").format(question_count(definition, config, row.part)) if several
-				else _("a few questions"),
+			"questions": _("{0} short questions").format(count) if several and count > 1 else _("a few questions"),
 			"part_label": _("part {0} of {1}").format(row.part, row.part_count) if several else "",
 			"part": row.part,
 			"part_count": row.part_count,

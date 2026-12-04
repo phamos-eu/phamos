@@ -51,6 +51,11 @@ COLUMN_TYPES = {"date", "text", "number"}
 MAX_TABLE_ROWS = 10
 CONFIGURATION = "Implementation Configuration"
 BLOCKS_PER_PART = 4
+# Integrations asked about, at most: with one per part, each is a page and possibly a mail of its own. The step-1
+# answers keep the full list for Sales.
+MAX_INTEGRATIONS = 10
+# Translation context of short labels ("Items", "Paper") so they don't replace ERPNext's wording elsewhere.
+CONTEXT = "Configurator follow-up"
 MAX_TEXT = 2000
 # Configuration fields a set may prefill from and correct (default_from, write_to): step-1 answers of the prospect.
 CONFIGURATION_FIELDS = {"planned_hours_per_week"}
@@ -165,7 +170,13 @@ def block_items(definition, configuration):
 			rows = sorted(rows, key=lambda row: (-cint(row.target_level), -complexity.get(row.module, 0)))
 		return [row.module for row in rows]
 	integrations = step1_answers(configuration).get("integrations")
-	return [str(item)[:140] for item in integrations or [] if isinstance(item, str) and item.strip()]
+	items, seen = [], set()
+	for item in integrations if isinstance(integrations, list) else []:
+		name = " ".join(item.split())[:140] if isinstance(item, str) else ""
+		if name and name.casefold() not in seen:  # "DATEV" and " datev" would share their answer keys
+			seen.add(name.casefold())
+			items.append(name)
+	return items[:MAX_INTEGRATIONS]
 
 
 COMPLEXITY = {"Low": 1, "Medium": 2, "High": 3, "Critical": 4}

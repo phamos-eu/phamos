@@ -829,6 +829,13 @@ class TestIntegrations(FollowupTestBase):
 		self.assertEqual([self.layout(r) for r in rows], [(["DATEV"], []), (["Webshop"], []),
 			(["Bank"], ["ai_used", "ai_tool"])], "the heading is the name typed in step 1")
 
+	def test_the_same_name_twice_is_one_integration_and_at_most_ten(self):
+		names = ["DATEV", " datev ", "Shop | B2B", *[f"App {i}" for i in range(12)]]
+		configuration = self.config({"integrations": names})
+		items = followups.block_items(followups.get_set(self.KEY), configuration)
+		self.assertEqual(items[:3], ["DATEV", "Shop | B2B", "App 0"], "first spelling kept, a | is fine in a key")
+		self.assertEqual(len(items), followups.MAX_INTEGRATIONS)
+
 	def test_offered_only_with_integrations(self):
 		configuration = self.config({"integrations": []})
 		self.assertNotIn(self.KEY, engine.remaining_sets(configuration))
@@ -868,7 +875,7 @@ class TestIntegrations(FollowupTestBase):
 			"Edited by Sales", "wording Sales edited stays")
 		datev, bank = self.parts(["DATEV", "Bank"])
 		self.assertEqual(mail_subject(datev), "DATEV: 4 short questions for your quotation (part 1 of 2)")
-		self.assertTrue(mail_subject(bank, language="de").startswith("Bank: 4 kurze Fragen "))
+		self.assertEqual(mail_subject(bank, language="de"), "Bank: 4 kurze Fragen zu Ihrem Angebot (Teil 2 von 2)")
 		self.assertEqual(mail_subject(datev, "reminder"), "Reminder: DATEV (part 1 of 2)")
 
 	def test_register_checks_the_new_options(self):
@@ -936,6 +943,15 @@ class TestDataMigration(FollowupTestBase):
 		self.save(row, {**self.ANSWERS, "transaction_data": ["Open invoices"], "history_years": "> 3 years"})
 		row.reload()
 		self.assertNotIn("history_years", [a.question_key for a in row.answers], "hidden, so not stored")
+
+	def test_short_labels_are_translated_in_their_own_context(self):
+		row = self.row()
+		row.db_set("language", "de")
+		page = self.as_guest(engine.get_followup, row.name, self.token(row.name))
+		labels = {o["label"] for s in page["sections"] for q in s["questions"] if q["key"] == "master_data"
+			for o in q["options"]}
+		self.assertIn("Mitarbeitende", labels)
+		self.assertNotEqual(frappe._("Employees", lang="de"), "Mitarbeitende", "ERPNext's wording stays elsewhere")
 
 	def test_a_set_of_one_part_keeps_its_title_in_the_subject(self):
 		self.assertEqual(mail_subject(self.row()), "Data migration: a few questions for your quotation")
