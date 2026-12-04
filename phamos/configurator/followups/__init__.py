@@ -205,6 +205,13 @@ def part_title(definition, configuration, part, titles=None):
 	return str(definition.get("questions_title") or "") or None
 
 
+def question_count(definition, configuration, part):
+	"""The questions a part always shows, without the AI question: for "4 short questions" in the mail subject."""
+	parts = part_count(definition, configuration)
+	return sum(1 for section in questions_of_part(definition, configuration, part, parts)
+		for q in section["questions"] if not q.get("show_if") and q["key"] not in ("ai_used", "ai_tool"))
+
+
 def minutes_of(definition, configuration, part=None):
 	"""The time hint in whole minutes, at least 1: the set's fixed "minutes", else estimated from the questions of
 	`part`, or of all parts together when `part` is None (the card that offers the set)."""

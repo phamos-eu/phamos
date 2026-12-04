@@ -33,6 +33,7 @@ from phamos.configurator.followups import (
 	minutes_of,
 	ordered_keys,
 	part_title,
+	question_count,
 	part_count,
 	question_sets,
 	questions_of_part,
@@ -233,12 +234,19 @@ def send_mail(row, config, kind):
 	holidays = calendar.company_holidays(s.company)
 	back_on = calendar.contact_back_on(config.sales_contact, None, holidays) if config.sales_contact else None
 	token = make_token(row.name, "followup", cint(s.token_valid_days) or 60)
+	several = row.part_count > 1
 	with print_language(lang):
 		context = {
 			"doc": row,
 			"configuration": config,
 			"set_title": str(definition.get("title") or row.question_set),
 			"minutes": minutes_of(definition, config, row.part),
+			# for the subject: the part's name when the set has several parts, else the set's title
+			"topic": (part_title(definition, config, row.part, _titles()) if several else None)
+				or str(definition.get("title") or row.question_set),
+			"questions": _("{0} short questions").format(question_count(definition, config, row.part)) if several
+				else _("a few questions"),
+			"part_label": _("part {0} of {1}").format(row.part, row.part_count) if several else "",
 			"part": row.part,
 			"part_count": row.part_count,
 			"link": page_url(config, row.name, token),

@@ -797,9 +797,9 @@ class TestIntegrationsData(FollowupTestBase):
 
 		followups._registry[self.KEY] = DEFINITION  # the base narrows the registry to the test sets
 
-	def parts(self, integrations):
+	def parts(self, integrations, email="cfu-prospect@example.com"):
 		"""The set's rows for a configuration whose step-1 answers list `integrations`."""
-		configuration = self.configuration(self.lead())
+		configuration = self.configuration(self.lead(email), email=email)
 		configuration.db_set("answers", json.dumps({"integrations": integrations}))
 		configuration.reload()
 		engine.schedule_set(configuration, self.KEY)
@@ -836,11 +836,11 @@ class TestIntegrationsData(FollowupTestBase):
 		self.assertEqual(followups.minutes_of(definition, configuration), 5, "the card shows all parts together")
 		for row in rows[1:]:
 			row.db_set("status", "Planned")  # as the engine leaves them, so the Finish screen offers the next one
-		for row, item, following in zip(rows, ("DATEV", "Webshop", "Bank"), ("Webshop", "Bank", "your data")):
+		for row, item, following in zip(rows, ("DATEV", "Webshop", "Bank"), ("Webshop", "Bank", "Your data")):
 			row.db_set("status", "Sent")
 			self.save(row, {f"direction|{item}": "Both ways", f"depth|{item}": "Manual"})
 			finish = self.page(row)["finish"]
-			self.assertEqual((finish["next_title"], finish["next_minutes"]), (following, 2 if following == "your data" else 1))
+			self.assertEqual((finish["next_title"], finish["next_minutes"]), (following, 2 if following == "Your data" else 1))
 
 	def test_no_integrations_is_one_part_with_the_data_questions_only(self):
 		(row,) = self.parts([])
@@ -870,3 +870,28 @@ class TestIntegrationsData(FollowupTestBase):
 				{"ai_question": "first"}):
 			self.assertRaises(ValueError, followups.register, {**DEFINITION, "key": "_test_bad", **change})
 		self.assertNotIn("_test_bad", followups._registry)
+
+	def test_the_mail_subject_names_the_part(self):
+		from phamos.configurator.setup import DEFAULT_TEMPLATES, SUBJECTS
+		from phamos.patches.v1_0.followup_subjects_name_the_part import execute
+
+		frappe.db.set_value("Email Template", DEFAULT_TEMPLATES["reminder"]["de"], "subject", "Edited by Sales")
+		execute()
+		self.assertEqual(frappe.db.get_value("Email Template", DEFAULT_TEMPLATES["invite"]["en"], "subject"),
+			SUBJECTS[("invite", "en")], "a template still on the old default gets the new subject")
+		self.assertEqual(frappe.db.get_value("Email Template", DEFAULT_TEMPLATES["reminder"]["de"], "subject"),
+			"Edited by Sales", "wording Sales edited stays")
+
+		def subject(row, kind="invite", language="en"):
+			row.db_set("language", language)
+			name = engine.send_mail(row, frappe.get_doc("Implementation Configuration", row.configuration), kind)
+			return frappe.db.get_value("Communication", name, "subject")
+
+		datev, data = self.parts(["DATEV"])
+		self.assertEqual(subject(datev), "DATEV: 4 short questions for your quotation (part 1 of 2)")
+		self.assertEqual(subject(data), "Your data: 4 short questions for your quotation (part 2 of 2)")
+		self.assertTrue(subject(data, language="de").startswith("Ihre Daten: 4 kurze Fragen "))
+		self.assertEqual(subject(datev, "reminder"), "Reminder: DATEV (part 1 of 2)")
+		(only,) = self.parts([], email="cfu-second@example.com")
+		self.assertEqual(subject(only), "Integrations and data in depth: a few questions for your quotation",
+			"a set of one part keeps its title")
