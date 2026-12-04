@@ -4162,3 +4162,4 @@ The configuration this is an immutable snapshot of.,"Die Konfiguration, deren un
 "Sent: what the visitor sent. Quoted: the state the quotation was based on. Saved by hand: saved with ""Save revision"", e.g. after a clarification call.","Gesendet: was der Besucher gesendet hat. Angeboten: der Stand, auf dem das Angebot beruht. Von Hand gespeichert: mit „Revision speichern“ gespeichert, z. B. nach einem Klärungsgespräch."
 "Why this revision was saved, if someone said so.","Warum diese Revision gespeichert wurde, falls jemand es angegeben hat."
 "The configuration's answers at that moment, in the shape of the downloaded answers file.","Die Antworten der Konfiguration zu diesem Zeitpunkt, im Format der heruntergeladenen Antwortdatei."
+Kept before the first staff edit.,Vor der ersten Bearbeitung durch phamos aufbewahrt.

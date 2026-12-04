@@ -172,6 +172,23 @@ class TestConfigurationRevisions(FrappeTestCase):
 			frappe.flags.in_configuration_delete = False
 		self.assertIn("From the visitor", self.summary_html(doc.name))
 
+	def test_a_first_staff_edit_keeps_an_old_configuration_as_sent(self):
+		"""Sent before revisions existed: the first staff save keeps the visitor's state as revision 1."""
+		doc = self.sent()
+		frappe.flags.in_configuration_delete = True
+		try:
+			frappe.delete_doc(REVISION, self.revisions_of(doc.name)[0].name, force=True)
+		finally:
+			frappe.flags.in_configuration_delete = False
+		frappe.set_user(SALES)
+		staff.save_for_record("Lead", self.lead, _payload([(self.stock, 5)]))
+		staff.save_for_record("Lead", self.lead, _payload([(self.stock, 6)]))
+		frappe.set_user("Administrator")
+		[revision] = self.revisions_of(doc.name)
+		self.assertEqual(revision.source, "Sent")
+		self.assertEqual([m["module"] for m in json.loads(revision.snapshot)["modules"]], [self.selling])
+		self.assertIn("From the visitor", self.summary_html(doc.name))
+
 	def test_the_revision_print_format_shows_the_revision(self):
 		doc = self.sent()
 		doc.reload()

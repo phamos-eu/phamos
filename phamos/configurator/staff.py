@@ -17,6 +17,7 @@ import frappe
 from frappe import _
 from frappe.utils import cint, getdate
 
+from phamos.configurator import revisions
 from phamos.configurator.submit import _answers, _parse, is_sales_or_staff
 
 # The records staff can describe, with the link field of Implementation Configuration that points to them.
@@ -148,6 +149,9 @@ def save_for_record(doctype, name, payload):
 	existing, source = _record_configuration(doctype, name)
 	if source == "visitor":
 		doc = frappe.get_doc("Implementation Configuration", existing)
+		# Sent before revisions existed: keep what the visitor sent before the first staff edit.
+		if not revisions.first_sent(doc.name):
+			revisions.make_revision(doc, "Sent", _("Kept before the first staff edit."))
 		doc.set("modules", [])
 		doc.update(values)
 		doc.save(ignore_permissions=True)  # the record permission was checked in _check

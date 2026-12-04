@@ -111,5 +111,8 @@ def revision_summary(revision):
 	"""Jinja (print format "Configuration Revision Summary"): the summary of a revision, read-only."""
 	from phamos.configurator.summary import configurator_summary
 
+	# The roles that may read a revision (System Manager, Sales Manager, Sales User, phamos Implementation) all
+	# read Implementation Configuration too; the check keeps it so if either side's permissions change.
 	doc = frappe.get_doc(CONFIGURATION, revision.configuration)
+	doc.check_permission("read")
 	return configurator_summary(as_configuration(doc, revision.name))
