@@ -29,6 +29,19 @@ def _details(limit_hours=10, account_manager=None):
 	)
 
 
+def _implementation_lookup(implementation):
+	"""frappe.db.get_value that answers the Implementation lookup and leaves every other one
+	(System Settings for the time zone, ...) to the database."""
+	original = frappe.db.get_value
+
+	def get_value(doctype, *args, **kwargs):
+		if doctype == "Implementation":
+			return implementation
+		return original(doctype, *args, **kwargs)
+
+	return patch.object(frappe.db, "get_value", side_effect=get_value)
+
+
 class TestComputeTimeLimitStatus(FrappeTestCase):
 	def _status(self, record, details, used_hours=0):
 		with patch.object(tr, "get_enforced_time_limit_details", return_value=details), patch.object(
@@ -122,7 +135,7 @@ class TestTimeLimitSummary(FrappeTestCase):
 		implementation = frappe._dict(
 			enable_time_limit=1, recurring_monthly=1, time_limit_from_date=None, time_limit_to_date=None, limit_hours=10
 		)
-		with patch.object(frappe.db, "get_value", return_value=implementation), patch.object(
+		with _implementation_lookup(implementation), patch.object(
 			tr, "get_billable_hours_in_period_for_implementation", return_value=4
 		), patch.object(frappe.db, "set_value") as set_value:
 			values = tr.update_implementation_time_limit_summary("IMP-1")
@@ -136,7 +149,7 @@ class TestThresholdWarning(FrappeTestCase):
 			enable_time_limit=1, recurring_monthly=1, limit_hours=10, enforce_limit=0,
 			warning_threshold_percent=80, account_manager="am@example.com",
 		)
-		with patch.object(frappe.db, "get_value", return_value=implementation), patch.object(
+		with _implementation_lookup(implementation), patch.object(
 			tr, "get_billable_hours_in_period_for_implementation", return_value=used_hours
 		), patch.object(frappe, "msgprint"), patch.object(tr, "notify_account_manager_of_time_limit") as notify:
 			tr.TimesheetRecord.check_implementation_time_limit(_Record(requested_hours=requested_hours))
