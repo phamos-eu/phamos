@@ -42,30 +42,28 @@
 					</span>
 				</button>
 			</div>
-			<form v-if="kind" class="space-y-3" @submit.prevent="save({ close: true })">
+			<!--
+				Fixed size (#2292): every status keeps the room of the biggest one (Away), so the menu
+				stays calm when switching. Parts a status doesn't use are invisible, not removed.
+			-->
+			<form class="space-y-3" :class="{ invisible: !kind }" @submit.prevent="save({ close: true })">
 				<!-- ↓ from the note goes to my recent notes (#2292). -->
 				<div @keydown.down.prevent="focusRecent(0)">
-				<FormControl
-					v-model="note"
-					:label="__('Note')"
-					:placeholder="kind === 'away' ? __('Doctor\'s appointment') : __('Getting a coffee')"
-					:maxlength="140"
-					autofocus
-				/>
+					<FormControl
+						v-model="note"
+						:label="__('Note')"
+						:placeholder="kind === 'away' ? __('Doctor\'s appointment') : __('Getting a coffee')"
+						:maxlength="140"
+					/>
 				</div>
-				<!-- My recent notes for this status (#2292): one click, or ← → and Enter, sets it again. -->
-				<div
-					v-if="recent.length"
-					class="flex flex-wrap gap-1"
-					:aria-label="__('Recent notes')"
-					data-testid="status-recent-notes"
-				>
+				<!-- My recent notes for this status (#2292): one click, or ← → and Enter, sets it again. One row, always there. -->
+				<div class="flex h-6 gap-1 overflow-x-auto" :aria-label="__('Recent notes')" data-testid="status-recent-notes">
 					<button
 						v-for="(text, index) in recent"
 						:key="text"
 						:ref="(el) => (recentRefs[index] = el)"
 						type="button"
-						class="max-w-full truncate rounded-full bg-surface-gray-2 px-2 py-0.5 text-xs text-ink-gray-7 hover:bg-surface-gray-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-4"
+						class="max-w-[9rem] flex-shrink-0 truncate rounded-full bg-surface-gray-2 px-2 py-0.5 text-xs text-ink-gray-7 hover:bg-surface-gray-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-4"
 						:title="text"
 						:disabled="busy"
 						@click="useNote(text)"
@@ -74,36 +72,41 @@
 						{{ text }}
 					</button>
 				</div>
-				<div v-if="kind === 'away'" class="space-y-1.5">
-					<label class="block text-xs text-ink-gray-6" for="ophice-back-at">{{ __("Back at") }}</label>
-					<input
-						id="ophice-back-at"
-						v-model="backAt"
-						type="datetime-local"
-						:min="minInput"
-						@change="save()"
-						class="form-input w-full rounded border-outline-gray-2 bg-surface-gray-2 text-sm text-ink-gray-9"
-						data-testid="status-back-at"
-					/>
-					<div class="flex flex-wrap gap-1">
-						<button
-							v-for="quick in quicks"
-							:key="quick.label"
-							type="button"
-							class="rounded-full bg-surface-gray-2 px-2 py-0.5 text-xs text-ink-gray-7 hover:bg-surface-gray-3"
-							@click="setBackAt(quick.at())"
-						>
-							{{ quick.label }}
-						</button>
+				<!-- Away's return time and Be right back's hint share one place; the cell is as tall as Away's part. -->
+				<div class="grid">
+					<div class="space-y-1.5 [grid-area:1/1]" :class="{ invisible: kind !== 'away' }">
+						<label class="block text-xs text-ink-gray-6" for="ophice-back-at">{{ __("Back at") }}</label>
+						<input
+							id="ophice-back-at"
+							v-model="backAt"
+							type="datetime-local"
+							:min="minInput"
+							class="form-input w-full rounded border-outline-gray-2 bg-surface-gray-2 text-sm text-ink-gray-9"
+							data-testid="status-back-at"
+							@change="save()"
+						/>
+						<div class="flex flex-wrap gap-1">
+							<button
+								v-for="quick in quicks"
+								:key="quick.label"
+								type="button"
+								class="rounded-full bg-surface-gray-2 px-2 py-0.5 text-xs text-ink-gray-7 hover:bg-surface-gray-3"
+								@click="setBackAt(quick.at())"
+							>
+								{{ quick.label }}
+							</button>
+						</div>
+						<p class="text-xs text-ink-gray-5">
+							{{ __("Your time zone: {0}. Everyone sees the time on their own clock.", [zone || "?"]) }}
+						</p>
 					</div>
-					<p class="text-xs text-ink-gray-5">
-						{{ __("Your time zone: {0}. Everyone sees the time on their own clock.", [zone || "?"]) }}
+					<p class="text-xs text-ink-gray-5 [grid-area:1/1]" :class="{ invisible: kind !== 'brb' }">
+						{{ __("Shown above your chip until you move again. Enter saves the note.") }}
 					</p>
 				</div>
-				<p v-else class="text-xs text-ink-gray-5">{{ __("Shown above your chip until you move again. Enter saves the note.") }}</p>
 				<button type="submit" class="hidden" />
 			</form>
-			<p v-if="error" class="text-xs text-ink-red-4">{{ error }}</p>
+			<p class="min-h-[1rem] text-xs text-ink-red-4">{{ error }}</p>
 		</div>
 	</div>
 </template>
@@ -168,7 +171,8 @@ const error = ref("")
 // The note gets the keyboard, so typing never walks the chip around.
 const root = ref(null)
 function focusFirst() {
-	nextTick(() => (root.value?.querySelector("input") || root.value?.querySelector("button"))?.focus())
+	// A status with a note: the note field; Available: its tile (the form is invisible then).
+	nextTick(() => (kind.value ? root.value?.querySelector("input") : root.value?.querySelector("button"))?.focus())
 }
 watch(kind, focusFirst)
 onMounted(focusFirst)
