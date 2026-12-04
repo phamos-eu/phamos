@@ -815,7 +815,7 @@ import {
 	resizeCall,
 	splitCall,
 } from "../utils/ophiceCall.js"
-import { STOP_DELAY, encounterDelayMs, stopTimer } from "../utils/ophiceStop.js"
+import { DEFAULT_ENCOUNTER_DELAY, encounterDelayMs, stopTimer } from "../utils/ophiceStop.js"
 import MeetingHuddle from "../components/MeetingHuddle.vue"
 import AreaLayer from "../components/AreaLayer.vue"
 import FlagLayer from "../components/FlagLayer.vue"
@@ -1473,7 +1473,7 @@ function liveBubble(user) {
 // Passing by (#2171): a stop opens the chat, call or meeting only after a short pause;
 // walking on, jumping or Go to within it opens nothing. The encounter waits the site's
 // encounter delay (#2303, Cockpit Settings → Ophice); meeting and cockpit spaces keep STOP_DELAY.
-let encounterDelay = STOP_DELAY
+let encounterDelay = DEFAULT_ENCOUNTER_DELAY
 const standing = () => !held.size && !flying.value && !jump && !travel
 const spaceStop = stopTimer(openSpaceOnStop, standing)
 const encounterStop = stopTimer(openEncounterOnStop, standing, () => encounterDelay)

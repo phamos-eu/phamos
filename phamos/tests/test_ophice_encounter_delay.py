@@ -36,10 +36,10 @@ class OphiceEncounterDelayTestCase(FrappeTestCase):
 		frappe.db.rollback()
 		frappe.db.value_cache.pop(SETTINGS, None)
 
-	def test_patch_stores_800_when_nothing_is_stored(self):
+	def test_patch_stores_400_when_nothing_is_stored(self):
 		_drop()
 		patch.execute()
-		self.assertEqual(_stored(), (("800",),))
+		self.assertEqual(_stored(), (("400",),))
 
 	def test_patch_keeps_a_chosen_value(self):
 		_set(2500)
@@ -51,14 +51,22 @@ class OphiceEncounterDelayTestCase(FrappeTestCase):
 		patch.execute()
 		self.assertEqual(_stored(), (("0",),))
 
+	def test_chosen_value_survives_a_migrate(self):
+		# Migrate runs the patch again on a site that skipped it, and syncs the field's default.
+		_set(650)
+		patch.execute()
+		frappe.reload_doc("cockpits", "doctype", "cockpit_settings", force=True)
+		self.assertEqual(_stored(), (("650",),))
+		self.assertEqual(ophice.get_space()["encounter_delay"], 650)
+
 	def test_get_space_sends_the_delay(self):
 		_set(1500)
 		self.assertEqual(ophice.get_space()["encounter_delay"], 1500)
 
-	def test_get_space_sends_800_when_never_saved(self):
+	def test_get_space_sends_400_when_never_saved(self):
 		# A fresh install marks the patch as done without running it.
 		_drop()
-		self.assertEqual(ophice.get_space()["encounter_delay"], 800)
+		self.assertEqual(ophice.get_space()["encounter_delay"], 400)
 
 	def test_get_space_sends_a_chosen_zero(self):
 		_set(0)

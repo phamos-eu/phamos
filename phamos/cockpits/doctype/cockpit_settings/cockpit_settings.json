@@ -984,7 +984,7 @@
    "label": "Ophice is the start page after login"
   },
   {
-   "default": "800",
+   "default": "400",
    "description": "How long someone stands next to another person before the chat and the call open, in milliseconds (0 to 10000). Walking past opens nothing. Meeting and cockpit spaces always wait 800 ms.",
    "fieldname": "ophice_encounter_delay",
    "fieldtype": "Int",

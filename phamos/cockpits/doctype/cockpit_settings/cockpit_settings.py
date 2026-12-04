@@ -11,7 +11,8 @@ MIN_PRIVACY_REVEAL_SECONDS = 10
 
 # Ophice encounter delay (#2303), in ms: the pause after a stop before the chat and call open.
 # The page uses the same range (ophice_frontend/src/utils/ophiceStop.js).
-DEFAULT_ENCOUNTER_DELAY = 800
+# 400 ms: 800 still felt slow (PM, 2026-12-04).
+DEFAULT_ENCOUNTER_DELAY = 400
 MAX_ENCOUNTER_DELAY = 10000
 
 

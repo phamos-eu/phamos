@@ -8,11 +8,13 @@ export const STOP_DELAY = 800
 // The encounter's pause is a site setting (#2303, Cockpit Settings → Ophice); meeting and cockpit
 // spaces keep STOP_DELAY. The server checks the same range on save.
 export const MAX_ENCOUNTER_DELAY = 10000
+/** Until the server says otherwise; Cockpit Settings' default (PM, 2026-12-04: 800 still felt slow). */
+export const DEFAULT_ENCOUNTER_DELAY = 400
 
-/** The encounter delay from the server, in ms: 0 to MAX_ENCOUNTER_DELAY, STOP_DELAY when unknown. */
+/** The encounter delay from the server, in ms: 0 to MAX_ENCOUNTER_DELAY, the default when unknown. */
 export function encounterDelayMs(value) {
 	const ms = Number(value)
-	if (value === null || value === undefined || value === "" || !Number.isFinite(ms)) return STOP_DELAY
+	if (value === null || value === undefined || value === "" || !Number.isFinite(ms)) return DEFAULT_ENCOUNTER_DELAY
 	return Math.min(MAX_ENCOUNTER_DELAY, Math.max(0, Math.round(ms)))
 }
 

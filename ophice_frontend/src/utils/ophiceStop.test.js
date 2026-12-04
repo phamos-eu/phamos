@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { MAX_ENCOUNTER_DELAY, STOP_DELAY, encounterDelayMs, stopTimer } from "./ophiceStop.js"
+import { DEFAULT_ENCOUNTER_DELAY, MAX_ENCOUNTER_DELAY, STOP_DELAY, encounterDelayMs, stopTimer } from "./ophiceStop.js"
 
 describe("stopTimer (#2171)", () => {
 	beforeEach(() => vi.useFakeTimers())
@@ -99,7 +99,8 @@ describe("encounter delay setting (#2303)", () => {
 		expect(encounterDelayMs(99999)).toBe(MAX_ENCOUNTER_DELAY)
 	})
 
-	it("falls back to 800 ms when the server sends nothing usable", () => {
-		for (const value of [undefined, null, "", "abc", NaN]) expect(encounterDelayMs(value)).toBe(STOP_DELAY)
+	it("falls back to the default 400 ms when the server sends nothing usable", () => {
+		for (const value of [undefined, null, "", "abc", NaN]) expect(encounterDelayMs(value)).toBe(DEFAULT_ENCOUNTER_DELAY)
+		expect(DEFAULT_ENCOUNTER_DELAY).toBe(400)
 	})
 })

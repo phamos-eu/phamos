@@ -2531,7 +2531,7 @@ def _encounter_delay():
 	)
 
 	# Not get_single_value: it reads a never-saved Int as 0 (encounters would open at once). A fresh
-	# install marks the default patch as done without running it, so no row means 800 here.
+	# install marks the default patch as done without running it, so no row means the default (400) here.
 	row = frappe.db.sql(
 		"select value from `tabSingles` where doctype = 'Cockpit Settings' and field = 'ophice_encounter_delay'"
 	)
