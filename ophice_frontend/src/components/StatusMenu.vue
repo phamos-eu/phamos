@@ -1,8 +1,4 @@
 <template>
-	<!--
-		My status (#2053): available, be right back, or away until a time. From my own chip, my
-		timesheet timer comes first (#2101, the `top` slot).
-	-->
 	<div
 		class="max-h-[calc(100vh-1rem)] w-[36rem] max-w-[calc(100vw-1rem)] space-y-3 overflow-y-auto rounded-xl border border-outline-gray-2 bg-surface-white p-3 text-sm text-ink-gray-9 shadow-xl"
 		role="dialog"
@@ -11,6 +7,12 @@
 		@keydown.esc.stop.prevent="$emit('close')"
 		@keydown="onKey"
 	>
+		<!--
+			My status (#2053): available, be right back, or away until a time. From my own chip, my
+			timesheet timer comes first (#2101, the `top` slot). This comment stays inside the root
+			element: one before it makes the component a fragment in dev builds, and Ophice.vue
+			measures `$el` to place the menu (#2292).
+		-->
 		<template v-if="$slots.top">
 			<slot name="top" />
 			<div class="border-t border-outline-gray-1" />

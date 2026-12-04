@@ -3079,7 +3079,7 @@ const statusMenuStyle = computed(() =>
 
 function placeStatusMenu() {
 	const el = statusMenu.value?.$el
-	if (!el || !statusAt.value) return
+	if (!(el instanceof HTMLElement) || !statusAt.value) return
 	// Layout size, not getBoundingClientRect(): the opening animation scales it down for a moment.
 	const width = el.offsetWidth
 	const height = el.offsetHeight
@@ -3100,7 +3100,7 @@ let statusResize = null
 watch(statusMenu, (menu) => {
 	statusResize?.disconnect()
 	statusResize = null
-	if (!menu?.$el || !statusAt.value) return
+	if (!(menu?.$el instanceof HTMLElement) || !statusAt.value) return
 	statusResize = new ResizeObserver(() => placeStatusMenu())
 	statusResize.observe(menu.$el)
 	placeStatusMenu()
