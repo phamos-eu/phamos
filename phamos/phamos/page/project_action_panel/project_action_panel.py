@@ -652,8 +652,8 @@ def update_and_submit_timesheet_record(name, to_time, percent_billable, activity
         time_limit_status["timesheet_name"] = doc.name
         return time_limit_status
 
-    doc.docstatus = 1
     doc.save()
+    doc.submit()
 
     # --- Create alternative records (3rd, 5th, etc.) ---
     for i in range(2, len(doc.item), 2):  # start from 3rd row (index 2)
@@ -683,8 +683,8 @@ def update_and_submit_timesheet_record(name, to_time, percent_billable, activity
                 "duration": original_row.duration or 0
             })
 
-        new_doc.docstatus = 1
         new_doc.insert(ignore_permissions=True)
+        new_doc.submit()
 
     return {"timesheet_name": doc.name}
 
