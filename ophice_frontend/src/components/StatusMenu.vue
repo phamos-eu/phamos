@@ -22,23 +22,21 @@
 					v-for="option in options"
 					:key="option.kind"
 					type="button"
-					class="flex h-full flex-col items-center gap-1 rounded-md px-1.5 py-2 text-center text-xs"
+					class="flex h-full flex-col items-center justify-center gap-2 rounded-md px-2 py-3 text-center text-xs"
 					:class="kind === option.kind ? 'bg-surface-white text-ink-gray-9 shadow-sm' : 'text-ink-gray-6 hover:bg-surface-gray-3 hover:text-ink-gray-8'"
 					:aria-pressed="kind === option.kind"
+					:title="option.mode"
 					:disabled="busy"
 					:data-testid="`status-${option.kind || 'available'}`"
 					@click="pick(option)"
 				>
-					<span class="flex items-center gap-1" :class="{ 'font-medium': kind === option.kind }">
-						<FeatherIcon :name="option.icon" class="h-3.5 w-3.5 flex-shrink-0" />
+					<span class="flex items-center gap-1.5" :class="{ 'font-medium': kind === option.kind }">
+						<FeatherIcon :name="option.icon" class="h-4 w-4 flex-shrink-0" />
 						{{ option.label }}
 					</span>
-					<!-- What being approached means in this status (#2292). -->
-					<span class="flex items-center gap-1.5 opacity-70" :data-testid="`status-mode-${option.kind || 'available'}`">
-						<FeatherIcon v-for="icon in statusModeIcons(option.kind)" :key="icon" :name="icon" class="h-3 w-3" />
-					</span>
-					<span class="text-[11px] leading-snug" :class="kind === option.kind ? 'text-ink-gray-6' : 'text-ink-gray-5'">
-						{{ option.mode }}
+					<!-- What being approached means in this status (#2292); the words are at the bottom. -->
+					<span class="flex items-center gap-3 opacity-70" :data-testid="`status-mode-${option.kind || 'available'}`">
+						<FeatherIcon v-for="icon in statusModeIcons(option.kind)" :key="icon" :name="icon" class="h-4 w-4" />
 					</span>
 				</button>
 			</div>
@@ -109,6 +107,10 @@
 				</div>
 				<button type="submit" class="hidden" />
 			</form>
+			<!-- What the chosen status means when someone walks up (#2292). Two lines high, so the menu keeps its size. -->
+			<p class="min-h-[2.5rem] border-t border-outline-gray-1 pt-2 text-xs text-ink-gray-6" data-testid="status-mode-text">
+				{{ selected.mode }}
+			</p>
 			<p class="min-h-[1rem] text-xs text-ink-red-4">{{ error }}</p>
 		</div>
 	</div>
@@ -183,6 +185,7 @@ onMounted(focusFirst)
 // My recent notes per status (#2292), newest first; shown right away under the note field.
 const recentNotes = ref({})
 const recent = computed(() => recentNotes.value[kind.value] || [])
+const selected = computed(() => options.find((option) => option.kind === kind.value) || options[0])
 const recentRefs = []
 onMounted(async () => {
 	try {
