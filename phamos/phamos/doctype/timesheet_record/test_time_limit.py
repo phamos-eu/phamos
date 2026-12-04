@@ -160,3 +160,51 @@ class TestThresholdWarning(FrappeTestCase):
 
 	def test_no_mail_for_records_after_the_threshold(self):
 		self.assertEqual(self._submit(used_hours=8.5, requested_hours=1), 0)
+
+
+class TestRecordWithoutBillableHours(FrappeTestCase):
+	"""Once the account manager has overshot the limit, 0 % records must still go through."""
+
+	def test_status_does_not_exceed(self):
+		with patch.object(tr, "get_enforced_time_limit_details", return_value=_details(limit_hours=10)), patch.object(
+			tr, "get_billable_hours_in_period_for_implementation", return_value=12
+		):
+			status = tr.compute_time_limit_status(_Record(requested_hours=0))
+		self.assertFalse(status["exceeds"])
+
+	def test_submit_check_does_not_throw(self):
+		implementation = frappe._dict(
+			enable_time_limit=1, recurring_monthly=1, limit_hours=10, enforce_limit=1,
+			warning_threshold_percent=0, account_manager="am@example.com",
+		)
+		with _implementation_lookup(implementation), patch.object(
+			tr, "get_billable_hours_in_period_for_implementation", return_value=12
+		):
+			tr.TimesheetRecord.check_implementation_time_limit(_Record(requested_hours=0))
+
+
+class TestNotifyOnce(FrappeTestCase):
+	def test_second_notification_is_refused(self):
+		record = _Draft(hours=4)
+		original_exists = frappe.db.exists
+
+		def exists(doctype, *args, **kwargs):
+			return doctype == "Comment" or original_exists(doctype, *args, **kwargs)
+
+		with patch.object(frappe, "get_doc", return_value=record), patch.object(tr, "check_record_access"), patch.object(
+			tr, "get_enforced_time_limit_details", return_value=_details(account_manager="am@example.com")
+		), patch.object(tr, "get_billable_hours_in_period_for_implementation", return_value=7), patch.object(
+			frappe.db, "exists", side_effect=exists
+		), patch.object(tr, "notify_account_manager_of_time_limit") as notify:
+			with self.assertRaises(frappe.ValidationError):
+				tr.notify_pm_of_time_limit(record.name)
+		notify.assert_not_called()
+
+
+class TestMonthlyRefresh(FrappeTestCase):
+	def test_refreshes_every_monthly_implementation(self):
+		with patch.object(frappe, "get_all", return_value=["IMP-1", "IMP-2"]), patch.object(
+			tr, "update_implementation_time_limit_summary"
+		) as update:
+			tr.refresh_monthly_time_limit_summaries()
+		self.assertEqual([c.args[0] for c in update.call_args_list], ["IMP-1", "IMP-2"])

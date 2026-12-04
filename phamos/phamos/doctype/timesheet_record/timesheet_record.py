@@ -81,12 +81,14 @@ class TimesheetRecord(Document):
 			return
 
 		used_hours = get_billable_hours_in_period_for_implementation(implementation_name, from_date, to_date)
-		total_hours = used_hours + self.get_billable_hours()
+		record_hours = self.get_billable_hours()
+		total_hours = used_hours + record_hours
 
 		percent = round(total_hours / limit_hours * 100, 1)
 		remaining_hours_before = max(limit_hours - used_hours, 0)
 
-		if implementation.enforce_limit and total_hours > limit_hours:
+		# A record without billable hours uses none of the limit, even when it is already overshot.
+		if implementation.enforce_limit and record_hours > 0 and total_hours > limit_hours:
 			is_account_manager = bool(implementation.account_manager) and frappe.session.user == implementation.account_manager
 
 			if is_account_manager:
@@ -247,6 +249,9 @@ def set_actual_time(from_time, to_time):
 		return time_diff_in_seconds(to_time, from_time)
 
 
+TIME_LIMIT_NOTIFIED_MARK = "Time limit: account manager notified:"
+
+
 def notify_account_manager_of_time_limit(implementation_name, account_manager, subject, message):
 	if not account_manager:
 		return
@@ -313,7 +318,7 @@ def compute_time_limit_status(doc):
 	is_account_manager = bool(details.account_manager) and frappe.session.user == details.account_manager
 
 	return {
-		"exceeds": total_hours > details.limit_hours and not is_account_manager,
+		"exceeds": requested_hours > 0 and total_hours > details.limit_hours and not is_account_manager,
 		"remaining_hours": remaining_hours,
 		"requested_hours": requested_hours,
 		"limit_hours": details.limit_hours,
@@ -355,12 +360,22 @@ def notify_pm_of_time_limit(name):
 	"""Emails the implementation's account manager with the hours the employee wants to submit,
 	how many are actually available, and the to-time they logged, so the account manager has an
 	idea before deciding whether to submit it themselves."""
-	doc = get_draft_over_limit(name, "read")
+	doc = get_draft_over_limit(name, "write")
 	implementation_name = doc.get_implementation()
 	details = get_enforced_time_limit_details(implementation_name)
 
 	if not details.account_manager:
 		frappe.throw(_("No account manager is set on this implementation to notify."))
+	if frappe.db.exists(
+		"Comment",
+		{
+			"reference_doctype": "Timesheet Record",
+			"reference_name": doc.name,
+			"comment_type": "Info",
+			"content": ["like", f"{TIME_LIMIT_NOTIFIED_MARK}%"],
+		},
+	):
+		frappe.throw(_("The account manager has already been notified about this record."))
 
 	used_hours = get_billable_hours_in_period_for_implementation(
 		implementation_name, details.from_date, details.to_date
@@ -392,6 +407,8 @@ def notify_pm_of_time_limit(name):
 		),
 	)
 
+	# Marks the record, so the account manager sees it in the timeline and it is sent only once.
+	doc.add_comment("Info", f"{TIME_LIMIT_NOTIFIED_MARK} {details.account_manager}")
 	return {"remaining_hours": remaining_hours, "requested_hours": requested_hours}
 
 
@@ -421,6 +438,12 @@ def submit_at_available_hours(name):
 	# Only ever lower the billable share, never raise it above what was logged.
 	new_percent_billable = min(int(flt(original_percent_billable)), fitting_percent_billable)
 
+	doc.percent_billable = cstr(new_percent_billable)
+	# Access was checked above; the panels submit the employee's own records the same way.
+	doc.flags.ignore_permissions = True
+	doc.save()
+	doc.submit()
+
 	doc.add_comment(
 		"Info",
 		_(
@@ -434,12 +457,6 @@ def submit_at_available_hours(name):
 			details.to_date,
 		),
 	)
-
-	doc.percent_billable = cstr(new_percent_billable)
-	# Access was checked above; the panels submit the employee's own records the same way.
-	doc.flags.ignore_permissions = True
-	doc.save()
-	doc.submit()
 	return {"percent_billable": doc.percent_billable}
 
 
@@ -519,6 +536,14 @@ def update_implementation_time_limit_summary(implementation_name):
 	}
 	frappe.db.set_value("Implementation", implementation_name, values, update_modified=False)
 	return values
+
+
+def refresh_monthly_time_limit_summaries():
+	"""Daily: a new month starts a new period, so the stored summary must not keep last month's hours."""
+	for name in frappe.get_all(
+		"Implementation", filters={"enable_time_limit": 1, "recurring_monthly": 1}, pluck="name"
+	):
+		update_implementation_time_limit_summary(name)
 
 
 def sync_implementation_time_limit_summary_on_save(doc, method=None):

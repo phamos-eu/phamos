@@ -646,6 +646,8 @@ scheduler_events = {
         "phamos.api.personal_challenges.evaluate_all_challenges",
         # Employment Contract: Upcoming -> Active -> Expired as dates pass (#1596)
         "phamos.phamos.doctype.employment_contract.employment_contract.update_contract_statuses",
+        # Implementation time limit: the monthly summary starts fresh with each month (#798)
+        "phamos.phamos.doctype.timesheet_record.timesheet_record.refresh_monthly_time_limit_summaries",
     ],
     "weekly": [
         # Personal Cockpit: checklists left behind by ToDos deleted without hooks (#1554)
