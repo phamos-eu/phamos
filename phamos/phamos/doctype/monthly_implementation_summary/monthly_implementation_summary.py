@@ -255,8 +255,12 @@ class MonthlyImplementationSummary(Document):
 
 		# Running-month MIS are saved on every timesheet change: keep the account manager's
 		# assignment (open or already closed by them) instead of re-sending it each time.
-		# MIS made the old way keep the old behaviour (reassign on every save).
-		if _is_running_month_mis(self.creation, self.year, self.month) and frappe.db.exists(
+		# The same for any MIS saved by a timesheet refresh (an old-way Draft MIS is refreshed
+		# on each Timesheet submit / cancel). A user saving an old-way MIS still reassigns.
+		keep_assignment = self.flags.get("timesheet_refresh") or _is_running_month_mis(
+			self.creation, self.year, self.month
+		)
+		if keep_assignment and frappe.db.exists(
 			"ToDo",
 			{
 				"reference_type": self.doctype,
@@ -1410,6 +1414,7 @@ def refresh_mis_timesheet_hours(mis_name, exclude_timesheet=None):
 		doc.flags.billable_from_timesheets = True
 	doc.flags.ignore_permissions = True
 	doc.flags.ignore_validate_update_after_submit = True
+	doc.flags.timesheet_refresh = True
 	doc.save()
 
 
