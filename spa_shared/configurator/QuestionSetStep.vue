@@ -5,6 +5,7 @@
 		<section v-for="section in sections" :key="section.item || 'set'" class="flex flex-col gap-4">
 			<h2 v-if="section.title" class="text-lg font-semibold text-ink-gray-9">{{ section.title }}</h2>
 			<template v-for="question in section.questions" :key="answerKey(question)">
+				<p v-if="question.heading && isShown(question, values)" class="text-base font-medium text-ink-gray-9">{{ question.heading }}</p>
 				<fieldset v-if="isShown(question, values)" class="flex flex-col gap-2">
 					<legend class="mb-1 text-base font-medium text-ink-gray-9">
 						{{ question.label }}<span v-if="question.required" class="text-ink-gray-5" aria-hidden="true"> *</span>
@@ -80,6 +81,7 @@
 					<input
 						v-else-if="question.type === 'number' || question.type === 'date'"
 						:type="question.type"
+						:min="question.type === 'number' && question.min != null ? question.min : undefined"
 						class="form-input w-48 rounded border-outline-gray-2 bg-surface-white text-base text-ink-gray-9"
 						:value="values[answerKey(question)] || ''"
 						:aria-label="question.label"

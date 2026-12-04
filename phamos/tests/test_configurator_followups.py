@@ -44,7 +44,9 @@ def _module(name):
 		frappe.get_doc({"doctype": "Implementation Module", "name": name, "module_name": name}).db_insert()
 
 
-class TestConfiguratorFollowups(FrappeTestCase):
+class FollowupTestBase(FrappeTestCase):
+	"""Settings, test sets and helpers of the engine tests; no tests of its own."""
+
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
@@ -159,6 +161,8 @@ class TestConfiguratorFollowups(FrappeTestCase):
 		frappe.db.set_value("Company", self.company, "default_holiday_list", holiday_list.name)
 		return holiday_list.name
 
+
+class TestConfiguratorFollowups(FollowupTestBase):
 	# --- start -------------------------------------------------------------------------------------------------
 
 	def test_no_chain_without_consent_then_the_yes_starts_it(self):
@@ -589,3 +593,75 @@ class TestPriorErpExperience(FrappeTestCase):
 		self.assertNotIn("system_other", self.clean({**self.ALL_ON_YES, "system_other": "Navision"}))
 		kept = self.clean({**self.ALL_ON_YES, "system": "Other", "system_other": "Navision"})
 		self.assertEqual((kept["system"], kept["system_other"]), ("Other", "Navision"))
+
+
+class TestCommitmentConfidence(FollowupTestBase):
+	"""The question set "Commitment, confidence and decision path" (phamos/phamos#1789), through the engine."""
+
+	KEY = "commitment_confidence"
+	ANSWERS = {"budget_approved": "Requested", "decision_maker": "The owner", "hours_project_lead": "8",
+		"hours_key_users": "0", "hours_it": "0", "hours_management": "1", "adoption_confidence": "3"}
+
+	def setUp(self):
+		super().setUp()
+		from phamos.configurator.followups.commitment_confidence import DEFINITION
+
+		followups._registry[self.KEY] = DEFINITION  # the base narrows the registry to the test sets
+
+	def set_row(self, planned_hours=20, closing=None):
+		self.leads = getattr(self, "leads", 0) + 1
+		email = f"cfu-commitment-{self.leads}@example.com"
+		configuration = self.configuration(self.lead(email=email), email=email)
+		configuration.db_set("planned_hours_per_week", planned_hours)
+		if closing:
+			frappe.db.set_value("Opportunity", configuration.opportunity, "expected_closing", closing)
+		row = engine._new_row(configuration, self.KEY, 5, 1, 1)
+		row.db_set("status", "Sent")
+		return configuration, row
+
+	def save(self, row, answers):
+		return self.as_guest(engine.save_followup, row.name, self.token(row.name), answers, 1)
+
+	def answer_rows(self, row):
+		return {a.question_key: a.value or a.value_text
+			for a in frappe.get_doc("Configurator Follow-up", row.name).answers}
+
+	def test_the_step_1_hours_head_question_5(self):
+		_configuration, row = self.set_row(planned_hours=20)
+		page = self.as_guest(engine.get_followup, row.name, self.token(row.name))
+		headings = [q["heading"] for s in page["sections"] for q in s["questions"] if q["heading"]]
+		self.assertEqual(headings, ["You planned about 20 hours per week in your request. Who will give those hours?"])
+		_configuration, row = self.set_row(planned_hours=0)
+		page = self.as_guest(engine.get_followup, row.name, self.token(row.name))
+		self.assertIn("Who will give the hours per week for this project?",
+			[q["heading"] for s in page["sections"] for q in s["questions"]])
+
+	def test_required_questions_and_hours_of_zero(self):
+		for key in ("budget_approved", "decision_maker", "hours_project_lead", "hours_key_users", "hours_it",
+				"hours_management", "adoption_confidence"):
+			_configuration, row = self.set_row()
+			answers = {k: v for k, v in self.ANSWERS.items() if k != key}
+			self.assertRaises(frappe.ValidationError, self.save, row, answers)
+		_configuration, row = self.set_row()
+		self.assertRaises(frappe.ValidationError, self.save, row, {**self.ANSWERS, "hours_it": "-2"})
+		self.save(row, self.ANSWERS)
+		self.assertEqual(self.answer_rows(row), self.ANSWERS, "0 hours count as an answer")
+
+	def test_a_hard_deadline_fills_an_empty_expected_closing(self):
+		configuration, row = self.set_row()
+		self.assertRaises(frappe.ValidationError, self.save, row, {**self.ANSWERS, "hard_deadline": "Yes"})
+		self.save(row, {**self.ANSWERS, "hard_deadline": "Yes", "deadline": "2027-09-30"})
+		self.assertEqual(str(frappe.db.get_value("Opportunity", configuration.opportunity, "expected_closing")),
+			"2027-09-30")
+
+	def test_a_filled_expected_closing_stays(self):
+		configuration, row = self.set_row(closing="2027-06-30")
+		self.save(row, {**self.ANSWERS, "hard_deadline": "Yes", "deadline": "2027-09-30"})
+		self.assertEqual(str(frappe.db.get_value("Opportunity", configuration.opportunity, "expected_closing")),
+			"2027-06-30")
+
+	def test_no_deadline_drops_the_date(self):
+		configuration, row = self.set_row()
+		self.save(row, {**self.ANSWERS, "hard_deadline": "No", "deadline": "2027-09-30"})
+		self.assertNotIn("deadline", self.answer_rows(row))
+		self.assertIsNone(frappe.db.get_value("Opportunity", configuration.opportunity, "expected_closing"))

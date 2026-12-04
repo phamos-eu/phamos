@@ -10,11 +10,14 @@ A set is a dict::
 		"title": _lt("..."), "summary": _lt("..."), "intro": _lt("..."),
 		"ai_question": True,  # the closing "Did you use an AI assistant?" (default True)
 		"questions": [{"key", "type", "label", "options": [(value, _lt(label))], "show_if": {key: value or [values]},
-			"required", "help", "max_length", "write_to": ("Opportunity", "<field>")}],
+			"required", "help", "max_length", "min" (number), "write_to": ("Opportunity", "<field>"),
+			"heading": _lt("... {0} ..."), "heading_value": "<configuration field>", "heading_without": _lt("...")}],
 		"blocks": {"items": "modules" | "integrations", "questions": [...]},  # one block per item, 4 per part
 	}
 
 Types: single, multi, scale (1–5), text, yesno, number, date, reference, set_choice (kick-off only).
+A heading is a lead-in line above the question, e.g. above a group of number questions. With heading_value, {0}
+is the configuration's value of that field (one of HEADING_FIELDS); without a value, heading_without is shown.
 With blocks, the set-level questions show on the last part only; the AI question on every part.
 
 The sets themselves are #1788–#1792; each one adds its module to SET_MODULES. A new set is one file plus
@@ -30,6 +33,8 @@ from frappe.utils import cint, getdate
 TYPES = {"single", "multi", "scale", "text", "yesno", "number", "date", "reference", "set_choice"}
 BLOCKS_PER_PART = 4
 MAX_TEXT = 2000
+# Configuration fields a heading may show: only plain numbers the prospect entered themselves.
+HEADING_FIELDS = {"planned_hours_per_week"}
 KICKOFF = "kickoff"
 REFERENCE_SET = "reference_reading"  # #1792: listed only with the prospect's consent and a matching reference
 
@@ -37,6 +42,7 @@ REFERENCE_SET = "reference_reading"  # #1792: listed only with the prospect's co
 SET_MODULES = [
 	"phamos.configurator.followups.kickoff",
 	"phamos.configurator.followups.prior_erp_experience",
+	"phamos.configurator.followups.commitment_confidence",
 ]
 
 _registry = {}
@@ -52,6 +58,9 @@ def register(definition):
 	for question in questions:
 		if question.get("type") not in TYPES:
 			raise ValueError(f"{key}: unknown question type {question.get('type')!r}")
+	for question in questions:
+		if question.get("heading_value") and question["heading_value"] not in HEADING_FIELDS:
+			raise ValueError(f"{key}: a heading cannot show {question['heading_value']!r}")
 	blocks = definition.get("blocks")
 	if blocks and blocks.get("items") not in ("modules", "integrations"):
 		raise ValueError(f"{key}: blocks need items 'modules' or 'integrations'")
@@ -145,16 +154,31 @@ def questions_of_part(definition, configuration, part, parts, titles=None):
 	return sections
 
 
-def render_question(question, item=None):
+def render_heading(question, configuration=None):
+	"""The lead-in line above a question, with the configuration's value filled in; "" without a heading."""
+	if not question.get("heading"):
+		return ""
+	field = question.get("heading_value")
+	if not field:
+		return str(question["heading"])
+	value = cint(configuration.get(field)) if configuration and field in HEADING_FIELDS else 0
+	if value <= 0:
+		return str(question.get("heading_without") or "")
+	return str(question["heading"]).format(value)
+
+
+def render_question(question, item=None, configuration=None):
 	"""A question as the page gets it: texts translated (in the current language), no write_to."""
 	return {
 		"key": question["key"],
 		"item": item,
 		"type": question["type"],
+		"heading": render_heading(question, configuration),
 		"label": str(question.get("label") or ""),
 		"help": str(question["help"]) if question.get("help") else "",
 		"required": bool(question.get("required")),
 		"max_length": cint(question.get("max_length")) or (MAX_TEXT if question["type"] == "text" else None),
+		"min": question.get("min"),
 		"show_if": question.get("show_if") or None,
 		"options": [{"value": value, "label": str(label), **(extra[0] if extra else {})}
 			for value, label, *extra in question.get("options") or []],
@@ -235,6 +259,8 @@ def _clean_value(question, value):
 		except (TypeError, ValueError):
 			return None
 		if number != number or number in (float("inf"), float("-inf")):  # NaN, infinity
+			return None
+		if question.get("min") is not None and number < question["min"]:
 			return None
 		return str(int(number)) if number.is_integer() else str(number)
 	if kind == "date":

@@ -437,7 +437,7 @@ def get_followup(name, token, lang=None):
 			"set_number": chain.index(row.question_set) + 1 if row.question_set in chain else 0,
 			"set_count": len(question_sets()),
 			"sections": [{"item": s["item"], "title": s["title"],
-				"questions": [render_question(q, s["item"]) for q in s["questions"]]} for s in parts],
+				"questions": [render_question(q, s["item"], config) for q in s["questions"]]} for s in parts],
 			"answers": values,
 			"finish": finish_info(row, config) if row.status == "Completed" else None,
 		}
