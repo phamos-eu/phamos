@@ -104,19 +104,32 @@ class TestConfiguratorStaff(FrappeTestCase):
 		self.assertEqual(modules[self.internal]["target_level"], 5)
 		self.assertEqual(result["answers"]["start_date"], "2027-01-04")
 
-	def test_visitor_configuration_is_a_starting_point_only(self):
+	def test_staff_mode_edits_the_visitors_configuration(self):
+		"""One configuration per record (#2269): no second Staff one; revision 1 keeps what the visitor sent."""
+		opportunity = frappe.get_doc({"doctype": "Opportunity", "opportunity_from": "Lead",
+			"party_name": self.lead}).insert(ignore_permissions=True).name
 		visitor = frappe.get_doc({"doctype": "Implementation Configuration", "origin": "Visitor", "status": "Sent",
-			"lead": self.lead, "main_interest": "Frappe",
+			"lead": self.lead, "opportunity": opportunity, "main_interest": "Frappe", "company_name": "Visitor AG",
 			"modules": [{"module": self.offered, "target_level": 2}]}).insert(ignore_permissions=True)
 		frappe.set_user(SALES)
-		result = staff.get_for_record("Lead", self.lead)
-		self.assertEqual((result["source"], result["visitor_configuration"]), ("visitor", visitor.name))
+		for doctype, name in (("Lead", self.lead), ("Opportunity", opportunity)):
+			result = staff.get_for_record(doctype, name)
+			self.assertEqual((result["source"], result["configuration"]), ("visitor", visitor.name), doctype)
 		self.assertEqual(result["answers"]["main_interest"], "Frappe")
 
-		saved = staff.save_for_record("Lead", self.lead, _payload([(self.offered, 5)]))
-		self.assertNotEqual(saved["configuration"], visitor.name)
+		saved = staff.save_for_record("Opportunity", opportunity, _payload([(self.offered, 5)]))
+		self.assertEqual((saved["configuration"], saved["source"]), (visitor.name, "visitor"))
+		frappe.set_user("Administrator")
 		visitor.reload()
-		self.assertEqual((visitor.origin, visitor.status, visitor.modules[0].target_level), ("Visitor", "Sent", 2))
+		self.assertEqual((visitor.origin, visitor.status, visitor.company_name, visitor.modules[0].target_level),
+			("Visitor", "Sent", "Visitor AG", 5))
+		self.assertEqual(frappe.db.count("Implementation Configuration", {"lead": self.lead}), 1)
+
+	def test_an_implementation_gets_its_own_staff_configuration(self):
+		frappe.set_user(PM)
+		saved = staff.save_for_record("Implementation", self.implementation, _payload([(self.offered, 4)]))
+		self.assertEqual(saved["source"], "staff")
+		self.assertEqual(frappe.db.get_value("Implementation Configuration", saved["configuration"], "origin"), "Staff")
 
 	# --- save ------------------------------------------------------------------------------------------
 

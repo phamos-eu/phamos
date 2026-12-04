@@ -309,8 +309,14 @@
    "read_only": 1
   }
  ],
- "links": [],
- "modified": "2026-12-02 09:00:00.000000",
+ "links": [
+  {
+   "group": "Revisions",
+   "link_doctype": "Implementation Configuration Revision",
+   "link_fieldname": "configuration"
+  }
+ ],
+ "modified": "2026-12-04 00:00:00.000000",
  "modified_by": "Administrator",
  "module": "Configurator",
  "name": "Implementation Configuration",

@@ -6,10 +6,14 @@
 Guests reach it through the link in the summary mail. The signed token (phamos.configurator.tokens, purpose
 "summary") is the only access check, so a missing, wrong, expired or another configuration's token gives the
 same "not found" page and nothing of the configuration.
+
+The page shows what the visitor sent (revision 1, #2269), never later staff edits. A configuration sent before
+revisions existed has none; it shows the live record.
 """
 
 import frappe
 
+from phamos.configurator.revisions import as_configuration, first_sent
 from phamos.configurator.submit import followup_state
 from phamos.configurator.summary import configurator_summary
 from phamos.configurator.tokens import verify_token
@@ -30,7 +34,8 @@ def get_context(context):
 
 	# The token is the permission: the visitor has no account.
 	doc = frappe.get_doc("Implementation Configuration", name)
-	context.s = configurator_summary(doc)
+	sent = first_sent(name)
+	context.s = configurator_summary(as_configuration(doc, sent) if sent else doc)
 	# Double opt-in: the follow-up questions start only after the yes on this page.
 	context.followups = followup_state(doc)
 	context.c, context.t = name, token
