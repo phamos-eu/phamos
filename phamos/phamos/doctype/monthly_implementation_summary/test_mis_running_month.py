@@ -212,6 +212,42 @@ class TestTimesheetSaveRefreshesMis(FrappeTestCase):
 		mis_doc.set_timesheets_table.assert_called_once()
 		mis_doc.save.assert_called_once()
 
+	def _refresh(self, rows, docstatus=0, billable_hours=0, manual=0):
+		mis_doc = MagicMock()
+		mis_doc.docstatus = docstatus
+		mis_doc.is_closed.return_value = False
+		mis_doc.flags = frappe._dict()
+		mis_doc.billable_hours = billable_hours
+		mis_doc.billable_hours_manual = manual
+		mis_doc.total_hours = 99
+
+		def set_rows():
+			mis_doc.timesheets_table = [frappe._dict(total_hours=t, billable_hours=b) for t, b in rows]
+
+		mis_doc.set_timesheets_table.side_effect = set_rows
+		with patch(f"{MIS}.frappe.get_doc", return_value=mis_doc):
+			mis.refresh_mis_timesheet_hours("MIS-NEW")
+		return mis_doc
+
+	def test_refresh_sums_the_timesheet_rows(self):
+		mis_doc = self._refresh([(3, 2), (4, 1)], billable_hours=1)
+		self.assertEqual((mis_doc.total_hours, mis_doc.billable_hours), (7, 3))
+		self.assertTrue(mis_doc.flags.billable_from_timesheets)
+
+	def test_last_timesheet_gone_sets_the_hours_to_zero(self):
+		# validate keeps the old totals of an empty table, so the refresh must zero them
+		mis_doc = self._refresh([], billable_hours=5)
+		self.assertEqual((mis_doc.total_hours, mis_doc.billable_hours), (0, 0))
+
+	def test_typed_billable_hours_stay_on_refresh(self):
+		mis_doc = self._refresh([(3, 3), (4, 4)], billable_hours=5, manual=1)
+		self.assertEqual((mis_doc.total_hours, mis_doc.billable_hours), (7, 5))
+		self.assertFalse(mis_doc.flags.billable_from_timesheets)
+
+	def test_typed_billable_hours_of_a_submitted_mis_stay_within_total_hours(self):
+		mis_doc = self._refresh([(2, 2)], docstatus=1, billable_hours=5, manual=1)
+		self.assertEqual((mis_doc.total_hours, mis_doc.billable_hours), (2, 2))
+
 	def test_running_month_mis_is_told_apart_by_creation_date(self):
 		self.assertTrue(mis._is_running_month_mis("2026-12-01 03:00:00", "2026", "December"))
 		self.assertTrue(mis._is_running_month_mis("2026-11-20 10:00:00", "2026", "December"))
