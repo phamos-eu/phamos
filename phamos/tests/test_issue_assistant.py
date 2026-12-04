@@ -317,6 +317,17 @@ class TestQueueAndStatus(IssueAssistantTestCase):
 			assistant.get_assistant_status(doc.name)
 
 
+	def test_failure_reason_for_staff_only(self):
+		doc = self.issue(raised_by=WEBSITE_USER)
+		frappe.get_doc({"doctype": runner.RUN_DOCTYPE, "agent": setup.ASSISTANT_NAME, "reference_doctype": "Issue",
+			"reference_name": doc.name, "trigger": "Manual", "status": "Failed",
+			"error": "Traceback: /home/frappe/secret.py"}).insert(ignore_permissions=True)
+		self.assertIn("secret", assistant.get_assistant_status(doc.name)["error"])
+		with patch.object(assistant, "is_desk_user", return_value=False):  # e.g. the reporter on the portal
+			status = assistant.get_assistant_status(doc.name)
+		self.assertEqual((status["status"], status["error"]), ("Failed", ""))
+
+
 class TestManualRun(IssueAssistantTestCase):
 	def checks(self, doc):
 		return {c["key"]: c for c in assistant.get_manual_run_info(doc.name)["checks"]}
@@ -847,8 +858,12 @@ class TestChat(IssueAssistantTestCase):
 
 	def answer(self, doc, message, user=None):
 		"""Queue and run the answer directly; returns (run, the bot's reply text)."""
-		with patch.object(self.chat.frappe, "enqueue"):
+		with patch.object(self.chat.frappe, "enqueue") as enqueue:
 			run_name = self.chat.queue_answer(doc, message.name, user or self.CHAT_USER)
+		# the job gets its run, on the default queue, after the commit (#2278)
+		kwargs = enqueue.call_args.kwargs
+		self.assertEqual((kwargs["run_name"], kwargs["queue"], kwargs["enqueue_after_commit"]),
+			(run_name, "default", True))
 		self.chat.execute(run_name, commit=False)
 		run = frappe.get_doc("AI Agent Run", run_name)
 		reply = frappe.db.get_value("Raven Message", {"channel_id": message.channel_id if frappe.db.get_value(

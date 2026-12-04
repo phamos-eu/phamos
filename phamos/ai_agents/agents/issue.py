@@ -405,7 +405,7 @@ def get_run_result(run):
 @frappe.whitelist()
 def get_assistant_status(issue):
 	"""The assistant's latest own run on an Issue, for the line on the Issue form (#2278): status and times,
-	a short reason when it failed. For whoever may read the Issue; the runs themselves stay System Manager
+	a short reason when it failed (staff only). For whoever may read the Issue; the runs themselves stay System Manager
 	only. None when it never ran. Chat answers don't count."""
 	from phamos.ai_agents import runner
 
@@ -417,7 +417,9 @@ def get_assistant_status(issue):
 		return None
 	return {"run": row.name, "status": row.status, "queued_at": str(row.creation or ""),
 		"started_at": str(row.started_at or ""), "finished_at": str(row.finished_at or ""),
-		"error": (row.error or "")[:200] if row.status == "Failed" else ""}
+		# the reason only for staff: portal users could call this too, and errors may name internals
+		"error": (row.error or "")[:200] if row.status == "Failed" and is_desk_user(frappe.session.user)
+			else ""}
 
 
 AUTO_KEYS = ("settings_enabled", "agent_enabled", "project_scope", "issue_type_scope", "implementation_on")
