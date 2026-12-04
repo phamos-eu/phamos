@@ -6,7 +6,7 @@
 			<h2 v-if="section.title" class="text-lg font-semibold text-ink-gray-9">{{ section.title }}</h2>
 			<template v-for="question in section.questions" :key="answerKey(question)">
 				<p v-if="question.heading && isShown(question, values)" class="text-base font-medium text-ink-gray-9">{{ question.heading }}</p>
-				<fieldset v-if="isShown(question, values)" class="flex flex-col gap-2">
+				<fieldset v-if="isShown(question, values)" class="flex scroll-mt-24 flex-col gap-2" :data-answer-key="answerKey(question)">
 					<legend class="mb-1 text-base font-medium text-ink-gray-9">
 						{{ question.label }}<span v-if="question.required" class="text-ink-gray-5" aria-hidden="true"> *</span>
 					</legend>
@@ -98,6 +98,7 @@
 									class="form-input rounded border-outline-gray-2 bg-surface-white text-base text-ink-gray-9"
 									:class="column.type === 'text' ? 'w-full' : 'w-44'"
 									:maxlength="column.type === 'text' ? column.max_length || 140 : undefined"
+									:data-required="column.required ? '' : undefined"
 									:value="row[column.key] || ''"
 									@input="setCell(question, index, column.key, $event.target.value)"
 								/>

@@ -65,15 +65,15 @@ export function sumMismatch(question, values) {
 	return Math.abs(added - total) > 0.001 ? fill(question.sum_message, [added, total]) : ""
 }
 
-/** The first sum_of message of the questions that show, or "". */
+/** The first question that shows and whose parts do not add up to it, with its message; null when all fit. */
 export function firstSumMismatch(sections, values) {
 	for (const section of sections || []) {
 		for (const question of section.questions || []) {
 			const message = isShown(question, values) ? sumMismatch(question, values) : ""
-			if (message) return message
+			if (message) return { question, message }
 		}
 	}
-	return ""
+	return null
 }
 
 /** The answers of the questions that show; hidden answers are not sent. */

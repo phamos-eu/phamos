@@ -163,6 +163,23 @@ function setValue(key, value) {
 	formError.value = ""
 }
 
+/** Brings the question into view and puts the cursor where the answer is missing: an empty text, number or date
+ * field (in a table: an empty required cell), else the question's first field or option. */
+async function focusQuestion(question) {
+	await nextTick()
+	const key = question.item ? `${question.key}|${question.item}` : question.key
+	const fieldset = document.querySelector(`[data-answer-key="${CSS.escape(key)}"]`)
+	if (!fieldset) return
+	const fields = [...fieldset.querySelectorAll("input, textarea, button")].filter((el) => !el.disabled)
+	const typed = (el) => el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && !["radio", "checkbox"].includes(el.type))
+	const empty = fields.find((el) => typed(el) && !el.value && (question.type !== "table" || el.dataset.required !== undefined))
+	const target = empty || fields[0]
+	const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+	fieldset.scrollIntoView({ block: "center", behavior: smooth ? "smooth" : "auto" })
+	target?.focus({ preventScroll: true })
+	if (!empty && target?.select && typed(target)) target.select()
+}
+
 async function save(done) {
 	formError.value = ""
 	notice.value = ""
@@ -170,11 +187,13 @@ async function save(done) {
 		const missing = missingRequired(page.value.sections, values)
 		if (missing.length) {
 			formError.value = __("Please answer: {0}", [missing[0].label])
+			focusQuestion(missing[0])
 			return
 		}
 		const mismatch = firstSumMismatch(page.value.sections, values)
 		if (mismatch) {
-			formError.value = mismatch
+			formError.value = mismatch.message
+			focusQuestion(mismatch.question)
 			return
 		}
 	}
