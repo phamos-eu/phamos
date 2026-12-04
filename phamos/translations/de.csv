@@ -4138,5 +4138,10 @@ Milestone,Meilenstein
 These labels are not in GitLab Labels: {0}. Choose existing labels.,Diese Labels gibt es in GitLab Labels nicht: {0}. Wähle vorhandene Labels.
 Unknown GitLab labels,Unbekannte GitLab-Labels
 Milestone {0} is not an open milestone of this GitLab project.,Meilenstein {0} ist kein offener Meilenstein dieses GitLab-Projekts.
+Issue Assistant: queued {0}. It starts when a background worker is free.,"Anfrage-Assistent: in der Warteschlange {0}. Er startet, sobald ein Hintergrund-Prozess frei ist."
+Issue Assistant: working on it since {0}.,Anfrage-Assistent: arbeitet daran seit {0}.
+Issue Assistant: done {0}. Its brief is in the Issue chat.,Anfrage-Assistent: fertig {0}. Seine Kurzinfo steht im Anfrage-Chat.
+Issue Assistant: failed {0}: {1},Anfrage-Assistent: fehlgeschlagen {0}: {1}
+Issue Assistant: failed {0}.,Anfrage-Assistent: fehlgeschlagen {0}.
 Follow-ups Confirmed On,Rückfragen bestätigt am
 "When the prospect agreed on this configuration's summary page to get follow-up questions. Its questions start only after this, even if the Lead agreed for an earlier configuration.","Wann der Interessent auf der Zusammenfassung dieser Konfiguration Rückfragen zugestimmt hat. Erst danach beginnen ihre Rückfragen, auch wenn der Lead für eine frühere Konfiguration zugestimmt hat."

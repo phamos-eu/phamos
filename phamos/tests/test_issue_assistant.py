@@ -291,6 +291,42 @@ class TestBriefInChat(IssueAssistantTestCase):
 		self.assertTrue(frappe.db.exists("Raven Channel Member", {"channel_id": channel, "user_id": bot_user}))
 
 
+class TestQueueAndStatus(IssueAssistantTestCase):
+	"""#2278: runs don't wait behind the long queue; everyone who may read the Issue sees what the assistant does."""
+
+	def test_runs_go_to_the_default_queue(self):
+		doc = self.issue(raised_by=DESK_USER)
+		from phamos.ai_agents import locks
+
+		self.addCleanup(locks.release, "Issue", doc.name)  # the patched job never runs to release it
+		with patch("phamos.ai_agents.runner.frappe.enqueue") as enqueue:
+			result = runner.enqueue_run("Issue", doc.name, trigger="Manual")
+		self.assertTrue(result["queued"], result)
+		self.assertEqual(enqueue.call_args.kwargs["queue"], "default")
+
+	def test_status_for_readers_of_the_issue(self):
+		doc = self.issue(raised_by=DESK_USER)
+		self.assertIsNone(assistant.get_assistant_status(doc.name))
+		self.run_assistant(doc)
+		status = assistant.get_assistant_status(doc.name)
+		self.assertEqual(status["status"], "Completed")
+		self.assertTrue(status["finished_at"])
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user(WEBSITE_USER)  # can't read this Issue
+		with self.assertRaises(frappe.PermissionError):
+			assistant.get_assistant_status(doc.name)
+
+	def test_failure_reason_for_staff_only(self):
+		doc = self.issue(raised_by=WEBSITE_USER)
+		frappe.get_doc({"doctype": runner.RUN_DOCTYPE, "agent": setup.ASSISTANT_NAME, "reference_doctype": "Issue",
+			"reference_name": doc.name, "trigger": "Manual", "status": "Failed",
+			"error": "Traceback: /home/frappe/secret.py"}).insert(ignore_permissions=True)
+		self.assertIn("secret", assistant.get_assistant_status(doc.name)["error"])
+		with patch.object(assistant, "is_desk_user", return_value=False):  # e.g. the reporter on the portal
+			status = assistant.get_assistant_status(doc.name)
+		self.assertEqual((status["status"], status["error"]), ("Failed", ""))
+
+
 class TestManualRun(IssueAssistantTestCase):
 	def checks(self, doc):
 		return {c["key"]: c for c in assistant.get_manual_run_info(doc.name)["checks"]}
@@ -821,8 +857,12 @@ class TestChat(IssueAssistantTestCase):
 
 	def answer(self, doc, message, user=None):
 		"""Queue and run the answer directly; returns (run, the bot's reply text)."""
-		with patch.object(self.chat.frappe, "enqueue"):
+		with patch.object(self.chat.frappe, "enqueue") as enqueue:
 			run_name = self.chat.queue_answer(doc, message.name, user or self.CHAT_USER)
+		# the job gets its run, on the default queue, after the commit (#2278)
+		kwargs = enqueue.call_args.kwargs
+		self.assertEqual((kwargs["run_name"], kwargs["queue"], kwargs["enqueue_after_commit"]),
+			(run_name, "default", True))
 		self.chat.execute(run_name, commit=False)
 		run = frappe.get_doc("AI Agent Run", run_name)
 		reply = frappe.db.get_value("Raven Message", {"channel_id": message.channel_id if frappe.db.get_value(
