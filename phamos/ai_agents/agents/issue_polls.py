@@ -47,8 +47,9 @@ def questions(ctx):
 	if person and not person.get("assigned"):
 		users = [person["user"]] + [u for u in classify.get("candidates") or [] if u != person["user"]]
 		users = [u for u in users if u != ctx.agent.user][:MAX_PERSON_OPTIONS]
-		out.append({"field": PERSON, "question": _("Whom should I assign?"),
-			"options": [(frappe.utils.get_fullname(u), u) for u in users]})
+		if users:  # a poll with only "None of these" asks nothing
+			out.append({"field": PERSON, "question": _("Whom should I assign?"),
+				"options": [(frappe.utils.get_fullname(u), u) for u in users]})
 	return out
 
 
@@ -88,9 +89,12 @@ def post_polls(ctx):
 
 def on_poll_vote(doc, method=None):
 	"""Raven Poll Vote after_insert, in the voter's request. Never blocks the vote."""
+	frappe.db.savepoint("issue_assistant_poll_vote")
 	try:
 		apply_vote(doc)
 	except Exception:
+		# e.g. the Issue does not save: the poll stays open and undecided, the vote stays
+		frappe.db.rollback(save_point="issue_assistant_poll_vote")
 		frappe.log_error(title=f"Issue Assistant: poll vote on {doc.poll_id} failed")
 
 
@@ -111,11 +115,12 @@ def _poll_run(poll):
 
 
 def apply_vote(vote):
-	run, entry = _poll_run(vote.poll_id)
-	if not entry:
-		return None  # not the assistant's poll
-	if entry.get("decided_by") or frappe.db.get_value("Raven Poll", vote.poll_id, "is_disabled"):
+	# the poll's row is locked first, so two first votes at the same moment are decided one after the other
+	if frappe.db.get_value("Raven Poll", vote.poll_id, "is_disabled", for_update=True):
 		return None  # decided already; Raven refuses votes on a closed poll, this covers a race
+	run, entry = _poll_run(vote.poll_id)
+	if not entry or entry.get("decided_by"):
+		return None  # not the assistant's poll, or decided already
 	voter = vote.user_id
 	issue = entry["issue"]
 	option = vote.vote_selection[0].option if vote.vote_selection else None

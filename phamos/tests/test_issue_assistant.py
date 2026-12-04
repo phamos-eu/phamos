@@ -424,6 +424,14 @@ class TestPolls(IssueAssistantTestCase):
 		self.assertFalse(frappe.db.get_value("Issue", doc.name, "project"))
 		self.assertFalse(frappe.db.get_value("Raven Poll", poll, "is_disabled"))
 
+	def test_a_failing_save_keeps_the_poll_open(self):
+		doc, poll, entry = self.run_with_question()
+		with patch.object(self.polls, "_apply", side_effect=frappe.ValidationError("no")):
+			self.vote(poll, entry, self.projects[0])
+		self.assertFalse(frappe.db.get_value("Raven Poll", poll, "is_disabled"))
+		run = frappe.get_last_doc("AI Agent Run", filters={"reference_doctype": "Issue", "reference_name": doc.name})
+		self.assertFalse(frappe.parse_json(run.analysis)["polls"][poll].get("decided_by"))
+
 	def test_none_of_these_only_closes(self):
 		doc, poll, entry = self.run_with_question()
 		self.vote(poll, entry, self.polls.NONE)
