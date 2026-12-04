@@ -4324,3 +4324,26 @@ External partner,Externer Partner
 One person on the side,Eine Person nebenbei
 How many people will work in the new system every day?,Wie viele Menschen werden täglich im neuen System arbeiten?
 More than 50,Mehr als 50
+Integrations and data in depth,Schnittstellen und Daten im Detail
+"Per connection: direction, depth and volume; then the state of your data.","Pro Schnittstelle: Richtung, Tiefe und Menge; dann der Zustand Ihrer Daten."
+"Four short questions per system you want to connect, then a few about your data. Rough answers are fine.","Vier kurze Fragen pro System, das angebunden werden soll, dann einige zu Ihren Daten. Grobe Antworten genügen."
+Which direction?,In welche Richtung?
+Into ERPNext only,Nur nach ERPNext
+Out of ERPNext only,Nur aus ERPNext heraus
+Both ways,In beide Richtungen
+How deep?,Wie tief?
+Manual export and import now and then,Ab und zu manueller Export und Import
+Scheduled sync (daily or hourly),Geplanter Abgleich (täglich oder stündlich)
+Real time,In Echtzeit
+"Who owns the other system, and is there an API or export you know of?","Wer ist für das andere System verantwortlich, und kennen Sie eine API oder einen Export?"
+Roughly how many records per month go through it?,Wie viele Datensätze laufen ungefähr pro Monat darüber?
+Fewer than 100,Weniger als 100
+"More than 10,000",Mehr als 10.000
+No idea,Keine Ahnung
+"How good is your master data today (customers, items, suppliers)?","Wie gut sind Ihre Stammdaten heute (Kunden, Artikel, Lieferanten)?"
+"1 = poor, 5 = very good","1 = schlecht, 5 = sehr gut"
+What is wrong with it?,Was stimmt damit nicht?
+Have you migrated data between systems before?,Haben Sie schon einmal Daten von einem System in ein anderes übernommen?
+"Yes, it went well","Ja, es lief gut"
+"Yes, it was painful","Ja, es war mühsam"
+"Which data must come over on day one, and which can stay in the old system?","Welche Daten müssen am ersten Tag da sein, und welche können im alten System bleiben?"

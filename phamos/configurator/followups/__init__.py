@@ -60,6 +60,7 @@ SET_MODULES = [
 	"phamos.configurator.followups.prior_erp_experience",
 	"phamos.configurator.followups.commitment_confidence",
 	"phamos.configurator.followups.processes_team",
+	"phamos.configurator.followups.integrations_data",
 ]
 
 _registry = {}

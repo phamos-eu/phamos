@@ -782,3 +782,68 @@ class TestProcessesTeam(FollowupTestBase):
 		self.as_guest(engine.save_followup, last.name, self.token(last.name),
 			{**last_answers, "it_support": "External partner", "daily_users": "6–20"}, 1)
 		self.assertEqual(frappe.db.get_value("Configurator Follow-up", last.name, "status"), "Completed")
+
+
+class TestIntegrationsData(FollowupTestBase):
+	"""The question set "Integrations and data in depth" (phamos/phamos#1791): blocks per integration."""
+
+	KEY = "integrations_data"
+	DATA = {"data_quality": "3", "migrated_before": "No"}
+
+	def setUp(self):
+		super().setUp()
+		from phamos.configurator.followups.integrations_data import DEFINITION
+
+		followups._registry[self.KEY] = DEFINITION  # the base narrows the registry to the test sets
+
+	def parts(self, integrations):
+		"""The set's rows for a configuration whose step-1 answers list `integrations`."""
+		configuration = self.configuration(self.lead())
+		configuration.db_set("answers", json.dumps({"integrations": integrations}))
+		configuration.reload()
+		engine.schedule_set(configuration, self.KEY)
+		rows = [frappe.get_doc("Configurator Follow-up", r.name) for r in self.rows(configuration.name,
+			question_set=self.KEY)]
+		for row in rows:
+			row.db_set("status", "Sent")
+		return rows
+
+	def page(self, row):
+		return self.as_guest(engine.get_followup, row.name, self.token(row.name))
+
+	def set_keys(self, row):
+		return [q["key"] for s in self.page(row)["sections"] if not s["item"] for q in s["questions"]]
+
+	def test_three_integrations_are_one_part_with_the_data_questions(self):
+		(row,) = self.parts(["DATEV", "Webshop", "Bank"])
+		sections = self.page(row)["sections"]
+		self.assertEqual([(s["item"], s["title"]) for s in sections if s["item"]],
+			[("DATEV", "DATEV"), ("Webshop", "Webshop"), ("Bank", "Bank")], "the name typed in step 1 is the heading")
+		self.assertEqual(self.set_keys(row),
+			["data_quality", "data_problems", "migrated_before", "day_one_data", "ai_used", "ai_tool"])
+
+	def test_five_integrations_are_two_parts(self):
+		rows = self.parts(["DATEV", "Shopify", "Bank", "Payroll", "Our CRM"])
+		self.assertEqual([(r.part, r.part_count) for r in rows], [(1, 2), (2, 2)])
+		self.assertEqual([[s["item"] for s in self.page(r)["sections"] if s["item"]] for r in rows],
+			[["DATEV", "Shopify", "Bank", "Payroll"], ["Our CRM"]])
+		self.assertEqual(self.set_keys(rows[0]), ["ai_used", "ai_tool"], "the data questions only on the last part")
+
+	def test_no_integrations_is_one_part_with_the_data_questions_only(self):
+		(row,) = self.parts([])
+		self.assertFalse([s for s in self.page(row)["sections"] if s["item"]])
+		self.as_guest(engine.save_followup, row.name, self.token(row.name), self.DATA, 1)
+		self.assertEqual(frappe.db.get_value("Configurator Follow-up", row.name, "status"), "Completed")
+
+	def test_block_answers_are_keyed_by_integration_and_direction_and_depth_are_required(self):
+		(row,) = self.parts(["DATEV", "Bank"])
+		answers = {**self.DATA, "direction|DATEV": "Out of ERPNext", "depth|DATEV": "Scheduled",
+			"volume|DATEV": "100–1,000", "direction|Bank": "Both ways", "depth|Bank": "Real time"}
+		for missing in ("direction|Bank", "depth|DATEV", "data_quality", "migrated_before"):
+			self.assertRaises(frappe.ValidationError, self.as_guest, engine.save_followup, row.name,
+				self.token(row.name), {k: v for k, v in answers.items() if k != missing}, 1)
+		self.as_guest(engine.save_followup, row.name, self.token(row.name), answers, 1)
+		row.reload()
+		blocks = [(a.question_key, a.block_item, a.value) for a in row.answers if a.block_item]
+		self.assertEqual(blocks, [("direction", "DATEV", "Out of ERPNext"), ("depth", "DATEV", "Scheduled"),
+			("volume", "DATEV", "100–1,000"), ("direction", "Bank", "Both ways"), ("depth", "Bank", "Real time")])
