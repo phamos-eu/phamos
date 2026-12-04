@@ -4,9 +4,11 @@
 """Staff mode of the configurator (#2248): Sales and implementation staff describe an existing Implementation,
 a Lead or an Opportunity on the same page, logged in.
 
-One Staff configuration per record, always Draft: no Lead, no mail, no consent, and no follow-up questions
-(#1787 starts only from Visitor configurations). The Implementation itself is never changed; it stays the source
-of truth. A Visitor configuration of the same record is only read, as a starting point.
+One configuration per record (#2269): when the visitor sent one for this record (its Lead or Opportunity, or the
+Implementation it was linked to later), staff mode loads and saves that one; its revision 1 keeps what the visitor sent. Otherwise staff mode keeps its own Staff configuration,
+always Draft: no Lead, no mail, no consent, and no follow-up questions (#1787 starts only from Visitor
+configurations). Staff mode never changes a visitor configuration's contact, status or links. The Implementation
+itself is never changed; it stays the source of truth.
 """
 
 import json
@@ -15,6 +17,7 @@ import frappe
 from frappe import _
 from frappe.utils import cint, getdate
 
+from phamos.configurator import revisions
 from phamos.configurator.submit import _answers, _parse, is_sales_or_staff
 
 # The records staff can describe, with the link field of Implementation Configuration that points to them.
@@ -40,8 +43,8 @@ def _configuration(doctype, name, origin):
 	"""The record's configuration of `origin`.
 
 	A Staff configuration belongs to exactly one record: an Opportunity's also carries its Lead, so the Lead's own
-	one is the one without an Opportunity (and without an Implementation). A Visitor configuration is only read as a
-	starting point, so the Lead also finds the one sent with its Opportunity.
+	one is the one without an Opportunity (and without an Implementation). A Visitor configuration carries both the
+	Lead and the Opportunity it created, so both find it; with several, the newest.
 	"""
 	filters = {RECORD_FIELDS[doctype]: name, "origin": origin}
 	if origin == "Staff":
@@ -107,33 +110,52 @@ def implementation_answers(name):
 
 @frappe.whitelist(methods=["GET"])
 def get_for_record(doctype, name):
-	"""What the page shows for a record: its Staff configuration, else a prefill.
+	"""What the page shows for a record: its configuration, else a prefill.
 
-	``source`` says where the answers come from: "staff" (the saved configuration), "visitor" (the visitor's
-	configuration of this record, read only), "implementation" (the Implementation's modules) or "empty".
+	``source`` says where the answers come from: "visitor" (the configuration the visitor sent, which staff mode
+	now edits), "staff" (the record's Staff configuration), "implementation" (the Implementation's modules) or
+	"empty".
 	"""
 	_check(doctype, name)
 	result = {"doctype": doctype, "name": name, "title": _title(doctype, name), "configuration": None}
-	staff = _configuration(doctype, name, "Staff")
-	if staff:
-		doc = frappe.get_doc("Implementation Configuration", staff)
-		return {**result, "configuration": staff, "source": "staff", "answers": configuration_answers(doc)}
-	visitor = _configuration(doctype, name, "Visitor")
-	if visitor:
-		doc = frappe.get_doc("Implementation Configuration", visitor)
-		return {**result, "source": "visitor", "visitor_configuration": visitor, "answers": configuration_answers(doc)}
+	existing, source = _record_configuration(doctype, name)
+	if existing:
+		doc = frappe.get_doc("Implementation Configuration", existing)
+		return {**result, "configuration": existing, "source": source, "answers": configuration_answers(doc)}
 	if doctype == "Implementation":
 		return {**result, "source": "implementation", "answers": implementation_answers(name)}
 	return {**result, "source": "empty", "answers": {}}
 
 
+def _record_configuration(doctype, name):
+	"""(configuration, source) of the record: the visitor's one first, else its Staff one, else (None, None)."""
+	visitor = _configuration(doctype, name, "Visitor")
+	if visitor:
+		return visitor, "visitor"
+	staff = _configuration(doctype, name, "Staff")
+	return (staff, "staff") if staff else (None, None)
+
+
 @frappe.whitelist(methods=["POST"])
 def save_for_record(doctype, name, payload):
-	"""Create or update the one Staff configuration of a record. Always Draft; sends nothing."""
+	"""Save the answers into the record's one configuration. Sends nothing.
+
+	The visitor's configuration gets only the answers; its contact, status and links stay. Otherwise the Staff
+	configuration is created or updated, always Draft.
+	"""
 	_check(doctype, name)
 	payload = _parse(payload)
 	values = _answers(payload.get("answers"), offered_only=False)
-	existing = _configuration(doctype, name, "Staff")
+	existing, source = _record_configuration(doctype, name)
+	if source == "visitor":
+		doc = frappe.get_doc("Implementation Configuration", existing)
+		# Sent before revisions existed: keep what the visitor sent before the first staff edit.
+		if not revisions.first_sent(doc.name):
+			revisions.make_revision(doc, "Sent", _("Kept before the first staff edit."))
+		doc.set("modules", [])
+		doc.update(values)
+		doc.save(ignore_permissions=True)  # the record permission was checked in _check
+		return {"configuration": doc.name, "source": source, "saved_on": str(doc.modified)}
 	doc = frappe.get_doc("Implementation Configuration", existing) if existing else frappe.new_doc(
 		"Implementation Configuration")
 	doc.set("modules", [])
@@ -150,4 +172,4 @@ def save_for_record(doctype, name, payload):
 		if party.opportunity_from == "Lead":
 			doc.lead = party.party_name
 	doc.save(ignore_permissions=True)  # the record permission was checked in _check
-	return {"configuration": doc.name, "saved_on": str(doc.modified)}
+	return {"configuration": doc.name, "source": "staff", "saved_on": str(doc.modified)}

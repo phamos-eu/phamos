@@ -102,6 +102,17 @@ class ImplementationConfiguration(Document):
 				_("{0} {1} is not in Item Group {2}.").format(_(self.meta.get_label(field)), item, group)
 			)
 
+	def on_update(self):
+		# Sent and Quoted each keep a revision (#2269).
+		from phamos.configurator.revisions import on_status_change
+
+		on_status_change(self)
+
+	def on_trash(self):
+		from phamos.configurator.revisions import delete_revisions
+
+		delete_revisions(self.name)
+
 	def to_implementation_items(self):
 		"""The modules as rows for Implementation.modules (Implementation Item)."""
 		return [
