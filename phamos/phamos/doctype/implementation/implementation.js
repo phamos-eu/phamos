@@ -104,7 +104,6 @@ frappe.ui.form.on("Implementation", {
         setup_implementation_theme_watcher(frm);
         frm.trigger("append_implementation_chapters_to_modules");
         frm.trigger("render_review_cadence_indicator");
-        frm.trigger("set_default_time_limit_period");
         frm.trigger("render_time_limit_indicator");
 
         if (!frm.is_new() && frappe.model.can_create("Stakeholder Meeting")) {
