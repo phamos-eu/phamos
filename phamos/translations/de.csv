@@ -4141,6 +4141,7 @@ Milestone {0} is not an open milestone of this GitLab project.,Meilenstein {0} i
 Follow-ups Confirmed On,Rückfragen bestätigt am
 "When the prospect agreed on this configuration's summary page to get follow-up questions. Its questions start only after this, even if the Lead agreed for an earlier configuration.","Wann der Interessent auf der Zusammenfassung dieser Konfiguration Rückfragen zugestimmt hat. Erst danach beginnen ihre Rückfragen, auch wenn der Lead für eine frühere Konfiguration zugestimmt hat."
 Mic and camera on when approached only after check-in,Mikrofon und Kamera beim Ansprechen nur nach dem Einstempeln an
+On: someone approached in Ophice joins with mic and camera on right away only when checked in today (last Employee Checkin is IN). Not checked in: they join muted and turn them on themselves. Off: check-in plays no part (#2292).,"An: Wer in Ophice angesprochen wird, ist nur dann sofort mit Mikrofon und Kamera dabei, wenn er heute eingestempelt ist (letzter Mitarbeiter-Check-in ist IN). Nicht eingestempelt: tritt stumm bei und schaltet beides selbst ein. Aus: Das Einstempeln spielt keine Rolle (#2292)."
 Others can walk up to you. Your microphone and camera are on right away.,Andere können zu Ihnen gehen. Ihr Mikrofon und Ihre Kamera sind sofort an.
 Others can walk up to you. You join muted and turn microphone and camera on yourself.,Andere können zu Ihnen gehen. Sie treten stumm bei und schalten Mikrofon und Kamera selbst ein.
 Nobody can walk up to you or call you.,Niemand kann zu Ihnen gehen oder Sie anrufen.
