@@ -128,3 +128,22 @@ class TestTimeLimitSummary(FrappeTestCase):
 			values = tr.update_implementation_time_limit_summary("IMP-1")
 		self.assertEqual(values["remaining_hours"], 6)
 		self.assertFalse(set_value.call_args.kwargs["update_modified"])
+
+
+class TestThresholdWarning(FrappeTestCase):
+	def _submit(self, used_hours, requested_hours):
+		implementation = frappe._dict(
+			enable_time_limit=1, recurring_monthly=1, limit_hours=10, enforce_limit=0,
+			warning_threshold_percent=80, account_manager="am@example.com",
+		)
+		with patch.object(frappe.db, "get_value", return_value=implementation), patch.object(
+			tr, "get_billable_hours_in_period_for_implementation", return_value=used_hours
+		), patch.object(frappe, "msgprint"), patch.object(tr, "notify_account_manager_of_time_limit") as notify:
+			tr.TimesheetRecord.check_implementation_time_limit(_Record(requested_hours=requested_hours))
+		return notify.call_count
+
+	def test_mail_when_the_record_crosses_the_threshold(self):
+		self.assertEqual(self._submit(used_hours=7, requested_hours=2), 1)
+
+	def test_no_mail_for_records_after_the_threshold(self):
+		self.assertEqual(self._submit(used_hours=8.5, requested_hours=1), 0)

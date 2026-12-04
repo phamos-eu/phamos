@@ -130,6 +130,8 @@ class TimesheetRecord(Document):
 					indicator="orange",
 					alert=True,
 				)
+			# E-mail only for the record that crosses the threshold, not for every one after it.
+			if used_hours < threshold_hours <= total_hours:
 				notify_account_manager_of_time_limit(
 					implementation_name,
 					implementation.account_manager,
