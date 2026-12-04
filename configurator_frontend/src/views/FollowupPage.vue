@@ -103,7 +103,7 @@
 
 <script setup>
 import { messageOf, post } from "@spa/configurator/api.js"
-import { aboutMinutes, missingRequired, progressLabel, visibleAnswers } from "@spa/configurator/followupModel.js"
+import { aboutMinutes, firstSumMismatch, missingRequired, progressLabel, visibleAnswers } from "@spa/configurator/followupModel.js"
 import QuestionSetStep from "@spa/configurator/QuestionSetStep.vue"
 import { __ } from "@spa/utils/i18n.js"
 import Button from "frappe-ui/src/components/Button/Button.vue"
@@ -170,6 +170,11 @@ async function save(done) {
 		const missing = missingRequired(page.value.sections, values)
 		if (missing.length) {
 			formError.value = __("Please answer: {0}", [missing[0].label])
+			return
+		}
+		const mismatch = firstSumMismatch(page.value.sections, values)
+		if (mismatch) {
+			formError.value = mismatch
 			return
 		}
 	}

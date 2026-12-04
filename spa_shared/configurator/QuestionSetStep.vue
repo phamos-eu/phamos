@@ -88,6 +88,36 @@
 						@input="$emit('update', answerKey(question), $event.target.value)"
 					/>
 
+					<!-- rows of several cells, e.g. dates with what happens then -->
+					<div v-else-if="question.type === 'table'" class="flex flex-col gap-2">
+						<div v-for="(row, index) in rowsOf(question)" :key="index" class="flex flex-wrap items-end gap-2">
+							<label v-for="column in question.columns" :key="column.key" class="flex min-w-0 flex-col gap-1" :class="column.type === 'text' ? 'flex-1 basis-56' : ''">
+								<span class="text-sm text-ink-gray-6">{{ column.label }}<span v-if="column.required" aria-hidden="true"> *</span></span>
+								<input
+									:type="column.type === 'text' ? 'text' : column.type"
+									class="form-input rounded border-outline-gray-2 bg-surface-white text-base text-ink-gray-9"
+									:class="column.type === 'text' ? 'w-full' : 'w-44'"
+									:maxlength="column.type === 'text' ? column.max_length || 140 : undefined"
+									:value="row[column.key] || ''"
+									@input="setCell(question, index, column.key, $event.target.value)"
+								/>
+							</label>
+							<Button
+								v-if="rowsOf(question).length > 1"
+								type="button"
+								variant="ghost"
+								size="md"
+								:aria-label="__('Remove row {0}', [index + 1])"
+								@click="removeRow(question, index)"
+							>
+								{{ __("Remove") }}
+							</Button>
+						</div>
+						<div v-if="rowsOf(question).length < MAX_TABLE_ROWS">
+							<Button type="button" variant="subtle" size="sm" @click="addRow(question)">{{ question.add_label || __("Add a row") }}</Button>
+						</div>
+					</div>
+
 					<div v-else-if="question.type === 'reference'" class="flex flex-wrap gap-2">
 						<button
 							v-for="option in referenceOptions"
@@ -100,6 +130,11 @@
 							{{ option.label }}
 						</button>
 					</div>
+
+					<!-- a total that its parts must add up to: said while typing, checked again on Finish -->
+					<p v-if="question.sum_of && sumMismatch(question, values)" class="text-sm text-ink-amber-3" role="status">
+						{{ sumMismatch(question, values) }}
+					</p>
 				</fieldset>
 			</template>
 		</section>
@@ -108,7 +143,10 @@
 
 <script setup>
 import { __ } from "../utils/i18n.js"
-import { aboutMinutes, answerKey, isShown } from "./followupModel.js"
+import Button from "frappe-ui/src/components/Button/Button.vue"
+import { aboutMinutes, answerKey, isShown, sumMismatch } from "./followupModel.js"
+
+const MAX_TABLE_ROWS = 10 // as the server (followups.MAX_TABLE_ROWS)
 
 const props = defineProps({
 	/** [{item, title, questions}] as the server sends them (engine.get_followup). */
@@ -126,6 +164,26 @@ const referenceOptions = [
 function optionsOf(question) {
 	if (question.type === "yesno") return [{ value: "Yes", label: __("Yes") }, { value: "No", label: __("No") }]
 	return question.options || []
+}
+
+/** The table's rows; one empty row to start with. */
+function rowsOf(question) {
+	const rows = props.values[answerKey(question)]
+	return Array.isArray(rows) && rows.length ? rows : [{}]
+}
+
+function setCell(question, index, key, value) {
+	const rows = rowsOf(question).map((row) => ({ ...row }))
+	rows[index][key] = value
+	emit("update", answerKey(question), rows)
+}
+
+function addRow(question) {
+	emit("update", answerKey(question), [...rowsOf(question).map((row) => ({ ...row })), {}])
+}
+
+function removeRow(question, index) {
+	emit("update", answerKey(question), rowsOf(question).filter((row, i) => i !== index))
 }
 
 function toggle(question, value, on) {

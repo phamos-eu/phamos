@@ -11,13 +11,22 @@ A set is a dict::
 		"ai_question": True,  # the closing "Did you use an AI assistant?" (default True)
 		"questions": [{"key", "type", "label", "options": [(value, _lt(label))], "show_if": {key: value or [values]},
 			"required", "help", "max_length", "min" (number), "write_to": ("Opportunity", "<field>"),
-			"heading": _lt("... {0} ..."), "heading_value": "<configuration field>", "heading_without": _lt("...")}],
+			"heading": _lt("..."), "default_from": "<configuration field>",
+			"sum_of": [keys], "sum_message": _lt("... {0} ... {1} ..."),
+			"columns": [{"key", "type", "label", "required", "max_length"}], "add_label": _lt("...")}],
 		"blocks": {"items": "modules" | "integrations", "questions": [...]},  # one block per item, 4 per part
 	}
 
-Types: single, multi, scale (1–5), text, yesno, number, date, reference, set_choice (kick-off only).
-A heading is a lead-in line above the question, e.g. above a group of number questions. With heading_value, {0}
-is the configuration's value of that field (one of HEADING_FIELDS); without a value, heading_without is shown.
+Types: single, multi, scale (1–5), text, yesno, number, date, reference, table, set_choice (kick-off only).
+- heading: a lead-in line above the question, e.g. above a group of number questions.
+- default_from: the answer starts as the configuration's value of that field (one of CONFIGURATION_FIELDS).
+- sum_of (number): on Finish, the answered numbers of these questions must add up to this one; sum_message says
+  so, with {0} their sum and {1} this answer. The page shows the same check while the prospect types.
+- table: rows of the columns (date, text or number), at most MAX_TABLE_ROWS; a row lacking a required column is
+  left out. Each row is one answer row: value = its first column, value_text = the row as JSON.
+- write_to: fills an empty Opportunity or Lead field. A table writes the earliest value of its first column.
+  ("Implementation Configuration", <one of CONFIGURATION_FIELDS>) replaces the prospect's own step-1 answer; the
+  revision "Sent" (#2269) keeps the original.
 With blocks, the set-level questions show on the last part only; the AI question on every part.
 
 The sets themselves are #1788–#1792; each one adds its module to SET_MODULES. A new set is one file plus
@@ -25,16 +34,20 @@ translations.
 """
 
 import importlib
+import json
 
 import frappe
 from frappe import _, _lt
 from frappe.utils import cint, getdate
 
-TYPES = {"single", "multi", "scale", "text", "yesno", "number", "date", "reference", "set_choice"}
+TYPES = {"single", "multi", "scale", "text", "yesno", "number", "date", "reference", "table", "set_choice"}
+COLUMN_TYPES = {"date", "text", "number"}
+MAX_TABLE_ROWS = 10
+CONFIGURATION = "Implementation Configuration"
 BLOCKS_PER_PART = 4
 MAX_TEXT = 2000
-# Configuration fields a heading may show: only plain numbers the prospect entered themselves.
-HEADING_FIELDS = {"planned_hours_per_week"}
+# Configuration fields a set may prefill from and correct (default_from, write_to): step-1 answers of the prospect.
+CONFIGURATION_FIELDS = {"planned_hours_per_week"}
 KICKOFF = "kickoff"
 REFERENCE_SET = "reference_reading"  # #1792: listed only with the prospect's consent and a matching reference
 
@@ -59,8 +72,14 @@ def register(definition):
 		if question.get("type") not in TYPES:
 			raise ValueError(f"{key}: unknown question type {question.get('type')!r}")
 	for question in questions:
-		if question.get("heading_value") and question["heading_value"] not in HEADING_FIELDS:
-			raise ValueError(f"{key}: a heading cannot show {question['heading_value']!r}")
+		if question.get("default_from") and question["default_from"] not in CONFIGURATION_FIELDS:
+			raise ValueError(f"{key}: a question cannot start from {question['default_from']!r}")
+		write_to = tuple(question.get("write_to") or ())
+		if write_to and write_to[0] == CONFIGURATION and write_to[1] not in CONFIGURATION_FIELDS:
+			raise ValueError(f"{key}: a question cannot change {write_to[1]!r}")
+		if question["type"] == "table" and (not question.get("columns")
+				or any(column.get("type") not in COLUMN_TYPES for column in question["columns"])):
+			raise ValueError(f"{key}: a table needs columns of type date, text or number")
 	blocks = definition.get("blocks")
 	if blocks and blocks.get("items") not in ("modules", "integrations"):
 		raise ValueError(f"{key}: blocks need items 'modules' or 'integrations'")
@@ -154,31 +173,33 @@ def questions_of_part(definition, configuration, part, parts, titles=None):
 	return sections
 
 
-def render_heading(question, configuration=None):
-	"""The lead-in line above a question, with the configuration's value filled in; "" without a heading."""
-	if not question.get("heading"):
-		return ""
-	field = question.get("heading_value")
-	if not field:
-		return str(question["heading"])
-	value = cint(configuration.get(field)) if configuration and field in HEADING_FIELDS else 0
-	if value <= 0:
-		return str(question.get("heading_without") or "")
-	return str(question["heading"]).format(value)
+def default_value(question, configuration):
+	"""The answer a question starts with (default_from), as the page shows it; None without one."""
+	field = question.get("default_from")
+	if not (field in CONFIGURATION_FIELDS and configuration):
+		return None
+	value = cint(configuration.get(field))
+	return str(value) if value > 0 else None
 
 
-def render_question(question, item=None, configuration=None):
+def render_question(question, item=None):
 	"""A question as the page gets it: texts translated (in the current language), no write_to."""
 	return {
 		"key": question["key"],
 		"item": item,
 		"type": question["type"],
-		"heading": render_heading(question, configuration),
+		"heading": str(question["heading"]) if question.get("heading") else "",
 		"label": str(question.get("label") or ""),
 		"help": str(question["help"]) if question.get("help") else "",
 		"required": bool(question.get("required")),
 		"max_length": cint(question.get("max_length")) or (MAX_TEXT if question["type"] == "text" else None),
 		"min": question.get("min"),
+		"sum_of": question.get("sum_of") or None,
+		"sum_message": str(question["sum_message"]) if question.get("sum_message") else "",
+		"add_label": str(question["add_label"]) if question.get("add_label") else "",
+		"columns": [{"key": column["key"], "type": column["type"], "label": str(column.get("label") or ""),
+			"required": bool(column.get("required")), "max_length": cint(column.get("max_length")) or None}
+			for column in question.get("columns") or []] or None,
 		"show_if": question.get("show_if") or None,
 		"options": [{"value": value, "label": str(label), **(extra[0] if extra else {})}
 			for value, label, *extra in question.get("options") or []],
@@ -233,10 +254,40 @@ def clean_answers(sections, posted, part, require=True):
 				continue
 			label = str(question.get("label") or question["key"])[:1000]
 			for one in value if isinstance(value, list) else [value]:
+				if question["type"] == "table":
+					first = one.get(question["columns"][0]["key"])
+					rows.append({"part": part, "question_key": question["key"], "block_item": item, "label": label,
+						"value": str(first)[:255] if first is not None else None,
+						"value_text": json.dumps(one, ensure_ascii=False, sort_keys=True)})
+					continue
 				text = question["type"] == "text"
 				rows.append({"part": part, "question_key": question["key"], "block_item": item, "label": label,
 					"value": None if text else str(one)[:255], "value_text": one if text else None})
+	if require:
+		check_sums(sections, values)
 	return rows, ai["ai_used"], ai["ai_tool"], values
+
+
+def check_sums(sections, values):
+	"""sum_of: the answered parts must add up to the total (both answered); otherwise the question's message."""
+	for section in sections:
+		item = section["item"]
+		for question in section["questions"]:
+			total = values.get(answer_key(question["key"], item))
+			if not question.get("sum_of") or total is None:
+				continue
+			parts = [values.get(answer_key(key, item)) for key in question["sum_of"]]
+			if any(one is None for one in parts):
+				continue
+			added = sum(float(one) for one in parts)
+			if abs(added - float(total)) > 0.001:
+				message = question.get("sum_message") or _("{0}: the parts add up to {1}, not {2}.").format(
+					str(question.get("label") or question["key"]), "{0}", "{1}")
+				frappe.throw(str(message).format(_number(added), _number(float(total))))
+
+
+def _number(value):
+	return str(int(value)) if float(value).is_integer() else str(value)
 
 
 def _clean_value(question, value):
@@ -278,17 +329,42 @@ def _clean_value(question, value):
 		return value.strip()[:limit] or None
 	if kind == "reference":
 		return value if value in ("read", "skipped") else None
+	if kind == "table":
+		return _clean_table(question, value)
 	return None
+
+
+def _clean_table(question, value):
+	"""The rows that have every required column, each column checked like a question of its type."""
+	if not isinstance(value, list):
+		return None
+	rows = []
+	for raw in value[:MAX_TABLE_ROWS]:
+		if not isinstance(raw, dict):
+			continue
+		row = {}
+		for column in question["columns"]:
+			cell = _clean_value(column, raw.get(column["key"]))
+			if cell is not None:
+				row[column["key"]] = cell
+		if row and all(column["key"] in row for column in question["columns"] if column.get("required")):
+			rows.append(row)
+	return rows or None
 
 
 def write_to_fields(definition, rows):
 	"""{(doctype, field): value} of the answered questions that name a standard field to fill."""
-	targets = {}
+	targets, tables = {}, set()
 	for question in list(definition.get("questions") or []):
 		if question.get("write_to"):
 			targets[question["key"]] = tuple(question["write_to"])
+			if question["type"] == "table":
+				tables.add(question["key"])
 	result = {}
 	for row in rows:
 		if row["question_key"] in targets and not row["block_item"]:
-			result[targets[row["question_key"]]] = row["value"] or row["value_text"]
+			target, value = targets[row["question_key"]], row["value"] or row["value_text"]
+			if row["question_key"] in tables and result.get(target) and value:
+				value = min(result[target], value)  # the earliest date of the table
+			result[target] = value
 	return result
