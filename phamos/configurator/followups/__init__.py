@@ -8,6 +8,7 @@ A set is a dict::
 	{
 		"key": "prior_erp_experience", "version": 1, "minutes": 3,
 		"title": _lt("..."), "summary": _lt("..."), "intro": _lt("..."),
+		"offered": function(configuration) -> bool,  # left out: always; else only when it returns True
 		"ai_question": True | False | "last",  # the closing "Did you use an AI assistant?": every part, none, last part
 		"minutes": 3,  # the time hint; left out, it is estimated per part from the questions (SECONDS)
 		"questions": [{"key", "type", "label", "options": [(value, _lt(label))], "show_if": {key: value or [values]},
@@ -16,8 +17,6 @@ A set is a dict::
 			"sum_of": [keys], "sum_message": _lt("... {0} ... {1} ..."),
 			"columns": [{"key", "type", "label", "required", "max_length"}], "add_label": _lt("...")}],
 		"blocks": {"items": "modules" | "integrations", "order": "level", "per_part": 4, "questions": [...]},
-		"questions_part": "last" | "own",  # with blocks: set-level questions on the last block part, or a part of their own
-		"questions_title": _lt("..."),  # names the part of its own, e.g. on "Continue with ... now"
 	}
 
 Types: single, multi, scale (1–5), text, yesno, number, date, reference, table, set_choice (kick-off only).
@@ -30,8 +29,8 @@ Types: single, multi, scale (1–5), text, yesno, number, date, reference, table
 - write_to: fills an empty Opportunity or Lead field. A table writes the earliest value of its first column.
   ("Implementation Configuration", <one of CONFIGURATION_FIELDS>) replaces the prospect's own step-1 answer; the
   revision "Sent" (#2269) keeps the original.
-With blocks, 4 per part unless per_part says otherwise, the set-level questions show on the last part only, or
-with "questions_part": "own" on a part of their own after the blocks; the AI question on every part. Blocks follow the
+With blocks, 4 per part unless per_part says otherwise, the set-level questions show on the last part only; the AI
+question on every part, or on the last one with "ai_question": "last". Blocks follow the
 configuration's order; with "order": "level" (modules only) the highest target level comes first, ties by the
 catalogue complexity of the module's web profile (Critical first), then the configuration's order.
 
@@ -64,7 +63,8 @@ SET_MODULES = [
 	"phamos.configurator.followups.prior_erp_experience",
 	"phamos.configurator.followups.commitment_confidence",
 	"phamos.configurator.followups.processes_team",
-	"phamos.configurator.followups.integrations_data",
+	"phamos.configurator.followups.integrations",
+	"phamos.configurator.followups.data_migration",
 ]
 
 _registry = {}
@@ -96,10 +96,10 @@ def register(definition):
 		raise ValueError(f"{key}: blocks can only be ordered by level, and only modules")
 	if blocks and "per_part" in blocks and not (isinstance(blocks["per_part"], int) and blocks["per_part"] >= 1):
 		raise ValueError(f"{key}: per_part must be a whole number of 1 or more")
+	if "offered" in definition and not callable(definition["offered"]):
+		raise ValueError(f"{key}: offered must be a function of the configuration")
 	if definition.get("ai_question", True) not in (True, False, "last"):
 		raise ValueError(f"{key}: ai_question is True, False or 'last'")
-	if definition.get("questions_part", "last") not in ("last", "own"):
-		raise ValueError(f"{key}: questions_part is 'last' or 'own'")
 	_registry[key] = definition
 
 
@@ -132,6 +132,17 @@ def question_sets():
 	return {key: definition for key, definition in _registry.items() if key != KICKOFF}
 
 
+def offered(definition, configuration):
+	"""Whether the set applies to this configuration, e.g. integrations only when step 1 lists some."""
+	return definition["offered"](configuration) if definition.get("offered") else True
+
+
+def step1_answers(configuration):
+	"""The prospect's step-1 answers (the configuration's JSON), {} when unreadable."""
+	answers = frappe.parse_json(configuration.answers or "{}") or {}
+	return answers if isinstance(answers, dict) else {}
+
+
 def ordered_keys(set_order=None):
 	"""The sets in the recommended order of Configurator Settings, unknown keys left out, unlisted ones last."""
 	sets = question_sets()
@@ -153,8 +164,7 @@ def block_items(definition, configuration):
 			complexity = _complexity([row.module for row in rows])
 			rows = sorted(rows, key=lambda row: (-cint(row.target_level), -complexity.get(row.module, 0)))
 		return [row.module for row in rows]
-	answers = frappe.parse_json(configuration.answers or "{}") or {}
-	integrations = answers.get("integrations") if isinstance(answers, dict) else None
+	integrations = step1_answers(configuration).get("integrations")
 	return [str(item)[:140] for item in integrations or [] if isinstance(item, str) and item.strip()]
 
 
@@ -175,11 +185,7 @@ def _per_part(definition):
 
 
 def part_count(definition, configuration):
-	"""Parts of the blocks; with questions_part "own" plus one for the set-level questions after them."""
-	block_parts = -(-len(block_items(definition, configuration)) // _per_part(definition))
-	if block_parts and definition.get("questions_part") == "own" and definition.get("questions"):
-		block_parts += 1
-	return max(1, block_parts)
+	return max(1, -(-len(block_items(definition, configuration)) // _per_part(definition)))
 
 
 def items_of_part(definition, configuration, part):
@@ -198,11 +204,9 @@ SECONDS = {"single": 10, "yesno": 5, "scale": 10, "multi": 15, "number": 15, "da
 
 
 def part_title(definition, configuration, part, titles=None):
-	"""What a part is about, for "Continue with ... now": its blocks' headings, or the set's questions_title."""
+	"""What a part is about, for "Continue now: ..." and the mail subject: its blocks' headings."""
 	items = items_of_part(definition, configuration, part)
-	if items:
-		return ", ".join(str((titles or {}).get(item, item)) for item in items)
-	return str(definition.get("questions_title") or "") or None
+	return ", ".join(str((titles or {}).get(item, item)) for item in items) or None
 
 
 def question_count(definition, configuration, part):
@@ -291,7 +295,8 @@ def _shown(question, values, item):
 	for key, allowed in (question.get("show_if") or {}).items():
 		value = values.get(answer_key(key, item), values.get(key))
 		allowed = allowed if isinstance(allowed, list) else [allowed]
-		if value not in allowed:
+		# a multi answer is a list: one of its options is enough
+		if not any(one in allowed for one in (value if isinstance(value, list) else [value])):
 			return False
 	return True
 

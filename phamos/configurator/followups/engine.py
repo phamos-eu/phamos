@@ -31,6 +31,7 @@ from phamos.configurator.followups import (
 	clean_answers,
 	get_set,
 	minutes_of,
+	offered,
 	ordered_keys,
 	part_title,
 	question_count,
@@ -411,7 +412,7 @@ def remaining_sets(config, include_reference=True):
 	"""The sets still to ask, recommended order first. Sets only planned (not sent) count as remaining."""
 	started = set(frappe.get_all(DOCTYPE, filters={"configuration": config.name, "status": ["!=", "Planned"]},
 		pluck="question_set"))
-	keys = [key for key in ordered_keys(settings().set_order) if key not in started]
+	keys = [key for key in ordered_keys(settings().set_order) if key not in started and offered(get_set(key), config)]
 	if REFERENCE_SET in keys and not (include_reference and cint(config.reference_consent) and find_reference(config)):
 		keys.remove(REFERENCE_SET)
 	return keys
@@ -460,7 +461,7 @@ def get_followup(name, token, lang=None):
 			"part": row.part,
 			"part_count": row.part_count,
 			"set_number": chain.index(row.question_set) + 1 if row.question_set in chain else 0,
-			"set_count": len(question_sets()),
+			"set_count": len(chain) + len(remaining_sets(config)),
 			"sections": [{"item": s["item"], "title": s["title"],
 				"questions": [render_question(q, s["item"]) for q in s["questions"]]} for s in parts],
 			"answers": values,
