@@ -3637,3 +3637,18 @@ Proposed. The other side decides now.,Vorgeschlagen. Jetzt entscheidet die ander
 Proposed: {0} – {1},Vorgeschlagen: {0} – {1}
 proposed,vorgeschlagen
 A level is a number from 1 to 6.,Ein Level ist eine Zahl von 1 bis 6.
+Mic and camera on when approached only after check-in,Mikrofon und Kamera beim Ansprechen nur nach dem Einstempeln an
+On: someone approached in Ophice joins with mic and camera on right away only when checked in today (last Employee Checkin is IN). Not checked in: they join muted and turn them on themselves. Off: check-in plays no part (#2292).,"An: Wer in Ophice angesprochen wird, ist nur dann sofort mit Mikrofon und Kamera dabei, wenn er heute eingestempelt ist (letzter Mitarbeiter-Check-in ist IN). Nicht eingestempelt: tritt stumm bei und schaltet beides selbst ein. Aus: Das Einstempeln spielt keine Rolle (#2292)."
+Others can walk up to you. Your microphone and camera are on right away.,Andere können zu Ihnen gehen. Ihr Mikrofon und Ihre Kamera sind sofort an.
+Others can walk up to you. You join muted and turn microphone and camera on yourself.,Andere können zu Ihnen gehen. Sie treten stumm bei und schalten Mikrofon und Kamera selbst ein.
+Nobody can walk up to you or call you.,Niemand kann zu Ihnen gehen oder Sie anrufen.
+Recent notes,Letzte Notizen
+"Enter or {0}+S sets it, Esc closes.","Eingabe oder {0}+S setzt ihn, Esc schließt."
+"{0} (pinned, P unpins)","{0} (angeheftet, P löst)"
+"{0} (P pins it)","{0} (P heftet an)"
+Pin: stays; new notes never push it out,Anheften: bleibt; neue Notizen verdrängen sie nie
+The note could not be pinned.,Die Notiz konnte nicht angeheftet werden.
+At most {0} notes can be pinned.,Höchstens {0} Notizen können angeheftet werden.
+Pin,Anheften
+Unpin,Lösen
+Pick a note to pin.,Wählen Sie eine Notiz zum Anheften.

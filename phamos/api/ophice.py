@@ -33,8 +33,10 @@ from zoneinfo import ZoneInfo
 
 import frappe
 from frappe import _
-from frappe.utils import add_to_date, escape_html, get_datetime, now_datetime, strip_html
+from frappe.utils import add_to_date, escape_html, get_datetime, getdate, now_datetime, strip_html, today
 
+from phamos.api import personal_checkin
+from phamos.cockpits.workdays import _employee
 from phamos.cockpits.settings import COCKPITS as _COCKPITS
 
 # One shared world for everyone; the frontend draws exactly this grid.
@@ -152,6 +154,10 @@ STATUS_KINDS = ("brb", "away")
 # "Be right back" with a return time, at most this far ahead (#2074).
 BRB_MAX_HOURS = 24
 STATUS_NOTE_LENGTH = 140
+# My status notes (#2292), per status kind: pinned ones stay, recent ones (newest first) fill the
+# rest. One click sets one again. At most NOTES_SHOWN per kind, pinned ones included.
+RECENT_NOTES_KEY = "phamos_ophice_recent_notes"
+NOTES_SHOWN = 9
 AWAY_MAX_DAYS = 14
 # An away chip stays on the map (offline) until this long after its return time.
 AWAY_GRACE_SECONDS = 3600
@@ -765,12 +771,97 @@ def set_status(kind="", note="", until="", tz=""):
 				frappe.throw(_("For more than {0} hours, please set Away.").format(BRB_MAX_HOURS))
 			status["until"] = _utc(back)
 		frappe.defaults.set_user_default(STATUS_KEY, json.dumps(status, separators=(",", ":")), user)
+		if note:
+			_remember_note(user, kind, note)
 	entry = frappe.cache.hget(PRESENCE_CACHE_KEY, user)
 	if isinstance(entry, dict):
 		entry["status"] = status
 		frappe.cache.hset(PRESENCE_CACHE_KEY, user, entry)
 	_publish(EVENT_STATUS, {"user": user, "status": status})
 	return status
+
+
+def _stored_notes(user):
+	"""My stored notes: {"recent": {kind: [...]}, "pinned": {kind: [...]}}. Straight from the table,
+	like the status: the defaults' Redis cache can outlive a test rollback. An older value (only the
+	recent lists, per kind) reads as recent notes."""
+	raw = frappe.db.get_value("DefaultValue", {"parent": user, "defkey": RECENT_NOTES_KEY}, "defvalue")
+	try:
+		data = json.loads(raw) if raw else {}
+	except (TypeError, ValueError):
+		data = {}
+	if not isinstance(data, dict):
+		data = {}
+	if "recent" not in data and "pinned" not in data:
+		data = {"recent": data, "pinned": {}}
+
+	def clean(group):
+		group = group if isinstance(group, dict) else {}
+		return {kind: [n for n in group.get(kind) or [] if isinstance(n, str) and n][:NOTES_SHOWN] for kind in STATUS_KINDS}
+
+	return {"recent": clean(data.get("recent")), "pinned": clean(data.get("pinned"))}
+
+
+def _store_notes(user, notes):
+	frappe.defaults.set_user_default(RECENT_NOTES_KEY, json.dumps(notes, separators=(",", ":")), user)
+
+
+def _same(a, b):
+	return a.casefold() == b.casefold()
+
+
+def _recent_notes(user):
+	"""What the status menu shows per kind: pinned notes first, then recent ones, NOTES_SHOWN at most:
+	{kind: [{"text": ..., "pinned": bool}, ...]}."""
+	notes = _stored_notes(user)
+	shown = {}
+	for kind in STATUS_KINDS:
+		pinned = notes["pinned"][kind]
+		recent = [n for n in notes["recent"][kind] if not any(_same(n, p) for p in pinned)]
+		rows = [{"text": n, "pinned": True} for n in pinned] + [{"text": n, "pinned": False} for n in recent]
+		shown[kind] = rows[:NOTES_SHOWN]
+	return shown
+
+
+def _remember_note(user, kind, note):
+	"""Put `note` first in my recent notes of `kind`; a note used again moves up, no duplicates.
+	Pinned notes are kept apart, so new ones never push them out."""
+	notes = _stored_notes(user)
+	notes["recent"][kind] = [note] + [n for n in notes["recent"][kind] if not _same(n, note)][: NOTES_SHOWN - 1]
+	_store_notes(user, notes)
+
+
+@frappe.whitelist()
+def get_recent_notes():
+	"""My status notes, pinned and recent, for the status menu (#2292). Only my own."""
+	_require_user()
+	return _recent_notes(frappe.session.user)
+
+
+@frappe.whitelist(methods=["POST"])
+def pin_note(kind, note, pinned=1):
+	"""Pin one of my notes of a status kind, so new notes never push it out, or unpin it (#2292)."""
+	_require_user()
+	if kind not in STATUS_KINDS:
+		frappe.throw(_("Unknown status."))
+	note = strip_html(note or "").strip()
+	if not note:
+		frappe.throw(_("Pick a note to pin."))
+	if len(note) > STATUS_NOTE_LENGTH:
+		frappe.throw(_("The note can be at most {0} characters.").format(STATUS_NOTE_LENGTH))
+	user = frappe.session.user
+	notes = _stored_notes(user)
+	others = [n for n in notes["pinned"][kind] if not _same(n, note)]
+	if frappe.utils.cint(pinned):
+		if len(others) >= NOTES_SHOWN:
+			frappe.throw(_("At most {0} notes can be pinned.").format(NOTES_SHOWN))
+		notes["pinned"][kind] = others + [note]
+	else:
+		notes["pinned"][kind] = others
+		# Unpinned, it is a recent note again, at the top.
+		notes["recent"][kind] = [note] + [n for n in notes["recent"][kind] if not _same(n, note)][: NOTES_SHOWN - 1]
+	_store_notes(user, notes)
+	return _recent_notes(user)
 
 
 def _away_offline():
@@ -1135,10 +1226,12 @@ def open_encounter(with_user):
 		frappe.throw(_("Move closer to chat."))
 	if _call_area_at(mine) or _call_area_at(theirs):
 		frappe.throw(_("This space has its own meeting: use its call and chat."))
-	# Only "Available" can be met (#2168): no chat and no call that turns on someone's mic and camera.
-	if _status_of(with_user):
+	# Away can't be met (#2168). Be right back can (#2292): they join muted, see _approached_muted.
+	if (_status_of(with_user) or {}).get("kind") == "away":
 		frappe.throw(_("Not available right now."))
-	if _status_of(me):
+	# My own page asks too when someone walked up to me, so Be right back passes here (#2292); a page
+	# that starts a chat itself sets me back to Available first.
+	if (_status_of(me) or {}).get("kind") == "away":
 		frappe.throw(_("Set yourself to Available first."))
 
 	pair_key = _pair_key(me, with_user)
@@ -1178,6 +1271,8 @@ def open_encounter(with_user):
 			name = doc.name
 	# Locking read again: this transaction's snapshot may predate the other page's commit.
 	payload = _encounter_payload(_require_party(name, for_update=True))
+	# Only for me: whether I join muted if it was the other one who walked up (#2292).
+	payload["approached_muted"] = _approached_muted(me)
 	# Chats start on a key press now (standing next to someone), not by walking past: tell the
 	# other page, so its bubble opens without a key press there.
 	frappe.publish_realtime(EVENT_STARTED, {"encounter": name, "with": me}, user=with_user, after_commit=True)
@@ -1767,6 +1862,38 @@ def _inside_area(area, user):
 		area.x - AREA_SLACK <= cx < area.x + area.width + AREA_SLACK
 		and area.y - AREA_SLACK <= cy < area.y + area.height + AREA_SLACK
 	)
+
+
+# Being approached (#2292): the person approached joins with mic and camera on right away, unless
+# they are on Be right back, or the Cockpit Settings toggle asks for a check-in and they are not
+# checked in today. Away blocks the call before this. (Quiet spaces on the map: #2294.)
+CHECKIN_TOGGLE = "ophice_on_when_approached_needs_checkin"
+
+
+def _approached_muted(user):
+	"""Whether `user` joins muted when someone walks up to them."""
+	if (_status_of(user) or {}).get("kind") == "brb":
+		return True
+	if frappe.db.get_single_value("Cockpit Settings", CHECKIN_TOGGLE):
+		return not _checked_in_today(user)
+	return False
+
+
+def _checked_in_today(user):
+	"""The user's last Employee Checkin is an IN from today. No HR app or no Employee: not checked in."""
+	if not personal_checkin.available():
+		return False
+	employee = _employee(user)
+	if not employee:
+		return False
+	last = frappe.get_all(
+		"Employee Checkin",
+		filters={"employee": employee},
+		fields=["log_type", "time"],
+		order_by="time desc, creation desc",
+		limit=1,
+	)
+	return bool(last and last[0].log_type == "IN" and getdate(last[0].time) == getdate(today()))
 
 
 def _call_area_at(position):

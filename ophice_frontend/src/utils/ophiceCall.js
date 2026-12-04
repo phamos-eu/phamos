@@ -44,15 +44,18 @@ export function jitsiStartConfig({ startOff = false } = {}) {
 }
 
 /**
- * How a chat with someone opens (#2165, #2168).
+ * How a chat with someone opens (#2165, #2168, #2292).
  * - fromPeer: the other person walked up and started it; my page only follows.
  * - answer: I answer someone who came over (a walk-up ping), by my own action.
+ * - approachedMuted: the server's word (`approached_muted` of open_encounter) on whether I join
+ *   muted when I am the one approached: I'm on Be right back, or the check-in toggle is on and I'm
+ *   not checked in. Not known yet: muted, the safe side.
  * @returns {{ callOff: boolean, backToAvailable: boolean }} callOff: my call starts with mic and
- *   camera off (I was approached); backToAvailable: my Away / Be right back status goes first,
- *   because I start or answer it myself (the server only lets Available people meet).
+ *   camera off (I was approached, and approachedMuted); backToAvailable: my Away / Be right back
+ *   status goes first, because I start or answer it myself (the server only lets Available people meet).
  */
-export function encounterOpening({ fromPeer = false, answer = false } = {}) {
-	return { callOff: fromPeer || answer, backToAvailable: !fromPeer }
+export function encounterOpening({ fromPeer = false, answer = false, approachedMuted = true } = {}) {
+	return { callOff: (fromPeer || answer) && approachedMuted, backToAvailable: !fromPeer }
 }
 
 // Buttons of the embedded call's Jitsi toolbar; Jitsi hides every button not listed. "desktop" is

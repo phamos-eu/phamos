@@ -281,19 +281,32 @@ class OphiceEncounterTestCase(FrappeTestCase):
 		self._put(self.B, 8, 5)
 		self.assertTrue(self._open(self.A, self.B)["encounter"])
 
-	def test_no_encounter_unless_both_are_available(self):
-		"""Away or be right back (#2168): nobody starts a chat or call with me, nor I with anyone."""
-		for kind, until in (("away", (ophice.datetime.now(ophice.timezone.utc) + ophice.timedelta(hours=1)).isoformat()), ("brb", "")):
-			frappe.set_user(self.B)
-			ophice.set_status(kind, "", until)
-			with self.assertRaisesRegex(frappe.ValidationError, "^Not available right now.$"):
-				self._open(self.A, self.B)
-			with self.assertRaisesRegex(frappe.ValidationError, "^Set yourself to Available first.$"):
-				self._open(self.B, self.A)
-			self.assertFalse(frappe.db.exists("Ophice Encounter", {"pair_key": ophice._pair_key(self.A, self.B)}))
-			frappe.set_user(self.B)
-			ophice.set_status("")
+	def test_no_encounter_with_someone_away(self):
+		"""Away (#2168): nobody starts a chat or call with me, nor I with anyone."""
+		until = (ophice.datetime.now(ophice.timezone.utc) + ophice.timedelta(hours=1)).isoformat()
+		frappe.set_user(self.B)
+		ophice.set_status("away", "", until)
+		with self.assertRaisesRegex(frappe.ValidationError, "^Not available right now.$"):
+			self._open(self.A, self.B)
+		with self.assertRaisesRegex(frappe.ValidationError, "^Set yourself to Available first.$"):
+			self._open(self.B, self.A)
+		self.assertFalse(frappe.db.exists("Ophice Encounter", {"pair_key": ophice._pair_key(self.A, self.B)}))
+		frappe.set_user(self.B)
+		ophice.set_status("")
 		self.assertTrue(self._open(self.A, self.B)["encounter"])
+
+	def test_be_right_back_can_be_approached_and_joins_muted(self):
+		"""Be right back (#2292): others can walk up; I join muted, they join with mic and camera on."""
+		frappe.set_user(self.B)
+		ophice.set_status("brb", "Coffee", "")
+		mine = self._open(self.A, self.B)
+		theirs = self._open(self.B, self.A)
+		self.assertEqual(mine["encounter"], theirs["encounter"])
+		self.assertFalse(mine["approached_muted"])
+		self.assertTrue(theirs["approached_muted"])
+		# Being approached doesn't take my status away.
+		frappe.set_user(self.B)
+		self.assertEqual(ophice._status_of(self.B)["kind"], "brb")
 
 	def test_both_pages_opening_at_once_get_the_same_encounter(self):
 		"""The page that loses the race to insert takes the winner's encounter (Pair Key unique)."""
@@ -1817,3 +1830,138 @@ class OphiceInstantTestCase(FrappeTestCase):
 			value = ophice._as_instant("2026-11-22 10:00:00")
 		self.assertEqual(datetime.fromisoformat(value), datetime(2026, 11, 22, 9, 0, tzinfo=ZoneInfo("UTC")))
 		self.assertEqual(ophice._as_instant(None), "")
+
+
+class OphiceApproachedTestCase(FrappeTestCase):
+	"""#2292: whoever is approached joins with mic and camera on right away, unless they are on Be
+	right back, or the check-in toggle is on and they are not checked in today."""
+
+	USER = "ophice-approached@example.com"
+
+	def setUp(self):
+		frappe.set_user("Administrator")
+		frappe.db.set_single_value("Cockpit Settings", ophice.CHECKIN_TOGGLE, 0)
+
+	def tearDown(self):
+		frappe.set_user("Administrator")
+		frappe.db.rollback()
+
+	def test_on_right_away_when_available(self):
+		with patch.object(ophice, "_status_of", return_value=None):
+			self.assertFalse(ophice._approached_muted(self.USER))
+
+	def test_muted_on_be_right_back(self):
+		with patch.object(ophice, "_status_of", return_value={"kind": "brb"}):
+			self.assertTrue(ophice._approached_muted(self.USER))
+
+	def test_checkin_toggle(self):
+		with patch.object(ophice, "_status_of", return_value=None):
+			with patch.object(ophice, "_checked_in_today", return_value=False) as checked:
+				# Toggle off: check-in plays no part, it is not even read.
+				self.assertFalse(ophice._approached_muted(self.USER))
+				checked.assert_not_called()
+				frappe.db.set_single_value("Cockpit Settings", ophice.CHECKIN_TOGGLE, 1)
+				self.assertTrue(ophice._approached_muted(self.USER))
+				checked.assert_called_with(self.USER)
+			with patch.object(ophice, "_checked_in_today", return_value=True):
+				self.assertFalse(ophice._approached_muted(self.USER))
+
+	def test_checked_in_today_reads_the_last_log(self):
+		now = frappe.utils.now_datetime()
+		yesterday = frappe.utils.add_days(now, -1)
+		cases = (
+			([], False),
+			([frappe._dict(log_type="IN", time=now)], True),
+			([frappe._dict(log_type="OUT", time=now)], False),
+			# Checked in yesterday and never out: not today.
+			([frappe._dict(log_type="IN", time=yesterday)], False),
+		)
+		with patch.object(ophice.personal_checkin, "available", return_value=True), patch.object(
+			ophice, "_employee", return_value="EMP-TEST"
+		):
+			for rows, expected in cases:
+				with patch.object(ophice.frappe, "get_all", return_value=rows):
+					self.assertEqual(ophice._checked_in_today(self.USER), expected, rows)
+		with patch.object(ophice.personal_checkin, "available", return_value=True), patch.object(
+			ophice, "_employee", return_value=None
+		):
+			self.assertFalse(ophice._checked_in_today(self.USER))
+		with patch.object(ophice.personal_checkin, "available", return_value=False):
+			self.assertFalse(ophice._checked_in_today(self.USER))
+
+
+class OphiceRecentNotesTestCase(FrappeTestCase):
+	"""#2292: my status notes per status: pinned ones stay, recent ones fill the rest, nine at most."""
+
+	USER = "ophice-notes@example.com"
+	OTHER = "ophice-notes-other@example.com"
+
+	def setUp(self):
+		frappe.set_user("Administrator")
+		for user in (self.USER, self.OTHER):
+			frappe.db.delete("DefaultValue", {"parent": user, "defkey": ophice.RECENT_NOTES_KEY})
+
+	def tearDown(self):
+		frappe.set_user("Administrator")
+		frappe.db.rollback()
+
+	def _texts(self, kind="brb"):
+		return [(row["text"], row["pinned"]) for row in ophice._recent_notes(self.USER)[kind]]
+
+	def test_newest_first_per_kind_without_duplicates(self):
+		for note in ("Coffee", "Lunch", "coffee"):
+			ophice._remember_note(self.USER, "brb", note)
+		ophice._remember_note(self.USER, "away", "Doctor")
+		self.assertEqual(self._texts(), [("coffee", False), ("Lunch", False)])
+		self.assertEqual(self._texts("away"), [("Doctor", False)])
+
+	def test_nine_at_most(self):
+		for i in range(ophice.NOTES_SHOWN + 3):
+			ophice._remember_note(self.USER, "brb", f"Note {i}")
+		texts = self._texts()
+		self.assertEqual(len(texts), ophice.NOTES_SHOWN)
+		self.assertEqual(texts[0], (f"Note {ophice.NOTES_SHOWN + 2}", False))
+
+	def test_pinned_notes_stay_first_and_are_never_pushed_out(self):
+		ophice._remember_note(self.USER, "brb", "Coffee")
+		frappe.set_user(self.USER)
+		with patch.object(ophice, "_require_user"):
+			ophice.pin_note("brb", "Coffee", 1)
+			for i in range(ophice.NOTES_SHOWN + 3):
+				ophice._remember_note(self.USER, "brb", f"Note {i}")
+			texts = self._texts()
+			self.assertEqual(texts[0], ("Coffee", True))
+			self.assertEqual(len(texts), ophice.NOTES_SHOWN)
+			# Unpinned: a recent note again, at the top of the recent ones.
+			ophice.pin_note("brb", "Coffee", 0)
+			self.assertEqual(self._texts()[0], ("Coffee", False))
+
+	def test_pin_checks_kind_and_limit(self):
+		frappe.set_user(self.USER)
+		with patch.object(ophice, "_require_user"):
+			with self.assertRaises(frappe.ValidationError):
+				ophice.pin_note("party", "x", 1)
+			with self.assertRaisesRegex(frappe.ValidationError, "Pick a note"):
+				ophice.pin_note("brb", "  ", 1)
+			for i in range(ophice.NOTES_SHOWN):
+				ophice.pin_note("away", f"Pinned {i}", 1)
+			with self.assertRaisesRegex(frappe.ValidationError, "At most"):
+				ophice.pin_note("away", "One too many", 1)
+
+	def test_set_status_remembers_the_note_and_get_recent_notes_returns_mine(self):
+		"""The wiring: set_status remembers a note, not an empty one, and get_recent_notes reads
+		only the caller's own notes."""
+		frappe.set_user(self.USER)
+		with patch.object(ophice, "_require_user"):
+			ophice.set_status("brb", "Coffee", "")
+			ophice.set_status("brb", "", "")
+			ophice.set_status("")
+			self.assertEqual(ophice.get_recent_notes(), {"brb": [{"text": "Coffee", "pinned": False}], "away": []})
+			frappe.set_user(self.OTHER)
+			self.assertEqual(ophice.get_recent_notes(), {"brb": [], "away": []})
+
+	def test_older_and_broken_values(self):
+		frappe.defaults.set_user_default(ophice.RECENT_NOTES_KEY, json.dumps({"brb": ["Old"]}), self.USER)
+		self.assertEqual(self._texts(), [("Old", False)])
+		frappe.defaults.set_user_default(ophice.RECENT_NOTES_KEY, "not json", self.USER)
+		self.assertEqual(ophice._recent_notes(self.USER), {"brb": [], "away": []})

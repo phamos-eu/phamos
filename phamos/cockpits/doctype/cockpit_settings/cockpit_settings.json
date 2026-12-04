@@ -137,7 +137,8 @@
   "team_glow_right",
   "team_glow_breathing",
   "ophice_tab",
-  "ophice_start_page"
+  "ophice_start_page",
+  "ophice_on_when_approached_needs_checkin"
  ],
  "fields": [
   {
@@ -981,6 +982,13 @@
    "fieldname": "ophice_start_page",
    "fieldtype": "Check",
    "label": "Ophice is the start page after login"
+  },
+  {
+   "default": "0",
+   "description": "On: someone approached in Ophice joins with mic and camera on right away only when checked in today (last Employee Checkin is IN). Not checked in: they join muted and turn them on themselves. Off: check-in plays no part (#2292).",
+   "fieldname": "ophice_on_when_approached_needs_checkin",
+   "fieldtype": "Check",
+   "label": "Mic and camera on when approached only after check-in"
   }
  ],
  "issingle": 1,
