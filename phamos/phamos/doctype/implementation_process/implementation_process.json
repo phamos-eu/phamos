@@ -1,0 +1,75 @@
+{
+ "actions": [],
+ "autoname": "field:title",
+ "creation": "2026-12-04 00:00:00.000000",
+ "description": "A best-practice path: a named process with ordered steps, each step an entry of the Implementation Doctype library. Example: \"Tax setup, domestic\".",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "title",
+  "description",
+  "steps_section",
+  "steps"
+ ],
+ "fields": [
+  {
+   "description": "The name of the path, e.g. \"Tax setup, domestic\" or \"Purchase, short path\". Must be unique.",
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Title",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "description": "Optional: what the path is for and when it fits a customer.",
+   "fieldname": "description",
+   "fieldtype": "Small Text",
+   "label": "Description"
+  },
+  {
+   "fieldname": "steps_section",
+   "fieldtype": "Section Break",
+   "label": "Steps"
+  },
+  {
+   "description": "The doctypes involved, in the order they are set up or used. Drag rows to change the order.",
+   "fieldname": "steps",
+   "fieldtype": "Table",
+   "label": "Steps",
+   "options": "Implementation Process Step"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [
+  {
+   "link_doctype": "Implementation Customer Process",
+   "link_fieldname": "implementation_process"
+  }
+ ],
+ "modified": "2026-12-04 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Phamos",
+ "name": "Implementation Process",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "search_fields": "description",
+ "sort_field": "title",
+ "sort_order": "ASC",
+ "states": [],
+ "title_field": "title"
+}

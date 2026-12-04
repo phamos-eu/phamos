@@ -4008,7 +4008,7 @@ The search did not work. Please try again.,Die Suche hat nicht geklappt. Bitte v
 Describing {0},Beschreibung für {0}
 Saved {0},Gespeichert {0}
 Its Draft configuration is loaded.,Die Konfiguration im Entwurf ist geladen.
-Started from the visitor's configuration; that one stays unchanged.,Ausgehend von der Konfiguration des Besuchers; diese bleibt unverändert.
+The configuration the visitor sent is loaded. Saving changes it; its revision 1 keeps what they sent.,"Die vom Besucher gesendete Konfiguration ist geladen. Speichern ändert sie; ihre Revision 1 behält, was er gesendet hat."
 Prefilled from the implementation's modules.,Aus den Modulen der Implementierung vorausgefüllt.
 Nothing saved yet.,Noch nichts gespeichert.
 Work as a visitor again? The answers on this page will be cleared.,Wieder als Besucher arbeiten? Die Antworten auf dieser Seite werden geleert.
@@ -4144,6 +4144,29 @@ Issue Assistant: failed {0}: {1},Anfrage-Assistent: fehlgeschlagen {0}: {1}
 Issue Assistant: failed {0}.,Anfrage-Assistent: fehlgeschlagen {0}.
 Follow-ups Confirmed On,Rückfragen bestätigt am
 "When the prospect agreed on this configuration's summary page to get follow-up questions. Its questions start only after this, even if the Lead agreed for an earlier configuration.","Wann der Interessent auf der Zusammenfassung dieser Konfiguration Rückfragen zugestimmt hat. Erst danach beginnen ihre Rückfragen, auch wenn der Lead für eine frühere Konfiguration zugestimmt hat."
+Implementation Configuration Revision,Revision der Implementierungskonfiguration
+Configuration Revision Summary,Zusammenfassung der Konfigurationsrevision
+Revision Number,Revisionsnummer
+Revisions,Revisionen
+Configuration,Konfiguration
+Made On,Erstellt am
+Made By,Erstellt von
+Saved by hand,Von Hand gespeichert
+Save revision,Revision speichern
+Note for the revision (optional),Notiz zur Revision (optional)
+Optional: why this state is worth keeping.,Optional: warum dieser Stand aufbewahrt werden soll.
+Please save the configuration first.,Bitte speichern Sie zuerst die Konfiguration.
+Nothing changed since the last revision.,Seit der letzten Revision hat sich nichts geändert.
+Revision {0} saved.,Revision {0} gespeichert.
+The revision could not be saved. Please try again.,Die Revision konnte nicht gespeichert werden. Bitte versuchen Sie es erneut.
+Configuration revisions are immutable and cannot be edited.,Konfigurationsrevisionen sind unveränderlich und können nicht bearbeitet werden.
+Configuration revisions are immutable. They are deleted only with their configuration.,Konfigurationsrevisionen sind unveränderlich. Sie werden nur zusammen mit ihrer Konfiguration gelöscht.
+The configuration this is an immutable snapshot of.,"Die Konfiguration, deren unveränderliche Momentaufnahme dies ist."
+"1 for the first snapshot of the configuration, counting up.","1 für die erste Momentaufnahme der Konfiguration, danach aufsteigend."
+"Sent: what the visitor sent. Quoted: the state the quotation was based on. Saved by hand: saved with ""Save revision"", e.g. after a clarification call.","Gesendet: was der Besucher gesendet hat. Angeboten: der Stand, auf dem das Angebot beruht. Von Hand gespeichert: mit „Revision speichern“ gespeichert, z. B. nach einem Klärungsgespräch."
+"Why this revision was saved, if someone said so.","Warum diese Revision gespeichert wurde, falls jemand es angegeben hat."
+"The configuration's answers at that moment, in the shape of the downloaded answers file.","Die Antworten der Konfiguration zu diesem Zeitpunkt, im Format der heruntergeladenen Antwortdatei."
+Kept before the first staff edit.,Vor der ersten Bearbeitung durch phamos aufbewahrt.
 Implementation Process,Implementierungsprozess
 Implementation Customer Process,Kundenprozess der Implementierung
 Implementation Process Step,Schritt im Implementierungsprozess
@@ -4216,3 +4239,42 @@ A level is a number from 1 to 6.,Ein Level ist eine Zahl von 1 bis 6.
 Encounter delay (ms),Verzögerung bei Begegnungen (ms)
 "How long someone stands next to another person before the chat and the call open, in milliseconds (0 to 10000). Walking past opens nothing. Meeting and cockpit spaces open at once.","Wie lange jemand neben einer anderen Person stehen muss, bevor Chat und Anruf sich öffnen, in Millisekunden (0 bis 10000). Wer vorbeigeht, öffnet nichts. Besprechungs- und Cockpit-Bereiche öffnen sich sofort."
 The encounter delay must be between 0 and {0} milliseconds.,Die Verzögerung bei Begegnungen muss zwischen 0 und {0} Millisekunden liegen.
+Prior ERP experience,Bisherige ERP-Erfahrung
+"Your earlier ERP projects — what worked, what did not.","Ihre bisherigen ERP-Projekte – was gut lief, was nicht."
+"A few questions about ERP projects you have been through. If there were several, please answer for the most recent one.","Ein paar Fragen zu ERP-Projekten, die Sie schon erlebt haben. Wenn es mehrere waren, antworten Sie bitte für das jüngste."
+Have you implemented an ERP system before?,Haben Sie schon einmal ein ERP-System eingeführt?
+How many ERP implementations have you been through?,Wie viele ERP-Einführungen haben Sie schon erlebt?
+3 or more,3 oder mehr
+Which system was the most recent?,Welches System war das jüngste?
+DATEV-based,DATEV-basiert
+Which system?,Welches System?
+How long ago did it go live?,Wie lange ist der Produktivstart her?
+Less than 1 year,Weniger als 1 Jahr
+1–3 years,1–3 Jahre
+3–5 years,3–5 Jahre
+More than 5 years,Mehr als 5 Jahre
+It never went live,Es ging nie in Betrieb
+Is it still in use?,Ist es noch im Einsatz?
+"No, replaced","Nein, abgelöst"
+"No, abandoned","Nein, aufgegeben"
+What was your role then?,Welche Rolle hatten Sie damals?
+Decision maker,Entscheider/in
+Project lead,Projektleitung
+Key user,Key User
+End user,Anwender/in
+External consultant,Externe Beratung
+Not involved,Nicht beteiligt
+Was it successful?,War es erfolgreich?
+What went well?,Was lief gut?
+"What went wrong, or what would you do differently?","Was lief schief, oder was würden Sie heute anders machen?"
+How long did the implementation take?,Wie lange hat die Einführung gedauert?
+Less than 3 months,Weniger als 3 Monate
+3–6 months,3–6 Monate
+6–12 months,6–12 Monate
+More than 12 months,Mehr als 12 Monate
+Who implemented it?,Wer hat es eingeführt?
+In-house,Intern
+A partner,Ein Partner
+A mix of both,Beides gemischt
+How many people in your company work with an ERP day to day?,Wie viele Menschen in Ihrem Unternehmen arbeiten täglich mit einem ERP?
+More than 10,Mehr als 10

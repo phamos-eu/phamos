@@ -73,10 +73,13 @@ class TestConfiguratorFollowups(FrappeTestCase):
 		frappe.set_user("Administrator")
 		self.notification = patch("frappe.desk.doctype.notification_log.notification_log.send_notification_email")
 		self.notification.start()
-		# The demo sets of a local test (site config) would count as open sets here.
-		demo = patch.dict(frappe.conf, {"configurator_demo_followups": 0})
-		demo.start()
-		self.addCleanup(demo.stop)
+		# Only the kick-off and the test sets: the real sets (#1788–#1792) and the demo sets of a local test
+		# (site config) would count as open sets here.
+		followups.get_set(followups.KICKOFF)  # loads the registered sets first, so the patch can narrow them
+		only_test_sets = patch.dict(followups._registry, {key: followups._registry[key]
+			for key in (followups.KICKOFF, "_test_a", "_test_b")}, clear=True)
+		only_test_sets.start()
+		self.addCleanup(only_test_sets.stop)
 		frappe.db.savepoint("configurator_followups_test")
 		self.company = frappe.db.get_value("Company", {}, "name")
 		frappe.db.set_value("Company", self.company, "default_holiday_list", None)
@@ -314,8 +317,7 @@ class TestConfiguratorFollowups(FrappeTestCase):
 		page = self.as_guest(engine.get_followup, row.name, self.token(row.name))
 		self.assertEqual(frappe.db.get_value("Configurator Follow-up", row.name, "status"), "Opened")
 		[choice] = [q for s in page["sections"] for q in s["questions"]]
-		# the recommended order; demo sets of a local test site may follow
-		self.assertEqual(([o["value"] for o in choice["options"]][:2], choice["type"]), (["_test_b", "_test_a"], "set_choice"))
+		self.assertEqual(([o["value"] for o in choice["options"]], choice["type"]), (["_test_b", "_test_a"], "set_choice"))
 		self.assertRaises(frappe.ValidationError, self.as_guest, engine.save_followup, row.name, self.token(row.name),
 			{}, 1)
 
@@ -544,3 +546,46 @@ class TestConfiguratorFollowups(FrappeTestCase):
 		row = self.rows(configuration.name)[0].name
 		self.assertEqual(frappe.db.get_value("Configurator Follow-up", row, "contact_email"), "cfu-prospect@example.com")
 
+
+
+class TestPriorErpExperience(FrappeTestCase):
+	"""The question set "Prior ERP experience" (phamos/phamos#1788)."""
+
+	REQUIRED_ON_YES = ("implementations", "system", "role", "successful")
+	ALL_ON_YES = {"implemented": "Yes", "implementations": "2", "system": "Odoo", "went_live": "1–3 years",
+		"in_use": "No, abandoned", "role": "Key user", "successful": "No", "went_well": "Training",
+		"went_wrong": "Too much custom code", "duration": "6–12 months", "implemented_by": "Partner",
+		"daily_users": "3–10"}
+
+	def clean(self, posted):
+		definition = followups.get_set("prior_erp_experience")
+		sections = followups.questions_of_part(definition, frappe._dict(modules=[]), 1, 1)
+		rows, _ai_used, _ai_tool, _values = followups.clean_answers(sections, posted, 1)
+		return {row["question_key"]: row["value"] or row["value_text"] for row in rows}
+
+	def test_the_set_is_offered_with_its_card_text(self):
+		definition = followups.question_sets()["prior_erp_experience"]
+		self.assertEqual((definition["minutes"], str(definition["summary"])),
+			(3, "Your earlier ERP projects — what worked, what did not."))
+
+	def test_a_yes_needs_count_system_role_and_success(self):
+		for key in self.REQUIRED_ON_YES:
+			posted = {k: v for k, v in self.ALL_ON_YES.items() if k != key}
+			self.assertRaises(frappe.ValidationError, self.clean, posted)
+		self.assertEqual(self.clean(self.ALL_ON_YES), self.ALL_ON_YES)
+
+	def test_no_needs_only_the_first_and_the_last_question(self):
+		self.assertEqual(self.clean({"implemented": "No", "daily_users": "None"}),
+			{"implemented": "No", "daily_users": "None"})
+		self.assertRaises(frappe.ValidationError, self.clean, {"implemented": "No"})
+		self.assertRaises(frappe.ValidationError, self.clean, {"daily_users": "None"})
+
+	def test_the_details_are_dropped_unless_the_answer_is_yes(self):
+		for answer in ("No", "Not sure"):
+			kept = self.clean({**self.ALL_ON_YES, "implemented": answer})
+			self.assertEqual(kept, {"implemented": answer, "daily_users": "3–10"})
+
+	def test_the_other_system_is_asked_only_for_other(self):
+		self.assertNotIn("system_other", self.clean({**self.ALL_ON_YES, "system_other": "Navision"}))
+		kept = self.clean({**self.ALL_ON_YES, "system": "Other", "system_other": "Navision"})
+		self.assertEqual((kept["system"], kept["system_other"]), ("Other", "Navision"))
