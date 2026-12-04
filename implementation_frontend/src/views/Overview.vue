@@ -31,6 +31,19 @@
 					<span class="text-sm font-medium text-ink-gray-7">{{ __("See where they stand") }} →</span>
 				</router-link>
 
+				<!-- Plan changes waiting for this viewer's side (#2242) -->
+				<router-link
+					v-if="data.decisions_waiting"
+					:to="{ name: 'Decisions', params: { implementation } }"
+					class="flex items-center gap-3 rounded-lg border border-outline-gray-2 bg-surface-white px-3 py-2 hover:border-outline-gray-3"
+				>
+					<FeatherIcon name="check-square" class="h-5 w-5 text-ink-gray-6" />
+					<div class="min-w-0 flex-1 text-sm text-ink-gray-8">
+						{{ data.decisions_waiting === 1 ? __("1 decision waits for you") : __("{0} decisions wait for you", [data.decisions_waiting]) }}
+					</div>
+					<span class="text-sm font-medium text-ink-gray-7">{{ __("Decide") }} →</span>
+				</router-link>
+
 				<section class="rounded-lg border border-outline-gray-2 bg-surface-white px-3 py-2.5">
 					<h2 class="text-xs font-medium uppercase tracking-wide text-ink-gray-5">{{ __("Latest status") }}</h2>
 					<p v-if="data.status_statement" class="mt-2 whitespace-pre-line text-sm text-ink-gray-8">{{ data.status_statement }}</p>

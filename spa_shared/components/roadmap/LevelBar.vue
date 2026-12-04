@@ -21,6 +21,8 @@
 		<span class="roadmap-level-bar__text">
 			<span v-if="levelStep" class="roadmap-level-bar__step">{{ levelStep }}</span>
 			<span class="truncate">{{ bar.label || bar.name }}</span>
+			<!-- an open proposal waits for a decision (#2243) -->
+			<span v-if="bar.proposed" class="roadmap-level-bar__proposed">{{ __("proposed") }}</span>
 		</span>
 	</div>
 </template>
@@ -32,7 +34,7 @@ import { formatDate } from "@spa/utils/datetime.js"
 import { isoDay, levelFill } from "@spa/utils/roadmapLayout.js"
 
 const props = defineProps({
-	/** { name, label, start, end, fromLevel, toLevel, currentLevel, critical, faded } */
+	/** { name, label, start, end, fromLevel, toLevel, currentLevel, critical, faded, proposed } */
 	bar: { type: Object, required: true },
 	/** { left, top, width, height, clippedStart, clippedEnd } in px */
 	rect: { type: Object, required: true },
@@ -56,6 +58,7 @@ const title = computed(() => {
 	}
 	lines.push(`${formatDate(isoDay(props.bar.start))} – ${formatDate(isoDay(props.bar.end))}`)
 	if (props.bar.critical) lines.push(__("On the critical path"))
+	if (props.bar.proposed) lines.push(__("A change is proposed"))
 	return lines.join("\n")
 })
 </script>
@@ -105,6 +108,17 @@ const title = computed(() => {
 .roadmap-level-bar__step {
 	flex-shrink: 0;
 	font-weight: 600;
+}
+
+.roadmap-level-bar__proposed {
+	flex-shrink: 0;
+	margin-left: auto;
+	padding: 0 4px;
+	border-radius: 4px;
+	font-size: 10px;
+	line-height: 14px;
+	background: var(--surface-blue-2);
+	color: var(--ink-blue-3);
 }
 
 /* Width and colour only, so the dashed edge of a clipped bar survives. */
