@@ -50,10 +50,13 @@
 				:features="selectedFeatures"
 				:features-error="featuresError"
 				:can-propose="Boolean(data?.can_propose)"
+				:busy="busy"
 				class="w-[min(26rem,45%)] shrink-0"
 				@close="selection = null"
 				@select-chapter="(name) => (selection = { type: 'bar', name })"
 				@open-feature="openFeature"
+				@propose="proposing = true"
+				@decide="act"
 			/>
 			<FeatureStackPanel
 				v-else-if="selection?.type === 'stack'"
@@ -71,15 +74,30 @@
 				@close="selection = null"
 			/>
 		</div>
+
+		<!-- proposing and deciding a chapter's dates or level (#2243) -->
+		<ProposeChapterDialog
+			v-if="selectedBar?.chapter"
+			v-model="proposing"
+			:implementation="implementation"
+			:bar="selectedBar"
+			@proposed="afterChange"
+		/>
+		<DecisionDialog :dialog="dialog" :busy="Boolean(busy)" @submit="submitDialog" />
 	</div>
 </template>
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue"
+import { useRoute } from "vue-router"
 import { call, FeatherIcon, TabButtons } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
 import RoadmapGantt from "@spa/components/RoadmapGantt.vue"
 import ChapterPanel from "../components/ChapterPanel.vue"
+import DecisionDialog from "../components/DecisionDialog.vue"
+import ProposeChapterDialog from "../components/ProposeChapterDialog.vue"
+import { useDecision } from "../composables/useDecision.js"
+import { refreshImplementation } from "../implementationStore.js"
 import FeaturePanel from "../components/FeaturePanel.vue"
 import FeatureStackPanel from "../components/FeatureStackPanel.vue"
 import MethodNote from "../components/MethodNote.vue"
@@ -218,6 +236,26 @@ function onSelect(selected) {
 	else if (selected.names?.length > 1) selection.value = { type: "stack", names: selected.names }
 	else selection.value = { type: selected.type, name: selected.name }
 }
+
+// --- Proposals and decisions (#2243) -------------------------------------------------------
+
+const proposing = ref(false)
+const { busy, dialog, act, submitDialog } = useDecision({ onDone: afterChange, onError: (message) => (error.value = message) })
+
+// after a proposal or a decision: the bars, outlines and panel, and the Decisions count in the nav
+function afterChange() {
+	refreshImplementation()
+	return load()
+}
+
+// /roadmap?chapter=… (from the Decisions page) opens that chapter's panel once the roadmap is there
+const route = useRoute()
+watch(
+	() => [data.value, route.query.chapter],
+	([loaded, chapter]) => {
+		if (loaded && chapter && !selection.value && bars.value.has(chapter)) selection.value = { type: "bar", name: chapter }
+	}
+)
 
 function openFeature(name) {
 	selection.value = { type: "event", name }

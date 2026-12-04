@@ -27,17 +27,55 @@
 				{{ __("This module is planned without a chapter. A chapter makes it plannable with dependencies and the critical path.") }}
 			</p>
 
-			<a
-				v-if="bar.chapter && canPropose"
-				:href="proposeUrl"
-				target="_blank"
-				rel="noopener noreferrer"
+			<!-- open proposals for this chapter (#2243): what would change, why, and the decision -->
+			<section
+				v-for="proposal in bar.proposals || []"
+				:key="proposal.name"
+				class="rounded-lg border border-dashed border-outline-gray-3 bg-surface-blue-1 px-3 py-2"
+				:aria-label="__('Open proposal')"
+			>
+				<div class="text-xs font-medium text-ink-blue-3">
+					{{ __("Proposed by {0}", [proposal.proposed_by?.name || ""]) }} · {{ __(proposal.change_type) }}
+				</div>
+				<p v-for="line in valueLines(proposal)" :key="line.field" class="mt-1 text-ink-gray-8">
+					<span class="text-ink-gray-5">{{ __(line.label) }}:</span> {{ line.old }} → <span class="font-medium">{{ line.new }}</span>
+					<span v-if="line.shift" class="ml-1 text-ink-gray-6">({{ shiftLabel(line.shift, __) }})</span>
+				</p>
+				<p v-if="proposal.reason" class="mt-1 whitespace-pre-line text-ink-gray-7">“{{ proposal.reason }}”</p>
+				<template v-if="proposal.change_type === 'Dates' && effect">
+					<p class="mt-1 text-xs" :class="effect.end_shift_days > 0 ? 'text-ink-amber-3' : 'text-ink-gray-6'">
+						{{ effect.end_shift_days ? __("End date {0}", [shiftLabel(effect.end_shift_days, __)]) : __("End date unchanged") }}
+					</p>
+					<p v-for="clash in effect.clashes" :key="clash.chapter" class="text-xs text-ink-red-4">
+						{{ clash.direction === "depends on" ? __("Overlaps {0}, which it waits for", [clash.title]) : __("Overlaps {0}, which waits for it", [clash.title]) }}
+					</p>
+				</template>
+				<div class="mt-2 flex flex-wrap items-center gap-2">
+					<Button
+						v-for="action in proposal.actions"
+						:key="action"
+						size="sm"
+						:variant="action === 'agree' ? 'solid' : 'subtle'"
+						:loading="busy === proposal.name"
+						@click="$emit('decide', proposal, action)"
+					>
+						{{ actionLabels[action] }}
+					</Button>
+					<router-link :to="{ name: 'Decisions', params: { implementation } }" class="ml-auto text-xs text-ink-gray-6 hover:underline">
+						{{ __("All decisions") }} →
+					</router-link>
+				</div>
+			</section>
+
+			<button
+				v-if="canProposeFor(bar, canPropose)"
+				type="button"
 				class="inline-flex w-fit items-center gap-1.5 rounded border border-outline-gray-2 px-2 py-1 text-sm text-ink-gray-8 hover:bg-surface-gray-2"
+				@click="$emit('propose')"
 			>
 				<FeatherIcon name="edit-3" class="h-3.5 w-3.5" />
-				{{ __("Propose a date change") }}
-				<FeatherIcon name="external-link" class="h-3 w-3 text-ink-gray-5" />
-			</a>
+				{{ __("Propose a change") }}
+			</button>
 
 			<section v-for="group in linkGroups" :key="group.label">
 				<h3 class="text-xs font-medium uppercase tracking-wide text-ink-gray-5">{{ group.label }}</h3>
@@ -75,12 +113,14 @@
 </template>
 
 <script setup>
-import { computed } from "vue"
+import { computed, ref, watch } from "vue"
 import dayjs from "dayjs"
-import { FeatherIcon } from "frappe-ui"
+import { call, FeatherIcon } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
 import StatusBadge from "./StatusBadge.vue"
-import { levelStep, proposeDateChangeUrl } from "../utils/roadmapView.js"
+import spaConfig from "../config"
+import { shiftLabel, valueLines } from "../utils/decisions.js"
+import { canProposeFor, levelStep, openProposal, proposalDates } from "../utils/roadmapView.js"
 
 const props = defineProps({
 	implementation: { type: String, required: true },
@@ -93,10 +133,36 @@ const props = defineProps({
 	/** shown instead of the list when get_features failed */
 	featuresError: { type: String, default: "" },
 	canPropose: { type: Boolean, default: false },
+	/** the proposal whose decision is on its way (useDecision) */
+	busy: { type: String, default: null },
 })
-defineEmits(["close", "select-chapter", "open-feature"])
+defineEmits(["close", "select-chapter", "open-feature", "propose", "decide"])
 
-const proposeUrl = computed(() => proposeDateChangeUrl(props.implementation, props.bar.chapter))
+const actionLabels = { agree: __("Agree"), reject: __("Reject"), withdraw: __("Withdraw") }
+
+// What an open date proposal would do to the plan (#2219 decision 11), asked when it shows.
+const effect = ref(null)
+watch(
+	() => [props.bar.chapter, openProposal(props.bar, "Dates")?.name],
+	async ([chapter, proposal]) => {
+		effect.value = null
+		const dates = proposal && proposalDates(props.bar)
+		if (!dates) return
+		try {
+			const result = await call(`${spaConfig.api}.preview_chapter_dates`, {
+				implementation: props.implementation,
+				chapter,
+				planned_start: dates.start,
+				target_date: dates.end,
+			})
+			if (openProposal(props.bar, "Dates")?.name === proposal) effect.value = result
+		} catch (e) {
+			// the effect is extra information; the proposal and its buttons still show
+			effect.value = null
+		}
+	},
+	{ immediate: true }
+)
 
 const facts = computed(() => {
 	const b = props.bar
