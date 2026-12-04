@@ -8,7 +8,7 @@ frappe.ui.form.on("Implementation Customer Process", {
 		frappe.db.get_doc("Implementation Process", frm.doc.implementation_process).then((path) => {
 			if ((frm.doc.steps || []).length) return;
 			for (const step of path.steps || []) {
-				frm.add_child("steps", { implementation_doctype: step.implementation_doctype });
+				frm.add_child("steps", { implementation_doctype: step.implementation_doctype, note: step.note });
 			}
 			frm.refresh_field("steps");
 			if (!frm.doc.title) frm.set_value("title", path.title);

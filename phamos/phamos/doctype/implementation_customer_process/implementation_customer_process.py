@@ -20,10 +20,10 @@ class ImplementationCustomerProcess(Document):
 			return
 		if not self.is_new() and not self.has_value_changed("implementation_process"):
 			return
-		self.set("steps", [{"implementation_doctype": name} for name in steps_of(self.implementation_process)])
+		self.set("steps", steps_of(self.implementation_process))
 
 
 def steps_of(path):
-	"""The library entries of a path's steps, in order."""
+	"""A path's steps (library entry and note), in order."""
 	return frappe.get_all("Implementation Process Step", filters={"parent": path, "parenttype": "Implementation Process",
-		"parentfield": "steps"}, pluck="implementation_doctype", order_by="idx asc")
+		"parentfield": "steps"}, fields=["implementation_doctype", "note"], order_by="idx asc")

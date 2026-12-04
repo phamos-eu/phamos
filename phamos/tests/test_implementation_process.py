@@ -29,7 +29,8 @@ class TestImplementationProcess(FrappeTestCase):
 			frappe.get_doc({"doctype": "Implementation", "name": self.implementation, "customer": "_Test Customer",
 				"status": "Open"}).db_insert()
 		self.path = frappe.get_doc({"doctype": "Implementation Process", "title": PREFIX + "Tax setup, domestic",
-			"steps": [{"implementation_doctype": e} for e in (self.account, self.template, self.invoice)]}).insert()
+			"steps": [{"implementation_doctype": e, "note": note} for e, note in ((self.account, "type Tax"),
+				(self.template, None), (self.invoice, None))]}).insert()
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
@@ -54,6 +55,7 @@ class TestImplementationProcess(FrappeTestCase):
 	def test_choosing_a_path_copies_its_steps_in_order(self):
 		process = self.customer_process(implementation_process=self.path.name)
 		self.assertEqual([s.implementation_doctype for s in process.steps], [self.account, self.template, self.invoice])
+		self.assertEqual([s.note for s in process.steps], ["type Tax", None, None], "notes are copied too")
 
 	def test_choosing_a_path_later_also_copies(self):
 		process = self.customer_process()
