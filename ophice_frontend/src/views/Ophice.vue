@@ -3074,7 +3074,9 @@ const statusMenuStyle = computed(() =>
 function placeStatusMenu() {
 	const el = statusMenu.value?.$el
 	if (!el || !statusAt.value) return
-	const { width, height } = el.getBoundingClientRect()
+	// Layout size, not getBoundingClientRect(): the opening animation scales it down for a moment.
+	const width = el.offsetWidth
+	const height = el.offsetHeight
 	const { x, y } = statusAt.value
 	const maxLeft = Math.max(STATUS_MARGIN, window.innerWidth - STATUS_MARGIN - width)
 	const maxTop = Math.max(STATUS_MARGIN, window.innerHeight - STATUS_MARGIN - height)
