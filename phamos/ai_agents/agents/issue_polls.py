@@ -182,13 +182,10 @@ def _save_entry(run, poll, entry):
 
 def _say(run, issue, text):
 	"""A short line by the assistant's bot in the Issue chat."""
-	from phamos.api.issue_chat import find_channel
+	from phamos.api.issue_chat import find_channel, send_as_bot
 
 	bot_name = frappe.db.get_value("AI Agent", run.agent, "raven_bot")
 	channel = find_channel("Issue", issue)
 	if not bot_name or not channel:
 		return
-	bot = frappe.get_doc("Raven Bot", bot_name)
-	message = bot.send_message(channel.name, f"<p>{escape_html(text)}</p>")
-	if bot.raven_user:
-		frappe.db.set_value("Raven Message", message, "owner", bot.raven_user, update_modified=False)
+	send_as_bot(bot_name, channel.name, f"<p>{escape_html(text)}</p>")
