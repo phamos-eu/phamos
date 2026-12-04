@@ -1440,9 +1440,11 @@ function render_module_chart(frm, canvasId) {
             responsive: true,
             maintainAspectRatio: false,
             scales: {
+                // levels are 1 to 6 (1 Inception … 6 Support), so the web ends at 6
                 r: {
-                    suggestedMin: 0,
-                    suggestedMax: 10,
+                    min: 0,
+                    max: 6,
+                    ticks: { stepSize: 1 },
                     pointLabels: {
                         font: {
                             size: 12
