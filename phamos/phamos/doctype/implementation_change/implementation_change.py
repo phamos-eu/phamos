@@ -573,7 +573,26 @@ def _validate_chapter_proposal(chapter, change_type):
 		frappe.throw(_("A cancelled chapter is not planned any more."))
 
 
+# Levels are depth levels 1 to 6 (#1694): a module goes from first steps (1) to fully running (6).
+LEVELS = range(1, 7)
+
+
+def _check_levels(values):
+	"""A proposed level is a whole number from 1 to 6. The field itself is a plain Int, and since
+	#2219 customers propose chapter levels from the cockpit: L99 or L-2 must not reach the plan."""
+	value = values.get("target_level")
+	if value in (None, ""):
+		return
+	try:
+		level = int(value) if not isinstance(value, bool) and float(value) == int(float(value)) else None
+	except (TypeError, ValueError):
+		level = None
+	if level not in LEVELS:
+		frappe.throw(_("A level is a number from 1 to 6."))
+
+
 def _validate_proposal(implementation, target_doctype, target_name, change_type, values):
+	_check_levels(values)
 	if change_type == "Scope add" and target_doctype == "Implementation Feature" and not target_name:
 		unknown = set(values) - set(NEW_FEATURE_FIELDS)
 		if unknown or not values.get("title"):
