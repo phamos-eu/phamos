@@ -4,7 +4,7 @@
 		timesheet timer comes first (#2101, the `top` slot).
 	-->
 	<div
-		class="w-80 space-y-3 rounded-xl border border-outline-gray-2 bg-surface-white p-3 text-sm text-ink-gray-9 shadow-xl"
+		class="max-h-[calc(100vh-1rem)] w-[36rem] max-w-[calc(100vw-1rem)] space-y-3 overflow-y-auto rounded-xl border border-outline-gray-2 bg-surface-white p-3 text-sm text-ink-gray-9 shadow-xl"
 		role="dialog"
 		:aria-label="__('My status')"
 		data-testid="status-menu"
@@ -46,7 +46,9 @@
 				Fixed size (#2292): every status keeps the room of the biggest one (Away), so the menu
 				stays calm when switching. Parts a status doesn't use are invisible, not removed.
 			-->
-			<form class="space-y-3" :class="{ invisible: !kind }" @submit.prevent="save({ close: true })">
+			<form class="grid gap-3 sm:grid-cols-2 sm:gap-4" :class="{ invisible: !kind }" @submit.prevent="save({ close: true })">
+				<!-- Left: the note and my recent notes. Right: Away's return time, or Be right back's hint. -->
+				<div class="min-w-0 space-y-2">
 				<!-- ↓ from the note goes to my recent notes (#2292). -->
 				<div @keydown.down.prevent="focusRecent(0)">
 					<FormControl
@@ -56,14 +58,14 @@
 						:maxlength="140"
 					/>
 				</div>
-				<!-- My recent notes for this status (#2292): one click, or ← → and Enter, sets it again. One row, always there. -->
-				<div class="flex h-6 gap-1 overflow-x-auto" :aria-label="__('Recent notes')" data-testid="status-recent-notes">
+				<!-- My recent notes for this status (#2292): one click, or ← → and Enter, sets it again. Always two rows high, so the menu keeps its size. -->
+				<div class="flex h-[3.25rem] flex-wrap content-start gap-1 overflow-y-auto" :aria-label="__('Recent notes')" data-testid="status-recent-notes">
 					<button
 						v-for="(text, index) in recent"
 						:key="text"
 						:ref="(el) => (recentRefs[index] = el)"
 						type="button"
-						class="max-w-[9rem] flex-shrink-0 truncate rounded-full bg-surface-gray-2 px-2 py-0.5 text-xs text-ink-gray-7 hover:bg-surface-gray-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-4"
+						class="max-w-full truncate rounded-full bg-surface-gray-2 px-2 py-0.5 text-xs text-ink-gray-7 hover:bg-surface-gray-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-4"
 						:title="text"
 						:disabled="busy"
 						@click="useNote(text)"
@@ -71,6 +73,7 @@
 					>
 						{{ text }}
 					</button>
+				</div>
 				</div>
 				<!-- Away's return time and Be right back's hint share one place; the cell is as tall as Away's part. -->
 				<div class="grid">
@@ -251,3 +254,21 @@ async function save({ close = false } = {}) {
 	}
 }
 </script>
+
+<style scoped>
+/* Opened from a chip (#2292): grows out of the click; transform-origin is set where it is placed. */
+.status-menu-pop {
+	animation: status-menu-pop 140ms ease-out;
+}
+@keyframes status-menu-pop {
+	from {
+		opacity: 0;
+		transform: scale(0.92);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.status-menu-pop {
+		animation: none;
+	}
+}
+</style>

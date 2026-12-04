@@ -131,7 +131,8 @@
 			</Teleport>
 			<StatusMenu
 				v-if="statusOpen && me"
-				:class="statusAt ? 'fixed z-50' : 'absolute right-6 top-6 z-40'"
+				ref="statusMenu"
+				:class="statusAt ? 'status-menu-pop fixed z-50' : 'absolute right-6 top-6 z-40'"
 				:style="statusAt ? statusMenuStyle : null"
 				:status="me.status"
 				:on-save="saveStatus"
@@ -3052,12 +3053,55 @@ let nowTimer = null
 const AWAY_GRACE_MS = 3600 * 1000
 const statusOpen = ref(false)
 // Where the status menu opens: next to my chip when I click it (with my timesheet timer on top,
-// #2101, so it is taller), else under the header button.
+// #2101), else under the header button. From the chip it grows out of the click and always stays
+// inside the window (#2292): measured once it is drawn, flipped left or up when it doesn't fit.
 const statusAt = ref(null)
-const statusMenuStyle = computed(() => ({
-	left: `${Math.max(8, Math.min(window.innerWidth - 336, statusAt.value.x + 12))}px`,
-	top: `${Math.max(8, Math.min(window.innerHeight - 480, statusAt.value.y + 12))}px`,
-}))
+const statusMenu = ref(null)
+const statusPlace = ref(null)
+const STATUS_MARGIN = 8
+const STATUS_GAP = 12
+const statusMenuStyle = computed(() =>
+	statusPlace.value
+		? {
+				left: `${statusPlace.value.left}px`,
+				top: `${statusPlace.value.top}px`,
+				transformOrigin: `${statusPlace.value.originX}px ${statusPlace.value.originY}px`,
+			}
+		: // Not measured yet: drawn out of sight for one frame, so it never shows half outside.
+			{ left: "0px", top: "0px", visibility: "hidden" }
+)
+
+function placeStatusMenu() {
+	const el = statusMenu.value?.$el
+	if (!el || !statusAt.value) return
+	const { width, height } = el.getBoundingClientRect()
+	const { x, y } = statusAt.value
+	const maxLeft = Math.max(STATUS_MARGIN, window.innerWidth - STATUS_MARGIN - width)
+	const maxTop = Math.max(STATUS_MARGIN, window.innerHeight - STATUS_MARGIN - height)
+	let left = x + STATUS_GAP
+	if (left > maxLeft) left = x - STATUS_GAP - width
+	let top = y + STATUS_GAP
+	if (top > maxTop) top = y - STATUS_GAP - height
+	left = Math.min(Math.max(left, STATUS_MARGIN), maxLeft)
+	top = Math.min(Math.max(top, STATUS_MARGIN), maxTop)
+	statusPlace.value = { left, top, originX: x - left, originY: y - top }
+}
+
+// The menu changes height (the timer loads, an error shows) and the window changes size: place again.
+let statusResize = null
+watch(statusMenu, (menu) => {
+	statusResize?.disconnect()
+	statusResize = null
+	if (!menu?.$el || !statusAt.value) return
+	statusResize = new ResizeObserver(() => placeStatusMenu())
+	statusResize.observe(menu.$el)
+	placeStatusMenu()
+})
+window.addEventListener("resize", placeStatusMenu)
+onBeforeUnmount(() => {
+	statusResize?.disconnect()
+	window.removeEventListener("resize", placeStatusMenu)
+})
 
 function toggleStatus(event) {
 	if (statusOpen.value) {
@@ -3065,6 +3109,7 @@ function toggleStatus(event) {
 		return
 	}
 	statusAt.value = event ? { x: event.clientX, y: event.clientY } : null
+	statusPlace.value = null
 	statusOpen.value = true
 }
 // For "back in 20 minutes": a slow clock is enough.
