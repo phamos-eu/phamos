@@ -8,7 +8,8 @@
 		role="dialog"
 		:aria-label="__('My status')"
 		data-testid="status-menu"
-		@keydown.esc.stop.prevent="cancel"
+		@keydown.esc.stop.prevent="$emit('close')"
+		@keydown="onKey"
 	>
 		<template v-if="$slots.top">
 			<slot name="top" />
@@ -16,7 +17,7 @@
 		</template>
 		<div ref="root" class="space-y-3">
 			<div v-if="$slots.top" class="text-xs font-medium text-ink-gray-5">{{ __("Availability") }}</div>
-			<!-- One click on a tile sets the status (#2292); note and time below save on Enter or change. -->
+			<!-- A tile picks the status; "Set status", Enter or Ctrl/Cmd+S sets it (#2292). Nothing is saved before. -->
 			<div class="grid grid-cols-3 gap-1 rounded-lg bg-surface-gray-2 p-1">
 				<button
 					v-for="option in options"
@@ -84,7 +85,6 @@
 							:min="minInput"
 							class="form-input w-full rounded border-outline-gray-2 bg-surface-gray-2 text-sm text-ink-gray-9"
 							data-testid="status-back-at"
-							@change="save()"
 						/>
 						<div class="flex flex-wrap gap-1">
 							<button
@@ -92,7 +92,7 @@
 								:key="quick.label"
 								type="button"
 								class="rounded-full bg-surface-gray-2 px-2 py-0.5 text-xs text-ink-gray-7 hover:bg-surface-gray-3"
-								@click="setBackAt(quick.at())"
+								@click="backAt = toLocalInput(quick.at())"
 							>
 								{{ quick.label }}
 							</button>
@@ -102,7 +102,7 @@
 						</p>
 					</div>
 					<p class="text-xs text-ink-gray-5 [grid-area:1/1]" :class="{ invisible: kind !== 'brb' }">
-						{{ __("Shown above your chip until you move again. Enter saves the note.") }}
+						{{ __("Shown above your chip until you move again.") }}
 					</p>
 				</div>
 				<button type="submit" class="hidden" />
@@ -112,13 +112,19 @@
 				{{ selected.mode }}
 			</p>
 			<p class="min-h-[1rem] text-xs text-ink-red-4">{{ error }}</p>
+			<div class="flex items-center justify-end gap-2">
+				<span class="mr-auto text-xs text-ink-gray-5">{{ __("Enter or {0}+S sets it, Esc closes.", [saveModifier]) }}</span>
+				<Button variant="ghost" @click="$emit('close')">{{ __("Cancel") }}</Button>
+				<Button variant="solid" :loading="busy" data-testid="status-save" @click="save({ close: true })">{{ __("Set status") }}</Button>
+			</div>
 		</div>
 	</div>
 </template>
 
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from "vue"
-import { call, FeatherIcon, FormControl } from "frappe-ui"
+import { Button, call, FeatherIcon, FormControl } from "frappe-ui"
+import { isSaveKey } from "@spa/utils/shortcuts.js"
 import { __ } from "@spa/utils/i18n.js"
 import { fromLocalInput, myZone, toLocalInput, tomorrowAt } from "../utils/ophiceTime.js"
 import { statusModeIcons } from "../utils/statusModes.js"
@@ -208,7 +214,7 @@ function onRecentKey(event, index) {
 	event.preventDefault()
 }
 
-/** A recent note: set it and save, like typing it and pressing Enter. */
+/** A recent note: set it and save, like typing it and pressing Enter (a deliberate pick). */
 function useNote(text) {
 	note.value = text
 	return save({ close: true })
@@ -221,39 +227,20 @@ function rememberNote() {
 	recentNotes.value = { ...recentNotes.value, [kind.value]: [text, ...list].slice(0, 5) }
 }
 
-// The status as it was when the menu opened: Esc goes back to it (#2292), since a tile sets at once.
-const before = props.status ? { ...props.status } : null
-let changed = false
+// The key the hint names: ⌘ on a Mac, Ctrl elsewhere.
+const saveModifier = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘" : "Ctrl"
 
-/** Esc: close and leave the status as it was before the menu opened. */
-async function cancel() {
-	if (changed) {
-		busy.value = true
-		try {
-			await props.onSave(
-				before
-					? { kind: before.kind, note: before.note || "", until: before.until || "", tz: before.tz || zone }
-					: { kind: "", note: "", until: "", tz: zone }
-			)
-		} catch {
-			// The old status can't come back (e.g. its return time has passed): keep the new one.
-		} finally {
-			busy.value = false
-		}
-	}
-	emit("close")
-}
-
-/** A tile: the status is set at once. Available closes the menu; the others stay open for a note
- * (and Away's time), which save on Enter or change. */
+/** A tile picks the status; nothing is saved until "Set status", Enter or Ctrl/Cmd+S (#2292). */
 function pick(option) {
 	kind.value = option.kind
-	return save({ close: !option.kind })
 }
 
-function setBackAt(date) {
-	backAt.value = toLocalInput(date)
-	return save()
+/** Ctrl/Cmd+S sets the status, as everywhere in the cockpits (#2032). */
+function onKey(event) {
+	if (!isSaveKey(event)) return
+	event.preventDefault()
+	event.stopPropagation()
+	save({ close: true })
 }
 
 async function save({ close = false } = {}) {
@@ -271,7 +258,6 @@ async function save({ close = false } = {}) {
 	busy.value = true
 	try {
 		await props.onSave({ kind: kind.value, note: kind.value ? note.value : "", until, tz: zone })
-		changed = true
 		rememberNote()
 		if (close) emit("close")
 	} catch (e) {
