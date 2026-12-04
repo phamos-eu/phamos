@@ -15,6 +15,7 @@
 - **Needs attention** is a ToDo on the Lead for the sales contact.
 """
 
+import json
 from urllib.parse import urlencode
 
 import frappe
@@ -33,6 +34,9 @@ from phamos.configurator.followups import (
 	part_count,
 	question_sets,
 	questions_of_part,
+	CONFIGURATION,
+	CONFIGURATION_FIELDS,
+	default_value,
 	render_question,
 	write_to_fields,
 )
@@ -418,9 +422,14 @@ def get_followup(name, token, lang=None):
 				values[key] = value
 		for section in parts:
 			for question in section["questions"]:
-				if question["type"] == "multi" and answer_key(question["key"], section["item"]) in values:
-					key = answer_key(question["key"], section["item"])
+				key = answer_key(question["key"], section["item"])
+				if key not in values:
+					if default_value(question, config) is not None:
+						values[key] = default_value(question, config)
+				elif question["type"] in ("multi", "table"):
 					values[key] = values[key] if isinstance(values[key], list) else [values[key]]
+					if question["type"] == "table":
+						values[key] = [_table_row(one) for one in values[key]]
 		if row.ai_used:
 			values["ai_used"] = row.ai_used
 		if row.ai_tool:
@@ -441,6 +450,14 @@ def get_followup(name, token, lang=None):
 			"answers": values,
 			"finish": finish_info(row, config) if row.status == "Completed" else None,
 		}
+
+
+def _table_row(text):
+	try:
+		row = json.loads(text) if isinstance(text, str) else None
+	except ValueError:
+		row = None
+	return row if isinstance(row, dict) else {}
 
 
 def finish_info(row, config):
@@ -491,6 +508,11 @@ def _after_complete(row, config, definition, rows, values):
 		schedule_set(config, values["first_set"], now=False)
 		return
 	for (doctype, field), value in write_to_fields(definition, rows).items():
+		if doctype == CONFIGURATION and field in CONFIGURATION_FIELDS:
+			# The prospect corrects their own step-1 answer; the revision "Sent" (#2269) keeps the original.
+			if value is not None:
+				config.db_set(field, cint(value))
+			continue
 		target = config.opportunity if doctype == "Opportunity" else config.lead if doctype == "Lead" else None
 		if target and value and not frappe.db.get_value(doctype, target, field):
 			frappe.db.set_value(doctype, target, field, value)

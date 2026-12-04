@@ -8,6 +8,7 @@ bench --site <site> run-tests --app phamos --module phamos.tests.test_configurat
 Nothing is sent: mails only land in the Email Queue, which is rolled back with everything else.
 """
 
+import json
 from unittest.mock import patch
 
 import frappe
@@ -44,7 +45,9 @@ def _module(name):
 		frappe.get_doc({"doctype": "Implementation Module", "name": name, "module_name": name}).db_insert()
 
 
-class TestConfiguratorFollowups(FrappeTestCase):
+class FollowupTestBase(FrappeTestCase):
+	"""Settings, test sets and helpers of the engine tests; no tests of its own."""
+
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
@@ -159,6 +162,8 @@ class TestConfiguratorFollowups(FrappeTestCase):
 		frappe.db.set_value("Company", self.company, "default_holiday_list", holiday_list.name)
 		return holiday_list.name
 
+
+class TestConfiguratorFollowups(FollowupTestBase):
 	# --- start -------------------------------------------------------------------------------------------------
 
 	def test_no_chain_without_consent_then_the_yes_starts_it(self):
@@ -589,3 +594,105 @@ class TestPriorErpExperience(FrappeTestCase):
 		self.assertNotIn("system_other", self.clean({**self.ALL_ON_YES, "system_other": "Navision"}))
 		kept = self.clean({**self.ALL_ON_YES, "system": "Other", "system_other": "Navision"})
 		self.assertEqual((kept["system"], kept["system_other"]), ("Other", "Navision"))
+
+
+class TestCommitmentConfidence(FollowupTestBase):
+	"""The question set "Commitment, confidence and decision path" (phamos/phamos#1789), through the engine."""
+
+	KEY = "commitment_confidence"
+	ANSWERS = {"budget_approved": "Requested", "decision_maker": "The owner", "hours_project_lead": "8",
+		"hours_key_users": "0", "hours_it": "0", "hours_management": "1", "hours_total": "9", "adoption_confidence": "3"}
+
+	def setUp(self):
+		super().setUp()
+		from phamos.configurator.followups.commitment_confidence import DEFINITION
+
+		followups._registry[self.KEY] = DEFINITION  # the base narrows the registry to the test sets
+
+	def set_row(self, planned_hours=20, closing=None):
+		self.leads = getattr(self, "leads", 0) + 1
+		email = f"cfu-commitment-{self.leads}@example.com"
+		configuration = self.configuration(self.lead(email=email), email=email)
+		configuration.db_set("planned_hours_per_week", planned_hours)
+		if closing:
+			frappe.db.set_value("Opportunity", configuration.opportunity, "expected_closing", closing)
+		row = engine._new_row(configuration, self.KEY, 5, 1, 1)
+		row.db_set("status", "Sent")
+		return configuration, row
+
+	def save(self, row, answers, done=1):
+		return self.as_guest(engine.save_followup, row.name, self.token(row.name), answers, done)
+
+	def page(self, row):
+		return self.as_guest(engine.get_followup, row.name, self.token(row.name))
+
+	def answer_rows(self, row):
+		return [(a.question_key, a.value, a.value_text)
+			for a in frappe.get_doc("Configurator Follow-up", row.name).answers]
+
+	def closing(self, configuration):
+		value = frappe.db.get_value("Opportunity", configuration.opportunity, "expected_closing")
+		return str(value) if value else None
+
+	# --- question 5: hours by role and the total from step 1 --------------------------------------------------
+
+	def test_the_total_starts_with_the_step_1_hours(self):
+		_configuration, row = self.set_row(planned_hours=20)
+		page = self.page(row)
+		self.assertEqual(page["answers"].get("hours_total"), "20")
+		[total] = [q for s in page["sections"] for q in s["questions"] if q["key"] == "hours_total"]
+		self.assertEqual(total["sum_of"], ["hours_project_lead", "hours_key_users", "hours_it", "hours_management"])
+		self.assertIn("{0}", total["sum_message"])
+		_configuration, row = self.set_row(planned_hours=0)
+		self.assertNotIn("hours_total", self.page(row)["answers"], "nothing to start with")
+
+	def test_the_roles_must_add_up_to_the_total(self):
+		_configuration, row = self.set_row(planned_hours=20)
+		with self.assertRaises(frappe.ValidationError) as caught:
+			self.save(row, {**self.ANSWERS, "hours_total": "20"})
+		self.assertIn("add up to 9, but all together is 20", str(caught.exception))
+		self.save(row, {**self.ANSWERS, "hours_total": "20"}, done=0)  # saving for later does not check
+
+	def test_a_corrected_total_replaces_the_planned_hours(self):
+		configuration, row = self.set_row(planned_hours=20)
+		self.save(row, self.ANSWERS)
+		self.assertEqual(frappe.db.get_value("Implementation Configuration", configuration.name,
+			"planned_hours_per_week"), 9)
+
+	def test_required_questions_and_hours_of_zero(self):
+		for key in ("budget_approved", "decision_maker", "hours_project_lead", "hours_key_users", "hours_it",
+				"hours_management", "hours_total", "adoption_confidence"):
+			_configuration, row = self.set_row()
+			answers = {k: v for k, v in self.ANSWERS.items() if k != key}
+			self.assertRaises(frappe.ValidationError, self.save, row, answers)
+		_configuration, row = self.set_row()
+		self.assertRaises(frappe.ValidationError, self.save, row, {**self.ANSWERS, "hours_it": "-2"})
+		self.save(row, self.ANSWERS)
+		self.assertEqual({k: v or t for k, v, t in self.answer_rows(row)}, self.ANSWERS, "0 hours count as an answer")
+
+	# --- question 10: several deadlines -----------------------------------------------------------------------
+
+	def test_several_deadlines_are_rows_and_the_earliest_fills_expected_closing(self):
+		configuration, row = self.set_row()
+		self.assertRaises(frappe.ValidationError, self.save, row, {**self.ANSWERS, "hard_deadline": "Yes"})
+		self.assertRaises(frappe.ValidationError, self.save, row, {**self.ANSWERS, "hard_deadline": "Yes",
+			"deadlines": [{"reason": "no date"}]})
+		self.save(row, {**self.ANSWERS, "hard_deadline": "Yes", "deadlines": [
+			{"date": "2027-09-30", "reason": "End of the fiscal year"}, {"date": "2027-03-31"},
+			{"date": "not a date", "reason": "dropped"}, {}]})
+		deadlines = [(v, json.loads(t)) for k, v, t in self.answer_rows(row) if k == "deadlines"]
+		self.assertEqual(deadlines, [("2027-09-30", {"date": "2027-09-30", "reason": "End of the fiscal year"}),
+			("2027-03-31", {"date": "2027-03-31"})])
+		self.assertEqual(self.closing(configuration), "2027-03-31")
+		self.assertEqual(self.page(row)["answers"]["deadlines"], [d for _v, d in deadlines], "the page gets the rows back")
+
+	def test_a_filled_expected_closing_stays(self):
+		configuration, row = self.set_row(closing="2027-06-30")
+		self.save(row, {**self.ANSWERS, "hard_deadline": "Yes", "deadlines": [{"date": "2027-03-31"}]})
+		self.assertEqual(self.closing(configuration), "2027-06-30")
+
+	def test_no_deadline_drops_the_dates(self):
+		configuration, row = self.set_row()
+		self.save(row, {**self.ANSWERS, "hard_deadline": "No", "deadlines": [{"date": "2027-09-30"}]})
+		self.assertNotIn("deadlines", [k for k, _v, _t in self.answer_rows(row)])
+		self.assertIsNone(self.closing(configuration))
