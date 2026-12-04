@@ -1357,10 +1357,12 @@ def open_encounter(with_user):
 		frappe.throw(_("Move closer to chat."))
 	if _call_area_at(mine) or _call_area_at(theirs):
 		frappe.throw(_("This space has its own meeting: use its call and chat."))
-	# Only "Available" can be met (#2168): no chat and no call that turns on someone's mic and camera.
-	if _status_of(with_user):
+	# Away can't be met (#2168). Be right back can (#2292): they join muted, see _approached_muted.
+	if (_status_of(with_user) or {}).get("kind") == "away":
 		frappe.throw(_("Not available right now."))
-	if _status_of(me):
+	# My own page asks too when someone walked up to me, so Be right back passes here (#2292); a page
+	# that starts a chat itself sets me back to Available first.
+	if (_status_of(me) or {}).get("kind") == "away":
 		frappe.throw(_("Set yourself to Available first."))
 
 	pair_key = _pair_key(me, with_user)
@@ -2020,13 +2022,15 @@ def _inside_area(area, user):
 
 
 # Being approached (#2292): the person approached joins with mic and camera on right away, unless
-# they stand in a space marked "Join muted when approached", or the Cockpit Settings toggle asks for a
-# check-in and they are not checked in today. Away / Be right back block the call before this.
+# they are on Be right back, stand in a space marked "Join muted when approached", or the Cockpit
+# Settings toggle asks for a check-in and they are not checked in today. Away blocks the call before this.
 CHECKIN_TOGGLE = "ophice_on_when_approached_needs_checkin"
 
 
 def _approached_muted(user, position):
 	"""Whether `user`, standing at `position`, joins muted when someone walks up to them."""
+	if (_status_of(user) or {}).get("kind") == "brb":
+		return True
 	if position:
 		cx, cy = position[0] + 0.5, position[1] + 0.5
 		if any(a.approached_join_muted and shapes.contains(a, cx, cy) for a in _areas()):

@@ -1974,8 +1974,8 @@ const unlockAudio = () => encounterAlert.unlock()
 
 // The other person started the chat (open_encounter tells this page): open it here too.
 function onEncounterStarted(message) {
-	// Away or be right back (#2168): nothing opens, no call (the server refuses it too).
-	if (me.value?.status) return
+	// Away (#2168): nothing opens, no call (the server refuses it too). Be right back opens, muted (#2292).
+	if (me.value?.status?.kind === "away") return
 	const other = others.value.find((o) => o.user === message?.with)
 	// In a cockpit (#2074): the mini map pings; the chat opens when I go back to the map.
 	if (other && props.cockpitOpen) {

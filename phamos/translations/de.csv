@@ -4144,3 +4144,6 @@ Join muted when approached,Beim Ansprechen stumm beitreten
 Being approached,Angesprochen werden
 Mic and camera on when approached only after check-in,Mikrofon und Kamera beim Ansprechen nur nach dem Einstempeln an
 "Someone approached while standing here joins the call with microphone and camera off, and turns them on themselves.","Wer hier angesprochen wird, tritt dem Anruf mit ausgeschaltetem Mikrofon und ausgeschalteter Kamera bei und schaltet sie selbst ein."
+Others can walk up to you. Your microphone and camera are on right away.,Andere können zu Ihnen gehen. Ihr Mikrofon und Ihre Kamera sind sofort an.
+Others can walk up to you. You join muted and turn microphone and camera on yourself.,Andere können zu Ihnen gehen. Sie treten stumm bei und schalten Mikrofon und Kamera selbst ein.
+Nobody can walk up to you or call you.,Niemand kann zu Ihnen gehen oder Sie anrufen.

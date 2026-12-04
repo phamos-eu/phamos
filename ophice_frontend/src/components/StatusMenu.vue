@@ -30,6 +30,20 @@
 					{{ option.label }}
 				</button>
 			</div>
+			<!-- What being approached means in this status (#2292). -->
+			<div class="flex gap-1 px-1" data-testid="status-modes">
+				<div
+					v-for="option in options"
+					:key="option.kind"
+					class="flex flex-1 items-center justify-center gap-1.5"
+					:class="kind === option.kind ? 'text-ink-gray-7' : 'text-ink-gray-4'"
+					:title="option.mode"
+					:data-testid="`status-mode-${option.kind || 'available'}`"
+				>
+					<FeatherIcon v-for="icon in option.modeIcons" :key="icon" :name="icon" class="h-3 w-3" />
+				</div>
+			</div>
+			<p class="text-xs text-ink-gray-5" data-testid="status-mode-text">{{ selected.mode }}</p>
 			<form v-if="kind" class="space-y-3" @submit.prevent="save">
 				<FormControl
 					v-model="note"
@@ -89,10 +103,29 @@ const props = defineProps({
 })
 const emit = defineEmits(["close"])
 
+// modeIcons / mode: what happens when someone walks up to me in this status (#2292).
 const options = [
-	{ kind: "", icon: "check-circle", label: __("Available") },
-	{ kind: "brb", icon: "coffee", label: __("Be right back") },
-	{ kind: "away", icon: "moon", label: __("Away") },
+	{
+		kind: "",
+		icon: "check-circle",
+		label: __("Available"),
+		modeIcons: ["mic", "video"],
+		mode: __("Others can walk up to you. Your microphone and camera are on right away."),
+	},
+	{
+		kind: "brb",
+		icon: "coffee",
+		label: __("Be right back"),
+		modeIcons: ["mic-off", "video-off"],
+		mode: __("Others can walk up to you. You join muted and turn microphone and camera on yourself."),
+	},
+	{
+		kind: "away",
+		icon: "moon",
+		label: __("Away"),
+		modeIcons: ["phone-off"],
+		mode: __("Nobody can walk up to you or call you."),
+	},
 ]
 const zone = myZone()
 const inMinutes = (minutes) => () => {
@@ -109,6 +142,7 @@ const quicks = [
 ]
 
 const kind = ref(props.status?.kind || "")
+const selected = computed(() => options.find((option) => option.kind === kind.value) || options[0])
 const note = ref(props.status?.note || "")
 const backAt = ref(toLocalInput(props.status?.until ? new Date(props.status.until) : inMinutes(60)()))
 const minInput = computed(() => toLocalInput(new Date()))
