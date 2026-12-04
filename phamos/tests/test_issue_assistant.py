@@ -1161,7 +1161,15 @@ class TestDrafts(ChatTestCase):
 		problems = self.drafts.check_email(doc.name, "Ihre Anfrage", "<p>Hallo</p>", "someone@elsewhere.example")
 		self.assertTrue(any("someone@elsewhere.example" in p for p in problems), problems)
 
-	def test_check_needs_read_on_the_issue(self):
+	def test_draft_without_text_is_refused(self):
+		doc, channel, brief = self.issue_with_brief(customer=CUSTOMER)
+		self.llm.return_value = ({"answer": "Here is a draft.", "actions": [{"type": "draft_email",
+			"subject": "Rückfrage", "body": "  \n"}]}, "mistral-test")
+		run, reply = self.answer(doc, self.reply_in_thread(brief, "please prepare an email"))
+		self.assertFalse(frappe.db.exists("Communication", {"custom_draft_issue": doc.name}))
+		self.assertIn("an e-mail draft without text", reply)
+
+	def test_check_needs_write_on_the_issue(self):
 		doc, draft, _reply = self.draft_via_chat()
 		self.addCleanup(frappe.set_user, "Administrator")
 		frappe.set_user(WEBSITE_USER)

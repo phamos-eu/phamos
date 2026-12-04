@@ -67,6 +67,8 @@ def create_draft(issue, subject, body, run=None):
 	to = reporter_email(issue)
 	if not to:
 		frappe.throw(_("The Issue has no reporter e-mail address to write to."))
+	if not letter_paragraphs(body):
+		frappe.throw(_("The e-mail draft has no text."))  # not just the added link (AI review on !1389)
 	content = letter_html(body, issue_link_paragraph(issue, body))
 	comm = frappe.get_doc({
 		"doctype": "Communication",
@@ -339,7 +341,8 @@ def _other_customer_phones(customer):
 
 @frappe.whitelist(methods=["POST"])
 def check_email(issue, subject=None, content=None, recipients=None, cc=None):
-	"""Warnings for an e-mail on this Issue as written in the e-mail dialog: [message], empty when fine."""
+	"""Warnings for an e-mail on this Issue as written in the e-mail dialog: [message], empty when fine.
+	Write, like sending: the check looks at every customer's names and contacts (AI review on !1389)."""
 	doc = frappe.get_doc("Issue", issue)
-	doc.check_permission("read")
+	doc.check_permission("write")
 	return confidentiality_problems(frappe._dict(subject=subject, content=content, recipients=recipients, cc=cc), doc)

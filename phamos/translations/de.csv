@@ -3489,6 +3489,8 @@ The Issue Assistant prepared {0} e-mail drafts to the reporter. They are not sen
 Review and send,Prüfen und senden
 E-mail draft,E-Mail-Entwurf
 Discard this e-mail draft?,Diesen E-Mail-Entwurf verwerfen?
+The e-mail draft has no text.,Der E-Mail-Entwurf hat keinen Text.
+an e-mail draft without text,einen E-Mail-Entwurf ohne Text
 setting {0} without you naming it; please write which one,"{0} setzen, ohne dass Sie ihn nennen; bitte schreiben Sie, welchen"
 it could not be saved ({0}),es konnte nicht gespeichert werden ({0})
 Average first response,Durchschnittliche erste Antwort

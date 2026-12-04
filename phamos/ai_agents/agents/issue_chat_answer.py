@@ -299,6 +299,9 @@ def apply_action(issue_name, action, asker, result, confirmed=False):
 				return
 			from phamos.ai_agents.agents import issue_drafts
 
+			if not issue_drafts.letter_paragraphs(action.get("body")):
+				result["refused"].append(_("an e-mail draft without text"))
+				return
 			frappe.set_user(assistant)  # the draft is the assistant's work; the asker reviews and sends it
 			issue = frappe.get_doc("Issue", issue_name)
 			draft = issue_drafts.create_draft(issue, action.get("subject"), action.get("body"), result.get("run"))
