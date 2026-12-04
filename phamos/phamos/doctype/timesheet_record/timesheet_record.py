@@ -103,8 +103,8 @@ class TimesheetRecord(Document):
 				frappe.throw(
 					_(
 						"Cannot submit: only {0}h are still available out of the {1}h time limit for {2} to "
-						"{3}, and this record would exceed it. The account manager has been notified and only "
-						"they can submit it."
+						"{3}, and this record would exceed it. Only the account manager of this implementation "
+						"can submit it."
 					).format(
 						round(remaining_hours_before, 2),
 						limit_hours,
@@ -154,10 +154,14 @@ class TimesheetRecord(Document):
 				"time_limit_to_date",
 				"limit_hours",
 				"enforce_limit",
+				"account_manager",
 			],
 			as_dict=True,
 		)
 		if not implementation or not implementation.enable_time_limit or not implementation.enforce_limit:
+			return
+		# The account manager may book over the limit at submit, so they can still start a record.
+		if implementation.account_manager and frappe.session.user == implementation.account_manager:
 			return
 
 		from_date, to_date = get_time_limit_period(implementation)
@@ -316,11 +320,31 @@ def compute_time_limit_status(doc):
 	}
 
 
+def check_record_access(doc, ptype):
+	"""The employee's own record, or the given permission on it. The cockpit panels save and
+	submit the employee's own records with ignore_permissions, so ownership has to count here too."""
+	if doc.employee and frappe.db.get_value("Employee", doc.employee, "user_id") == frappe.session.user:
+		return
+	doc.check_permission(ptype)
+
+
+def get_draft_over_limit(name, ptype):
+	"""The draft record; throws unless the user may act on it and it really runs over the limit."""
+	doc = frappe.get_doc("Timesheet Record", name)
+	check_record_access(doc, ptype)
+	if doc.docstatus != 0:
+		frappe.throw(_("Only draft records can be handled here."))
+	if not compute_time_limit_status(doc).get("exceeds"):
+		frappe.throw(_("This record is not over any time limit; please submit it normally."))
+	return doc
+
+
 @frappe.whitelist()
 def get_time_limit_status(name):
 	"""Called from the client before submitting, to decide whether to show the
 	cancel-and-notify-PM message instead of submitting straight away."""
 	doc = frappe.get_doc("Timesheet Record", name)
+	check_record_access(doc, "read")
 	return compute_time_limit_status(doc)
 
 
@@ -329,14 +353,9 @@ def notify_pm_of_time_limit(name):
 	"""Emails the implementation's account manager with the hours the employee wants to submit,
 	how many are actually available, and the to-time they logged, so the account manager has an
 	idea before deciding whether to submit it themselves."""
-	doc = frappe.get_doc("Timesheet Record", name)
+	doc = get_draft_over_limit(name, "read")
 	implementation_name = doc.get_implementation()
-	if not implementation_name:
-		frappe.throw(_("No implementation linked to this record."))
-
 	details = get_enforced_time_limit_details(implementation_name)
-	if not details:
-		frappe.throw(_("This record is not over any time limit."))
 
 	if not details.account_manager:
 		frappe.throw(_("No account manager is set on this implementation to notify."))
@@ -379,14 +398,9 @@ def submit_at_available_hours(name):
 	"""Keeps the employee's logged from/to time exactly as entered, and only lowers the billable
 	percentage (to the highest of the standard 0/25/50/75/100 tiers that still fits) so the
 	billable hours don't exceed what's available under the implementation's time limit."""
-	doc = frappe.get_doc("Timesheet Record", name)
+	doc = get_draft_over_limit(name, "submit")
 	implementation_name = doc.get_implementation()
-	if not implementation_name:
-		frappe.throw(_("No implementation linked to this record."))
-
 	details = get_enforced_time_limit_details(implementation_name)
-	if not details:
-		frappe.throw(_("This record is not over any time limit; please submit it normally."))
 
 	actual_hours = flt(doc.actual_time) / 3600
 	if not actual_hours:
@@ -398,10 +412,12 @@ def submit_at_available_hours(name):
 	remaining_hours = max(details.limit_hours - used_hours, 0)
 	original_percent_billable = doc.percent_billable
 
-	new_percent_billable = 0
+	fitting_percent_billable = 0
 	for option in (0, 25, 50, 75, 100):
 		if actual_hours * (option / 100) <= remaining_hours:
-			new_percent_billable = option
+			fitting_percent_billable = option
+	# Only ever lower the billable share, never raise it above what was logged.
+	new_percent_billable = min(int(flt(original_percent_billable)), fitting_percent_billable)
 
 	doc.add_comment(
 		"Info",
@@ -418,7 +434,8 @@ def submit_at_available_hours(name):
 	)
 
 	doc.percent_billable = cstr(new_percent_billable)
-	doc.docstatus = 0
+	# Access was checked above; the panels submit the employee's own records the same way.
+	doc.flags.ignore_permissions = True
 	doc.save()
 	doc.submit()
 	return {"percent_billable": doc.percent_billable}
@@ -475,44 +492,35 @@ def update_implementation_time_limit_summary(implementation_name):
 		as_dict=True,
 	)
 	if not implementation:
-		return
+		return None
 
+	# update_modified=False: this also runs in Implementation.on_update, and a new modified
+	# timestamp there makes the next save of the open form fail as "modified after you opened it".
 	if not implementation.enable_time_limit:
-		frappe.db.set_value(
-			"Implementation",
-			implementation_name,
-			{
-				"hours_used_this_period": 0,
-				"remaining_hours": 0,
-				"time_limit_percent_used": 0,
-			},
-		)
-		return
+		values = {"hours_used_this_period": 0, "remaining_hours": 0, "time_limit_percent_used": 0}
+		frappe.db.set_value("Implementation", implementation_name, values, update_modified=False)
+		return values
 
 	from_date, to_date = get_time_limit_period(implementation)
 	if not from_date or not to_date:
-		return
+		return None
 
 	used_hours = get_billable_hours_in_period_for_implementation(implementation_name, from_date, to_date)
 	limit_hours = flt(implementation.limit_hours)
 	remaining_hours = (limit_hours - used_hours) if limit_hours else 0.0
 	percent_used = (used_hours / limit_hours * 100) if limit_hours else 0.0
 
-	frappe.db.set_value(
-		"Implementation",
-		implementation_name,
-		{
-			"hours_used_this_period": used_hours,
-			"remaining_hours": remaining_hours,
-			"time_limit_percent_used": percent_used,
-		},
-	)
+	values = {
+		"hours_used_this_period": used_hours,
+		"remaining_hours": remaining_hours,
+		"time_limit_percent_used": percent_used,
+	}
+	frappe.db.set_value("Implementation", implementation_name, values, update_modified=False)
+	return values
 
 
 def sync_implementation_time_limit_summary_on_save(doc, method=None):
-	update_implementation_time_limit_summary(doc.name)
-
-
-def sync_implementation_time_limit_summary_from_project(doc, method=None):
-	if doc.custom_implementation:
-		update_implementation_time_limit_summary(doc.custom_implementation)
+	values = update_implementation_time_limit_summary(doc.name)
+	if values:
+		# so the saved form shows the fresh summary without a reload
+		doc.update(values)

@@ -53,6 +53,78 @@ class TestComputeTimeLimitStatus(FrappeTestCase):
 		self.assertEqual((status["remaining_hours"], status["requested_hours"]), (2, 3))
 
 	def test_account_manager_may_book_over_the_limit(self):
-		with patch.object(frappe.session, "user", "am@example.com"):
+		with patch.dict(frappe.session, {"user": "am@example.com"}):
 			status = self._status(_Record(requested_hours=3), _details(limit_hours=10, account_manager="am@example.com"), used_hours=8)
 		self.assertFalse(status["exceeds"])
+
+
+class _Draft(_Record):
+	"""A Timesheet Record as the dialog's server calls load it."""
+
+	def __init__(self, hours=4.0, percent_billable="100", docstatus=0):
+		super().__init__()
+		self.name = "TR-TEST"
+		self.project = "PROJ-TEST"
+		self.employee = None
+		self.to_time = None
+		self.actual_time = hours * 3600
+		self.percent_billable = percent_billable
+		self.docstatus = docstatus
+		self.flags = frappe._dict()
+		self.submitted = False
+
+	def get_billable_hours(self):
+		return self.actual_time / 3600 * float(self.percent_billable) / 100
+
+	def add_comment(self, *args, **kwargs):
+		pass
+
+	def save(self):
+		pass
+
+	def submit(self):
+		self.submitted = True
+
+
+class TestTimeLimitDialogActions(FrappeTestCase):
+	def _call(self, method, record, used_hours, limit_hours=10):
+		with patch.object(frappe, "get_doc", return_value=record), patch.object(
+			tr, "check_record_access"
+		), patch.object(tr, "get_enforced_time_limit_details", return_value=_details(limit_hours=limit_hours, account_manager="am@example.com")), patch.object(
+			tr, "get_billable_hours_in_period_for_implementation", return_value=used_hours
+		), patch.object(tr, "notify_account_manager_of_time_limit"):
+			return method(record.name)
+
+	def test_available_hours_lowers_the_billable_share(self):
+		record = _Draft(hours=4, percent_billable="100")
+		self._call(tr.submit_at_available_hours, record, used_hours=7)
+		self.assertEqual((record.percent_billable, record.submitted), ("75", True))
+
+	def test_available_hours_never_raises_a_record_within_the_limit(self):
+		record = _Draft(hours=4, percent_billable="50")
+		with self.assertRaises(frappe.ValidationError):
+			self._call(tr.submit_at_available_hours, record, used_hours=0)
+		self.assertEqual((record.percent_billable, record.submitted), ("50", False))
+
+	def test_available_hours_refuses_a_submitted_record(self):
+		record = _Draft(hours=4, percent_billable="100", docstatus=1)
+		with self.assertRaises(frappe.ValidationError):
+			self._call(tr.submit_at_available_hours, record, used_hours=7)
+		self.assertFalse(record.submitted)
+
+	def test_notify_refuses_a_record_within_the_limit(self):
+		with self.assertRaises(frappe.ValidationError):
+			self._call(tr.notify_pm_of_time_limit, _Draft(hours=1), used_hours=0)
+
+
+class TestTimeLimitSummary(FrappeTestCase):
+	def test_summary_leaves_modified_alone(self):
+		implementation = frappe._dict(
+			enable_time_limit=1, recurring_monthly=1, time_limit_from_date=None, time_limit_to_date=None, limit_hours=10
+		)
+		with patch.object(frappe.db, "get_value", return_value=implementation), patch.object(
+			tr, "get_billable_hours_in_period_for_implementation", return_value=4
+		), patch.object(frappe.db, "set_value") as set_value:
+			values = tr.update_implementation_time_limit_summary("IMP-1")
+		self.assertEqual(values["remaining_hours"], 6)
+		self.assertFalse(set_value.call_args.kwargs["update_modified"])
