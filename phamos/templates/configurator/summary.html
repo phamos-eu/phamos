@@ -1,0 +1,79 @@
+{#- The summary of an Implementation Configuration (#2247): print format "Configuration Summary" and the page
+    /configurator_summary. Expects `s` = phamos.configurator.summary.configurator_summary(doc). Everything is
+    escaped here: jinja in print formats and www pages does not escape, and visitors typed most of it. -#}
+{%- macro rows(items) -%}
+<table class="cfg-summary-table">
+	{%- for label, value in items %}
+	<tr><th scope="row">{{ label | e }}</th><td>{{ value | e }}</td></tr>
+	{%- endfor %}
+</table>
+{%- endmacro -%}
+<div class="cfg-summary" lang="{{ s.lang | e }}">
+	<style>
+		.cfg-summary { font-size: 13px; line-height: 1.5; }
+		.cfg-summary h1 { font-size: 20px; margin: 0 0 4px; }
+		.cfg-summary h2 { font-size: 15px; margin: 20px 0 6px; padding-bottom: 2px; border-bottom: 1px solid #d0d0d0; }
+		.cfg-summary .cfg-summary-meta { color: #6b6b6b; margin: 0 0 8px; }
+		.cfg-summary table { border-collapse: collapse; width: 100%; }
+		.cfg-summary th, .cfg-summary td { text-align: left; vertical-align: top; padding: 3px 8px 3px 0; }
+		.cfg-summary-table th { width: 35%; font-weight: 600; }
+		.cfg-summary .cfg-summary-level { white-space: nowrap; }
+		.cfg-summary .cfg-summary-note { color: #6b6b6b; }
+	</style>
+	<h1>{{ s.title | e }}</h1>
+	<p class="cfg-summary-meta">
+		{{ s.labels.reference | e }}: {{ s.reference | e }}
+		{%- if s.sent_on %} · {{ s.labels.sent_on | e }}: {{ s.sent_on | e }}{% endif %}
+	</p>
+
+	<h2>{{ s.labels.contact | e }}</h2>
+	{{ rows(s.contact) }}
+
+	{%- if s.needs %}
+	<h2>{{ s.labels.needs | e }}</h2>
+	{{ rows(s.needs) }}
+	{%- endif %}
+
+	<h2>{{ s.labels.modules | e }}</h2>
+	{%- if s.modules %}
+	<table>
+		<thead><tr><th scope="col">{{ s.labels.modules | e }}</th><th scope="col">{{ s.labels.level | e }}</th>{% if s.modules_go_live %}<th scope="col">{{ s.labels.live_by | e }}</th>{% endif %}</tr></thead>
+		<tbody>
+		{%- for m in s.modules %}
+		<tr>
+			<td>{{ m.title | e }}{% if m.comments %}<br><span class="cfg-summary-note">{{ m.comments | e }}</span>{% endif %}</td>
+			<td class="cfg-summary-level">{{ m.level | e }} · {{ m.level_label | e }}</td>
+			{%- if s.modules_go_live %}<td class="cfg-summary-level">{{ (m.go_live or "–") | e }}</td>{% endif %}
+		</tr>
+		{%- endfor %}
+		</tbody>
+	</table>
+	{%- else %}
+	<p>{{ s.labels.no_modules | e }}</p>
+	{%- endif %}
+
+	{%- if s.operation %}
+	<h2>{{ s.labels.operation | e }}</h2>
+	{{ rows(s.operation) }}
+	{%- endif %}
+
+	{%- if s.time %}
+	<h2>{{ s.labels.time | e }}</h2>
+	{{ rows(s.time) }}
+	{%- endif %}
+
+	{%- if s.wishes %}
+	<h2>{{ s.labels.wishes | e }}</h2>
+	{{ rows(s.wishes) }}
+	{%- endif %}
+
+	{%- if s.skipped %}
+	<h2>{{ s.labels.skipped | e }}</h2>
+	<p>{{ s.skipped | map("e") | join(", ") }}</p>
+	{%- endif %}
+
+	<h2>{{ s.labels.next_steps | e }}</h2>
+	{%- for line in s.next_steps %}
+	<p>{{ line | e }}</p>
+	{%- endfor %}
+</div>

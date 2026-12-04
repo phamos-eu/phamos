@@ -54,6 +54,10 @@ class TestPhriend(FrappeTestCase):
 			rate_fixes=0, battle_tested_weeks=6, anonymous_feedback=0,
 			warning_role="System Manager", warn_ai_run_failed=1, warn_email_failed=1, warn_gitlab_sync_failed=1,
 			gitlab_url="https://git.example.com", gitlab_project="phamos/phamos", gitlab_labels="phriend")
+		# the synced GitLab Labels a GitLab issue may use (#2258)
+		for label in ("phriend", "bug", "Ready for Dev"):
+			if not frappe.db.exists("GitLab Labels", label):
+				frappe.get_doc({"doctype": "GitLab Labels", "name1": label}).insert(ignore_permissions=True)
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
@@ -856,6 +860,65 @@ class TestPhriend(FrappeTestCase):
 		post.return_value = response(json=self.created(4, project_id="7171"))
 		api.create_gitlab_issue(issue.name, gitlab_project="7171")
 		self.assertEqual(post.call_args.args[0], "https://git.example.com/api/v4/projects/7171/issues")
+
+	@patch("phamos.phriend.api.requests.post")
+	def test_labels_use_the_projects_spelling_and_are_never_created(self, post, _enqueue):
+		self.set_settings(gitlab_token="glpat-test")
+		self.gitlab_project()
+		issue = self.report()
+		post.return_value = response(json=self.created(5))
+
+		api.create_gitlab_issue(issue.name, labels=" ready  for dev , PHRIEND,phriend")
+		self.assertEqual(post.call_args.kwargs["data"]["labels"], "Ready for Dev,phriend")
+
+		post.reset_mock()
+		with self.assertRaises(frappe.ValidationError) as raised:
+			api.create_gitlab_issue(issue.name, labels="Ready for Dev,ready dev")
+		self.assertIn("ready dev", str(raised.exception))
+		post.assert_not_called()  # an unknown label would have been created in GitLab
+
+	def milestone(self, milestone_id, gitlab_project="4242", state="active"):
+		doc = frappe.get_doc({"doctype": "GitLab Milestones", "milestone_id": milestone_id, "title": f"Milestone {milestone_id}",
+			"gitlab_project": gitlab_project}).insert(ignore_permissions=True)
+		doc.db_set("state", state)
+		return doc
+
+	@patch("phamos.phriend.api.requests.post")
+	def test_a_milestone_can_be_set(self, post, _enqueue):
+		self.set_settings(gitlab_token="glpat-test")
+		self.gitlab_project()
+		self.milestone(990031)
+		self.milestone(990032, state="closed")
+		issue = self.report()
+		post.return_value = response(json=self.created(6))
+
+		api.create_gitlab_issue(issue.name, milestone="990031")
+		self.assertEqual(post.call_args.kwargs["data"]["milestone_id"], 990031)
+
+		api.create_gitlab_issue(issue.name, milestone="")
+		self.assertNotIn("milestone_id", post.call_args.kwargs["data"])
+
+		post.reset_mock()
+		for not_open in ("990032", "990099"):  # closed, or not synced for this project
+			with self.assertRaises(frappe.ValidationError):
+				api.create_gitlab_issue(issue.name, milestone=not_open)
+		post.assert_not_called()
+
+	def test_dialog_options_come_from_gitlab_labels_and_milestones(self, _enqueue):
+		self.set_settings(gitlab_token="glpat-test")
+		self.gitlab_project()
+		self.gitlab_project("7171", namespace="customer/web")
+		self.milestone(990041)
+		self.milestone(990042, gitlab_project="7171")
+		issue = self.report()
+
+		options = api.get_gitlab_project_options(issue.name, gitlab_project="4242")
+
+		# each label with the colours stored on its GitLab Labels record
+		ready = next(l for l in options["labels"] if l.name == "Ready for Dev")
+		self.assertEqual((ready.color, ready.text_color),
+			frappe.db.get_value("GitLab Labels", "Ready for Dev", ["color", "text_color"]))
+		self.assertEqual([m.id for m in options["milestones"] if m.id in (990041, 990042)], [990041])
 
 	def test_patch_links_existing_gitlab_urls(self, _enqueue):
 		from phamos.patches.v1_0 import link_gitlab_issues_to_issues

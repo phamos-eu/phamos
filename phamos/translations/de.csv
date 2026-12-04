@@ -1659,6 +1659,18 @@ Event Schedule,Veranstaltungsplan
 "Company-wide events. Each row is sent as an invite from its Email Account's Mailcow calendar.","Unternehmensweite Veranstaltungen. Jede Zeile wird als Einladung aus dem Mailcow-Kalender ihres E-Mail-Kontos verschickt."
 "You have no outgoing email account for {0}. Ask your administrator to set one up.","Für {0} gibt es kein ausgehendes E-Mail-Konto. Bitte lassen Sie eines von Ihrer Administration einrichten."
 DATEV auto-send failed,Automatischer DATEV-Versand fehlgeschlagen
+Send to DATEV,An DATEV senden
+Send test,Test senden
+Test send: the receipt is not marked as sent to DATEV.,Testversand: Der Beleg wird nicht als an DATEV gesendet markiert.
+DATEV address: {0},DATEV-Adresse: {0}
+No DATEV address is configured.,Es ist keine DATEV-Adresse eingerichtet.
+"This document was already sent on {0} by {1}.","Dieser Beleg wurde bereits am {0} von {1} gesendet."
+Building the PDF…,PDF wird erstellt …
+with the note for the accounting office,mit dem Hinweis für die Buchhaltung
+Could not build the DATEV PDF.,Das DATEV-PDF konnte nicht erstellt werden.
+{0} is not a valid email address.,{0} ist keine gültige E-Mail-Adresse.
+Test send to DATEV: sent to {0} by {1}.,Testversand an DATEV: von {1} an {0} gesendet.
+Test send queued to {0}. The receipt is not marked as sent to DATEV.,Testversand an {0} eingereiht. Der Beleg wird nicht als an DATEV gesendet markiert.
 Sick Leave Types,Krankheitsarten
 Sick days this year,Krankheitstage dieses Jahr
 Approved leave of these types counts as sick days. Only HR Manager sees other people's sick days.,Genehmigte Abwesenheiten dieser Arten zählen als Krankheitstage. Nur HR Manager sieht die Krankheitstage anderer.
@@ -2567,6 +2579,27 @@ Book,Buch
 Hands and Reactions,Hände und Reaktionen
 "One switch per Phriend feature. A feature that is off shows nowhere.","Ein Schalter pro Phriend-Funktion. Eine ausgeschaltete Funktion erscheint nirgends."
 "Emoji hands next to the speech bubbles, and short reactions without words (thanks, high five, heart, ‼️).","Emoji-Hände neben den Sprechblasen und kurze Reaktionen ohne Worte (Danke, High five, Herz, ‼️)."
+Sync…,Synchronisieren…
+Sync from {0},Synchronisieren von {0}
+What to sync,Was synchronisiert wird
+Links each user to the roles synced before.,Verknüpft jeden Benutzer mit den zuvor synchronisierten Rollen.
+One call per shelf; links the books.,Ein Aufruf pro Regal; verknüpft die Bücher.
+Website content,Website-Inhalte
+Copies the pages of books published on the website.,Kopiert die Seiten der auf der Webseite veröffentlichten Bücher.
+Removed (deleted in BookStack),Entfernt (in BookStack gelöscht)
+Remove records deleted in BookStack,In BookStack gelöschte Einträge entfernen
+Choose at least one part to sync.,Wählen Sie mindestens einen Teil zum Synchronisieren.
+Unknown sync step: {0},Unbekannter Synchronisierungsschritt: {0}
+"Books, chapters and pages","Bücher, Kapitel und Seiten"
+Save selection,Auswahl speichern
+Selection saved; {0} records removed from ERPNext.,Auswahl gespeichert; {0} Einträge aus ERPNext entfernt.
+Loading books from BookStack…,Bücher werden aus BookStack geladen…
+Filter books…,Bücher filtern…
+{0} of {1} books,{0} von {1} Büchern
+"Unticked books, chapters and pages are never mirrored into ERPNext, by any sync; their copies are removed when you save. New items in BookStack are synced.","Nicht angehakte Bücher, Kapitel und Seiten übernimmt keine Synchronisierung nach ERPNext; vorhandene Kopien werden beim Speichern entfernt. Neue Einträge in BookStack werden synchronisiert."
+Sync Selection,Auswahl für die Synchronisierung
+Left out of the sync,Von der Synchronisierung ausgenommen
+Unknown item type: {0},Unbekannter Typ: {0}
 Bookstack Browser,Bookstack-Browser
 Books,Bücher
 Shelves,Regale
@@ -2576,6 +2609,7 @@ Bookstack Roles,Bookstack-Rollen
 Sync started in the background. The result shows here when it is done.,"Synchronisierung läuft im Hintergrund. Das Ergebnis erscheint hier, sobald sie fertig ist."
 Sync started in the background. The tree reloads when it is done.,"Synchronisierung läuft im Hintergrund. Der Baum lädt neu, sobald sie fertig ist."
 A sync of {0} is already running. Try again when it has finished.,"Eine Synchronisierung von {0} läuft bereits. Versuchen Sie es erneut, wenn sie beendet ist."
+Another published book already uses the web address /de/doku/{0}.,Ein anderes veröffentlichtes Buch nutzt bereits die Webadresse /de/doku/{0}.
 Sync finished with errors,Synchronisierung mit Fehlern beendet
 Sync complete,Synchronisierung abgeschlossen
 Another published book already uses the web address /de/dokumentation/{0}.,Ein anderes veröffentlichtes Buch nutzt bereits die Webadresse /de/dokumentation/{0}.
@@ -2609,6 +2643,9 @@ Bubbles per Day,Sprechblasen pro Tag
 One voice is switched off in Phriend Settings,„Eine Stimme“ ist in den Phriend-Einstellungen ausgeschaltet
 A day looks like 2026-11-21.,Ein Tag sieht so aus: 2026-11-21.
 "Phriend can be quiet for a number of minutes, like 60.","Phriend kann für eine Anzahl Minuten ruhig sein, zum Beispiel 60."
+Only users who may edit this configuration change the selection.,"Nur wer diese Konfiguration bearbeiten darf, ändert die Auswahl."
+"BookStack could not be reached. The saved selection stays as it is, and Sync uses it.",BookStack ist nicht erreichbar. Die gespeicherte Auswahl bleibt unverändert und gilt für die Synchronisierung.
+Invalid BookStack ID: {0},Ungültige BookStack-ID: {0}
 Nothing planned yet,Noch nichts geplant
 On the critical path,Auf dem kritischen Pfad
 Baseline: {0} – {1},Baseline: {0} – {1}
@@ -2634,6 +2671,11 @@ Events are switched off in Phriend Settings,Ereignisse sind in den Phriend-Einst
 "Emoji in the speech bubbles, and short reactions without words (thanks, high five, heart, ‼️).","Emoji in den Sprechblasen und kurze Reaktionen ohne Worte (Danke, High five, Herz, ‼️)."
 Easter Eggs,Easter Eggs
 "Now and then Phriend plays: when the pointer rests on it for 10 seconds, after 5 minutes without mouse or keyboard, and when it is shaken around. Never with words, never while quiet, not for people who asked for less motion.","Ab und zu spielt Phriend: wenn der Mauszeiger 10 Sekunden auf ihm ruht, nach 5 Minuten ohne Maus und Tastatur, und wenn er herumgeschüttelt wird. Nie mit Worten, nie im Ruhemodus, nicht für Menschen, die weniger Bewegung eingestellt haben."
+"This removes {0} chapters and {1} pages from ERPNext, with their copies on the website. The books stay and come back when ticked again. Continue?","Damit werden {0} Kapitel und {1} Seiten aus ERPNext entfernt, samt ihren Kopien auf der Webseite. Die Bücher bleiben und kommen zurück, wenn sie wieder angehakt werden. Fortfahren?"
+Removes what BookStack no longer has. Books and chapters only when their pages are synced too.,"Entfernt, was es in BookStack nicht mehr gibt. Bücher und Kapitel nur, wenn auch ihre Seiten synchronisiert werden."
+Last Full Sync,Letzte vollständige Synchronisierung
+"Set by syncs that run every part. A partial sync shows its result in the Sync dialog only.","Wird von Synchronisierungen gesetzt, die alle Teile ausführen. Eine teilweise Synchronisierung zeigt ihr Ergebnis nur im Dialog."
+Sync Errors (last full sync),Synchronisierungsfehler (letzte vollständige Synchronisierung)
 This documentation is in German.,Diese Dokumentation ist auf Deutsch.
 Hide contents,Inhalt ausblenden
 Show contents,Inhalt einblenden
@@ -3032,6 +3074,7 @@ Ophice is the start page after login,Ophice ist die Startseite nach der Anmeldun
 Zoom out,Verkleinern
 Zoom in,Vergrößern
 Show the whole grid,Ganzes Raster zeigen
+Show the whole image,Ganzes Bild zeigen
 {0} × {1} tiles,{0} × {1} Kacheln
 Drag to resize (Alt: without snapping),Ziehen zum Ändern der Größe (Alt: ohne Einrasten)
 "Drag the image on the map to move it, a corner to resize it (half tiles; Alt: free). Arrow keys: 1 px, with Shift half a tile.","Bild auf der Karte ziehen zum Verschieben, an einer Ecke zum Ändern der Größe (halbe Kacheln; Alt: frei). Pfeiltasten: 1 px, mit Umschalt eine halbe Kachel."
@@ -3136,10 +3179,44 @@ to close,zum Schließen
 Width of the chat (arrow keys),Breite des Chats (Pfeiltasten)
 "Drag to make the chat wider or narrower, or use the arrow keys","Ziehen, um den Chat breiter oder schmaler zu machen, oder die Pfeiltasten nutzen"
 Video quality: {0}. Click for {1}.,Videoqualität: {0}. Klicken für {1}.
+Unknown shape.,Unbekannte Form.
+A polygon needs its corner points.,Ein Vieleck braucht seine Eckpunkte.
+A corner point is not a number.,Ein Eckpunkt ist keine Zahl.
+A polygon needs at least 3 corners.,Ein Vieleck braucht mindestens 3 Ecken.
+A polygon can have at most {0} corners.,Ein Vieleck kann höchstens {0} Ecken haben.
+The polygon is too small.,Das Vieleck ist zu klein.
+The edges of the polygon cross each other.,Die Kanten des Vielecks kreuzen sich.
+Shape,Form
+Rectangle,Rechteck
+Ellipse,Ellipse
+Polygon,Vieleck
+"On the map: drag a corner to move it, click an edge to add a corner, double-click a corner to remove it.","Auf der Karte: Ecke ziehen, um sie zu verschieben, auf eine Kante klicken, um eine Ecke hinzuzufügen, Ecke doppelklicken, um sie zu entfernen."
+Click to set corners · click the first corner or press Enter to close · Backspace: last corner back · Esc: cancel,Klicken setzt Ecken · erste Ecke anklicken oder Enter schließt · Rücktaste: letzte Ecke zurück · Esc: abbrechen
+"Drag on the map to draw an area, or click corner by corner for a polygon; click an area to edit it. Everyone sees the changes.","Auf der Karte ziehen, um einen Bereich zu zeichnen, oder Ecke für Ecke klicken für ein Vieleck; auf einen Bereich klicken, um ihn zu bearbeiten. Alle sehen die Änderungen."
+"Drag on the grid to mark a meeting area, or click corner by corner for a polygon; click an area to edit it","Auf dem Raster ziehen, um einen Besprechungsbereich zu markieren, oder Ecke für Ecke klicken für ein Vieleck; auf einen Bereich klicken, um ihn zu bearbeiten"
 Allow chat notifications,Chat-Benachrichtigungen erlauben
 Chat notifications on,Chat-Benachrichtigungen an
 Chat sound on,Chat-Ton an
 Chat notifications muted,Chat-Benachrichtigungen stumm
+Contracts,Verträge
+Contract Type,Vertragsart
+"AVVs, NDAs and other contracts","AVVs, NDAs und andere Verträge"
+Ends within,Endet innerhalb von
+Party,Partei
+Search party,Partei suchen
+{0} contracts,{0} Verträge
+{0}+ contracts,{0}+ Verträge
+No contracts,Keine Verträge
+Signed,Unterschrieben
+All types,Alle Arten
+Any time,Beliebig
+Could not load the contracts,Die Verträge konnten nicht geladen werden
+Unsigned,Nicht unterschrieben
+Active,Aktiv
+Inactive,Inaktiv
+Supplier,Lieferant
+Unknown contract status: {0},Unbekannter Vertragsstatus: {0}
+Days must be a whole number from 0 to {0}.,Die Tage müssen eine ganze Zahl von 0 bis {0} sein.
 Dock in the corner,In der Ecke andocken
 Drop here to dock the map,"Hier ablegen, um die Karte anzudocken"
 AI model may be used: manual override. Without it: {0},KI-Modell darf genutzt werden: manueller Override. Ohne ihn: {0}
@@ -3427,6 +3504,24 @@ Average,Durchschnitt
 Internal,Intern
 assigning {0} without you naming them,"{0} zuweisen, ohne dass Sie die Person nennen"
 The reply could not be posted: {0},Die Antwort konnte nicht gepostet werden: {0}
+Learning,Lernen
+Accept after (days),Akzeptiert nach (Tagen)
+Statistics window (days),Statistikzeitraum (Tage)
+A run nobody corrected within these days counts as accepted (earlier when its Issue is closed). A later change is normal work and no longer counts as a correction (#2225).,"Ein Lauf, den in diesen Tagen niemand korrigiert, gilt als akzeptiert (früher, wenn die Anfrage geschlossen wird). Eine spätere Änderung ist normale Arbeit und zählt nicht mehr als Korrektur (#2225)."
+How far back the correction rates look.,Wie weit die Korrekturquoten zurückreichen.
+Issue Assistant Trainer,Anfrage-Assistent-Trainer
+An AI agent can't accept or dismiss suggestions.,Ein KI-Agent kann Vorschläge weder annehmen noch verwerfen.
+E-mails from {0}: {1} {2},E-Mails von {0}: {1} {2}
+Suggested after {0} changed {1} from {2} to {3} on {4}.,"Vorgeschlagen, nachdem {0} {1} in {4} von {2} auf {3} geändert hat."
+Suggested after {0} corrected the {1} on {2}.,"Vorgeschlagen, nachdem {0} {1} in {2} korrigiert hat."
+"Issues from {0} like ""{1}""",Anfragen von {0} wie „{1}“
+"{0} changed ""{1}"" to ""{2}"" on {3} ({4}).",{0} hat „{1}“ in {3} auf „{2}“ geändert ({4}).
+"Suggest {0} as the person for such Issues, not {1}.","Für solche Anfragen {0} als Person vorschlagen, nicht {1}."
+Don't suggest {0} as the person for such Issues.,Für solche Anfragen {0} nicht als Person vorschlagen.
+"Such Issues have the {0} ""{1}"", not ""{2}"".","Solche Anfragen haben {0} „{1}“, nicht „{2}“."
+"Leave the {0} empty for such Issues instead of ""{1}"".",Bei solchen Anfragen {0} leer lassen statt „{1}“.
+Learned rule for {0},Gelernte Regel für {0}
+Not this sender,Nicht dieser Absender
 Lines changed — 12 months,Geänderte Zeilen – 12 Monate
 "Lines added (full bar) and removed (pale bar) in merged merge requests, without generated files; merged merge requests under each month.","Hinzugefügte (voller Balken) und entfernte Zeilen (blasser Balken) in gemergten Merge Requests, ohne generierte Dateien; unter jedem Monat die gemergten Merge Requests."
 Merge requests this month,Merge Requests in diesem Monat
@@ -3459,7 +3554,6 @@ Without the excluded paths in GitLab Settings,Ohne die in den GitLab-Einstellung
 "One pattern per line (* matches any characters, also /). Changes in these files don't count as lines added or removed (#1977).","Ein Muster pro Zeile (* passt auf beliebige Zeichen, auch /). Änderungen in diesen Dateien zählen nicht als hinzugefügte oder entfernte Zeilen (#1977)."
 Last merge request sync; the next one fetches what changed since then (#1977).,"Letzte Synchronisierung der Merge Requests; die nächste holt, was sich seitdem geändert hat (#1977)."
 "A GitLab merge request, synced every 2 hours and by webhook (#1977).","Ein GitLab Merge Request, alle 2 Stunden und per Webhook synchronisiert (#1977)."
-Added,Hinzugefügt
 Merged,Gemergt
 Reply in this thread or @mention me to ask me something.,"Antworten Sie in diesem Thread oder erwähnen Sie mich mit @, um mich etwas zu fragen."
 Ask me here.,Fragen Sie mich hier.
@@ -3468,3 +3562,588 @@ E-mail,E-Mail
 Follow-up window (minutes),Nachfrage-Zeitfenster (Minuten)
 "After the assistant answered in an Issue chat, the next messages in the same chat or thread are answered without @mention for this many minutes, by anyone. ""stop"" / ""Ruhe"" silences it in that chat until it is @mentioned. 0: only thread replies under its messages and @mentions (#2231).","Nachdem der Assistent im Anfrage-Chat geantwortet hat, beantwortet er weitere Nachrichten im selben Chat oder Thread so viele Minuten lang ohne @-Erwähnung, von allen. „stopp“ / „Ruhe“ bringt ihn in diesem Chat zum Schweigen, bis er mit @ erwähnt wird. 0: nur Antworten im Thread unter seinen Nachrichten und @-Erwähnungen (#2231)."
 "OK, I'll stay quiet in this chat. @mention me when you need me.","OK, ich bin in diesem Chat still. Erwähnen Sie mich mit @, wenn Sie mich brauchen."
+{0} changed:,{0} hat geändert:
+{0} of {1} checked in · updated {2},{0} von {1} eingecheckt · aktualisiert {2}
+Loading team mates…,Teammitglieder werden geladen…
+Nobody is in this team today.,Heute ist niemand in diesem Team.
+In focus,Im Fokus
+No project,Kein Projekt
+On a break,In der Pause
+No timer running,Kein Timer läuft
+Public holiday,Feiertag
+Day off,Freier Tag
+Checked in since {0},Eingecheckt seit {0}
+Not checked in,Nicht eingecheckt
+Could not load the team mates.,Die Teammitglieder konnten nicht geladen werden.
+Team mates,Teammitglieder
+"Who is there, and on what they work",Wer da ist und woran gearbeitet wird
+No team chat yet.,Noch kein Teamchat.
+Start one with the people of this team. Messages also show up in Raven.,Starten Sie ihn mit den Personen dieses Teams. Nachrichten erscheinen auch in Raven.
+Start the team chat in Raven,Teamchat in Raven starten
+Join the team chat in Raven,Dem Teamchat in Raven beitreten
+Read the team chat,Teamchat lesen
+Open the team chat in Raven,Teamchat in Raven öffnen
+Everyone in the team is in this chat.,Alle im Team sind in diesem Chat.
+Team chat of {0},Teamchat von {0}
+Only the people of team {0} can join its chat.,Nur die Personen des Teams {0} können seinem Chat beitreten.
+(hidden),(verborgen)
+{0} absent (half day),{0} abwesend (halber Tag)
+{0} absent,{0} abwesend
+"The team's appointments, leave and public holidays","Termine, Abwesenheiten und Feiertage des Teams"
+Pick a shorter period.,Wählen Sie einen kürzeren Zeitraum.
+Invites go out from the team mailbox. Set one on the Team in Desk first.,Einladungen gehen vom Team-Postfach aus. Legen Sie es zuerst im Team in Desk fest.
+Set a team mailbox with a Mailcow calendar on team {0} first.,Legen Sie zuerst ein Team-Postfach mit Mailcow-Kalender für Team {0} fest.
+Team Mailbox,Team-Postfach
+The shared mailbox the team's appointments are sent from (needs a Mailcow DAV password). Team members can send invites only from this mailbox (#1979).,"Das gemeinsame Postfach, von dem die Termine des Teams versendet werden (braucht ein Mailcow-DAV-Passwort). Teammitglieder können Einladungen nur von diesem Postfach senden (#1979)."
+"Ideas shared with {0}: the same vote as the company's, read by the team only.","Mit {0} geteilte Ideen: dieselbe Abstimmung wie im Unternehmen, nur vom Team gelesen."
+the team,dem Team
+New team idea,Neue Team-Idee
+Loading ideas…,Ideen werden geladen…
+"No idea is shared with the team yet. Share one of yours from your Personal Cockpit, or start a new one here.",Noch keine Idee mit dem Team geteilt. Teilen Sie eine Ihrer Ideen im Personal Cockpit oder beginnen Sie hier eine neue.
+Voted,Abgestimmt
+Edit in my Personal Cockpit,Im Personal Cockpit bearbeiten
+"It is your idea: you write it out in your Personal Cockpit. Your team can read it, vote and chat right away.","Es ist Ihre Idee: Sie schreiben sie im Personal Cockpit aus. Ihr Team kann sie sofort lesen, abstimmen und darüber chatten."
+Share with team,Mit dem Team teilen
+Could not open the idea,Die Idee konnte nicht geöffnet werden
+Could not vote,Die Stimme konnte nicht abgegeben werden
+Could not load the ideas.,Die Ideen konnten nicht geladen werden.
+Ideas shared with the team,Mit dem Team geteilte Ideen
+Shared with {0},Geteilt mit {0}
+Open to the company,Für das Unternehmen öffnen
+"Share this idea with your team? Only your team can then read it, vote for it and chat about it. Your writing sessions and history stay private.","Diese Idee mit Ihrem Team teilen? Dann kann nur Ihr Team sie lesen, für sie stimmen und darüber chatten. Ihre Schreibsitzungen und der Verlauf bleiben privat."
+Idea shared with your team,Idee mit Ihrem Team geteilt
+Could not share the idea,Die Idee konnte nicht geteilt werden
+Team {0} only,Nur Team {0}
+A composted idea cannot be shared. Take it up again first.,Eine kompostierte Idee kann nicht geteilt werden. Nehmen Sie sie zuerst wieder auf.
+You are not in a team to share it with.,"Sie sind in keinem Team, mit dem Sie sie teilen können."
+Only the people of the idea's team can join its chat.,Nur die Personen des Teams der Idee können ihrem Chat beitreten.
+Shared with this team: only its people read and vote on the idea (#1980). Empty while it is open to the whole company.,"Mit diesem Team geteilt: nur seine Personen lesen die Idee und stimmen ab (#1980). Leer, solange sie für das ganze Unternehmen offen ist."
+Move to my team,In mein Team verschieben
+"Move this idea to your team? Only your team can then read it, vote for it and chat about it; the votes stay.","Diese Idee in Ihr Team verschieben? Dann kann nur Ihr Team sie lesen, für sie stimmen und darüber chatten; die Stimmen bleiben."
+"A success of a team: found by a daily rule, or kudos and customer praise (#1981).","Ein Erfolg eines Teams: von einer täglichen Regel gefunden, oder Kudos und Kundenlob (#1981)."
+About (name),Über (Name)
+About (optional),Über (optional)
+Add praise,Lob hinzufügen
+An Issue with no team counts as picked up when it had no activity for this many days before a team took it on (#1981).,"Ein Issue ohne Team gilt als aufgegriffen, wenn es so viele Tage ohne Aktivität war, bevor ein Team es übernahm (#1981)."
+Could not load the successes.,Die Erfolge konnten nicht geladen werden.
+Could not save.,Konnte nicht gespeichert werden.
+Customer praise,Kundenlob
+Each of the {0} members with working hours booked at least {1} %.,Jedes der {0} Mitglieder mit Arbeitszeit hat mindestens {1} % gebucht.
+Everyone booked their hours in {0},Alle haben im {0} ihre Stunden gebucht
+Fastest month: items closed in {0} days (median),Schnellster Monat: Einträge in {0} Tagen geschlossen (Median)
+For what,Wofür
+Give kudos,Kudos geben
+Given By,Gegeben von
+Idea harvested: {0},Idee geerntet: {0}
+Idle for {0} days before the team took it on.,"{0} Tage ohne Aktivität, bevor das Team es übernahm."
+Kudos,Kudos
+Kudos and customer praise: who entered it,Kudos und Kundenlob: wer es eingetragen hat
+Kudos go to someone else.,Kudos gehen an jemand anderen.
+Kudos go to someone in team {0}.,Kudos gehen an jemanden im Team {0}.
+Loading successes…,Erfolge werden geladen…
+Milestone on time: {0},Meilenstein pünktlich: {0}
+More than in any of the {0} months before.,Mehr als in jedem der {0} Monate davor.
+No open item older than {0} days,Kein offener Eintrag älter als {0} Tage
+No successes yet. The daily rules add them as the team delivers; kudos and praise you can add now.,"Noch keine Erfolge. Die täglichen Regeln fügen sie hinzu, wenn das Team liefert; Kudos und Lob können Sie jetzt hinzufügen."
+Nobody in particular,Niemand Bestimmtes
+"One success per team, rule and period (#1981)","Ein Erfolg je Team, Regel und Zeitraum (#1981)"
+Pick a customer…,Kunden wählen…
+Pick a team mate…,Teammitglied wählen…
+Pick the customer who praised.,"Wählen Sie den Kunden, der gelobt hat."
+Picked up,Aufgegriffen
+Picked up: idle days,Aufgegriffen: Tage ohne Aktivität
+Picked up: {0},Aufgegriffen: {0}
+Praise from {0},Lob von {0}
+Quick responses: {0} Issues answered within their SLA time last week,Schnelle Antworten: {0} Issues letzte Woche innerhalb ihrer SLA-Zeit beantwortet
+Record month: {0} items closed,Rekordmonat: {0} Einträge geschlossen
+Resolved in time: {0} Issues within their SLA last week,Rechtzeitig gelöst: {0} Issues letzte Woche innerhalb ihrer SLA
+a module,ein Modul
+SLA,SLA
+Say what the kudos are for.,"Sagen Sie, wofür die Kudos sind."
+Shipped: {0},Ausgeliefert: {0}
+Successes,Erfolge
+Team Success,Teamerfolg
+Team ideas,Team-Ideen
+The parent item and all {0} of its items are closed.,Der übergeordnete Eintrag und alle {0} seiner Einträge sind geschlossen.
+The praise goes to someone in team {0}.,Das Lob geht an jemanden im Team {0}.
+"The rule that found it, or Kudos / Customer praise","Die Regel, die ihn gefunden hat, oder Kudos / Kundenlob"
+The team booked at least {0} % of its available hours every week.,Das Team hat jede Woche mindestens {0} % seiner verfügbaren Stunden gebucht.
+The team sees the kudos and that they are from you; they are also posted in the team chat.,Das Team sieht die Kudos und dass sie von Ihnen sind; sie werden auch im Teamchat gepostet.
+What did the customer say?,Was hat der Kunde gesagt?
+What the team achieved,Was das Team erreicht hat
+What they said,Was gesagt wurde
+"Who the success is about, if one person","Um wen es beim Erfolg geht, falls um eine Person"
+entered by {0},eingetragen von {0}
+{0} complete weeks in a row,{0} vollständige Wochen in Folge
+"{0} items open, the oldest {1} days.","{0} Einträge offen, der älteste {1} Tage."
+{0} reached maturity level {1},{0} hat Reifegrad {1} erreicht
+{0} → {1},{0} → {1}
+{0}: hours budget kept three months in a row,{0}: Stundenbudget drei Monate in Folge eingehalten
+{0}: the forecast improved,{0}: die Prognose hat sich verbessert
+"{0}: {1} h, within 10 % of the {2} h predicted","{0}: {1} h, innerhalb von 10 % der geplanten {2} h"
+{0}: {1} reached level {2},{0}: {1} hat Stufe {2} erreicht
+"changing {0}: you may not change it, or it can't be changed here","{0} ändern: Sie dürfen es nicht ändern, oder es lässt sich hier nicht ändern"
+{0} must be one of: {1},{0} muss eines davon sein: {1}
+{0} must be yes or no,{0} muss ja oder nein sein
+{0} is not a valid {1},{0} ist kein gültiger Wert für {1}
+{0} can't be changed here,{0} lässt sich hier nicht ändern
+Which {0} do you mean: {1}?,Welche/n {0} meinen Sie: {1}?
+Whom do you mean: {0}?,Wen meinen Sie: {0}?
+Shall I set {0} to {1}? Answer yes and I will.,"Soll ich {0} auf {1} setzen? Antworten Sie mit ja, dann mache ich es."
+"you wrote ""{0}""",Sie schrieben „{0}“
+setting {0} without you writing it; please write which one,"{0} setzen, ohne dass Sie es schreiben; bitte schreiben Sie, welche"
+changing {0}: you didn't ask for it,{0} ändern: danach haben Sie nicht gefragt
+Withdrawn,Zurückgezogen
+Reason for the decision,Begründung der Entscheidung
+Why the proposal was rejected or withdrawn. The proposer's own reason stays in Reason.,Warum der Vorschlag abgelehnt oder zurückgezogen wurde. Die Begründung des Vorschlags bleibt unter Begründung.
+"Proposed: one side asked. Agreed: both sides agreed, applied at the planning session. Withdrawn: the proposer took it back. Applied – awaiting customer: a PM changed it directly; the customer confirms or disputes it.","Vorgeschlagen: eine Seite hat gefragt. Vereinbart: beide Seiten haben zugestimmt, wird im Planungsmeeting übernommen. Zurückgezogen: die vorschlagende Seite hat ihn zurückgenommen. Übernommen – wartet auf Kunden: ein PM hat es direkt geändert; der Kunde bestätigt oder widerspricht."
+Give a short reason.,Bitte kurz begründen.
+"A proposal for this is open: agree, reject or withdraw it first.","Dazu ist ein Vorschlag offen: erst zustimmen, ablehnen oder zurückziehen."
+A Draft chapter isn't agreed yet: edit it directly.,Ein Kapitel im Entwurf ist noch nicht vereinbart: bearbeiten Sie es direkt.
+A cancelled chapter is not planned any more.,Ein abgesagtes Kapitel ist nicht mehr geplant.
+A chapter's title and description change in a Stakeholder Meeting.,Titel und Beschreibung eines Kapitels ändern sich in einem Stakeholder-Meeting.
+"Changes can be proposed for features, releases, chapters and the implementation.","Änderungen können für Features, Releases, Kapitel und die Implementierung vorgeschlagen werden."
+Name the values to change. Plan changes are proposed in the Implementation Cockpit.,Nennen Sie die zu ändernden Werte. Planänderungen werden im Implementierungs-Cockpit vorgeschlagen.
+Only the side that proposed it can withdraw it.,"Nur die Seite, die ihn vorgeschlagen hat, kann ihn zurückziehen."
+{0} proposes a change to {1}.,{0} schlägt eine Änderung an {1} vor.
+{0} agreed to the change of {1}.,{0} hat der Änderung an {1} zugestimmt.
+{0} rejected the change of {1}.,{0} hat die Änderung an {1} abgelehnt.
+{0} confirmed the change of {1}.,{0} hat die Änderung an {1} bestätigt.
+{0} disputes the change of {1}.,{0} widerspricht der Änderung an {1}.
+The customer,Der Kunde
+Choose a planned chapter of this implementation.,Wählen Sie ein geplantes Kapitel dieser Implementierung.
+Target Date must be after Planned Start.,Das Zieldatum muss nach dem geplanten Start liegen.
+No activity for {0} days,Seit {0} Tagen keine Aktivität
+First response missed,Erste Antwort verpasst
+First response due,Erste Antwort bald fällig
+Resolution missed,Lösung verpasst
+Resolution due,Lösung bald fällig
+and {0} more in the Team Cockpit,und {0} weitere im Team-Cockpit
+Needs attention since the last summary,Braucht Aufmerksamkeit seit der letzten Übersicht
+Needs attention,Braucht Aufmerksamkeit
+What lies around or misses its SLA,Was liegen bleibt oder sein SLA verpasst
+"Issues whose SLA is missed or due soon, and open Issues and Tasks of the team without activity for {0} days.","Issues, deren SLA verpasst oder bald fällig ist, und offene Issues und Aufgaben des Teams ohne Aktivität seit {0} Tagen."
+Open Issues and Tasks of the team without activity for {0} days.,Offene Issues und Aufgaben des Teams ohne Aktivität seit {0} Tagen.
+Nothing needs attention. Every open record of the team moved recently.,Nichts braucht Aufmerksamkeit. Jeder offene Datensatz des Teams hat sich zuletzt bewegt.
+Could not load what needs attention.,"Konnte nicht laden, was Aufmerksamkeit braucht."
+Not assigned,Nicht zugewiesen
+Needs attention: idle days,Braucht Aufmerksamkeit: Tage ohne Aktivität
+Needs attention: SLA due within hours,Braucht Aufmerksamkeit: SLA fällig innerhalb von Stunden
+Only the first {0} are shown.,Nur die ersten {0} werden gezeigt.
+Needs attention: morning summary in the team chat,Braucht Aufmerksamkeit: Morgenübersicht im Team-Chat
+Team Attention Notice,Team-Aufmerksamkeitshinweis
+{0} must be at least 1.,{0} muss mindestens 1 sein.
+Who is here today,Wer ist heute da
+{0} of {1} checked in,{0} von {1} eingecheckt
+Next appointment,Nächster Termin
+{0} is absent,{0} ist abwesend
+{0} is absent (half day),{0} ist abwesend (halber Tag)
+Nobody is absent,Niemand ist abwesend
+of {0} available,von {0} verfügbar
+GitLab this month,GitLab in diesem Monat
+Items closed,Items geschlossen
+Items opened,Items eröffnet
+Merge requests merged,Merge Requests gemergt
+Latest successes,Neueste Erfolge
+No successes yet,Noch keine Erfolge
+{0} records,{0} Datensätze
+Could not load the overview.,Die Übersicht konnte nicht geladen werden.
+Not available,Nicht verfügbar
+The team today and this month,Das Team heute und in diesem Monat
+Nothing needs attention.,Nichts braucht Aufmerksamkeit.
+{0}+ records,{0}+ Datensätze
+1 record,1 Datensatz
+MRs merged,MRs gemergt
+Configurator,Konfigurator
+Implementation Configuration,Implementierungskonfiguration
+Configuration Module,Konfigurationsmodul
+Configurator Settings,Konfigurator-Einstellungen
+Implementation,Implementierung
+Not decided,Noch offen
+Visitor,Besucher
+Staff,Mitarbeitende
+In Review,In Prüfung
+Clarifying,In Klärung
+Quoted,Angeboten
+Won,Gewonnen
+Sent On,Gesendet am
+Go-Live Date,Go-Live-Termin
+Sales Contact,Vertriebskontakt
+Main Interest,Hauptinteresse
+Used ERPNext Before,ERPNext schon genutzt
+Not sure,Nicht sicher
+What You Need,Was Sie brauchen
+Hosting,Hosting
+Hosting and Support,Hosting und Support
+Timeline and Budget,Zeitplan und Budget
+Go-Live Target,Geplanter Go-Live
+Planned Hours per Week,Geplante Stunden pro Woche
+Budget Range,Budgetrahmen
+Priority Order,Reihenfolge der Prioritäten
+Top Priority,Wichtigste Priorität
+Other Answers,Weitere Antworten
+Answers,Antworten
+Guests Enabled,Gäste zugelassen
+Max Submissions per Hour,Max. Einsendungen pro Stunde
+Default Sales Contact,Standard-Vertriebskontakt
+Hosting and Support Options,Hosting- und Support-Optionen
+Hosting Item Group,Artikelgruppe für Hosting
+SLA Item Group,Artikelgruppe für SLA
+Row {0}: the target level must be between 1 and 6.,Zeile {0}: Das Ziel-Level muss zwischen 1 und 6 liegen.
+Module {0} is listed more than once.,Modul {0} ist mehr als einmal aufgeführt.
+"Unknown priority {0}. Use time, budget and scope.","Unbekannte Priorität {0}. Verwenden Sie time, budget und scope."
+Each priority may appear only once.,Jede Priorität darf nur einmal vorkommen.
+Answers must be an object with a schema version.,Die Antworten müssen ein Objekt mit Schema-Version sein.
+Unknown answers schema {0}.,Unbekanntes Schema der Antworten: {0}.
+Skipped must be a list of question keys.,Übersprungen muss eine Liste von Fragenschlüsseln sein.
+{0} {1} is not in Item Group {2}.,{0} {1} ist nicht in der Artikelgruppe {2}.
+{0} is not valid JSON.,{0} ist kein gültiges JSON.
+Official app,Offizielle App
+phamos app,phamos-App
+Community app,Community-App
+ERPNext module,ERPNext-Modul
+Publisher,Herausgeber
+Repository URL,Repository-URL
+Offered in Configurator,Im Konfigurator angeboten
+Configurator Sort,Reihenfolge im Konfigurator
+Short Description (English),Kurzbeschreibung (Englisch)
+Short Description (German),Kurzbeschreibung (Deutsch)
+Works Best Together With,Passt am besten zu
+Works best together with,Passt am besten zu
+Strength,Stärke
+Reason (English),Begründung (Englisch)
+Reason (German),Begründung (Deutsch)
+Implementation Module Dependency,Abhängigkeit des Implementierungsmoduls
+Strong dependency,Starke Abhängigkeit
+Medium dependency,Mittlere Abhängigkeit
+Light dependency,Leichte Abhängigkeit
+Popularity,Beliebtheit
+Chosen by most of our customers,Von den meisten unserer Kunden gewählt
+Often chosen,Oft gewählt
+Sometimes chosen,Manchmal gewählt
+"Modules and apps that {0} works best with, and why.","Module und Apps, mit denen {0} am besten zusammenarbeitet, und warum."
+{0} cannot depend on itself.,{0} kann nicht von sich selbst abhängen.
+{0} is listed more than once under Works Best Together With.,{0} steht mehrfach unter „Passt am besten zu“.
+"{0} already depends on {1}, so {1} cannot depend on {0}.","{0} hängt bereits von {1} ab, daher kann {1} nicht von {0} abhängen."
+"{0} is an app for ERPNext that phamos introduces step by step, together with the people who will use it.","{0} ist eine App für ERPNext, die phamos Schritt für Schritt einführt – gemeinsam mit den Menschen, die damit arbeiten werden."
+Biggest challenge,Größte Herausforderung
+Budget range,Budgetrahmen
+Configuration Summary,Zusammenfassung der Konfiguration
+Configuration {0},Konfiguration {0}
+Configurator: {0},Konfigurator: {0}
+Consent Given On,Einwilligung erteilt am
+Consent to Follow-up Questions,Einwilligung in Rückfragen
+Data migration,Datenübernahme
+First name,Vorname
+Further development while live,Weiterentwicklung im Live-Betrieb
+Getting to know it,Kennenlernen
+Go-live target,Geplanter Go-Live
+Hosting and operation,Hosting und Betrieb
+Interfaces to other systems,Schnittstellen zu anderen Systemen
+Last name,Nachname
+Live with real data,Live mit echten Daten
+Main interest,Hauptinteresse
+Module {0} can't be chosen in the configurator.,Das Modul {0} kann im Konfigurator nicht gewählt werden.
+New configuration {0} from the configurator,Neue Konfiguration {0} aus dem Konfigurator
+Next steps,Nächste Schritte
+No modules chosen yet.,Noch keine Module gewählt.
+Open your configuration,Ihre Konfiguration öffnen
+Planned hours per week,Geplante Stunden pro Woche
+Please check the dates.,Bitte prüfen Sie die Daten.
+Please check the modules.,Bitte prüfen Sie die Module.
+Please check the planned hours per week.,Bitte prüfen Sie die geplanten Stunden pro Woche.
+Please check the target levels.,Bitte prüfen Sie die Ziel-Level.
+Please enter your first name.,Bitte geben Sie Ihren Vornamen ein.
+Please enter your first name and a valid email address.,Bitte geben Sie Ihren Vornamen und eine gültige E-Mail-Adresse ein.
+Questions you skipped,Übersprungene Fragen
+Send to phamos,An phamos senden
+Sending did not work. Please try again later.,Das Senden hat nicht geklappt. Bitte versuchen Sie es später noch einmal.
+Sent on,Gesendet am
+Sent to phamos,An phamos gesendet
+Start date,Startdatum
+Support agreement (SLA),Supportvereinbarung (SLA)
+Support only,Nur Support
+Thank you for your configuration. You will find the summary attached as a PDF.,Vielen Dank für Ihre Konfiguration. Die Zusammenfassung finden Sie als PDF im Anhang.
+Thank you. We have sent you a summary by email.,Vielen Dank. Wir haben Ihnen eine Zusammenfassung per E-Mail geschickt.
+The configuration could not be read.,Die Konfiguration konnte nicht gelesen werden.
+The configuration is too large.,Die Konfiguration ist zu groß.
+The configurator can't send configurations at the moment.,Der Konfigurator kann im Moment keine Konfigurationen senden.
+The person agreed to follow-up questions for their quotation request.,Die Person hat Rückfragen zu ihrer Angebotsanfrage zugestimmt.
+Time and budget,Zeit und Budget
+To prepare your quotation we would like to send you a few short follow-up questions by e-mail over the next weeks. You can stop them at any time with the link in each mail.,"Um Ihr Angebot vorzubereiten, würden wir Ihnen in den nächsten Wochen gern einige kurze Rückfragen per E-Mail schicken. Sie können sie jederzeit mit dem Link in jeder E-Mail beenden."
+May we send you a few short follow-up questions for your quotation? If so, please confirm it on the page behind the link above. Without your confirmation we send no further mails.,"Dürfen wir Ihnen einige kurze Rückfragen zu Ihrem Angebot schicken? Dann bestätigen Sie das bitte auf der Seite hinter dem Link oben. Ohne Ihre Bestätigung schicken wir keine weiteren E-Mails."
+We send you follow-up questions by e-mail only after you confirm them on your online summary.,"Rückfragen per E-Mail schicken wir Ihnen erst, wenn Sie sie in Ihrer Online-Zusammenfassung bestätigt haben."
+We send you the summary by e-mail. Follow-up questions for your quotation come only if you confirm them there.,"Wir schicken Ihnen die Zusammenfassung per E-Mail. Rückfragen zu Ihrem Angebot kommen nur, wenn Sie sie dort bestätigen."
+"Thank you. You will get a few short follow-up questions by e-mail. You can stop them at any time with the link in each mail.","Vielen Dank. Sie erhalten einige kurze Rückfragen per E-Mail. Sie können sie jederzeit mit dem Link in jeder E-Mail beenden."
+"Yes, send me the follow-up questions","Ja, schicken Sie mir die Rückfragen"
+That didn't work. Please try again later.,Das hat nicht geklappt. Bitte versuchen Sie es später noch einmal.
+Agreed to follow-up questions from the summary link of configuration {0}.,Hat Rückfragen über den Zusammenfassungs-Link der Konfiguration {0} zugestimmt.
+Try it out with power users,Mit Power-Usern ausprobieren
+Used ERPNext before,ERPNext schon genutzt
+We will look at your configuration and prepare your quotation.,Wir sehen uns Ihre Konfiguration an und bereiten Ihr Angebot vor.
+What should be different afterwards,Was danach anders sein soll
+What you need,Was Sie brauchen
+When the person last agreed. Set automatically.,Wann die Person zuletzt zugestimmt hat. Wird automatisch gesetzt.
+Wishes,Wünsche
+You can also open it online for the next {0} days:,Sie können sie auch in den nächsten {0} Tagen online öffnen:
+You receive this email because you sent a configuration to phamos.,"Sie erhalten diese E-Mail, weil Sie eine Konfiguration an phamos gesendet haben."
+Your configuration,Ihre Konfiguration
+Your configuration for phamos,Ihre Konfiguration für phamos
+Your wishes,Ihre Wünsche
+User training,Anwenderschulung
+Configure your implementation,Konfigurieren Sie Ihre Einführung
+"Choose the modules and apps you need, how far each should go, and how you want to run it. It takes about 10 minutes.","Wählen Sie die Module und Apps, die Sie brauchen, wie weit jedes gehen soll und wie Sie das System betreiben möchten. Das dauert etwa 10 Minuten."
+"Choose the modules and apps you need, how far each should go, and how you want to run it.","Wählen Sie die Module und Apps, die Sie brauchen, wie weit jedes gehen soll und wie Sie das System betreiben möchten."
+"Nothing is sent to us until you choose to. Your answers stay in this browser, and you can download them at any time.","Nichts wird an uns gesendet, bevor Sie es möchten. Ihre Antworten bleiben in diesem Browser, und Sie können sie jederzeit herunterladen."
+Pick up where you left off,"Dort weitermachen, wo Sie aufgehört haben"
+Continue from a file,Aus Datei fortsetzen
+"Keyboard: 1–9 choose, Enter continues, ← goes back, S skips, ? shows the step's introduction again.","Tastatur: 1–9 wählen, Enter geht weiter, ← geht zurück, S überspringt, ? zeigt die Einführung des Schritts erneut."
+Your answers,Ihre Antworten
+Download my answers,Meine Antworten herunterladen
+Start over,Neu beginnen
+I don't know,Weiß ich nicht
+Your answers are back. These are no longer offered and were left out: {0},"Ihre Antworten sind wieder da. Diese Angebote gibt es nicht mehr, sie wurden weggelassen: {0}"
+Your answers are back. Check them and change what you like.,"Ihre Antworten sind wieder da. Prüfen Sie sie und ändern Sie, was Sie möchten."
+This file was made by another version of the configurator and can't be read.,Diese Datei stammt aus einer anderen Version des Konfigurators und kann nicht gelesen werden.
+This file can't be read. Please choose a file you downloaded here.,"Diese Datei kann nicht gelesen werden. Bitte wählen Sie eine Datei, die Sie hier heruntergeladen haben."
+Start over? Your answers in this browser will be deleted.,Neu beginnen? Ihre Antworten in diesem Browser werden gelöscht.
+How far?,Wie weit?
+Usually needs {0} ({1}),Braucht meist {0} ({1})
+"ERPNext is made of modules such as Sales, Purchase, Inventory and Accounting. Choose the ones you want to use.","ERPNext besteht aus Modulen wie Verkauf, Einkauf, Lager und Buchhaltung. Wählen Sie die aus, die Sie nutzen möchten."
+"For each module you say how far it should go: from trying it out with a few power users to working with it live every day. Some modules work best together; we tell you when one usually needs another, and why.","Für jedes Modul legen Sie fest, wie weit es gehen soll: vom Ausprobieren mit einigen Power-Usern bis zur täglichen Arbeit im Live-Betrieb. Manche Module funktionieren am besten zusammen; wir sagen Ihnen, wann eines meist ein anderes braucht, und warum."
+"Apps add what ERPNext does not cover on its own: official Frappe apps such as HR & Payroll or Helpdesk, apps we built, and community apps many companies use, such as ALYF E-Invoice.","Apps ergänzen, was ERPNext allein nicht abdeckt: offizielle Frappe-Apps wie HR & Payroll oder Helpdesk, Apps von uns und Community-Apps, die viele Unternehmen nutzen, etwa ALYF E-Invoice."
+Next to each app you see how often our customers use it.,"Bei jeder App sehen Sie, wie oft unsere Kunden sie nutzen."
+"Here you decide how your system is run: where it is hosted, which support you want after go-live, which data we take over, which systems it should talk to and who needs training.","Hier entscheiden Sie, wie Ihr System betrieben wird: wo es läuft, welchen Support Sie nach dem Go-Live wünschen, welche Daten wir übernehmen, mit welchen Systemen es sprechen soll und wer eine Schulung braucht."
+"Every question is optional. If you don't know yet, say so: we will clarify it together.","Jede Frage ist freiwillig. Wenn Sie es noch nicht wissen, sagen Sie es: Wir klären es gemeinsam."
+A few dates and the time your team can give let us sketch a first timeline.,"Ein paar Termine und die Zeit, die Ihr Team einbringen kann, reichen für einen ersten Zeitplan."
+"Rough answers are fine, and you can change them at any time.","Grobe Angaben genügen, und Sie können sie jederzeit ändern."
+"Three short questions to answer in your own words: what makes your business different, what is hard today and what you wish for.","Drei kurze Fragen, in Ihren eigenen Worten: was Ihr Unternehmen besonders macht, was heute schwierig ist und was Sie sich wünschen."
+"They are optional, but they help us most to understand you. Each question shows examples from other companies.","Sie sind freiwillig, helfen uns aber am meisten, Sie zu verstehen. Zu jeder Frage sehen Sie Beispiele aus anderen Unternehmen."
+About this step,Über diesen Schritt
+Examples from other companies,Beispiele aus anderen Unternehmen
+More,Mehr
+Less,Weniger
+Complexity: {0},Komplexität: {0}
+Typical duration: {0},Typische Dauer: {0}
+Publisher: {0},Herausgeber: {0}
+Open the module page,Modulseite öffnen
+Source code,Quellcode
+Why?,Warum?
+Add {0},{0} hinzufügen
+"Tap them in order, the most important first.","Tippen Sie sie der Reihe nach an, das Wichtigste zuerst."
+Nothing chosen yet,Noch nichts gewählt
+Skipped questions,Übersprungene Fragen
+Skipped,Übersprungen
+Answer now,Jetzt beantworten
+Worked with ERPNext before,Erfahrung mit ERPNext
+Data to take over,Zu übernehmende Daten
+Other systems,Andere Systeme
+Project start,Projektstart
+Live by,Live bis
+Dates to know,Wichtige Termine
+Hours a week,Stunden pro Woche
+What matters most,Was am wichtigsten ist
+Different from others,Anders als andere
+One wish,Ein Wunsch
+Less than a minute,Weniger als eine Minute
+2–3 minutes,2–3 Minuten
+Add-ons and apps,Erweiterungen und Apps
+2 minutes,2 Minuten
+Hosting and support,Hosting und Support
+Dates and priorities,Termine und Prioritäten
+What is special,Was besonders ist
+1–2 minutes,1–2 Minuten
+Summary,Zusammenfassung
+1 minute,1 Minute
+What are you mainly interested in?,Wofür interessieren Sie sich vor allem?
+"Frappe is the framework, ERPNext the business software built on it. It tells us where to start.","Frappe ist das Framework, ERPNext die Unternehmenssoftware darauf. So wissen wir, wo wir anfangen."
+The framework for your own apps and processes,Das Framework für Ihre eigenen Apps und Abläufe
+"Business software for sales, purchasing, stock, accounting and more","Unternehmenssoftware für Vertrieb, Einkauf, Lager, Buchhaltung und mehr"
+Not sure yet,Noch nicht sicher
+We will find out together,Das finden wir gemeinsam heraus
+Have you worked with ERPNext before?,Haben Sie schon mit ERPNext gearbeitet?
+With some experience we can go faster; without it we plan more time for training.,Mit etwas Erfahrung geht es schneller; ohne planen wir mehr Zeit für Schulungen ein.
+"Which modules do you need, and how far should each go?","Welche Module brauchen Sie, und wie weit soll jedes gehen?"
+The modules and how far each goes decide most of the effort.,Die Module und wie weit jedes geht bestimmen den größten Teil des Aufwands.
+Which add-ons and apps would help you?,Welche Erweiterungen und Apps würden Ihnen helfen?
+"Apps add what ERPNext does not cover, for example HR and payroll or a helpdesk.","Apps ergänzen, was ERPNext nicht abdeckt, zum Beispiel Personal und Lohn oder einen Helpdesk."
+Where should your system run?,Wo soll Ihr System laufen?
+"Hosting decides who runs updates and backups, and what it costs per month.","Das Hosting entscheidet, wer Updates und Sicherungen macht und was es im Monat kostet."
+Which support do you want after go-live?,Welchen Support möchten Sie nach dem Go-Live?
+How quickly we answer once you work with the system every day.,"Wie schnell wir antworten, sobald Sie täglich mit dem System arbeiten."
+Which data should we take over from your current system?,Welche Daten sollen wir aus Ihrem bisherigen System übernehmen?
+Taking data over is often a large part of the work.,Die Datenübernahme ist oft ein großer Teil der Arbeit.
+"Nothing, we start fresh","Nichts, wir fangen neu an"
+Master data,Stammdaten
+"Customers, suppliers, items","Kunden, Lieferanten, Artikel"
+Master data and open invoices and orders,Stammdaten und offene Rechnungen und Aufträge
+"Everything, including past years","Alles, auch die vergangenen Jahre"
+Which other systems should ERPNext talk to?,Mit welchen anderen Systemen soll ERPNext sprechen?
+Every connection to another system is planned and tested on its own.,Jede Verbindung zu einem anderen System wird einzeln geplant und getestet.
+"For example DATEV, Shopify, your bank","Zum Beispiel DATEV, Shopify, Ihre Bank"
+Who should we train?,Wen sollen wir schulen?
+Training is planned per group of people.,Schulungen planen wir je Personengruppe.
+No training needed,Keine Schulung nötig
+Key users,Key-User
+They train their colleagues,Sie schulen ihre Kolleginnen und Kollegen
+Everyone who will use the system,"Alle, die mit dem System arbeiten werden"
+When would you like to start?,Wann möchten Sie beginnen?
+So we can plan the people for your project.,Damit wir die Menschen für Ihr Projekt einplanen können.
+When should the system be live?,Wann soll das System live sein?
+Together with the modules it tells us how much needs to happen each week.,"Zusammen mit den Modulen zeigt es uns, wie viel jede Woche passieren muss."
+Are there dates we should know about?,"Gibt es Termine, die wir kennen sollten?"
+"For example the end of your fiscal year, a busy season or holidays.","Zum Beispiel das Ende Ihres Geschäftsjahres, eine Hochsaison oder Ferien."
+The whole system,Das ganze System
+Should a module go live at another date? Leave it empty to go live with the whole system.,"Soll ein Modul zu einem anderen Termin live gehen? Lassen Sie das Feld leer, wenn es mit dem ganzen System live geht."
+Live by: {0},Live bis: {0}
+"Live by, per module","Live bis, je Modul"
+Fiscal year end,Ende des Geschäftsjahres
+Inventory count,Inventur
+Busy season,Hochsaison
+Company holidays,Betriebsferien
+Trade fair,Messe
+Annual audit,Jahresabschlussprüfung
+New price lists,Neue Preislisten
+What happens,Was passiert
+For example: no changes in December,Zum Beispiel: keine Umstellungen im Dezember
+Add a date,Termin hinzufügen
+Describe for,Beschreiben für
+Nobody (as a visitor),Niemanden (als Besucher)
+Search {0},{0} suchen
+Nothing found.,Nichts gefunden.
+"As a visitor, nothing is saved. For a record, your answers are saved as its Draft configuration; no mail goes out.",Als Besucher wird nichts gespeichert. Für einen Datensatz werden Ihre Antworten als dessen Konfiguration im Entwurf gespeichert; es geht keine E-Mail hinaus.
+The search did not work. Please try again.,Die Suche hat nicht geklappt. Bitte versuchen Sie es erneut.
+Describing {0},Beschreibung für {0}
+Saved {0},Gespeichert {0}
+Its Draft configuration is loaded.,Die Konfiguration im Entwurf ist geladen.
+Started from the visitor's configuration; that one stays unchanged.,Ausgehend von der Konfiguration des Besuchers; diese bleibt unverändert.
+Prefilled from the implementation's modules.,Aus den Modulen der Implementierung vorausgefüllt.
+Nothing saved yet.,Noch nichts gespeichert.
+Work as a visitor again? The answers on this page will be cleared.,Wieder als Besucher arbeiten? Die Antworten auf dieser Seite werden geleert.
+Load {0}? The answers on this page will be replaced.,{0} laden? Die Antworten auf dieser Seite werden ersetzt.
+The record could not be loaded. Please try again.,Der Datensatz konnte nicht geladen werden. Bitte versuchen Sie es erneut.
+Saving did not work. Please try again.,Speichern hat nicht geklappt. Bitte versuchen Sie es erneut.
+Only sales and implementation staff can describe a record.,Nur Vertrieb und Implementierungsteam können einen Datensatz beschreiben.
+"A configuration can describe an Implementation, a Lead or an Opportunity.","Eine Konfiguration kann eine Implementierung, einen Interessenten oder eine Chance beschreiben."
+{0} {1} was not found.,{0} {1} wurde nicht gefunden.
+You can't read {0} {1}.,Sie können {0} {1} nicht lesen.
+How many hours a week can your team spend on the project?,Wie viele Stunden pro Woche kann Ihr Team in das Projekt stecken?
+Your team's time is often what sets the pace.,Die Zeit Ihres Teams bestimmt oft das Tempo.
+hours a week,Stunden pro Woche
+What matters most to you?,Was ist Ihnen am wichtigsten?
+"When something has to give, we know what to protect first.","Wenn es eng wird, wissen wir, was wir zuerst schützen."
+What do you do differently from others in your industry?,Was machen Sie anders als andere in Ihrer Branche?
+What makes you different is usually what the system has to support well.,"Was Sie besonders macht, muss das System meist besonders gut unterstützen."
+We rent out machines and also sell spare parts.,Wir vermieten Maschinen und verkaufen auch Ersatzteile.
+Every order is made to measure.,Jeder Auftrag ist eine Maßanfertigung.
+"We bill per project milestone, not per hour.","Wir rechnen nach Projektmeilensteinen ab, nicht nach Stunden."
+What is your biggest challenge today?,Was ist heute Ihre größte Herausforderung?
+We start where it helps you most.,"Wir beginnen dort, wo es Ihnen am meisten hilft."
+Our stock figures are never right.,Unsere Lagerbestände stimmen nie.
+Quotes take days because prices are in many lists.,"Angebote dauern Tage, weil die Preise in vielen Listen stehen."
+Month-end closing takes two weeks.,Der Monatsabschluss dauert zwei Wochen.
+"If you could wish for one thing, what would it be?","Wenn Sie sich eine Sache wünschen könnten, welche wäre das?"
+It helps us understand what success means to you.,"So verstehen wir, was Erfolg für Sie bedeutet."
+One place where everyone sees the same numbers.,"Ein Ort, an dem alle dieselben Zahlen sehen."
+Invoices that go out by themselves.,"Rechnungen, die von selbst rausgehen."
+Knowing every morning what is due today.,"Jeden Morgen wissen, was heute fällig ist."
+Adapted to our processes,An unsere Abläufe angepasst
+Too many requests. Please wait a moment and try again.,Zu viele Anfragen. Bitte warten Sie einen Moment und versuchen Sie es erneut.
+The configurator could not be loaded. Please try again.,Der Konfigurator konnte nicht geladen werden. Bitte versuchen Sie es erneut.
+The configurator is not open yet.,Der Konfigurator ist noch nicht geöffnet.
+"Our configurator is coming soon. Until then, tell us what you need and we will get back to you.","Unser Konfigurator kommt bald. Bis dahin schreiben Sie uns, was Sie brauchen, und wir melden uns bei Ihnen."
+When this module should be live. Empty means together with the go-live target of the whole configuration.,Wann dieses Modul live sein soll. Leer heißt: zusammen mit dem Go-Live-Ziel der ganzen Konfiguration.
+Standard DocType,Standard-DocType
+Description Source,Herkunft der Beschreibung
+Doctype,Doctype
+AI,KI
+"Who wrote the description: the doctype's own definition, Claude (AI) or someone at phamos. Editing the description makes it phamos.","Wer die Beschreibung geschrieben hat: die Definition des Doctypes selbst, Claude (KI) oder jemand bei phamos. Wer die Beschreibung ändert, macht sie zu phamos."
+Retired,Ausgemustert
+"Set by Fetch doctypes when the doctype is no longer in its app. Retired entries stay so features keep their link, but are not offered for new ones.","Wird von „Doctypes abrufen“ gesetzt, wenn der Doctype nicht mehr in seiner App ist. Ausgemusterte Einträge bleiben, damit Features ihren Link behalten, werden aber nicht mehr angeboten."
+Last Seen,Zuletzt gesehen
+When Fetch doctypes last found this doctype in its app.,Wann „Doctypes abrufen“ diesen Doctype zuletzt in seiner App gefunden hat.
+Links To,Verweist auf
+Links To (data),Verweist auf (Daten)
+"Doctypes this one links to, from its Link fields and those of its child tables. Set by Fetch doctypes.","Doctypes, auf die dieser verweist, aus seinen Link-Feldern und denen seiner Untertabellen. Gesetzt von „Doctypes abrufen“."
+"Source of the module: the app or the module folder, with branch, e.g. https://github.com/frappe/erpnext/tree/version-15/erpnext/stock. Fetch doctypes reads its doctypes from here.","Quelle des Moduls: die App oder der Modulordner mit Branch, z. B. https://github.com/frappe/erpnext/tree/version-15/erpnext/stock. „Doctypes abrufen“ liest die Doctypes von hier."
+Doctypes Fetched On,Doctypes abgerufen am
+Last Fetch,Letzter Abruf
+Modules Touched,Berührte Module
+Modules touched,Berührte Module
+Fetch doctypes,Doctypes abrufen
+No doctypes in the library yet.,Noch keine Doctypes in der Bibliothek.
+{0} doctypes,{0} Doctypes
+Retired: no longer in the app,Ausgemustert: nicht mehr in der App
+No links recorded.,Keine Verweise erfasst.
+partially,teilweise
+The repository link is not a web address: {0},Der Repository-Link ist keine Webadresse: {0}
+The repository link does not name a repository: {0},Der Repository-Link nennt kein Repository: {0}
+{0} could not be reached: {1},{0} war nicht erreichbar: {1}
+{0} refused the request ({1}). Check the token or try again later.,{0} hat die Anfrage abgelehnt ({1}). Prüfen Sie das Token oder versuchen Sie es später erneut.
+Not found on {0}: {1},Nicht gefunden auf {0}: {1}
+{0} answered {1}.,{0} hat mit {1} geantwortet.
+The repository is too large to list in one go.,"Das Repository ist zu groß, um es in einem Schritt aufzulisten."
+No doctypes found under {0}.,Keine Doctypes unter {0} gefunden.
+"{0} doctypes, {1} new, {2} changed, {3} retired","{0} Doctypes, {1} neu, {2} geändert, {3} ausgemustert"
+Set the Repository URL first.,Bitte zuerst die Repository-URL setzen.
+Fetching the doctypes of {0} in the background. Reload the form in a few minutes.,Die Doctypes von {0} werden im Hintergrund abgerufen. Laden Sie das Formular in ein paar Minuten neu.
+Failed: {0},Fehlgeschlagen: {0}
+"Failed, see the Error Log.","Fehlgeschlagen, siehe Fehlerprotokoll."
+"Did you use an AI assistant for these answers? That is fine, it just helps us read them.","Haben Sie für diese Antworten einen KI-Assistenten genutzt? Das ist in Ordnung, es hilft uns nur beim Lesen."
+Partly,Teilweise
+Mostly,Überwiegend
+Which one?,Welchen?
+Please answer: {0},Bitte beantworten Sie: {0}
+Your next steps,Ihre nächsten Schritte
+Pick which questions come first,"Wählen Sie, welche Fragen zuerst kommen"
+"Over the next weeks we would like to ask you about a few things, about three minutes each. You choose the order.","In den nächsten Wochen würden wir Sie gern zu einigen Themen befragen, jeweils etwa drei Minuten. Sie bestimmen die Reihenfolge."
+Which would you like to start with?,Womit möchten Sie anfangen?
+May we send you a matching customer reference to read? It shows how a company like yours works with ERPNext.,"Dürfen wir Ihnen eine passende Kundenreferenz zum Lesen schicken? Sie zeigt, wie ein Unternehmen wie Ihres mit ERPNext arbeitet."
+for your project plan,zu Ihrem Projektplan
+for your quotation,zu Ihrem Angebot
+Follow-up questions stalled after the reminder: {0},Rückfragen nach der Erinnerung liegen geblieben: {0}
+These questions are already answered. Thank you.,Diese Fragen sind bereits beantwortet. Vielen Dank.
+This set can't be chosen.,Diese Fragen können nicht gewählt werden.
+Please finish these questions first.,Bitte schließen Sie zuerst diese Fragen ab.
+There is no further part.,Es gibt keinen weiteren Teil.
+These questions can't be sent at the moment.,Diese Fragen können gerade nicht verschickt werden.
+All follow-up questions answered: read the answers of {0},Alle Rückfragen beantwortet: Antworten zu {0} lesen
+All follow-up questions answered: {0},Alle Rückfragen beantwortet: {0}
+About {0} minutes,Etwa {0} Minuten
+I have read it,Ich habe sie gelesen
+Not for me,Nichts für mich
+Stop all follow-up questions?,Alle Rückfragen beenden?
+Pause these questions?,Diese Fragen pausieren?
+We will send you no more follow-up questions. Your configuration and your quotation request stay as they are.,Wir schicken Ihnen keine weiteren Rückfragen. Ihre Konfiguration und Ihre Angebotsanfrage bleiben bestehen.
+We will ask you again later. You can also come back with this link at any time.,Wir fragen Sie später noch einmal. Sie können auch jederzeit über diesen Link zurückkommen.
+"Yes, stop them","Ja, beenden"
+"Yes, pause","Ja, pausieren"
+Show the questions instead,Stattdessen die Fragen zeigen
+"Thank you, your answers are saved.","Vielen Dank, Ihre Antworten sind gespeichert."
+Continue with part {0} now,Jetzt mit Teil {0} weitermachen
+What comes next,Wie es weitergeht
+Continue now,Jetzt weitermachen
+That was all. We will get back to you soon.,Das war alles. Wir melden uns bald bei Ihnen.
+Finish,Abschließen
+Save and continue later,Speichern und später weitermachen
+Pause these questions,Fragen pausieren
+No more follow-up questions,Keine weiteren Rückfragen
+The questions could not be loaded. Please try again.,Die Fragen konnten nicht geladen werden. Bitte versuchen Sie es noch einmal.
+This link no longer works.,Dieser Link funktioniert nicht mehr.
+Saved. You can come back with the same link.,Gespeichert. Sie können mit demselben Link zurückkommen.
+That did not work. Please try again.,Das hat nicht funktioniert. Bitte versuchen Sie es noch einmal.
+Fine. We will send you the next questions by e-mail in a few days.,Gut. Wir schicken Ihnen die nächsten Fragen in ein paar Tagen per E-Mail.
+Done. You will get no more follow-up questions from us.,Erledigt. Sie erhalten keine weiteren Rückfragen von uns.
+Paused. We will ask you again on {0}.,Pausiert. Wir fragen Sie am {0} noch einmal.
+Set {0} of {1},Thema {0} von {1}
+part {0} of {1},Teil {0} von {1}
+About a minute,Etwa eine Minute
+Open GitLab Issue,GitLab-Issue öffnen
+Create another GitLab Issue,Weiteres GitLab-Issue anlegen
+Only labels from GitLab Labels,Nur Labels aus GitLab Labels
+Milestone,Meilenstein
+These labels are not in GitLab Labels: {0}. Choose existing labels.,Diese Labels gibt es in GitLab Labels nicht: {0}. Wähle vorhandene Labels.
+Unknown GitLab labels,Unbekannte GitLab-Labels
+Milestone {0} is not an open milestone of this GitLab project.,Meilenstein {0} ist kein offener Meilenstein dieses GitLab-Projekts.
+Follow-ups Confirmed On,Rückfragen bestätigt am
+"When the prospect agreed on this configuration's summary page to get follow-up questions. Its questions start only after this, even if the Lead agreed for an earlier configuration.","Wann der Interessent auf der Zusammenfassung dieser Konfiguration Rückfragen zugestimmt hat. Erst danach beginnen ihre Rückfragen, auch wenn der Lead für eine frühere Konfiguration zugestimmt hat."

@@ -158,47 +158,46 @@ function _mis_run_create_si(frm, delivery_notes, submit_after_create) {
 		.then(function() { frm.reload_doc(); });
 }
 
-function _mis_build_so_items_map(rows) {
-	const map = {};
-	rows.forEach(r => {
-		map[r.sales_order] = { project: r.project || "", items: r.items || [] };
-	});
-	return map;
-}
-
-function _mis_default_allocation_row(sales_order, so_items_map) {
-	const entry = so_items_map[sales_order] || { project: "", items: [] };
-	return {
-		sales_order,
-		project: entry.project,
-		so_remaining_hrs: flt(entry.items.reduce((s, i) => s + flt(i.remaining_qty), 0), 2),
-		hours: flt(entry.items.reduce((s, i) => s + flt(i.allocated_hours || 0), 0), 2),
-	};
-}
-
-function _mis_split_hours_across_items(items, hours) {
-	let left = flt(hours);
+// One dialog row per open Sales Order line (#2290): hours come pre-filled top to bottom,
+// the user can move them between lines and go above a line's open qty.
+function _mis_line_allocation_rows(so_rows) {
 	const out = [];
-	for (const item of items) {
-		if (left <= 0) break;
-		const alloc = flt(Math.min(flt(item.remaining_qty), left), 2);
-		if (alloc > 0) {
-			out.push({ so_detail: item.so_detail, hours: alloc });
-			left = flt(left - alloc, 2);
-		}
-	}
+	so_rows.forEach(so => {
+		(so.items || []).forEach(item => {
+			out.push({
+				sales_order: so.sales_order,
+				so_detail: item.so_detail,
+				item_code: item.item_code,
+				item_name: `${item.item_name || item.item_code}${item.uom ? ` (${item.uom})` : ""}`
+					+ (item.counts_as_hours ? "" : ` · ${__("not hours")}`),
+				counts_as_hours: cint(item.counts_as_hours),
+				remaining_qty: flt(item.remaining_qty, 2),
+				hours: flt(item.allocated_hours || 0, 2),
+			});
+		});
+	});
 	return out;
 }
 
-function _mis_reset_dn_allocation_row(dialog, rows_data, idx, so_items_map) {
-	const row = rows_data.find(r => r.idx === idx);
-	if (!row) return;
-	Object.assign(row, _mis_default_allocation_row(row.sales_order, so_items_map));
-	dialog.fields_dict.allocations.grid.refresh();
+function _mis_allocations_from_line_rows(rows) {
+	const by_so = {};
+	const order = [];
+	rows.forEach(row => {
+		const hours = flt(row.hours, 2);
+		if (!row.sales_order || !row.so_detail || hours <= 0) return;
+		if (!by_so[row.sales_order]) {
+			by_so[row.sales_order] = [];
+			order.push(row.sales_order);
+		}
+		by_so[row.sales_order].push({ so_detail: row.so_detail, hours });
+	});
+	return order.map(so => ({ sales_order: so, items: by_so[so] }));
 }
 
 function _mis_load_dn_allocation_rows(frm, dialog, project, state) {
 	if (!project) return;
+	// The Link field fires onchange again on blur with the same value: keep the user's hour edits.
+	if (dialog.__mis_state && dialog.__mis_state.project === project) return;
 	frappe.call({
 		method: "phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary.get_dn_allocation_preview",
 		args: { docname: frm.doc.name, project: project, sales_orders: null },
@@ -208,17 +207,21 @@ function _mis_load_dn_allocation_rows(frm, dialog, project, state) {
 			const rows = data.rows || [];
 			const pool = flt(data.remaining_hours);
 
-			state.so_items_map = _mis_build_so_items_map(rows);
 			state.draft_hours_by_so = {};
 			rows.forEach(row => { state.draft_hours_by_so[row.sales_order] = flt(row.existing_draft_hours); });
 			dialog.__mis_state = { project, pool };
 
 			state.rows_data.length = 0;
-			rows.forEach(row => state.rows_data.push(_mis_default_allocation_row(row.sales_order, state.so_items_map)));
+			_mis_line_allocation_rows(rows).forEach(row => state.rows_data.push(row));
 			dialog.fields_dict.allocations.grid.refresh();
 
+			// Two different figures (#1639): this MIS's billable hours not yet delivered vs. hours still open on the Sales Orders
+			const so_open = state.rows_data
+				.filter(row => row.counts_as_hours)
+				.reduce((s, row) => s + Math.max(flt(row.remaining_qty), 0), 0);
 			dialog.get_field("pool_html").$wrapper.html(
-				`<div class="small text-muted">${__("Remaining billable hours")}: <strong>${_mis_number(pool)}</strong></div>`
+				`<div class="small text-muted">${__("Billable hours to deliver (this MIS)")}: <strong>${_mis_number(pool)}</strong></div>
+				<div class="small text-muted">${__("Open hours on Sales Orders (total)")}: <strong>${_mis_number(so_open)}</strong></div>`
 			);
 		}
 	});
@@ -238,7 +241,6 @@ function _mis_show_create_dn_dialog(frm) {
 
 			const state = {
 				rows_data: [],
-				so_items_map: {},
 				draft_hours_by_so: {},
 			};
 
@@ -261,29 +263,19 @@ function _mis_show_create_dn_dialog(frm) {
 					{
 						fieldname: "allocations",
 						fieldtype: "Table",
-						label: __("Sales Orders"),
+						label: __("Sales Order Lines"),
+						description: __("Every line of the Sales Orders, also delivered ones. Lines with 0 are left out. A line can get more than it has open. Only lines in hours count against the billable hours to deliver."),
 						cannot_add_rows: true,
 						cannot_delete_rows: true,
-						in_place_edit: false,
-						reqd: 1,
+						in_place_edit: true,
 						data: state.rows_data,
 						get_data: () => state.rows_data,
 						fields: [
-							{
-								fieldname: "sales_order",
-								fieldtype: "Link",
-								options: "Sales Order",
-								label: __("Sales Order"),
-								in_list_view: 1,
-								reqd: 1,
-								get_query: () => ({ filters: { name: ["in", Object.keys(state.so_items_map)] } }),
-								onchange: function() {
-									_mis_reset_dn_allocation_row(dialog, state.rows_data, this.doc.idx, state.so_items_map);
-								},
-							},
-							{ fieldname: "project", fieldtype: "Data", label: __("Project"), in_list_view: 1, read_only: 1 },
-							{ fieldname: "so_remaining_hrs", fieldtype: "Float", label: __("Remaining Hrs"), in_list_view: 1, read_only: 1, precision: 2 },
-							{ fieldname: "hours", fieldtype: "Float", label: __("Hours to Deliver"), in_list_view: 1, reqd: 1, precision: 2 },
+							{ fieldname: "sales_order", fieldtype: "Link", options: "Sales Order", label: __("Sales Order"), in_list_view: 1, read_only: 1, columns: 3 },
+							{ fieldname: "so_detail", fieldtype: "Data", label: __("Sales Order Item"), hidden: 1 },
+							{ fieldname: "item_name", fieldtype: "Data", label: __("Item"), in_list_view: 1, read_only: 1, columns: 3 },
+							{ fieldname: "remaining_qty", fieldtype: "Float", label: __("SO Open Hrs"), in_list_view: 1, read_only: 1, precision: 2, columns: 2 },
+							{ fieldname: "hours", fieldtype: "Float", label: __("Hours to Deliver"), in_list_view: 1, precision: 2, columns: 2 },
 						],
 					},
 					{
@@ -300,44 +292,29 @@ function _mis_show_create_dn_dialog(frm) {
 						frappe.show_alert({ message: __("Select a Project first."), indicator: "orange" });
 						return;
 					}
-					const items_by_so = {};
-					let total = 0;
-					let invalid = null;
-
-					state.rows_data.forEach(row => {
-						if (!row.sales_order) return;
-						const hours = flt(row.hours);
-						if (hours <= 0) return;
-						if (hours > flt(row.so_remaining_hrs) + 0.0001) {
-							invalid = row.sales_order;
-							return;
-						}
-						const entry = state.so_items_map[row.sales_order] || { items: [] };
-						total += hours;
-						items_by_so[row.sales_order] = _mis_split_hours_across_items(entry.items, hours);
-					});
-
-					if (invalid) {
-						frappe.show_alert({
-							message: __("Hours for {0} must be between 0 and its remaining hours.", [invalid]),
-							indicator: "orange",
-						});
+					if (state.rows_data.some(row => flt(row.hours) < 0)) {
+						frappe.show_alert({ message: __("Hours cannot be negative."), indicator: "orange" });
 						return;
 					}
+					const allocations = _mis_allocations_from_line_rows(state.rows_data);
+					// Only lines in hours use up the billable hours to deliver (#2290)
+					const total = flt(state.rows_data
+						.filter(row => row.counts_as_hours && flt(row.hours) > 0)
+						.reduce((s, row) => s + flt(row.hours), 0), 2);
 					if (total > dstate.pool + 0.0001) {
 						frappe.show_alert({
-							message: __("Total allocated hours ({0}) exceed remaining hours for this Project ({1}).", [total, dstate.pool]),
+							message: __("Hours to Deliver ({0}) are more than the billable hours to deliver of this MIS ({1}).", [_mis_number(total), _mis_number(dstate.pool)]),
 							indicator: "orange",
 						});
 						return;
 					}
-					const allocations = Object.keys(items_by_so).map(so => ({ sales_order: so, items: items_by_so[so] }));
 					if (!allocations.length) {
-						frappe.show_alert({ message: __("Assign hours to at least one Sales Order."), indicator: "orange" });
+						frappe.show_alert({ message: __("Assign hours to at least one Sales Order line."), indicator: "orange" });
 						return;
 					}
 
-					const draft_conflicts = Object.keys(items_by_so)
+					const draft_conflicts = allocations
+						.map(a => a.sales_order)
 						.filter(so => flt(state.draft_hours_by_so[so]) > 0)
 						.map(so => ({ sales_order: so, draft_hrs: flt(state.draft_hours_by_so[so]) }));
 
@@ -553,14 +530,19 @@ function _mis_get_selected_timesheets(dialog) {
 	return dialog.fields_dict.timesheet_approval.grid
 		.get_selected_children()
 		.map((row) => row.timesheet)
-		.filter(Boolean);
+		.filter((name, i, names) => name && names.indexOf(name) === i);
+}
+
+// A Timesheet with logs on several projects has one row per project (#2275)
+function _mis_ts_row_key(row) {
+	return `${row.timesheet}::${row.project || ""}`;
 }
 
 function _mis_get_billable_updates(dialog) {
 	const originals = dialog.__mis_ts_original_billable || {};
 	return dialog.__mis_ts_rows
-		.filter((row) => row.timesheet && Math.abs(flt(row.billable_hours) - flt(originals[row.timesheet])) >= 0.0001)
-		.map((row) => ({ timesheet: row.timesheet, billable_hours: flt(row.billable_hours) }));
+		.filter((row) => row.timesheet && Math.abs(flt(row.billable_hours) - flt(originals[_mis_ts_row_key(row)])) >= 0.0001)
+		.map((row) => ({ timesheet: row.timesheet, project: row.project || null, billable_hours: flt(row.billable_hours) }));
 }
 
 function _mis_save_billable_changes(frm, dialog) {
@@ -737,14 +719,29 @@ function _mis_load_timesheet_approval_rows(frm, dialog) {
 		dialog.__mis_ts_original_billable = {};
 		rows.forEach((row) => {
 			if (row.timesheet) {
-				dialog.__mis_ts_original_billable[row.timesheet] = flt(row.billable_hours);
+				dialog.__mis_ts_original_billable[_mis_ts_row_key(row)] = flt(row.billable_hours);
 			}
 		});
 		dialog.__mis_ts_rows.length = 0;
 		rows.sort((a, b) => flt(b.billable_hours) - flt(a.billable_hours));
 		rows.forEach((row) => dialog.__mis_ts_rows.push(row));
 		dialog.fields_dict.timesheet_approval.grid.refresh();
+		_mis_render_ts_totals(dialog);
 	});
+}
+
+// Totals line under the Timesheet Approval table (#1639); the selected rows get their own sums
+function _mis_render_ts_totals(dialog) {
+	const sum = (rows, field) => rows.reduce((s, row) => s + flt(row[field]), 0);
+	const rows = dialog.__mis_ts_rows;
+	const selected = dialog.fields_dict.timesheet_approval.grid.get_selected_children();
+	let html = __("Total: {0} hrs · Billable: {1} hrs", [_mis_number(sum(rows, "total_hours")), _mis_number(sum(rows, "billable_hours"))]);
+	if (selected.length) {
+		html += ` &nbsp;|&nbsp; ${__("Selected ({0}): {1} hrs · Billable: {2} hrs", [
+			selected.length, _mis_number(sum(selected, "total_hours")), _mis_number(sum(selected, "billable_hours")),
+		])}`;
+	}
+	dialog.get_field("ts_totals_html").$wrapper.html(`<div class="text-right"><strong>${html}</strong></div>`);
 }
 
 function _mis_show_timesheet_approval_dialog(frm) {
@@ -769,12 +766,13 @@ function _mis_show_timesheet_approval_dialog(frm) {
 					{ fieldname: "employee_name", fieldtype: "Data", label: __("Employee"), in_list_view: 1, read_only: 1, columns: 1 },
 					{ fieldname: "project", fieldtype: "Data", label: __("Project"), in_list_view: 1, read_only: 1, columns: 1 },
 					{ fieldname: "total_hours", fieldtype: "Float", label: __("Total"), in_list_view: 1, read_only: 1, columns: 1 },
-					{ fieldname: "billable_hours", fieldtype: "Float", label: __("Billable"), in_list_view: 1, columns: 1 },
+					{ fieldname: "billable_hours", fieldtype: "Float", label: __("Billable"), in_list_view: 1, columns: 1, onchange: () => _mis_render_ts_totals(dialog) },
 					{ fieldname: "description", fieldtype: "Data", label: __("Description"), in_list_view: 1, read_only: 1, columns: 4 },
 					{ fieldname: "rating", fieldtype: "Data", label: __("Rating"), read_only: 1, columns: 1 },
 					{ fieldname: "delivery_note", fieldtype: "Link", options: "Delivery Note", label: __("Delivery Note"), read_only: 1, columns: 2 },
 				],
 			},
+			{ fieldname: "ts_totals_html", fieldtype: "HTML" },
 		],
 		primary_action_label: __("Save"),
 		secondary_action_label: __("Submit"),
@@ -794,7 +792,9 @@ function _mis_show_timesheet_approval_dialog(frm) {
 	// A grid inside a dialog has no meta; this shows the column search row at any row count
 	grid.meta = { editable_grid: 1, rows_threshold_for_grid_search: 1 };
 	// Grid cells are one line with a fixed height; wrap the text columns and let each row grow to show them in full
-	dialog.$wrapper.addClass("mis-ts-approval").append(`<style>
+	dialog.$wrapper.addClass("mis-ts-approval");
+	// Each open builds a new dialog, so the rules go into <head> once instead of into every dialog
+	if (!document.getElementById("mis-ts-approval-style")) $("head").append(`<style id="mis-ts-approval-style">
 		.mis-ts-approval .rows .data-row .grid-static-col,
 		.mis-ts-approval .rows .data-row .row-index,
 		.mis-ts-approval .rows .data-row .row-check {
@@ -811,6 +811,8 @@ function _mis_show_timesheet_approval_dialog(frm) {
 	</style>`);
 	_mis_bind_ts_header_sort(grid, rows);
 	_mis_setup_ts_column_picker(grid);
+	// Bound after the grid's own handler, so the row's checked state is already set
+	grid.wrapper.on("click", ".grid-row-check", () => _mis_render_ts_totals(dialog));
 	dialog.show();
 	_mis_load_timesheet_approval_rows(frm, dialog);
 }

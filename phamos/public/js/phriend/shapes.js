@@ -6,11 +6,40 @@
 //   { type: "pen", points: [from, tip], w }       a straight arrow
 //   { type: "free", points: [...], w }            the free pen
 //   { type: "box" | "redact", x1, y1, x2, y2, w } a red box, a black-out bar
-//   { type: "text", x, y, text, size, width, w }  a label; width is the measured text width
+//   { type: "text", x, y, text, size, width, w, lines }  a label; lines is the text wrapped to fit,
+//                                                       width the widest line, measured
 
 // Padding around a text label, as draw_text paints it
 export function text_pad(s) {
 	return s.size * 0.3;
+}
+
+// The text split into lines no wider than max_width (measure(str) gives a width). Enter starts
+// a new line; a word too long for one line is broken where it no longer fits.
+export function wrap_text(text, max_width, measure) {
+	const lines = [];
+	for (const paragraph of text.split("\n")) {
+		let line = "";
+		for (const word of paragraph.split(/(\s+)/)) {
+			if (!word) continue;
+			if (measure(line + word) <= max_width) {
+				line += word;
+				continue;
+			}
+			if (line.trim()) lines.push(line.trimEnd());
+			line = "";
+			if (/^\s+$/.test(word)) continue;
+			for (const char of word) {
+				if (line && measure(line + char) > max_width) {
+					lines.push(line);
+					line = "";
+				}
+				line += char;
+			}
+		}
+		lines.push(line.trimEnd());
+	}
+	return lines;
 }
 
 // The rectangle a shape covers: { x1, y1, x2, y2 } with x1 <= x2, y1 <= y2
@@ -18,7 +47,8 @@ export function bounds(s) {
 	if (s.type === "text") {
 		const pad = text_pad(s);
 		const width = s.width ?? s.text.length * s.size * 0.6; // measured on commit; a guess otherwise
-		return { x1: s.x - pad, y1: s.y - pad, x2: s.x + width + pad, y2: s.y + s.size * 1.2 + pad };
+		const rows = s.lines ? s.lines.length : 1;
+		return { x1: s.x - pad, y1: s.y - pad, x2: s.x + width + pad, y2: s.y + rows * s.size * 1.2 + pad };
 	}
 	if (s.type === "box" || s.type === "redact") {
 		return {

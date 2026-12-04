@@ -9,7 +9,7 @@ LEAD_DIRECTIONS = ("Inbound", "Outbound")
 LEAD_SOURCE_DIRECTIONS = {
 	"Website": "Inbound", "Event": "Inbound", "Advertisement": "Inbound", "Exhibition": "Inbound",
 	"Walk In": "Inbound", "Reference": "Inbound", "Existing Customer": "Inbound", "Customer's Vendor": "Inbound",
-	"Supplier Reference": "Inbound",
+	"Supplier Reference": "Inbound", "Configurator": "Inbound",
 	"Cold Calling": "Outbound", "Mass Mailing": "Outbound", "Campaign": "Outbound",
 }
 

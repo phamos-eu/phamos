@@ -1,0 +1,12 @@
+{#- After "Send to phamos" (phamos.configurator.submit, #2247). Sent in the configuration's language. -#}
+<p>{{ _("Hello {0},").format(first_name | e) }}</p>
+<p>{{ _("Thank you for your configuration. You will find the summary attached as a PDF.") }}</p>
+<p>{{ _("You can also open it online for the next {0} days:").format(days) }}<br>
+	<a href="{{ summary_url | e }}">{{ _("Open your configuration") }}</a></p>
+<p>{{ _("We will look at your configuration and prepare your quotation.") }}
+	{{ _("May we send you a few short follow-up questions for your quotation? If so, please confirm it on the page behind the link above. Without your confirmation we send no further mails.") }}</p>
+<p>{{ _("Questions? Simply reply to this email.") }}</p>
+<p style="font-size:12px;color:#6b6b6b">
+	{{ _("You receive this email because you sent a configuration to phamos.") }}
+	<a href="{{ privacy_url }}">{{ _("Privacy policy") }}</a> · <a href="{{ imprint_url }}">{{ _("Imprint") }}</a>
+</p>

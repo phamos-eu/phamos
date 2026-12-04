@@ -1,0 +1,368 @@
+{
+ "actions": [],
+ "autoname": "CFG-.YYYY.-.#####",
+ "creation": "2026-11-30 10:00:00.000000",
+ "description": "What a prospect or a staff member configured: modules, hosting, timeline, budget and the other answers (#2245).",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "status",
+  "origin",
+  "submitted_on",
+  "column_break_head",
+  "contact_name",
+  "contact_email",
+  "company_name",
+  "language",
+  "sales_section",
+  "sales_contact",
+  "lead",
+  "column_break_sales",
+  "opportunity",
+  "implementation",
+  "needs_section",
+  "main_interest",
+  "column_break_needs",
+  "used_erpnext_before",
+  "modules_section",
+  "modules",
+  "hosting_section",
+  "hosting",
+  "column_break_hosting",
+  "sla",
+  "timeline_section",
+  "start_date",
+  "go_live_target",
+  "planned_hours_per_week",
+  "column_break_timeline",
+  "budget_range",
+  "priority_order",
+  "top_priority",
+  "answers_section",
+  "answers",
+  "skipped",
+  "followups_section",
+  "followups_paused",
+  "followups_confirmed_on",
+  "column_break_followups",
+  "reference_consent",
+  "reference_consent_on"
+ ],
+ "fields": [
+  {
+   "default": "Draft",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Status",
+   "options": "Draft\nSent\nIn Review\nClarifying\nQuoted\nWon\nLost\nCancelled",
+   "description": "Where the configuration stands: Draft while it is being filled in, Sent once it was sent to phamos, then the steps of the sales conversation."
+  },
+  {
+   "fieldname": "origin",
+   "fieldtype": "Select",
+   "in_standard_filter": 1,
+   "label": "Origin",
+   "options": "\nVisitor\nStaff",
+   "description": "Visitor: filled in by a prospect on the website. Staff: filled in by phamos, e.g. in a call or for a past project."
+  },
+  {
+   "fieldname": "submitted_on",
+   "fieldtype": "Datetime",
+   "label": "Sent On",
+   "read_only": 1,
+   "description": "When the configuration was first sent to phamos. Set once and never changed."
+  },
+  {
+   "fieldname": "column_break_head",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "contact_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Contact Name",
+   "description": "The person we talk to about this configuration."
+  },
+  {
+   "fieldname": "contact_email",
+   "fieldtype": "Data",
+   "label": "Contact Email",
+   "options": "Email",
+   "description": "Where we send the summary and answer questions."
+  },
+  {
+   "fieldname": "company_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Company Name",
+   "description": "The company the system is for."
+  },
+  {
+   "fieldname": "language",
+   "fieldtype": "Link",
+   "label": "Language",
+   "options": "Language",
+   "description": "The language we write to the contact in."
+  },
+  {
+   "fieldname": "sales_section",
+   "fieldtype": "Section Break",
+   "label": "Sales"
+  },
+  {
+   "fieldname": "sales_contact",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Sales Contact",
+   "options": "User",
+   "description": "The person at phamos who takes care of this configuration. Empty: the default from Configurator Settings."
+  },
+  {
+   "fieldname": "lead",
+   "fieldtype": "Link",
+   "label": "Lead",
+   "options": "Lead",
+   "description": "The Lead created for the contact."
+  },
+  {
+   "fieldname": "column_break_sales",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "opportunity",
+   "fieldtype": "Link",
+   "label": "Opportunity",
+   "options": "Opportunity",
+   "description": "The sales opportunity this configuration belongs to."
+  },
+  {
+   "fieldname": "implementation",
+   "fieldtype": "Link",
+   "label": "Implementation",
+   "options": "Implementation",
+   "description": "The Implementation once the order is in, or the past project a staff member described.",
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "needs_section",
+   "fieldtype": "Section Break",
+   "label": "What You Need"
+  },
+  {
+   "fieldname": "main_interest",
+   "fieldtype": "Select",
+   "label": "Main Interest",
+   "options": "\nFrappe\nERPNext\nNot sure",
+   "description": "ERPNext: a complete business system. Frappe: the platform underneath, for your own applications. Not sure: we help you decide."
+  },
+  {
+   "fieldname": "column_break_needs",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "used_erpnext_before",
+   "fieldtype": "Select",
+   "label": "Used ERPNext Before",
+   "options": "\nYes\nNo\nUnknown",
+   "description": "Whether your team has worked with ERPNext before."
+  },
+  {
+   "fieldname": "modules_section",
+   "fieldtype": "Section Break",
+   "label": "Modules"
+  },
+  {
+   "fieldname": "modules",
+   "fieldtype": "Table",
+   "label": "Modules",
+   "options": "Configuration Module",
+   "description": "The parts of the system you want, each with the level it should reach. Each module only once."
+  },
+  {
+   "fieldname": "hosting_section",
+   "fieldtype": "Section Break",
+   "label": "Hosting and Support"
+  },
+  {
+   "fieldname": "hosting",
+   "fieldtype": "Link",
+   "label": "Hosting",
+   "options": "Item",
+   "description": "Where the system runs. Only the hosting options set in Configurator Settings."
+  },
+  {
+   "fieldname": "column_break_hosting",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "sla",
+   "fieldtype": "Link",
+   "label": "SLA",
+   "options": "Item",
+   "description": "The support agreement you want. Only the SLA options set in Configurator Settings."
+  },
+  {
+   "fieldname": "timeline_section",
+   "fieldtype": "Section Break",
+   "label": "Timeline and Budget"
+  },
+  {
+   "fieldname": "start_date",
+   "fieldtype": "Date",
+   "label": "Start Date",
+   "description": "When you would like to start."
+  },
+  {
+   "fieldname": "go_live_target",
+   "fieldtype": "Date",
+   "label": "Go-Live Target",
+   "description": "When you would like to work with the system."
+  },
+  {
+   "fieldname": "planned_hours_per_week",
+   "fieldtype": "Int",
+   "label": "Planned Hours per Week",
+   "description": "How many hours a week your team can spend on the project. Empty if you don't know yet."
+  },
+  {
+   "fieldname": "column_break_timeline",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "budget_range",
+   "fieldtype": "Select",
+   "label": "Budget Range",
+   "options": "\n< 10k\n10–25k\n25–50k\n50–100k\n> 100k EUR\nNot decided",
+   "description": "Roughly what you plan to spend on the project, in EUR."
+  },
+  {
+   "fieldname": "priority_order",
+   "fieldtype": "Data",
+   "label": "Priority Order",
+   "description": "Time, budget and scope, most important first, as keys separated by commas, e.g. time,budget,scope."
+  },
+  {
+   "fieldname": "top_priority",
+   "fieldtype": "Select",
+   "in_standard_filter": 1,
+   "label": "Top Priority",
+   "options": "\nGo-Live Date\nBudget\nScope",
+   "read_only": 1,
+   "description": "What matters most to you. Taken from the first entry of the priority order."
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "answers_section",
+   "fieldtype": "Section Break",
+   "label": "Other Answers"
+  },
+  {
+   "fieldname": "answers",
+   "fieldtype": "JSON",
+   "label": "Answers",
+   "description": "All other answers, as stored by the configurator page ({\"schema\": 1, ...})."
+  },
+  {
+   "fieldname": "skipped",
+   "fieldtype": "JSON",
+   "label": "Skipped",
+   "description": "The questions answered with Skip or I don't know, as a list of question keys."
+  },
+  {
+   "fieldname": "followups_section",
+   "fieldtype": "Section Break",
+   "label": "Follow-up Questions"
+  },
+  {
+   "fieldname": "followups_paused",
+   "fieldtype": "Check",
+   "label": "Follow-ups Paused",
+   "default": "0",
+   "description": "Stops sending follow-up questions for this configuration until unticked."
+  },
+  {
+   "fieldname": "followups_confirmed_on",
+   "fieldtype": "Datetime",
+   "label": "Follow-ups Confirmed On",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "When the prospect agreed on this configuration's summary page to get follow-up questions. Its questions start only after this, even if the Lead agreed for an earlier configuration."
+  },
+  {
+   "fieldname": "column_break_followups",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "reference_consent",
+   "fieldtype": "Check",
+   "label": "Reference Consent",
+   "default": "0",
+   "read_only": 1,
+   "description": "The prospect agreed to get a matching customer reference to read."
+  },
+  {
+   "fieldname": "reference_consent_on",
+   "fieldtype": "Datetime",
+   "label": "Reference Consent On",
+   "read_only": 1
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-02 09:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Configurator",
+ "name": "Implementation Configuration",
+ "naming_rule": "Expression (old style)",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Sales Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Sales User",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "phamos Implementation",
+   "write": 1
+  }
+ ],
+ "search_fields": "contact_name,company_name,status",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "company_name",
+ "track_changes": 1
+}
