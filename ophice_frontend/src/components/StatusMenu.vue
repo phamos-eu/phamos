@@ -28,6 +28,7 @@
 					class="flex h-full flex-col items-center justify-center gap-2 rounded-md px-2 py-3 text-center text-xs"
 					:class="kind === option.kind ? 'bg-surface-white text-ink-gray-9 shadow-sm' : 'text-ink-gray-6 hover:bg-surface-gray-3 hover:text-ink-gray-8'"
 					:aria-pressed="kind === option.kind"
+					:aria-label="`${option.label}: ${option.mode}`"
 					:title="option.mode"
 					:disabled="busy"
 					:data-testid="`status-${option.kind || 'available'}`"
@@ -64,7 +65,7 @@
 					One click, or ← → and Enter, sets one again; the pin (or P on a note) pins or unpins it.
 					Always three rows high, so the menu keeps its size.
 				-->
-				<div class="flex h-[4.75rem] flex-wrap content-start gap-1 overflow-y-auto" :aria-label="__('Recent notes')" data-testid="status-recent-notes">
+				<div class="flex h-[4.75rem] flex-wrap content-start gap-1 overflow-y-auto" role="group" :aria-label="__('Recent notes')" data-testid="status-recent-notes">
 					<span
 						v-for="(item, index) in recent"
 						:key="item.text"
