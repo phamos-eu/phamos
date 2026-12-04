@@ -1,6 +1,6 @@
 // The Roadmap page's logic without Vue or the DOM (#2035), so Vitest covers it: turning
-// get_roadmap (#2033) into RoadmapGantt rows (#2034), the viewer's remembered settings, the Desk
-// link for "Propose a date change" and the redirect of the old Planning page.
+// get_roadmap (#2033) into RoadmapGantt rows (#2034), the viewer's remembered settings, the
+// redirect of the old Planning page, and proposing a chapter's dates or level (#2243).
 
 export const ZOOMS = ["week", "month", "quarter"]
 export const PREFS_KEY = "implementation-cockpit-roadmap"
@@ -40,18 +40,52 @@ export function planningRedirect(to) {
 	return { name: "Roadmap", params: { implementation: to.params.implementation } }
 }
 
+// Chapters that take proposals: agreed ones (#2219 decisions 1 and 8). A Draft chapter is edited
+// directly, a cancelled one isn't planned any more.
+const NOT_PROPOSABLE = ["Draft", "Cancelled"]
+
+/** Whether the viewer may propose a change for this chapter bar. */
+export function canProposeFor(bar, canPropose) {
+	return Boolean(canPropose && bar?.chapter && !NOT_PROPOSABLE.includes(bar.status))
+}
+
+/** The open proposal of a type ("Dates", "Target level") on a chapter bar, or null. */
+export function openProposal(bar, changeType) {
+	return (bar?.proposals || []).find((p) => p.change_type === changeType) || null
+}
+
+function proposedValue(proposal, field) {
+	return proposal?.values?.find((v) => v.field === field)?.new
+}
+
 /**
- * Desk's new Implementation Change form, prefilled through the URL (Frappe reads the query as
- * route options): a date change for this chapter (#1694 decision 8).
+ * Where the bar would sit with its open date proposal: the proposed dates, the current one for a
+ * date not proposed. Null without an open date proposal.
  */
-export function proposeDateChangeUrl(implementation, chapter) {
-	const query = new URLSearchParams({
-		implementation,
-		change_type: "Dates",
-		target_doctype: "Implementation Chapter",
-		target_name: chapter,
-	})
-	return `/app/implementation-change/new?${query.toString()}`
+export function proposalDates(bar) {
+	const dates = openProposal(bar, "Dates")
+	if (!dates) return null
+	const start = proposedValue(dates, "planned_start") ?? bar.planned_start
+	const end = proposedValue(dates, "target_date") ?? bar.target_date
+	return start && end ? { start, end } : null
+}
+
+/**
+ * What the proposal dialog sends: one proposal per change type, with only the values that differ
+ * from the chapter's. A type with an open proposal is left out (one open per record and type,
+ * #2219 decision 7). Dates as "YYYY-MM-DD", the level as a number.
+ */
+export function proposalsToSend(bar, form) {
+	const out = []
+	const dates = {}
+	if (form.planned_start && form.planned_start !== bar.planned_start) dates.planned_start = form.planned_start
+	if (form.target_date && form.target_date !== bar.target_date) dates.target_date = form.target_date
+	if (Object.keys(dates).length && !openProposal(bar, "Dates")) out.push({ change_type: "Dates", values: dates })
+	const level = Number(form.target_level)
+	if (level && level !== Number(bar.target_level) && !openProposal(bar, "Target level")) {
+		out.push({ change_type: "Target level", values: { target_level: level } })
+	}
+	return out
 }
 
 // `web_url` is an editable field: only http(s) links become an href, never `javascript:`.
@@ -87,6 +121,9 @@ function toBar(bar) {
 		slackDays: bar.slack_days ?? null,
 		shiftDays: bar.baseline?.shift_days ?? null,
 		baseline: bar.baseline?.planned_start && bar.baseline?.target_date ? { start: bar.baseline.planned_start, end: bar.baseline.target_date } : null,
+		// an open proposal (#2243): a dashed outline at the proposed dates, and a "proposed" pill
+		proposal: proposalDates(bar),
+		proposed: Boolean(bar.proposals?.length),
 	}
 }
 

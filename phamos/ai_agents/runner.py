@@ -47,7 +47,8 @@ def enqueue_run(doctype, name, trigger="Manual", mode="Fill Empty", override_rea
 		run = _new_run(agent, doctype, name, trigger, mode, override_reasons)
 		frappe.enqueue(
 			execute,
-			queue="long",
+			# default, not long: the long worker is busy with the GitLab sync for up to an hour (#2278)
+			queue="default",
 			timeout=600,
 			run_name=run.name,
 			enqueue_after_commit=True,

@@ -325,6 +325,19 @@ class TestBriefThread(IssueAssistantTestCase):
 		replies = frappe.get_all("Raven Message", filters={"channel_id": brief.name, "is_bot_message": 1}, pluck="text")
 		self.assertTrue(any(frappe._("Ask me here.") in (t or "") for t in replies), replies)
 
+	def test_its_own_thread_reply_queues_no_answer(self):
+		from phamos.ai_agents.agents import issue_chat_answer as chat
+
+		doc = self.issue(raised_by=WEBSITE_USER, custom_implementation=self.IMPLEMENTATION)
+		self.run_assistant(doc)
+		channel, brief = self.brief_of(doc)
+		reply = frappe.get_last_doc("Raven Message", filters={"channel_id": brief.name, "is_bot_message": 1})
+		self.assertTrue(chat.replies_to_bot(reply, setup.ASSISTANT_NAME), "under its brief, so only is_bot_message stops it")
+		with patch.object(chat, "queue_answer") as queued:
+			chat.on_raven_message(reply)
+		queued.assert_not_called()
+		self.assertFalse(frappe.db.exists("AI Agent Run", {"reference_name": doc.name, "trigger": chat.CHAT_TRIGGER}))
+
 	def test_no_reader_no_thread(self):
 		frappe.db.set_value("Implementation", self.IMPLEMENTATION, "account_manager", None)
 		doc = self.issue(raised_by=WEBSITE_USER, custom_implementation=self.IMPLEMENTATION)
@@ -437,6 +450,42 @@ class TestPolls(IssueAssistantTestCase):
 		self.vote(poll, entry, self.polls.NONE)
 		self.assertFalse(frappe.db.get_value("Issue", doc.name, "project"))
 		self.assertEqual(frappe.db.get_value("Raven Poll", poll, "is_disabled"), 1)
+
+
+class TestQueueAndStatus(IssueAssistantTestCase):
+	"""#2278: runs don't wait behind the long queue; everyone who may read the Issue sees what the assistant does."""
+
+	def test_runs_go_to_the_default_queue(self):
+		doc = self.issue(raised_by=DESK_USER)
+		from phamos.ai_agents import locks
+
+		self.addCleanup(locks.release, "Issue", doc.name)  # the patched job never runs to release it
+		with patch("phamos.ai_agents.runner.frappe.enqueue") as enqueue:
+			result = runner.enqueue_run("Issue", doc.name, trigger="Manual")
+		self.assertTrue(result["queued"], result)
+		self.assertEqual(enqueue.call_args.kwargs["queue"], "default")
+
+	def test_status_for_readers_of_the_issue(self):
+		doc = self.issue(raised_by=DESK_USER)
+		self.assertIsNone(assistant.get_assistant_status(doc.name))
+		self.run_assistant(doc)
+		status = assistant.get_assistant_status(doc.name)
+		self.assertEqual(status["status"], "Completed")
+		self.assertTrue(status["finished_at"])
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user(WEBSITE_USER)  # can't read this Issue
+		with self.assertRaises(frappe.PermissionError):
+			assistant.get_assistant_status(doc.name)
+
+	def test_failure_reason_for_staff_only(self):
+		doc = self.issue(raised_by=WEBSITE_USER)
+		frappe.get_doc({"doctype": runner.RUN_DOCTYPE, "agent": setup.ASSISTANT_NAME, "reference_doctype": "Issue",
+			"reference_name": doc.name, "trigger": "Manual", "status": "Failed",
+			"error": "Traceback: /home/frappe/secret.py"}).insert(ignore_permissions=True)
+		self.assertIn("secret", assistant.get_assistant_status(doc.name)["error"])
+		with patch.object(assistant, "is_desk_user", return_value=False):  # e.g. the reporter on the portal
+			status = assistant.get_assistant_status(doc.name)
+		self.assertEqual((status["status"], status["error"]), ("Failed", ""))
 
 
 class TestManualRun(IssueAssistantTestCase):
@@ -969,8 +1018,12 @@ class TestChat(IssueAssistantTestCase):
 
 	def answer(self, doc, message, user=None):
 		"""Queue and run the answer directly; returns (run, the bot's reply text)."""
-		with patch.object(self.chat.frappe, "enqueue"):
+		with patch.object(self.chat.frappe, "enqueue") as enqueue:
 			run_name = self.chat.queue_answer(doc, message.name, user or self.CHAT_USER)
+		# the job gets its run, on the default queue, after the commit (#2278)
+		kwargs = enqueue.call_args.kwargs
+		self.assertEqual((kwargs["run_name"], kwargs["queue"], kwargs["enqueue_after_commit"]),
+			(run_name, "default", True))
 		self.chat.execute(run_name, commit=False)
 		run = frappe.get_doc("AI Agent Run", run_name)
 		reply = frappe.db.get_value("Raven Message", {"channel_id": message.channel_id if frappe.db.get_value(

@@ -388,11 +388,9 @@ def open_thread(brief, bot_name, reader):
 			create_thread(brief)
 		finally:
 			frappe.set_user(assistant)
-	bot = frappe.get_doc("Raven Bot", bot_name)
-	reply = bot.send_message(brief, f"<p>{escape_html(_('Ask me here.'))}</p>")
-	if bot.raven_user:
-		frappe.db.set_value("Raven Message", reply, "owner", bot.raven_user, update_modified=False)
-	return reply
+	from phamos.api.issue_chat import send_as_bot
+
+	return send_as_bot(bot_name, brief, f"<p>{escape_html(_('Ask me here.'))}</p>")
 
 
 # Manual start (testing the assistant): a Desk button on Issue opens a dialog that shows each
@@ -489,6 +487,28 @@ def get_run_result(run):
 	analysis = frappe.parse_json(row.pop("analysis") or "{}") or {}
 	row["assigned"] = analysis.get("assigned") or []
 	return row
+
+
+@frappe.whitelist()
+def get_assistant_status(issue):
+	"""The assistant's latest own run on an Issue, for the line on the Issue form (#2278): status and times,
+	a short reason when it failed (staff only). For whoever may read the Issue; the runs themselves stay System Manager
+	only. None when it never ran. Chat answers don't count."""
+	from phamos.ai_agents import runner
+
+	frappe.get_doc("Issue", issue).check_permission("read")
+	# no agent filter: runner.get_agent gives one agent per doctype, so every run on an Issue is the assistant's
+	# (as in runner.latest_run); a renamed or replaced agent's runs still count
+	row = frappe.db.get_value(runner.RUN_DOCTYPE, {"reference_doctype": "Issue", "reference_name": issue,
+		"trigger": ("!=", "Chat")}, ["name", "status", "creation", "started_at", "finished_at", "error"],
+		as_dict=True, order_by="creation desc")
+	if not row:
+		return None
+	return {"run": row.name, "status": row.status, "queued_at": str(row.creation or ""),
+		"started_at": str(row.started_at or ""), "finished_at": str(row.finished_at or ""),
+		# the reason only for staff: portal users could call this too, and errors may name internals
+		"error": (row.error or "")[:200] if row.status == "Failed" and is_desk_user(frappe.session.user)
+			else ""}
 
 
 AUTO_KEYS = ("settings_enabled", "agent_enabled", "project_scope", "issue_type_scope", "implementation_on")
