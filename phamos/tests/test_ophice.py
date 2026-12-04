@@ -2078,3 +2078,36 @@ class OphiceApproachedTestCase(FrappeTestCase):
 			self.assertFalse(ophice._checked_in_today(self.USER))
 		with patch.object(ophice.personal_checkin, "available", return_value=False):
 			self.assertFalse(ophice._checked_in_today(self.USER))
+
+
+class OphiceRecentNotesTestCase(FrappeTestCase):
+	"""#2292: my recent status notes, per status, newest first, one click to set again."""
+
+	USER = "ophice-notes@example.com"
+
+	def setUp(self):
+		frappe.set_user("Administrator")
+		frappe.db.delete("DefaultValue", {"parent": self.USER, "defkey": ophice.RECENT_NOTES_KEY})
+
+	def tearDown(self):
+		frappe.set_user("Administrator")
+		frappe.db.rollback()
+
+	def test_newest_first_per_kind_without_duplicates(self):
+		for note in ("Coffee", "Lunch", "coffee"):
+			ophice._remember_note(self.USER, "brb", note)
+		ophice._remember_note(self.USER, "away", "Doctor")
+		notes = ophice._recent_notes(self.USER)
+		self.assertEqual(notes["brb"], ["coffee", "Lunch"])
+		self.assertEqual(notes["away"], ["Doctor"])
+
+	def test_keeps_only_the_latest(self):
+		for i in range(ophice.RECENT_NOTES_MAX + 2):
+			ophice._remember_note(self.USER, "brb", f"Note {i}")
+		notes = ophice._recent_notes(self.USER)["brb"]
+		self.assertEqual(len(notes), ophice.RECENT_NOTES_MAX)
+		self.assertEqual(notes[0], f"Note {ophice.RECENT_NOTES_MAX + 1}")
+
+	def test_broken_value_reads_as_empty(self):
+		frappe.defaults.set_user_default(ophice.RECENT_NOTES_KEY, "not json", self.USER)
+		self.assertEqual(ophice._recent_notes(self.USER), {"brb": [], "away": []})

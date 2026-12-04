@@ -43,6 +43,8 @@
 				</button>
 			</div>
 			<form v-if="kind" class="space-y-3" @submit.prevent="save({ close: true })">
+				<!-- ↓ from the note goes to my recent notes (#2292). -->
+				<div @keydown.down.prevent="focusRecent(0)">
 				<FormControl
 					v-model="note"
 					:label="__('Note')"
@@ -50,6 +52,28 @@
 					:maxlength="140"
 					autofocus
 				/>
+				</div>
+				<!-- My recent notes for this status (#2292): one click, or ← → and Enter, sets it again. -->
+				<div
+					v-if="recent.length"
+					class="flex flex-wrap gap-1"
+					:aria-label="__('Recent notes')"
+					data-testid="status-recent-notes"
+				>
+					<button
+						v-for="(text, index) in recent"
+						:key="text"
+						:ref="(el) => (recentRefs[index] = el)"
+						type="button"
+						class="max-w-full truncate rounded-full bg-surface-gray-2 px-2 py-0.5 text-xs text-ink-gray-7 hover:bg-surface-gray-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-4"
+						:title="text"
+						:disabled="busy"
+						@click="useNote(text)"
+						@keydown="onRecentKey($event, index)"
+					>
+						{{ text }}
+					</button>
+				</div>
 				<div v-if="kind === 'away'" class="space-y-1.5">
 					<label class="block text-xs text-ink-gray-6" for="ophice-back-at">{{ __("Back at") }}</label>
 					<input
@@ -86,7 +110,7 @@
 
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from "vue"
-import { FeatherIcon, FormControl } from "frappe-ui"
+import { call, FeatherIcon, FormControl } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
 import { fromLocalInput, myZone, toLocalInput, tomorrowAt } from "../utils/ophiceTime.js"
 import { statusModeIcons } from "../utils/statusModes.js"
@@ -149,6 +173,44 @@ function focusFirst() {
 watch(kind, focusFirst)
 onMounted(focusFirst)
 
+// My recent notes per status (#2292), newest first; shown right away under the note field.
+const recentNotes = ref({})
+const recent = computed(() => recentNotes.value[kind.value] || [])
+const recentRefs = []
+onMounted(async () => {
+	try {
+		recentNotes.value = (await call("phamos.api.ophice.get_recent_notes")) || {}
+	} catch {
+		recentNotes.value = {}
+	}
+})
+
+function focusRecent(index) {
+	recentRefs[Math.max(0, Math.min(index, recent.value.length - 1))]?.focus()
+}
+
+/** ← → move between recent notes, ↑ goes back to the note field; Enter and Space click (native). */
+function onRecentKey(event, index) {
+	if (event.key === "ArrowRight" || event.key === "ArrowDown") focusRecent(index + 1)
+	else if (event.key === "ArrowLeft") focusRecent(index - 1)
+	else if (event.key === "ArrowUp") root.value?.querySelector("input")?.focus()
+	else return
+	event.preventDefault()
+}
+
+/** A recent note: set it and save, like typing it and pressing Enter. */
+function useNote(text) {
+	note.value = text
+	return save({ close: true })
+}
+
+function rememberNote() {
+	const text = note.value.trim()
+	if (!kind.value || !text) return
+	const list = recent.value.filter((n) => n.toLocaleLowerCase() !== text.toLocaleLowerCase())
+	recentNotes.value = { ...recentNotes.value, [kind.value]: [text, ...list].slice(0, 5) }
+}
+
 /** A tile: the status is set at once. Available closes the menu; the others stay open for a note
  * (and Away's time), which save on Enter or change. */
 function pick(option) {
@@ -176,6 +238,7 @@ async function save({ close = false } = {}) {
 	busy.value = true
 	try {
 		await props.onSave({ kind: kind.value, note: kind.value ? note.value : "", until, tz: zone })
+		rememberNote()
 		if (close) emit("close")
 	} catch (e) {
 		error.value = e?.message || __("The status could not be set.")

@@ -155,6 +155,9 @@ STATUS_KINDS = ("brb", "away")
 # "Be right back" with a return time, at most this far ahead (#2074).
 BRB_MAX_HOURS = 24
 STATUS_NOTE_LENGTH = 140
+# My recent status notes (#2292), per status kind, newest first: one click sets one again.
+RECENT_NOTES_KEY = "phamos_ophice_recent_notes"
+RECENT_NOTES_MAX = 5
 AWAY_MAX_DAYS = 14
 # An away chip stays on the map (offline) until this long after its return time.
 AWAY_GRACE_SECONDS = 3600
@@ -913,12 +916,44 @@ def set_status(kind="", note="", until="", tz=""):
 				frappe.throw(_("For more than {0} hours, please set Away.").format(BRB_MAX_HOURS))
 			status["until"] = _utc(back)
 		frappe.defaults.set_user_default(STATUS_KEY, json.dumps(status, separators=(",", ":")), user)
+		if note:
+			_remember_note(user, kind, note)
 	entry = frappe.cache.hget(PRESENCE_CACHE_KEY, user)
 	if isinstance(entry, dict):
 		entry["status"] = status
 		frappe.cache.hset(PRESENCE_CACHE_KEY, user, entry)
 	_publish(EVENT_STATUS, {"user": user, "status": status})
 	return status
+
+
+def _recent_notes(user):
+	"""My recent notes per status kind ({"brb": [...], "away": [...]}), newest first. Straight from
+	the table, like the status: the defaults' Redis cache can outlive a test rollback."""
+	raw = frappe.db.get_value("DefaultValue", {"parent": user, "defkey": RECENT_NOTES_KEY}, "defvalue")
+	try:
+		data = json.loads(raw) if raw else {}
+	except (TypeError, ValueError):
+		data = {}
+	if not isinstance(data, dict):
+		data = {}
+	return {
+		kind: [n for n in data.get(kind) or [] if isinstance(n, str) and n][:RECENT_NOTES_MAX]
+		for kind in STATUS_KINDS
+	}
+
+
+def _remember_note(user, kind, note):
+	"""Put `note` first in my recent notes of `kind`; a note used again moves up, no duplicates."""
+	notes = _recent_notes(user)
+	notes[kind] = [note] + [n for n in notes[kind] if n.casefold() != note.casefold()][: RECENT_NOTES_MAX - 1]
+	frappe.defaults.set_user_default(RECENT_NOTES_KEY, json.dumps(notes, separators=(",", ":")), user)
+
+
+@frappe.whitelist()
+def get_recent_notes():
+	"""My recent status notes, for the status menu (#2292). Only my own."""
+	_require_user()
+	return _recent_notes(frappe.session.user)
 
 
 def _away_offline():
