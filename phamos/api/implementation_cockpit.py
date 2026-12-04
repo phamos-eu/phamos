@@ -24,6 +24,13 @@ from frappe.utils import add_days, add_months, cint, flt, getdate, now_datetime,
 from frappe.utils.html_utils import sanitize_html
 
 from phamos.phamos.doctype.implementation_chapter.critical_path import critical_path, dependency_conflict
+from phamos.phamos.doctype.implementation_change.implementation_change import (
+	AWAITING as AWAITING_CUSTOMER,
+	OPEN as OPEN_CHANGE_STATUSES,
+	TITLE_FIELDS,
+	proposer_side,
+	side_of,
+)
 from phamos.setup.implementation_cockpit import IMPLEMENTATION_ROLE
 
 # Fields of Implementation the cockpit may send. Anything else stays on the server.
@@ -1020,15 +1027,6 @@ ROADMAP_CHAPTER_FIELDS = (
 )
 
 
-def _plan_side(implementation):
-	"""The viewer's side in plan changes (#1971): "phamos" for staff who may change the
-	implementation, "customer" for its customer stakeholders, None for anyone else. Both sides
-	propose and decide in the cockpit (#2219 decision 2)."""
-	from phamos.phamos.doctype.implementation_change.implementation_change import side_of
-
-	return side_of(implementation)
-
-
 def _chapter_dependencies(chapter_names):
 	"""{chapter: [the chapters it waits for]}, each once, for the given chapters."""
 	depends_on = {}
@@ -1047,16 +1045,13 @@ def _path_rows(chapters, depends_on, dates=None):
 	Progress, Blocked) and not done. `dates`: {chapter: (planned_start, target_date)} to try other
 	dates for some of them (the proposal preview)."""
 	dates = dates or {}
-	return [
-		{
-			"name": c.name,
-			"planned_start": dates.get(c.name, (c.planned_start, c.target_date))[0],
-			"target_date": dates.get(c.name, (c.planned_start, c.target_date))[1],
-			"depends_on": depends_on.get(c.name, []),
-		}
-		for c in chapters
-		if c.status in CHAPTER_STATUSES_ON_CRITICAL_PATH and not _target_reached(c)
-	]
+	rows = []
+	for c in chapters:
+		if c.status not in CHAPTER_STATUSES_ON_CRITICAL_PATH or _target_reached(c):
+			continue
+		start, end = dates.get(c.name, (c.planned_start, c.target_date))
+		rows.append({"name": c.name, "planned_start": start, "target_date": end, "depends_on": depends_on.get(c.name, [])})
+	return rows
 
 
 def _baseline_rows(implementation):
@@ -1220,7 +1215,7 @@ def get_roadmap(implementation):
 	path = critical_path(_path_rows(chapters, depends_on))["items"]
 
 	baseline, baseline_chapters, baseline_features = _baseline_rows(implementation)
-	side = _plan_side(implementation)
+	side = side_of(implementation)
 	# open date and target level proposals per chapter (#2219), drawn as an outline on its bar
 	proposals = {}
 	for row in _change_rows(
@@ -1362,8 +1357,6 @@ def get_roadmap(implementation):
 
 
 # Decisions on plan changes (#2219): proposals, direct edits and their decisions, for both sides.
-OPEN_CHANGE_STATUSES = ("Proposed", "Agreed")
-AWAITING_CUSTOMER = "Applied – awaiting customer"
 CHANGE_FIELDS = (
 	"name",
 	"change_type",
@@ -1389,8 +1382,6 @@ def _waiting_for(change):
 	"""Which side must act: the other side of a proposal, the customer on a direct edit, phamos on
 	a dispute (to settle it, e.g. in the next meeting). None once decided or while it waits for
 	its meeting (Agreed)."""
-	from phamos.phamos.doctype.implementation_change.implementation_change import proposer_side
-
 	if change.status == "Proposed":
 		return {"phamos": "customer", "customer": "phamos"}.get(proposer_side(change))
 	if change.status == AWAITING_CUSTOMER:
@@ -1402,8 +1393,6 @@ def _waiting_for(change):
 
 def _change_actions(change, side):
 	"""What the viewer's side may do with a change, as buttons (the API checks it again)."""
-	from phamos.phamos.doctype.implementation_change.implementation_change import proposer_side
-
 	if not side:
 		return []
 	if change.status == "Proposed":
@@ -1428,8 +1417,6 @@ def _change_rows(implementation, side, filters=None):
 	what, why, who proposed and decided, and what waits for whom. Names only, no e-mail
 	addresses. Staff and customers see the same rows (#2219 decision 8); `actions` depend on
 	`side`."""
-	from phamos.phamos.doctype.implementation_change.implementation_change import TITLE_FIELDS
-
 	changes = frappe.get_all(
 		"Implementation Change",
 		filters={"implementation": implementation, **(filters or {})},
@@ -1500,13 +1487,16 @@ def _change_rows(implementation, side, filters=None):
 
 def _decisions_waiting(implementation):
 	"""How many plan changes wait for the viewer's side (the count in the nav and on the Overview)."""
-	side = _plan_side(implementation)
+	side = side_of(implementation)
 	if not side:
 		return 0
-	rows = _change_rows(
-		implementation, side, {"status": ["in", ("Proposed", AWAITING_CUSTOMER, "Disputed")]}
+	# only what _waiting_for reads: this runs on every Overview load
+	changes = frappe.get_all(
+		"Implementation Change",
+		filters={"implementation": implementation, "status": ["in", ("Proposed", AWAITING_CUSTOMER, "Disputed")]},
+		fields=["status", "agreed_by_phamos", "agreed_by_customer"],
 	)
-	return sum(1 for row in rows if row["waiting_for"] == side)
+	return sum(1 for change in changes if _waiting_for(change) == side)
 
 
 @frappe.whitelist()
@@ -1514,7 +1504,7 @@ def get_changes(implementation):
 	"""Every plan change of the implementation for the Decisions page (#2219), newest first, with
 	what waits for the viewer and what they may do."""
 	_require_implementation(implementation)
-	side = _plan_side(implementation)
+	side = side_of(implementation)
 	rows = _change_rows(implementation, side)
 	return {
 		"side": side,
