@@ -15,7 +15,9 @@ export function isShown(question, values) {
 	const rules = question.show_if || {}
 	return Object.entries(rules).every(([key, allowed]) => {
 		const value = question.item && values[`${key}|${question.item}`] !== undefined ? values[`${key}|${question.item}`] : values[key]
-		return (Array.isArray(allowed) ? allowed : [allowed]).includes(value)
+		const options = Array.isArray(allowed) ? allowed : [allowed]
+		// a multi answer is a list: one of its options is enough
+		return (Array.isArray(value) ? value : [value]).some((one) => options.includes(one))
 	})
 }
 

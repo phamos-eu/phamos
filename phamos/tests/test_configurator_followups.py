@@ -782,3 +782,176 @@ class TestProcessesTeam(FollowupTestBase):
 		self.as_guest(engine.save_followup, last.name, self.token(last.name),
 			{**last_answers, "it_support": "External partner", "daily_users": "6–20"}, 1)
 		self.assertEqual(frappe.db.get_value("Configurator Follow-up", last.name, "status"), "Completed")
+
+
+class TestIntegrations(FollowupTestBase):
+	"""The question set "Integrations" (phamos/phamos#1791): a part per third-party app or system."""
+
+	KEY = "integrations"
+
+	def setUp(self):
+		super().setUp()
+		from phamos.configurator.followups.integrations import DEFINITION
+
+		followups._registry[self.KEY] = DEFINITION  # the base narrows the registry to the test sets
+
+	def config(self, answers, email="cfu-prospect@example.com"):
+		configuration = self.configuration(self.lead(email), email=email)
+		configuration.db_set("answers", json.dumps(answers))
+		configuration.reload()
+		return configuration
+
+	def parts(self, integrations, email="cfu-prospect@example.com"):
+		"""The set's rows for a configuration whose step-1 answers list `integrations`; part 1 Sent."""
+		configuration = self.config({"integrations": integrations}, email)
+		engine.schedule_set(configuration, self.KEY)
+		rows = [frappe.get_doc("Configurator Follow-up", r.name) for r in self.rows(configuration.name,
+			question_set=self.KEY)]
+		rows[0].db_set("status", "Sent")
+		return rows
+
+	def page(self, row):
+		return self.as_guest(engine.get_followup, row.name, self.token(row.name))
+
+	def layout(self, row):
+		"""(block headings, set-level question keys) of one part."""
+		sections = self.page(row)["sections"]
+		return ([s["title"] for s in sections if s["item"]],
+			[q["key"] for s in sections if not s["item"] for q in s["questions"]])
+
+	def save(self, row, answers):
+		row.db_set("status", "Sent")
+		self.as_guest(engine.save_followup, row.name, self.token(row.name), answers, 1)
+
+	def test_each_integration_has_a_page_and_the_ai_question_comes_last(self):
+		rows = self.parts(["DATEV", "Webshop", "Bank"])
+		self.assertEqual([(r.part, r.part_count) for r in rows], [(1, 3), (2, 3), (3, 3)])
+		self.assertEqual([self.layout(r) for r in rows], [(["DATEV"], []), (["Webshop"], []),
+			(["Bank"], ["ai_used", "ai_tool"])], "the heading is the name typed in step 1")
+
+	def test_the_same_name_twice_is_one_integration_and_at_most_ten(self):
+		names = ["DATEV", " datev ", "Shop | B2B", *[f"App {i}" for i in range(12)]]
+		configuration = self.config({"integrations": names})
+		items = followups.block_items(followups.get_set(self.KEY), configuration)
+		self.assertEqual(items[:3], ["DATEV", "Shop | B2B", "App 0"], "first spelling kept, a | is fine in a key")
+		self.assertEqual(len(items), followups.MAX_INTEGRATIONS)
+
+	def test_offered_only_with_integrations(self):
+		configuration = self.config({"integrations": []})
+		self.assertNotIn(self.KEY, engine.remaining_sets(configuration))
+		self.assertRaises(frappe.ValidationError, engine.schedule_set, configuration, self.KEY)
+		self.assertIn(self.KEY, engine.remaining_sets(self.config({"integrations": ["DATEV"]}, "cfu-second@example.com")))
+
+	def test_the_time_hint_per_part_and_the_next_part_by_name(self):
+		rows = self.parts(["DATEV", "Webshop", "Bank"])
+		# an integration: 3 closed questions and a text, 70 s
+		self.assertEqual([self.page(r)["set"]["minutes"] for r in rows], [1, 1, 1])
+		configuration = frappe.get_doc("Implementation Configuration", rows[0].configuration)
+		self.assertEqual(followups.minutes_of(followups.get_set(self.KEY), configuration), 4, "the card: all parts")
+		for row, item, following in zip(rows, ("DATEV", "Webshop"), ("Webshop", "Bank")):
+			self.save(row, {f"direction|{item}": "Both ways", f"depth|{item}": "Manual"})
+			finish = self.page(row)["finish"]
+			self.assertEqual((finish["next_title"], finish["next_minutes"]), (following, 1))
+
+	def test_block_answers_are_keyed_by_integration_and_direction_and_depth_are_required(self):
+		datev, _bank = self.parts(["DATEV", "Bank"])
+		answers = {"direction|DATEV": "Out of ERPNext", "depth|DATEV": "Scheduled", "volume|DATEV": "100–1,000"}
+		for missing in ("direction|DATEV", "depth|DATEV"):
+			self.assertRaises(frappe.ValidationError, self.save, datev, {k: v for k, v in answers.items() if k != missing})
+		self.save(datev, answers)
+		datev.reload()
+		self.assertEqual([(a.question_key, a.block_item, a.value) for a in datev.answers],
+			[("direction", "DATEV", "Out of ERPNext"), ("depth", "DATEV", "Scheduled"), ("volume", "DATEV", "100–1,000")])
+
+	def test_the_mail_subject_names_the_part(self):
+		from phamos.configurator.setup import DEFAULT_TEMPLATES, SUBJECTS
+		from phamos.patches.v1_0.followup_subjects_name_the_part import execute
+
+		frappe.db.set_value("Email Template", DEFAULT_TEMPLATES["reminder"]["de"], "subject", "Edited by Sales")
+		execute()
+		self.assertEqual(frappe.db.get_value("Email Template", DEFAULT_TEMPLATES["invite"]["en"], "subject"),
+			SUBJECTS[("invite", "en")], "a template still on the old default gets the new subject")
+		self.assertEqual(frappe.db.get_value("Email Template", DEFAULT_TEMPLATES["reminder"]["de"], "subject"),
+			"Edited by Sales", "wording Sales edited stays")
+		datev, bank = self.parts(["DATEV", "Bank"])
+		self.assertEqual(mail_subject(datev), "DATEV: 4 short questions for your quotation (part 1 of 2)")
+		self.assertEqual(mail_subject(bank, language="de"), "Bank: 4 kurze Fragen zu Ihrem Angebot (Teil 2 von 2)")
+		self.assertEqual(mail_subject(datev, "reminder"), "Reminder: DATEV (part 1 of 2)")
+
+	def test_register_checks_the_new_options(self):
+		from phamos.configurator.followups.integrations import DEFINITION
+
+		for change in ({"blocks": {**DEFINITION["blocks"], "per_part": 0}}, {"ai_question": "first"}, {"offered": True}):
+			self.assertRaises(ValueError, followups.register, {**DEFINITION, "key": "_test_bad", **change})
+		self.assertNotIn("_test_bad", followups._registry)
+
+
+def mail_subject(row, kind="invite", language="en"):
+	"""The subject `row`'s mail gets (the Communication is made, nothing is sent in tests)."""
+	row.db_set("language", language)
+	name = engine.send_mail(row, frappe.get_doc("Implementation Configuration", row.configuration), kind)
+	return frappe.db.get_value("Communication", name, "subject")
+
+
+class TestDataMigration(FollowupTestBase):
+	"""The question set "Data migration" (phamos/phamos#1791): legacy master and transaction data."""
+
+	KEY = "data_migration"
+	ANSWERS = {"sources": ["Spreadsheets"], "data_quality": "3", "migrated_before": "No"}
+
+	def setUp(self):
+		super().setUp()
+		from phamos.configurator.followups.data_migration import DEFINITION
+
+		followups._registry[self.KEY] = DEFINITION
+
+	def config(self, answers, email="cfu-prospect@example.com"):
+		configuration = self.configuration(self.lead(email), email=email)
+		configuration.db_set("answers", json.dumps(answers))
+		configuration.reload()
+		return configuration
+
+	def row(self, migration="master_data"):
+		configuration = self.config({"migration": migration})
+		row = engine.schedule_set(configuration, self.KEY)
+		row.db_set("status", "Sent")
+		return row
+
+	def save(self, row, answers):
+		self.as_guest(engine.save_followup, row.name, self.token(row.name), answers, 1)
+
+	def test_not_offered_when_starting_fresh(self):
+		self.assertNotIn(self.KEY, engine.remaining_sets(self.config({"migration": "none"})))
+		for i, answers in enumerate(({"migration": "history"}, {})):
+			self.assertIn(self.KEY, engine.remaining_sets(self.config(answers, f"cfu-{i}@example.com")))
+
+	def test_one_part_and_the_required_questions(self):
+		row = self.row()
+		self.assertEqual(row.part_count, 1)
+		page = self.as_guest(engine.get_followup, row.name, self.token(row.name))
+		self.assertEqual(page["set"]["title"], "Data migration")
+		for missing in self.ANSWERS:
+			self.assertRaises(frappe.ValidationError, self.save, row,
+				{k: v for k, v in self.ANSWERS.items() if k != missing})
+		self.save(row, {**self.ANSWERS, "transaction_data": ["Open invoices", "Past years"], "history_years": "2–3 years"})
+		row.reload()
+		self.assertEqual(row.status, "Completed")
+		self.assertIn(("history_years", "2–3 years"), [(a.question_key, a.value) for a in row.answers])
+
+	def test_the_years_only_after_past_years(self):
+		row = self.row("history")
+		self.save(row, {**self.ANSWERS, "transaction_data": ["Open invoices"], "history_years": "> 3 years"})
+		row.reload()
+		self.assertNotIn("history_years", [a.question_key for a in row.answers], "hidden, so not stored")
+
+	def test_short_labels_are_translated_in_their_own_context(self):
+		row = self.row()
+		row.db_set("language", "de")
+		page = self.as_guest(engine.get_followup, row.name, self.token(row.name))
+		labels = {o["label"] for s in page["sections"] for q in s["questions"] if q["key"] == "master_data"
+			for o in q["options"]}
+		self.assertIn("Mitarbeitende", labels)
+		self.assertNotEqual(frappe._("Employees", lang="de"), "Mitarbeitende", "ERPNext's wording stays elsewhere")
+
+	def test_a_set_of_one_part_keeps_its_title_in_the_subject(self):
+		self.assertEqual(mail_subject(self.row()), "Data migration: a few questions for your quotation")
