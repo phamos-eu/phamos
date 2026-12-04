@@ -21,27 +21,21 @@
 					v-for="option in options"
 					:key="option.kind"
 					type="button"
-					class="flex flex-1 items-center justify-center gap-1 rounded-md px-2 py-1 text-xs"
+					class="flex flex-1 flex-col items-center justify-center gap-1 rounded-md px-2 py-1.5 text-xs"
 					:class="kind === option.kind ? 'bg-surface-white font-medium text-ink-gray-9 shadow-sm' : 'text-ink-gray-6 hover:text-ink-gray-8'"
+					:title="option.mode"
 					:data-testid="`status-${option.kind || 'available'}`"
 					@click="kind = option.kind"
 				>
-					<FeatherIcon :name="option.icon" class="h-3.5 w-3.5" />
-					{{ option.label }}
+					<span class="flex items-center gap-1">
+						<FeatherIcon :name="option.icon" class="h-3.5 w-3.5" />
+						{{ option.label }}
+					</span>
+					<!-- What being approached means in this status (#2292). -->
+					<span class="flex items-center gap-1.5 opacity-70" :data-testid="`status-mode-${option.kind || 'available'}`">
+						<FeatherIcon v-for="icon in statusModeIcons(option.kind)" :key="icon" :name="icon" class="h-3 w-3" />
+					</span>
 				</button>
-			</div>
-			<!-- What being approached means in this status (#2292). -->
-			<div class="flex gap-1 px-1" data-testid="status-modes">
-				<div
-					v-for="option in options"
-					:key="option.kind"
-					class="flex flex-1 items-center justify-center gap-1.5"
-					:class="kind === option.kind ? 'text-ink-gray-7' : 'text-ink-gray-4'"
-					:title="option.mode"
-					:data-testid="`status-mode-${option.kind || 'available'}`"
-				>
-					<FeatherIcon v-for="icon in option.modeIcons" :key="icon" :name="icon" class="h-3 w-3" />
-				</div>
 			</div>
 			<p class="text-xs text-ink-gray-5" data-testid="status-mode-text">{{ selected.mode }}</p>
 			<form v-if="kind" class="space-y-3" @submit.prevent="save">
@@ -94,6 +88,7 @@ import { computed, nextTick, onMounted, ref, watch } from "vue"
 import { Button, FeatherIcon, FormControl } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
 import { fromLocalInput, myZone, toLocalInput, tomorrowAt } from "../utils/ophiceTime.js"
+import { statusModeIcons } from "../utils/statusModes.js"
 
 const props = defineProps({
 	/** My current status or null */
@@ -103,27 +98,24 @@ const props = defineProps({
 })
 const emit = defineEmits(["close"])
 
-// modeIcons / mode: what happens when someone walks up to me in this status (#2292).
+// mode: what happens when someone walks up to me in this status (#2292).
 const options = [
 	{
 		kind: "",
 		icon: "check-circle",
 		label: __("Available"),
-		modeIcons: ["mic", "video"],
 		mode: __("Others can walk up to you. Your microphone and camera are on right away."),
 	},
 	{
 		kind: "brb",
 		icon: "coffee",
 		label: __("Be right back"),
-		modeIcons: ["mic-off", "video-off"],
 		mode: __("Others can walk up to you. You join muted and turn microphone and camera on yourself."),
 	},
 	{
 		kind: "away",
 		icon: "moon",
 		label: __("Away"),
-		modeIcons: ["phone-off"],
 		mode: __("Nobody can walk up to you or call you."),
 	},
 ]
