@@ -1,7 +1,8 @@
 <template>
 	<!-- The configurator's stages A–F and H (#2246). Answers live in the browser (storage + file);
 	     "Send to phamos" (#2247) goes into the slot. In staff mode (#2248) the answers describe a record
-	     and "Save" stores them as its Draft configuration. -->
+	     and "Save" stores them in its one configuration (the visitor's, if they sent one); "Save revision" keeps
+	     a snapshot of it (#2269). -->
 	<div class="flex min-h-full flex-col bg-surface-gray-1">
 		<StageHeader
 			:stages="stages"
@@ -67,6 +68,20 @@
 					<Button v-if="record" variant="solid" size="md" :loading="saving" @click="save">{{ __("Save") }}</Button>
 					<Button :variant="record ? 'subtle' : 'solid'" size="md" @click="download">{{ __("Download my answers") }}</Button>
 					<Button size="md" variant="ghost" @click="startOver">{{ __("Start over") }}</Button>
+				</div>
+				<!-- Staff mode: keep this state as a revision of the configuration (#2269). -->
+				<div v-if="record" class="flex flex-wrap items-end gap-2">
+					<label class="flex min-w-[16rem] flex-1 flex-col gap-1 text-sm text-ink-gray-7">
+						{{ __("Note for the revision (optional)") }}
+						<input
+							v-model="revisionNote"
+							type="text"
+							maxlength="500"
+							class="rounded border border-outline-gray-2 bg-surface-white px-2 py-1.5 text-base text-ink-gray-9"
+						/>
+					</label>
+					<Button size="md" :loading="savingRevision" @click="saveRevision">{{ __("Save revision") }}</Button>
+					<span v-if="revisionMessage" class="w-full text-sm text-ink-gray-6" role="status">{{ revisionMessage }}</span>
 				</div>
 				<!-- "Send to phamos" (#2247), only where sending is possible. -->
 				<section v-if="canSend && !record" class="mt-6 rounded-lg border border-outline-gray-2 bg-surface-white p-4">
@@ -456,6 +471,9 @@ function readRecord() {
 const record = ref(readRecord())
 const recordError = ref("")
 const saving = ref(false)
+const savingRevision = ref(false)
+const revisionNote = ref("")
+const revisionMessage = ref("")
 const saveError = ref("")
 const savedOn = ref("")
 
@@ -475,7 +493,7 @@ const recordStatus = computed(() => {
 	return (
 		{
 			staff: __("Its Draft configuration is loaded."),
-			visitor: __("Started from the visitor's configuration; that one stays unchanged."),
+			visitor: __("The configuration the visitor sent is loaded. Saving changes it; its revision 1 keeps what they sent."),
 			implementation: __("Prefilled from the implementation's modules."),
 			empty: __("Nothing saved yet."),
 		}[record.value.source] || ""
@@ -494,6 +512,8 @@ async function pickRecord(picked) {
 	recordError.value = ""
 	saveError.value = ""
 	savedOn.value = ""
+	revisionMessage.value = ""
+	revisionNote.value = ""
 	if (!picked) {
 		if (record.value && hasAnswers() && !window.confirm(__("Work as a visitor again? The answers on this page will be cleared."))) return
 		if (record.value) Object.assign(answers, emptyAnswers())
@@ -527,12 +547,34 @@ async function save() {
 			name: record.value.name,
 			payload: JSON.stringify({ schema: 1, answers: normalizeAnswers(answers) }),
 		})
-		writeRecord({ ...record.value, source: "staff", configuration: result.configuration })
+		writeRecord({ ...record.value, source: result.source || "staff", configuration: result.configuration })
 		savedOn.value = new Intl.DateTimeFormat(props.lang, { timeStyle: "short" }).format(new Date())
+		return true
 	} catch (e) {
 		saveError.value = messageOf(e) || __("Saving did not work. Please try again.")
+		return false
 	} finally {
 		saving.value = false
+	}
+}
+
+/** Save, then keep the saved state as a revision with the optional note. */
+async function saveRevision() {
+	if (!record.value || savingRevision.value) return
+	revisionMessage.value = ""
+	if (!(await save())) return
+	savingRevision.value = true
+	try {
+		const result = await post("phamos.configurator.revisions.save_revision", {
+			configuration: record.value.configuration,
+			note: revisionNote.value,
+		})
+		revisionMessage.value = result.message
+		if (result.revision) revisionNote.value = ""
+	} catch (e) {
+		revisionMessage.value = messageOf(e) || __("The revision could not be saved. Please try again.")
+	} finally {
+		savingRevision.value = false
 	}
 }
 
