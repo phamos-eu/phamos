@@ -16,29 +16,33 @@
 		</template>
 		<div ref="root" class="space-y-3">
 			<div v-if="$slots.top" class="text-xs font-medium text-ink-gray-5">{{ __("Availability") }}</div>
-			<div class="flex gap-1 rounded-lg bg-surface-gray-2 p-1">
+			<!-- One click on a tile sets the status (#2292); note and time below save on Enter or change. -->
+			<div class="grid grid-cols-3 gap-1 rounded-lg bg-surface-gray-2 p-1">
 				<button
 					v-for="option in options"
 					:key="option.kind"
 					type="button"
-					class="flex flex-1 flex-col items-center justify-center gap-1 rounded-md px-2 py-1.5 text-xs"
-					:class="kind === option.kind ? 'bg-surface-white font-medium text-ink-gray-9 shadow-sm' : 'text-ink-gray-6 hover:text-ink-gray-8'"
-					:title="option.mode"
+					class="flex h-full flex-col items-center gap-1 rounded-md px-1.5 py-2 text-center text-xs"
+					:class="kind === option.kind ? 'bg-surface-white text-ink-gray-9 shadow-sm' : 'text-ink-gray-6 hover:bg-surface-gray-3 hover:text-ink-gray-8'"
+					:aria-pressed="kind === option.kind"
+					:disabled="busy"
 					:data-testid="`status-${option.kind || 'available'}`"
-					@click="kind = option.kind"
+					@click="pick(option)"
 				>
-					<span class="flex items-center gap-1">
-						<FeatherIcon :name="option.icon" class="h-3.5 w-3.5" />
+					<span class="flex items-center gap-1" :class="{ 'font-medium': kind === option.kind }">
+						<FeatherIcon :name="option.icon" class="h-3.5 w-3.5 flex-shrink-0" />
 						{{ option.label }}
 					</span>
 					<!-- What being approached means in this status (#2292). -->
 					<span class="flex items-center gap-1.5 opacity-70" :data-testid="`status-mode-${option.kind || 'available'}`">
 						<FeatherIcon v-for="icon in statusModeIcons(option.kind)" :key="icon" :name="icon" class="h-3 w-3" />
 					</span>
+					<span class="text-[11px] leading-snug" :class="kind === option.kind ? 'text-ink-gray-6' : 'text-ink-gray-5'">
+						{{ option.mode }}
+					</span>
 				</button>
 			</div>
-			<p class="text-xs text-ink-gray-5" data-testid="status-mode-text">{{ selected.mode }}</p>
-			<form v-if="kind" class="space-y-3" @submit.prevent="save">
+			<form v-if="kind" class="space-y-3" @submit.prevent="save({ close: true })">
 				<FormControl
 					v-model="note"
 					:label="__('Note')"
@@ -53,6 +57,7 @@
 						v-model="backAt"
 						type="datetime-local"
 						:min="minInput"
+						@change="save()"
 						class="form-input w-full rounded border-outline-gray-2 bg-surface-gray-2 text-sm text-ink-gray-9"
 						data-testid="status-back-at"
 					/>
@@ -62,7 +67,7 @@
 							:key="quick.label"
 							type="button"
 							class="rounded-full bg-surface-gray-2 px-2 py-0.5 text-xs text-ink-gray-7 hover:bg-surface-gray-3"
-							@click="backAt = toLocalInput(quick.at())"
+							@click="setBackAt(quick.at())"
 						>
 							{{ quick.label }}
 						</button>
@@ -71,21 +76,17 @@
 						{{ __("Your time zone: {0}. Everyone sees the time on their own clock.", [zone || "?"]) }}
 					</p>
 				</div>
-				<p v-else class="text-xs text-ink-gray-5">{{ __("Shown above your chip until you move again.") }}</p>
+				<p v-else class="text-xs text-ink-gray-5">{{ __("Shown above your chip until you move again. Enter saves the note.") }}</p>
 				<button type="submit" class="hidden" />
 			</form>
 			<p v-if="error" class="text-xs text-ink-red-4">{{ error }}</p>
-			<div class="flex justify-end gap-2">
-				<Button variant="ghost" @click="$emit('close')">{{ __("Cancel") }}</Button>
-				<Button variant="solid" :loading="busy" data-testid="status-save" @click="save">{{ __("Set status") }}</Button>
-			</div>
 		</div>
 	</div>
 </template>
 
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from "vue"
-import { Button, FeatherIcon, FormControl } from "frappe-ui"
+import { FeatherIcon, FormControl } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
 import { fromLocalInput, myZone, toLocalInput, tomorrowAt } from "../utils/ophiceTime.js"
 import { statusModeIcons } from "../utils/statusModes.js"
@@ -134,7 +135,6 @@ const quicks = [
 ]
 
 const kind = ref(props.status?.kind || "")
-const selected = computed(() => options.find((option) => option.kind === kind.value) || options[0])
 const note = ref(props.status?.note || "")
 const backAt = ref(toLocalInput(props.status?.until ? new Date(props.status.until) : inMinutes(60)()))
 const minInput = computed(() => toLocalInput(new Date()))
@@ -149,7 +149,19 @@ function focusFirst() {
 watch(kind, focusFirst)
 onMounted(focusFirst)
 
-async function save() {
+/** A tile: the status is set at once. Available closes the menu; the others stay open for a note
+ * (and Away's time), which save on Enter or change. */
+function pick(option) {
+	kind.value = option.kind
+	return save({ close: !option.kind })
+}
+
+function setBackAt(date) {
+	backAt.value = toLocalInput(date)
+	return save()
+}
+
+async function save({ close = false } = {}) {
 	error.value = ""
 	let until = ""
 	if (kind.value === "away") {
@@ -164,7 +176,7 @@ async function save() {
 	busy.value = true
 	try {
 		await props.onSave({ kind: kind.value, note: kind.value ? note.value : "", until, tz: zone })
-		emit("close")
+		if (close) emit("close")
 	} catch (e) {
 		error.value = e?.message || __("The status could not be set.")
 	} finally {
