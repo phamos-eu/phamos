@@ -7,7 +7,10 @@ import {
 	loadPrefs,
 	planningRedirect,
 	PREFS_KEY,
-	proposeDateChangeUrl,
+	canProposeFor,
+	openProposal,
+	proposalDates,
+	proposalsToSend,
 	savePrefs,
 	stackFeatures,
 } from "./roadmapView.js"
@@ -52,19 +55,7 @@ describe("remembered zoom and baseline toggle", () => {
 	})
 })
 
-describe("links", () => {
-	it("opens a prefilled date change for the chapter in Desk", () => {
-		const url = proposeDateChangeUrl("IMP-0001", "CH 1 & 2")
-		expect(url.startsWith("/app/implementation-change/new?")).toBe(true)
-		const query = new URLSearchParams(url.split("?")[1])
-		expect(Object.fromEntries(query)).toEqual({
-			implementation: "IMP-0001",
-			change_type: "Dates",
-			target_doctype: "Implementation Chapter",
-			target_name: "CH 1 & 2",
-		})
-	})
-
+describe("redirect", () => {
 	it("sends the old Planning page to the Roadmap of the same implementation", () => {
 		expect(planningRedirect({ params: { implementation: "IMP-0001" } })).toEqual({
 			name: "Roadmap",
@@ -135,6 +126,8 @@ describe("ganttData", () => {
 			slackDays: 0,
 			shiftDays: 10,
 			baseline: { start: "2026-11-02", end: "2026-11-20" },
+			proposal: null,
+			proposed: false,
 		})
 	})
 
@@ -216,3 +209,36 @@ describe("levelStep", () => {
 	})
 })
 
+describe("proposals (#2243)", () => {
+	const dates = { name: "CHG-1", change_type: "Dates", values: [{ field: "target_date", old: "2026-11-30", new: "2026-12-14" }] }
+	const level = { name: "CHG-2", change_type: "Target level", values: [{ field: "target_level", old: 4, new: 5 }] }
+	const chapter = (extra = {}) => ({ name: "CH-1", chapter: "CH-1", status: "Planned", planned_start: "2026-11-02", target_date: "2026-11-30", target_level: 4, proposals: [], ...extra })
+
+	it("lets the viewer propose for agreed chapters only", () => {
+		expect(canProposeFor(chapter(), true)).toBe(true)
+		expect(canProposeFor(chapter(), false)).toBe(false)
+		expect(canProposeFor(chapter({ status: "Draft" }), true)).toBe(false)
+		expect(canProposeFor(chapter({ status: "Cancelled" }), true)).toBe(false)
+		expect(canProposeFor({ name: "item:R-1", chapter: null }, true)).toBe(false)
+	})
+
+	it("draws the outline at the proposed dates, the current one where a date isn't proposed", () => {
+		expect(proposalDates(chapter({ proposals: [dates, level] }))).toEqual({ start: "2026-11-02", end: "2026-12-14" })
+		expect(proposalDates(chapter({ proposals: [level] }))).toBeNull()
+		expect(openProposal(chapter({ proposals: [dates, level] }), "Target level").name).toBe("CHG-2")
+		const [bar] = ganttData({ modules: [{ module: "M", bars: [chapter({ proposals: [dates] })] }] }).rows[0].bars
+		expect([bar.proposal, bar.proposed]).toEqual([{ start: "2026-11-02", end: "2026-12-14" }, true])
+		const [plain] = ganttData({ modules: [{ module: "M", bars: [chapter()] }] }).rows[0].bars
+		expect([plain.proposal, plain.proposed]).toEqual([null, false])
+	})
+
+	it("sends only what differs, one proposal per type, and none for a type already open", () => {
+		const form = { planned_start: "2026-11-02", target_date: "2026-12-14", target_level: 5 }
+		expect(proposalsToSend(chapter(), form)).toEqual([
+			{ change_type: "Dates", values: { target_date: "2026-12-14" } },
+			{ change_type: "Target level", values: { target_level: 5 } },
+		])
+		expect(proposalsToSend(chapter(), { planned_start: "2026-11-02", target_date: "2026-11-30", target_level: "4" })).toEqual([])
+		expect(proposalsToSend(chapter({ proposals: [dates] }), form)).toEqual([{ change_type: "Target level", values: { target_level: 5 } }])
+	})
+})

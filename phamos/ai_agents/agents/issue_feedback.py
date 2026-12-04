@@ -262,7 +262,7 @@ def suggest_prompt_rule(doc, run, correction):
 
 	name = feedback.suggestion(key, run, make)
 	if name and created:  # only a new suggestion; a dismissed one is never reworded again (AI review on !1392)
-		frappe.enqueue(draft_wording, queue="long", timeout=120, skill=name, issue=doc.name, enqueue_after_commit=True)
+		frappe.enqueue(draft_wording, queue="default", timeout=120, skill=name, issue=doc.name, enqueue_after_commit=True)
 	return name
 
 
