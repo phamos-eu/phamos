@@ -37,6 +37,9 @@ COMMON_DOMAINS = {
 }
 MIN_NAME_LENGTH = 4
 MIN_PHONE_DIGITS = 7
+MAX_SUBJECT = 140
+# a phone number as written: digits with spaces, brackets, slashes, dots or dashes between them
+PHONE_LIKE = re.compile(r"\+?\d[\d\s()/.-]{5,}\d")
 
 
 # --- creating (from the chat) --------------------------------------------------------------------
@@ -89,11 +92,13 @@ def subject_with_number(subject, issue_name):
 	customer's answer back into the Issue when the mail client drops the message id (PM, 2026-11-28)."""
 	identifier = f"#{issue_name}"
 	text = cstr(subject).strip()
-	if identifier not in text:
-		# a bare number from the model, e.g. "(ISS-2026-00637)" or "ISS-2026-00637:", gives way to the identifier
-		text = re.sub(rf"\(?\s*{re.escape(issue_name)}\s*\)?\s*:?", "", text).strip(" -:–")
-		text = f"{text} ({identifier})" if text else identifier
-	return text[:140]
+	if identifier in text and len(text) <= MAX_SUBJECT:
+		return text
+	# a bare number from the model, e.g. "(ISS-2026-00637)" or "ISS-2026-00637:", gives way to the identifier;
+	# a long subject is cut before the identifier, never through it (AI review on !1389)
+	text = re.sub(rf"\(?\s*#?{re.escape(issue_name)}\s*\)?\s*:?", "", text).strip(" -:–")
+	suffix = f" ({identifier})"
+	return f"{text[:MAX_SUBJECT - len(suffix)].rstrip()}{suffix}" if text else identifier
 
 
 def issue_url(issue):
@@ -164,18 +169,19 @@ def letter_paragraphs(body):
 			paragraphs.append(current[:])
 			current.clear()
 
-	for i, line in enumerate(lines):
+	for line in lines:
 		text = line.strip()
 		if not text:
 			close()
 			continue
+		first = not paragraphs and not current
 		is_item = text.startswith(LIST_MARKS)
 		was_item = bool(current) and current[-1].startswith(LIST_MARKS)
 		if current and (is_item != was_item or _is_closing(text)):
 			close()  # a list stands apart from the text around it, and so does the closing line
 		current.append(text)
-		if i == 0 and text.endswith(","):
-			close()  # the salutation is a line of its own
+		if first and text.endswith(","):
+			close()  # the salutation is a line of its own, also after leading empty lines (AI review on !1389)
 	close()
 	return paragraphs
 
@@ -227,6 +233,13 @@ def get_drafts(issue):
 	return [_as_dict(frappe.get_doc("Communication", n)) for n in names]
 
 
+def on_issue_trash(doc, method=None):
+	"""Issue on_trash: its drafts go with it. They aren't linked through reference_name, so Frappe's own
+	cleanup of an Issue's Communications doesn't reach them (AI review on !1389)."""
+	for name in frappe.get_all("Communication", filters={ISSUE_FIELD: doc.name, DRAFT_FIELD: 1}, pluck="name"):
+		frappe.delete_doc("Communication", name, ignore_permissions=True)
+
+
 @frappe.whitelist(methods=["POST"])
 def discard_draft(name):
 	comm, issue = _draft(name, "write")
@@ -271,9 +284,12 @@ def confidentiality_problems(comm, issue):
 		elif domain not in COMMON_DOMAINS and domain not in own_domains and re.search(
 				rf"(?<![\w.-]){re.escape(domain)}(?!\w)", lowered):
 			problems.append(_("It contains another customer's domain: {0}").format(domain))
-	text_digits = _digits(text)
+	# each number as written, not all digits of the text run together: an Issue number and a year
+	# must not add up to a phone number (AI review on !1389)
+	written = [_digits(m).lstrip("0") for m in PHONE_LIKE.findall(text)]
 	for phone in _other_customer_phones(customer):
-		if len(phone) >= MIN_PHONE_DIGITS and phone in text_digits:
+		phone = phone.lstrip("0")
+		if len(phone) >= MIN_PHONE_DIGITS and any(_same_phone(phone, w) for w in written):
 			problems.append(_("It contains another party's phone number."))
 			break
 
@@ -284,6 +300,13 @@ def confidentiality_problems(comm, issue):
 		elif email not in allowed:
 			problems.append(_("Recipient {0} is not a contact of this Issue's customer.").format(email))
 	return list(dict.fromkeys(problems))
+
+
+def _same_phone(a, b):
+	"""The same number, with or without country code (1 to 3 digits): one ends with the other, leading
+	zeros dropped."""
+	short, long = sorted((a, b), key=len)
+	return len(short) >= MIN_PHONE_DIGITS and len(long) - len(short) <= 3 and long.endswith(short)
 
 
 def _contacts_of(customer, exclude=False):

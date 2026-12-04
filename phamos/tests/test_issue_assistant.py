@@ -1200,6 +1200,35 @@ class TestDrafts(ChatTestCase):
 		self.assertEqual(f("Fehlende Angaben (ISS-1)", "ISS-1"), "Fehlende Angaben (#ISS-1)")
 		self.assertEqual(f("ISS-1: Fehlende Angaben", "ISS-1"), "Fehlende Angaben (#ISS-1)")
 		self.assertEqual(f("Re: Fehlende Angaben (#ISS-1)", "ISS-1"), "Re: Fehlende Angaben (#ISS-1)")
+		# a long subject is cut before the identifier, which stays whole (AI review on !1389)
+		long = f("x" * 200, "ISS-2026-00637")
+		self.assertEqual(len(long), 140)
+		self.assertTrue(long.endswith(" (#ISS-2026-00637)"), long)
+		self.assertTrue(f("y" * 150 + " (#ISS-1)", "ISS-1").endswith("y (#ISS-1)"))
+
+	def test_salutation_after_leading_empty_lines_is_its_own_paragraph(self):
+		self.assertEqual(self.drafts.letter_paragraphs("\n  \nHallo Frau Berger,\nText.")[0], ["Hallo Frau Berger,"])
+
+	def test_phone_check_compares_numbers_as_written(self):
+		# AI review on !1389: digits of unrelated numbers must not run together into a phone number
+		contact = frappe.get_doc({"doctype": "Contact", "first_name": "Draft Other Phone",
+			"phone_nos": [{"phone": "+49 30 1234567"}],
+			"links": [{"link_doctype": "Customer", "link_name": self.OTHER}]}).insert(ignore_permissions=True)
+		self.addCleanup(frappe.delete_doc, "Contact", contact.name, force=1, ignore_permissions=True)
+		issue = frappe._dict(name="ISS-X", raised_by="", contact=None, customer=CUSTOMER)
+		check = self.drafts.confidentiality_problems
+		phone = "It contains another party's phone number."
+		with patch("phamos.ai_agents.agents.issue.customer_of", return_value=CUSTOMER):
+			self.assertIn(phone, check(frappe._dict(subject="x", content="Rufen Sie 030 / 123 45 67 an.",
+				recipients="", cc=""), issue))
+			self.assertNotIn(phone, check(frappe._dict(subject="x", content="Ticket 4930, 1234567 Stück",
+				recipients="", cc=""), issue))
+
+	def test_deleting_the_issue_deletes_its_drafts(self):
+		doc, draft, _reply = self.draft_via_chat()
+		self.assertTrue(draft)
+		frappe.delete_doc("Issue", doc.name, force=1, ignore_permissions=True)
+		self.assertFalse(frappe.db.exists("Communication", draft))
 
 	def test_draft_links_to_the_issue_in_the_implementation_cockpit(self):
 		impl = self.implementation()

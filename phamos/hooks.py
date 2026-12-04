@@ -500,6 +500,8 @@ doc_events = {
 		],
 		# the Issue Assistant's first look at a new Issue, in the background (#2111)
 		"after_insert": "phamos.ai_agents.agents.issue.on_issue_insert",
+		# the Issue Assistant's unsent e-mail drafts go with the Issue (#2229)
+		"on_trash": "phamos.ai_agents.agents.issue_drafts.on_issue_trash",
 	},
 	"Task": {
 		"after_insert": "phamos.api.issue_chat.on_task_insert",
