@@ -264,7 +264,7 @@ async function onStopProjectTimer({ result, percentBillable, activityType, manua
       stopProjectTick();
       activeProjectSession.value = null;
       projectElapsedSeconds.value = 0;
-      await Promise.all([loadMyProjects(), loadStats()]);
+      await Promise.all([loadAllProjects(), loadStats()]);
     });
     return;
   }
