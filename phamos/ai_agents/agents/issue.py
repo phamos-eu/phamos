@@ -283,12 +283,12 @@ def brief_lines(ctx):
 		by = frappe.utils.get_fullname(ctx.run.triggered_by)
 		lines.append(_("Started by hand by {0} (manual override).").format(by) if ctx.run.get("manual_override")
 			else _("Started by hand by {0}.").format(by))
-	lines.append(invitation_text())
 	return lines
 
 
 def invitation_text():
-	# where to talk to the assistant: it answers only there (#2228 decisions 1 and 2)
+	# where to talk to the assistant: it answers only there (#2228 decisions 1 and 2). Only in the chat brief,
+	# not on the run: anyone can reply in a thread under the brief, opened or not, and replies_to_bot answers
 	return _("Reply in this thread or @mention me to ask me something.")
 
 
@@ -303,10 +303,11 @@ def _usable(user):
 		and bool(_raven_user(user))
 
 
-def account_manager(doc):
+def account_manager(doc, usable=True):
+	"""The Implementation's account manager; with `usable`, only when they can read the chat."""
 	impl = doc.get("custom_implementation") or implementation_of(doc)
 	user = frappe.db.get_value("Implementation", impl, "account_manager") if impl else None
-	return user if _usable(user) else None
+	return user if not usable or _usable(user) else None
 
 
 def first_reader(ctx):
@@ -328,7 +329,8 @@ def prepare(ctx):
 	"""Before the skills: write in the language of the likely first reader. The suggested person is only
 	known after Classify, so the run starts with the account manager's (or the site's) language; the brief's
 	fixed lines follow the actual first reader in `finalize`."""
-	frappe.local.lang = user_language(account_manager(ctx.doc))
+	# their language even without a Raven account: the run's lines are written for them as well
+	frappe.local.lang = user_language(account_manager(ctx.doc, usable=False))
 
 
 def finalize(ctx):
@@ -341,6 +343,7 @@ def finalize(ctx):
 	ctx.summary = "\n".join(lines)
 	if not ctx.agent.raven_bot:
 		return
+	lines.append(invitation_text())
 	html = f"<p><strong>{escape_html(lines[0])}</strong></p><ul>" + "".join(
 		f"<li>{escape_html(line)}</li>" for line in lines[1:]
 	) + "</ul>"
