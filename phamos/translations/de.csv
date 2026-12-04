@@ -3184,7 +3184,6 @@ Weeks,Wochen
 Quarters,Quartale
 Compare with baseline,Mit Baseline vergleichen
 A baseline is set when the Planning meeting is submitted.,"Eine Baseline entsteht, wenn das Planungsmeeting gebucht wird."
-Propose a date change,Terminänderung vorschlagen
 {0} features,{0} Features
 "Nothing planned yet. Chapters and modules are planned in Desk, on the Implementation.","Noch nichts geplant. Kapitel und Module werden im Desk geplant, an der Implementation."
 1 chapter,1 Kapitel
@@ -3619,3 +3618,21 @@ Both sides agreed; it is applied when its Planning meeting is submitted.,"Beide 
 Applied,Angewendet
 Planned Start,Geplanter Start
 Target Date,Zieldatum
+A change is proposed,Eine Änderung ist vorgeschlagen
+A date proposal is open; decide on it first.,Ein Terminvorschlag ist offen; entscheiden Sie zuerst darüber.
+A target level proposal is open; decide on it first.,Ein Vorschlag zum Ziellevel ist offen; entscheiden Sie zuerst darüber.
+All decisions,Alle Entscheidungen
+Could not check the new dates,Die neuen Termine konnten nicht geprüft werden
+Could not send the proposal,Der Vorschlag konnte nicht gesendet werden
+End date unchanged,Endtermin unverändert
+End date {0},Endtermin {0}
+Open proposal,Offener Vorschlag
+"Overlaps {0}, which it waits for","Überschneidet sich mit {0}, auf das es wartet"
+"Overlaps {0}, which waits for it","Überschneidet sich mit {0}, das darauf wartet"
+Propose,Vorschlagen
+Propose a change,Änderung vorschlagen
+Propose a change to {0},Änderung an {0} vorschlagen
+Proposed by {0},Vorgeschlagen von {0}
+Proposed. The other side decides now.,Vorgeschlagen. Jetzt entscheidet die andere Seite.
+Proposed: {0} – {1},Vorgeschlagen: {0} – {1}
+proposed,vorgeschlagen
