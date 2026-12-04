@@ -13,7 +13,25 @@
   "options_section",
   "hosting_item_group",
   "column_break_options",
-  "sla_item_group"
+  "sla_item_group",
+  "followups_section",
+  "followups_enabled",
+  "first_followup_days",
+  "next_set_days",
+  "reminder_days",
+  "max_reminders",
+  "column_break_followups",
+  "pause_days",
+  "token_valid_days",
+  "set_order",
+  "followup_templates_section",
+  "invite_template_de",
+  "reminder_template_de",
+  "thanks_template_de",
+  "column_break_templates",
+  "invite_template_en",
+  "reminder_template_en",
+  "thanks_template_en"
  ],
  "fields": [
   {
@@ -70,11 +88,120 @@
    "label": "SLA Item Group",
    "options": "Item Group",
    "description": "The Items of this group are offered as support agreements (SLA)."
+  },
+  {
+   "fieldname": "followups_section",
+   "fieldtype": "Section Break",
+   "label": "Follow-up Questions"
+  },
+  {
+   "fieldname": "followups_enabled",
+   "fieldtype": "Check",
+   "label": "Follow-up Questions Enabled",
+   "default": "0",
+   "description": "Sends short question sets by mail after a prospect sent a configuration and confirmed on the summary page. While off, nothing is sent."
+  },
+  {
+   "fieldname": "first_followup_days",
+   "fieldtype": "Int",
+   "label": "First Mail After (Working Days)",
+   "default": "3",
+   "description": "Working days between the prospect's confirmation and the first mail."
+  },
+  {
+   "fieldname": "next_set_days",
+   "fieldtype": "Int",
+   "label": "Next Set After (Working Days)",
+   "default": "2",
+   "description": "Working days until the next set or part, when the prospect did not continue at once."
+  },
+  {
+   "fieldname": "reminder_days",
+   "fieldtype": "Int",
+   "label": "Reminder After (Working Days)",
+   "default": "4",
+   "description": "Working days without answers before a reminder goes out."
+  },
+  {
+   "fieldname": "max_reminders",
+   "fieldtype": "Int",
+   "label": "Max Reminders",
+   "default": "1",
+   "description": "Reminders per mail. After the last one the set pauses and the sales contact gets a ToDo."
+  },
+  {
+   "fieldname": "column_break_followups",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "pause_days",
+   "fieldtype": "Int",
+   "label": "Pause (Days)",
+   "default": "14",
+   "description": "How long a set waits when the prospect chooses to pause it."
+  },
+  {
+   "fieldname": "token_valid_days",
+   "fieldtype": "Int",
+   "label": "Link Valid (Days)",
+   "default": "60",
+   "description": "How long the link in a follow-up mail works."
+  },
+  {
+   "fieldname": "set_order",
+   "fieldtype": "Small Text",
+   "label": "Recommended Order",
+   "description": "The question sets in the order we recommend, one key per line. The prospect may choose another order."
+  },
+  {
+   "fieldname": "followup_templates_section",
+   "fieldtype": "Section Break",
+   "label": "Follow-up Mail Texts"
+  },
+  {
+   "fieldname": "invite_template_de",
+   "fieldtype": "Link",
+   "label": "Invite (German)",
+   "options": "Email Template"
+  },
+  {
+   "fieldname": "reminder_template_de",
+   "fieldtype": "Link",
+   "label": "Reminder (German)",
+   "options": "Email Template"
+  },
+  {
+   "fieldname": "thanks_template_de",
+   "fieldtype": "Link",
+   "label": "Thanks (German)",
+   "options": "Email Template"
+  },
+  {
+   "fieldname": "column_break_templates",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "invite_template_en",
+   "fieldtype": "Link",
+   "label": "Invite (English)",
+   "options": "Email Template"
+  },
+  {
+   "fieldname": "reminder_template_en",
+   "fieldtype": "Link",
+   "label": "Reminder (English)",
+   "options": "Email Template"
+  },
+  {
+   "fieldname": "thanks_template_en",
+   "fieldtype": "Link",
+   "label": "Thanks (English)",
+   "options": "Email Template"
   }
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-11-30 10:00:00.000000",
+ "modified": "2026-12-01 20:00:00.000000",
  "modified_by": "Administrator",
  "module": "Configurator",
  "name": "Configurator Settings",

@@ -24,7 +24,7 @@ from phamos.api import dashboard_metrics as dm
 from phamos.cockpits.defaults import AGE_BUCKETS, OLDEST_LIMIT
 from phamos.cockpits.workdays import _employee
 
-ISSUE_DONE = ("Resolved", "Closed")
+ISSUE_DONE = ("Resolved", "Closed", "Merged")
 TASK_DONE = ("Completed", "Cancelled", "Template")
 RECENT_DAYS = 7
 DUE_SOON_DAYS = 7

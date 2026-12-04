@@ -4082,6 +4082,55 @@ Set the Repository URL first.,Bitte zuerst die Repository-URL setzen.
 Fetching the doctypes of {0} in the background. Reload the form in a few minutes.,Die Doctypes von {0} werden im Hintergrund abgerufen. Laden Sie das Formular in ein paar Minuten neu.
 Failed: {0},Fehlgeschlagen: {0}
 "Failed, see the Error Log.","Fehlgeschlagen, siehe Fehlerprotokoll."
+"Did you use an AI assistant for these answers? That is fine, it just helps us read them.","Haben Sie für diese Antworten einen KI-Assistenten genutzt? Das ist in Ordnung, es hilft uns nur beim Lesen."
+Partly,Teilweise
+Mostly,Überwiegend
+Which one?,Welchen?
+Please answer: {0},Bitte beantworten Sie: {0}
+Your next steps,Ihre nächsten Schritte
+Pick which questions come first,"Wählen Sie, welche Fragen zuerst kommen"
+"Over the next weeks we would like to ask you about a few things, about three minutes each. You choose the order.","In den nächsten Wochen würden wir Sie gern zu einigen Themen befragen, jeweils etwa drei Minuten. Sie bestimmen die Reihenfolge."
+Which would you like to start with?,Womit möchten Sie anfangen?
+May we send you a matching customer reference to read? It shows how a company like yours works with ERPNext.,"Dürfen wir Ihnen eine passende Kundenreferenz zum Lesen schicken? Sie zeigt, wie ein Unternehmen wie Ihres mit ERPNext arbeitet."
+for your project plan,zu Ihrem Projektplan
+for your quotation,zu Ihrem Angebot
+Follow-up questions stalled after the reminder: {0},Rückfragen nach der Erinnerung liegen geblieben: {0}
+These questions are already answered. Thank you.,Diese Fragen sind bereits beantwortet. Vielen Dank.
+This set can't be chosen.,Diese Fragen können nicht gewählt werden.
+Please finish these questions first.,Bitte schließen Sie zuerst diese Fragen ab.
+There is no further part.,Es gibt keinen weiteren Teil.
+These questions can't be sent at the moment.,Diese Fragen können gerade nicht verschickt werden.
+All follow-up questions answered: read the answers of {0},Alle Rückfragen beantwortet: Antworten zu {0} lesen
+All follow-up questions answered: {0},Alle Rückfragen beantwortet: {0}
+About {0} minutes,Etwa {0} Minuten
+I have read it,Ich habe sie gelesen
+Not for me,Nichts für mich
+Stop all follow-up questions?,Alle Rückfragen beenden?
+Pause these questions?,Diese Fragen pausieren?
+We will send you no more follow-up questions. Your configuration and your quotation request stay as they are.,Wir schicken Ihnen keine weiteren Rückfragen. Ihre Konfiguration und Ihre Angebotsanfrage bleiben bestehen.
+We will ask you again later. You can also come back with this link at any time.,Wir fragen Sie später noch einmal. Sie können auch jederzeit über diesen Link zurückkommen.
+"Yes, stop them","Ja, beenden"
+"Yes, pause","Ja, pausieren"
+Show the questions instead,Stattdessen die Fragen zeigen
+"Thank you, your answers are saved.","Vielen Dank, Ihre Antworten sind gespeichert."
+Continue with part {0} now,Jetzt mit Teil {0} weitermachen
+What comes next,Wie es weitergeht
+Continue now,Jetzt weitermachen
+That was all. We will get back to you soon.,Das war alles. Wir melden uns bald bei Ihnen.
+Finish,Abschließen
+Save and continue later,Speichern und später weitermachen
+Pause these questions,Fragen pausieren
+No more follow-up questions,Keine weiteren Rückfragen
+The questions could not be loaded. Please try again.,Die Fragen konnten nicht geladen werden. Bitte versuchen Sie es noch einmal.
+This link no longer works.,Dieser Link funktioniert nicht mehr.
+Saved. You can come back with the same link.,Gespeichert. Sie können mit demselben Link zurückkommen.
+That did not work. Please try again.,Das hat nicht funktioniert. Bitte versuchen Sie es noch einmal.
+Fine. We will send you the next questions by e-mail in a few days.,Gut. Wir schicken Ihnen die nächsten Fragen in ein paar Tagen per E-Mail.
+Done. You will get no more follow-up questions from us.,Erledigt. Sie erhalten keine weiteren Rückfragen von uns.
+Paused. We will ask you again on {0}.,Pausiert. Wir fragen Sie am {0} noch einmal.
+Set {0} of {1},Thema {0} von {1}
+part {0} of {1},Teil {0} von {1}
+About a minute,Etwa eine Minute
 Open GitLab Issue,GitLab-Issue öffnen
 Create another GitLab Issue,Weiteres GitLab-Issue anlegen
 Only labels from GitLab Labels,Nur Labels aus GitLab Labels
@@ -4093,3 +4142,5 @@ Issue Assistant: queued {0}. It starts when a background worker is free.,"Anfrag
 Issue Assistant: working on it since {0}.,Anfrage-Assistent: arbeitet daran seit {0}.
 Issue Assistant: done {0}. Its brief is in the Issue chat.,Anfrage-Assistent: fertig {0}. Seine Kurzinfo steht im Anfrage-Chat.
 Issue Assistant: failed {0}: {1},Anfrage-Assistent: fehlgeschlagen {0}: {1}
+Follow-ups Confirmed On,Rückfragen bestätigt am
+"When the prospect agreed on this configuration's summary page to get follow-up questions. Its questions start only after this, even if the Lead agreed for an earlier configuration.","Wann der Interessent auf der Zusammenfassung dieser Konfiguration Rückfragen zugestimmt hat. Erst danach beginnen ihre Rückfragen, auch wenn der Lead für eine frühere Konfiguration zugestimmt hat."

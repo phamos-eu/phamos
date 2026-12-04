@@ -37,6 +37,7 @@ LEAD_FIELDS = {
 
 def after_migrate():
 	ensure_lead_fields()
+	ensure_followup_templates()
 	ensure_lead_source(LEAD_SOURCE)
 	# phamos.marketing.setup sets the directions of existing sources only, and it runs before this hook.
 	if frappe.db.has_column("Lead Source", LEAD_DIRECTION_FIELD) and not frappe.db.get_value(
@@ -51,3 +52,96 @@ def ensure_lead_fields():
 	# and Frappe puts them at the end of the form, which is still correct, only less visible.
 	create_custom_fields(LEAD_FIELDS, update=True)
 	frappe.clear_cache(doctype="Lead")
+
+
+# --- follow-up mails (#1787) ------------------------------------------------------------------------------------
+
+DEFAULT_TEMPLATES = {
+	kind: {lang: f"Configurator Follow-up {kind.title()} ({lang.upper()})" for lang in ("de", "en")}
+	for kind in ("invite", "reminder", "thanks")
+}
+
+_FOOTER = {
+	"en": '<p style="font-size:12px;color:#6b6b6b">Not now? <a href="{{ pause_link }}">Pause these questions</a>'
+		' · <a href="{{ opt_out_link }}">No more follow-up questions</a></p>',
+	"de": '<p style="font-size:12px;color:#6b6b6b">Gerade nicht? <a href="{{ pause_link }}">Fragen pausieren</a>'
+		' · <a href="{{ opt_out_link }}">Keine weiteren Rückfragen</a></p>',
+}
+_AWAY = {
+	"en": "{% if contact_back_on %}<p>{{ sales_contact | e }} is away until {{ contact_back_on }}. Your answers reach us"
+		" anyway; {{ sales_contact | e }} will get back to you after that.</p>{% endif %}",
+	"de": "{% if contact_back_on %}<p>{{ sales_contact | e }} ist bis {{ contact_back_on }} nicht im Büro. Ihre Antworten"
+		" erreichen uns trotzdem; {{ sales_contact | e }} meldet sich danach bei Ihnen.</p>{% endif %}",
+}
+_SIGN = {"en": "<p>Best regards<br>{{ sales_contact | e }}</p>", "de": "<p>Viele Grüße<br>{{ sales_contact | e }}</p>"}
+_PART = {
+	"en": "{% if part_count > 1 %} (part {{ part }} of {{ part_count }}){% endif %}",
+	"de": "{% if part_count > 1 %} (Teil {{ part }} von {{ part_count }}){% endif %}",
+}
+
+TEMPLATE_TEXTS = {
+	("invite", "en"): (
+		"{{ set_title }}: a few questions {{ purpose }}",
+		"<p>Hello {{ contact | e }},</p>"
+		'<p>{% if doc.question_set == "kickoff" %}thank you for your confirmation. Over the next weeks we would like to'
+		" ask you a few short questions {{ purpose }}, about three minutes each, in the order you choose."
+		"{% else %}here are the next questions {{ purpose }}: <b>{{ set_title }}</b>" + _PART["en"]
+		+ ", about {{ minutes }} minutes.{% endif %}</p>"
+		'<p><a href="{{ link }}">Open the questions</a></p>' + _AWAY["en"] + _SIGN["en"] + _FOOTER["en"],
+	),
+	("invite", "de"): (
+		"{{ set_title }}: ein paar Fragen {{ purpose }}",
+		"<p>Hallo {{ contact | e }},</p>"
+		'<p>{% if doc.question_set == "kickoff" %}vielen Dank für Ihre Bestätigung. In den nächsten Wochen würden wir'
+		" Ihnen gern einige kurze Fragen {{ purpose }} stellen, jeweils etwa drei Minuten, in der Reihenfolge, die Sie"
+		" wählen.{% else %}hier sind die nächsten Fragen {{ purpose }}: <b>{{ set_title }}</b>" + _PART["de"]
+		+ ", etwa {{ minutes }} Minuten.{% endif %}</p>"
+		'<p><a href="{{ link }}">Fragen öffnen</a></p>' + _AWAY["de"] + _SIGN["de"] + _FOOTER["de"],
+	),
+	("reminder", "en"): (
+		"Reminder: {{ set_title }}",
+		"<p>Hello {{ contact | e }},</p>"
+		"<p>a short reminder of our questions {{ purpose }}: <b>{{ set_title }}</b>" + _PART["en"]
+		+ ". It takes about {{ minutes }} minutes.</p>"
+		'<p><a href="{{ link }}">Open the questions</a></p>' + _SIGN["en"] + _FOOTER["en"],
+	),
+	("reminder", "de"): (
+		"Erinnerung: {{ set_title }}",
+		"<p>Hallo {{ contact | e }},</p>"
+		"<p>eine kurze Erinnerung an unsere Fragen {{ purpose }}: <b>{{ set_title }}</b>" + _PART["de"]
+		+ ". Das dauert etwa {{ minutes }} Minuten.</p>"
+		'<p><a href="{{ link }}">Fragen öffnen</a></p>' + _SIGN["de"] + _FOOTER["de"],
+	),
+	("thanks", "en"): (
+		"Thank you for your answers",
+		"<p>Hello {{ contact | e }},</p><p>thank you, you have answered all our questions. We will get back to you"
+		" {{ purpose }}.</p>" + _AWAY["en"] + _SIGN["en"],
+	),
+	("thanks", "de"): (
+		"Vielen Dank für Ihre Antworten",
+		"<p>Hallo {{ contact | e }},</p><p>vielen Dank, Sie haben alle unsere Fragen beantwortet. Wir melden uns"
+		" {{ purpose }} bei Ihnen.</p>" + _AWAY["de"] + _SIGN["de"],
+	),
+}
+
+
+def ensure_followup_templates():
+	"""Create the six Email Templates when missing and link empty settings to them.
+
+	Not fixtures: Frappe re-imports a fixture whenever the app's file is newer than the record, which would
+	overwrite the wording Sales changed in Desk. A changed default text here reaches existing sites only by hand.
+	"""
+	settings = frappe.get_single("Configurator Settings")
+	changed = False
+	for (kind, lang), (subject, html) in TEMPLATE_TEXTS.items():
+		name = DEFAULT_TEMPLATES[kind][lang]
+		if not frappe.db.exists("Email Template", name):
+			frappe.get_doc({"doctype": "Email Template", "name": name, "subject": subject, "use_html": 1,
+				"response_html": html}).insert(ignore_permissions=True)
+		field = f"{kind}_template_{lang}"
+		if not settings.get(field):
+			settings.set(field, name)
+			changed = True
+	if changed:
+		settings.flags.ignore_mandatory = True
+		settings.save(ignore_permissions=True)

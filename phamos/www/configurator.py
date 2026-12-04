@@ -39,7 +39,9 @@ def get_context(context):
 	set_seo(context, title=f"{title} · phamos", description=description, path=f"/{CONFIGURATOR_ROUTES[lang]}",
 		alternates={code: f"/{route}" for code, route in CONFIGURATOR_ROUTES.items()})
 
-	if not has_access():
+	# A follow-up link (#1787) opens its questions even while guests are off: the token is the permission.
+	followup = _followup_link()
+	if not followup and not has_access():
 		context.coming_soon = True
 		context.template = COMING_SOON_TEMPLATE
 		context.heading = title
@@ -63,6 +65,18 @@ def get_context(context):
 			# Staff mode (#2248): describe an Implementation, Lead or Opportunity.
 			"can_describe": is_sales_or_staff(),
 			"routes": {code: f"/{route}" for code, route in CONFIGURATOR_ROUTES.items()},
+			# Follow-up questions (#1787): the row and its token from the mail's link, and what the link asked for.
+			"followup": followup,
 		}
 	).replace("</", "<\\/")
 	return context
+
+
+def _followup_link():
+	from phamos.configurator.tokens import verify_token
+
+	name, token = frappe.form_dict.get("followup"), frappe.form_dict.get("token")
+	if not (isinstance(name, str) and isinstance(token, str) and verify_token(name, "followup", token)):
+		return None
+	action = frappe.form_dict.get("action")
+	return {"name": name, "token": token, "action": action if action in ("pause", "opt_out") else None}

@@ -108,3 +108,57 @@ def _plain(html, item_name):
 	if text == (item_name or "").strip():
 		return ""
 	return text[:MAX_DESCRIPTION]
+
+
+# --- follow-up questions (#1787) --------------------------------------------------------------------------------
+# Guests reach these through the link in a follow-up mail. The signed token (purpose "followup", over the row's
+# name) is the only access check; a closed row, a cancelled configuration or a wrong token answer "not found".
+# The browser only ever sends the row name from its link.
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+@rate_limit(limit=120, seconds=60 * 60)
+def get_followup(name, token, lang=None):
+	from phamos.configurator.followups import engine
+
+	return engine.get_followup(name, token, lang)
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+@rate_limit(limit=120, seconds=60 * 60)
+def save_followup(name, token, answers, done=0):
+	from phamos.configurator.followups import engine
+
+	return engine.save_followup(name, token, answers, done)
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+@rate_limit(limit=30, seconds=60 * 60)
+def choose_next(name, token, set_key, now=0):
+	from phamos.configurator.followups import engine
+
+	return engine.choose_next(name, token, set_key, now)
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+@rate_limit(limit=30, seconds=60 * 60)
+def continue_followup(name, token):
+	from phamos.configurator.followups import engine
+
+	return engine.continue_followup(name, token)
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+@rate_limit(limit=30, seconds=60 * 60)
+def pause_followup(name, token):
+	from phamos.configurator.followups import engine
+
+	return engine.pause_followup(name, token)
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+@rate_limit(limit=30, seconds=60 * 60)
+def opt_out(name, token):
+	from phamos.configurator.followups import engine
+
+	return engine.opt_out(name, token)

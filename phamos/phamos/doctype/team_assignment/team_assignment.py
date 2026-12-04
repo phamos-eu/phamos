@@ -261,8 +261,10 @@ def assignments_from_teams(team_names):
 			kept_start = by_team[kept]["since"]
 			result["created"].append(_insert_assignment(employee, kept, by_team[kept], kept_start, None))
 			older = order[1:]
+		# the older teams follow each other backwards: each ends the day before the one after it starts
+		ceiling = kept_start
 		for team in older:
-			until = add_days(kept_start, -1)
+			until = add_days(ceiling, -1)
 			start = by_team[team]["since"]
 			if start > until:
 				result["skipped"].append(f"{employee} in {team}")
@@ -270,6 +272,7 @@ def assignments_from_teams(team_names):
 			name = _insert_assignment(employee, team, by_team[team], start, until)
 			result["created"].append(name)
 			result["ended"].append(name)
+			ceiling = start
 	return result
 
 
