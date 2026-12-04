@@ -47,10 +47,24 @@
 								? 'bg-surface-gray-7 text-ink-white'
 								: 'text-ink-gray-6 hover:bg-surface-gray-2 hover:text-ink-gray-9'
 						"
-						:title="collapsed ? item.label : undefined"
+						:title="collapsed ? (navCount(item.count) ? `${item.label} (${navCount(item.count)})` : item.label) : undefined"
 					>
-						<CockpitIcon :name="item.icon" class="h-4 w-4 flex-shrink-0" />
+						<span class="relative flex-shrink-0">
+							<CockpitIcon :name="item.icon" class="h-4 w-4" />
+							<!-- folded: a dot says something waits there (#2242) -->
+							<span
+								v-if="collapsed && navCount(item.count)"
+								class="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-surface-red-5"
+							/>
+						</span>
 						<span v-if="!collapsed" class="min-w-0 flex-1 truncate">{{ item.label }}</span>
+						<!-- an optional count per item, e.g. decisions waiting for the viewer (#2242) -->
+						<span
+							v-if="!collapsed && navCount(item.count)"
+							class="flex-shrink-0 rounded-full px-1.5 text-xs font-semibold leading-5"
+							:class="isActive(item) ? 'bg-surface-white text-ink-gray-9' : 'bg-surface-red-5 text-ink-white'"
+							:aria-label="__('{0} waiting', [navCount(item.count)])"
+						>{{ navCount(item.count) }}</span>
 						<FeatherIcon
 							v-if="!collapsed && item.children?.length"
 							:name="isGroupOpen(item) ? 'chevron-down' : 'chevron-right'"
@@ -120,11 +134,13 @@ import { openCockpit, openDesk } from "@spa/utils/appWindow.js"
 import { canOfferInstall, installApp, openInstallHint } from "@spa/installApp.js"
 import { otherCockpits } from "@spa/utils/cockpitSwitcher.js"
 import { __ } from "@spa/utils/i18n.js"
+import { navCount } from "@spa/utils/navCount.js"
 import CockpitIcon from "./CockpitIcon.vue"
 
 const props = defineProps({
 	label: { type: String, required: true },
 	storageKey: { type: String, required: true },
+	// { name, label, icon, match?, children?, count? }; count: a number shown next to the label
 	items: { type: Array, default: () => [] },
 	// Menu groups a cockpit adds above the other cockpits ({ group, items: [{ label, onClick }] }),
 	// e.g. the Team Cockpit's other teams.

@@ -24,3 +24,16 @@ export function loadImplementation(name) {
 			if (current.name === name) current.loading = false
 		})
 }
+
+/** Reload the open implementation's data in place, e.g. the Decisions count after a decision (#2243). */
+export function refreshImplementation() {
+	const name = current.name
+	if (!name) return
+	call(`${spaConfig.api}.get_overview`, { implementation: name })
+		.then((data) => {
+			if (current.name === name) current.data = data
+		})
+		.catch(() => {
+			// the count is a convenience; the page that changed something shows its own result
+		})
+}
