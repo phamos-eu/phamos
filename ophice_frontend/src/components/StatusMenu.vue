@@ -59,7 +59,7 @@
 				</div>
 				<!--
 					My notes for this status (#2292): pinned first (they stay), then recent, nine at most.
-					One click, or ← → and Enter, sets one again; the pin (or P on a note) pins or unpins it.
+					One click, or ← → and Enter, sets one again; the pin icon (or P on a note) pins or unpins it.
 					Always three rows high, so the menu keeps its size.
 				-->
 				<div class="flex h-[4.75rem] flex-wrap content-start gap-1 overflow-y-auto" :aria-label="__('Recent notes')" data-testid="status-recent-notes">
@@ -91,7 +91,20 @@
 							:data-testid="item.pinned ? 'status-note-unpin' : 'status-note-pin'"
 							@click="togglePin(item)"
 						>
-							<FeatherIcon name="bookmark" class="h-3 w-3" :class="{ 'fill-current': item.pinned }" />
+							<!-- A push pin; Feather has none, so this is Lucide's "pin" (ISC licence), filled when pinned. -->
+							<svg
+								viewBox="0 0 24 24"
+								class="h-3 w-3"
+								:fill="item.pinned ? 'currentColor' : 'none'"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<line x1="12" x2="12" y1="17" y2="22" />
+								<path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z" />
+							</svg>
 						</button>
 					</span>
 				</div>
