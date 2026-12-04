@@ -23,7 +23,14 @@ frappe.ui.form.on("Implementation Change", {
 				)
 			);
 		}
-		if (["Proposed", "Agreed"].includes(status)) {
+		// phamos proposed it alone: phamos takes it back rather than rejecting it (#2219)
+		const ours = status === "Proposed" && frm.doc.agreed_by_phamos && !frm.doc.agreed_by_customer;
+		if (ours) {
+			frm.add_custom_button(__("Withdraw"), () =>
+				frappe.prompt({ fieldname: "reason", fieldtype: "Small Text", label: __("Reason") }, (v) =>
+					call("withdraw_change", { reason: v.reason }), __("Withdraw proposal"))
+			);
+		} else if (["Proposed", "Agreed"].includes(status)) {
 			frm.add_custom_button(__("Reject"), () =>
 				frappe.prompt({ fieldname: "reason", fieldtype: "Small Text", label: __("Reason"), reqd: 1 }, (v) =>
 					call("reject_change", { reason: v.reason }), __("Reject change"))

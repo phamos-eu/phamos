@@ -2,7 +2,8 @@
 	<!-- The Roadmap (#2035, replaces the Planning placeholder): when each module reaches which
 	     depth level, drawn by RoadmapGantt (#2034) from get_roadmap (#2033). Full height, no page
 	     scrolling: the timeline scrolls inside itself, and a chapter, a feature or a stack of
-	     features opens in a side panel next to it. Read-only; date changes are proposed in Desk. -->
+	     features opens in a side panel next to it. A chapter's dates and target level are proposed
+	     and decided in its panel (#2243); nothing is edited here directly. -->
 	<div class="flex h-full min-h-0 flex-col gap-2 bg-surface-gray-1 p-4">
 		<header class="flex flex-wrap items-center gap-x-4 gap-y-2">
 			<h1 class="text-lg font-semibold text-ink-gray-9">{{ __("Roadmap") }}</h1>
@@ -51,6 +52,7 @@
 				:features-error="featuresError"
 				:can-propose="Boolean(data?.can_propose)"
 				:busy="busy"
+				:busy-action="busyAction"
 				class="w-[min(26rem,45%)] shrink-0"
 				@close="selection = null"
 				@select-chapter="(name) => (selection = { type: 'bar', name })"
@@ -89,7 +91,7 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue"
-import { useRoute } from "vue-router"
+import { useRoute, useRouter } from "vue-router"
 import { call, FeatherIcon, TabButtons } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
 import RoadmapGantt from "@spa/components/RoadmapGantt.vue"
@@ -152,6 +154,7 @@ const note = {
 		__("Slack is how many days a chapter can slip before it delays the end date. Late means it already does."),
 		__("The baseline is the plan agreed in the Planning meeting. With “Compare with baseline” on, a thin bar under each chapter shows that plan, and “+5 d” how far the date has moved since."),
 		__("Dots are features: ○ planned, ● finished. Diamonds are GitLab milestones and releases."),
+		__("A dashed outline shows the dates someone proposed for a chapter, and “proposed” marks a chapter with an open proposal. Open the chapter to agree or reject it."),
 	],
 }
 
@@ -240,7 +243,7 @@ function onSelect(selected) {
 // --- Proposals and decisions (#2243) -------------------------------------------------------
 
 const proposing = ref(false)
-const { busy, dialog, act, submitDialog } = useDecision({ onDone: afterChange, onError: (message) => (error.value = message) })
+const { busy, busyAction, dialog, act, submitDialog } = useDecision({ onDone: afterChange, onError: (message) => (error.value = message) })
 
 // after a proposal or a decision: the bars, outlines and panel, and the Decisions count in the nav
 function afterChange() {
@@ -248,12 +251,16 @@ function afterChange() {
 	return load()
 }
 
-// /roadmap?chapter=… (from the Decisions page) opens that chapter's panel once the roadmap is there
+// /roadmap?chapter=… (from the Decisions page) opens that chapter's panel once the roadmap is
+// there. Once: the query is dropped then, or the next reload would reopen a closed panel.
 const route = useRoute()
+const router = useRouter()
 watch(
 	() => [data.value, route.query.chapter],
 	([loaded, chapter]) => {
-		if (loaded && chapter && !selection.value && bars.value.has(chapter)) selection.value = { type: "bar", name: chapter }
+		if (!loaded || !chapter) return
+		if (!selection.value && bars.value.has(chapter)) selection.value = { type: "bar", name: chapter }
+		router.replace({ query: { ...route.query, chapter: undefined } })
 	}
 )
 
