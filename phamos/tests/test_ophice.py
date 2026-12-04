@@ -2084,10 +2084,12 @@ class OphiceRecentNotesTestCase(FrappeTestCase):
 	"""#2292: my status notes per status: pinned ones stay, recent ones fill the rest, nine at most."""
 
 	USER = "ophice-notes@example.com"
+	OTHER = "ophice-notes-other@example.com"
 
 	def setUp(self):
 		frappe.set_user("Administrator")
-		frappe.db.delete("DefaultValue", {"parent": self.USER, "defkey": ophice.RECENT_NOTES_KEY})
+		for user in (self.USER, self.OTHER):
+			frappe.db.delete("DefaultValue", {"parent": user, "defkey": ophice.RECENT_NOTES_KEY})
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
@@ -2135,6 +2137,18 @@ class OphiceRecentNotesTestCase(FrappeTestCase):
 				ophice.pin_note("away", f"Pinned {i}", 1)
 			with self.assertRaisesRegex(frappe.ValidationError, "At most"):
 				ophice.pin_note("away", "One too many", 1)
+
+	def test_set_status_remembers_the_note_and_get_recent_notes_returns_mine(self):
+		"""The wiring: set_status remembers a note, not an empty one, and get_recent_notes reads
+		only the caller's own notes."""
+		frappe.set_user(self.USER)
+		with patch.object(ophice, "_require_user"):
+			ophice.set_status("brb", "Coffee", "")
+			ophice.set_status("brb", "", "")
+			ophice.set_status("")
+			self.assertEqual(ophice.get_recent_notes(), {"brb": [{"text": "Coffee", "pinned": False}], "away": []})
+			frappe.set_user(self.OTHER)
+			self.assertEqual(ophice.get_recent_notes(), {"brb": [], "away": []})
 
 	def test_older_and_broken_values(self):
 		frappe.defaults.set_user_default(ophice.RECENT_NOTES_KEY, json.dumps({"brb": ["Old"]}), self.USER)

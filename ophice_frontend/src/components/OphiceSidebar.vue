@@ -73,8 +73,8 @@
 			>
 				<FeatherIcon :name="statusIcon" class="h-4 w-4 flex-shrink-0" />
 				<span v-if="!collapsed" class="truncate">{{ statusLabel }}</span>
-				<!-- What being approached means in my status (#2292). -->
-				<span v-if="!collapsed" class="ml-auto flex flex-shrink-0 items-center gap-1 text-ink-gray-5" data-testid="status-button-modes">
+				<!-- What being approached means in my status (#2292). Decorative: the status menu spells it out. -->
+				<span v-if="!collapsed" class="ml-auto flex flex-shrink-0 items-center gap-1 text-ink-gray-5" aria-hidden="true" data-testid="status-button-modes">
 					<FeatherIcon v-for="icon in statusModeIcons(status?.kind || '')" :key="icon" :name="icon" class="h-3 w-3" />
 				</span>
 			</button>

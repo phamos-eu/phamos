@@ -1,8 +1,4 @@
 <template>
-	<!--
-		My status (#2053): available, be right back, or away until a time. From my own chip, my
-		timesheet timer comes first (#2101, the `top` slot).
-	-->
 	<div
 		class="max-h-[calc(100vh-1rem)] w-[36rem] max-w-[calc(100vw-1rem)] space-y-3 overflow-y-auto rounded-xl border border-outline-gray-2 bg-surface-white p-3 text-sm text-ink-gray-9 shadow-xl"
 		role="dialog"
@@ -11,6 +7,12 @@
 		@keydown.esc.stop.prevent="$emit('close')"
 		@keydown="onKey"
 	>
+		<!--
+			My status (#2053): available, be right back, or away until a time. From my own chip, my
+			timesheet timer comes first (#2101, the `top` slot). This comment stays inside the root
+			element: one before it makes the component a fragment in dev builds, and Ophice.vue
+			measures `$el` to place the menu (#2292).
+		-->
 		<template v-if="$slots.top">
 			<slot name="top" />
 			<div class="border-t border-outline-gray-1" />
@@ -26,6 +28,7 @@
 					class="flex h-full flex-col items-center justify-center gap-2 rounded-md px-2 py-3 text-center text-xs"
 					:class="kind === option.kind ? 'bg-surface-white text-ink-gray-9 shadow-sm' : 'text-ink-gray-6 hover:bg-surface-gray-3 hover:text-ink-gray-8'"
 					:aria-pressed="kind === option.kind"
+					:aria-label="`${option.label}: ${option.mode}`"
 					:title="option.mode"
 					:disabled="busy"
 					:data-testid="`status-${option.kind || 'available'}`"
@@ -62,7 +65,7 @@
 					One click, or ← → and Enter, sets one again; the pin icon (or P on a note) pins or unpins it.
 					Always three rows high, so the menu keeps its size.
 				-->
-				<div class="flex h-[4.75rem] flex-wrap content-start gap-1 overflow-y-auto" :aria-label="__('Recent notes')" data-testid="status-recent-notes">
+				<div class="flex h-[4.75rem] flex-wrap content-start gap-1 overflow-y-auto" role="group" :aria-label="__('Recent notes')" data-testid="status-recent-notes">
 					<span
 						v-for="(item, index) in recent"
 						:key="item.text"
