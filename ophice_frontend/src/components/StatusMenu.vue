@@ -85,7 +85,7 @@
 							type="button"
 							tabindex="-1"
 							class="rounded-r-full py-0.5 pl-0.5 pr-1.5"
-							:class="item.pinned ? 'text-ink-gray-7' : 'text-ink-gray-4 opacity-0 hover:text-ink-gray-7 group-hover:opacity-100'"
+							:class="item.pinned ? 'text-ink-gray-7' : 'text-ink-gray-4 hover:text-ink-gray-7'"
 							:aria-label="item.pinned ? __('Unpin') : __('Pin')"
 							:title="item.pinned ? __('Unpin') : __('Pin: stays; new notes never push it out')"
 							:data-testid="item.pinned ? 'status-note-unpin' : 'status-note-pin'"
