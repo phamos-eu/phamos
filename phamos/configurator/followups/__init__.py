@@ -10,11 +10,11 @@ A set is a dict::
 		"title": _lt("..."), "summary": _lt("..."), "intro": _lt("..."),
 		"ai_question": True,  # the closing "Did you use an AI assistant?" (default True)
 		"questions": [{"key", "type", "label", "options": [(value, _lt(label))], "show_if": {key: value or [values]},
-			"required", "help", "max_length", "min" (number), "write_to": ("Opportunity", "<field>"),
+			"required", "help", "max_length", "min" and "integer" (number), "write_to": ("Opportunity", "<field>"),
 			"heading": _lt("..."), "default_from": "<configuration field>",
 			"sum_of": [keys], "sum_message": _lt("... {0} ... {1} ..."),
 			"columns": [{"key", "type", "label", "required", "max_length"}], "add_label": _lt("...")}],
-		"blocks": {"items": "modules" | "integrations", "questions": [...]},  # one block per item, 4 per part
+		"blocks": {"items": "modules" | "integrations", "order": "level", "questions": [...]},  # one block per item, 4 per part
 	}
 
 Types: single, multi, scale (1–5), text, yesno, number, date, reference, table, set_choice (kick-off only).
@@ -27,7 +27,9 @@ Types: single, multi, scale (1–5), text, yesno, number, date, reference, table
 - write_to: fills an empty Opportunity or Lead field. A table writes the earliest value of its first column.
   ("Implementation Configuration", <one of CONFIGURATION_FIELDS>) replaces the prospect's own step-1 answer; the
   revision "Sent" (#2269) keeps the original.
-With blocks, the set-level questions show on the last part only; the AI question on every part.
+With blocks, the set-level questions show on the last part only; the AI question on every part. Blocks follow the
+configuration's order; with "order": "level" (modules only) the highest target level comes first, ties by the
+catalogue complexity of the module's web profile (Critical first), then the configuration's order.
 
 The sets themselves are #1788–#1792; each one adds its module to SET_MODULES. A new set is one file plus
 translations.
@@ -35,6 +37,7 @@ translations.
 
 import importlib
 import json
+import math
 
 import frappe
 from frappe import _, _lt
@@ -56,6 +59,7 @@ SET_MODULES = [
 	"phamos.configurator.followups.kickoff",
 	"phamos.configurator.followups.prior_erp_experience",
 	"phamos.configurator.followups.commitment_confidence",
+	"phamos.configurator.followups.processes_team",
 ]
 
 _registry = {}
@@ -83,6 +87,8 @@ def register(definition):
 	blocks = definition.get("blocks")
 	if blocks and blocks.get("items") not in ("modules", "integrations"):
 		raise ValueError(f"{key}: blocks need items 'modules' or 'integrations'")
+	if blocks and blocks.get("order") and (blocks["order"] != "level" or blocks["items"] != "modules"):
+		raise ValueError(f"{key}: blocks can only be ordered by level, and only modules")
 	_registry[key] = definition
 
 
@@ -131,10 +137,26 @@ def block_items(definition, configuration):
 	if not blocks:
 		return []
 	if blocks["items"] == "modules":
-		return [row.module for row in configuration.modules if row.module]
+		rows = [row for row in configuration.modules if row.module]
+		if blocks.get("order") == "level":
+			complexity = _complexity([row.module for row in rows])
+			rows = sorted(rows, key=lambda row: (-cint(row.target_level), -complexity.get(row.module, 0)))
+		return [row.module for row in rows]
 	answers = frappe.parse_json(configuration.answers or "{}") or {}
 	integrations = answers.get("integrations") if isinstance(answers, dict) else None
 	return [str(item)[:140] for item in integrations or [] if isinstance(item, str) and item.strip()]
+
+
+COMPLEXITY = {"Low": 1, "Medium": 2, "High": 3, "Critical": 4}
+
+
+def _complexity(modules):
+	"""{module: rank} from the modules' web profiles; the highest when a module has several."""
+	ranks = {}
+	for module, complexity in frappe.get_all("Module Web Profile", filters={"module": ["in", modules or [""]]},
+			fields=["module", "complexity"], as_list=True):
+		ranks[module] = max(ranks.get(module, 0), COMPLEXITY.get(complexity, 0))
+	return ranks
 
 
 def part_count(definition, configuration):
@@ -194,6 +216,7 @@ def render_question(question, item=None):
 		"required": bool(question.get("required")),
 		"max_length": cint(question.get("max_length")) or (MAX_TEXT if question["type"] == "text" else None),
 		"min": question.get("min"),
+		"integer": bool(question.get("integer")),
 		"sum_of": question.get("sum_of") or None,
 		"sum_message": str(question["sum_message"]) if question.get("sum_message") else "",
 		"add_label": str(question["add_label"]) if question.get("add_label") else "",
@@ -313,6 +336,8 @@ def _clean_value(question, value):
 			return None
 		if question.get("min") is not None and number < question["min"]:
 			return None
+		if question.get("integer"):
+			number = float(math.floor(number + 0.5))  # whole numbers, half up (2.5 → 3), e.g. hours for an Int field
 		return str(int(number)) if number.is_integer() else str(number)
 	if kind == "date":
 		if not isinstance(value, str) or len(value) != 10:

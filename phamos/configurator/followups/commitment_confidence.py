@@ -17,7 +17,7 @@ from frappe import _lt
 from phamos.configurator.followups import register
 
 KEY = "commitment_confidence"
-HOURS = {"type": "number", "required": True, "min": 0}
+HOURS = {"type": "number", "required": True, "min": 0, "integer": True}  # whole hours: planned_hours_per_week is Int
 ROLES = ("hours_project_lead", "hours_key_users", "hours_it", "hours_management")
 
 DEFINITION = {

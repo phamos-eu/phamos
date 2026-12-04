@@ -4312,3 +4312,15 @@ What happens then?,Was passiert dann?
 Remove row {0},Zeile {0} entfernen
 Add a row,Zeile hinzufügen
 "{0}: the parts add up to {1}, not {2}.","{0}: Die Teile ergeben zusammen {1}, nicht {2}."
+Processes and team in depth,Prozesse und Team im Detail
+"Per module: who owns it, what hurts, what must work on day one.","Pro Modul: Wer ist verantwortlich, was schmerzt, was muss ab dem ersten Tag laufen."
+"Three short questions per module you chose, a few modules at a time. A role is enough where we ask for a person.","Drei kurze Fragen pro gewähltem Modul, jeweils ein paar Module auf einmal. Wo wir nach einer Person fragen, genügt eine Rolle."
+Who owns this process today?,Wer ist heute für diesen Prozess verantwortlich?
+What hurts most in this process today?,Was schmerzt heute in diesem Prozess am meisten?
+What must this module do on day one? Anything that can wait?,Was muss dieses Modul ab dem ersten Tag können? Was kann warten?
+Who looks after your IT systems today?,Wer betreut heute Ihre IT-Systeme?
+In-house IT,Eigene IT
+External partner,Externer Partner
+One person on the side,Eine Person nebenbei
+How many people will work in the new system every day?,Wie viele Menschen werden täglich im neuen System arbeiten?
+More than 50,Mehr als 50
