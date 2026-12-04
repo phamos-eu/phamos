@@ -4324,3 +4324,64 @@ External partner,Externer Partner
 One person on the side,Eine Person nebenbei
 How many people will work in the new system every day?,Wie viele Menschen werden täglich im neuen System arbeiten?
 More than 50,Mehr als 50
+Which direction?,In welche Richtung?
+Out of ERPNext only,Nur aus ERPNext heraus
+How deep?,Wie tief?
+Manual export and import now and then,Ab und zu manueller Export und Import
+Scheduled sync (daily or hourly),Geplanter Abgleich (täglich oder stündlich)
+"Who owns the other system, and is there an API or export you know of?","Wer ist für das andere System verantwortlich, und kennen Sie eine API oder einen Export?"
+Roughly how many records per month go through it?,Wie viele Datensätze laufen ungefähr pro Monat darüber?
+"1 = poor, 5 = very good","1 = schlecht, 5 = sehr gut"
+What is wrong with it?,Was stimmt damit nicht?
+Have you migrated data between systems before?,Haben Sie schon einmal Daten von einem System in ein anderes übernommen?
+"Yes, it went well","Ja, es lief gut"
+"Yes, it was painful","Ja, es war mühsam"
+Continue now: {0},Jetzt weiter: {0}
+{0} short questions,{0} kurze Fragen
+a few questions,ein paar Fragen
+A few questions about the data in your current systems: what should come over and what it looks like today.,Ein paar Fragen zu den Daten in Ihren heutigen Systemen: was übernommen werden soll und wie es heute aussieht.
+Can your old system export its data?,Kann Ihr altes System seine Daten exportieren?
+Documents of past years,Belege früherer Jahre
+"Four short questions per app or system ERPNext should talk to, one per page. Rough answers are fine.","Vier kurze Fragen pro App oder System, mit dem ERPNext sprechen soll, eine Seite pro System. Grobe Antworten genügen."
+How good is that master data today?,Wie gut sind diese Stammdaten heute?
+How many past years?,Wie viele frühere Jahre?
+More than 3 years,Mehr als 3 Jahre
+Old ERP or accounting software,Altes ERP- oder Buchhaltungsprogramm
+"Per app or system: direction, depth and volume.","Pro App oder System: Richtung, Tiefe und Menge."
+Webshop or other apps,Webshop oder andere Apps
+"What must be there on day one, and what can stay in the old system?","Was muss am ersten Tag da sein, und was kann im alten System bleiben?"
+Where does your data live today?,Wo liegen Ihre Daten heute?
+"Which master and transaction data come over, and in what state.","Welche Stamm- und Bewegungsdaten übernommen werden, und in welchem Zustand."
+Which master data should come over?,Welche Stammdaten sollen übernommen werden?
+Which transaction data should come over?,Welche Bewegungsdaten sollen übernommen werden?
+"Yes, as files (Excel, CSV)","Ja, als Dateien (Excel, CSV)"
+"Yes, through an interface","Ja, über eine Schnittstelle"
+"1,000–10,000",1.000–10.000,Configurator follow-up
+"100–1,000",100–1.000,Configurator follow-up
+2–3 years,2–3 Jahre,Configurator follow-up
+Bills of materials,Stücklisten,Configurator follow-up
+Both ways,In beide Richtungen,Configurator follow-up
+Chart of accounts,Kontenplan,Configurator follow-up
+Current year,Laufendes Jahr,Configurator follow-up
+Customers,Kunden,Configurator follow-up
+Data migration,Datenübernahme,Configurator follow-up
+Don't know,Weiß nicht,Configurator follow-up
+Employees,Mitarbeitende,Configurator follow-up
+Fewer than 100,Weniger als 100,Configurator follow-up
+Integrations,Schnittstellen,Configurator follow-up
+Into ERPNext only,Nur nach ERPNext,Configurator follow-up
+Items,Artikel,Configurator follow-up
+"More than 10,000",Mehr als 10.000,Configurator follow-up
+No,Nein,Configurator follow-up
+No idea,Keine Ahnung,Configurator follow-up
+None,Keine,Configurator follow-up
+Open invoices,Offene Rechnungen,Configurator follow-up
+Open orders,Offene Aufträge,Configurator follow-up
+Opening balances,Eröffnungssalden,Configurator follow-up
+Other,Andere,Configurator follow-up
+Paper,Papier,Configurator follow-up
+Prices,Preise,Configurator follow-up
+Real time,In Echtzeit,Configurator follow-up
+Spreadsheets,Tabellen (z. B. Excel),Configurator follow-up
+Stock levels,Lagerbestände,Configurator follow-up
+Suppliers,Lieferanten,Configurator follow-up

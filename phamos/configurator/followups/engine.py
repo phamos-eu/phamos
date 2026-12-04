@@ -30,7 +30,11 @@ from phamos.configurator.followups import (
 	answer_key,
 	clean_answers,
 	get_set,
+	minutes_of,
+	offered,
 	ordered_keys,
+	part_title,
+	question_count,
 	part_count,
 	question_sets,
 	questions_of_part,
@@ -231,12 +235,19 @@ def send_mail(row, config, kind):
 	holidays = calendar.company_holidays(s.company)
 	back_on = calendar.contact_back_on(config.sales_contact, None, holidays) if config.sales_contact else None
 	token = make_token(row.name, "followup", cint(s.token_valid_days) or 60)
+	several = row.part_count > 1
+	count = question_count(definition, config, row.part)
 	with print_language(lang):
 		context = {
 			"doc": row,
 			"configuration": config,
 			"set_title": str(definition.get("title") or row.question_set),
-			"minutes": cint(definition.get("minutes")) or 3,
+			"minutes": minutes_of(definition, config, row.part),
+			# for the subject: the part's name when the set has several parts, else the set's title
+			"topic": (part_title(definition, config, row.part, _titles()) if several else None)
+				or str(definition.get("title") or row.question_set),
+			"questions": _("{0} short questions").format(count) if several and count > 1 else _("a few questions"),
+			"part_label": _("part {0} of {1}").format(row.part, row.part_count) if several else "",
 			"part": row.part,
 			"part_count": row.part_count,
 			"link": page_url(config, row.name, token),
@@ -383,21 +394,25 @@ def sections(row, config):
 		for question in definition["questions"]:
 			if question["key"] == "first_set":
 				question = {**question, "options": [(key, get_set(key)["title"],
-					{"help": str(get_set(key).get("summary") or ""), "minutes": cint(get_set(key).get("minutes")) or 3})
+					{"help": str(get_set(key).get("summary") or ""), "minutes": minutes_of(get_set(key), config)})
 					for key in remaining_sets(config, include_reference=False)]}
 			elif question["key"] == "reference_consent" and not find_reference(config):
 				continue
 			questions.append(question)
 		definition["questions"] = questions
-	titles = dict(frappe.get_all("Implementation Module", fields=["name", "module_name"], as_list=True))
-	return definition, questions_of_part(definition, config, row.part, row.part_count, titles)
+	return definition, questions_of_part(definition, config, row.part, row.part_count, _titles())
+
+
+def _titles():
+	"""Block headings: a module's name; an integration is its own heading."""
+	return dict(frappe.get_all("Implementation Module", fields=["name", "module_name"], as_list=True))
 
 
 def remaining_sets(config, include_reference=True):
 	"""The sets still to ask, recommended order first. Sets only planned (not sent) count as remaining."""
 	started = set(frappe.get_all(DOCTYPE, filters={"configuration": config.name, "status": ["!=", "Planned"]},
 		pluck="question_set"))
-	keys = [key for key in ordered_keys(settings().set_order) if key not in started]
+	keys = [key for key in ordered_keys(settings().set_order) if key not in started and offered(get_set(key), config)]
 	if REFERENCE_SET in keys and not (include_reference and cint(config.reference_consent) and find_reference(config)):
 		keys.remove(REFERENCE_SET)
 	return keys
@@ -442,11 +457,11 @@ def get_followup(name, token, lang=None):
 			"kickoff": row.question_set == KICKOFF,
 			"set": {"key": row.question_set, "title": str(definition.get("title") or ""),
 				"summary": str(definition.get("summary") or ""), "intro": str(definition.get("intro") or ""),
-				"minutes": cint(definition.get("minutes")) or 3},
+				"minutes": minutes_of(definition, config, row.part)},
 			"part": row.part,
 			"part_count": row.part_count,
 			"set_number": chain.index(row.question_set) + 1 if row.question_set in chain else 0,
-			"set_count": len(question_sets()),
+			"set_count": len(chain) + len(remaining_sets(config)),
 			"sections": [{"item": s["item"], "title": s["title"],
 				"questions": [render_question(q, s["item"]) for q in s["questions"]]} for s in parts],
 			"answers": values,
@@ -467,12 +482,15 @@ def finish_info(row, config):
 	next_part = frappe.db.exists(DOCTYPE, {"configuration": config.name, "question_set": row.question_set,
 		"part": row.part + 1, "status": "Planned"})
 	if next_part:
-		return {"next_part": row.part + 1, "part_count": row.part_count, "sets": []}
+		definition = get_set(row.question_set)
+		return {"next_part": row.part + 1, "part_count": row.part_count, "sets": [],
+			"next_title": part_title(definition, config, row.part + 1, _titles()),
+			"next_minutes": minutes_of(definition, config, row.part + 1)}
 	sets = []
 	for key in remaining_sets(config):
 		definition = get_set(key)
 		sets.append({"key": key, "title": str(definition.get("title") or key),
-			"summary": str(definition.get("summary") or ""), "minutes": cint(definition.get("minutes")) or 3})
+			"summary": str(definition.get("summary") or ""), "minutes": minutes_of(definition, config)})
 	return {"next_part": None, "sets": sets, "complete": not sets}
 
 
