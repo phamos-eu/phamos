@@ -1470,29 +1470,13 @@ function liveBubble(user) {
 	return bubble && (bubble.loading || bubble.encounter) ? bubble : null
 }
 
-// Passing by (#2171): a stop opens the chat, call or meeting only after a short pause;
-// walking on, jumping or Go to within it opens nothing. The encounter waits the site's
-// encounter delay (#2303, Cockpit Settings → Ophice); meeting and cockpit spaces keep STOP_DELAY.
+// Passing by (#2171): a stop next to someone opens the chat and call only after the site's
+// encounter delay (#2303, Cockpit Settings → Ophice); walking on, jumping or Go to within it opens
+// nothing. Meeting and cockpit spaces open at once (PM, 2026-12-04).
 let encounterDelay = DEFAULT_ENCOUNTER_DELAY
-const standing = () => !held.size && !flying.value && !jump && !travel
-const spaceStop = stopTimer(openSpaceOnStop, standing)
-const encounterStop = stopTimer(openEncounterOnStop, standing, () => encounterDelay)
-const pendingStop = {
-	stopped() {
-		spaceStop.stopped()
-		encounterStop.stopped()
-	},
-	cancel() {
-		spaceStop.cancel()
-		encounterStop.cancel()
-	},
-	/** Open now what is pending (I started typing to the person). */
-	flush() {
-		const space = spaceStop.flush()
-		return encounterStop.flush() || space
-	},
-}
+const pendingStop = stopTimer(openEncounterOnStop, () => !held.size && !flying.value && !jump && !travel, () => encounterDelay)
 function chatOnStop() {
+	openSpaceOnStop()
 	pendingStop.stopped()
 }
 

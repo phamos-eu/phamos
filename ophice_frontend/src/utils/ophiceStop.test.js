@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { DEFAULT_ENCOUNTER_DELAY, MAX_ENCOUNTER_DELAY, STOP_DELAY, encounterDelayMs, stopTimer } from "./ophiceStop.js"
+import { DEFAULT_ENCOUNTER_DELAY, MAX_ENCOUNTER_DELAY, encounterDelayMs, stopTimer } from "./ophiceStop.js"
+
+const STOP_DELAY = 800
 
 describe("stopTimer (#2171)", () => {
 	beforeEach(() => vi.useFakeTimers())
@@ -7,7 +9,7 @@ describe("stopTimer (#2171)", () => {
 
 	it("opens only after the pause, not at once", () => {
 		const open = vi.fn()
-		const stop = stopTimer(open, () => true)
+		const stop = stopTimer(open, () => true, STOP_DELAY)
 		stop.stopped()
 		expect(open).not.toHaveBeenCalled()
 		vi.advanceTimersByTime(STOP_DELAY - 1)
@@ -16,14 +18,9 @@ describe("stopTimer (#2171)", () => {
 		expect(open).toHaveBeenCalledTimes(1)
 	})
 
-	it("a slight delay: under a second", () => {
-		expect(STOP_DELAY).toBeGreaterThan(0)
-		expect(STOP_DELAY).toBeLessThan(1000)
-	})
-
 	it("walking on within the pause opens nothing", () => {
 		const open = vi.fn()
-		const stop = stopTimer(open, () => true)
+		const stop = stopTimer(open, () => true, STOP_DELAY)
 		stop.stopped()
 		vi.advanceTimersByTime(STOP_DELAY / 2)
 		stop.cancel()
@@ -33,7 +30,7 @@ describe("stopTimer (#2171)", () => {
 
 	it("tapping past: every stop starts the pause again, one open at the end", () => {
 		const open = vi.fn()
-		const stop = stopTimer(open, () => true)
+		const stop = stopTimer(open, () => true, STOP_DELAY)
 		for (let i = 0; i < 5; i++) {
 			stop.stopped()
 			vi.advanceTimersByTime(STOP_DELAY / 2)
@@ -46,7 +43,7 @@ describe("stopTimer (#2171)", () => {
 	it("opens nothing when I no longer stand still at the end of the pause", () => {
 		const open = vi.fn()
 		let standing = true
-		const stop = stopTimer(open, () => standing)
+		const stop = stopTimer(open, () => standing, STOP_DELAY)
 		stop.stopped()
 		standing = false
 		vi.advanceTimersByTime(STOP_DELAY)
@@ -55,7 +52,7 @@ describe("stopTimer (#2171)", () => {
 
 	it("typing opens at once, only when a stop is pending", () => {
 		const open = vi.fn()
-		const stop = stopTimer(open, () => true)
+		const stop = stopTimer(open, () => true, STOP_DELAY)
 		expect(stop.flush()).toBe(false)
 		stop.stopped()
 		expect(stop.pending).toBe(true)

@@ -4179,7 +4179,7 @@ Applied,Angewendet
 Planned Start,Geplanter Start
 Target Date,Zieldatum
 Encounter delay (ms),Verzögerung bei Begegnungen (ms)
-"How long someone stands next to another person before the chat and the call open, in milliseconds (0 to 10000). Walking past opens nothing. Meeting and cockpit spaces always wait 800 ms.","Wie lange jemand neben einer anderen Person stehen muss, bevor Chat und Anruf sich öffnen, in Millisekunden (0 bis 10000). Wer vorbeigeht, öffnet nichts. Besprechungs- und Cockpit-Bereiche warten immer 800 ms."
+"How long someone stands next to another person before the chat and the call open, in milliseconds (0 to 10000). Walking past opens nothing. Meeting and cockpit spaces open at once.","Wie lange jemand neben einer anderen Person stehen muss, bevor Chat und Anruf sich öffnen, in Millisekunden (0 bis 10000). Wer vorbeigeht, öffnet nichts. Besprechungs- und Cockpit-Bereiche öffnen sich sofort."
 The encounter delay must be between 0 and {0} milliseconds.,Die Verzögerung bei Begegnungen muss zwischen 0 und {0} Millisekunden liegen.
 A change is proposed,Eine Änderung ist vorgeschlagen
 A date proposal is open; decide on it first.,Ein Terminvorschlag ist offen; entscheiden Sie zuerst darüber.

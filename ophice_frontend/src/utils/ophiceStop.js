@@ -1,12 +1,9 @@
-// Passing by (#2171): a stop opens the chat, the call or the meeting only after a short pause.
-// Tapping past someone or through a meeting space doesn't pull me in; walking on within the pause
-// cancels it.
+// Passing by (#2171): a stop next to someone opens the chat and the call only after a short pause.
+// Tapping past someone doesn't pull me in; walking on within the pause cancels it. Meeting and
+// cockpit spaces open at once on a stop (PM, 2026-12-04, #2303).
 
-/** The pause after a stop, in ms (PM, 2026-11-27: "a slight delay"). */
-export const STOP_DELAY = 800
-
-// The encounter's pause is a site setting (#2303, Cockpit Settings → Ophice); meeting and cockpit
-// spaces keep STOP_DELAY. The server checks the same range on save.
+// The pause is a site setting (#2303, Cockpit Settings → Ophice). The server checks the same range
+// on save.
 export const MAX_ENCOUNTER_DELAY = 10000
 /** Until the server says otherwise; Cockpit Settings' default (PM, 2026-12-04: 800 still felt slow). */
 export const DEFAULT_ENCOUNTER_DELAY = 400
@@ -25,7 +22,7 @@ export function encounterDelayMs(value) {
  * @param {number | (() => number)} delay  the pause in ms, or a getter read at every stop (a setting
  *   that arrives after the page started)
  */
-export function stopTimer(open, still, delay = STOP_DELAY) {
+export function stopTimer(open, still, delay) {
 	let timer = null
 	function fire() {
 		timer = null
