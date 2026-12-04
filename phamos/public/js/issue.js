@@ -15,8 +15,45 @@ frappe.ui.form.on("Issue", {
 	    }
 		phamos_add_open_in_cockpit(frm);
 		phamos_add_issue_assistant_button(frm);
+		phamos_show_issue_assistant_status(frm);
 }
 });
+
+// What the Issue Assistant is doing with this Issue (#2278): runs are for System Managers only, so everyone
+// who may read the Issue gets this line instead. It follows the run live (ai_agent_run_update).
+function phamos_show_issue_assistant_status(frm) {
+	if (frm.is_new()) return;
+	const name = frm.doc.name;
+	if (!frm.__assistant_status_listener) {
+		frm.__assistant_status_listener = true;
+		frappe.realtime.on("ai_agent_run_update", (data) => {
+			if (data && data.reference_doctype === "Issue" && data.reference_name === frm.doc.name) {
+				phamos_show_issue_assistant_status(frm);
+			}
+		});
+	}
+	frappe.call({
+		method: "phamos.ai_agents.agents.issue.get_assistant_status",
+		args: { issue: name },
+		callback(r) {
+			if (frm.doc.name !== name) return;
+			const s = r.message;
+			if (!s) return frm.set_intro("");
+			const when = (value) => (value ? frappe.datetime.comment_when(value) : "");
+			const lines = {
+				Queued: [__("Issue Assistant: queued {0}. It starts when a background worker is free.", [when(s.queued_at)]), "blue"],
+				Running: [__("Issue Assistant: working on it since {0}.", [when(s.started_at)]), "blue"],
+				Completed: [__("Issue Assistant: done {0}. Its brief is in the Issue chat.", [when(s.finished_at)]), "green"],
+				// no reason given (none stored, or not for this user): no dangling colon
+				Failed: [s.error
+					? __("Issue Assistant: failed {0}: {1}", [when(s.finished_at), frappe.utils.escape_html(s.error)])
+					: __("Issue Assistant: failed {0}.", [when(s.finished_at)]), "red"],
+			};
+			const [text, color] = lines[s.status] || [__("Issue Assistant: {0}", [s.status]), "blue"];
+			frm.set_intro(text, color);
+		},
+	});
+}
 
 // "Open in Cockpit" (#1957): one entry per cockpit that can show this Issue, best fit first;
 // each opens the cockpit's Issue page in a new tab. No fitting cockpit, no group.

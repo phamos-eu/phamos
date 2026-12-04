@@ -2734,7 +2734,6 @@ Weeks,Wochen
 Quarters,Quartale
 Compare with baseline,Mit Baseline vergleichen
 A baseline is set when the Planning meeting is submitted.,"Eine Baseline entsteht, wenn das Planungsmeeting gebucht wird."
-Propose a date change,Terminänderung vorschlagen
 {0} features,{0} Features
 "Nothing planned yet. Chapters and modules are planned in Desk, on the Implementation.","Noch nichts geplant. Kapitel und Module werden im Desk geplant, an der Implementation."
 1 chapter,1 Kapitel
@@ -3696,7 +3695,7 @@ changing {0}: you didn't ask for it,{0} ändern: danach haben Sie nicht gefragt
 Withdrawn,Zurückgezogen
 Reason for the decision,Begründung der Entscheidung
 Why the proposal was rejected or withdrawn. The proposer's own reason stays in Reason.,Warum der Vorschlag abgelehnt oder zurückgezogen wurde. Die Begründung des Vorschlags bleibt unter Begründung.
-"Proposed: one side asked. Agreed: both sides agreed, applied at the planning session. Withdrawn: the proposer took it back. Applied – awaiting customer: a PM changed it directly; the customer confirms or disputes it.","Vorgeschlagen: eine Seite hat gefragt. Vereinbart: beide Seiten haben zugestimmt, wird im Planungsmeeting übernommen. Zurückgezogen: die vorschlagende Seite hat ihn zurückgenommen. Übernommen – wartet auf Kunden: ein PM hat es direkt geändert; der Kunde bestätigt oder widerspricht."
+"Proposed: one side asked. Agreed: both sides agreed, applied at the planning session. Withdrawn: the proposer took it back. Applied – awaiting customer: a PM changed it directly; the customer confirms or disputes it.","Vorgeschlagen: eine Seite hat gefragt. Vereinbart: beide Seiten haben zugestimmt, wird im Planungsmeeting angewendet. Zurückgezogen: die vorschlagende Seite hat ihn zurückgenommen. Angewendet – wartet auf Kunden: ein PM hat es direkt geändert; der Kunde bestätigt oder widerspricht."
 Give a short reason.,Bitte kurz begründen.
 "A proposal for this is open: agree, reject or withdraw it first.","Dazu ist ein Vorschlag offen: erst zustimmen, ablehnen oder zurückziehen."
 A Draft chapter isn't agreed yet: edit it directly.,Ein Kapitel im Entwurf ist noch nicht vereinbart: bearbeiten Sie es direkt.
@@ -4145,5 +4144,62 @@ Milestone,Meilenstein
 These labels are not in GitLab Labels: {0}. Choose existing labels.,Diese Labels gibt es in GitLab Labels nicht: {0}. Wähle vorhandene Labels.
 Unknown GitLab labels,Unbekannte GitLab-Labels
 Milestone {0} is not an open milestone of this GitLab project.,Meilenstein {0} ist kein offener Meilenstein dieses GitLab-Projekts.
+Issue Assistant: queued {0}. It starts when a background worker is free.,"Anfrage-Assistent: in der Warteschlange {0}. Er startet, sobald ein Hintergrund-Prozess frei ist."
+Issue Assistant: working on it since {0}.,Anfrage-Assistent: arbeitet daran seit {0}.
+Issue Assistant: done {0}. Its brief is in the Issue chat.,Anfrage-Assistent: fertig {0}. Seine Kurzinfo steht im Anfrage-Chat.
+Issue Assistant: failed {0}: {1},Anfrage-Assistent: fehlgeschlagen {0}: {1}
+Issue Assistant: failed {0}.,Anfrage-Assistent: fehlgeschlagen {0}.
 Follow-ups Confirmed On,Rückfragen bestätigt am
 "When the prospect agreed on this configuration's summary page to get follow-up questions. Its questions start only after this, even if the Lead agreed for an earlier configuration.","Wann der Interessent auf der Zusammenfassung dieser Konfiguration Rückfragen zugestimmt hat. Erst danach beginnen ihre Rückfragen, auch wenn der Lead für eine frühere Konfiguration zugestimmt hat."
+Decisions,Entscheidungen
+Waiting for you,Wartet auf Sie
+Waiting for the other side,Wartet auf die andere Seite
+Nothing waits for a decision.,Nichts wartet auf eine Entscheidung.
+1 decision waits for you,1 Entscheidung wartet auf Sie
+{0} decisions wait for you,{0} Entscheidungen warten auf Sie
+{0} waiting,{0} offen
+Nothing in the agreed plan changes without both sides. Here you decide on proposals and confirm changes made directly.,Am vereinbarten Plan ändert sich nichts ohne beide Seiten. Hier entscheiden Sie über Vorschläge und bestätigen direkte Änderungen.
+"A proposal names new values and a reason. The other side agrees or rejects it; agreed, it is applied at once, or when its Planning meeting is submitted.","Ein Vorschlag nennt neue Werte und einen Grund. Die andere Seite stimmt zu oder lehnt ab; vereinbart, wird er sofort angewendet oder wenn sein Planungsmeeting gebucht wird."
+The side that proposed can withdraw it while the other side hasn't decided.,"Die vorschlagende Seite kann ihn zurückziehen, solange die andere Seite nicht entschieden hat."
+A change phamos made directly waits for the customer to confirm it. A disputed change stays as it is and goes on the next meeting's agenda.,"Eine Änderung, die phamos direkt gemacht hat, wartet auf die Bestätigung des Kunden. Eine bestrittene Änderung bleibt bestehen und kommt auf die Tagesordnung des nächsten Meetings."
+Agreed. The change is applied.,Zugestimmt. Die Änderung ist angewendet.
+Agreed. It is applied when its Planning meeting is submitted.,"Zugestimmt. Sie wird angewendet, wenn ihr Planungsmeeting gebucht wird."
+Rejected.,Abgelehnt.
+Withdrawn.,Zurückgezogen.
+Confirmed.,Bestätigt.
+Disputed. It goes on the next meeting's agenda.,Widersprochen. Das kommt auf die Tagesordnung des nächsten Meetings.
+Could not load the decisions,Die Entscheidungen konnten nicht geladen werden
+Could not save the decision,Die Entscheidung konnte nicht gespeichert werden
+Reject the proposal,Vorschlag ablehnen
+Withdraw your proposal,Ihren Vorschlag zurückziehen
+Dispute the change,Der Änderung widersprechen
+Reject,Ablehnen
+Dispute,Widersprechen
+Reason (optional),Begründung (optional)
+Proposed by {0} on {1},Vorgeschlagen von {0} am {1}
+Customer: {0},Kunde: {0}
+phamos: {0},phamos: {0}
+Decided on {0},Entschieden am {0}
+Both sides agreed; it is applied when its Planning meeting is submitted.,"Beide Seiten haben zugestimmt; sie wird angewendet, wenn ihr Planungsmeeting gebucht wird."
+"Settle it with the customer, e.g. in the next meeting.","Klären Sie es mit dem Kunden, z. B. im nächsten Meeting."
+Applied,Angewendet
+Planned Start,Geplanter Start
+Target Date,Zieldatum
+A change is proposed,Eine Änderung ist vorgeschlagen
+A date proposal is open; decide on it first.,Ein Terminvorschlag ist offen; entscheiden Sie zuerst darüber.
+A target level proposal is open; decide on it first.,Ein Vorschlag zum Ziellevel ist offen; entscheiden Sie zuerst darüber.
+All decisions,Alle Entscheidungen
+Could not check the new dates,Die neuen Termine konnten nicht geprüft werden
+Could not send the proposal,Der Vorschlag konnte nicht gesendet werden
+End date unchanged,Endtermin unverändert
+End date {0},Endtermin {0}
+Open proposal,Offener Vorschlag
+"Overlaps {0}, which it waits for","Überschneidet sich mit {0}, auf das es wartet"
+"Overlaps {0}, which waits for it","Überschneidet sich mit {0}, das darauf wartet"
+Propose,Vorschlagen
+Propose a change,Änderung vorschlagen
+Propose a change to {0},Änderung an {0} vorschlagen
+Proposed by {0},Vorgeschlagen von {0}
+Proposed. The other side decides now.,Vorgeschlagen. Jetzt entscheidet die andere Seite.
+Proposed: {0} – {1},Vorgeschlagen: {0} – {1}
+proposed,vorgeschlagen
