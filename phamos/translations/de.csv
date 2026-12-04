@@ -4236,6 +4236,9 @@ Proposed. The other side decides now.,Vorgeschlagen. Jetzt entscheidet die ander
 Proposed: {0} – {1},Vorgeschlagen: {0} – {1}
 proposed,vorgeschlagen
 A level is a number from 1 to 6.,Ein Level ist eine Zahl von 1 bis 6.
+Encounter delay (ms),Verzögerung bei Begegnungen (ms)
+"How long someone stands next to another person before the chat and the call open, in milliseconds (0 to 10000). Walking past opens nothing. Meeting and cockpit spaces open at once.","Wie lange jemand neben einer anderen Person stehen muss, bevor Chat und Anruf sich öffnen, in Millisekunden (0 bis 10000). Wer vorbeigeht, öffnet nichts. Besprechungs- und Cockpit-Bereiche öffnen sich sofort."
+The encounter delay must be between 0 and {0} milliseconds.,Die Verzögerung bei Begegnungen muss zwischen 0 und {0} Millisekunden liegen.
 Prior ERP experience,Bisherige ERP-Erfahrung
 "Your earlier ERP projects — what worked, what did not.","Ihre bisherigen ERP-Projekte – was gut lief, was nicht."
 "A few questions about ERP projects you have been through. If there were several, please answer for the most recent one.","Ein paar Fragen zu ERP-Projekten, die Sie schon erlebt haben. Wenn es mehrere waren, antworten Sie bitte für das jüngste."
