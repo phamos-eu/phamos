@@ -315,7 +315,7 @@ class TestBriefThread(IssueAssistantTestCase):
 	def test_brief_invites_to_its_thread_and_the_reader_joins(self):
 		doc = self.issue(raised_by=WEBSITE_USER, custom_implementation=self.IMPLEMENTATION)
 		run = self.run_assistant(doc)
-		self.assertTrue(run.summary.endswith(assistant.invitation_text()), run.summary)
+		self.assertNotIn(assistant.invitation_text(), run.summary, "the invitation is for the chat only")
 		channel, brief = self.brief_of(doc)
 		self.assertIn(frappe.utils.escape_html(assistant.invitation_text()), brief.text)
 		raven_user = frappe.db.get_value("Raven User", {"user": DESK_USER}, "name") or DESK_USER
@@ -1001,6 +1001,11 @@ class TestChat(IssueAssistantTestCase):
 		self.assertTrue(self.chat.asks_for_silence(message))
 		self.assertTrue(self.chat.asks_for_silence(frappe._dict(text="<p>Ruhe bitte</p>")))
 		self.assertTrue(self.chat.asks_for_silence(frappe._dict(text="<p>Be quiet!</p>")))
+		# a mention is no word of the request, whatever the mentioned bot is called
+		mention = '<span class="mention" data-type="userMention" data-id="{0}" data-label="{0}">@{0}</span>'
+		self.assertTrue(self.chat.asks_for_silence(frappe._dict(text=f"<p>{mention.format('Renamed Bot')} stop</p>")))
+		self.assertTrue(self.chat.asks_for_silence(frappe._dict(text=f"<p>{setup.ASSISTANT_NAME} stop</p>")))
+		self.assertFalse(self.chat.asks_for_silence(frappe._dict(text=f"<p>{mention.format('Anna')} stop the timer</p>")))
 		# a silence word with any other word is a request, not a silence
 		self.assertFalse(self.chat.asks_for_silence(frappe._dict(text="<p>stop timer please</p>")))
 		self.assertFalse(self.chat.asks_for_silence(frappe._dict(text="<p>mute notifications?</p>")))
