@@ -35,7 +35,7 @@ DEFINITION = {
 			"label": _lt("Who owns the other system, and is there an API or export you know of?")},
 		{"key": "volume", "type": "single",
 			"label": _lt("Roughly how many records per month go through it?"),
-			"options": [("< 100", _lt("Fewer than 100")), ("100–1,000", "100–1,000"), ("1,000–10,000", "1,000–10,000"),
+			"options": [("< 100", _lt("Fewer than 100")), ("100–1,000", _lt("100–1,000")), ("1,000–10,000", _lt("1,000–10,000")),
 				("> 10,000", _lt("More than 10,000")), ("No idea", _lt("No idea"))]},
 	]},
 	"questions": [
