@@ -379,11 +379,9 @@ def open_thread(brief, bot_name, reader):
 			create_thread(brief)
 		finally:
 			frappe.set_user(assistant)
-	bot = frappe.get_doc("Raven Bot", bot_name)
-	reply = bot.send_message(brief, f"<p>{escape_html(_('Ask me here.'))}</p>")
-	if bot.raven_user:
-		frappe.db.set_value("Raven Message", reply, "owner", bot.raven_user, update_modified=False)
-	return reply
+	from phamos.api.issue_chat import send_as_bot
+
+	return send_as_bot(bot_name, brief, f"<p>{escape_html(_('Ask me here.'))}</p>")
 
 
 # Manual start (testing the assistant): a Desk button on Issue opens a dialog that shows each

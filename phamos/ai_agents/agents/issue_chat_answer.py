@@ -84,11 +84,12 @@ def on_raven_message(doc, method=None):
 			if not is_silent(issue_name):  # it confirms once
 				silence(issue_name, asker, doc.channel_id)
 			return
-		if is_silent(issue_name):
-			if not mentions_bot(doc):
-				return
-			wake(issue_name)  # an explicit @mention calls it back
+		silent = is_silent(issue_name)
+		if silent and not mentions_bot(doc):
+			return
 		queue_answer(issue, doc.name, asker)
+		if silent:
+			wake(issue_name)  # an explicit @mention calls it back; only once its answer is queued
 	except Exception:
 		frappe.log_error(title=f"Issue Assistant: could not handle chat message {doc.name}")
 
@@ -181,10 +182,9 @@ def _say_in(channel_id, text):
 	bot_name, _agent = assistant_bot()
 	if not bot_name or not channel_id:
 		return
-	bot = frappe.get_doc("Raven Bot", bot_name)
-	name = bot.send_message(channel_id, f"<p>{escape_html(text)}</p>")
-	if bot.raven_user:
-		frappe.db.set_value("Raven Message", name, "owner", bot.raven_user, update_modified=False)
+	from phamos.api.issue_chat import send_as_bot
+
+	send_as_bot(bot_name, channel_id, f"<p>{escape_html(text)}</p>")
 
 
 def replies_to_bot(message, bot_name):
@@ -485,9 +485,7 @@ def post_reply(issue, message, bot_name, text, asker):
 		finally:
 			frappe.set_user(assistant)
 		thread = message.name
-	bot = frappe.get_doc("Raven Bot", bot_name)
+	from phamos.api.issue_chat import send_as_bot
+
 	html = "".join(f"<p>{escape_html(line)}</p>" for line in text.split("\n") if line.strip())
-	name = bot.send_message(thread, html)
-	if bot.raven_user:
-		frappe.db.set_value("Raven Message", name, "owner", bot.raven_user, update_modified=False)
-	return name
+	return send_as_bot(bot_name, thread, html)

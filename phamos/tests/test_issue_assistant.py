@@ -325,6 +325,19 @@ class TestBriefThread(IssueAssistantTestCase):
 		replies = frappe.get_all("Raven Message", filters={"channel_id": brief.name, "is_bot_message": 1}, pluck="text")
 		self.assertTrue(any(frappe._("Ask me here.") in (t or "") for t in replies), replies)
 
+	def test_its_own_thread_reply_queues_no_answer(self):
+		from phamos.ai_agents.agents import issue_chat_answer as chat
+
+		doc = self.issue(raised_by=WEBSITE_USER, custom_implementation=self.IMPLEMENTATION)
+		self.run_assistant(doc)
+		channel, brief = self.brief_of(doc)
+		reply = frappe.get_last_doc("Raven Message", filters={"channel_id": brief.name, "is_bot_message": 1})
+		self.assertTrue(chat.replies_to_bot(reply, setup.ASSISTANT_NAME), "under its brief, so only is_bot_message stops it")
+		with patch.object(chat, "queue_answer") as queued:
+			chat.on_raven_message(reply)
+		queued.assert_not_called()
+		self.assertFalse(frappe.db.exists("AI Agent Run", {"reference_name": doc.name, "trigger": chat.CHAT_TRIGGER}))
+
 	def test_no_reader_no_thread(self):
 		frappe.db.set_value("Implementation", self.IMPLEMENTATION, "account_manager", None)
 		doc = self.issue(raised_by=WEBSITE_USER, custom_implementation=self.IMPLEMENTATION)
