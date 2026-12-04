@@ -2525,10 +2525,19 @@ def _auto_cockpit(user):
 
 def _encounter_delay():
 	"""Cockpit Settings → Ophice → Encounter delay (ms), kept within the range the form allows."""
-	from phamos.cockpits.doctype.cockpit_settings.cockpit_settings import MAX_ENCOUNTER_DELAY
+	from phamos.cockpits.doctype.cockpit_settings.cockpit_settings import (
+		DEFAULT_ENCOUNTER_DELAY,
+		MAX_ENCOUNTER_DELAY,
+	)
 
-	delay = frappe.db.get_single_value("Cockpit Settings", "ophice_encounter_delay") or 0
-	return min(MAX_ENCOUNTER_DELAY, max(0, int(delay)))
+	# Not get_single_value: it reads a never-saved Int as 0 (encounters would open at once). A fresh
+	# install marks the default patch as done without running it, so no row means 800 here.
+	row = frappe.db.sql(
+		"select value from `tabSingles` where doctype = 'Cockpit Settings' and field = 'ophice_encounter_delay'"
+	)
+	if not row or row[0][0] in (None, ""):
+		return DEFAULT_ENCOUNTER_DELAY
+	return min(MAX_ENCOUNTER_DELAY, max(0, frappe.utils.cint(row[0][0])))
 
 
 @frappe.whitelist()

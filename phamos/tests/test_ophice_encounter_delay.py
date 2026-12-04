@@ -55,6 +55,15 @@ class OphiceEncounterDelayTestCase(FrappeTestCase):
 		_set(1500)
 		self.assertEqual(ophice.get_space()["encounter_delay"], 1500)
 
+	def test_get_space_sends_800_when_never_saved(self):
+		# A fresh install marks the patch as done without running it.
+		_drop()
+		self.assertEqual(ophice.get_space()["encounter_delay"], 800)
+
+	def test_get_space_sends_a_chosen_zero(self):
+		_set(0)
+		self.assertEqual(ophice.get_space()["encounter_delay"], 0)
+
 	def test_get_space_keeps_the_delay_in_range(self):
 		_set(50000)
 		self.assertEqual(ophice.get_space()["encounter_delay"], 10000)
