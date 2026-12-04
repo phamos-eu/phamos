@@ -51,9 +51,15 @@ export function shiftDays(oldValue, newValue) {
 	return dayjs(newValue.slice(0, 10)).diff(dayjs(oldValue.slice(0, 10)), "day")
 }
 
-/** A change's values as lines: label, old → new as text, and the shift of a date. */
+/**
+ * A change's values as lines: label, old → new as text, and the shift of a date. A value that
+ * only repeats what the row already names (a new feature's title: "— → its title") is left out.
+ */
 export function valueLines(change) {
-	return (change?.values || []).map((v) => ({
+	const label = change?.target?.label
+	return (change?.values || [])
+		.filter((v) => !((v.old === null || v.old === undefined || v.old === "") && label && v.new === label))
+		.map((v) => ({
 		field: v.field,
 		label: v.label || v.field,
 		old: formatValue(v.field, v.old),

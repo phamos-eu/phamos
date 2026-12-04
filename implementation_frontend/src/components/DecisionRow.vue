@@ -87,7 +87,7 @@ const byline = computed(() => {
 	const c = props.change
 	const parts = []
 	if (c.proposed_by?.name) parts.push(__("Proposed by {0} on {1}", [c.proposed_by.name, day(c.created)]))
-	if (c.agreed_by_customer) parts.push(__("Customer: {0}", [c.agreed_by_customer]))
+	if (c.agreed_by_customer && c.proposed_by?.side !== "customer") parts.push(__("Customer: {0}", [c.agreed_by_customer]))
 	if (c.agreed_by_phamos && c.proposed_by?.side !== "phamos") parts.push(__("phamos: {0}", [c.agreed_by_phamos]))
 	if (c.decided_on && !["Proposed", AWAITING].includes(c.status)) parts.push(__("Decided on {0}", [day(c.decided_on)]))
 	return parts.join(" · ")
