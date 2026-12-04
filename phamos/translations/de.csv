@@ -4275,3 +4275,37 @@ A partner,Ein Partner
 A mix of both,Beides gemischt
 How many people in your company work with an ERP day to day?,Wie viele Menschen in Ihrem Unternehmen arbeiten täglich mit einem ERP?
 More than 10,Mehr als 10
+"Commitment, confidence and decision path","Engagement, Zuversicht und Entscheidungsweg"
+"Budget, decisions and the time your team can give.","Budget, Entscheidungen und die Zeit, die Ihr Team einbringen kann."
+"A few questions about budget, decisions and the time your team can give. There are no wrong answers: they help us plan the project with you realistically.","Ein paar Fragen zu Budget, Entscheidungen und der Zeit, die Ihr Team einbringen kann. Es gibt keine falschen Antworten: Sie helfen uns, das Projekt realistisch mit Ihnen zu planen."
+Is the budget for this project approved?,Ist das Budget für dieses Projekt freigegeben?
+"Yes, approved","Ja, freigegeben"
+"Requested, not yet approved","Beantragt, noch nicht freigegeben"
+Not yet requested,Noch nicht beantragt
+There is no fixed budget,Es gibt kein festes Budget
+Who approves it?,Wer gibt es frei?
+A role or a name.,Eine Rolle oder ein Name.
+Who makes the final decision on the ERP project?,Wer trifft die endgültige Entscheidung über das ERP-Projekt?
+Who else must agree before you can start?,"Wer muss noch zustimmen, bevor Sie starten können?"
+Project lead (hours per week),Projektleitung (Stunden pro Woche)
+Who will give the hours per week for this project?,Wer bringt die Stunden pro Woche für dieses Projekt ein?
+"Key users, all together (hours per week)","Key User, alle zusammen (Stunden pro Woche)"
+IT (hours per week),IT (Stunden pro Woche)
+Management (hours per week),Geschäftsführung (Stunden pro Woche)
+Does your project lead have time freed up from the daily business for this?,Ist Ihre Projektleitung dafür vom Tagesgeschäft freigestellt?
+"Yes, formally","Ja, offiziell"
+"No, on top of the daily work","Nein, zusätzlich zur täglichen Arbeit"
+How confident are you that your team will adopt the new system?,"Wie zuversichtlich sind Sie, dass Ihr Team das neue System annimmt?"
+"1 = not confident, 5 = very confident","1 = nicht zuversichtlich, 5 = sehr zuversichtlich"
+"If go-live slips by three months, what happens?","Was passiert, wenn sich der Produktivstart um drei Monate verschiebt?"
+What is your biggest worry about this project?,Was ist Ihre größte Sorge bei diesem Projekt?
+"Have you set a hard deadline (e.g. end of fiscal year, end of an old contract)?","Gibt es eine feste Frist (z. B. Ende des Geschäftsjahres, Ende eines alten Vertrags)?"
+All together (hours per week),Alle zusammen (Stunden pro Woche)
+"From your request. If it no longer fits, correct it here.","Aus Ihrer Anfrage. Wenn es nicht mehr passt, korrigieren Sie es hier."
+"The hours by role add up to {0}, but all together is {1}. Please correct one of them.","Die Stunden nach Rolle ergeben zusammen {0}, insgesamt sind aber {1} angegeben. Bitte korrigieren Sie eine der Angaben."
+Which dates?,Welche Termine?
+Add another date,Weiteren Termin hinzufügen
+What happens then?,Was passiert dann?
+Remove row {0},Zeile {0} entfernen
+Add a row,Zeile hinzufügen
+"{0}: the parts add up to {1}, not {2}.","{0}: Die Teile ergeben zusammen {1}, nicht {2}."
