@@ -57,21 +57,43 @@
 						:maxlength="140"
 					/>
 				</div>
-				<!-- My recent notes for this status (#2292): one click, or ← → and Enter, sets it again. Always two rows high, so the menu keeps its size. -->
-				<div class="flex h-[3.25rem] flex-wrap content-start gap-1 overflow-y-auto" :aria-label="__('Recent notes')" data-testid="status-recent-notes">
-					<button
-						v-for="(text, index) in recent"
-						:key="text"
-						:ref="(el) => (recentRefs[index] = el)"
-						type="button"
-						class="max-w-full truncate rounded-full bg-surface-gray-2 px-2 py-0.5 text-xs text-ink-gray-7 hover:bg-surface-gray-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-4"
-						:title="text"
-						:disabled="busy"
-						@click="useNote(text)"
-						@keydown="onRecentKey($event, index)"
+				<!--
+					My notes for this status (#2292): pinned first (they stay), then recent, nine at most.
+					One click, or ← → and Enter, sets one again; the pin (or P on a note) pins or unpins it.
+					Always three rows high, so the menu keeps its size.
+				-->
+				<div class="flex h-[4.75rem] flex-wrap content-start gap-1 overflow-y-auto" :aria-label="__('Recent notes')" data-testid="status-recent-notes">
+					<span
+						v-for="(item, index) in recent"
+						:key="item.text"
+						class="group flex max-w-full items-center rounded-full text-xs"
+						:class="item.pinned ? 'bg-surface-gray-3 text-ink-gray-8' : 'bg-surface-gray-2 text-ink-gray-7'"
 					>
-						{{ text }}
-					</button>
+						<button
+							:ref="(el) => (recentRefs[index] = el)"
+							type="button"
+							class="truncate rounded-l-full py-0.5 pl-2 pr-1 hover:text-ink-gray-9 focus:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-4"
+							:title="item.pinned ? __('{0} (pinned, P unpins)', [item.text]) : __('{0} (P pins it)', [item.text])"
+							:disabled="busy"
+							:data-testid="item.pinned ? 'status-note-pinned' : 'status-note'"
+							@click="useNote(item.text)"
+							@keydown="onRecentKey($event, index, item)"
+						>
+							{{ item.text }}
+						</button>
+						<button
+							type="button"
+							tabindex="-1"
+							class="rounded-r-full py-0.5 pl-0.5 pr-1.5"
+							:class="item.pinned ? 'text-ink-gray-7' : 'text-ink-gray-4 opacity-0 hover:text-ink-gray-7 group-hover:opacity-100'"
+							:aria-label="item.pinned ? __('Unpin') : __('Pin')"
+							:title="item.pinned ? __('Unpin') : __('Pin: stays; new notes never push it out')"
+							:data-testid="item.pinned ? 'status-note-unpin' : 'status-note-pin'"
+							@click="togglePin(item)"
+						>
+							<FeatherIcon name="bookmark" class="h-3 w-3" :class="{ 'fill-current': item.pinned }" />
+						</button>
+					</span>
 				</div>
 				</div>
 				<!-- Away's return time and Be right back's hint share one place; the cell is as tall as Away's part. -->
@@ -188,7 +210,7 @@ function focusFirst() {
 watch(kind, focusFirst)
 onMounted(focusFirst)
 
-// My recent notes per status (#2292), newest first; shown right away under the note field.
+// My notes per status (#2292): pinned first, then recent, nine at most; shown right away under the note field.
 const recentNotes = ref({})
 const recent = computed(() => recentNotes.value[kind.value] || [])
 const selected = computed(() => options.find((option) => option.kind === kind.value) || options[0])
@@ -205,13 +227,30 @@ function focusRecent(index) {
 	recentRefs[Math.max(0, Math.min(index, recent.value.length - 1))]?.focus()
 }
 
-/** ← → move between recent notes, ↑ goes back to the note field; Enter and Space click (native). */
-function onRecentKey(event, index) {
+/** ← → move between notes, ↑ goes back to the note field, P pins or unpins; Enter and Space click (native). */
+function onRecentKey(event, index, item) {
 	if (event.key === "ArrowRight" || event.key === "ArrowDown") focusRecent(index + 1)
 	else if (event.key === "ArrowLeft") focusRecent(index - 1)
 	else if (event.key === "ArrowUp") root.value?.querySelector("input")?.focus()
+	else if (event.key.toLowerCase() === "p" && !event.metaKey && !event.ctrlKey && !event.altKey) togglePin(item, index)
 	else return
 	event.preventDefault()
+}
+
+/** Pin a note (it stays, new ones never push it out) or unpin it (#2292). Saved at once. */
+async function togglePin(item, index = null) {
+	error.value = ""
+	try {
+		recentNotes.value =
+			(await call("phamos.api.ophice.pin_note", { kind: kind.value, note: item.text, pinned: item.pinned ? 0 : 1 })) || {}
+		// Keyboard: stay on the same note where it moved to.
+		if (index !== null) {
+			await nextTick()
+			focusRecent(recent.value.findIndex((n) => n.text === item.text))
+		}
+	} catch (e) {
+		error.value = e?.messages?.[0] || e?.message || __("The note could not be pinned.")
+	}
 }
 
 /** A recent note: set it and save, like typing it and pressing Enter (a deliberate pick). */
@@ -220,11 +259,15 @@ function useNote(text) {
 	return save({ close: true })
 }
 
+/** After a status was set: its note goes first among the recent ones (pinned ones stay first). */
 function rememberNote() {
 	const text = note.value.trim()
 	if (!kind.value || !text) return
-	const list = recent.value.filter((n) => n.toLocaleLowerCase() !== text.toLocaleLowerCase())
-	recentNotes.value = { ...recentNotes.value, [kind.value]: [text, ...list].slice(0, 5) }
+	const same = (n) => n.text.toLocaleLowerCase() === text.toLocaleLowerCase()
+	const pinned = recent.value.filter((n) => n.pinned)
+	const rest = recent.value.filter((n) => !n.pinned && !same(n))
+	const fresh = pinned.some(same) ? [] : [{ text, pinned: false }]
+	recentNotes.value = { ...recentNotes.value, [kind.value]: [...pinned, ...fresh, ...rest].slice(0, 9) }
 }
 
 // The key the hint names: ⌘ on a Mac, Ctrl elsewhere.
@@ -235,11 +278,12 @@ function pick(option) {
 	kind.value = option.kind
 }
 
-/** Ctrl/Cmd+S sets the status, as everywhere in the cockpits (#2032). */
+/** Ctrl/Cmd+S sets the status, as everywhere in the cockpits (#2032). Keys pressed in the menu stay
+ * in it: the map listens on the window, and arrows here move between notes, not my chip. */
 function onKey(event) {
+	event.stopPropagation()
 	if (!isSaveKey(event)) return
 	event.preventDefault()
-	event.stopPropagation()
 	save({ close: true })
 }
 

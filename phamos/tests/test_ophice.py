@@ -2081,7 +2081,7 @@ class OphiceApproachedTestCase(FrappeTestCase):
 
 
 class OphiceRecentNotesTestCase(FrappeTestCase):
-	"""#2292: my recent status notes, per status, newest first, one click to set again."""
+	"""#2292: my status notes per status: pinned ones stay, recent ones fill the rest, nine at most."""
 
 	USER = "ophice-notes@example.com"
 
@@ -2093,21 +2093,49 @@ class OphiceRecentNotesTestCase(FrappeTestCase):
 		frappe.set_user("Administrator")
 		frappe.db.rollback()
 
+	def _texts(self, kind="brb"):
+		return [(row["text"], row["pinned"]) for row in ophice._recent_notes(self.USER)[kind]]
+
 	def test_newest_first_per_kind_without_duplicates(self):
 		for note in ("Coffee", "Lunch", "coffee"):
 			ophice._remember_note(self.USER, "brb", note)
 		ophice._remember_note(self.USER, "away", "Doctor")
-		notes = ophice._recent_notes(self.USER)
-		self.assertEqual(notes["brb"], ["coffee", "Lunch"])
-		self.assertEqual(notes["away"], ["Doctor"])
+		self.assertEqual(self._texts(), [("coffee", False), ("Lunch", False)])
+		self.assertEqual(self._texts("away"), [("Doctor", False)])
 
-	def test_keeps_only_the_latest(self):
-		for i in range(ophice.RECENT_NOTES_MAX + 2):
+	def test_nine_at_most(self):
+		for i in range(ophice.NOTES_SHOWN + 3):
 			ophice._remember_note(self.USER, "brb", f"Note {i}")
-		notes = ophice._recent_notes(self.USER)["brb"]
-		self.assertEqual(len(notes), ophice.RECENT_NOTES_MAX)
-		self.assertEqual(notes[0], f"Note {ophice.RECENT_NOTES_MAX + 1}")
+		texts = self._texts()
+		self.assertEqual(len(texts), ophice.NOTES_SHOWN)
+		self.assertEqual(texts[0], (f"Note {ophice.NOTES_SHOWN + 2}", False))
 
-	def test_broken_value_reads_as_empty(self):
+	def test_pinned_notes_stay_first_and_are_never_pushed_out(self):
+		ophice._remember_note(self.USER, "brb", "Coffee")
+		frappe.set_user(self.USER)
+		with patch.object(ophice, "_require_user"):
+			ophice.pin_note("brb", "Coffee", 1)
+			for i in range(ophice.NOTES_SHOWN + 3):
+				ophice._remember_note(self.USER, "brb", f"Note {i}")
+			texts = self._texts()
+			self.assertEqual(texts[0], ("Coffee", True))
+			self.assertEqual(len(texts), ophice.NOTES_SHOWN)
+			# Unpinned: a recent note again, at the top of the recent ones.
+			ophice.pin_note("brb", "Coffee", 0)
+			self.assertEqual(self._texts()[0], ("Coffee", False))
+
+	def test_pin_checks_kind_and_limit(self):
+		frappe.set_user(self.USER)
+		with patch.object(ophice, "_require_user"):
+			with self.assertRaises(frappe.ValidationError):
+				ophice.pin_note("party", "x", 1)
+			for i in range(ophice.NOTES_SHOWN):
+				ophice.pin_note("away", f"Pinned {i}", 1)
+			with self.assertRaisesRegex(frappe.ValidationError, "At most"):
+				ophice.pin_note("away", "One too many", 1)
+
+	def test_older_and_broken_values(self):
+		frappe.defaults.set_user_default(ophice.RECENT_NOTES_KEY, json.dumps({"brb": ["Old"]}), self.USER)
+		self.assertEqual(self._texts(), [("Old", False)])
 		frappe.defaults.set_user_default(ophice.RECENT_NOTES_KEY, "not json", self.USER)
 		self.assertEqual(ophice._recent_notes(self.USER), {"brb": [], "away": []})

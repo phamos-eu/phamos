@@ -155,9 +155,10 @@ STATUS_KINDS = ("brb", "away")
 # "Be right back" with a return time, at most this far ahead (#2074).
 BRB_MAX_HOURS = 24
 STATUS_NOTE_LENGTH = 140
-# My recent status notes (#2292), per status kind, newest first: one click sets one again.
+# My status notes (#2292), per status kind: pinned ones stay, recent ones (newest first) fill the
+# rest. One click sets one again. At most NOTES_SHOWN per kind, pinned ones included.
 RECENT_NOTES_KEY = "phamos_ophice_recent_notes"
-RECENT_NOTES_MAX = 5
+NOTES_SHOWN = 9
 AWAY_MAX_DAYS = 14
 # An away chip stays on the map (offline) until this long after its return time.
 AWAY_GRACE_SECONDS = 3600
@@ -926,9 +927,10 @@ def set_status(kind="", note="", until="", tz=""):
 	return status
 
 
-def _recent_notes(user):
-	"""My recent notes per status kind ({"brb": [...], "away": [...]}), newest first. Straight from
-	the table, like the status: the defaults' Redis cache can outlive a test rollback."""
+def _stored_notes(user):
+	"""My stored notes: {"recent": {kind: [...]}, "pinned": {kind: [...]}}. Straight from the table,
+	like the status: the defaults' Redis cache can outlive a test rollback. An older value (only the
+	recent lists, per kind) reads as recent notes."""
 	raw = frappe.db.get_value("DefaultValue", {"parent": user, "defkey": RECENT_NOTES_KEY}, "defvalue")
 	try:
 		data = json.loads(raw) if raw else {}
@@ -936,24 +938,74 @@ def _recent_notes(user):
 		data = {}
 	if not isinstance(data, dict):
 		data = {}
-	return {
-		kind: [n for n in data.get(kind) or [] if isinstance(n, str) and n][:RECENT_NOTES_MAX]
-		for kind in STATUS_KINDS
-	}
+	if "recent" not in data and "pinned" not in data:
+		data = {"recent": data, "pinned": {}}
+
+	def clean(group):
+		group = group if isinstance(group, dict) else {}
+		return {kind: [n for n in group.get(kind) or [] if isinstance(n, str) and n][:NOTES_SHOWN] for kind in STATUS_KINDS}
+
+	return {"recent": clean(data.get("recent")), "pinned": clean(data.get("pinned"))}
+
+
+def _store_notes(user, notes):
+	frappe.defaults.set_user_default(RECENT_NOTES_KEY, json.dumps(notes, separators=(",", ":")), user)
+
+
+def _same(a, b):
+	return a.casefold() == b.casefold()
+
+
+def _recent_notes(user):
+	"""What the status menu shows per kind: pinned notes first, then recent ones, NOTES_SHOWN at most:
+	{kind: [{"text": ..., "pinned": bool}, ...]}."""
+	notes = _stored_notes(user)
+	shown = {}
+	for kind in STATUS_KINDS:
+		pinned = notes["pinned"][kind]
+		recent = [n for n in notes["recent"][kind] if not any(_same(n, p) for p in pinned)]
+		rows = [{"text": n, "pinned": True} for n in pinned] + [{"text": n, "pinned": False} for n in recent]
+		shown[kind] = rows[:NOTES_SHOWN]
+	return shown
 
 
 def _remember_note(user, kind, note):
-	"""Put `note` first in my recent notes of `kind`; a note used again moves up, no duplicates."""
-	notes = _recent_notes(user)
-	notes[kind] = [note] + [n for n in notes[kind] if n.casefold() != note.casefold()][: RECENT_NOTES_MAX - 1]
-	frappe.defaults.set_user_default(RECENT_NOTES_KEY, json.dumps(notes, separators=(",", ":")), user)
+	"""Put `note` first in my recent notes of `kind`; a note used again moves up, no duplicates.
+	Pinned notes are kept apart, so new ones never push them out."""
+	notes = _stored_notes(user)
+	notes["recent"][kind] = [note] + [n for n in notes["recent"][kind] if not _same(n, note)][: NOTES_SHOWN - 1]
+	_store_notes(user, notes)
 
 
 @frappe.whitelist()
 def get_recent_notes():
-	"""My recent status notes, for the status menu (#2292). Only my own."""
+	"""My status notes, pinned and recent, for the status menu (#2292). Only my own."""
 	_require_user()
 	return _recent_notes(frappe.session.user)
+
+
+@frappe.whitelist(methods=["POST"])
+def pin_note(kind, note, pinned=1):
+	"""Pin one of my notes of a status kind, so new notes never push it out, or unpin it (#2292)."""
+	_require_user()
+	if kind not in STATUS_KINDS:
+		frappe.throw(_("Unknown status."))
+	note = strip_html(note or "").strip()
+	if not note or len(note) > STATUS_NOTE_LENGTH:
+		frappe.throw(_("The note can be at most {0} characters.").format(STATUS_NOTE_LENGTH))
+	user = frappe.session.user
+	notes = _stored_notes(user)
+	others = [n for n in notes["pinned"][kind] if not _same(n, note)]
+	if frappe.utils.cint(pinned):
+		if len(others) >= NOTES_SHOWN:
+			frappe.throw(_("At most {0} notes can be pinned.").format(NOTES_SHOWN))
+		notes["pinned"][kind] = others + [note]
+	else:
+		notes["pinned"][kind] = others
+		# Unpinned, it is a recent note again, at the top.
+		notes["recent"][kind] = [note] + [n for n in notes["recent"][kind] if not _same(n, note)][: NOTES_SHOWN - 1]
+	_store_notes(user, notes)
+	return _recent_notes(user)
 
 
 def _away_offline():

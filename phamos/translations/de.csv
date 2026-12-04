@@ -4146,3 +4146,10 @@ Others can walk up to you. You join muted and turn microphone and camera on your
 Nobody can walk up to you or call you.,Niemand kann zu Ihnen gehen oder Sie anrufen.
 Recent notes,Letzte Notizen
 "Enter or {0}+S sets it, Esc closes.","Eingabe oder {0}+S setzt ihn, Esc schließt."
+"{0} (pinned, P unpins)","{0} (angeheftet, P löst)"
+"{0} (P pins it)","{0} (P heftet an)"
+Pin: stays; new notes never push it out,Anheften: bleibt; neue Notizen verdrängen sie nie
+The note could not be pinned.,Die Notiz konnte nicht angeheftet werden.
+At most {0} notes can be pinned.,Höchstens {0} Notizen können angeheftet werden.
+Pin,Anheften
+Unpin,Lösen
