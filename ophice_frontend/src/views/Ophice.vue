@@ -3016,7 +3016,6 @@ async function saveArea(values) {
 			chat_mode: values.chat_mode || "Saved",
 			kind: values.kind || "Meeting",
 			cockpit: values.cockpit || "",
-			approached_join_muted: values.approached_join_muted ? 1 : 0,
 		})
 	} catch (e) {
 		throw new Error(errorText(e) || __("The area could not be saved."))

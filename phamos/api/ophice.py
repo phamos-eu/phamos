@@ -33,7 +33,7 @@ from zoneinfo import ZoneInfo
 
 import frappe
 from frappe import _
-from frappe.utils import add_to_date, cint, escape_html, flt, get_datetime, getdate, now_datetime, strip_html, today
+from frappe.utils import add_to_date, escape_html, flt, get_datetime, getdate, now_datetime, strip_html, today
 
 from phamos.api import ophice_shapes as shapes
 from phamos.api import personal_checkin
@@ -1403,7 +1403,7 @@ def open_encounter(with_user):
 	# Locking read again: this transaction's snapshot may predate the other page's commit.
 	payload = _encounter_payload(_require_party(name, for_update=True))
 	# Only for me: whether I join muted if it was the other one who walked up (#2292).
-	payload["approached_muted"] = _approached_muted(me, mine)
+	payload["approached_muted"] = _approached_muted(me)
 	# Chats start on a key press now (standing next to someone), not by walking past: tell the
 	# other page, so its bubble opens without a key press there.
 	frappe.publish_realtime(EVENT_STARTED, {"encounter": name, "with": me}, user=with_user, after_commit=True)
@@ -1842,7 +1842,7 @@ def _areas():
 		AREA_DOCTYPE,
 		fields=[
 			"name", "title", "x", "y", "width", "height", "meeting_url", "jitsi_domain", "jitsi_room",
-			"color_hue", "chat_mode", "kind", "cockpit", "shape", "points", "approached_join_muted",
+			"color_hue", "chat_mode", "kind", "cockpit", "shape", "points",
 		],
 		order_by="creation asc",
 		limit=MAX_AREAS,
@@ -1852,7 +1852,6 @@ def _areas():
 	tiles = None
 	for area in areas:
 		area.chat_mode = area.chat_mode or "Saved"
-		area.approached_join_muted = 1 if area.approached_join_muted else 0
 		# Shapes (#2144): the points as a list for the page; a broken polygon falls back to its box.
 		area.points = [list(p) for p in shapes.points_of(area)]
 		area.shape = shapes.shape_of(area) if area.points or shapes.shape_of(area) != "Polygon" else "Rectangle"
@@ -1918,7 +1917,6 @@ def save_area(
 	cockpit="",
 	shape="Rectangle",
 	points=None,
-	approached_join_muted=0,
 ):
 	"""Create or change a space, for everyone (map editors only, #2071). A meeting space has a
 	Jitsi meeting and a chat; the start space (#2072, only one) has neither; a cockpit space
@@ -1974,8 +1972,6 @@ def save_area(
 		"points": json.dumps(corners, separators=(",", ":")) if corners else None,
 		"chat_mode": chat_mode,
 		"cockpit": cockpit,
-		# #2292: whoever is approached here joins muted.
-		"approached_join_muted": 1 if cint(approached_join_muted) else 0,
 	}
 	if name:
 		if not frappe.db.exists(AREA_DOCTYPE, name):
@@ -2022,19 +2018,15 @@ def _inside_area(area, user):
 
 
 # Being approached (#2292): the person approached joins with mic and camera on right away, unless
-# they are on Be right back, stand in a space marked "Join muted when approached", or the Cockpit
-# Settings toggle asks for a check-in and they are not checked in today. Away blocks the call before this.
+# they are on Be right back, or the Cockpit Settings toggle asks for a check-in and they are not
+# checked in today. Away blocks the call before this. (Quiet spaces on the map: #2294.)
 CHECKIN_TOGGLE = "ophice_on_when_approached_needs_checkin"
 
 
-def _approached_muted(user, position):
-	"""Whether `user`, standing at `position`, joins muted when someone walks up to them."""
+def _approached_muted(user):
+	"""Whether `user` joins muted when someone walks up to them."""
 	if (_status_of(user) or {}).get("kind") == "brb":
 		return True
-	if position:
-		cx, cy = position[0] + 0.5, position[1] + 0.5
-		if any(a.approached_join_muted and shapes.contains(a, cx, cy) for a in _areas()):
-			return True
 	if frappe.db.get_single_value("Cockpit Settings", CHECKIN_TOGGLE):
 		return not _checked_in_today(user)
 	return False
