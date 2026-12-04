@@ -37,6 +37,7 @@ translations.
 
 import importlib
 import json
+import math
 
 import frappe
 from frappe import _, _lt
@@ -336,7 +337,7 @@ def _clean_value(question, value):
 		if question.get("min") is not None and number < question["min"]:
 			return None
 		if question.get("integer"):
-			number = float(round(number))  # whole numbers only, e.g. hours that go into an Int field
+			number = float(math.floor(number + 0.5))  # whole numbers, half up (2.5 → 3), e.g. hours for an Int field
 		return str(int(number)) if number.is_integer() else str(number)
 	if kind == "date":
 		if not isinstance(value, str) or len(value) != 10:

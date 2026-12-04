@@ -672,6 +672,13 @@ class TestCommitmentConfidence(FollowupTestBase):
 		self.save(row, {**self.ANSWERS, "hours_project_lead": "0", "hours_management": "0", "hours_total": "0"})
 		self.assertEqual(frappe.db.get_value("Implementation Configuration", configuration.name,
 			"planned_hours_per_week"), 20, "a total of 0 does not wipe the step-1 hours")
+		configuration, row = self.set_row(planned_hours=20)
+		self.save(row, {**self.ANSWERS, "hours_project_lead": "2.5", "hours_key_users": "4.5", "hours_management": "0",
+			"hours_total": "8"})
+		answers = {k: v for k, v, _t in self.answer_rows(row)}
+		self.assertEqual((answers["hours_project_lead"], answers["hours_key_users"]), ("3", "5"), "half rounds up")
+		_configuration, row = self.set_row()
+		self.assertRaises(frappe.ValidationError, self.save, row, {**self.ANSWERS, "hours_it": "1e999"})
 
 	def test_required_questions_and_hours_of_zero(self):
 		for key in ("budget_approved", "decision_maker", "hours_project_lead", "hours_key_users", "hours_it",
