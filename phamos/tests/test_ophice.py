@@ -2129,6 +2129,8 @@ class OphiceRecentNotesTestCase(FrappeTestCase):
 		with patch.object(ophice, "_require_user"):
 			with self.assertRaises(frappe.ValidationError):
 				ophice.pin_note("party", "x", 1)
+			with self.assertRaisesRegex(frappe.ValidationError, "Pick a note"):
+				ophice.pin_note("brb", "  ", 1)
 			for i in range(ophice.NOTES_SHOWN):
 				ophice.pin_note("away", f"Pinned {i}", 1)
 			with self.assertRaisesRegex(frappe.ValidationError, "At most"):

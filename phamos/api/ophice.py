@@ -991,7 +991,9 @@ def pin_note(kind, note, pinned=1):
 	if kind not in STATUS_KINDS:
 		frappe.throw(_("Unknown status."))
 	note = strip_html(note or "").strip()
-	if not note or len(note) > STATUS_NOTE_LENGTH:
+	if not note:
+		frappe.throw(_("Pick a note to pin."))
+	if len(note) > STATUS_NOTE_LENGTH:
 		frappe.throw(_("The note can be at most {0} characters.").format(STATUS_NOTE_LENGTH))
 	user = frappe.session.user
 	notes = _stored_notes(user)
