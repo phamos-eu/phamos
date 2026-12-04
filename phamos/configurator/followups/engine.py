@@ -332,10 +332,14 @@ def send_invite(row, now=None):
 
 
 def _has_reference(row, config):
-	"""The reading set needs a published reference: the one on the row (Sales may have set it by hand), else the
-	picker's. None, e.g. unpublished meanwhile: Skipped no_matching_reference, a ToDo for Sales, and the next set."""
-	if row.reference and frappe.db.get_value("Implementation Web Profile", row.reference, "published"):
-		return True
+	"""The reading set needs a published, not Cancelled reference, the same rule as the picker's: the one on the row
+	(Sales may have set it by hand), else the picker's. None, e.g. unpublished meanwhile: Skipped
+	no_matching_reference, a ToDo for Sales, and the next set."""
+	if row.reference:
+		published, status = frappe.db.get_value("Implementation Web Profile", row.reference,
+			["published", "implementation_status"]) or (0, None)
+		if published and status != "Cancelled":
+			return True
 	row.reference = find_reference(config)
 	if row.reference:
 		return True
@@ -662,8 +666,9 @@ def schedule_set(config, set_key, now=False):
 		if set_key == REFERENCE_SET:
 			row.db_set("reference", find_reference(config))  # stored, so the answers are read against it later
 	s = settings()
-	if not (now and send_invite(row)):
+	if not (now and send_invite(row)) and row.status in ("Planned", "Paused"):
 		# Also when sending now was held (follow-ups paused): the scheduler picks it up later, it never gets stuck.
+		# A row that send_invite closed (e.g. Skipped, no reference left) stays as it is.
 		row.db_set("scheduled_on", _later(s))
 	return row
 
