@@ -10,7 +10,7 @@ A set is a dict::
 		"title": _lt("..."), "summary": _lt("..."), "intro": _lt("..."),
 		"ai_question": True,  # the closing "Did you use an AI assistant?" (default True)
 		"questions": [{"key", "type", "label", "options": [(value, _lt(label))], "show_if": {key: value or [values]},
-			"required", "help", "max_length", "min" (number), "write_to": ("Opportunity", "<field>"),
+			"required", "help", "max_length", "min" and "integer" (number), "write_to": ("Opportunity", "<field>"),
 			"heading": _lt("..."), "default_from": "<configuration field>",
 			"sum_of": [keys], "sum_message": _lt("... {0} ... {1} ..."),
 			"columns": [{"key", "type", "label", "required", "max_length"}], "add_label": _lt("...")}],
@@ -215,6 +215,7 @@ def render_question(question, item=None):
 		"required": bool(question.get("required")),
 		"max_length": cint(question.get("max_length")) or (MAX_TEXT if question["type"] == "text" else None),
 		"min": question.get("min"),
+		"integer": bool(question.get("integer")),
 		"sum_of": question.get("sum_of") or None,
 		"sum_message": str(question["sum_message"]) if question.get("sum_message") else "",
 		"add_label": str(question["add_label"]) if question.get("add_label") else "",
@@ -334,6 +335,8 @@ def _clean_value(question, value):
 			return None
 		if question.get("min") is not None and number < question["min"]:
 			return None
+		if question.get("integer"):
+			number = float(round(number))  # whole numbers only, e.g. hours that go into an Int field
 		return str(int(number)) if number.is_integer() else str(number)
 	if kind == "date":
 		if not isinstance(value, str) or len(value) != 10:

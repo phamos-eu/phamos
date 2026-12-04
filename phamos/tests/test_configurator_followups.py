@@ -659,6 +659,20 @@ class TestCommitmentConfidence(FollowupTestBase):
 		self.assertEqual(frappe.db.get_value("Implementation Configuration", configuration.name,
 			"planned_hours_per_week"), 9)
 
+	def test_hours_are_whole_numbers_and_zero_keeps_the_step_1_hours(self):
+		configuration, row = self.set_row(planned_hours=20)
+		self.save(row, {**self.ANSWERS, "hours_project_lead": "4.4", "hours_key_users": "4.6", "hours_management": "0",
+			"hours_total": "9.4"})
+		answers = {k: v for k, v, _t in self.answer_rows(row)}
+		self.assertEqual((answers["hours_project_lead"], answers["hours_key_users"], answers["hours_total"]),
+			("4", "5", "9"), "rounded before the sum check")
+		self.assertEqual(frappe.db.get_value("Implementation Configuration", configuration.name,
+			"planned_hours_per_week"), 9)
+		configuration, row = self.set_row(planned_hours=20)
+		self.save(row, {**self.ANSWERS, "hours_project_lead": "0", "hours_management": "0", "hours_total": "0"})
+		self.assertEqual(frappe.db.get_value("Implementation Configuration", configuration.name,
+			"planned_hours_per_week"), 20, "a total of 0 does not wipe the step-1 hours")
+
 	def test_required_questions_and_hours_of_zero(self):
 		for key in ("budget_approved", "decision_maker", "hours_project_lead", "hours_key_users", "hours_it",
 				"hours_management", "hours_total", "adoption_confidence"):
