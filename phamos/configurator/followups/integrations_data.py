@@ -1,12 +1,12 @@
 # Copyright (c) 2026, phamos.eu and contributors
 # For license information, please see license.txt
 
-"""Question set "Integrations and data in depth" (#1791): one block per integration, four per part.
+"""Question set "Integrations and data in depth" (#1791): one part per integration, then one for the data.
 
-This is where the complexity of a project hides, so it is asked late. The blocks are the integrations the
-prospect listed in step 1, in their order, headed with the name they typed. Data quality and migration history
-come after the blocks of the last part; without integrations the set is one part with those questions only. The
-engine adds the closing AI question to every part.
+This is where the complexity of a project hides, so it is asked late. Each integration the prospect listed in
+step 1 gets a page of its own (PM, 2026-12-04), in their order, headed with the name they typed. Data quality and
+migration history follow on a page of their own; without integrations that is the only part. The engine adds the
+closing AI question to every part.
 """
 
 from frappe import _lt
@@ -21,8 +21,9 @@ DEFINITION = {
 	"minutes": 3,
 	"title": _lt("Integrations and data in depth"),
 	"summary": _lt("Per connection: direction, depth and volume; then the state of your data."),
-	"intro": _lt("Four short questions per system you want to connect, then a few about your data. Rough answers are fine."),
-	"blocks": {"items": "integrations", "questions": [
+	"intro": _lt("Four short questions per system you want to connect, one system per page, then a few about your data. Rough answers are fine."),
+	"questions_part": "own",
+	"blocks": {"items": "integrations", "per_part": 1, "questions": [
 		{"key": "direction", "type": "single", "required": True,
 			"label": _lt("Which direction?"),
 			"options": [("Into ERPNext", _lt("Into ERPNext only")), ("Out of ERPNext", _lt("Out of ERPNext only")),

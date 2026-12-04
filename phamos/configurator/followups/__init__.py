@@ -14,7 +14,8 @@ A set is a dict::
 			"heading": _lt("..."), "default_from": "<configuration field>",
 			"sum_of": [keys], "sum_message": _lt("... {0} ... {1} ..."),
 			"columns": [{"key", "type", "label", "required", "max_length"}], "add_label": _lt("...")}],
-		"blocks": {"items": "modules" | "integrations", "order": "level", "questions": [...]},  # one block per item, 4 per part
+		"blocks": {"items": "modules" | "integrations", "order": "level", "per_part": 4, "questions": [...]},
+		"questions_part": "last" | "own",  # with blocks: set-level questions on the last block part, or a part of their own
 	}
 
 Types: single, multi, scale (1–5), text, yesno, number, date, reference, table, set_choice (kick-off only).
@@ -27,7 +28,8 @@ Types: single, multi, scale (1–5), text, yesno, number, date, reference, table
 - write_to: fills an empty Opportunity or Lead field. A table writes the earliest value of its first column.
   ("Implementation Configuration", <one of CONFIGURATION_FIELDS>) replaces the prospect's own step-1 answer; the
   revision "Sent" (#2269) keeps the original.
-With blocks, the set-level questions show on the last part only; the AI question on every part. Blocks follow the
+With blocks, 4 per part unless per_part says otherwise, the set-level questions show on the last part only, or
+with "questions_part": "own" on a part of their own after the blocks; the AI question on every part. Blocks follow the
 configuration's order; with "order": "level" (modules only) the highest target level comes first, ties by the
 catalogue complexity of the module's web profile (Critical first), then the configuration's order.
 
@@ -90,6 +92,10 @@ def register(definition):
 		raise ValueError(f"{key}: blocks need items 'modules' or 'integrations'")
 	if blocks and blocks.get("order") and (blocks["order"] != "level" or blocks["items"] != "modules"):
 		raise ValueError(f"{key}: blocks can only be ordered by level, and only modules")
+	if blocks and "per_part" in blocks and not (isinstance(blocks["per_part"], int) and blocks["per_part"] >= 1):
+		raise ValueError(f"{key}: per_part must be a whole number of 1 or more")
+	if definition.get("questions_part", "last") not in ("last", "own"):
+		raise ValueError(f"{key}: questions_part is 'last' or 'own'")
 	_registry[key] = definition
 
 
@@ -160,14 +166,21 @@ def _complexity(modules):
 	return ranks
 
 
+def _per_part(definition):
+	return (definition.get("blocks") or {}).get("per_part") or BLOCKS_PER_PART
+
+
 def part_count(definition, configuration):
-	items = block_items(definition, configuration)
-	return max(1, -(-len(items) // BLOCKS_PER_PART))
+	"""Parts of the blocks; with questions_part "own" plus one for the set-level questions after them."""
+	block_parts = -(-len(block_items(definition, configuration)) // _per_part(definition))
+	if block_parts and definition.get("questions_part") == "own" and definition.get("questions"):
+		block_parts += 1
+	return max(1, block_parts)
 
 
 def items_of_part(definition, configuration, part):
-	items = block_items(definition, configuration)
-	return items[(part - 1) * BLOCKS_PER_PART: part * BLOCKS_PER_PART]
+	per_part = _per_part(definition)
+	return block_items(definition, configuration)[(part - 1) * per_part: part * per_part]
 
 
 # --- the questions of one part --------------------------------------------------------------------------------

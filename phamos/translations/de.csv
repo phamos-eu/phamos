@@ -4326,7 +4326,7 @@ How many people will work in the new system every day?,Wie viele Menschen werden
 More than 50,Mehr als 50
 Integrations and data in depth,Schnittstellen und Daten im Detail
 "Per connection: direction, depth and volume; then the state of your data.","Pro Schnittstelle: Richtung, Tiefe und Menge; dann der Zustand Ihrer Daten."
-"Four short questions per system you want to connect, then a few about your data. Rough answers are fine.","Vier kurze Fragen pro System, das angebunden werden soll, dann einige zu Ihren Daten. Grobe Antworten genügen."
+"Four short questions per system you want to connect, one system per page, then a few about your data. Rough answers are fine.","Vier kurze Fragen pro System, das angebunden werden soll, ein System pro Seite, dann einige zu Ihren Daten. Grobe Antworten genügen."
 Which direction?,In welche Richtung?
 Into ERPNext only,Nur nach ERPNext
 Out of ERPNext only,Nur aus ERPNext heraus
