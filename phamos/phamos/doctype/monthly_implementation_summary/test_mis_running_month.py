@@ -211,6 +211,7 @@ class TestTimesheetSaveRefreshesMis(FrappeTestCase):
 		self.assertEqual(mis_doc.flags.exclude_timesheets, {"TS-GONE"})
 		mis_doc.set_timesheets_table.assert_called_once()
 		mis_doc.save.assert_called_once()
+		self.assertTrue(mis_doc.flags.timesheet_refresh)
 
 	def _refresh(self, rows, docstatus=0, billable_hours=0, manual=0):
 		mis_doc = MagicMock()
@@ -317,12 +318,13 @@ class TestApproveKeepsApprovals(FrappeTestCase):
 
 
 class TestMisAssignmentNotResent(FrappeTestCase):
-	def _on_update(self, open_todo_exists, month="December"):
+	def _on_update(self, open_todo_exists, month="December", timesheet_refresh=False):
 		doc = frappe.get_doc({
 			"doctype": "Monthly Implementation Summary", "implementation": "IMP-X",
 			"year": "2026", "month": month,
 		})
 		doc.name = "MIS-TEST"
+		doc.flags.timesheet_refresh = timesheet_refresh
 		doc.creation = "2026-12-01 03:00:00"
 		with patch(f"{MIS}.frappe.db.get_value", return_value="am@example.com"), patch(
 			f"{MIS}.frappe.db.exists", return_value=open_todo_exists
@@ -338,6 +340,10 @@ class TestMisAssignmentNotResent(FrappeTestCase):
 
 	def test_old_way_mis_keeps_reassigning_on_save(self):
 		self.assertTrue(self._on_update(open_todo_exists=True, month="November"))
+
+	def test_old_way_mis_is_not_reassigned_by_a_timesheet_refresh(self):
+		# else every Timesheet submit in that month sends the account manager a new assignment
+		self.assertFalse(self._on_update(open_todo_exists=True, month="November", timesheet_refresh=True))
 
 	def test_assignment_closed_by_the_manager_is_not_reopened(self):
 		doc = frappe.get_doc({
