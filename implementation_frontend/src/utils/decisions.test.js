@@ -53,6 +53,13 @@ describe("values", () => {
 		expect([shiftLabel(14), shiftLabel(-3), shiftLabel(0), shiftLabel(null)]).toEqual(["+14 d", "-3 d", "", ""])
 	})
 
+	it("leaves out a value that only repeats the record's title", () => {
+		const added = { target: { label: "Price lists" }, values: [{ field: "title", label: "Title", old: null, new: "Price lists" }] }
+		expect(valueLines(added)).toEqual([])
+		const renamed = { target: { label: "Price lists" }, values: [{ field: "title", label: "Title", old: "Prices", new: "Price lists" }] }
+		expect(valueLines(renamed).map((l) => l.old)).toEqual(["Prices"])
+	})
+
 	it("turns a change's values into lines", () => {
 		const lines = valueLines({
 			values: [
