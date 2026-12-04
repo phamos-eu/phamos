@@ -34,7 +34,10 @@ KICKOFF = "kickoff"
 REFERENCE_SET = "reference_reading"  # #1792: listed only with the prospect's consent and a matching reference
 
 # Modules of the question sets, registered on first use (#1788–#1792 add theirs here).
-SET_MODULES = ["phamos.configurator.followups.kickoff"]
+SET_MODULES = [
+	"phamos.configurator.followups.kickoff",
+	"phamos.configurator.followups.prior_erp_experience",
+]
 
 _registry = {}
 _loaded = False
