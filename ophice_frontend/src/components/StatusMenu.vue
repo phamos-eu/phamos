@@ -8,7 +8,7 @@
 		role="dialog"
 		:aria-label="__('My status')"
 		data-testid="status-menu"
-		@keydown.esc.stop.prevent="$emit('close')"
+		@keydown.esc.stop.prevent="cancel"
 	>
 		<template v-if="$slots.top">
 			<slot name="top" />
@@ -221,6 +221,29 @@ function rememberNote() {
 	recentNotes.value = { ...recentNotes.value, [kind.value]: [text, ...list].slice(0, 5) }
 }
 
+// The status as it was when the menu opened: Esc goes back to it (#2292), since a tile sets at once.
+const before = props.status ? { ...props.status } : null
+let changed = false
+
+/** Esc: close and leave the status as it was before the menu opened. */
+async function cancel() {
+	if (changed) {
+		busy.value = true
+		try {
+			await props.onSave(
+				before
+					? { kind: before.kind, note: before.note || "", until: before.until || "", tz: before.tz || zone }
+					: { kind: "", note: "", until: "", tz: zone }
+			)
+		} catch {
+			// The old status can't come back (e.g. its return time has passed): keep the new one.
+		} finally {
+			busy.value = false
+		}
+	}
+	emit("close")
+}
+
 /** A tile: the status is set at once. Available closes the menu; the others stay open for a note
  * (and Away's time), which save on Enter or change. */
 function pick(option) {
@@ -248,6 +271,7 @@ async function save({ close = false } = {}) {
 	busy.value = true
 	try {
 		await props.onSave({ kind: kind.value, note: kind.value ? note.value : "", until, tz: zone })
+		changed = true
 		rememberNote()
 		if (close) emit("close")
 	} catch (e) {

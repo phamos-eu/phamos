@@ -1410,6 +1410,8 @@ function onKeydown(event) {
 		spaceHeld = true
 		if (event.repeat) return
 		stopTravel(true)
+		// Moving closes the status menu (#2292); it is about where I stand now.
+		statusOpen.value = false
 		backFromStatus()
 		// Moving my chip folds the people list back (#2091).
 		peopleSidebar.value?.fold()
@@ -1422,6 +1424,8 @@ function onKeydown(event) {
 	event.preventDefault()
 	// A key takes over from Go to: the chip comes down where it is.
 	stopTravel(true)
+	// Moving closes the status menu (#2292); it is about where I stand now.
+	statusOpen.value = false
 	backFromStatus()
 	peopleSidebar.value?.fold()
 	held.add(key)
@@ -2739,6 +2743,8 @@ function travelTo(spot, mode) {
 	if (!me.value || lifting) return
 	chatWith.value = null
 	stopTravel()
+	// Moving closes the status menu (#2292); it is about where I stand now.
+	statusOpen.value = false
 	backFromStatus()
 	peopleSidebar.value?.fold()
 	held.clear()
