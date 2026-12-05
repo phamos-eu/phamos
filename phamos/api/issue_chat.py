@@ -511,12 +511,12 @@ def ensure_chat(doc):
 
 
 
-def post_bot_message(doc, bot_name, html):
+def post_bot_message(doc, bot_name, html, members=()):
 	"""Post a bot's message in the record's chat, opening the chat first when it has none (#2111).
 
 	For background jobs: no session user is needed. The record's owner and assignees join as with
-	"Start chat"; the bot joins too, so its message shows as a member's. Returns the message name, or
-	None when the record chat is off.
+	"Start chat"; the bot joins too, so its message shows as a member's. `members` join as well, before the
+	message is posted (#2231). Returns the message name, or None when the record chat is off.
 	"""
 	_require_chat_doctype(doc.doctype)
 	if not is_enabled():
@@ -536,9 +536,21 @@ def post_bot_message(doc, bot_name, html):
 		)
 		member.flags.ignore_system_message = True
 		member.insert(ignore_permissions=True)
-	message = bot.send_message(channel.name, html)
+	if members:
+		# they join before the message, so it counts as unread for them (#2231)
+		_ensure_members(channel, members, silent=True)
+	return send_as_bot(bot, channel.name, html)
+
+
+def send_as_bot(bot, channel_id, html):
+	"""Send `html` (already escaped) as the bot to a channel or thread; returns the message name.
+
+	Raven shows the message's owner as its sender, and a background job runs as the assistant's user, so the
+	owner is set to the bot's Raven user. `bot`: a Raven Bot name or doc."""
+	if isinstance(bot, str):
+		bot = frappe.get_doc("Raven Bot", bot)
+	message = bot.send_message(channel_id, html)
 	if bot.raven_user:
-		# Raven shows the message's owner as its sender; the background job runs as the assistant's user
 		frappe.db.set_value("Raven Message", message, "owner", bot.raven_user, update_modified=False)
 	return message
 
