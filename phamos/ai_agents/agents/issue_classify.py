@@ -54,7 +54,10 @@ def run_classify(ctx, skill):
 
 	ctx.party = get_party(doc)  # Identify may have set the Customer since the run started
 	rules = runner.prompt_rules(ctx, "Classify")  # accepted rules for this Customer (#2225)
-	prompt = build_prompt(doc, options, candidates, bool(images), rules)
+	from phamos.ai_agents import playbook
+
+	guide, used, left_out = playbook.prompt_section(ctx.agent.name)  # how phamos wants it to work (#2315)
+	prompt = build_prompt(doc, options, candidates, bool(images), rules, playbook=guide)
 	try:
 		answer, model = llm.chat_json(prompt, model=ctx.agent.llm_model or None, system=SYSTEM, images=images)
 	except llm.LLMNotConfigured as e:
@@ -73,7 +76,8 @@ def run_classify(ctx, skill):
 	ctx.llm_model = model
 	answer = parse_answer(answer)
 
-	result = {"answer": answer, "images": len(images), "candidates": list(candidates), "options": options}
+	result = {"answer": answer, "images": len(images), "candidates": list(candidates), "options": options,
+		"playbook": {"used": used, "left_out": left_out}}
 	fields_set = apply_fields(doc, answer, options)
 	result["fields_set"] = fields_set
 	result["person"] = apply_person(doc, answer, candidates)
@@ -93,7 +97,7 @@ def implementation_of(doc):
 	return None
 
 
-def build_prompt(doc, options, candidates, has_image, rules=None):
+def build_prompt(doc, options, candidates, has_image, rules=None, playbook=""):
 	from phamos.ai_agents.agents.issue import customer_of, sender_text, source_text
 
 	implementation = implementation_of(doc)
@@ -127,7 +131,8 @@ def build_prompt(doc, options, candidates, has_image, rules=None):
 		learned = "Rules people taught you for this customer; follow them when they fit:\n" + "\n".join(
 			f"- When: {r.case_description} Then: {r.action}" for r in rules) + "\n\n"
 	return (
-		f"The Issue and the lists to choose from:\n{data}\n\n"
+		playbook
+		+ f"The Issue and the lists to choose from:\n{data}\n\n"
 		+ learned +
 		f"Write all texts in this language: {frappe.local.lang or 'en'}.\n"
 		"Answer with one JSON object with exactly these keys and nothing else (do not repeat the input):\n"

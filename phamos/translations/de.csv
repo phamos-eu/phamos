@@ -1373,6 +1373,7 @@ Nobody,Niemand
 Reason,Grund
 Edit,Bearbeiten
 Withdraw,Zurückziehen
+Withdraw proposal,Vorschlag zurückziehen
 Decided leave can no longer be changed here. Ask HR if something needs to change.,"Entschiedener Urlaub kann hier nicht mehr geändert werden. Wenden Sie sich an HR, wenn etwas geändert werden muss."
 Waiting for {0},Wartet auf {0}
 Leave saved,Urlaub gespeichert
@@ -2414,7 +2415,6 @@ Dropping a feature sets its status to Dropped and nothing else.,Das Streichen ei
 A change of type {0} may set only: {1},Eine Änderung der Art {0} darf nur Folgendes setzen: {1}
 This change is {0} and cannot be changed that way.,Diese Änderung ist {0} und kann so nicht geändert werden.
 Your side has agreed already. The other side decides now.,Ihre Seite hat bereits zugestimmt. Jetzt entscheidet die andere Seite.
-Say why you dispute the change.,"Sagen Sie, warum Sie der Änderung widersprechen."
 Name the customer contact who decided.,"Nennen Sie den Kundenkontakt, der entschieden hat."
 {0} is not a customer stakeholder of this implementation.,{0} ist kein Kunden-Stakeholder dieser Implementierung.
 Agree,Zustimmen
@@ -3470,6 +3470,26 @@ vs {0},ggü. {0}
 {0} of {1} h,{0} von {1} h
 "{0} without working hours (no Weekly Working Hours, no contract): left out of the rates.","{0} ohne Arbeitszeit (keine Wochenarbeitszeit, kein Vertrag): in den Quoten nicht berücksichtigt."
 "{0} · this month to {1}, compared with the same days of the previous month and of last year","{0} · dieser Monat bis {1}, verglichen mit denselben Tagen des Vormonats und des Vorjahres"
+The Issue has no reporter e-mail address to write to.,"Die Anfrage hat keine E-Mail-Adresse des Meldenden, an die geschrieben werden kann."
+E-mail draft {0} not found.,E-Mail-Entwurf {0} nicht gefunden.
+It names another customer: {0},Er nennt einen anderen Kunden: {0}
+It contains another customer's e-mail address: {0},Er enthält die E-Mail-Adresse eines anderen Kunden: {0}
+It contains another customer's domain: {0},Er enthält die Domain eines anderen Kunden: {0}
+It contains another party's phone number.,Er enthält die Telefonnummer einer anderen Partei.
+Not an e-mail address: {0},Keine E-Mail-Adresse: {0}
+Recipient {0} is not a contact of this Issue's customer.,Empfänger {0} ist kein Kontakt des Kunden dieser Anfrage.
+e-mail draft to {0},E-Mail-Entwurf an {0}
+Open the e-mail draft,E-Mail-Entwurf öffnen
+Draft (not sent),Entwurf (nicht gesendet)
+Draft for Issue,Entwurf für Anfrage
+"An e-mail draft by the Issue Assistant (#2229). A person reviews and sends it from the Issue; nothing goes out by itself.","Ein E-Mail-Entwurf des Anfrage-Assistenten (#2229). Eine Person prüft ihn und sendet ihn an der Anfrage; nichts wird von selbst versendet."
+The Issue Assistant prepared an e-mail draft to the reporter. It is not sent yet.,Der Anfrage-Assistent hat einen E-Mail-Entwurf an den Meldenden vorbereitet. Er ist noch nicht gesendet.
+The Issue Assistant prepared {0} e-mail drafts to the reporter. They are not sent yet.,Der Anfrage-Assistent hat {0} E-Mail-Entwürfe an den Meldenden vorbereitet. Sie sind noch nicht gesendet.
+Review and send,Prüfen und senden
+E-mail draft,E-Mail-Entwurf
+Discard this e-mail draft?,Diesen E-Mail-Entwurf verwerfen?
+The e-mail draft has no text.,Der E-Mail-Entwurf hat keinen Text.
+an e-mail draft without text,einen E-Mail-Entwurf ohne Text
 setting {0} without you naming it; please write which one,"{0} setzen, ohne dass Sie ihn nennen; bitte schreiben Sie, welchen"
 it could not be saved ({0}),es konnte nicht gespeichert werden ({0})
 Average first response,Durchschnittliche erste Antwort
@@ -3503,6 +3523,10 @@ Average,Durchschnitt
 Internal,Intern
 assigning {0} without you naming them,"{0} zuweisen, ohne dass Sie die Person nennen"
 The reply could not be posted: {0},Die Antwort konnte nicht gepostet werden: {0}
+E-mail draft by the Issue Assistant,E-Mail-Entwurf vom Issue-Assistenten
+Please check before sending:,Bitte vor dem Senden prüfen:
+This e-mail may not be meant for this customer:,Diese E-Mail ist vielleicht nicht für diesen Kunden bestimmt:
+Send it anyway?,Trotzdem senden?
 Learning,Lernen
 Accept after (days),Akzeptiert nach (Tagen)
 Statistics window (days),Statistikzeitraum (Tage)
@@ -3702,6 +3726,7 @@ Reason for the decision,Begründung der Entscheidung
 Why the proposal was rejected or withdrawn. The proposer's own reason stays in Reason.,Warum der Vorschlag abgelehnt oder zurückgezogen wurde. Die Begründung des Vorschlags bleibt unter Begründung.
 "Proposed: one side asked. Agreed: both sides agreed, applied at the planning session. Withdrawn: the proposer took it back. Applied – awaiting customer: a PM changed it directly; the customer confirms or disputes it.","Vorgeschlagen: eine Seite hat gefragt. Vereinbart: beide Seiten haben zugestimmt, wird im Planungsmeeting angewendet. Zurückgezogen: die vorschlagende Seite hat ihn zurückgenommen. Angewendet – wartet auf Kunden: ein PM hat es direkt geändert; der Kunde bestätigt oder widerspricht."
 Give a short reason.,Bitte kurz begründen.
+Withdraw your own proposal instead.,"Ziehen Sie Ihren Vorschlag zurück, statt ihn abzulehnen."
 "A proposal for this is open: agree, reject or withdraw it first.","Dazu ist ein Vorschlag offen: erst zustimmen, ablehnen oder zurückziehen."
 A Draft chapter isn't agreed yet: edit it directly.,Ein Kapitel im Entwurf ist noch nicht vereinbart: bearbeiten Sie es direkt.
 A cancelled chapter is not planned any more.,Ein abgesagtes Kapitel ist nicht mehr geplant.
@@ -4334,6 +4359,10 @@ External partner,Externer Partner
 One person on the side,Eine Person nebenbei
 How many people will work in the new system every day?,Wie viele Menschen werden täglich im neuen System arbeiten?
 More than 50,Mehr als 50
+Confirm,Bestätigen
+Required: the other side reads it before deciding.,"Pflichtfeld: Die andere Seite liest ihn, bevor sie entscheidet."
+The dates are proposed; the target level was not: {0},"Die Termine sind vorgeschlagen, das Ziel-Level nicht: {0}"
+"A dashed outline shows the dates someone proposed for a chapter, and “proposed” marks a chapter with an open proposal. Open the chapter to agree or reject it.","Ein gestrichelter Rahmen zeigt die für ein Kapitel vorgeschlagenen Termine, „vorgeschlagen“ markiert ein Kapitel mit offenem Vorschlag. Öffnen Sie das Kapitel, um zuzustimmen oder abzulehnen."
 Which direction?,In welche Richtung?
 Out of ERPNext only,Nur aus ERPNext heraus
 How deep?,Wie tief?
@@ -4414,3 +4443,18 @@ Which parts match your situation?,Was passt zu Ihrer Situation?
 Issue chat,Anfrage-Chat
 Raven Bot linked on the AI Agent,Raven-Bot am KI-Agenten verknüpft
 Create a Raven Bot in Raven and link it on AI Agent {0} (field Raven Bot); without it the brief stays on the run and nobody can talk to the assistant in the chat,"Legen Sie in Raven einen Raven-Bot an und verknüpfen Sie ihn am KI-Agenten {0} (Feld Raven Bot); ohne ihn bleibt die Kurzinfo am Lauf, und niemand kann im Chat mit dem Assistenten sprechen"
+AI Assistant Playbook,KI-Assistent-Leitfaden
+AI Assistant,KI-Assistent
+Communication Rules,Kommunikationsregeln
+Data Model,Datenmodell
+Environment,Umgebung
+Reading Order,Lesereihenfolge
+Origin,Herkunft
+Manual,Manuell
+Suggested,Vorgeschlagen
+Suggested By,Vorgeschlagen von
+"Empty: every assistant reads it.","Leer: Jeder Assistent liest ihn."
+Only active entries are read. Suggested entries start inactive.,Nur aktive Einträge werden gelesen. Vorgeschlagene Einträge sind zunächst inaktiv.
+Lower numbers are read first.,Kleinere Zahlen werden zuerst gelesen.
+Only a trainer can change a playbook entry.,Nur ein Trainer kann einen Leitfaden-Eintrag ändern.
+"Procedures and decisions every AI assistant reads (#2313). Assistants may only suggest entries; a trainer activates them.","Abläufe und Entscheidungen, die jeder KI-Assistent liest (#2313). Assistenten dürfen Einträge nur vorschlagen; ein Trainer aktiviert sie."
