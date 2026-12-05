@@ -4406,3 +4406,6 @@ What would you need that this reference does not show?,"Was bräuchten Sie, das 
 Which parts do not apply to you?,Was trifft auf Sie nicht zu?
 Which parts match your situation?,Was passt zu Ihrer Situation?
 "Yes, fully","Ja, vollständig",Configurator follow-up
+Issue chat,Anfrage-Chat
+Raven Bot linked on the AI Agent,Raven-Bot am KI-Agenten verknüpft
+Create a Raven Bot in Raven and link it on AI Agent {0} (field Raven Bot); without it the brief stays on the run and nobody can talk to the assistant in the chat,"Legen Sie in Raven einen Raven-Bot an und verknüpfen Sie ihn am KI-Agenten {0} (Feld Raven Bot); ohne ihn bleibt die Kurzinfo am Lauf, und niemand kann im Chat mit dem Assistenten sprechen"
