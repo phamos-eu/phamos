@@ -53,6 +53,9 @@ export function walkStep(from, to, step, isFree = () => true) {
 	const dy = to.y - from.y
 	const distance = Math.hypot(dx, dy)
 	if (!distance) return { x: from.x, y: from.y, arrived: true, stuck: false }
+	// A frame without time (the first frame's timestamp can lie before the click): wait, don't
+	// count it as stuck and never step backwards (AI review of !1473).
+	if (!(step > 0)) return { x: from.x, y: from.y, arrived: false, stuck: false }
 	const scale = Math.min(step, distance) / distance
 	const nx = distance <= step ? to.x : from.x + dx * scale
 	const ny = distance <= step ? to.y : from.y + dy * scale
