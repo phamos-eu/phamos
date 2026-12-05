@@ -120,9 +120,23 @@
 						</div>
 					</div>
 
-					<div v-else-if="question.type === 'reference'" class="flex flex-wrap gap-2">
+					<div v-else-if="question.type === 'reference'" class="flex flex-col gap-3">
+						<!-- the customer reference to read: opens in a new tab, so the answers stay on this page -->
+						<a
+							v-if="question.reference"
+							:href="question.reference.url"
+							target="_blank"
+							rel="noopener"
+							class="flex flex-col gap-1 rounded border border-outline-gray-2 bg-surface-gray-1 p-4 hover:border-outline-gray-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-outline-gray-5"
+						>
+							<span class="text-lg font-semibold text-ink-gray-9">{{ question.reference.title }}</span>
+							<span v-if="question.reference.subtitle" class="text-base text-ink-gray-7">{{ question.reference.subtitle }}</span>
+							<span v-if="referenceFacts(question.reference)" class="text-sm text-ink-gray-6">{{ referenceFacts(question.reference) }}</span>
+							<span class="text-base text-ink-blue-3 underline">{{ __("Read the reference") }} · {{ aboutMinutes(3, __) }}</span>
+						</a>
+						<div class="flex flex-wrap gap-2">
 						<button
-							v-for="option in referenceOptions"
+							v-for="option in question.options"
 							:key="option.value"
 							type="button"
 							class="rounded border px-3 py-1.5 text-base"
@@ -131,6 +145,7 @@
 						>
 							{{ option.label }}
 						</button>
+						</div>
 					</div>
 
 					<!-- a total that its parts must add up to: said while typing, checked again on Finish -->
@@ -158,10 +173,11 @@ const props = defineProps({
 })
 const emit = defineEmits(["update"])
 
-const referenceOptions = [
-	{ value: "read", label: __("I have read it") },
-	{ value: "skipped", label: __("Not for me") },
-]
+/** "Manufacturing · Accounting, Inventory": the reference's industry and modules in one line. */
+function referenceFacts(reference) {
+	const modules = (reference.modules || []).map((module) => module[1]).join(", ")
+	return [reference.industry, modules].filter(Boolean).join(" · ")
+}
 
 function optionsOf(question) {
 	if (question.type === "yesno") return [{ value: "Yes", label: __("Yes") }, { value: "No", label: __("No") }]

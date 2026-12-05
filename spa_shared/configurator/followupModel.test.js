@@ -23,6 +23,8 @@ describe("follow-up questions", () => {
 		expect(isShown(sections[1].questions[1], { q1: "x" })).toBe(false)
 		expect(isShown(sections[1].questions[1], { q1: "y" })).toBe(true)
 		expect(isShown(sections[1].questions[2], { ai_used: "Mostly" })).toBe(true)
+		expect(isShown({ show_if: { t: "Past years" } }, { t: ["Open orders", "Past years"] })).toBe(true)
+		expect(isShown({ show_if: { t: "Past years" } }, { t: ["Open orders"] })).toBe(false)
 	})
 
 	it("lists missing required answers, hidden ones excluded", () => {
