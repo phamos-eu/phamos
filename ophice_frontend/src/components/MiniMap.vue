@@ -95,6 +95,7 @@
 				@pointerup="cam.onPointerUp"
 				@pointercancel="cam.onPointerUp"
 				@click.capture="cam.onClickCapture"
+				@contextmenu="onContextMenu"
 				@dblclick="$emit('fullscreen')"
 				@wheel.prevent="cam.onWheel"
 			>
@@ -302,6 +303,7 @@ import { useMapCamera } from "../composables/useMapCamera.js"
 import { imagePlacement } from "../utils/ophiceView.js"
 import { cornerBox, dropZone, isOverCorner } from "../utils/miniMapCorner.js"
 import { pointsOf, shapeOf } from "../utils/ophiceShapes.js"
+import { keepsContextMenu } from "../utils/ophiceWalk.js"
 
 const props = defineProps({
 	cols: { type: Number, required: true },
@@ -780,6 +782,12 @@ onBeforeUnmount(() => {
 	floatWindow?.removeEventListener("resize", report)
 	emit("slots", null)
 })
+
+// Same rule as the big map (#2311): no browser menu on the map surface, so a right click there
+// never pops up a menu that the big map would have used for walking. It stays on the buttons.
+function onContextMenu(event) {
+	if (!keepsContextMenu(event.target)) event.preventDefault()
+}
 </script>
 
 <style scoped>
