@@ -154,7 +154,7 @@ class TestSetup(IssueAssistantTestCase):
 		self.assertTrue(checks["raven_bot"]["ok"])
 		self.assertEqual(checks["raven_bot"]["current"], self.bot)
 
-
+	def test_implementation_shows_on_every_issue_after_the_team(self):
 		# the assistant fills it on e-mail Issues too (#2112), so it is no longer Phriend-only
 		fields = [f.fieldname for f in frappe.get_meta("Issue").fields]
 		self.assertEqual(fields[fields.index("custom_team") + 1], "custom_implementation")
