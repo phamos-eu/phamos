@@ -499,11 +499,17 @@ def get_assistant_status(issue):
 	frappe.get_doc("Issue", issue).check_permission("read")
 	# no agent filter: runner.get_agent gives one agent per doctype, so every run on an Issue is the assistant's
 	# (as in runner.latest_run); a renamed or replaced agent's runs still count
+	fields = ["name", "status", "trigger", "summary", "creation", "started_at", "finished_at", "error"]
 	row = frappe.db.get_value(runner.RUN_DOCTYPE, {"reference_doctype": "Issue", "reference_name": issue,
-		"trigger": ("!=", "Chat")}, ["name", "status", "trigger", "summary", "creation", "started_at", "finished_at",
-		"error"], as_dict=True, order_by="creation desc")
+		"trigger": ("!=", "Chat")}, fields, as_dict=True, order_by="creation desc")
 	if not row:
 		return None
+	if row.trigger == runner.EXTERNAL_TRIGGER:
+		# a logged action doesn't hide the agent's own run while it waits, works or has failed (AI review on !1478)
+		own = frappe.db.get_value(runner.RUN_DOCTYPE, {"reference_doctype": "Issue", "reference_name": issue,
+			"trigger": ("not in", ("Chat", runner.EXTERNAL_TRIGGER))}, fields, as_dict=True, order_by="creation desc")
+		if own and own.status in ("Queued", "Running", "Failed"):
+			row = own
 	staff = is_desk_user(frappe.session.user)
 	return {"run": row.name, "status": row.status, "queued_at": str(row.creation or ""),
 		"started_at": str(row.started_at or ""), "finished_at": str(row.finished_at or ""),

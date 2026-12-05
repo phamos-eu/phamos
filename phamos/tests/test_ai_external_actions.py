@@ -82,6 +82,18 @@ class TestExternalActions(FrappeTestCase):
 		with patch.object(assistant, "is_desk_user", return_value=False):  # e.g. the reporter on the portal
 			self.assertEqual(assistant.get_assistant_status(doc.name)["action"], "")
 
+	def test_agent_run_in_progress_or_failed_stays_visible(self):
+		doc = self.issue()
+		frappe.get_doc({"doctype": runner.RUN_DOCTYPE, "agent": setup.ASSISTANT_NAME, "reference_doctype": "Issue",
+			"reference_name": doc.name, "trigger": "Manual", "status": "Failed", "error": "boom"}).insert(
+			ignore_permissions=True)
+		frappe.set_user(self.ai_user)
+		name = runner.log_external_action(doc.name, "Set the project")
+		frappe.set_user("Administrator")
+		status = assistant.get_assistant_status(doc.name)
+		self.assertEqual((status["status"], status["trigger"]), ("Failed", "Manual"))
+		self.assertEqual(frappe.db.get_value(runner.RUN_DOCTYPE, name, "owner"), self.ai_user)
+
 	def test_learning_leaves_it_out(self):
 		doc = self.issue()
 		frappe.set_user(self.ai_user)

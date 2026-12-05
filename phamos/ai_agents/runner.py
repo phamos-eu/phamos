@@ -79,7 +79,8 @@ EXTERNAL_TRIGGER = "External"
 def log_external_action(issue, action, decision=None, chat_message=None, asked_by=None):
 	"""Record what an AI user did on an Issue outside the agent runs, as a Completed AI Agent Run with the
 	trigger External (#2317). Only for users with the role AI Assistant who may read the Issue. The run
-	shows under the Issue's Connections and in its assistant status line; learning leaves it out."""
+	shows under the Issue's Connections and in its assistant status line; learning leaves it out.
+	`asked_by` is who gave the instruction, as the AI user says; the run's owner stays the AI user itself."""
 	from phamos.ai_agents.playbook import AI_ROLE, agent_of
 
 	user = frappe.session.user
