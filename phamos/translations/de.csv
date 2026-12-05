@@ -1373,6 +1373,7 @@ Nobody,Niemand
 Reason,Grund
 Edit,Bearbeiten
 Withdraw,Zurückziehen
+Withdraw proposal,Vorschlag zurückziehen
 Decided leave can no longer be changed here. Ask HR if something needs to change.,"Entschiedener Urlaub kann hier nicht mehr geändert werden. Wenden Sie sich an HR, wenn etwas geändert werden muss."
 Waiting for {0},Wartet auf {0}
 Leave saved,Urlaub gespeichert
@@ -2414,7 +2415,6 @@ Dropping a feature sets its status to Dropped and nothing else.,Das Streichen ei
 A change of type {0} may set only: {1},Eine Änderung der Art {0} darf nur Folgendes setzen: {1}
 This change is {0} and cannot be changed that way.,Diese Änderung ist {0} und kann so nicht geändert werden.
 Your side has agreed already. The other side decides now.,Ihre Seite hat bereits zugestimmt. Jetzt entscheidet die andere Seite.
-Say why you dispute the change.,"Sagen Sie, warum Sie der Änderung widersprechen."
 Name the customer contact who decided.,"Nennen Sie den Kundenkontakt, der entschieden hat."
 {0} is not a customer stakeholder of this implementation.,{0} ist kein Kunden-Stakeholder dieser Implementierung.
 Agree,Zustimmen
@@ -3697,6 +3697,7 @@ Reason for the decision,Begründung der Entscheidung
 Why the proposal was rejected or withdrawn. The proposer's own reason stays in Reason.,Warum der Vorschlag abgelehnt oder zurückgezogen wurde. Die Begründung des Vorschlags bleibt unter Begründung.
 "Proposed: one side asked. Agreed: both sides agreed, applied at the planning session. Withdrawn: the proposer took it back. Applied – awaiting customer: a PM changed it directly; the customer confirms or disputes it.","Vorgeschlagen: eine Seite hat gefragt. Vereinbart: beide Seiten haben zugestimmt, wird im Planungsmeeting angewendet. Zurückgezogen: die vorschlagende Seite hat ihn zurückgenommen. Angewendet – wartet auf Kunden: ein PM hat es direkt geändert; der Kunde bestätigt oder widerspricht."
 Give a short reason.,Bitte kurz begründen.
+Withdraw your own proposal instead.,"Ziehen Sie Ihren Vorschlag zurück, statt ihn abzulehnen."
 "A proposal for this is open: agree, reject or withdraw it first.","Dazu ist ein Vorschlag offen: erst zustimmen, ablehnen oder zurückziehen."
 A Draft chapter isn't agreed yet: edit it directly.,Ein Kapitel im Entwurf ist noch nicht vereinbart: bearbeiten Sie es direkt.
 A cancelled chapter is not planned any more.,Ein abgesagtes Kapitel ist nicht mehr geplant.
@@ -4329,6 +4330,10 @@ External partner,Externer Partner
 One person on the side,Eine Person nebenbei
 How many people will work in the new system every day?,Wie viele Menschen werden täglich im neuen System arbeiten?
 More than 50,Mehr als 50
+Confirm,Bestätigen
+Required: the other side reads it before deciding.,"Pflichtfeld: Die andere Seite liest ihn, bevor sie entscheidet."
+The dates are proposed; the target level was not: {0},"Die Termine sind vorgeschlagen, das Ziel-Level nicht: {0}"
+"A dashed outline shows the dates someone proposed for a chapter, and “proposed” marks a chapter with an open proposal. Open the chapter to agree or reject it.","Ein gestrichelter Rahmen zeigt die für ein Kapitel vorgeschlagenen Termine, „vorgeschlagen“ markiert ein Kapitel mit offenem Vorschlag. Öffnen Sie das Kapitel, um zuzustimmen oder abzulehnen."
 Which direction?,In welche Richtung?
 Out of ERPNext only,Nur aus ERPNext heraus
 How deep?,Wie tief?

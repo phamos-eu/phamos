@@ -138,3 +138,16 @@ class TestCockpitChanges(FrappeTestCase):
 		self.assertEqual(bars(data)[self.second]["proposals"], [])
 		agree_change(dates)
 		self.assertEqual([p["name"] for p in bars(get_roadmap(self.implementation))[self.first]["proposals"]], [level])
+		# a direct edit awaiting the customer is no proposal: no dashed outline on the Roadmap
+		frappe.set_user("Administrator")
+		_insert_change(
+			self.implementation,
+			"Implementation Chapter",
+			self.second,
+			"Dates",
+			{"target_date": "2026-01-20"},
+			{"target_date": "2026-01-25"},
+			status=AWAITING,
+			agreed_by_phamos="Administrator",
+		)
+		self.assertEqual(bars(get_roadmap(self.implementation))[self.second]["proposals"], [])
