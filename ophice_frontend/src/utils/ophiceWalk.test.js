@@ -71,6 +71,11 @@ describe("Ophice: walking to a spot (#2107)", () => {
 		expect(seen[1][0].y).toBe(0)
 	})
 
+	it("a frame with no or negative time waits: not stuck, never backwards", () => {
+		expect(walkStep({ x: 1, y: 1 }, { x: 3, y: 3 }, 0)).toEqual({ x: 1, y: 1, arrived: false, stuck: false })
+		expect(walkStep({ x: 1, y: 1 }, { x: 3, y: 3 }, -0.02)).toEqual({ x: 1, y: 1, arrived: false, stuck: false })
+	})
+
 	it("is stuck when both axes are blocked, also right before the target", () => {
 		expect(walkStep({ x: 1, y: 1 }, { x: 3, y: 3 }, 1, () => false)).toEqual({ x: 1, y: 1, arrived: false, stuck: true })
 		expect(walkStep({ x: 2.9, y: 3 }, { x: 3, y: 3 }, 1, () => false)).toEqual({ x: 2.9, y: 3, arrived: false, stuck: true })
