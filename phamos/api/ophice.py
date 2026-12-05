@@ -494,6 +494,8 @@ def get_space():
 		"can_edit_map": can_edit_map(user),
 		# Cockpit spaces open their cockpit when I stop inside (#2076), unless I switched it off.
 		"auto_cockpit": _auto_cockpit(user),
+		# The pause after a stop before an encounter opens, in ms (#2303).
+		"encounter_delay": _encounter_delay(),
 	}
 
 
@@ -2277,6 +2279,23 @@ def set_auto_cockpit(on=1):
 
 def _auto_cockpit(user):
 	return frappe.db.get_value("DefaultValue", {"parent": user, "defkey": AUTO_COCKPIT_KEY}, "defvalue") != "1"
+
+
+def _encounter_delay():
+	"""Cockpit Settings → Ophice → Encounter delay (ms), kept within the range the form allows."""
+	from phamos.cockpits.doctype.cockpit_settings.cockpit_settings import (
+		DEFAULT_ENCOUNTER_DELAY,
+		MAX_ENCOUNTER_DELAY,
+	)
+
+	# Not get_single_value: it reads a never-saved Int as 0 (encounters would open at once). A fresh
+	# install marks the default patch as done without running it, so no row means the default (400) here.
+	row = frappe.db.sql(
+		"select value from `tabSingles` where doctype = 'Cockpit Settings' and field = 'ophice_encounter_delay'"
+	)
+	if not row or row[0][0] in (None, ""):
+		return DEFAULT_ENCOUNTER_DELAY
+	return min(MAX_ENCOUNTER_DELAY, max(0, frappe.utils.cint(row[0][0])))
 
 
 @frappe.whitelist()
