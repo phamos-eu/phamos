@@ -75,6 +75,7 @@ def after_migrate():
 	ensure_role()
 	ensure_trainer_role()
 	user = ensure_user()
+	ensure_ai_assistant_role(user)
 	ensure_settings(user)
 	ensure_agent(user)
 	ensure_identify_skill()
@@ -117,6 +118,19 @@ def ensure_trainer_role():
 		for ptype in rights:
 			if not rule.get(ptype):  # setting a right clears caches: only when it is missing
 				update_permission_property(doctype, TRAINER_ROLE, 0, ptype, 1, validate=False)
+
+
+def ensure_ai_assistant_role(user):
+	"""The general role of every AI user (#2314): reads the AI Assistant Playbook and may suggest entries.
+	The assistant user gets it here; further AI users get it by hand. Its rights sit in the DocType."""
+	from phamos.ai_agents.playbook import AI_ROLE
+
+	if not frappe.db.exists("Role", AI_ROLE):
+		frappe.get_doc({"doctype": "Role", "role_name": AI_ROLE, "desk_access": 1, "is_custom": 1}).insert(
+			ignore_permissions=True
+		)
+	if user and not frappe.db.exists("Has Role", {"parent": user, "parenttype": "User", "role": AI_ROLE}):
+		frappe.get_doc("User", user).add_roles(AI_ROLE)
 
 
 def _has_role_rule(doctype, role=ASSISTANT_ROLE):

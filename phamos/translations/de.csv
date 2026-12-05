@@ -4409,3 +4409,18 @@ Which parts match your situation?,Was passt zu Ihrer Situation?
 Issue chat,Anfrage-Chat
 Raven Bot linked on the AI Agent,Raven-Bot am KI-Agenten verknüpft
 Create a Raven Bot in Raven and link it on AI Agent {0} (field Raven Bot); without it the brief stays on the run and nobody can talk to the assistant in the chat,"Legen Sie in Raven einen Raven-Bot an und verknüpfen Sie ihn am KI-Agenten {0} (Feld Raven Bot); ohne ihn bleibt die Kurzinfo am Lauf, und niemand kann im Chat mit dem Assistenten sprechen"
+AI Assistant Playbook,KI-Assistent-Leitfaden
+AI Assistant,KI-Assistent
+Communication Rules,Kommunikationsregeln
+Data Model,Datenmodell
+Environment,Umgebung
+Reading Order,Lesereihenfolge
+Origin,Herkunft
+Manual,Manuell
+Suggested,Vorgeschlagen
+Suggested By,Vorgeschlagen von
+"Empty: every assistant reads it.","Leer: Jeder Assistent liest ihn."
+Only active entries are read. Suggested entries start inactive.,Nur aktive Einträge werden gelesen. Vorgeschlagene Einträge sind zunächst inaktiv.
+Lower numbers are read first.,Kleinere Zahlen werden zuerst gelesen.
+Only a trainer can change a playbook entry.,Nur ein Trainer kann einen Leitfaden-Eintrag ändern.
+"Procedures and decisions every AI assistant reads (#2313). Assistants may only suggest entries; a trainer activates them.","Abläufe und Entscheidungen, die jeder KI-Assistent liest (#2313). Assistenten dürfen Einträge nur vorschlagen; ein Trainer aktiviert sie."
