@@ -269,7 +269,7 @@ def brief_lines(ctx):
 		elif item["confidence"] == REVIEW:
 			names = [_label(key, c) for c in item["candidates"]]
 			line = _("Which {0} is it: {1}?").format(label, " / ".join(names))
-			if _polls_follow(ctx):
+			if _polls_follow(ctx, field):
 				line += " " + _("Vote in the poll below.")
 			if item["via"] == "erpnext":
 				line += " " + _("(ERPNext picked {0})").format(item["value"])
@@ -277,11 +277,13 @@ def brief_lines(ctx):
 	return lines
 
 
-def _polls_follow(ctx):
-	"""Whether the open questions also come as polls in the Issue chat (#2232)."""
+def _polls_follow(ctx, field):
+	"""Whether this open question also comes as a poll in the Issue chat (#2232): only when a bot and the
+	chat are there and a poll will be built for the field (none for Contact, none without options)."""
 	from phamos.api.issue_chat import is_enabled
+	from phamos.ai_agents.agents.issue_polls import questions
 
-	return bool(ctx.agent.raven_bot) and is_enabled()
+	return bool(ctx.agent.raven_bot) and is_enabled() and any(q["field"] == field for q in questions(ctx))
 
 
 def _label(key, name):

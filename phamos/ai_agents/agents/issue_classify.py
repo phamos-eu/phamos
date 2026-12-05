@@ -330,8 +330,9 @@ def brief_lines(ctx):
 		line = text.format(person["name"], person["reason"])
 		if not person["assigned"]:
 			from phamos.ai_agents.agents.issue_identify import _polls_follow
+			from phamos.ai_agents.agents.issue_polls import PERSON
 
-			if _polls_follow(ctx):
+			if _polls_follow(ctx, PERSON):
 				line += " " + _("Vote in the poll below.")
 		lines.append(line)
 	if result.get("images"):

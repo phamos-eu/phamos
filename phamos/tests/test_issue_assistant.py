@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from unittest.mock import patch
 
 import frappe
+from frappe.utils import cstr
 from frappe.tests.utils import FrappeTestCase
 
 from phamos.ai_agents import runner
@@ -463,7 +464,7 @@ class TestPolls(IssueAssistantTestCase):
 		self.assertIn(self.polls.NONE, entry["values"].values())
 		poll_doc = frappe.get_doc("Raven Poll", poll)
 		self.assertEqual((poll_doc.is_multi_choice, poll_doc.is_anonymous, len(poll_doc.options)), (0, 0, 3))
-		bot_user = frappe.db.get_value("Raven Bot", setup.ASSISTANT_NAME, "raven_user")
+		bot_user = frappe.db.get_value("Raven Bot", self.bot, "raven_user")
 		self.assertEqual(frappe.db.get_value("Raven Message", entry["message"], "owner"), bot_user)
 
 	def test_first_writers_vote_sets_the_project_and_closes(self):
@@ -494,6 +495,28 @@ class TestPolls(IssueAssistantTestCase):
 		self.assertFalse(frappe.db.get_value("Raven Poll", poll, "is_disabled"))
 		run = frappe.get_last_doc("AI Agent Run", filters={"reference_doctype": "Issue", "reference_name": doc.name})
 		self.assertFalse(frappe.parse_json(run.analysis)["polls"][poll].get("decided_by"))
+
+	def test_vote_naming_someone_else_decides_nothing(self):
+		# a vote counts for whoever casts it; one naming a person with write rights changes nothing
+		doc, poll, entry = self.run_with_question()
+		option = next(o for o, v in entry["values"].items() if v == self.projects[0])
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user(self.READER_ONLY)
+		with self.assertRaises(frappe.ValidationError):  # Raven: "You can only vote for yourself"
+			frappe.get_doc({"doctype": "Raven Poll Vote", "poll_id": poll,
+				"user_id": frappe.db.get_value("Raven User", {"user": DESK_USER}, "name") or DESK_USER,
+				"vote_selection": [{"option": option}]}).insert(ignore_permissions=True)
+		# and apply_vote itself ignores a vote that isn't the session user's
+		self.assertIsNone(self.polls.apply_vote(frappe._dict(poll_id=poll, user_id=DESK_USER,
+			vote_selection=[frappe._dict(option=option)])))
+		frappe.set_user("Administrator")
+		self.assertFalse(frappe.db.get_value("Issue", doc.name, "project"))
+		self.assertFalse(frappe.db.get_value("Raven Poll", poll, "is_disabled"))
+
+	def test_brief_promises_a_poll_only_where_one_follows(self):
+		doc, poll, entry = self.run_with_question()
+		run = frappe.get_last_doc("AI Agent Run", filters={"reference_doctype": "Issue", "reference_name": doc.name})
+		self.assertEqual(cstr(run.summary).count("Vote in the poll below."), 1, run.summary)
 
 	def test_none_of_these_only_closes(self):
 		doc, poll, entry = self.run_with_question()

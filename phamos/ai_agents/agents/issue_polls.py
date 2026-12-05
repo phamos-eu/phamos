@@ -115,13 +115,20 @@ def _poll_run(poll):
 
 
 def apply_vote(vote):
-	# the poll's row is locked first, so two first votes at the same moment are decided one after the other
+	# the vote counts for whoever casts it: Raven sets user_id to the session user; a vote naming someone
+	# else (only System Managers may create votes directly) decides nothing
+	voter = frappe.session.user
+	if vote.user_id != voter:
+		return None
+	run, entry = _poll_run(vote.poll_id)
+	if not entry:
+		return None  # not the assistant's poll: other polls are never locked
+	# the poll's row is locked, so two first votes at the same moment are decided one after the other
 	if frappe.db.get_value("Raven Poll", vote.poll_id, "is_disabled", for_update=True):
 		return None  # decided already; Raven refuses votes on a closed poll, this covers a race
-	run, entry = _poll_run(vote.poll_id)
+	run, entry = _poll_run(vote.poll_id)  # read again under the lock
 	if not entry or entry.get("decided_by"):
-		return None  # not the assistant's poll, or decided already
-	voter = vote.user_id
+		return None
 	issue = entry["issue"]
 	option = vote.vote_selection[0].option if vote.vote_selection else None
 	if option not in entry["values"]:
