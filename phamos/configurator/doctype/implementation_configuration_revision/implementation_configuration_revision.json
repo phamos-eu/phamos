@@ -1,0 +1,142 @@
+{
+ "actions": [],
+ "autoname": "format:{configuration}-REV-{revision_number}",
+ "creation": "2026-12-04 00:00:00.000000",
+ "default_print_format": "Configuration Revision Summary",
+ "description": "An immutable snapshot of an Implementation Configuration (#2269): what the visitor sent, what was quoted, or a state saved by hand.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "configuration",
+  "revision_number",
+  "source",
+  "column_break_rev",
+  "made_on",
+  "made_by",
+  "note",
+  "section_break_snapshot",
+  "snapshot"
+ ],
+ "fields": [
+  {
+   "description": "The configuration this is an immutable snapshot of.",
+   "fieldname": "configuration",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Configuration",
+   "options": "Implementation Configuration",
+   "read_only": 1,
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "description": "1 for the first snapshot of the configuration, counting up.",
+   "fieldname": "revision_number",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Revision Number",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "description": "Sent: what the visitor sent. Quoted: the state the quotation was based on. Saved by hand: saved with \"Save revision\", e.g. after a clarification call.",
+   "fieldname": "source",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Source",
+   "options": "Sent\nQuoted\nSaved by hand",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_rev",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "made_on",
+   "fieldtype": "Datetime",
+   "in_list_view": 1,
+   "label": "Made On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "made_by",
+   "fieldtype": "Link",
+   "label": "Made By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "description": "Why this revision was saved, if someone said so.",
+   "fieldname": "note",
+   "fieldtype": "Small Text",
+   "label": "Note",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_break_snapshot",
+   "fieldtype": "Section Break",
+   "label": "Snapshot"
+  },
+  {
+   "description": "The configuration's answers at that moment, in the shape of the downloaded answers file.",
+   "fieldname": "snapshot",
+   "fieldtype": "JSON",
+   "label": "Snapshot",
+   "read_only": 1
+  }
+ ],
+ "in_create": 1,
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-04 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Configurator",
+ "name": "Implementation Configuration Revision",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 0,
+   "delete": 1
+  },
+  {
+   "role": "Sales Manager",
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 0
+  },
+  {
+   "role": "Sales User",
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 0
+  },
+  {
+   "role": "phamos Implementation",
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 0
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "configuration"
+}

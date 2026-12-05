@@ -2761,7 +2761,7 @@ Results for “{0}”,Ergebnisse für „{0}“
 Search only for “{0}”,Nur nach „{0}“ suchen
 The web address /de/dokumentation/{0} is reserved for the search. Rename the book in BookStack first.,Die Webadresse /de/dokumentation/{0} ist für die Suche reserviert. Bitte das Buch zuerst in BookStack umbenennen.
 Ophice,Ophice
-"Move with WASD or the arrow keys, Shift to go faster, Space to jump (twice: double jump, hold: fly)","Mit WASD oder den Pfeiltasten bewegen, Umschalttaste für schneller, Leertaste zum Springen (zweimal: Doppelsprung, halten: fliegen)"
+"Move with WASD, the arrow keys or a right click on the map, Shift to go faster, Space to jump (twice: double jump, hold: fly)","Mit WASD, den Pfeiltasten oder einem Rechtsklick auf die Karte bewegen, Umschalttaste für schneller, Leertaste zum Springen (zweimal: Doppelsprung, halten: fliegen)"
 Ophice could not be loaded.,Ophice konnte nicht geladen werden.
 Please log in to use Ophice.,"Bitte melden Sie sich an, um Ophice zu nutzen."
 Ophice is only available to System Users.,Ophice steht nur Systembenutzern zur Verfügung.
@@ -4020,7 +4020,7 @@ The search did not work. Please try again.,Die Suche hat nicht geklappt. Bitte v
 Describing {0},Beschreibung für {0}
 Saved {0},Gespeichert {0}
 Its Draft configuration is loaded.,Die Konfiguration im Entwurf ist geladen.
-Started from the visitor's configuration; that one stays unchanged.,Ausgehend von der Konfiguration des Besuchers; diese bleibt unverändert.
+The configuration the visitor sent is loaded. Saving changes it; its revision 1 keeps what they sent.,"Die vom Besucher gesendete Konfiguration ist geladen. Speichern ändert sie; ihre Revision 1 behält, was er gesendet hat."
 Prefilled from the implementation's modules.,Aus den Modulen der Implementierung vorausgefüllt.
 Nothing saved yet.,Noch nichts gespeichert.
 Work as a visitor again? The answers on this page will be cleared.,Wieder als Besucher arbeiten? Die Antworten auf dieser Seite werden geleert.
@@ -4114,8 +4114,6 @@ These questions can't be sent at the moment.,Diese Fragen können gerade nicht v
 All follow-up questions answered: read the answers of {0},Alle Rückfragen beantwortet: Antworten zu {0} lesen
 All follow-up questions answered: {0},Alle Rückfragen beantwortet: {0}
 About {0} minutes,Etwa {0} Minuten
-I have read it,Ich habe sie gelesen
-Not for me,Nichts für mich
 Stop all follow-up questions?,Alle Rückfragen beenden?
 Pause these questions?,Diese Fragen pausieren?
 We will send you no more follow-up questions. Your configuration and your quotation request stay as they are.,Wir schicken Ihnen keine weiteren Rückfragen. Ihre Konfiguration und Ihre Angebotsanfrage bleiben bestehen.
@@ -4156,6 +4154,45 @@ Issue Assistant: failed {0}: {1},Anfrage-Assistent: fehlgeschlagen {0}: {1}
 Issue Assistant: failed {0}.,Anfrage-Assistent: fehlgeschlagen {0}.
 Follow-ups Confirmed On,Rückfragen bestätigt am
 "When the prospect agreed on this configuration's summary page to get follow-up questions. Its questions start only after this, even if the Lead agreed for an earlier configuration.","Wann der Interessent auf der Zusammenfassung dieser Konfiguration Rückfragen zugestimmt hat. Erst danach beginnen ihre Rückfragen, auch wenn der Lead für eine frühere Konfiguration zugestimmt hat."
+Implementation Configuration Revision,Revision der Implementierungskonfiguration
+Configuration Revision Summary,Zusammenfassung der Konfigurationsrevision
+Revision Number,Revisionsnummer
+Revisions,Revisionen
+Configuration,Konfiguration
+Made On,Erstellt am
+Made By,Erstellt von
+Saved by hand,Von Hand gespeichert
+Save revision,Revision speichern
+Note for the revision (optional),Notiz zur Revision (optional)
+Optional: why this state is worth keeping.,Optional: warum dieser Stand aufbewahrt werden soll.
+Please save the configuration first.,Bitte speichern Sie zuerst die Konfiguration.
+Nothing changed since the last revision.,Seit der letzten Revision hat sich nichts geändert.
+Revision {0} saved.,Revision {0} gespeichert.
+The revision could not be saved. Please try again.,Die Revision konnte nicht gespeichert werden. Bitte versuchen Sie es erneut.
+Configuration revisions are immutable and cannot be edited.,Konfigurationsrevisionen sind unveränderlich und können nicht bearbeitet werden.
+Configuration revisions are immutable. They are deleted only with their configuration.,Konfigurationsrevisionen sind unveränderlich. Sie werden nur zusammen mit ihrer Konfiguration gelöscht.
+The configuration this is an immutable snapshot of.,"Die Konfiguration, deren unveränderliche Momentaufnahme dies ist."
+"1 for the first snapshot of the configuration, counting up.","1 für die erste Momentaufnahme der Konfiguration, danach aufsteigend."
+"Sent: what the visitor sent. Quoted: the state the quotation was based on. Saved by hand: saved with ""Save revision"", e.g. after a clarification call.","Gesendet: was der Besucher gesendet hat. Angeboten: der Stand, auf dem das Angebot beruht. Von Hand gespeichert: mit „Revision speichern“ gespeichert, z. B. nach einem Klärungsgespräch."
+"Why this revision was saved, if someone said so.","Warum diese Revision gespeichert wurde, falls jemand es angegeben hat."
+"The configuration's answers at that moment, in the shape of the downloaded answers file.","Die Antworten der Konfiguration zu diesem Zeitpunkt, im Format der heruntergeladenen Antwortdatei."
+Kept before the first staff edit.,Vor der ersten Bearbeitung durch phamos aufbewahrt.
+Implementation Process,Implementierungsprozess
+Implementation Customer Process,Kundenprozess der Implementierung
+Implementation Process Step,Schritt im Implementierungsprozess
+DocType Name,DocType-Name
+Steps,Schritte
+Title,Titel
+"A best-practice path: a named process with ordered steps, each step an entry of the Implementation Doctype library. Example: ""Tax setup, domestic"".","Ein Best-Practice-Pfad: ein benannter Prozess mit geordneten Schritten, jeder Schritt ein Eintrag der Implementierungs-DocType-Bibliothek. Beispiel: „Steuer-Einrichtung, Inland“."
+"The process a customer actually runs, copied from a best-practice path and then edited.","Der Prozess, den ein Kunde tatsächlich nutzt, aus einem Best-Practice-Pfad kopiert und dann bearbeitet."
+"The doctype involved in this step, as an entry of the Implementation Doctype library.","Der an diesem Schritt beteiligte DocType, als Eintrag der Implementierungs-DocType-Bibliothek."
+"The name of the path, e.g. ""Tax setup, domestic"" or ""Purchase, short path"". Must be unique.","Der Name des Pfads, z. B. „Steuer-Einrichtung, Inland“ oder „Einkauf, kurzer Weg“. Muss eindeutig sein."
+Optional: what the path is for and when it fits a customer.,Optional: wofür der Pfad gedacht ist und wann er zu einem Kunden passt.
+"The doctypes involved, in the order they are set up or used. Drag rows to change the order.","Die beteiligten DocTypes in der Reihenfolge, in der sie eingerichtet oder genutzt werden. Zeilen ziehen, um die Reihenfolge zu ändern."
+"The name of the customer's process, e.g. ""Purchase"".","Der Name des Kundenprozesses, z. B. „Einkauf“."
+Optional: the best-practice path this process started from. Choosing it while the steps are empty copies its steps; afterwards the steps are edited here and never synced with the path.,"Optional: der Best-Practice-Pfad, von dem dieser Prozess ausgeht. Wird er gewählt, solange die Schritte leer sind, werden seine Schritte kopiert; danach werden die Schritte hier bearbeitet und nie mit dem Pfad abgeglichen."
+"The doctypes involved in the customer's process, in order. Drag rows to change the order.","Die am Kundenprozess beteiligten DocTypes in ihrer Reihenfolge. Zeilen ziehen, um die Reihenfolge zu ändern."
+"Optional: what matters in this step, e.g. ""type Tax"" or ""only for EU customers"".","Optional: worauf es bei diesem Schritt ankommt, z. B. „Typ Steuer“ oder „nur für EU-Kunden“."
 Decisions,Entscheidungen
 Waiting for you,Wartet auf Sie
 Waiting for the other side,Wartet auf die andere Seite
@@ -4208,3 +4245,172 @@ Proposed by {0},Vorgeschlagen von {0}
 Proposed. The other side decides now.,Vorgeschlagen. Jetzt entscheidet die andere Seite.
 Proposed: {0} – {1},Vorgeschlagen: {0} – {1}
 proposed,vorgeschlagen
+A level is a number from 1 to 6.,Ein Level ist eine Zahl von 1 bis 6.
+Encounter delay (ms),Verzögerung bei Begegnungen (ms)
+"How long someone stands next to another person before the chat and the call open, in milliseconds (0 to 10000). Walking past opens nothing. Meeting and cockpit spaces open at once.","Wie lange jemand neben einer anderen Person stehen muss, bevor Chat und Anruf sich öffnen, in Millisekunden (0 bis 10000). Wer vorbeigeht, öffnet nichts. Besprechungs- und Cockpit-Bereiche öffnen sich sofort."
+The encounter delay must be between 0 and {0} milliseconds.,Die Verzögerung bei Begegnungen muss zwischen 0 und {0} Millisekunden liegen.
+Prior ERP experience,Bisherige ERP-Erfahrung
+"Your earlier ERP projects — what worked, what did not.","Ihre bisherigen ERP-Projekte – was gut lief, was nicht."
+"A few questions about ERP projects you have been through. If there were several, please answer for the most recent one.","Ein paar Fragen zu ERP-Projekten, die Sie schon erlebt haben. Wenn es mehrere waren, antworten Sie bitte für das jüngste."
+Have you implemented an ERP system before?,Haben Sie schon einmal ein ERP-System eingeführt?
+How many ERP implementations have you been through?,Wie viele ERP-Einführungen haben Sie schon erlebt?
+3 or more,3 oder mehr
+Which system was the most recent?,Welches System war das jüngste?
+DATEV-based,DATEV-basiert
+Which system?,Welches System?
+How long ago did it go live?,Wie lange ist der Produktivstart her?
+Less than 1 year,Weniger als 1 Jahr
+1–3 years,1–3 Jahre
+3–5 years,3–5 Jahre
+More than 5 years,Mehr als 5 Jahre
+It never went live,Es ging nie in Betrieb
+Is it still in use?,Ist es noch im Einsatz?
+"No, replaced","Nein, abgelöst"
+"No, abandoned","Nein, aufgegeben"
+What was your role then?,Welche Rolle hatten Sie damals?
+Decision maker,Entscheider/in
+Project lead,Projektleitung
+Key user,Key User
+End user,Anwender/in
+External consultant,Externe Beratung
+Not involved,Nicht beteiligt
+Was it successful?,War es erfolgreich?
+What went well?,Was lief gut?
+"What went wrong, or what would you do differently?","Was lief schief, oder was würden Sie heute anders machen?"
+How long did the implementation take?,Wie lange hat die Einführung gedauert?
+Less than 3 months,Weniger als 3 Monate
+3–6 months,3–6 Monate
+6–12 months,6–12 Monate
+More than 12 months,Mehr als 12 Monate
+Who implemented it?,Wer hat es eingeführt?
+In-house,Intern
+A partner,Ein Partner
+A mix of both,Beides gemischt
+How many people in your company work with an ERP day to day?,Wie viele Menschen in Ihrem Unternehmen arbeiten täglich mit einem ERP?
+More than 10,Mehr als 10
+"Commitment, confidence and decision path","Engagement, Zuversicht und Entscheidungsweg"
+"Budget, decisions and the time your team can give.","Budget, Entscheidungen und die Zeit, die Ihr Team einbringen kann."
+"A few questions about budget, decisions and the time your team can give. There are no wrong answers: they help us plan the project with you realistically.","Ein paar Fragen zu Budget, Entscheidungen und der Zeit, die Ihr Team einbringen kann. Es gibt keine falschen Antworten: Sie helfen uns, das Projekt realistisch mit Ihnen zu planen."
+Is the budget for this project approved?,Ist das Budget für dieses Projekt freigegeben?
+"Yes, approved","Ja, freigegeben"
+"Requested, not yet approved","Beantragt, noch nicht freigegeben"
+Not yet requested,Noch nicht beantragt
+There is no fixed budget,Es gibt kein festes Budget
+Who approves it?,Wer gibt es frei?
+A role or a name.,Eine Rolle oder ein Name.
+Who makes the final decision on the ERP project?,Wer trifft die endgültige Entscheidung über das ERP-Projekt?
+Who else must agree before you can start?,"Wer muss noch zustimmen, bevor Sie starten können?"
+Project lead (hours per week),Projektleitung (Stunden pro Woche)
+Who will give the hours per week for this project?,Wer bringt die Stunden pro Woche für dieses Projekt ein?
+"Key users, all together (hours per week)","Key User, alle zusammen (Stunden pro Woche)"
+IT (hours per week),IT (Stunden pro Woche)
+Management (hours per week),Geschäftsführung (Stunden pro Woche)
+Does your project lead have time freed up from the daily business for this?,Ist Ihre Projektleitung dafür vom Tagesgeschäft freigestellt?
+"Yes, formally","Ja, offiziell"
+"No, on top of the daily work","Nein, zusätzlich zur täglichen Arbeit"
+How confident are you that your team will adopt the new system?,"Wie zuversichtlich sind Sie, dass Ihr Team das neue System annimmt?"
+"1 = not confident, 5 = very confident","1 = nicht zuversichtlich, 5 = sehr zuversichtlich"
+"If go-live slips by three months, what happens?","Was passiert, wenn sich der Produktivstart um drei Monate verschiebt?"
+What is your biggest worry about this project?,Was ist Ihre größte Sorge bei diesem Projekt?
+"Have you set a hard deadline (e.g. end of fiscal year, end of an old contract)?","Gibt es eine feste Frist (z. B. Ende des Geschäftsjahres, Ende eines alten Vertrags)?"
+All together (hours per week),Alle zusammen (Stunden pro Woche)
+"From your request. If it no longer fits, correct it here.","Aus Ihrer Anfrage. Wenn es nicht mehr passt, korrigieren Sie es hier."
+"The hours by role add up to {0}, but all together is {1}. Please correct one of them.","Die Stunden nach Rolle ergeben zusammen {0}, insgesamt sind aber {1} angegeben. Bitte korrigieren Sie eine der Angaben."
+Which dates?,Welche Termine?
+Add another date,Weiteren Termin hinzufügen
+What happens then?,Was passiert dann?
+Remove row {0},Zeile {0} entfernen
+Add a row,Zeile hinzufügen
+"{0}: the parts add up to {1}, not {2}.","{0}: Die Teile ergeben zusammen {1}, nicht {2}."
+Processes and team in depth,Prozesse und Team im Detail
+"Per module: who owns it, what hurts, what must work on day one.","Pro Modul: Wer ist verantwortlich, was schmerzt, was muss ab dem ersten Tag laufen."
+"Three short questions per module you chose, a few modules at a time. A role is enough where we ask for a person.","Drei kurze Fragen pro gewähltem Modul, jeweils ein paar Module auf einmal. Wo wir nach einer Person fragen, genügt eine Rolle."
+Who owns this process today?,Wer ist heute für diesen Prozess verantwortlich?
+What hurts most in this process today?,Was schmerzt heute in diesem Prozess am meisten?
+What must this module do on day one? Anything that can wait?,Was muss dieses Modul ab dem ersten Tag können? Was kann warten?
+Who looks after your IT systems today?,Wer betreut heute Ihre IT-Systeme?
+In-house IT,Eigene IT
+External partner,Externer Partner
+One person on the side,Eine Person nebenbei
+How many people will work in the new system every day?,Wie viele Menschen werden täglich im neuen System arbeiten?
+More than 50,Mehr als 50
+Which direction?,In welche Richtung?
+Out of ERPNext only,Nur aus ERPNext heraus
+How deep?,Wie tief?
+Manual export and import now and then,Ab und zu manueller Export und Import
+Scheduled sync (daily or hourly),Geplanter Abgleich (täglich oder stündlich)
+"Who owns the other system, and is there an API or export you know of?","Wer ist für das andere System verantwortlich, und kennen Sie eine API oder einen Export?"
+Roughly how many records per month go through it?,Wie viele Datensätze laufen ungefähr pro Monat darüber?
+"1 = poor, 5 = very good","1 = schlecht, 5 = sehr gut"
+What is wrong with it?,Was stimmt damit nicht?
+Have you migrated data between systems before?,Haben Sie schon einmal Daten von einem System in ein anderes übernommen?
+"Yes, it went well","Ja, es lief gut"
+"Yes, it was painful","Ja, es war mühsam"
+Continue now: {0},Jetzt weiter: {0}
+{0} short questions,{0} kurze Fragen
+a few questions,ein paar Fragen
+A few questions about the data in your current systems: what should come over and what it looks like today.,Ein paar Fragen zu den Daten in Ihren heutigen Systemen: was übernommen werden soll und wie es heute aussieht.
+Can your old system export its data?,Kann Ihr altes System seine Daten exportieren?
+Documents of past years,Belege früherer Jahre
+"Four short questions per app or system ERPNext should talk to, one per page. Rough answers are fine.","Vier kurze Fragen pro App oder System, mit dem ERPNext sprechen soll, eine Seite pro System. Grobe Antworten genügen."
+How good is that master data today?,Wie gut sind diese Stammdaten heute?
+How many past years?,Wie viele frühere Jahre?
+More than 3 years,Mehr als 3 Jahre
+Old ERP or accounting software,Altes ERP- oder Buchhaltungsprogramm
+"Per app or system: direction, depth and volume.","Pro App oder System: Richtung, Tiefe und Menge."
+Webshop or other apps,Webshop oder andere Apps
+"What must be there on day one, and what can stay in the old system?","Was muss am ersten Tag da sein, und was kann im alten System bleiben?"
+Where does your data live today?,Wo liegen Ihre Daten heute?
+"Which master and transaction data come over, and in what state.","Welche Stamm- und Bewegungsdaten übernommen werden, und in welchem Zustand."
+Which master data should come over?,Welche Stammdaten sollen übernommen werden?
+Which transaction data should come over?,Welche Bewegungsdaten sollen übernommen werden?
+"Yes, as files (Excel, CSV)","Ja, als Dateien (Excel, CSV)"
+"Yes, through an interface","Ja, über eine Schnittstelle"
+"1,000–10,000",1.000–10.000,Configurator follow-up
+"100–1,000",100–1.000,Configurator follow-up
+2–3 years,2–3 Jahre,Configurator follow-up
+Bills of materials,Stücklisten,Configurator follow-up
+Both ways,In beide Richtungen,Configurator follow-up
+Chart of accounts,Kontenplan,Configurator follow-up
+Current year,Laufendes Jahr,Configurator follow-up
+Customers,Kunden,Configurator follow-up
+Data migration,Datenübernahme,Configurator follow-up
+Don't know,Weiß nicht,Configurator follow-up
+Employees,Mitarbeitende,Configurator follow-up
+Fewer than 100,Weniger als 100,Configurator follow-up
+Integrations,Schnittstellen,Configurator follow-up
+Into ERPNext only,Nur nach ERPNext,Configurator follow-up
+Items,Artikel,Configurator follow-up
+"More than 10,000",Mehr als 10.000,Configurator follow-up
+No,Nein,Configurator follow-up
+No idea,Keine Ahnung,Configurator follow-up
+None,Keine,Configurator follow-up
+Open invoices,Offene Rechnungen,Configurator follow-up
+Open orders,Offene Aufträge,Configurator follow-up
+Opening balances,Eröffnungssalden,Configurator follow-up
+Other,Andere,Configurator follow-up
+Paper,Papier,Configurator follow-up
+Prices,Preise,Configurator follow-up
+Real time,In Echtzeit,Configurator follow-up
+Spreadsheets,Tabellen (z. B. Excel),Configurator follow-up
+Stock levels,Lagerbestände,Configurator follow-up
+Suppliers,Lieferanten,Configurator follow-up
+"1 = not relevant, 5 = very relevant","1 = nicht relevant, 5 = sehr relevant"
+Did you read the reference?,Haben Sie die Referenz gelesen?
+"Here is a customer reference that resembles your project. Please read it, about three minutes, then tell us what fits and what doesn't.","Hier ist eine Kundenreferenz, die Ihrem Projekt ähnelt. Bitte lesen Sie sie, etwa drei Minuten, und sagen Sie uns dann, was passt und was nicht."
+How relevant is this reference for your project?,Wie relevant ist diese Referenz für Ihr Projekt?
+No matching customer reference for the follow-up questions; pick one by hand on {0}.,Keine passende Kundenreferenz für die Rückfragen; bitte auf {0} von Hand eine wählen.
+"Read how a company like yours works with ERPNext, and tell us what fits.","Lesen Sie, wie ein Unternehmen wie Ihres mit ERPNext arbeitet, und sagen Sie uns, was passt."
+Read the reference,Referenz lesen
+Reference reading and reaction,Referenz lesen und einschätzen
+Skimmed it,Überflogen
+The company size,Die Unternehmensgröße
+The industry,Die Branche
+What surprised you?,Was hat Sie überrascht?
+What would you need that this reference does not show?,"Was bräuchten Sie, das diese Referenz nicht zeigt?"
+Which parts do not apply to you?,Was trifft auf Sie nicht zu?
+Which parts match your situation?,Was passt zu Ihrer Situation?
+"Yes, fully","Ja, vollständig",Configurator follow-up
+Issue chat,Anfrage-Chat
+Raven Bot linked on the AI Agent,Raven-Bot am KI-Agenten verknüpft
+Create a Raven Bot in Raven and link it on AI Agent {0} (field Raven Bot); without it the brief stays on the run and nobody can talk to the assistant in the chat,"Legen Sie in Raven einen Raven-Bot an und verknüpfen Sie ihn am KI-Agenten {0} (Feld Raven Bot); ohne ihn bleibt die Kurzinfo am Lauf, und niemand kann im Chat mit dem Assistenten sprechen"

@@ -3,6 +3,7 @@
 
 """phamos Issue Assistant, part one (#2111): setup, intake, assignment, the AI gate and the brief."""
 
+from contextlib import contextmanager
 from unittest.mock import patch
 
 import frappe
@@ -32,6 +33,35 @@ def make_user(email, user_type):
 	return email
 
 
+@contextmanager
+def without_raven_bots():
+	"""As if the site had no Raven Bot (e.g. renamed away), without touching one; creating a bot fails."""
+	real_exists, real_get_doc = frappe.db.exists, frappe.get_doc
+
+	def exists(doctype, *args, **kwargs):
+		return None if doctype == "Raven Bot" else real_exists(doctype, *args, **kwargs)
+
+	def get_doc(*args, **kwargs):
+		if args and isinstance(args[0], dict) and args[0].get("doctype") == "Raven Bot":
+			raise AssertionError("migrate created a Raven Bot")
+		return real_get_doc(*args, **kwargs)
+
+	with patch.object(frappe.db, "exists", exists), patch("frappe.get_doc", get_doc):
+		yield
+
+
+def link_test_bot():
+	"""Migrate creates no Raven Bot: the bot is made by hand and linked on the AI Agent. The tests use
+	the one linked on the site, or make one (rolled back with the test)."""
+	agent = frappe.get_doc("AI Agent", setup.ASSISTANT_NAME)
+	if agent.raven_bot and frappe.db.exists("Raven Bot", agent.raven_bot):
+		return agent.raven_bot
+	if not frappe.db.exists("Raven Bot", setup.ASSISTANT_NAME):
+		frappe.get_doc({"doctype": "Raven Bot", "bot_name": setup.ASSISTANT_NAME}).insert(ignore_permissions=True)
+	agent.db_set("raven_bot", setup.ASSISTANT_NAME)
+	return setup.ASSISTANT_NAME
+
+
 class IssueAssistantTestCase(FrappeTestCase):
 	def setUp(self):
 		frappe.set_user("Administrator")
@@ -41,6 +71,7 @@ class IssueAssistantTestCase(FrappeTestCase):
 		# no test talks to Mistral; TestClassify patches its own answers on top (#2113)
 		patch("phamos.ai_agents.agents.issue_classify.llm.chat_json", return_value=({}, "mistral-test")).start()
 		setup.after_migrate()
+		self.bot = link_test_bot()
 		self.settings = frappe.get_single(setup.SETTINGS)
 		self.settings.enabled = 1
 		self.settings.scope_projects = []
@@ -112,6 +143,25 @@ class TestSetup(IssueAssistantTestCase):
 		self.assertEqual(frappe.db.count("AI Skill", {"agent": setup.ASSISTANT_NAME, "handler": "check_gate"}), 1)
 		self.assertTrue(frappe.get_meta("Customer").has_field(setup.AI_ALLOWED_FIELD))
 		self.assertTrue(frappe.db.exists("User", self.assistant))
+
+	def test_migrate_creates_no_raven_bot(self):
+		# the bot is made by hand and linked on the AI Agent. With no bot under the default name (renamed:
+		# its Raven User kept the name, so creating it failed on phamos.frappe.cloud), migrate must create
+		# none and leave the agent's link alone. No site data is changed: the bot is only hidden.
+		linked = frappe.db.get_value("AI Agent", setup.ASSISTANT_NAME, "raven_bot")
+		doc = self.issue(raised_by=DESK_USER)
+		with without_raven_bots():
+			setup.after_migrate()
+			checks = {c["key"]: c for c in assistant.manual_checks(doc)}
+		self.assertEqual(frappe.db.get_value("AI Agent", setup.ASSISTANT_NAME, "raven_bot"), linked)
+		# the manual-run dialog names what is missing, without blocking the start
+		self.assertFalse(checks["raven_bot"]["ok"])
+		self.assertNotIn("raven_bot", assistant.AUTO_KEYS)
+
+	def test_linked_bot_shows_as_ok(self):
+		checks = {c["key"]: c for c in assistant.manual_checks(self.issue(raised_by=DESK_USER))}
+		self.assertTrue(checks["raven_bot"]["ok"])
+		self.assertEqual(checks["raven_bot"]["current"], self.bot)
 
 	def test_implementation_shows_on_every_issue_after_the_team(self):
 		# the assistant fills it on e-mail Issues too (#2112), so it is no longer Phriend-only
@@ -283,7 +333,7 @@ class TestBriefInChat(IssueAssistantTestCase):
 		self.run_assistant(doc)
 		channel = frappe.db.get_value("Raven Channel", {"linked_doctype": "Issue", "linked_document": doc.name})
 		self.assertTrue(channel)
-		bot_user = frappe.db.get_value("Raven Bot", setup.ASSISTANT_NAME, "raven_user")
+		bot_user = frappe.db.get_value("Raven Bot", self.bot, "raven_user")
 		texts = frappe.get_all(
 			"Raven Message", filters={"channel_id": channel, "is_bot_message": 1}, pluck="text"
 		)
@@ -1068,7 +1118,7 @@ class TestChat(IssueAssistantTestCase):
 			return [t for t in texts if "quiet" in (t or "")]
 		self.assertEqual(len(confirmations()), 1)
 		# "stop" again with an @mention: still silent, no second confirmation
-		bot_user = frappe.db.get_value("Raven Bot", setup.ASSISTANT_NAME, "raven_user")
+		bot_user = frappe.db.get_value("Raven Bot", self.bot, "raven_user")
 		again = self.say(brief, "stop")
 		again.append("mentions", {"user": bot_user})
 		self.addressed(again).assert_not_called()
@@ -1088,10 +1138,15 @@ class TestChat(IssueAssistantTestCase):
 		self.assertTrue(self.chat.asks_for_silence(frappe._dict(text="<p>Ruhe bitte</p>")))
 		self.assertTrue(self.chat.asks_for_silence(frappe._dict(text="<p>Be quiet!</p>")))
 		# a mention is no word of the request, whatever the mentioned bot is called
-		mention = '<span class="mention" data-type="userMention" data-id="{0}" data-label="{0}">@{0}</span>'
-		self.assertTrue(self.chat.asks_for_silence(frappe._dict(text=f"<p>{mention.format('Renamed Bot')} stop</p>")))
-		self.assertTrue(self.chat.asks_for_silence(frappe._dict(text=f"<p>{setup.ASSISTANT_NAME} stop</p>")))
-		self.assertFalse(self.chat.asks_for_silence(frappe._dict(text=f"<p>{mention.format('Anna')} stop the timer</p>")))
+		mention = '<span class="mention" data-type="userMention" data-id="{0}" data-label="{1}">@{1}</span>'
+		bot_user = frappe.db.get_value("Raven Bot", self.bot, "raven_user")
+		self.assertTrue(self.chat.asks_for_silence(frappe._dict(
+			text=f"<p>{mention.format(bot_user, 'Renamed Bot')} stop</p>")))
+		self.assertTrue(self.chat.asks_for_silence(frappe._dict(text=f"<p>{self.bot} stop</p>")))
+		# said to a colleague, not to the assistant
+		self.assertFalse(self.chat.asks_for_silence(frappe._dict(text=f"<p>{mention.format('anna@example.com', 'Anna')} stop</p>")))
+		self.assertFalse(self.chat.asks_for_silence(frappe._dict(
+			text=f"<p>{mention.format('anna@example.com', 'Anna')} stop the timer</p>")))
 		# a silence word with any other word is a request, not a silence
 		self.assertFalse(self.chat.asks_for_silence(frappe._dict(text="<p>stop timer please</p>")))
 		self.assertFalse(self.chat.asks_for_silence(frappe._dict(text="<p>mute notifications?</p>")))
@@ -1105,7 +1160,7 @@ class TestChat(IssueAssistantTestCase):
 
 	def test_mention_of_the_bot_is_answered(self):
 		doc, channel, brief = self.issue_with_brief()
-		bot_raven_user = frappe.db.get_value("Raven Bot", setup.ASSISTANT_NAME, "raven_user")
+		bot_raven_user = frappe.db.get_value("Raven Bot", self.bot, "raven_user")
 		message = self.say(channel, "@assistant what is missing?")
 		message.append("mentions", {"user": bot_raven_user})
 		self.addressed(message).assert_called_once()

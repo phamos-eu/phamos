@@ -563,3 +563,23 @@ class TestImplementationChange(FrappeTestCase):
 		self.propose_chapter(chapter.name, {"target_date": "2026-07-20"})
 		self.assertEqual([c.args[0] for c in send.call_args_list], ["Administrator"])
 
+	def test_a_proposed_level_is_a_number_from_1_to_6(self):
+		# found in the review of #2219: the level fields are plain integers
+		chapter = make_chapter(self.implementation.name, title="Warehouse")
+		for level in (0, 7, 99, -2, 2.5, "x", True):
+			with self.subTest(level=level), self.assertRaisesRegex(frappe.ValidationError, "number from 1 to 6"):
+				self.propose_chapter(chapter.name, {"target_level": level}, "Target level")
+		with self.assertRaisesRegex(frappe.ValidationError, "number from 1 to 6"):
+			propose_change(
+				self.implementation.name, "Implementation Feature", "Target level", {"target_level": 9}, self.feature.name
+			)
+		# a new feature proposed with its level
+		with self.assertRaisesRegex(frappe.ValidationError, "number from 1 to 6"):
+			propose_change(
+				self.implementation.name, "Implementation Feature", "Scope add", {"title": "Deep", "target_level": 8}
+			)
+		self.assertTrue(self.propose_chapter(chapter.name, {"target_level": 6}, "Target level"))
+		self.assertTrue(
+			propose_change(self.implementation.name, "Implementation Feature", "Target level", {"target_level": "4"}, self.feature.name)
+		)
+

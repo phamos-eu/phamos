@@ -223,8 +223,15 @@ class TestAccountingReceiptSetup(FrappeTestCase):
 		self.assertTrue(frappe.db.exists("User", user))
 		self.assertIn(AI_ACCOUNTANT_ROLE, frappe.get_roles(user))
 		self.assertTrue(frappe.get_meta("Issue").has_field("accounting_receipt"))
-		if "raven" in frappe.get_installed_apps():
-			self.assertTrue(frappe.db.exists("Raven Bot", "AI Accountant"))
+
+	def test_setup_creates_no_raven_bot(self):
+		# the bot is made by hand and linked on the AI Agent. With no bot named "AI Accountant" (renamed:
+		# its Raven User kept the name, so creating it failed, #2310), setup must create none. No site
+		# data is changed: the bot is only hidden.
+		from phamos.tests.test_issue_assistant import without_raven_bots
+
+		with without_raven_bots():
+			ensure_accounting_receipt_setup()
 
 
 class TestReceiptTypeMerge(FrappeTestCase):
