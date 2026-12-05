@@ -17,6 +17,8 @@ def without_raven_bots():
 
 	def exists(*args, **kwargs):
 		dt = args[0] if args else kwargs.get("dt")
+		if isinstance(dt, dict):  # exists({"doctype": ..., filters})
+			dt = dt.get("doctype")
 		return None if dt == "Raven Bot" else real_exists(*args, **kwargs)
 
 	def new_bot(args, kwargs):

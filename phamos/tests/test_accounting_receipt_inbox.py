@@ -248,10 +248,9 @@ class TestReceiptTypeMerge(FrappeTestCase):
 
 class TestWithoutRavenBots(FrappeTestCase):
 	def test_every_way_of_making_a_bot_is_caught(self):
-		from phamos.tests.utils import without_raven_bots
-
 		with without_raven_bots():
 			self.assertIsNone(frappe.db.exists("Raven Bot", "AI Accountant"))
+			self.assertIsNone(frappe.db.exists({"doctype": "Raven Bot", "bot_name": "AI Accountant"}))
 			self.assertIsNone(frappe.db.exists(dt="Raven Bot", dn="AI Accountant"))
 			for make in (lambda: frappe.get_doc({"doctype": "Raven Bot", "bot_name": "X"}),
 					lambda: frappe.get_doc("Raven Bot"), lambda: frappe.get_doc(doctype="Raven Bot"),
