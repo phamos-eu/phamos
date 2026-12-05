@@ -225,17 +225,13 @@ class TestAccountingReceiptSetup(FrappeTestCase):
 		self.assertTrue(frappe.get_meta("Issue").has_field("accounting_receipt"))
 
 	def test_setup_creates_no_raven_bot(self):
-		# the bot is made by hand and linked on the AI Agent; a renamed bot left its Raven User under the
-		# old name, and creating the bot again failed on it (DuplicateEntryError, #2310)
-		if "raven" not in frappe.get_installed_apps():
-			return
-		self.addCleanup(frappe.db.rollback)
-		if not frappe.db.exists("Raven Bot", "AI Accountant"):  # saving the bot creates its Raven User
-			frappe.get_doc({"doctype": "Raven Bot", "bot_name": "AI Accountant"}).insert(ignore_permissions=True)
-		frappe.db.delete("Raven Bot", "AI Accountant")  # renamed away; its Raven User keeps the name
-		self.assertTrue(frappe.db.exists("Raven User", "AI Accountant"))
-		ensure_accounting_receipt_setup()
-		self.assertFalse(frappe.db.exists("Raven Bot", "AI Accountant"))
+		# the bot is made by hand and linked on the AI Agent. With no bot named "AI Accountant" (renamed:
+		# its Raven User kept the name, so creating it failed, #2310), setup must create none. No site
+		# data is changed: the bot is only hidden.
+		from phamos.tests.test_issue_assistant import without_raven_bots
+
+		with without_raven_bots():
+			ensure_accounting_receipt_setup()
 
 
 class TestReceiptTypeMerge(FrappeTestCase):

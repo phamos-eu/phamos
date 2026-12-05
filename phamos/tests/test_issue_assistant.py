@@ -3,6 +3,7 @@
 
 """phamos Issue Assistant, part one (#2111): setup, intake, assignment, the AI gate and the brief."""
 
+from contextlib import contextmanager
 from unittest.mock import patch
 
 import frappe
@@ -30,6 +31,23 @@ def make_user(email, user_type):
 			}
 		).insert(ignore_permissions=True)
 	return email
+
+
+@contextmanager
+def without_raven_bots():
+	"""As if the site had no Raven Bot (e.g. renamed away), without touching one; creating a bot fails."""
+	real_exists, real_get_doc = frappe.db.exists, frappe.get_doc
+
+	def exists(doctype, *args, **kwargs):
+		return None if doctype == "Raven Bot" else real_exists(doctype, *args, **kwargs)
+
+	def get_doc(*args, **kwargs):
+		if args and isinstance(args[0], dict) and args[0].get("doctype") == "Raven Bot":
+			raise AssertionError("migrate created a Raven Bot")
+		return real_get_doc(*args, **kwargs)
+
+	with patch.object(frappe.db, "exists", exists), patch("frappe.get_doc", get_doc):
+		yield
 
 
 def link_test_bot():
@@ -127,34 +145,25 @@ class TestSetup(IssueAssistantTestCase):
 		self.assertTrue(frappe.db.exists("User", self.assistant))
 
 	def test_migrate_creates_no_raven_bot(self):
-		# the bot is made by hand and linked on the AI Agent; migrate never creates or relinks one
-		bots = frappe.db.count("Raven Bot")
-		frappe.db.set_value("AI Agent", setup.ASSISTANT_NAME, "raven_bot", None)
-		setup.after_migrate()
-		self.assertEqual(frappe.db.count("Raven Bot"), bots)
-		self.assertFalse(frappe.db.get_value("AI Agent", setup.ASSISTANT_NAME, "raven_bot"))
+		# the bot is made by hand and linked on the AI Agent. With no bot under the default name (renamed:
+		# its Raven User kept the name, so creating it failed on phamos.frappe.cloud), migrate must create
+		# none and leave the agent's link alone. No site data is changed: the bot is only hidden.
+		linked = frappe.db.get_value("AI Agent", setup.ASSISTANT_NAME, "raven_bot")
+		doc = self.issue(raised_by=DESK_USER)
+		with without_raven_bots():
+			setup.after_migrate()
+			checks = {c["key"]: c for c in assistant.manual_checks(doc)}
+		self.assertEqual(frappe.db.get_value("AI Agent", setup.ASSISTANT_NAME, "raven_bot"), linked)
 		# the manual-run dialog names what is missing, without blocking the start
-		checks = {c["key"]: c for c in assistant.manual_checks(self.issue(raised_by=DESK_USER))}
 		self.assertFalse(checks["raven_bot"]["ok"])
 		self.assertNotIn("raven_bot", assistant.AUTO_KEYS)
-
-	def test_renamed_bot_is_not_created_again(self):
-		# renamed bot: no Raven Bot under the old name, its Raven User kept the old name (phamos.frappe.cloud)
-		self.addCleanup(frappe.db.rollback)
-		if not frappe.db.exists("Raven User", setup.ASSISTANT_NAME):
-			frappe.get_doc({"doctype": "Raven User", "type": "Bot", "bot": self.bot,
-				"full_name": setup.ASSISTANT_NAME, "first_name": setup.ASSISTANT_NAME}).insert(ignore_permissions=True)
-		frappe.db.delete("Raven Bot", setup.ASSISTANT_NAME)
-		frappe.db.set_value("AI Agent", setup.ASSISTANT_NAME, "raven_bot", None)
-		setup.after_migrate()  # failed with DuplicateEntryError on Raven User before
-		self.assertFalse(frappe.db.exists("Raven Bot", setup.ASSISTANT_NAME))
 
 	def test_linked_bot_shows_as_ok(self):
 		checks = {c["key"]: c for c in assistant.manual_checks(self.issue(raised_by=DESK_USER))}
 		self.assertTrue(checks["raven_bot"]["ok"])
 		self.assertEqual(checks["raven_bot"]["current"], self.bot)
 
-
+	def test_implementation_shows_on_every_issue_after_the_team(self):
 		# the assistant fills it on e-mail Issues too (#2112), so it is no longer Phriend-only
 		fields = [f.fieldname for f in frappe.get_meta("Issue").fields]
 		self.assertEqual(fields[fields.index("custom_team") + 1], "custom_implementation")
