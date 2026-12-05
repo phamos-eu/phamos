@@ -81,6 +81,7 @@ def after_migrate():
 	ensure_identify_skill()
 	ensure_classify_skill()
 	ensure_customer_fields()
+	ensure_communication_fields()
 
 
 def ensure_role():
@@ -265,3 +266,27 @@ def switch_on_implementation(implementation, user):
 		return
 	frappe.get_doc({"doctype": "User Permission", **filters, "apply_to_all_doctypes": 0,
 		"applicable_for": "Implementation"}).insert(ignore_permissions=True)
+
+
+COMMUNICATION_FIELDS = [
+	{"fieldname": CUSTOMER_SECTION, "label": "Implementation Specific", "fieldtype": "Section Break",
+		"insert_after": "", "collapsible": 0},
+	{"fieldname": "custom_draft", "label": "Draft (not sent)", "fieldtype": "Check", "default": "0", "read_only": 1,
+		"insert_after": CUSTOMER_SECTION, "no_copy": 1,
+		"description": "An e-mail draft by the Issue Assistant (#2229). A person reviews and sends it from the Issue; nothing goes out by itself."},
+	{"fieldname": "custom_draft_issue", "label": "Draft for Issue", "fieldtype": "Link", "options": "Issue",
+		"read_only": 1, "insert_after": "custom_draft", "no_copy": 1},
+	{"fieldname": "custom_ai_agent_run", "label": "AI Agent Run", "fieldtype": "Link", "options": "AI Agent Run",
+		"read_only": 1, "insert_after": "custom_draft_issue", "no_copy": 1},
+	# Communication starts with plain fields (subject): without this break they'd fall into our section
+	{"fieldname": "custom_implementation_specific_end", "fieldtype": "Section Break",
+		"insert_after": "custom_ai_agent_run"},
+]
+
+
+def ensure_communication_fields():
+	"""Communication fields for the assistant's e-mail drafts (#2229)."""
+	meta = frappe.get_meta("Communication")
+	missing = [f for f in COMMUNICATION_FIELDS if not meta.has_field(f["fieldname"])]
+	if missing:
+		create_custom_fields({"Communication": [{**f, "module": "AI Agents"} for f in missing]}, update=False)

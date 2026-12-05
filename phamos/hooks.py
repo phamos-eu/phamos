@@ -169,6 +169,7 @@ doctype_js = {
 	"Issue" : [
 		"public/js/issue.js",
 		"public/js/phriend_issue.js",  # Phriend reports: screenshot, Create GitLab Issue (#1850)
+		"public/js/issue_drafts.js",  # the Issue Assistant's e-mail drafts: review and send (#2229)
 	],
 	"Sales Order": "public/js/sales_order.js",
 	"Lead": "public/js/lead.js",
@@ -503,11 +504,17 @@ doc_events = {
 		],
 		# the Issue Assistant's first look at a new Issue, in the background (#2111)
 		"after_insert": "phamos.ai_agents.agents.issue.on_issue_insert",
+		# the Issue Assistant's unsent e-mail drafts go with the Issue (#2229)
+		"on_trash": "phamos.ai_agents.agents.issue_drafts.on_issue_trash",
 	},
 	"Task": {
 		"after_insert": "phamos.api.issue_chat.on_task_insert",
 		# Status changes show up in the Task chat; Completed / Cancelled archive it (#1779).
 		"on_update": "phamos.api.issue_chat.on_record_update",
+	},
+    "Raven Poll Vote": {
+		# the first vote by someone who may write the Issue answers the assistant's question (#2232)
+		"after_insert": "phamos.ai_agents.agents.issue_polls.on_poll_vote",
 	},
     "Raven Message": {
 		# Mentioned people join the record chat before Raven notifies them (#1620), and are

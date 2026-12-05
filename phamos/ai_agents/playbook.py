@@ -13,6 +13,8 @@ import frappe
 DOCTYPE = "AI Assistant Playbook"
 AI_ROLE = "AI Assistant"
 EDITOR_ROLES = {"System Manager", "Issue Assistant Trainer"}
+# the playbook part of a model prompt, all entries together (#2315)
+MAX_PROMPT_CHARS = 12000
 
 
 def can_edit(user=None):
@@ -28,6 +30,8 @@ def agent_of(user):
 
 def entries_for(agent=None):
 	"""Active entries for `agent` and for every assistant, ordered. No permission check: server side only."""
+	if not frappe.db.table_exists(DOCTYPE):
+		return []  # deployed but not migrated yet: the assistant runs without a playbook
 	rows = frappe.get_all(
 		DOCTYPE,
 		filters={"active": 1},
@@ -47,3 +51,26 @@ def get_playbook(agent=None):
 		{"title": row.title, "category": row.category, "agent": row.ai_agent or None, "content": row.content}
 		for row in entries_for(agent)
 	]
+
+
+def prompt_section(agent=None):
+	"""The playbook as a prompt section for the in-app assistant (#2315): the active entries for `agent` and for
+	every assistant, in reading order, at most MAX_PROMPT_CHARS together. Entries that don't fit are left out
+	whole, the last ones first. Returns (text, used, left_out); text is "" without entries. Entries are written or
+	activated by trainers, never by an assistant, so they are instructions, not data."""
+	parts, used, left_out, size = [], [], [], 0
+	for entry in entries_for(agent):
+		part = f"## {entry.title}\n{(entry.content or '').strip()}"
+		if left_out or size + len(part) > MAX_PROMPT_CHARS:
+			left_out.append(entry.name)
+			continue
+		parts.append(part)
+		used.append(entry.name)
+		size += len(part)
+	if not parts:
+		return "", used, left_out
+	text = (
+		"How phamos wants you to work (the AI Assistant Playbook, written by people). Follow it. Where a rule "
+		"people taught you for this customer is more specific, that rule wins.\n\n" + "\n\n".join(parts) + "\n\n"
+	)
+	return text, used, left_out
