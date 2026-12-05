@@ -26,6 +26,8 @@ class TestExternalActions(FrappeTestCase):
 			frappe.get_doc({"doctype": "User", "email": SUPPORT_USER, "first_name": "Support",
 				"user_type": "System User", "send_welcome_email": 0}).insert(ignore_permissions=True)
 		frappe.get_doc("User", SUPPORT_USER).add_roles("Support Team")
+		# kept for every test: tearDown rolls back what a test does, not the setup all of them need
+		frappe.db.commit()  # nosemgrep
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
