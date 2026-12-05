@@ -57,6 +57,14 @@ class TestIssueDuplicateOf(FrappeTestCase):
 		third.duplicate_of = copy.name  # a duplicate of a duplicate
 		with self.assertRaisesRegex(frappe.ValidationError, original.name):
 			third.save(ignore_permissions=True)
+		other = self.issue("Sign-in page")
+		original.reload()
+		original.duplicate_of = other.name  # an original with duplicates can't become one
+		with self.assertRaisesRegex(frappe.ValidationError, original.name):
+			original.save(ignore_permissions=True)
+		copy.reload()
+		copy.subject = "Cannot log in at all"  # an unrelated save of a duplicate still works
+		copy.save(ignore_permissions=True)
 
 	def test_connections_list_duplicates(self, _enqueue):
 		data = get_issue_dashboard_data({"fieldname": "issue", "transactions": []})
@@ -87,9 +95,24 @@ class TestIssueDuplicateOf(FrappeTestCase):
 		self.assertFalse(frappe.db.get_value("Issue", a, "duplicate_of"))
 		self.assertEqual(frappe.db.get_value("Issue", b, "duplicate_of"), a)
 
+	def test_kept_duplicate_passes_on_its_original(self, _enqueue):
+		x = self.issue("The real original").name
+		a = self.phriend("Timesheet does not save")
+		b = self.phriend("Save button greyed out")
+		frappe.db.set_value("Issue", a, "duplicate_of", x)
+		with patch("frappe.desk.doctype.notification_log.notification_log.enqueue_create_notification"):
+			duplicates.merge_issues([a, b], keep=a)
+		self.assertEqual(frappe.db.get_value("Issue", b, ["phriend_merged_into", "duplicate_of"]), (a, x))
+
 	def test_patch_fills_it_from_earlier_merges(self, _enqueue):
 		a = self.issue("Kept").name
 		b = self.issue("Merged earlier").name
+		c = self.issue("Merged before that").name
+		loop = self.issue("Merged into itself").name
 		frappe.db.set_value("Issue", b, {"phriend_merged_into": a, "duplicate_of": None})
+		frappe.db.set_value("Issue", c, {"phriend_merged_into": b, "duplicate_of": None})
+		frappe.db.set_value("Issue", loop, {"phriend_merged_into": loop, "duplicate_of": None})
 		issue_duplicate_of_from_merged.execute()
 		self.assertEqual(frappe.db.get_value("Issue", b, "duplicate_of"), a)
+		self.assertEqual(frappe.db.get_value("Issue", c, "duplicate_of"), a)  # to the final original
+		self.assertFalse(frappe.db.get_value("Issue", loop, "duplicate_of"))

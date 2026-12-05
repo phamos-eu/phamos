@@ -4428,3 +4428,4 @@ Duplicate of,Duplikat von
 Duplicates,Duplikate
 An Issue can't be a duplicate of itself.,Eine Anfrage kann kein Duplikat von sich selbst sein.
 {0} is itself a duplicate of {1}. Set {1} as the original.,{0} ist selbst ein Duplikat von {1}. Setzen Sie {1} als Original.
+"{0} is the original of other duplicates, so it can't be a duplicate itself.","{0} ist das Original anderer Duplikate, daher kann es selbst kein Duplikat sein."
