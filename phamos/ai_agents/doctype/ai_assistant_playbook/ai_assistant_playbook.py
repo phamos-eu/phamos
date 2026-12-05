@@ -19,9 +19,9 @@ class AIAssistantPlaybook(Document):
 	def validate(self):
 		if self.is_new():
 			if can_edit():
-				if self.origin != "Suggested":
-					self.origin = "Manual"
-					self.suggested_by = None
+				# a trainer's own entry; "Suggested" only ever comes from an assistant
+				self.origin = "Manual"
+				self.suggested_by = None
 			else:
 				self.origin = "Suggested"
 				self.suggested_by = frappe.session.user

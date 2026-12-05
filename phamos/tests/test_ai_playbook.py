@@ -69,13 +69,13 @@ class TestAIAssistantPlaybook(FrappeTestCase):
 		doc.active = 1
 		doc.save()
 		self.assertEqual((doc.active, doc.origin, doc.suggested_by), (1, "Suggested", AI_USER))
-		own = self.entry("PB test by trainer", active=1).insert()
-		self.assertEqual((own.active, own.origin), (1, "Manual"))
+		own = self.entry("PB test by trainer", active=1, origin="Suggested", suggested_by=AI_USER).insert()
+		self.assertEqual((own.active, own.origin, own.suggested_by), (1, "Manual", None))
 
 	def test_manual_in_reading_order_for_the_agent_or_all(self):
 		agent = setup.ASSISTANT_NAME
-		other = frappe.get_doc({"doctype": "AI Agent", "agent_name": "PB test other agent",
-			"applies_to_doctype": "ToDo"}).insert(ignore_permissions=True)
+		other = frappe.get_doc({"doctype": "AI Agent", "agent_name": "PB test other agent", "applies_to_doctype": "ToDo",
+			"user": TRAINER, "handler_module": setup.HANDLERS}).insert(ignore_permissions=True)
 		self.entry("PB test second", active=1, reading_order=20).insert()
 		self.entry("PB test first", active=1, reading_order=5, ai_agent=agent).insert()
 		self.entry("PB test inactive", active=0, reading_order=1).insert()
