@@ -82,8 +82,12 @@ const error = ref("")
 
 const openDates = computed(() => openProposal(props.bar, "Dates"))
 const openLevel = computed(() => openProposal(props.bar, "Target level"))
-// levels 1 to 6 (#1694); a chapter without a target level starts on the empty choice
-const levelOptions = [{ label: "—", value: "" }, ...[1, 2, 3, 4, 5, 6].map((n) => ({ label: `L${n}`, value: String(n) }))]
+// levels 1 to 6 (#1694); the empty choice only for a chapter without a target level, since a
+// level can't be proposed away
+const levelOptions = computed(() => [
+	...(props.bar.target_level ? [] : [{ label: "—", value: "" }]),
+	...[1, 2, 3, 4, 5, 6].map((n) => ({ label: `L${n}`, value: String(n) })),
+])
 // the effect shows only for dates that differ from the chapter's and aren't already proposed
 const datesChanged = computed(
 	() => !openDates.value && (form.planned_start !== (props.bar.planned_start || "") || form.target_date !== (props.bar.target_date || ""))
