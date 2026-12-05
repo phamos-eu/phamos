@@ -89,4 +89,6 @@ phamos.patches.v1_0.ophice_grid_on_background #2139
 phamos.patches.v1_0.issue_assistant_learning_defaults #2225
 phamos.patches.v1_0.seed_configurator_catalog #2244
 phamos.patches.v1_0.implementation_module_sources #2267
+phamos.patches.v1_0.set_ophice_encounter_delay_default #2303
+phamos.patches.v1_0.followup_subjects_name_the_part #1791
 phamos.patches.v1_0.issue_assistant_chat_follow_up_default #2231

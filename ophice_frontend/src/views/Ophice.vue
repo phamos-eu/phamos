@@ -815,7 +815,7 @@ import {
 	resizeCall,
 	splitCall,
 } from "../utils/ophiceCall.js"
-import { stopTimer } from "../utils/ophiceStop.js"
+import { DEFAULT_ENCOUNTER_DELAY, encounterDelayMs, stopTimer } from "../utils/ophiceStop.js"
 import MeetingHuddle from "../components/MeetingHuddle.vue"
 import AreaLayer from "../components/AreaLayer.vue"
 import FlagLayer from "../components/FlagLayer.vue"
@@ -1470,20 +1470,31 @@ function liveBubble(user) {
 	return bubble && (bubble.loading || bubble.encounter) ? bubble : null
 }
 
-// Passing by (#2171): a stop opens the chat, call or meeting only after a short pause (STOP_DELAY);
-// walking on, jumping or Go to within it opens nothing.
-const pendingStop = stopTimer(openOnStop, () => !held.size && !flying.value && !jump && !travel)
+// Passing by (#2171): a stop next to someone opens the chat and call only after the site's
+// encounter delay (#2303, Cockpit Settings → Ophice); walking on, jumping or Go to within it opens
+// nothing. Meeting and cockpit spaces open at once (PM, 2026-12-04).
+let encounterDelay = DEFAULT_ENCOUNTER_DELAY
+const standing = () => !held.size && !flying.value && !jump && !travel
+const pendingStop = stopTimer(openEncounterOnStop, standing, () => encounterDelay)
 function chatOnStop() {
+	// Same check as the encounter's pause, without the pause (AI review of !1458).
+	if (standing()) openSpaceOnStop()
 	pendingStop.stopped()
 }
 
-/** Stood still after a stop: next to someone, the chat opens (or gets the keyboard if already open). */
-function openOnStop() {
+/** Stood still after a stop inside a space: its meeting joins, a cockpit space opens its cockpit. */
+function openSpaceOnStop() {
 	joinAreaIfInside()
+	// Walked from the mini map over a cockpit (#2155): nothing opens behind the cockpit.
+	if (props.cockpitOpen) return
+	openCockpitSpace()
+}
+
+/** Stood still next to someone: the chat opens (or gets the keyboard if already open). */
+function openEncounterOnStop() {
 	// Walked from the mini map over a cockpit (#2155): no chat opens behind the cockpit; the
 	// other person can still start one, which the mini map pings.
 	if (props.cockpitOpen) return
-	openCockpitSpace()
 	const other = nearestInRange()
 	if (!other || dismissed.has(other.user)) return
 	const bubble = liveBubble(other.user)
@@ -3647,6 +3658,7 @@ onMounted(async () => {
 		setAreas(data.areas)
 		canEditMap.value = Boolean(data.can_edit_map)
 		autoCockpit.value = data.auto_cockpit !== false
+		encounterDelay = encounterDelayMs(data.encounter_delay)
 		for (const notice of data.notices || []) upsertNotice(notice)
 		pins.value = data.pins || []
 		flags.value = data.flags || []

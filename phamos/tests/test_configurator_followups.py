@@ -8,6 +8,7 @@ bench --site <site> run-tests --app phamos --module phamos.tests.test_configurat
 Nothing is sent: mails only land in the Email Queue, which is rolled back with everything else.
 """
 
+import json
 from unittest.mock import patch
 
 import frappe
@@ -44,7 +45,9 @@ def _module(name):
 		frappe.get_doc({"doctype": "Implementation Module", "name": name, "module_name": name}).db_insert()
 
 
-class TestConfiguratorFollowups(FrappeTestCase):
+class FollowupTestBase(FrappeTestCase):
+	"""Settings, test sets and helpers of the engine tests; no tests of its own."""
+
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
@@ -73,10 +76,13 @@ class TestConfiguratorFollowups(FrappeTestCase):
 		frappe.set_user("Administrator")
 		self.notification = patch("frappe.desk.doctype.notification_log.notification_log.send_notification_email")
 		self.notification.start()
-		# The demo sets of a local test (site config) would count as open sets here.
-		demo = patch.dict(frappe.conf, {"configurator_demo_followups": 0})
-		demo.start()
-		self.addCleanup(demo.stop)
+		# Only the kick-off and the test sets: the real sets (#1788–#1792) and the demo sets of a local test
+		# (site config) would count as open sets here.
+		followups.get_set(followups.KICKOFF)  # loads the registered sets first, so the patch can narrow them
+		only_test_sets = patch.dict(followups._registry, {key: followups._registry[key]
+			for key in (followups.KICKOFF, "_test_a", "_test_b")}, clear=True)
+		only_test_sets.start()
+		self.addCleanup(only_test_sets.stop)
 		frappe.db.savepoint("configurator_followups_test")
 		self.company = frappe.db.get_value("Company", {}, "name")
 		frappe.db.set_value("Company", self.company, "default_holiday_list", None)
@@ -156,6 +162,8 @@ class TestConfiguratorFollowups(FrappeTestCase):
 		frappe.db.set_value("Company", self.company, "default_holiday_list", holiday_list.name)
 		return holiday_list.name
 
+
+class TestConfiguratorFollowups(FollowupTestBase):
 	# --- start -------------------------------------------------------------------------------------------------
 
 	def test_no_chain_without_consent_then_the_yes_starts_it(self):
@@ -314,8 +322,7 @@ class TestConfiguratorFollowups(FrappeTestCase):
 		page = self.as_guest(engine.get_followup, row.name, self.token(row.name))
 		self.assertEqual(frappe.db.get_value("Configurator Follow-up", row.name, "status"), "Opened")
 		[choice] = [q for s in page["sections"] for q in s["questions"]]
-		# the recommended order; demo sets of a local test site may follow
-		self.assertEqual(([o["value"] for o in choice["options"]][:2], choice["type"]), (["_test_b", "_test_a"], "set_choice"))
+		self.assertEqual(([o["value"] for o in choice["options"]], choice["type"]), (["_test_b", "_test_a"], "set_choice"))
 		self.assertRaises(frappe.ValidationError, self.as_guest, engine.save_followup, row.name, self.token(row.name),
 			{}, 1)
 
@@ -544,3 +551,525 @@ class TestConfiguratorFollowups(FrappeTestCase):
 		row = self.rows(configuration.name)[0].name
 		self.assertEqual(frappe.db.get_value("Configurator Follow-up", row, "contact_email"), "cfu-prospect@example.com")
 
+
+
+class TestPriorErpExperience(FrappeTestCase):
+	"""The question set "Prior ERP experience" (phamos/phamos#1788)."""
+
+	REQUIRED_ON_YES = ("implementations", "system", "role", "successful")
+	ALL_ON_YES = {"implemented": "Yes", "implementations": "2", "system": "Odoo", "went_live": "1–3 years",
+		"in_use": "No, abandoned", "role": "Key user", "successful": "No", "went_well": "Training",
+		"went_wrong": "Too much custom code", "duration": "6–12 months", "implemented_by": "Partner",
+		"daily_users": "3–10"}
+
+	def clean(self, posted):
+		definition = followups.get_set("prior_erp_experience")
+		sections = followups.questions_of_part(definition, frappe._dict(modules=[]), 1, 1)
+		rows, _ai_used, _ai_tool, _values = followups.clean_answers(sections, posted, 1)
+		return {row["question_key"]: row["value"] or row["value_text"] for row in rows}
+
+	def test_the_set_is_offered_with_its_card_text(self):
+		definition = followups.question_sets()["prior_erp_experience"]
+		self.assertEqual((definition["minutes"], str(definition["summary"])),
+			(3, "Your earlier ERP projects — what worked, what did not."))
+
+	def test_a_yes_needs_count_system_role_and_success(self):
+		for key in self.REQUIRED_ON_YES:
+			posted = {k: v for k, v in self.ALL_ON_YES.items() if k != key}
+			self.assertRaises(frappe.ValidationError, self.clean, posted)
+		self.assertEqual(self.clean(self.ALL_ON_YES), self.ALL_ON_YES)
+
+	def test_no_needs_only_the_first_and_the_last_question(self):
+		self.assertEqual(self.clean({"implemented": "No", "daily_users": "None"}),
+			{"implemented": "No", "daily_users": "None"})
+		self.assertRaises(frappe.ValidationError, self.clean, {"implemented": "No"})
+		self.assertRaises(frappe.ValidationError, self.clean, {"daily_users": "None"})
+
+	def test_the_details_are_dropped_unless_the_answer_is_yes(self):
+		for answer in ("No", "Not sure"):
+			kept = self.clean({**self.ALL_ON_YES, "implemented": answer})
+			self.assertEqual(kept, {"implemented": answer, "daily_users": "3–10"})
+
+	def test_the_other_system_is_asked_only_for_other(self):
+		self.assertNotIn("system_other", self.clean({**self.ALL_ON_YES, "system_other": "Navision"}))
+		kept = self.clean({**self.ALL_ON_YES, "system": "Other", "system_other": "Navision"})
+		self.assertEqual((kept["system"], kept["system_other"]), ("Other", "Navision"))
+
+
+class TestCommitmentConfidence(FollowupTestBase):
+	"""The question set "Commitment, confidence and decision path" (phamos/phamos#1789), through the engine."""
+
+	KEY = "commitment_confidence"
+	ANSWERS = {"budget_approved": "Requested", "decision_maker": "The owner", "hours_project_lead": "8",
+		"hours_key_users": "0", "hours_it": "0", "hours_management": "1", "hours_total": "9", "adoption_confidence": "3"}
+
+	def setUp(self):
+		super().setUp()
+		from phamos.configurator.followups.commitment_confidence import DEFINITION
+
+		followups._registry[self.KEY] = DEFINITION  # the base narrows the registry to the test sets
+
+	def set_row(self, planned_hours=20, closing=None):
+		self.leads = getattr(self, "leads", 0) + 1
+		email = f"cfu-commitment-{self.leads}@example.com"
+		configuration = self.configuration(self.lead(email=email), email=email)
+		configuration.db_set("planned_hours_per_week", planned_hours)
+		if closing:
+			frappe.db.set_value("Opportunity", configuration.opportunity, "expected_closing", closing)
+		row = engine._new_row(configuration, self.KEY, 5, 1, 1)
+		row.db_set("status", "Sent")
+		return configuration, row
+
+	def save(self, row, answers, done=1):
+		return self.as_guest(engine.save_followup, row.name, self.token(row.name), answers, done)
+
+	def page(self, row):
+		return self.as_guest(engine.get_followup, row.name, self.token(row.name))
+
+	def answer_rows(self, row):
+		return [(a.question_key, a.value, a.value_text)
+			for a in frappe.get_doc("Configurator Follow-up", row.name).answers]
+
+	def closing(self, configuration):
+		value = frappe.db.get_value("Opportunity", configuration.opportunity, "expected_closing")
+		return str(value) if value else None
+
+	# --- question 5: hours by role and the total from step 1 --------------------------------------------------
+
+	def test_the_total_starts_with_the_step_1_hours(self):
+		_configuration, row = self.set_row(planned_hours=20)
+		page = self.page(row)
+		self.assertEqual(page["answers"].get("hours_total"), "20")
+		[total] = [q for s in page["sections"] for q in s["questions"] if q["key"] == "hours_total"]
+		self.assertEqual(total["sum_of"], ["hours_project_lead", "hours_key_users", "hours_it", "hours_management"])
+		self.assertIn("{0}", total["sum_message"])
+		_configuration, row = self.set_row(planned_hours=0)
+		self.assertNotIn("hours_total", self.page(row)["answers"], "nothing to start with")
+
+	def test_the_roles_must_add_up_to_the_total(self):
+		_configuration, row = self.set_row(planned_hours=20)
+		with self.assertRaises(frappe.ValidationError) as caught:
+			self.save(row, {**self.ANSWERS, "hours_total": "20"})
+		self.assertIn("add up to 9, but all together is 20", str(caught.exception))
+		self.save(row, {**self.ANSWERS, "hours_total": "20"}, done=0)  # saving for later does not check
+
+	def test_a_corrected_total_replaces_the_planned_hours(self):
+		configuration, row = self.set_row(planned_hours=20)
+		self.save(row, self.ANSWERS)
+		self.assertEqual(frappe.db.get_value("Implementation Configuration", configuration.name,
+			"planned_hours_per_week"), 9)
+
+	def test_hours_are_whole_numbers_and_zero_keeps_the_step_1_hours(self):
+		configuration, row = self.set_row(planned_hours=20)
+		self.save(row, {**self.ANSWERS, "hours_project_lead": "4.4", "hours_key_users": "4.6", "hours_management": "0",
+			"hours_total": "9.4"})
+		answers = {k: v for k, v, _t in self.answer_rows(row)}
+		self.assertEqual((answers["hours_project_lead"], answers["hours_key_users"], answers["hours_total"]),
+			("4", "5", "9"), "rounded before the sum check")
+		self.assertEqual(frappe.db.get_value("Implementation Configuration", configuration.name,
+			"planned_hours_per_week"), 9)
+		configuration, row = self.set_row(planned_hours=20)
+		self.save(row, {**self.ANSWERS, "hours_project_lead": "0", "hours_management": "0", "hours_total": "0"})
+		self.assertEqual(frappe.db.get_value("Implementation Configuration", configuration.name,
+			"planned_hours_per_week"), 20, "a total of 0 does not wipe the step-1 hours")
+		configuration, row = self.set_row(planned_hours=20)
+		self.save(row, {**self.ANSWERS, "hours_project_lead": "2.5", "hours_key_users": "4.5", "hours_management": "0",
+			"hours_total": "8"})
+		answers = {k: v for k, v, _t in self.answer_rows(row)}
+		self.assertEqual((answers["hours_project_lead"], answers["hours_key_users"]), ("3", "5"), "half rounds up")
+		_configuration, row = self.set_row()
+		self.assertRaises(frappe.ValidationError, self.save, row, {**self.ANSWERS, "hours_it": "1e999"})
+
+	def test_required_questions_and_hours_of_zero(self):
+		for key in ("budget_approved", "decision_maker", "hours_project_lead", "hours_key_users", "hours_it",
+				"hours_management", "hours_total", "adoption_confidence"):
+			_configuration, row = self.set_row()
+			answers = {k: v for k, v in self.ANSWERS.items() if k != key}
+			self.assertRaises(frappe.ValidationError, self.save, row, answers)
+		_configuration, row = self.set_row()
+		self.assertRaises(frappe.ValidationError, self.save, row, {**self.ANSWERS, "hours_it": "-2"})
+		self.save(row, self.ANSWERS)
+		self.assertEqual({k: v or t for k, v, t in self.answer_rows(row)}, self.ANSWERS, "0 hours count as an answer")
+
+	# --- question 10: several deadlines -----------------------------------------------------------------------
+
+	def test_several_deadlines_are_rows_and_the_earliest_fills_expected_closing(self):
+		configuration, row = self.set_row()
+		self.assertRaises(frappe.ValidationError, self.save, row, {**self.ANSWERS, "hard_deadline": "Yes"})
+		self.assertRaises(frappe.ValidationError, self.save, row, {**self.ANSWERS, "hard_deadline": "Yes",
+			"deadlines": [{"reason": "no date"}]})
+		self.save(row, {**self.ANSWERS, "hard_deadline": "Yes", "deadlines": [
+			{"date": "2027-09-30", "reason": "End of the fiscal year"}, {"date": "2027-03-31"},
+			{"date": "not a date", "reason": "dropped"}, {}]})
+		deadlines = [(v, json.loads(t)) for k, v, t in self.answer_rows(row) if k == "deadlines"]
+		self.assertEqual(deadlines, [("2027-09-30", {"date": "2027-09-30", "reason": "End of the fiscal year"}),
+			("2027-03-31", {"date": "2027-03-31"})])
+		self.assertEqual(self.closing(configuration), "2027-03-31")
+		self.assertEqual(self.page(row)["answers"]["deadlines"], [d for _v, d in deadlines], "the page gets the rows back")
+
+	def test_a_filled_expected_closing_stays(self):
+		configuration, row = self.set_row(closing="2027-06-30")
+		self.save(row, {**self.ANSWERS, "hard_deadline": "Yes", "deadlines": [{"date": "2027-03-31"}]})
+		self.assertEqual(self.closing(configuration), "2027-06-30")
+
+	def test_no_deadline_drops_the_dates(self):
+		configuration, row = self.set_row()
+		self.save(row, {**self.ANSWERS, "hard_deadline": "No", "deadlines": [{"date": "2027-09-30"}]})
+		self.assertNotIn("deadlines", [k for k, _v, _t in self.answer_rows(row)])
+		self.assertIsNone(self.closing(configuration))
+
+
+class TestProcessesTeam(FollowupTestBase):
+	"""The question set "Processes and team in depth" (phamos/phamos#1790): blocks per module, four per part."""
+
+	KEY = "processes_team"
+
+	def setUp(self):
+		super().setUp()
+		from phamos.configurator.followups.processes_team import DEFINITION
+
+		followups._registry[self.KEY] = DEFINITION  # the base narrows the registry to the test sets
+
+	def parts(self, levels, complexity=None):
+		"""The set's rows for a configuration whose modules have `levels` (in MODULES order)."""
+		configuration = self.configuration(self.lead(), modules=len(levels))
+		for row, level in zip(configuration.modules, levels):
+			row.db_set("target_level", level)
+		for module, value in (complexity or {}).items():
+			frappe.get_doc({"doctype": "Module Web Profile", "name": module, "module": module,
+				"complexity": value}).db_insert()
+		configuration.reload()
+		first = engine.schedule_set(configuration, self.KEY)
+		rows = [frappe.get_doc("Configurator Follow-up", r.name) for r in self.rows(configuration.name,
+			question_set=self.KEY)]
+		for row in rows:
+			row.db_set("status", "Sent")
+		self.assertEqual(first.name, rows[0].name)
+		return rows
+
+	def page(self, row):
+		return self.as_guest(engine.get_followup, row.name, self.token(row.name))
+
+	def test_nine_modules_come_in_three_parts_highest_level_first(self):
+		levels = [2, 6, 4, 4, 1, 3, 5, 4, 2]  # MODULES[0..8]
+		rows = self.parts(levels, complexity={MODULES[7]: "Critical", MODULES[2]: "Low"})
+		self.assertEqual([(r.part, r.part_count) for r in rows], [(1, 3), (2, 3), (3, 3)])
+		blocks = [[s["item"] for s in self.page(r)["sections"] if s["item"]] for r in rows]
+		# level 6, 5, then the three of level 4: Critical, Low, no profile; equal ones keep their order
+		self.assertEqual(blocks, [[MODULES[1], MODULES[6], MODULES[7], MODULES[2]],
+			[MODULES[3], MODULES[5], MODULES[0], MODULES[8]], [MODULES[4]]])
+		self.assertEqual([s["title"] for s in self.page(rows[0])["sections"]][:1], [MODULES[1]], "the module is the heading")
+
+	def test_the_closing_questions_only_on_the_last_part(self):
+		rows = self.parts([4] * 6)
+		keys = [[q["key"] for s in self.page(r)["sections"] if not s["item"] for q in s["questions"]] for r in rows]
+		self.assertEqual(keys, [["ai_used", "ai_tool"], ["it_support", "daily_users", "ai_used", "ai_tool"]])
+
+	def test_block_answers_are_keyed_by_module_and_the_owner_is_required(self):
+		first, last = self.parts([4] * 5)
+		answers = {f"owner|{m}": f"Owner of {m}" for m in MODULES[:4]}
+		answers[f"pain|{MODULES[0]}"] = "Typing twice"
+		self.assertRaises(frappe.ValidationError, self.as_guest, engine.save_followup, first.name,
+			self.token(first.name), {k: v for k, v in answers.items() if k != f"owner|{MODULES[3]}"}, 1)
+		self.as_guest(engine.save_followup, first.name, self.token(first.name), answers, 1)
+		first.reload()
+		self.assertEqual([(a.question_key, a.block_item, a.value_text) for a in first.answers],
+			[("owner", MODULES[0], f"Owner of {MODULES[0]}"), ("pain", MODULES[0], "Typing twice"),
+			*[("owner", m, f"Owner of {m}") for m in MODULES[1:4]]])
+		last_answers = {f"owner|{MODULES[4]}": "Me"}
+		self.assertRaises(frappe.ValidationError, self.as_guest, engine.save_followup, last.name,
+			self.token(last.name), last_answers, 1)  # the IT question is required on the last part
+		self.as_guest(engine.save_followup, last.name, self.token(last.name),
+			{**last_answers, "it_support": "External partner", "daily_users": "6–20"}, 1)
+		self.assertEqual(frappe.db.get_value("Configurator Follow-up", last.name, "status"), "Completed")
+
+
+class TestIntegrations(FollowupTestBase):
+	"""The question set "Integrations" (phamos/phamos#1791): a part per third-party app or system."""
+
+	KEY = "integrations"
+
+	def setUp(self):
+		super().setUp()
+		from phamos.configurator.followups.integrations import DEFINITION
+
+		followups._registry[self.KEY] = DEFINITION  # the base narrows the registry to the test sets
+
+	def config(self, answers, email="cfu-prospect@example.com"):
+		configuration = self.configuration(self.lead(email), email=email)
+		configuration.db_set("answers", json.dumps(answers))
+		configuration.reload()
+		return configuration
+
+	def parts(self, integrations, email="cfu-prospect@example.com"):
+		"""The set's rows for a configuration whose step-1 answers list `integrations`; part 1 Sent."""
+		configuration = self.config({"integrations": integrations}, email)
+		engine.schedule_set(configuration, self.KEY)
+		rows = [frappe.get_doc("Configurator Follow-up", r.name) for r in self.rows(configuration.name,
+			question_set=self.KEY)]
+		rows[0].db_set("status", "Sent")
+		return rows
+
+	def page(self, row):
+		return self.as_guest(engine.get_followup, row.name, self.token(row.name))
+
+	def layout(self, row):
+		"""(block headings, set-level question keys) of one part."""
+		sections = self.page(row)["sections"]
+		return ([s["title"] for s in sections if s["item"]],
+			[q["key"] for s in sections if not s["item"] for q in s["questions"]])
+
+	def save(self, row, answers):
+		row.db_set("status", "Sent")
+		self.as_guest(engine.save_followup, row.name, self.token(row.name), answers, 1)
+
+	def test_each_integration_has_a_page_and_the_ai_question_comes_last(self):
+		rows = self.parts(["DATEV", "Webshop", "Bank"])
+		self.assertEqual([(r.part, r.part_count) for r in rows], [(1, 3), (2, 3), (3, 3)])
+		self.assertEqual([self.layout(r) for r in rows], [(["DATEV"], []), (["Webshop"], []),
+			(["Bank"], ["ai_used", "ai_tool"])], "the heading is the name typed in step 1")
+
+	def test_the_same_name_twice_is_one_integration_and_at_most_ten(self):
+		names = ["DATEV", " datev ", "Shop | B2B", *[f"App {i}" for i in range(12)]]
+		configuration = self.config({"integrations": names})
+		items = followups.block_items(followups.get_set(self.KEY), configuration)
+		self.assertEqual(items[:3], ["DATEV", "Shop | B2B", "App 0"], "first spelling kept, a | is fine in a key")
+		self.assertEqual(len(items), followups.MAX_INTEGRATIONS)
+
+	def test_offered_only_with_integrations(self):
+		configuration = self.config({"integrations": []})
+		self.assertNotIn(self.KEY, engine.remaining_sets(configuration))
+		self.assertRaises(frappe.ValidationError, engine.schedule_set, configuration, self.KEY)
+		self.assertIn(self.KEY, engine.remaining_sets(self.config({"integrations": ["DATEV"]}, "cfu-second@example.com")))
+
+	def test_the_time_hint_per_part_and_the_next_part_by_name(self):
+		rows = self.parts(["DATEV", "Webshop", "Bank"])
+		# an integration: 3 closed questions and a text, 70 s
+		self.assertEqual([self.page(r)["set"]["minutes"] for r in rows], [1, 1, 1])
+		configuration = frappe.get_doc("Implementation Configuration", rows[0].configuration)
+		self.assertEqual(followups.minutes_of(followups.get_set(self.KEY), configuration), 4, "the card: all parts")
+		for row, item, following in zip(rows, ("DATEV", "Webshop"), ("Webshop", "Bank")):
+			self.save(row, {f"direction|{item}": "Both ways", f"depth|{item}": "Manual"})
+			finish = self.page(row)["finish"]
+			self.assertEqual((finish["next_title"], finish["next_minutes"]), (following, 1))
+
+	def test_block_answers_are_keyed_by_integration_and_direction_and_depth_are_required(self):
+		datev, _bank = self.parts(["DATEV", "Bank"])
+		answers = {"direction|DATEV": "Out of ERPNext", "depth|DATEV": "Scheduled", "volume|DATEV": "100–1,000"}
+		for missing in ("direction|DATEV", "depth|DATEV"):
+			self.assertRaises(frappe.ValidationError, self.save, datev, {k: v for k, v in answers.items() if k != missing})
+		self.save(datev, answers)
+		datev.reload()
+		self.assertEqual([(a.question_key, a.block_item, a.value) for a in datev.answers],
+			[("direction", "DATEV", "Out of ERPNext"), ("depth", "DATEV", "Scheduled"), ("volume", "DATEV", "100–1,000")])
+
+	def test_the_mail_subject_names_the_part(self):
+		from phamos.configurator.setup import DEFAULT_TEMPLATES, SUBJECTS
+		from phamos.patches.v1_0.followup_subjects_name_the_part import execute
+
+		frappe.db.set_value("Email Template", DEFAULT_TEMPLATES["reminder"]["de"], "subject", "Edited by Sales")
+		execute()
+		self.assertEqual(frappe.db.get_value("Email Template", DEFAULT_TEMPLATES["invite"]["en"], "subject"),
+			SUBJECTS[("invite", "en")], "a template still on the old default gets the new subject")
+		self.assertEqual(frappe.db.get_value("Email Template", DEFAULT_TEMPLATES["reminder"]["de"], "subject"),
+			"Edited by Sales", "wording Sales edited stays")
+		datev, bank = self.parts(["DATEV", "Bank"])
+		self.assertEqual(mail_subject(datev), "DATEV: 4 short questions for your quotation (part 1 of 2)")
+		self.assertEqual(mail_subject(bank, language="de"), "Bank: 4 kurze Fragen zu Ihrem Angebot (Teil 2 von 2)")
+		self.assertEqual(mail_subject(datev, "reminder"), "Reminder: DATEV (part 1 of 2)")
+
+	def test_register_checks_the_new_options(self):
+		from phamos.configurator.followups.integrations import DEFINITION
+
+		for change in ({"blocks": {**DEFINITION["blocks"], "per_part": 0}}, {"ai_question": "first"}, {"offered": True}):
+			self.assertRaises(ValueError, followups.register, {**DEFINITION, "key": "_test_bad", **change})
+		self.assertNotIn("_test_bad", followups._registry)
+
+
+def mail_subject(row, kind="invite", language="en"):
+	"""The subject `row`'s mail gets (the Communication is made, nothing is sent in tests)."""
+	row.db_set("language", language)
+	name = engine.send_mail(row, frappe.get_doc("Implementation Configuration", row.configuration), kind)
+	return frappe.db.get_value("Communication", name, "subject")
+
+
+class TestDataMigration(FollowupTestBase):
+	"""The question set "Data migration" (phamos/phamos#1791): legacy master and transaction data."""
+
+	KEY = "data_migration"
+	ANSWERS = {"sources": ["Spreadsheets"], "data_quality": "3", "migrated_before": "No"}
+
+	def setUp(self):
+		super().setUp()
+		from phamos.configurator.followups.data_migration import DEFINITION
+
+		followups._registry[self.KEY] = DEFINITION
+
+	def config(self, answers, email="cfu-prospect@example.com"):
+		configuration = self.configuration(self.lead(email), email=email)
+		configuration.db_set("answers", json.dumps(answers))
+		configuration.reload()
+		return configuration
+
+	def row(self, migration="master_data"):
+		configuration = self.config({"migration": migration})
+		row = engine.schedule_set(configuration, self.KEY)
+		row.db_set("status", "Sent")
+		return row
+
+	def save(self, row, answers):
+		self.as_guest(engine.save_followup, row.name, self.token(row.name), answers, 1)
+
+	def test_not_offered_when_starting_fresh(self):
+		self.assertNotIn(self.KEY, engine.remaining_sets(self.config({"migration": "none"})))
+		for i, answers in enumerate(({"migration": "history"}, {})):
+			self.assertIn(self.KEY, engine.remaining_sets(self.config(answers, f"cfu-{i}@example.com")))
+
+	def test_one_part_and_the_required_questions(self):
+		row = self.row()
+		self.assertEqual(row.part_count, 1)
+		page = self.as_guest(engine.get_followup, row.name, self.token(row.name))
+		self.assertEqual(page["set"]["title"], "Data migration")
+		for missing in self.ANSWERS:
+			self.assertRaises(frappe.ValidationError, self.save, row,
+				{k: v for k, v in self.ANSWERS.items() if k != missing})
+		self.save(row, {**self.ANSWERS, "transaction_data": ["Open invoices", "Past years"], "history_years": "2–3 years"})
+		row.reload()
+		self.assertEqual(row.status, "Completed")
+		self.assertIn(("history_years", "2–3 years"), [(a.question_key, a.value) for a in row.answers])
+
+	def test_the_years_only_after_past_years(self):
+		row = self.row("history")
+		self.save(row, {**self.ANSWERS, "transaction_data": ["Open invoices"], "history_years": "> 3 years"})
+		row.reload()
+		self.assertNotIn("history_years", [a.question_key for a in row.answers], "hidden, so not stored")
+
+	def test_short_labels_are_translated_in_their_own_context(self):
+		row = self.row()
+		row.db_set("language", "de")
+		page = self.as_guest(engine.get_followup, row.name, self.token(row.name))
+		labels = {o["label"] for s in page["sections"] for q in s["questions"] if q["key"] == "master_data"
+			for o in q["options"]}
+		self.assertIn("Mitarbeitende", labels)
+		self.assertNotEqual(frappe._("Employees", lang="de"), "Mitarbeitende", "ERPNext's wording stays elsewhere")
+
+	def test_a_set_of_one_part_keeps_its_title_in_the_subject(self):
+		self.assertEqual(mail_subject(self.row()), "Data migration: a few questions for your quotation")
+
+
+class TestReferenceReading(FollowupTestBase):
+	"""The question set "Reference reading and reaction" (phamos/phamos#1792) and its picker."""
+
+	KEY = followups.REFERENCE_SET
+	INDUSTRY = PREFIX + "Industry"
+	ANSWERS = {"read": "Skimmed", "relevance": "4"}
+
+	def setUp(self):
+		super().setUp()
+		from phamos.configurator.followups.reference_reading import DEFINITION
+		from phamos.web_profile.sections import CACHE_KEY
+
+		followups._registry[self.KEY] = DEFINITION
+		# Only this test's references count; the site's own are unpublished until the rollback.
+		frappe.db.set_value("Implementation Web Profile", {"published": 1}, "published", 0)
+		if not frappe.db.exists("Industry Type", self.INDUSTRY):
+			frappe.get_doc({"doctype": "Industry Type", "name": self.INDUSTRY, "industry": self.INDUSTRY}).db_insert()
+		for module in MODULES:
+			if not frappe.db.exists("Module Web Profile", module):
+				frappe.get_doc({"doctype": "Module Web Profile", "name": module, "module": module}).db_insert()
+
+		def clear_cache():
+			frappe.cache.delete_value(CACHE_KEY)
+			frappe.local.web_profile_items = None
+
+		clear_cache()
+		self.addCleanup(clear_cache)
+
+	def reference(self, name, modules, industry=None, sort_order=0):
+		doc = frappe.get_doc({"doctype": "Implementation Web Profile", "name": PREFIX + name, "published": 1,
+			"industry": industry, "sort_order": sort_order, "route": name.lower().replace(" ", "-"),
+			"implementation_status": "Completed"})
+		doc.db_insert()
+		for idx, module in enumerate(modules, 1):
+			frappe.get_doc({"doctype": "Web Profile Module", "name": frappe.generate_hash(length=10), "parent": doc.name,
+				"parenttype": "Implementation Web Profile", "parentfield": "modules", "idx": idx,
+				"module": module}).db_insert()
+		return doc.name
+
+	def config(self, modules=3, industry=None, consent=True, email="cfu-prospect@example.com"):
+		configuration = self.configuration(self.lead(email), modules=modules, email=email)
+		if industry:
+			frappe.db.set_value("Lead", configuration.lead, "industry", industry)
+		if consent:
+			configuration.db_set("reference_consent", 1)
+		return frappe.get_doc("Implementation Configuration", configuration.name)
+
+	def row(self, configuration):
+		row = engine.schedule_set(configuration, self.KEY)
+		row.db_set("status", "Sent")
+		return frappe.get_doc("Configurator Follow-up", row.name)
+
+	def page(self, row):
+		return self.as_guest(engine.get_followup, row.name, self.token(row.name))
+
+	def test_the_picker_prefers_the_industry_then_modules_in_common(self):
+		configuration = self.config(modules=3, industry=self.INDUSTRY)
+		two = self.reference("Two modules", MODULES[:2])
+		self.reference("One module", MODULES[:1])
+		self.assertEqual(engine.find_reference(configuration), two)
+		industry = self.reference("Same industry", [MODULES[5]], industry=self.INDUSTRY)
+		self.assertEqual(engine.find_reference(configuration), industry, "the industry (+3) beats two modules")
+		first = self.reference("A tie, sorted first", MODULES[5:6], industry=self.INDUSTRY, sort_order=-1)
+		self.assertEqual(engine.find_reference(configuration), first, "ties go by sort order")
+
+	def test_below_the_threshold_there_is_no_reference_and_no_consent_question(self):
+		configuration = self.config(modules=3, consent=False)
+		self.reference("One module", MODULES[:1])
+		self.assertIsNone(engine.find_reference(configuration), "one module in common is not enough")
+		kickoff = engine.start_chain(configuration.name) or self.rows(configuration.name)[0].name
+		row = frappe.get_doc("Configurator Follow-up", kickoff)
+		row.db_set("status", "Sent")
+		keys = lambda: [q["key"] for s in self.page(row)["sections"] for q in s["questions"]]  # noqa: E731
+		self.assertNotIn("reference_consent", keys())
+		self.reference("Two modules", MODULES[1:3])
+		self.assertIn("reference_consent", keys(), "a match: the kick-off asks for the yes")
+
+	def test_offered_only_with_the_yes_and_a_match(self):
+		self.reference("Two modules", MODULES[:2])
+		self.assertNotIn(self.KEY, engine.remaining_sets(self.config(consent=False)))
+		self.assertIn(self.KEY, engine.remaining_sets(self.config(email="cfu-second@example.com")))
+
+	def test_the_page_shows_the_reference_and_its_modules_as_options(self):
+		name = self.reference("Two modules", MODULES[:2])
+		row = self.row(self.config())
+		self.assertEqual(row.reference, name, "stored on the row")
+		questions = {q["key"]: q for s in self.page(row)["sections"] for q in s["questions"]}
+		card = questions["read"]["reference"]
+		self.assertEqual((card["name"], card["url"]), (name, "/en/implementations/two-modules"))
+		self.assertEqual([o["value"] for o in questions["match"]["options"]],
+			[*MODULES[:2], "Industry", "Company size"])
+		self.assertEqual(questions["not_apply"]["options"], questions["match"]["options"])
+
+	def test_answers_are_checked_against_the_reference(self):
+		self.reference("Two modules", MODULES[:2])
+		row = self.row(self.config())
+		for missing in self.ANSWERS:
+			self.assertRaises(frappe.ValidationError, self.as_guest, engine.save_followup, row.name,
+				self.token(row.name), {k: v for k, v in self.ANSWERS.items() if k != missing}, 1)
+		self.as_guest(engine.save_followup, row.name, self.token(row.name),
+			{**self.ANSWERS, "match": [MODULES[0], "Industry", "Not a module"], "not_apply": ["Company size"]}, 1)
+		row.reload()
+		self.assertEqual(sorted((a.question_key, a.value) for a in row.answers if a.question_key in ("match", "not_apply")),
+			[("match", "Industry"), ("match", MODULES[0]), ("not_apply", "Company size")], "unknown options are dropped")
+
+	def test_a_reference_gone_before_sending_skips_the_set_with_a_todo(self):
+		name = self.reference("Two modules", MODULES[:2])
+		configuration = self.config()
+		row = engine.schedule_set(configuration, self.KEY)
+		frappe.db.set_value("Implementation Web Profile", name, "published", 0)
+		self.assertFalse(engine.send_invite(frappe.get_doc("Configurator Follow-up", row.name)))
+		row.reload()
+		self.assertEqual((row.status, row.skip_reason), ("Skipped", "no_matching_reference"))
+		self.assertEqual(frappe.db.get_value("ToDo", row.todo, "allocated_to"), SALES)
+		self.assertTrue(self.rows(configuration.name, question_set=["not in", [self.KEY, followups.KICKOFF]]),
+			"the next set is planned")

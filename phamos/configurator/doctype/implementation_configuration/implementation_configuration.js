@@ -13,6 +13,33 @@ frappe.ui.form.on("Implementation Configuration", {
 		frm.set_query("hosting", () => item_query(frm.configurator_groups.hosting_item_group));
 		frm.set_query("sla", () => item_query(frm.configurator_groups.sla_item_group));
 	},
+
+	// "Save revision" (#2269): a snapshot of the configuration as it is now, e.g. after a clarification call.
+	refresh(frm) {
+		if (frm.is_new() || !frm.perm[0]?.write) return;
+		frm.add_custom_button(__("Save revision"), () => {
+			if (frm.is_dirty()) {
+				frappe.msgprint(__("Please save the configuration first."));
+				return;
+			}
+			frappe.prompt(
+				[{ fieldname: "note", fieldtype: "Small Text", label: __("Note"), description: __("Optional: why this state is worth keeping.") }],
+				({ note }) =>
+					frappe
+						.call({
+							method: "phamos.configurator.revisions.save_revision",
+							type: "POST",
+							args: { configuration: frm.doc.name, note },
+						})
+						.then(({ message }) => {
+							frappe.show_alert({ message: message.message, indicator: message.revision ? "green" : "blue" });
+							frm.reload_doc();
+						}),
+				__("Save revision"),
+				__("Save revision")
+			);
+		});
+	},
 });
 
 function item_query(group) {
