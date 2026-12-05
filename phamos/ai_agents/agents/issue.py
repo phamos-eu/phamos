@@ -427,6 +427,12 @@ def manual_checks(doc):
 		_("User Permission of {0} on Implementation {1}").format(settings.assistant_user, implementation)
 		if implementation else _("An Implementation on the Issue that the assistant is switched on for")))
 
+	bot = agent.raven_bot if agent else None
+	checks.append(_check("raven_bot", _("Issue chat"), _("Raven Bot linked on the AI Agent"),
+		bool(bot and frappe.db.exists("Raven Bot", bot)), bot or _("none"),
+		_("Create a Raven Bot in Raven and link it on AI Agent {0} (field Raven Bot); without it the brief "
+			"stays on the run and nobody can talk to the assistant in the chat").format(agent.name if agent else "")))
+
 	page = doc.get("phriend_ref_doctype")
 	excluded = [row.excluded_doctype for row in settings.excluded_doctypes]
 	checks.append(_check("sensitive_page", model, _("Not reported from a sensitive page"),
