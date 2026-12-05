@@ -1378,6 +1378,16 @@ class TestDrafts(ChatTestCase):
 			(self.CHAT_USER, None, "Other"))
 		self.assertIn(f"/app/issue/{doc.name}?draft={draft}", reply)
 
+	def test_actions_after_a_draft_run_as_the_asker(self):
+		# a draft is written as the assistant; a field change in the same answer is the asker's again
+		doc, channel, brief = self.issue_with_brief(customer=CUSTOMER)
+		self.llm.return_value = ({"answer": "Done.", "actions": [
+			{"type": "draft_email", "subject": "Rückfrage", "body": "Guten Tag, bitte die Version. Viele Grüße"},
+			{"type": "set", "field": "project", "value": self.project}], "ask_back": False}, "mistral-test")
+		run, reply = self.answer(doc, self.reply_in_thread(brief, f"draft a mail; project is {self.project}"))
+		self.assertEqual(run.status, "Completed", run.error)
+		self.assertEqual(frappe.db.get_value("Issue", doc.name, ["project", "modified_by"]), (self.project, self.CHAT_USER))
+
 	def test_a_draft_sends_nothing_and_is_no_reply_yet(self):
 		doc, draft, _reply = self.draft_via_chat()
 		self.assertFalse(frappe.db.exists("Email Queue", {"reference_doctype": "Communication", "reference_name": draft}))

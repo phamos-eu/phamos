@@ -392,9 +392,15 @@ def apply_action(issue_name, action, asker, result, confirmed=False):
 			if not issue_drafts.letter_paragraphs(action.get("body")):
 				result["refused"].append(_("an e-mail draft without text"))
 				return
-			frappe.set_user(assistant)  # the draft is the assistant's work; the asker reviews and sends it
-			issue = frappe.get_doc("Issue", issue_name)
-			draft = issue_drafts.create_draft(issue, action.get("subject"), action.get("body"), result.get("run"))
+			# the draft is the assistant's work; the asker reviews and sends it. Back in the asker's session
+			# right after, so later actions of the same answer are checked against the asker (AI review !1389)
+			previous = frappe.session.user
+			frappe.set_user(assistant)
+			try:
+				issue = frappe.get_doc("Issue", issue_name)
+				draft = issue_drafts.create_draft(issue, action.get("subject"), action.get("body"), result.get("run"))
+			finally:
+				frappe.set_user(previous)
 			result["applied"].append({"draft": draft, "text": _("e-mail draft to {0}").format(
 				issue_drafts.reporter_email(issue))})
 			result["links"].append({"label": _("Open the e-mail draft"), "url": issue_drafts.draft_url(issue_name, draft)})
