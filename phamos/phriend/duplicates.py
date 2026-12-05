@@ -321,8 +321,18 @@ def merge_issues(issues, keep=None, title=None):
 		target = _new_issue(docs, title)
 		closing = docs
 
+	closing_names = {doc.name for doc in closing}
+	if target.get("duplicate_of") in closing_names:
+		# the kept Issue is the original now
+		frappe.db.set_value("Issue", target.name, "duplicate_of", None, update_modified=False)
+		target.duplicate_of = None
 	for doc in closing:
 		doc.phriend_merged_into = target.name
+		doc.duplicate_of = target.name  # #2316: a merged Issue is a duplicate of the one kept
+		# its own duplicates now belong to the kept Issue, so none points to a merged one
+		for name in frappe.get_all("Issue", filters={"duplicate_of": doc.name, "name": ("!=", target.name)},
+				pluck="name"):
+			frappe.db.set_value("Issue", name, "duplicate_of", target.name, update_modified=False)
 		doc.status = MERGED_STATUS
 		doc.flags.ignore_mandatory = (
 			True  # only the status changes; an old Issue may lack a newer required field
@@ -403,3 +413,19 @@ def _tell_reporter(doc, target):
 			),
 		},
 	)
+
+
+def validate_duplicate_of(doc, method=None):
+	"""Issue.validate (#2316): "Duplicate of" names the original. Not the Issue itself, and not an Issue that
+	is itself a duplicate, so the original is always one step away. It only marks: the status stays."""
+	if not doc.get("duplicate_of"):
+		return
+	if doc.duplicate_of == doc.name:
+		frappe.throw(_("An Issue can't be a duplicate of itself."))
+	original_of_target = frappe.db.get_value("Issue", doc.duplicate_of, "duplicate_of")
+	if original_of_target:
+		frappe.throw(
+			_("{0} is itself a duplicate of {1}. Set {1} as the original.").format(
+				doc.duplicate_of, original_of_target
+			)
+		)

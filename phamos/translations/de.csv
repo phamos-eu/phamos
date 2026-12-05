@@ -4424,3 +4424,7 @@ Only active entries are read. Suggested entries start inactive.,Nur aktive Eintr
 Lower numbers are read first.,Kleinere Zahlen werden zuerst gelesen.
 Only a trainer can change a playbook entry.,Nur ein Trainer kann einen Leitfaden-Eintrag ändern.
 "Procedures and decisions every AI assistant reads (#2313). Assistants may only suggest entries; a trainer activates them.","Abläufe und Entscheidungen, die jeder KI-Assistent liest (#2313). Assistenten dürfen Einträge nur vorschlagen; ein Trainer aktiviert sie."
+Duplicate of,Duplikat von
+Duplicates,Duplikate
+An Issue can't be a duplicate of itself.,Eine Anfrage kann kein Duplikat von sich selbst sein.
+{0} is itself a duplicate of {1}. Set {1} as the original.,{0} ist selbst ein Duplikat von {1}. Setzen Sie {1} als Original.

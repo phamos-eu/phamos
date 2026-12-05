@@ -503,6 +503,8 @@ doc_events = {
 		],
 		# the Issue Assistant's first look at a new Issue, in the background (#2111)
 		"after_insert": "phamos.ai_agents.agents.issue.on_issue_insert",
+		# "Duplicate of" points to the original, never to itself or to another duplicate (#2316)
+		"validate": "phamos.phriend.duplicates.validate_duplicate_of",
 	},
 	"Task": {
 		"after_insert": "phamos.api.issue_chat.on_task_insert",
