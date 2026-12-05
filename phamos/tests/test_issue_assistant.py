@@ -473,9 +473,11 @@ class TestPolls(IssueAssistantTestCase):
 
 	def test_a_failing_save_keeps_the_poll_open(self):
 		doc, poll, entry = self.run_with_question()
-		with patch.object(self.polls, "_apply", side_effect=frappe.ValidationError("no")):
+		with patch.object(self.polls, "_apply", side_effect=frappe.ValidationError("no")), \
+				patch("raven.api.raven_poll.publish_poll_update") as published:
 			self.vote(poll, entry, self.projects[0])
 		self.assertFalse(frappe.db.get_value("Raven Poll", poll, "is_disabled"))
+		published.assert_not_called()  # no client was told it closed
 		run = frappe.get_last_doc("AI Agent Run", filters={"reference_doctype": "Issue", "reference_name": doc.name})
 		self.assertFalse(frappe.parse_json(run.analysis)["polls"][poll].get("decided_by"))
 

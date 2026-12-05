@@ -142,13 +142,14 @@ def apply_vote(vote):
 		return None
 	value = entry["values"][option]
 	name = frappe.utils.get_fullname(voter)
-	_close(vote.poll_id)
+	# applied first: if the save fails, the poll stays open and no client was told it closed (AI review)
+	text = _apply(issue, entry["field"], value, voter) if value != NONE else None
 	entry.update(decided_by=voter, decided=value)
 	_save_entry(run, vote.poll_id, entry)
+	_close(vote.poll_id)
 	if value == NONE:
 		_say(run, issue, _("{0} chose none of these; nothing changed.").format(name))
 		return None
-	text = _apply(issue, entry["field"], value, voter)
 	_say(run, issue, _("Set on {0}'s request: {1}").format(name, text))
 	return value
 
@@ -182,7 +183,10 @@ def _close(poll):
 
 
 def _save_entry(run, poll, entry):
-	analysis = frappe.parse_json(run.analysis or "{}") or {}
+	"""All polls of a run share its analysis: the run's row is locked and read fresh, so votes on two of
+	its polls at the same moment don't overwrite each other's entries (AI review)."""
+	current = frappe.db.get_value("AI Agent Run", run.name, "analysis", for_update=True)
+	analysis = frappe.parse_json(current or "{}") or {}
 	analysis.setdefault("polls", {})[poll] = entry
 	run.db_set("analysis", frappe.as_json(analysis), update_modified=False)
 
