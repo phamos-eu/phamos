@@ -156,11 +156,14 @@ SILENCE_MAX_WORDS = 3  # "stop", "be quiet", "Ruhe bitte"; longer messages are q
 def asks_for_silence(message):
 	from bs4 import BeautifulSoup
 
+	bot_name, _agent = assistant_bot()
+	bot_raven_user = frappe.db.get_value("Raven Bot", bot_name, "raven_user") if bot_name else None
 	soup = BeautifulSoup(cstr(message.text), "html.parser")
 	for mention in soup.find_all("span", attrs={"data-type": "userMention"}):
+		if not bot_raven_user or mention.get("data-id") != bot_raven_user:
+			return False  # "@Anna stop" is said to a colleague, not to the assistant
 		mention.decompose()  # "@<bot name> stop": whatever the bot is called, its name is no word of the request
 	words = re.findall(r"[\wäöüß]+", soup.get_text(" ").lower())
-	bot_name, _agent = assistant_bot()
 	name_words = set(re.findall(r"[\wäöüß]+", cstr(bot_name).lower()))  # the name typed without a mention
 	words = [w for w in words if w not in name_words]
 	return (0 < len(words) <= SILENCE_MAX_WORDS and any(w in SILENCE_WORDS for w in words)

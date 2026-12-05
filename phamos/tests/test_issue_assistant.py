@@ -1002,10 +1002,15 @@ class TestChat(IssueAssistantTestCase):
 		self.assertTrue(self.chat.asks_for_silence(frappe._dict(text="<p>Ruhe bitte</p>")))
 		self.assertTrue(self.chat.asks_for_silence(frappe._dict(text="<p>Be quiet!</p>")))
 		# a mention is no word of the request, whatever the mentioned bot is called
-		mention = '<span class="mention" data-type="userMention" data-id="{0}" data-label="{0}">@{0}</span>'
-		self.assertTrue(self.chat.asks_for_silence(frappe._dict(text=f"<p>{mention.format('Renamed Bot')} stop</p>")))
+		mention = '<span class="mention" data-type="userMention" data-id="{0}" data-label="{1}">@{1}</span>'
+		bot_user = frappe.db.get_value("Raven Bot", setup.ASSISTANT_NAME, "raven_user")
+		self.assertTrue(self.chat.asks_for_silence(frappe._dict(
+			text=f"<p>{mention.format(bot_user, 'Renamed Bot')} stop</p>")))
 		self.assertTrue(self.chat.asks_for_silence(frappe._dict(text=f"<p>{setup.ASSISTANT_NAME} stop</p>")))
-		self.assertFalse(self.chat.asks_for_silence(frappe._dict(text=f"<p>{mention.format('Anna')} stop the timer</p>")))
+		# said to a colleague, not to the assistant
+		self.assertFalse(self.chat.asks_for_silence(frappe._dict(text=f"<p>{mention.format('anna@example.com', 'Anna')} stop</p>")))
+		self.assertFalse(self.chat.asks_for_silence(frappe._dict(
+			text=f"<p>{mention.format('anna@example.com', 'Anna')} stop the timer</p>")))
 		# a silence word with any other word is a request, not a silence
 		self.assertFalse(self.chat.asks_for_silence(frappe._dict(text="<p>stop timer please</p>")))
 		self.assertFalse(self.chat.asks_for_silence(frappe._dict(text="<p>mute notifications?</p>")))
