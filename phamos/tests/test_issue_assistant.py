@@ -152,16 +152,15 @@ class TestSetup(IssueAssistantTestCase):
 		self.assertEqual(fields[fields.index("custom_team") + 1], "custom_implementation")
 		self.assertFalse(frappe.get_meta("Issue").get_field("custom_implementation").depends_on)
 
-	def test_own_implementation_is_switched_on_once(self):
+	def test_migrate_switches_on_no_implementation(self):
+		# switching on is always done by hand, also for phamos' own Implementation (#2319)
 		own = self.implementation("IA-OWN-TEST", switched_on=False)
 		frappe.db.set_single_value("Phriend Settings", "system_implementation", own)
-		frappe.db.set_global(setup.OWN_IMPLEMENTATION_SEEDED, None)
-		setup.after_migrate()
-		self.assertTrue(assistant.implementation_switched_on(own, self.assistant))
-		# switched off by a person: the next migrate leaves it off
-		frappe.db.delete("User Permission", {"user": self.assistant, "allow": "Implementation", "for_value": own})
+		frappe.db.set_global("issue_assistant_own_implementation_switched_on", None)  # the old once-flag
+		before = frappe.db.count("User Permission", {"user": self.assistant, "allow": "Implementation"})
 		setup.after_migrate()
 		self.assertFalse(assistant.implementation_switched_on(own, self.assistant))
+		self.assertEqual(frappe.db.count("User Permission", {"user": self.assistant, "allow": "Implementation"}), before)
 
 	def test_role_cannot_delete_issues(self):
 		doc = self.issue(raised_by=DESK_USER)
