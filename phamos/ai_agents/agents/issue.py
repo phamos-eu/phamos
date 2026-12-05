@@ -493,22 +493,25 @@ def get_run_result(run):
 def get_assistant_status(issue):
 	"""The assistant's latest own run on an Issue, for the line on the Issue form (#2278): status and times,
 	a short reason when it failed (staff only). For whoever may read the Issue; the runs themselves stay System Manager
-	only. None when it never ran. Chat answers don't count."""
+	only. None when it never ran. Chat answers don't count; actions AI users logged (External, #2317) do."""
 	from phamos.ai_agents import runner
 
 	frappe.get_doc("Issue", issue).check_permission("read")
 	# no agent filter: runner.get_agent gives one agent per doctype, so every run on an Issue is the assistant's
 	# (as in runner.latest_run); a renamed or replaced agent's runs still count
 	row = frappe.db.get_value(runner.RUN_DOCTYPE, {"reference_doctype": "Issue", "reference_name": issue,
-		"trigger": ("!=", "Chat")}, ["name", "status", "creation", "started_at", "finished_at", "error"],
-		as_dict=True, order_by="creation desc")
+		"trigger": ("!=", "Chat")}, ["name", "status", "trigger", "summary", "creation", "started_at", "finished_at",
+		"error"], as_dict=True, order_by="creation desc")
 	if not row:
 		return None
+	staff = is_desk_user(frappe.session.user)
 	return {"run": row.name, "status": row.status, "queued_at": str(row.creation or ""),
 		"started_at": str(row.started_at or ""), "finished_at": str(row.finished_at or ""),
+		"trigger": row.trigger,
+		# what an AI user logged it did (#2317); staff only, like the reason below
+		"action": (row.summary or "")[:200] if row.trigger == runner.EXTERNAL_TRIGGER and staff else "",
 		# the reason only for staff: portal users could call this too, and errors may name internals
-		"error": (row.error or "")[:200] if row.status == "Failed" and is_desk_user(frappe.session.user)
-			else ""}
+		"error": (row.error or "")[:200] if row.status == "Failed" and staff else ""}
 
 
 AUTO_KEYS = ("settings_enabled", "agent_enabled", "project_scope", "issue_type_scope", "implementation_on")

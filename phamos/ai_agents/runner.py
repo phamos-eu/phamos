@@ -72,6 +72,49 @@ def run_now(doctype, name, trigger="Manual", mode="Fill Empty", override_reasons
 	return frappe.get_doc(RUN_DOCTYPE, run.name)
 
 
+EXTERNAL_TRIGGER = "External"
+
+
+@frappe.whitelist(methods=["POST"])
+def log_external_action(issue, action, decision=None, chat_message=None, asked_by=None):
+	"""Record what an AI user did on an Issue outside the agent runs, as a Completed AI Agent Run with the
+	trigger External (#2317). Only for users with the role AI Assistant who may read the Issue. The run
+	shows under the Issue's Connections and in its assistant status line; learning leaves it out."""
+	from phamos.ai_agents.playbook import AI_ROLE, agent_of
+
+	user = frappe.session.user
+	if AI_ROLE not in frappe.get_roles(user):
+		frappe.throw(_("Only AI users can log their actions."), frappe.PermissionError)
+	frappe.get_doc("Issue", issue).check_permission("read")
+	action = (action or "").strip()
+	if not action:
+		frappe.throw(_("Say what was done."))
+	if chat_message and not frappe.db.exists("Raven Message", chat_message):
+		frappe.throw(_("Raven message {0} not found.").format(chat_message))
+	if asked_by and not frappe.db.exists("User", asked_by):
+		frappe.throw(_("User {0} not found.").format(asked_by))
+	now = now_datetime()
+	run = frappe.get_doc({
+		"doctype": RUN_DOCTYPE,
+		"agent": agent_of(user),
+		"reference_doctype": "Issue",
+		"reference_name": issue,
+		"trigger": EXTERNAL_TRIGGER,
+		"status": "Completed",
+		"triggered_by": asked_by or user,
+		"summary": action[:1000],
+		"decision": (decision or "")[:140] or None,
+		"chat_message": chat_message,
+		"started_at": now,
+		"finished_at": now,
+		"duration": 0,
+	}).insert(ignore_permissions=True)
+	# the Issue's status line follows it live, as for the agent's own runs
+	frappe.publish_realtime("ai_agent_run_update", {"run": run.name, "reference_doctype": "Issue",
+		"reference_name": issue, "status": run.status}, doctype="Issue", docname=issue, after_commit=True)
+	return run.name
+
+
 def latest_run(doctype, name):
 	return frappe.db.get_value(
 		RUN_DOCTYPE, {"reference_doctype": doctype, "reference_name": name}, "name", order_by="creation desc"

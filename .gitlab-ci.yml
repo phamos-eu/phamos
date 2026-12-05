@@ -251,6 +251,7 @@ unit_tests_2:
       phamos.tests.test_idea_import
       phamos.tests.test_idea_votes
       phamos.tests.test_ophice
+      phamos.tests.test_ai_external_actions
 
 tests_required:
   stage: test

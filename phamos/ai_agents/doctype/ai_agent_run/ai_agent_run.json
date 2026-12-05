@@ -86,7 +86,7 @@
    "fieldname": "trigger",
    "fieldtype": "Select",
    "label": "Trigger",
-   "options": "Insert\nField Change\nManual\nScheduled\nChat",
+   "options": "Insert\nField Change\nManual\nScheduled\nChat\nExternal",
    "read_only": 1
   },
   {
