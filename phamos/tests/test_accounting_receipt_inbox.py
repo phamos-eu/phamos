@@ -223,8 +223,19 @@ class TestAccountingReceiptSetup(FrappeTestCase):
 		self.assertTrue(frappe.db.exists("User", user))
 		self.assertIn(AI_ACCOUNTANT_ROLE, frappe.get_roles(user))
 		self.assertTrue(frappe.get_meta("Issue").has_field("accounting_receipt"))
-		if "raven" in frappe.get_installed_apps():
-			self.assertTrue(frappe.db.exists("Raven Bot", "AI Accountant"))
+
+	def test_setup_creates_no_raven_bot(self):
+		# the bot is made by hand and linked on the AI Agent; a renamed bot left its Raven User under the
+		# old name, and creating the bot again failed on it (DuplicateEntryError, #2310)
+		if "raven" not in frappe.get_installed_apps():
+			return
+		self.addCleanup(frappe.db.rollback)
+		if not frappe.db.exists("Raven Bot", "AI Accountant"):  # saving the bot creates its Raven User
+			frappe.get_doc({"doctype": "Raven Bot", "bot_name": "AI Accountant"}).insert(ignore_permissions=True)
+		frappe.db.delete("Raven Bot", "AI Accountant")  # renamed away; its Raven User keeps the name
+		self.assertTrue(frappe.db.exists("Raven User", "AI Accountant"))
+		ensure_accounting_receipt_setup()
+		self.assertFalse(frappe.db.exists("Raven Bot", "AI Accountant"))
 
 
 class TestReceiptTypeMerge(FrappeTestCase):
