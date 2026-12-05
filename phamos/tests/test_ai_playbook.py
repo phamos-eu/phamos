@@ -34,6 +34,8 @@ class TestAIAssistantPlaybook(FrappeTestCase):
 		ensure_user(TRAINER, ["Issue Assistant Trainer"])
 		ensure_user(SUPPORT, ["Support Team"])
 		ensure_user(OUTSIDER, ["Blogger"])
+		# kept for every test: tearDown rolls back what a test does, not the users all of them need
+		frappe.db.commit()  # nosemgrep
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
