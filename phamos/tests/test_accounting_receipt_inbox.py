@@ -12,6 +12,7 @@ from phamos.api import accounting_spa
 from phamos.patches.v1_0.convert_accounting_receipt_status import convert_status
 from phamos.phamos.doctype.accounting_receipt import accounting_receipt as ar_module
 from phamos.setup.accounting_receipt import AI_ACCOUNTANT_ROLE, ensure_accounting_receipt_setup
+from phamos.tests.utils import without_raven_bots
 
 STATUS_OPTIONS = [
 	"Inbox",
@@ -228,8 +229,6 @@ class TestAccountingReceiptSetup(FrappeTestCase):
 		# the bot is made by hand and linked on the AI Agent. With no bot named "AI Accountant" (renamed:
 		# its Raven User kept the name, so creating it failed, #2310), setup must create none. No site
 		# data is changed: the bot is only hidden.
-		from phamos.tests.test_issue_assistant import without_raven_bots
-
 		with without_raven_bots():
 			ensure_accounting_receipt_setup()
 
@@ -245,3 +244,17 @@ class TestReceiptTypeMerge(FrappeTestCase):
 		self.assertEqual(new_receipt_type("Payment", None), "Receipt")
 		self.assertEqual(new_receipt_type("Invoice"), "Invoice")
 		self.assertEqual(new_receipt_type(None, None), "")
+
+
+class TestWithoutRavenBots(FrappeTestCase):
+	def test_every_way_of_making_a_bot_is_caught(self):
+		with without_raven_bots():
+			self.assertIsNone(frappe.db.exists("Raven Bot", "AI Accountant"))
+			self.assertIsNone(frappe.db.exists({"doctype": "Raven Bot", "bot_name": "AI Accountant"}))
+			self.assertIsNone(frappe.db.exists(dt="Raven Bot", dn="AI Accountant"))
+			for make in (lambda: frappe.get_doc({"doctype": "Raven Bot", "bot_name": "X"}),
+					lambda: frappe.get_doc("Raven Bot"), lambda: frappe.get_doc(doctype="Raven Bot"),
+					lambda: frappe.new_doc("Raven Bot")):
+				with self.assertRaises(AssertionError):
+					make()
+			self.assertTrue(frappe.db.exists("User", "Administrator"))  # other doctypes as usual

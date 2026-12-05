@@ -3,7 +3,6 @@
 
 """phamos Issue Assistant, part one (#2111): setup, intake, assignment, the AI gate and the brief."""
 
-from contextlib import contextmanager
 from unittest.mock import patch
 
 import frappe
@@ -12,6 +11,7 @@ from frappe.tests.utils import FrappeTestCase
 from phamos.ai_agents import runner
 from phamos.ai_agents.agents import issue as assistant
 from phamos.setup import issue_assistant as setup
+from phamos.tests.utils import without_raven_bots
 
 CUSTOMER = "Issue Assistant Test Customer"
 DESK_USER = "issue-assistant-desk@example.com"
@@ -31,23 +31,6 @@ def make_user(email, user_type):
 			}
 		).insert(ignore_permissions=True)
 	return email
-
-
-@contextmanager
-def without_raven_bots():
-	"""As if the site had no Raven Bot (e.g. renamed away), without touching one; creating a bot fails."""
-	real_exists, real_get_doc = frappe.db.exists, frappe.get_doc
-
-	def exists(doctype, *args, **kwargs):
-		return None if doctype == "Raven Bot" else real_exists(doctype, *args, **kwargs)
-
-	def get_doc(*args, **kwargs):
-		if args and isinstance(args[0], dict) and args[0].get("doctype") == "Raven Bot":
-			raise AssertionError("migrate created a Raven Bot")
-		return real_get_doc(*args, **kwargs)
-
-	with patch.object(frappe.db, "exists", exists), patch("frappe.get_doc", get_doc):
-		yield
 
 
 def link_test_bot():
