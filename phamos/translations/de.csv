@@ -2761,7 +2761,7 @@ Results for “{0}”,Ergebnisse für „{0}“
 Search only for “{0}”,Nur nach „{0}“ suchen
 The web address /de/dokumentation/{0} is reserved for the search. Rename the book in BookStack first.,Die Webadresse /de/dokumentation/{0} ist für die Suche reserviert. Bitte das Buch zuerst in BookStack umbenennen.
 Ophice,Ophice
-"Move with WASD or the arrow keys, Shift to go faster, Space to jump (twice: double jump, hold: fly)","Mit WASD oder den Pfeiltasten bewegen, Umschalttaste für schneller, Leertaste zum Springen (zweimal: Doppelsprung, halten: fliegen)"
+"Move with WASD, the arrow keys or a right click on the map, Shift to go faster, Space to jump (twice: double jump, hold: fly)","Mit WASD, den Pfeiltasten oder einem Rechtsklick auf die Karte bewegen, Umschalttaste für schneller, Leertaste zum Springen (zweimal: Doppelsprung, halten: fliegen)"
 Ophice could not be loaded.,Ophice konnte nicht geladen werden.
 Please log in to use Ophice.,"Bitte melden Sie sich an, um Ophice zu nutzen."
 Ophice is only available to System Users.,Ophice steht nur Systembenutzern zur Verfügung.
