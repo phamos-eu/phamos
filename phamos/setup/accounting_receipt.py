@@ -21,10 +21,11 @@ DECIDE_SKILL_NAME = "Decide next step"
 
 
 def ensure_accounting_receipt_setup():
-	"""Create the role, the AI user, its Raven bot, the Accounting Agent and the Issue link field."""
+	"""Create the role, the AI user, the Accounting Agent and the Issue link field. No Raven Bot: it is
+	created by hand in Raven and linked on the AI Agent (field Raven Bot), so a renamed bot is never
+	created again by migrate (as for the Issue Assistant, #2310)."""
 	ensure_role()
 	user = ensure_ai_user()
-	ensure_raven_bot()
 	_remember_ai_user(user)
 	ensure_accounting_agent()
 	ensure_issue_accounting_receipt_field()
@@ -46,7 +47,6 @@ def ensure_accounting_agent():
 				"applies_to_doctype": "Accounting Receipt",
 				"handler_module": ACCOUNTING_HANDLERS,
 				"user": frappe.db.get_single_value(SETTINGS_DOCTYPE, "ai_accountant_user") or AI_ACCOUNTANT_EMAIL,
-				"raven_bot": AI_ACCOUNTANT_NAME if frappe.db.exists("Raven Bot", AI_ACCOUNTANT_NAME) else None,
 				"run_on_insert": 1,
 				"run_on_fields": "attachment",
 				"description": "Reads incoming receipts and prepares them for the accounting team.",
@@ -172,21 +172,6 @@ def ensure_ai_user():
 	user.flags.no_welcome_mail = True
 	user.insert(ignore_permissions=True)
 	return user.name
-
-
-def ensure_raven_bot():
-	"""Create the Raven bot the AI Accountant uses to ask humans. Saving it creates its Raven User."""
-	if "raven" not in frappe.get_installed_apps():
-		return
-	if frappe.db.exists("Raven Bot", AI_ACCOUNTANT_NAME):
-		return
-	frappe.get_doc(
-		{
-			"doctype": "Raven Bot",
-			"bot_name": AI_ACCOUNTANT_NAME,
-			"description": "Asks the accounting team about receipts it cannot decide alone.",
-		}
-	).insert(ignore_permissions=True)
 
 
 def _remember_ai_user(user):

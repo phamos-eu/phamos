@@ -1,0 +1,86 @@
+{
+ "actions": [],
+ "autoname": "format:ICP-{#####}",
+ "creation": "2026-12-04 00:00:00.000000",
+ "description": "The process a customer actually runs, copied from a best-practice path and then edited.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "title",
+  "implementation",
+  "column_break_head",
+  "implementation_process",
+  "steps_section",
+  "steps"
+ ],
+ "fields": [
+  {
+   "description": "The name of the customer's process, e.g. \"Purchase\".",
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Title",
+   "reqd": 1
+  },
+  {
+   "fieldname": "implementation",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Implementation",
+   "options": "Implementation",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_head",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Optional: the best-practice path this process started from. Choosing it while the steps are empty copies its steps; afterwards the steps are edited here and never synced with the path.",
+   "fieldname": "implementation_process",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Implementation Process",
+   "options": "Implementation Process"
+  },
+  {
+   "fieldname": "steps_section",
+   "fieldtype": "Section Break",
+   "label": "Steps"
+  },
+  {
+   "description": "The doctypes involved in the customer's process, in order. Drag rows to change the order.",
+   "fieldname": "steps",
+   "fieldtype": "Table",
+   "label": "Steps",
+   "options": "Implementation Process Step"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-04 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Phamos",
+ "name": "Implementation Customer Process",
+ "naming_rule": "Expression",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "search_fields": "implementation,implementation_process",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "title"
+}

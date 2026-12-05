@@ -320,7 +320,11 @@ update_website_context = [
 # }
 jinja = {
 	# print format "Configuration Summary" (#2247)
-	"methods": ["phamos.configurator.summary.configurator_summary"],
+	"methods": [
+		"phamos.configurator.summary.configurator_summary",
+		# print format "Configuration Revision Summary" (#2269)
+		"phamos.configurator.revisions.revision_summary",
+	],
 }
 
 # Installation

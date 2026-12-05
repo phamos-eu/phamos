@@ -75,9 +75,9 @@ def after_migrate():
 	ensure_role()
 	ensure_trainer_role()
 	user = ensure_user()
-	bot = ensure_raven_bot()
+	ensure_ai_assistant_role(user)
 	ensure_settings(user)
-	ensure_agent(user, bot)
+	ensure_agent(user)
 	ensure_identify_skill()
 	ensure_classify_skill()
 	ensure_customer_fields()
@@ -121,6 +121,19 @@ def ensure_trainer_role():
 				update_permission_property(doctype, TRAINER_ROLE, 0, ptype, 1, validate=False)
 
 
+def ensure_ai_assistant_role(user):
+	"""The general role of every AI user (#2314): reads the AI Assistant Playbook and may suggest entries.
+	The assistant user gets it here; further AI users get it by hand. Its rights sit in the DocType."""
+	from phamos.ai_agents.playbook import AI_ROLE
+
+	if not frappe.db.exists("Role", AI_ROLE):
+		frappe.get_doc({"doctype": "Role", "role_name": AI_ROLE, "desk_access": 1, "is_custom": 1}).insert(
+			ignore_permissions=True
+		)
+	if user and not frappe.db.exists("Has Role", {"parent": user, "parenttype": "User", "role": AI_ROLE}):
+		frappe.get_doc("User", user).add_roles(AI_ROLE)
+
+
 def _has_role_rule(doctype, role=ASSISTANT_ROLE):
 	filters = {"parent": doctype, "role": role, "permlevel": 0}
 	return frappe.db.exists("Custom DocPerm", filters) or frappe.db.exists("DocPerm", filters)
@@ -149,21 +162,6 @@ def ensure_user():
 	return user.name
 
 
-def ensure_raven_bot():
-	"""The bot that posts the assistant's brief in the Issue chat. None without Raven."""
-	if "raven" not in frappe.get_installed_apps():
-		return None
-	if not frappe.db.exists("Raven Bot", ASSISTANT_NAME):
-		frappe.get_doc(
-			{
-				"doctype": "Raven Bot",
-				"bot_name": ASSISTANT_NAME,
-				"description": "First point of contact for new Issues: posts what it found in the Issue chat.",
-			}
-		).insert(ignore_permissions=True)
-	return ASSISTANT_NAME
-
-
 def ensure_settings(user):
 	settings = frappe.get_single(SETTINGS)
 	if settings.assistant_user:
@@ -177,7 +175,9 @@ def ensure_settings(user):
 	settings.save()
 
 
-def ensure_agent(user, bot):
+def ensure_agent(user):
+	"""The AI Agent, without a Raven Bot: the bot is created by hand in Raven and linked on the agent
+	(field Raven Bot), so a renamed or replaced bot is never created again by migrate."""
 	if not frappe.db.exists("AI Agent", ASSISTANT_NAME):
 		frappe.get_doc(
 			{
@@ -187,7 +187,6 @@ def ensure_agent(user, bot):
 				"applies_to_doctype": "Issue",
 				"handler_module": HANDLERS,
 				"user": user,
-				"raven_bot": bot,
 				"run_on_insert": 1,
 				"description": "First point of contact for new Issues (#1953).",
 			}

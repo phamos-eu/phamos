@@ -19,10 +19,11 @@ bot. Everything else in the chat is left alone. The run is an AI Agent Run with 
 """
 
 import html
+import re
 
 import frappe
 from frappe import _
-from frappe.utils import cstr, escape_html, now_datetime, strip_html_tags
+from frappe.utils import add_to_date, cint, cstr, escape_html, now_datetime, strip_html_tags
 
 from phamos.ai_agents import llm
 
@@ -88,7 +89,16 @@ def on_raven_message(doc, method=None):
 		issue = frappe.get_doc("Issue", issue_name)
 		if not assistant_works_on(issue):
 			return
+		if asks_for_silence(doc):
+			if not is_silent(issue_name):  # it confirms once
+				silence(issue_name, asker, doc.channel_id)
+			return
+		silent = is_silent(issue_name)
+		if silent and not mentions_bot(doc):
+			return
 		queue_answer(issue, doc.name, asker)
+		if silent:
+			wake(issue_name)  # an explicit @mention calls it back; only once its answer is queued
 	except Exception:
 		frappe.log_error(title=f"Issue Assistant: could not handle chat message {doc.name}")
 
@@ -112,9 +122,88 @@ def addressed_issue(message):
 	channel = _chat_channel_of(message.channel_id)
 	if not channel or channel.linked_doctype != "Issue":
 		return None
-	bot_raven_user = frappe.db.get_value("Raven Bot", bot_name, "raven_user")
-	mentioned = bool(bot_raven_user) and any(m.user == bot_raven_user for m in (message.get("mentions") or []))
-	return channel.linked_document if mentioned or replies_to_bot(message, bot_name) else None
+	if mentions_bot(message) or replies_to_bot(message, bot_name) or follows_up(message, channel.linked_document):
+		return channel.linked_document
+	return None
+
+
+def mentions_bot(message):
+	bot_name, _agent = assistant_bot()
+	bot_raven_user = frappe.db.get_value("Raven Bot", bot_name, "raven_user") if bot_name else None
+	return bool(bot_raven_user) and any(m.user == bot_raven_user for m in (message.get("mentions") or []))
+
+
+def follows_up(message, issue_name):
+	"""Whether the assistant answered in this chat or thread within the follow-up window, so the next message
+	needs no @mention (Issue Assistant Settings, "Follow-up window (minutes)", #2231). Anyone's message counts:
+	the assistant takes part in the colleagues' conversation (PM, 2026-11-28); "stop" silences it."""
+	from phamos.ai_agents.agents.issue import SETTINGS
+
+	minutes = cint(frappe.db.get_single_value(SETTINGS, "chat_follow_up_minutes"))
+	if minutes <= 0 or not issue_name:
+		return False
+	since = add_to_date(now_datetime(), minutes=-minutes)
+	runs = frappe.get_all("AI Agent Run", filters={"trigger": CHAT_TRIGGER, "reference_doctype": "Issue",
+		"reference_name": issue_name, "status": "Completed", "finished_at": (">=", since),
+		"chat_message": ("is", "set")}, pluck="chat_message", limit=20)
+	for asked in runs:
+		# the answer went into the asked message's thread, or the thread the question was in
+		if message.channel_id == asked or message.channel_id == frappe.db.get_value("Raven Message", asked, "channel_id"):
+			return True
+	return False
+
+
+# --- silencing (PM, 2026-11-28) ------------------------------------------------------------------
+# A short message to the assistant made of one of these words (and filler words) silences it in that Issue
+# chat: it confirms once and then answers only explicit @mentions; an @mention wakes it up again.
+SILENCE_WORDS = {"stop", "quiet", "silence", "mute", "shush", "ruhe", "stopp", "leise", "psst"}
+# any other word makes it a request ("stop the timer", "mute notifications?"), which gets an answer
+SILENCE_FILLER = {"please", "pls", "bitte", "be", "now", "jetzt", "mal", "sei", "seien", "sie", "du"}
+SILENCE_MAX_WORDS = 3  # "stop", "be quiet", "Ruhe bitte"; longer messages are questions
+
+
+def asks_for_silence(message):
+	from bs4 import BeautifulSoup
+
+	bot_name, _agent = assistant_bot()
+	bot_raven_user = frappe.db.get_value("Raven Bot", bot_name, "raven_user") if bot_name else None
+	soup = BeautifulSoup(cstr(message.text), "html.parser")
+	for mention in soup.find_all("span", attrs={"data-type": "userMention"}):
+		if not bot_raven_user or mention.get("data-id") != bot_raven_user:
+			return False  # "@Anna stop" is said to a colleague, not to the assistant
+		mention.decompose()  # "@<bot name> stop": whatever the bot is called, its name is no word of the request
+	words = re.findall(r"[\wäöüß]+", soup.get_text(" ").lower())
+	name_words = set(re.findall(r"[\wäöüß]+", cstr(bot_name).lower()))  # the name typed without a mention
+	words = [w for w in words if w not in name_words]
+	return (0 < len(words) <= SILENCE_MAX_WORDS and any(w in SILENCE_WORDS for w in words)
+		and all(w in SILENCE_WORDS or w in SILENCE_FILLER for w in words))
+
+
+def _silence_key(issue_name):
+	return f"issue_assistant_silent::{issue_name}"
+
+
+def is_silent(issue_name):
+	return bool(frappe.db.get_global(_silence_key(issue_name)))
+
+
+def silence(issue_name, user, channel_id):
+	frappe.db.set_global(_silence_key(issue_name), user)
+	# the confirmation goes where "stop" was said: the main chat or a thread
+	_say_in(channel_id, _("OK, I'll stay quiet in this chat. @mention me when you need me."))
+
+
+def wake(issue_name):
+	frappe.db.set_global(_silence_key(issue_name), None)
+
+
+def _say_in(channel_id, text):
+	bot_name, _agent = assistant_bot()
+	if not bot_name or not channel_id:
+		return
+	from phamos.api.issue_chat import send_as_bot
+
+	send_as_bot(bot_name, channel_id, f"<p>{escape_html(text)}</p>")
 
 
 def replies_to_bot(message, bot_name):
@@ -143,7 +232,8 @@ def queue_answer(issue, message_name, asker):
 		"reference_name": issue.name, "trigger": CHAT_TRIGGER, "mode": "Fill Empty", "status": "Queued",
 		"triggered_by": asker, "chat_message": message_name,
 	}).insert(ignore_permissions=True)
-	frappe.enqueue(execute, queue="long", timeout=300, run_name=run.name, enqueue_after_commit=True,
+	# default queue: not behind the GitLab sync on the long worker (#2278)
+	frappe.enqueue(execute, queue="default", timeout=300, run_name=run.name, enqueue_after_commit=True,
 		job_id=f"issue_assistant_chat::{run.name}")
 	return run.name
 
@@ -436,10 +526,8 @@ def post_reply(issue, message, bot_name, text, asker, links=None):
 		finally:
 			frappe.set_user(assistant)
 		thread = message.name
-	bot = frappe.get_doc("Raven Bot", bot_name)
+	from phamos.api.issue_chat import send_as_bot
+
 	html = "".join(f"<p>{escape_html(line)}</p>" for line in text.split("\n") if line.strip())
 	html += "".join(f'<p><a href="{escape_html(link["url"])}">{escape_html(link["label"])}</a></p>' for link in links or [])
-	name = bot.send_message(thread, html)
-	if bot.raven_user:
-		frappe.db.set_value("Raven Message", name, "owner", bot.raven_user, update_modified=False)
-	return name
+	return send_as_bot(bot_name, thread, html)
