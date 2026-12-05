@@ -262,7 +262,7 @@ const bellLabel = computed(
 			muted: __("Chat notifications muted"),
 		})[props.bell]
 )
-const moveHint = __("Move with WASD or the arrow keys, Shift to go faster, Space to jump (twice: double jump, hold: fly)")
+const moveHint = __("Move with WASD, the arrow keys or a right click on the map, Shift to go faster, Space to jump (twice: double jump, hold: fly)")
 </script>
 
 <style scoped>
