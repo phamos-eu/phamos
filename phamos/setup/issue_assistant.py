@@ -257,8 +257,9 @@ def ensure_customer_fields():
 
 
 def switch_on_implementation(implementation, user):
-	"""Never called by migrate: switching on is always done by hand (#2319). Let the assistant work on Issues of this Implementation (#2114): a User Permission of its user,
-	limited to reading Implementations, so it hides no Issue or Project from the assistant."""
+	"""Let the assistant work on Issues of this Implementation (#2114): a User Permission of its user,
+	limited to reading Implementations, so it hides no Issue or Project from the assistant. Never called by
+	migrate: switching on is always done by hand (#2319)."""
 	filters = {"user": user, "allow": "Implementation", "for_value": implementation}
 	if frappe.db.exists("User Permission", filters):
 		return
