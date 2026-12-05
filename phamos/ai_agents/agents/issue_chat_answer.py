@@ -289,8 +289,12 @@ def compose_answer(issue, message, asker, agent, result):
 	from phamos.ai_agents.agents.issue_classify import screenshot_images
 
 	images = screenshot_images(issue)
+	from phamos.ai_agents import playbook
+
+	guide, used, left_out = playbook.prompt_section(agent.name)  # how phamos wants it to work (#2315)
+	result["playbook"] = {"used": used, "left_out": left_out}
 	try:
-		answer, model = llm.chat_json(build_prompt(issue, message, asker, bool(images)),
+		answer, model = llm.chat_json(build_prompt(issue, message, asker, bool(images), playbook=guide),
 			model=agent.llm_model or None, system=CHAT_SYSTEM, images=images)
 	except Exception as e:
 		frappe.log_error(title=f"Issue Assistant: chat model call failed on {issue.name}")
@@ -419,7 +423,7 @@ def apply_action(issue_name, action, asker, result, confirmed=False):
 		frappe.set_user(assistant)
 
 
-def build_prompt(issue, message, asker, has_image):
+def build_prompt(issue, message, asker, has_image, playbook=""):
 	from phamos.ai_agents.agents.issue_classify import person_candidates
 	from phamos.ai_agents import runner
 
@@ -441,7 +445,8 @@ def build_prompt(issue, message, asker, has_image):
 		"people_you_may_assign": [{"user": u, "name": c["name"]} for u, c in candidates.items()],
 	}
 	return (
-		f"The Issue, its context, your last brief and the chat:\n{frappe.as_json(data, indent=1)}\n\n"
+		playbook
+		+ f"The Issue, its context, your last brief and the chat:\n{frappe.as_json(data, indent=1)}\n\n"
 		f"Answer the last chat message, in this language: {frappe.local.lang or 'en'}.\n"
 		"Answer with one JSON object with exactly these keys (actions may be an empty list):\n"
 		+ frappe.as_json(ANSWER_FORMAT, indent=1)

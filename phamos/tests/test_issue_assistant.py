@@ -555,6 +555,20 @@ class TestClassify(IssueAssistantTestCase):
 		self.chat = chat
 		return run
 
+	def test_playbook_is_in_the_prompt_and_recorded(self):
+		# #2315: the active entries, in reading order, before the Issue; the run says which were used
+		entries = [frappe._dict(name="PB-1", title="Triage first", content="Check for duplicates first."),
+			frappe._dict(name="PB-2", title="Language", content="Answer in the reporter's language.")]
+		doc = self.issue(raised_by=WEBSITE_USER, customer=CUSTOMER)
+		with patch("phamos.ai_agents.playbook.entries_for", return_value=entries) as read:
+			run = self.classify(doc)
+		read.assert_called_once_with(setup.ASSISTANT_NAME)
+		prompt = self.chat.call_args.args[0]
+		self.assertLess(prompt.index("Triage first"), prompt.index("Language"))
+		self.assertLess(prompt.index("Check for duplicates first."), prompt.index("The Issue and the lists"))
+		analysis = frappe.parse_json(run.analysis)
+		self.assertEqual(analysis["classify"]["playbook"], {"used": ["PB-1", "PB-2"], "left_out": []})
+
 	def test_gate_not_allowed_means_no_model_call(self):
 		frappe.db.set_value("Customer", CUSTOMER, setup.AI_ALLOWED_FIELD, 0)
 		doc = self.issue(raised_by=WEBSITE_USER, customer=CUSTOMER)
@@ -1049,6 +1063,17 @@ class TestChat(IssueAssistantTestCase):
 		self.assertFalse(self.chat.asks_for_silence(frappe._dict(text="<p>mute notifications?</p>")))
 		self.assertFalse(self.chat.asks_for_silence(frappe._dict(text="<p>can you stop the timer on this Issue</p>")))
 		self.assertFalse(self.chat.asks_for_silence(frappe._dict(text="<p>are you still there?</p>")))
+
+	def test_playbook_is_in_the_chat_prompt(self):
+		# #2315: the chat answer reads the playbook too and records it on the run
+		frappe.db.set_value("Customer", CUSTOMER, setup.AI_ALLOWED_FIELD, 1)
+		doc, channel, brief = self.issue_with_brief(customer=CUSTOMER)
+		self.llm.return_value = ({"answer": "ok", "actions": []}, "mistral-test")
+		entries = [frappe._dict(name="PB-1", title="Polls", content="Offer None of the above.")]
+		with patch("phamos.ai_agents.playbook.entries_for", return_value=entries):
+			run, _reply = self.answer(doc, self.reply_in_thread(brief, "which project?"))
+		self.assertIn("Offer None of the above.", self.llm.call_args.args[0])
+		self.assertEqual(frappe.parse_json(run.analysis)["chat"]["playbook"], {"used": ["PB-1"], "left_out": []})
 
 	def test_reply_under_the_brief_is_answered_other_messages_not(self):
 		doc, channel, brief = self.issue_with_brief()
