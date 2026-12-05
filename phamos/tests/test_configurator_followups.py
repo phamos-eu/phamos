@@ -1073,3 +1073,31 @@ class TestReferenceReading(FollowupTestBase):
 		self.assertEqual(frappe.db.get_value("ToDo", row.todo, "allocated_to"), SALES)
 		self.assertTrue(self.rows(configuration.name, question_set=["not in", [self.KEY, followups.KICKOFF]]),
 			"the next set is planned")
+
+	def test_a_cancelled_reference_on_the_row_is_not_sent(self):
+		name = self.reference("Two modules", MODULES[:2])
+		configuration = self.config()
+		row = engine.schedule_set(configuration, self.KEY)
+		frappe.db.set_value("Implementation Web Profile", name, "implementation_status", "Cancelled")
+		self.assertFalse(engine.send_invite(frappe.get_doc("Configurator Follow-up", row.name)))
+		row.reload()
+		self.assertEqual((row.status, row.skip_reason), ("Skipped", "no_matching_reference"),
+			"published but Cancelled counts as gone, as in the picker")
+
+	def test_choosing_it_now_without_a_reference_leaves_the_skipped_row_alone(self):
+		name = self.reference("Two modules", MODULES[:2])
+		configuration = self.config()
+		# The reference goes between listing and sending: schedule_set stores None, send_invite skips.
+		original = engine.find_reference
+		calls = []
+
+		def first_then_none(config):
+			calls.append(1)
+			return name if len(calls) == 1 else None
+
+		engine.find_reference = first_then_none
+		self.addCleanup(setattr, engine, "find_reference", original)
+		frappe.db.set_value("Implementation Web Profile", name, "published", 0)
+		row = engine.schedule_set(configuration, self.KEY, now=True)
+		row.reload()
+		self.assertEqual((row.status, row.scheduled_on), ("Skipped", None), "not given a due date again")
