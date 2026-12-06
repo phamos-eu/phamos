@@ -33,7 +33,6 @@ Due to dependency chain issues when running all tests together, it's recommended
 bench --site [your-site] run-tests --app phamos --module phamos.tests.test_api
 bench --site [your-site] run-tests --app phamos --module phamos.okr_addon.doctype.okr.test_okr
 bench --site [your-site] run-tests --app phamos --module phamos.okr_addon.doctype.kr.test_kr
-bench --site [your-site] run-tests --app phamos --module phamos.okr_addon.doctype.okr_team.test_okr_team
 ```
 
 ### Running Specific Test Files
@@ -43,9 +42,6 @@ bench --site [your-site] run-tests --app phamos --module phamos.tests.test_api
 
 # Run OKR tests
 bench --site [your-site] run-tests --app phamos --module phamos.okr_addon.doctype.okr.test_okr
-
-# Run OKR Team tests
-bench --site [your-site] run-tests --app phamos --module phamos.okr_addon.doctype.okr_team.test_okr_team
 
 # Run KR tests
 bench --site [your-site] run-tests --app phamos --module phamos.okr_addon.doctype.kr.test_kr
