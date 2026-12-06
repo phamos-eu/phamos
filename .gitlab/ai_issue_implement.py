@@ -656,6 +656,101 @@ def without_cut_off_replies(notes):
     return kept
 
 
+_CODE_NAME = re.compile(r"[A-Za-z_][\w]{2,}")
+
+
+def code_identifiers(text):
+    """Function and field names in a plan point, not ordinary words."""
+    names = []
+    seen = set()
+    for match in _CODE_NAME.findall(_POINT_PATH.sub(" ", text or "")):
+        if match.lower() in analysis()._JS_SKIP:
+            continue
+        if "_" not in match and not any(char.isupper() for char in match[1:]):
+            continue
+        key = match.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        names.append(match)
+    return names
+
+
+def _source_text(path, by_rel):
+    text = by_rel.get(path)
+    if text is not None:
+        return path, text
+    name = os.path.basename(path)
+    matches = [item for item in by_rel if item == name or item.endswith("/" + name)]
+    if len(matches) != 1:
+        return None, None
+    return matches[0], by_rel[matches[0]]
+
+
+def point_excerpts(point, root, char_limit=8_000):
+    """Lines from the files this plan point names, around the names it uses.
+
+    Without these lines the model answers in prose and the open merge request
+    receives no commit.
+    """
+    if not point or not root or not os.path.isdir(root):
+        return "", 0
+    paths = []
+    for match in _POINT_PATH.findall(point):
+        path = safe_path(match[2:] if match.startswith("./") else match)
+        if path and path not in paths:
+            paths.append(path)
+    names = [name.lower() for name in code_identifiers(point) if len(name) >= 6]
+    if not paths or not names:
+        return "", 0
+    by_rel = dict(analysis()._source_files(root))
+    parts = []
+    used = 0
+    kept = 0
+    for path in paths:
+        rel, text = _source_text(path, by_rel)
+        if text is None:
+            continue
+        lines = text.splitlines()
+        hits = []
+        for name in names:
+            found = 0
+            last = -999
+            for index, line in enumerate(lines):
+                if name not in line.lower() or index < last + 15:
+                    continue
+                hits.append(index)
+                last = index
+                found += 1
+                if found == 2:
+                    break
+        if not hits:
+            continue
+        windows = []
+        for index in sorted(set(hits)):
+            start = max(0, index - 3)
+            end = min(len(lines), index + 12)
+            if windows and start <= windows[-1][1]:
+                windows[-1] = (windows[-1][0], max(windows[-1][1], end))
+            else:
+                windows.append((start, end))
+        body = []
+        for start, end in windows[:8]:
+            body.append("\n".join(
+                f"{start + offset + 1}: {lines[start + offset]}"
+                for offset in range(end - start)
+            ))
+        chunk = f"### {rel}\n" + "\n...\n".join(body)
+        if used and used + len(chunk) > char_limit:
+            break
+        if len(chunk) > char_limit:
+            chunk = chunk[:char_limit]
+        parts.append(chunk)
+        used += len(chunk)
+        kept += 1
+    return "\n\n".join(parts), kept
+
+
 def named_code(plan, root, char_limit):
     """Excerpts of the files the plan names, so a later run can edit them."""
     wanted = files_to_change(plan)
@@ -1284,6 +1379,9 @@ def call_implement(title, description, plan, thread, images, code, point=None):
             "Use the tokens it needs. "
             "Do not skip it and do not leave it for another point. "
             "Return the JSON change. Do not answer in sentences.\n"
+            "A sentence that says the excerpts do not show a function is not a reason to stop. "
+            "Copy the exact lines from the code excerpts. "
+            "Send one short edit for each existing file this point changes. "
             "Include a new test file only when this point names one.\n\n"
         )
     text = (
@@ -1477,8 +1575,12 @@ def implement_issue(gl, issue):
         merged = None
         rows = []
         for point in points:
+            extra, extra_files = point_excerpts(point, shared.repo_root())
+            point_code = f"{code}\n\n{extra}" if code and extra else (extra or code)
+            if extra:
+                code_files += extra_files
             result = call_implement(
-                title, description, plan, thread, images, code, point,
+                title, description, plan, thread, images, point_code, point,
             )
             if not result:
                 print(f"No implementation to post for issue #{issue_iid}.")

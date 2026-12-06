@@ -541,6 +541,23 @@ class TestIssueImplement(FrappeTestCase):
         self.assertEqual(gl.puts[0]["add_labels"], "mr ready for merge")
         self.assertIn("mr-opened", gl.puts[0]["remove_labels"])
 
+    def test_a_chart_point_includes_the_touch_time_refresh_line(self):
+        script = _ci_script()
+        root = Path(__file__).resolve().parents[2]
+        point = (
+            "In phamos/gitlab_integration/page/gitlab_issue_dashboard/gitlab_issue_dashboard.js, "
+            "add the chart block after the Touch Time card. Insert a container div after "
+            "this.$touchTimeKpis in makeLayout. Call it from the same place the card is refreshed. "
+            "Dates come from getFilterContext() in "
+            "phamos/gitlab_integration/page/gitlab_issue_dashboard/gitlab_issue_dashboard_drilldown.js."
+        )
+        script.analysis()._SOURCE_CACHE = None
+        text, count = script.point_excerpts(point, str(root))
+        self.assertGreaterEqual(count, 2)
+        self.assertIn("this.$touchTimeKpis = root.find", text)
+        self.assertIn("this.renderTouchTimeKpis();", text)
+        self.assertIn("exact_from_date", text)
+
     def test_a_follow_up_edit_uses_the_test_already_on_the_merge_request(self):
         script = _ci_script()
         body = (
