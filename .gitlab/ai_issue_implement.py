@@ -43,7 +43,10 @@ MAX_FILE_CHARS = 80_000
 MAX_EDIT_CHARS = 2_000
 MAX_EDITS = 6
 MAX_TOKENS = 6_000
+TOKENS_PER_FILE = 4_000
+TOKEN_CEILING = 32_000
 MAX_CONTINUATIONS = 2
+CUT_OFF_REPLY = "The reply was cut off before the change was complete."
 CODE_FILES = 6
 CODE_CHARS = 10_000
 _MARKER_RE = re.compile(
@@ -487,6 +490,24 @@ def files_to_change(plan):
     return paths
 
 
+def token_budget(plan):
+    """Output tokens this plan needs. One file stays at the floor."""
+    count = len(files_to_change(plan))
+    if count <= 1:
+        return MAX_TOKENS
+    return min(TOKEN_CEILING, MAX_TOKENS + TOKENS_PER_FILE * (count - 1))
+
+
+def without_cut_off_replies(notes):
+    """Drop a failed implement comment so a new plan-drafted run uses the plan."""
+    kept = []
+    for note in notes or []:
+        if CUT_OFF_REPLY in (note.get("body") or ""):
+            continue
+        kept.append(note)
+    return kept
+
+
 def named_code(plan, root, char_limit):
     """Excerpts of the files the plan names, so a later run can edit them."""
     wanted = files_to_change(plan)
@@ -629,6 +650,33 @@ def _related_issue(issue):
     return f"* Relates to {label}"
 
 
+def _cell(value):
+    return f"{int(value):,}"
+
+
+def token_table(usage):
+    """Allowed tokens per file, and the tokens the API spent reading and writing."""
+    usage = usage if isinstance(usage, dict) else {}
+    files = [path for path in (usage.get("files") or []) if isinstance(path, str)]
+    read = int(usage.get("input") or 0)
+    write = int(usage.get("output") or 0)
+    allowed = int(usage.get("allowed") or MAX_TOKENS)
+    lines = [
+        "| What | Allowed | Used |",
+        "| --- | --- | --- |",
+    ]
+    if files:
+        lines.append(f"| Base, including `{files[0]}` | {_cell(MAX_TOKENS)} | |")
+        for path in files[1:]:
+            lines.append(f"| `{path}` | {_cell(TOKENS_PER_FILE)} | |")
+    else:
+        lines.append(f"| Base, including the first file | {_cell(MAX_TOKENS)} | |")
+    lines.append(f"| Reading the plan, thread, and code | | {_cell(read)} |")
+    lines.append(f"| Writing the change | | {_cell(write)} |")
+    lines.append(f"| This merge request | {_cell(allowed)} | {_cell(write)} |")
+    return "\n".join(lines)
+
+
 def merge_description(issue, text, change=None):
     """Merge request body in the shape of .gitlab/PR_TEMPLATE.md.
 
@@ -650,6 +698,8 @@ def merge_description(issue, text, change=None):
     if _JOB_NOTE not in notes:
         notes.append(_JOB_NOTE)
     screenshots = _plain_items(extra.get("screenshots"), limit=4) or ["Not applicable."]
+    usage = extra.get("token_usage")
+    table = f"\n\n{token_table(usage)}" if isinstance(usage, dict) else ""
 
     return (
         f"## Description\n\n{prose}\n\n"
@@ -657,7 +707,7 @@ def merge_description(issue, text, change=None):
         f"**Related issue(s)/ticket(s):**\n\n{_related_issue(issue)}\n\n"
         f"**Testing done:**\n\n{_bullets(_plain_items(extra.get('testing')), 'A test file is included. This job does not run it.')}\n\n"
         f"**Screenshots & GIFs (if applicable):**\n\n{_bullets(screenshots, 'Not applicable.')}\n\n"
-        f"**Further comments/notes (optional):**\n\n{_bullets(notes, _JOB_NOTE)}\n\n"
+        f"**Further comments/notes (optional):**\n\n{_bullets(notes, _JOB_NOTE)}{table}\n\n"
         f"**Checklist:**\n\n{_CHECKLIST}\n"
     )
 
@@ -952,11 +1002,40 @@ def _join_reply(previous, piece):
     return previous + piece
 
 
+def _usage_number(value):
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    return 0
+
+
+def _usage_pair(response):
+    usage = getattr(response, "usage", None)
+    if isinstance(usage, dict):
+        return _usage_number(usage.get("input_tokens")), _usage_number(usage.get("output_tokens"))
+    if usage is None:
+        return 0, 0
+    return (
+        _usage_number(getattr(usage, "input_tokens", None)),
+        _usage_number(getattr(usage, "output_tokens", None)),
+    )
+
+
+def _with_usage(result, plan, read_tokens, write_tokens):
+    recorded = dict(result)
+    recorded["token_usage"] = {
+        "allowed": token_budget(plan),
+        "input": read_tokens,
+        "output": write_tokens,
+        "files": files_to_change(plan),
+    }
+    return recorded
+
+
 def _failed_reply(cut_off):
     if cut_off:
         return {
             "kind": "failed",
-            "body": "The reply was cut off before the change was complete.",
+            "body": CUT_OFF_REPLY,
         }
     return {
         "kind": "failed",
@@ -999,11 +1078,14 @@ def call_implement(title, description, plan, thread, images, code):
     client = anthropic.Anthropic()
     messages = [{"role": "user", "content": content}]
     reply = ""
+    budget = token_budget(plan)
+    read_tokens = 0
+    write_tokens = 0
     for attempt in range(MAX_CONTINUATIONS + 1):
         try:
             response = client.messages.create(
                 model=shared.MODEL,
-                max_tokens=MAX_TOKENS,
+                max_tokens=budget,
                 system=system,
                 messages=messages,
             )
@@ -1018,13 +1100,16 @@ def call_implement(title, description, plan, thread, images, code):
                 f"({getattr(response.stop_details, 'category', None)})."
             )
             return None
+        read_add, write_add = _usage_pair(response)
+        read_tokens += read_add
+        write_tokens += write_add
         reply = _join_reply(reply, _message_text(response))
         parsed = parse_implementation(reply)
         cut_off = response.stop_reason == "max_tokens"
         if parsed and (not cut_off or json_fills_reply(reply)):
-            return parsed
+            return _with_usage(parsed, plan, read_tokens, write_tokens)
         if not cut_off or attempt == MAX_CONTINUATIONS or not reply.strip():
-            return _failed_reply(cut_off)
+            return _with_usage(_failed_reply(cut_off), plan, read_tokens, write_tokens)
         messages = [
             {"role": "user", "content": content},
             {"role": "assistant", "content": reply},
@@ -1077,7 +1162,7 @@ def implement_issue(gl, issue):
     shared = analysis()
     title = issue.get("title") or ""
     description = issue.get("description") or ""
-    thread = plan_script().thread_text(notes)
+    thread = plan_script().thread_text(without_cut_off_replies(notes))
     focus = plan_search_text(plan) or title
     named, named_files = named_code(plan, shared.repo_root(), CODE_CHARS // 2)
     code, code_files = shared.relevant_code(
