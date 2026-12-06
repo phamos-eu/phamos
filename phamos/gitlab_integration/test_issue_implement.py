@@ -795,6 +795,8 @@ class TestIssueImplement(FrappeTestCase):
         self.assertEqual(script.MAX_TOKENS, 6000)
         self.assertIn("smallest edit", text)
         self.assertIn("Do not rewrite a file", text)
+        self.assertIn("still write the change", text)
+        self.assertIn("Put that missing excerpt in notes", text)
 
     def test_a_token_limit_keeps_a_finished_reply_and_rejects_a_cut_off_one(self):
         script = _ci_script()
@@ -830,6 +832,39 @@ class TestIssueImplement(FrappeTestCase):
             failed = run(body)
             self.assertEqual(failed["kind"], "failed")
             self.assertIn("cut off", failed["body"])
+
+    def test_a_prose_reply_is_asked_again_for_the_json_change(self):
+        script = _ci_script()
+        prose = "I cannot see TOUCH_TIME_SUBQUERY_SQL, so I will not write the file."
+        change = (
+            '{"kind":"change","title":"Add the chart","description":"Hours per ticket.",'
+            '"notes":"Imported TOUCH_TIME_SUBQUERY_SQL. Its body was not in the excerpts.",'
+            '"files":[{"path":"phamos/test_chart.py","content":"def test_chart():\\n    pass\\n"}]}'
+        )
+        blocks = []
+        for body in (prose, change):
+            block = MagicMock()
+            block.type = "text"
+            block.text = body
+            response = MagicMock()
+            response.stop_reason = "end_turn"
+            response.content = [block]
+            blocks.append(response)
+        client = MagicMock()
+        client.messages.create.side_effect = blocks
+        anthropic = types.ModuleType("anthropic")
+        anthropic.Anthropic = MagicMock(return_value=client)
+        anthropic.APIStatusError = type("APIStatusError", (Exception,), {})
+        anthropic.APIConnectionError = type("APIConnectionError", (Exception,), {})
+        with patch.dict(sys.modules, {"anthropic": anthropic}):
+            result = script.call_implement(
+                "Chart", "Show hours", "Plan", "", [], "code",
+                "Create phamos/time_per_ticket_chart.py.",
+            )
+        self.assertEqual(result["kind"], "change")
+        self.assertIn("TOUCH_TIME_SUBQUERY_SQL", result["notes"])
+        follow = client.messages.create.call_args_list[1].kwargs["messages"]
+        self.assertEqual(follow[2]["content"], script._JSON_ONLY)
 
     def test_joining_a_continuation_keeps_indentation_and_a_shared_quote(self):
         script = _ci_script()
@@ -932,6 +967,22 @@ class TestIssueImplement(FrappeTestCase):
             ["Add the editor line in the form script.", "Prove the empty case in the test."],
         )
         self.assertEqual(script.token_budget(steps), 32000)
+        detailed = (
+            "## 3. Which files we change\n"
+            "- Create phamos/time_per_ticket_chart.py.\n"
+            "It holds get_time_per_ticket. Hours are touch_seconds / 3600.\n"
+            "- In phamos/gitlab_issue_dashboard.js, draw the chart.\n\n"
+            "Reuse:\n"
+            "- `TOUCH_TIME_SUBQUERY_SQL` in `gitlab_issue_dashboard.py` — returns touch_seconds.\n\n"
+            "Files to change:\n- phamos/time_per_ticket_chart.py\n"
+        )
+        self.assertEqual(
+            script.plan_points(detailed),
+            [
+                "Create phamos/time_per_ticket_chart.py. It holds get_time_per_ticket. Hours are touch_seconds / 3600.",
+                "In phamos/gitlab_issue_dashboard.js, draw the chart.",
+            ],
+        )
 
     def test_a_cut_off_reply_is_ignored_and_the_plan_opens_a_merge_request(self):
         script = _ci_script()
