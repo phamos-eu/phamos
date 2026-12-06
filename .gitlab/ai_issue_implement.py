@@ -937,17 +937,18 @@ def _message_text(response):
 
 
 def _join_reply(previous, piece):
-    """One reply. A continuation that repeats the cut-off end is not doubled."""
+    """Append a continuation. A partial overlap is kept.
+
+    Dropping a shared tail would delete real characters. Indentation and a
+    quote often match the cut-off end without being a repeat. A continuation
+    that starts over with the whole reply is used as-is.
+    """
     if not previous:
         return piece or ""
     if not piece:
         return previous
     if piece.startswith(previous):
         return piece
-    limit = min(len(previous), len(piece), 4000)
-    for size in range(limit, 0, -1):
-        if previous.endswith(piece[:size]):
-            return previous + piece[size:]
     return previous + piece
 
 

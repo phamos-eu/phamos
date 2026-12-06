@@ -819,6 +819,22 @@ class TestIssueImplement(FrappeTestCase):
             self.assertEqual(failed["kind"], "failed")
             self.assertIn("cut off", failed["body"])
 
+    def test_joining_a_continuation_keeps_indentation_and_a_shared_quote(self):
+        script = _ci_script()
+        previous = '{\n    "content": "def ready():\\n    '
+        piece = '    return 1\\n"}\n'
+        joined = script._join_reply(previous, piece)
+        self.assertEqual(joined, previous + piece)
+        self.assertIn("\\n        return 1", joined)
+        self.assertEqual(
+            script._join_reply('{"kind":"change","title":"Show', '"the editor"}'),
+            '{"kind":"change","title":"Show"the editor"}',
+        )
+        whole = '{"kind":"no-change","body":"Already there."}'
+        self.assertEqual(script._join_reply(whole, whole), whole)
+        self.assertEqual(script._join_reply("", piece), piece)
+        self.assertEqual(script._join_reply(previous, ""), previous)
+
     def test_a_cut_off_reply_is_continued_and_the_developer_opens_the_merge_request(self):
         script = _ci_script()
         head = (
