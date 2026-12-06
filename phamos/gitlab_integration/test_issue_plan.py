@@ -153,6 +153,63 @@ class TestIssuePlan(FrappeTestCase):
             issue_plan.enqueue_plan_from_note(payload)
         enqueue.assert_not_called()
 
+    def test_a_second_run_waits_while_a_plan_is_being_written(self):
+        script = _ci_script()
+        notes = []
+        updates = []
+
+        class FakeGitLab:
+            server = GITLAB
+
+            def get(self, path, **params):
+                if path.endswith("/discussions"):
+                    return []
+                return list(notes)
+
+            def download(self, url):
+                return None
+
+            def post(self, path, payload):
+                note = {
+                    "id": len(notes) + 1,
+                    "body": payload["body"],
+                    "system": False,
+                    "created_at": "2099-01-01T00:00:00Z",
+                }
+                notes.append(note)
+                return note
+
+            def put(self, path, payload):
+                updates.append(payload["body"])
+                notes[0]["body"] = payload["body"]
+
+            def request(self, method, path):
+                return None
+
+        calls = []
+        gitlab = FakeGitLab()
+
+        def planner(title, description, thread, images, code, previous_kind, questions):
+            calls.append(1)
+            if len(calls) == 1:
+                self.assertFalse(script.plan_issue(gitlab, _issue()))
+            return "summary", "## 1. Summary\n\nOne plan."
+
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch.object(script, "call_planner", side_effect=planner),
+            patch.dict(os.environ, {"AI_ISSUE_REPO": root}),
+        ):
+            script.analysis()._SOURCE_CACHE = None
+            posted = script.plan_issue(gitlab, _issue())
+
+        self.assertTrue(posted)
+        self.assertEqual(calls, [1])
+        self.assertEqual(len(notes), 1)
+        self.assertIn("## 1. Summary", notes[0]["body"])
+        self.assertIn("One plan.", updates[0])
+        self.assertNotIn("kind=writing", notes[0]["body"])
+
     def test_the_first_comment_is_the_plan_and_keeps_the_label(self):
         script = _ci_script()
         posts = []
@@ -187,12 +244,12 @@ class TestIssuePlan(FrappeTestCase):
 
         self.assertTrue(posted)
         self.assertEqual(label_updates, [])
-        self.assertIn("kind=summary", posts[0])
-        self.assertIn("reply=0", posts[0])
-        self.assertIn("## 1. Summary", posts[0])
-        self.assertIn("Ship the whole feature.", posts[0])
-        self.assertNotIn("What the code already shows", posts[0])
-        self.assertNotIn("kind=plan", posts[0])
+        self.assertIn("kind=summary", posts[-1])
+        self.assertIn("reply=0", posts[-1])
+        self.assertIn("## 1. Summary", posts[-1])
+        self.assertIn("Ship the whole feature.", posts[-1])
+        self.assertNotIn("What the code already shows", posts[-1])
+        self.assertNotIn("kind=plan", posts[-1])
 
     def test_a_run_with_no_reply_does_not_ask_again(self):
         script = _ci_script()
@@ -256,9 +313,9 @@ class TestIssuePlan(FrappeTestCase):
             script.analysis()._SOURCE_CACHE = None
             posted = script.plan_issue(FakeGitLab(), _issue())
         self.assertTrue(posted)
-        self.assertIn("kind=summary", posts[0])
-        self.assertIn("reply=4", posts[0])
-        self.assertIn("Should it run on submit?", posts[0])
+        self.assertIn("kind=summary", posts[-1])
+        self.assertIn("reply=4", posts[-1])
+        self.assertIn("Should it run on submit?", posts[-1])
 
     def test_a_reply_in_the_plan_thread_updates_the_plan(self):
         script = _ci_script()
@@ -313,10 +370,10 @@ class TestIssuePlan(FrappeTestCase):
             script.analysis()._SOURCE_CACHE = None
             posted = script.plan_issue(FakeGitLab(), _issue())
         self.assertTrue(posted)
-        self.assertEqual(posts[0][0], "/issues/7/discussions/thread-1/notes")
-        self.assertIn("kind=summary", posts[0][1])
-        self.assertIn("reply=4", posts[0][1])
-        self.assertIn("Fixed buckets, as replied.", posts[0][1])
+        self.assertEqual(posts[-1][0], "/issues/7/discussions/thread-1/notes")
+        self.assertIn("kind=summary", posts[-1][1])
+        self.assertIn("reply=4", posts[-1][1])
+        self.assertIn("Fixed buckets, as replied.", posts[-1][1])
 
     def test_approving_the_summary_only_swaps_the_label(self):
         script = _ci_script()
@@ -429,9 +486,9 @@ class TestIssuePlan(FrappeTestCase):
             posted = script.plan_issue(FakeGitLab(), _issue())
 
         self.assertTrue(posted)
-        self.assertEqual(posts[0][0], "/issues/7/discussions/thread-fail/notes")
-        self.assertNotIn("thread-plan", posts[0][0])
-        self.assertIn("Reuse the Touch time query.", posts[0][1])
+        self.assertEqual(posts[-1][0], "/issues/7/discussions/thread-fail/notes")
+        self.assertNotIn("thread-plan", posts[-1][0])
+        self.assertIn("Reuse the Touch time query.", posts[-1][1])
 
     def test_approved_before_a_summary_does_not_close_the_plan(self):
         script = _ci_script()
@@ -467,8 +524,8 @@ class TestIssuePlan(FrappeTestCase):
         ):
             script.analysis()._SOURCE_CACHE = None
             script.plan_issue(FakeGitLab(), _issue())
-        self.assertIn("kind=summary", posts[0])
-        self.assertNotIn("kind=plan", posts[0])
+        self.assertIn("kind=summary", posts[-1])
+        self.assertNotIn("kind=plan", posts[-1])
 
     def test_poll_skips_an_issue_that_is_waiting(self):
         script = _ci_script()
@@ -508,7 +565,7 @@ class TestIssuePlan(FrappeTestCase):
             script.analysis()._SOURCE_CACHE = None
             script.poll(FakeGitLab())
         self.assertEqual(seen["labels"], "implementation plan")
-        self.assertEqual(posts, ["/issues/9/notes"])
+        self.assertEqual(posts[-1], "/issues/9/notes")
 
     def test_planning_sends_matching_repository_code(self):
         script = _ci_script()

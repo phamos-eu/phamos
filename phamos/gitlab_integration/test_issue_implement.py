@@ -342,6 +342,51 @@ class TestIssueImplement(FrappeTestCase):
             "remove_labels": "plan-drafted",
         }])
 
+    def test_a_failed_plan_point_is_named_in_the_merge_request(self):
+        script = _ci_script()
+        body = (
+            "## 3. Which files we change\n"
+            "- Create phamos/time_per_ticket_chart.py.\n"
+            "- Add the whitelisted get_time_per_ticket(projects, issue_scope, from_date, to_date).\n"
+            "- In phamos/gitlab_issue_dashboard.js, draw the chart.\n\n"
+            "Files to change:\n"
+            f"- {SOURCE}\n- {TEST}\n"
+        )
+        plan = _plan_script().comment_body(3, "plan", "6", body)
+        gl = RecordingGitLab([{"id": 8, "body": plan, "system": False}])
+        published = {}
+
+        def implement(*args, **kwargs):
+            point = args[6] if len(args) > 6 else kwargs.get("point")
+            if "gitlab_issue_dashboard.js" in str(point or ""):
+                return {
+                    "kind": "failed",
+                    "body": "The reply was not a merge request with a test.",
+                }
+            return _change()
+
+        def publish(_gl, **kwargs):
+            published.update(kwargs)
+            return {
+                "iid": 15,
+                "web_url": f"{PROJECT}/-/merge_requests/15",
+                "title": kwargs["title"],
+            }
+
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch.object(script, "call_implement", side_effect=implement),
+            patch.object(script, "run_git_publish", side_effect=publish),
+            patch.dict(os.environ, {"AI_ISSUE_REPO": root, "CI_COMMIT_REF_NAME": "develop"}),
+        ):
+            script.analysis()._SOURCE_CACHE = None
+            posted = script.implement_issue(gl, _issue())
+
+        self.assertTrue(posted)
+        self.assertIn("Not built:", published["description"])
+        self.assertIn("gitlab_issue_dashboard.js", published["description"])
+        self.assertEqual(gl.puts[0]["add_labels"], "mr-opened")
+
     def test_an_unfinished_plan_point_is_not_opened(self):
         script = _ci_script()
         body = (
@@ -356,7 +401,7 @@ class TestIssueImplement(FrappeTestCase):
 
         def implement(*args, **kwargs):
             point = args[6] if len(args) > 6 else kwargs.get("point")
-            if str(point or "").startswith("Prove"):
+            if point == TEST:
                 return {
                     "kind": "no-change",
                     "body": "I could not see the test file, so I made no edit.",
@@ -375,7 +420,7 @@ class TestIssueImplement(FrappeTestCase):
         self.assertTrue(posted)
         note = next(payload["body"] for path, payload in gl.posts if path.endswith("/notes"))
         self.assertIn("kind=failed", note)
-        self.assertIn("Prove the empty case in the test.", note)
+        self.assertIn(TEST, note)
         self.assertEqual(gl.puts[0]["add_labels"], "implement-failed")
 
     def test_an_existing_result_does_not_open_another_merge_request(self):
@@ -962,11 +1007,8 @@ class TestIssueImplement(FrappeTestCase):
             "- Prove the empty case in the test.\n\n"
             "Files to change:\n- phamos/form.js\n"
         )
-        self.assertEqual(
-            script.plan_points(steps),
-            ["Add the editor line in the form script.", "Prove the empty case in the test."],
-        )
-        self.assertEqual(script.token_budget(steps), 32000)
+        self.assertEqual(script.plan_points(steps), ["phamos/form.js"])
+        self.assertEqual(script.token_budget(steps), 16000)
         detailed = (
             "## 3. Which files we change\n"
             "- Create phamos/time_per_ticket_chart.py.\n"
@@ -983,6 +1025,21 @@ class TestIssueImplement(FrappeTestCase):
                 "In phamos/gitlab_issue_dashboard.js, draw the chart.",
             ],
         )
+        nested = (
+            "## 3. Which files we change\n"
+            "- Add the whitelisted get_time_per_ticket(projects, issue_scope, from_date, to_date).\n"
+            "- Create phamos/time_per_ticket_chart.py.\n"
+            "- It selects tickets with state closed and closed_at from from_date.\n"
+            "- In phamos/gitlab_issue_dashboard.js, draw the chart.\n"
+            "Reuse:\n"
+            "- TOUCH_TIME_SUBQUERY_SQL in gitlab_issue_dashboard.py returns touch_seconds.\n"
+        )
+        points = script.plan_points(nested)
+        self.assertEqual(len(points), 2)
+        self.assertIn("Add the whitelisted get_time_per_ticket", points[0])
+        self.assertIn("It selects tickets with state closed", points[0])
+        self.assertNotIn("TOUCH_TIME_SUBQUERY_SQL", points[0])
+        self.assertNotIn("TOUCH_TIME_SUBQUERY_SQL", points[1])
 
     def test_a_cut_off_reply_is_ignored_and_the_plan_opens_a_merge_request(self):
         script = _ci_script()

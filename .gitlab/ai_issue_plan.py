@@ -27,6 +27,7 @@ import re
 import sys
 import urllib.error
 import urllib.parse
+from datetime import datetime, timezone
 from pathlib import Path
 
 PLAN_LABEL = "implementation plan"
@@ -39,8 +40,9 @@ STANDARD_CHARS = 1_500
 MARKER = "<!-- phamos-ai-issue-plan turn={turn} kind={kind} reply={reply} -->"
 QUESTION_CAP = 8
 _MARKER_RE = re.compile(
-    r"<!-- phamos-ai-issue-plan turn=(\d+) kind=(question|summary|plan) reply=([A-Za-z0-9]+) -->"
+    r"<!-- phamos-ai-issue-plan turn=(\d+) kind=(question|summary|plan|writing) reply=([A-Za-z0-9]+) -->"
 )
+_CLAIM_SECONDS = 15 * 60
 _ACCEPT = {
     "approved", "approve", "accepted", "accept", "yes", "ok", "okay", "lgtm",
 }
@@ -88,17 +90,12 @@ Then add a heading "### What it will look like". Draw the screen after the chang
 
 ## 3. Which files we change
 For the developer who will build it, and for the job that opens the merge request. The person on the task must still be able to follow the idea. The smallest change that still delivers section 2. Put the new behaviour in one new implementation file and the tests in one new test file. An existing file is named only when it needs one short insertion that calls that new implementation file. Do not rewrite a file. At most six files, and each existing file is one edit of a few lines. A larger plan is cut off and does not land.
-Each step is one plan point, detailed enough to build without guessing. Write the step in plain words, then the names. Each step includes:
-- what we add
-- the file that gets the change
-- when the step calls something that already exists: the file path, the function or constant name, its arguments, and what it returns. Name that file even when this plan does not edit it
-- what we must not write a second time
-- the test that proves this step, and that the test fails without the change
+Each step is one plan point, detailed enough to build without guessing. The only dash bullets in this section are those steps and the Files to change list. A step line starts with Create, In, or Add, and it names the file path. What we add, the existing function, its arguments, what it returns, what we must not write a second time, and the test are sentences under that same step. They are not new dash bullets.
 Cite only paths, functions, and constants the excerpts show, plus the new implementation file and the new test file. Do not invent a name. If the excerpts do not show the function this step must call, say that in the step and do not guess.
-Then add this list. One existing function or constant per line. Skip the list when the step creates everything new.
+Then name what this plan reuses, as sentences under Reuse. Do not use a dash there. One function or constant per sentence: its name, its path, its arguments, and what it returns. Skip it when the step creates everything new.
 
 Reuse:
-- `name` in `path` — its arguments, and what it returns
+`name` in `path` — its arguments, and what it returns
 
 Then end the section with this list and nothing after it. One path per line. Only a file this change must create or edit. Use a path the excerpts show, the new implementation file, or the new test file. Leave out anything this plan says not to build.
 
@@ -540,14 +537,58 @@ def reply_discussion(notes, current):
     return (current or {}).get("discussion_id")
 
 
+def _claim_is_fresh(note):
+    """True while a plan run still owns this writing comment."""
+    created = (note or {}).get("created_at") or ""
+    if not created:
+        return True
+    try:
+        when = datetime.fromisoformat(created.replace("Z", "+00:00"))
+    except ValueError:
+        return True
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    return (datetime.now(timezone.utc) - when).total_seconds() < _CLAIM_SECONDS
+
+
+def _older_fresh_claim(notes, claim_id):
+    """A writing comment that started before this run."""
+    for note in notes or []:
+        fields = marker_fields(note.get("body"))
+        note_id = _note_id(note)
+        if not fields or fields["kind"] != "writing" or note_id is None:
+            continue
+        if note_id < claim_id and _claim_is_fresh(note):
+            return True
+    return False
+
+
 def post_note(gl, issue_iid, body, discussion_id=None):
     """Post a comment. A discussion id puts it in that thread, under the reply."""
     quoted = urllib.parse.quote(str(issue_iid), safe="")
     if discussion_id:
         discussion = urllib.parse.quote(str(discussion_id), safe="")
-        gl.post(f"/issues/{quoted}/discussions/{discussion}/notes", {"body": body})
-        return
-    gl.post(f"/issues/{quoted}/notes", {"body": body})
+        return gl.post(f"/issues/{quoted}/discussions/{discussion}/notes", {"body": body})
+    return gl.post(f"/issues/{quoted}/notes", {"body": body})
+
+
+def update_note(gl, issue_iid, note_id, body, discussion_id=None):
+    """Replace a writing comment with the plan, so the issue keeps one comment."""
+    quoted = urllib.parse.quote(str(issue_iid), safe="")
+    note = urllib.parse.quote(str(note_id), safe="")
+    if discussion_id:
+        discussion = urllib.parse.quote(str(discussion_id), safe="")
+        return gl.put(
+            f"/issues/{quoted}/discussions/{discussion}/notes/{note}",
+            {"body": body},
+        )
+    return gl.put(f"/issues/{quoted}/notes/{note}", {"body": body})
+
+
+def delete_note(gl, issue_iid, note_id):
+    quoted = urllib.parse.quote(str(issue_iid), safe="")
+    note = urllib.parse.quote(str(note_id), safe="")
+    return gl.request("DELETE", f"/issues/{quoted}/notes/{note}")
 
 
 def mark_drafted(gl, issue):
@@ -591,6 +632,10 @@ def plan_issue(gl, issue):
         print(f"Issue #{issue_iid} was approved. The label is now {DONE_LABEL}.")
         return False
 
+    if fields and fields["kind"] == "writing" and _claim_is_fresh(current):
+        print(f"Issue #{issue_iid} already has a plan being written.")
+        return False
+
     shared = analysis()
     thread = thread_text(notes)
     answered = reply_block(replies)
@@ -620,6 +665,25 @@ def plan_issue(gl, issue):
     )
     code_files += std_files
     asked = question_count(notes)
+    discussion_id = reply_discussion(notes, current)
+    claim_id = None
+    claim_discussion = discussion_id
+    if fields and fields["kind"] == "writing":
+        claim_id = _note_id(current)
+        claim_discussion = current.get("discussion_id") or discussion_id
+    if claim_id is None:
+        draft = post_note(
+            gl, issue_iid,
+            f"{MARKER.format(turn=next_turn_number(notes), kind='writing', reply='0')}\nWriting the plan.",
+            discussion_id,
+        )
+        if isinstance(draft, dict) and draft.get("id"):
+            claim_id = _note_id(draft)
+            claim_discussion = draft.get("discussion_id") or discussion_id
+            if _older_fresh_claim(newest_first(issue_comments(gl, issue_iid)), claim_id):
+                delete_note(gl, issue_iid, claim_id)
+                print(f"Issue #{issue_iid} already has a plan being written.")
+                return False
     turn = call_planner(
         title, description, thread, images, code,
         fields["kind"] if fields else None,
@@ -635,11 +699,11 @@ def plan_issue(gl, issue):
         print(f"Issue #{issue_iid}: the reply had no summary, so it was not posted.")
         return False
     reply = "0" if not replies else note_key(replies[-1])
-    discussion_id = reply_discussion(notes, current)
-    post_note(
-        gl, issue_iid, comment_body(next_turn_number(notes), kind, reply, text),
-        discussion_id,
-    )
+    body = comment_body(next_turn_number(notes), kind, reply, text)
+    if claim_id is not None:
+        update_note(gl, issue_iid, claim_id, body, claim_discussion)
+    else:
+        post_note(gl, issue_iid, body, discussion_id)
     where = f"reply in discussion {discussion_id}" if discussion_id else "new comment"
     print(
         f"Commented on issue #{issue_iid} ({kind}, {where}, "

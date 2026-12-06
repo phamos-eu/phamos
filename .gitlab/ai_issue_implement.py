@@ -494,16 +494,24 @@ _SECTION_FILES = re.compile(
     r"(?P<body>.*?)(?=^#{0,3}[ \t]*(?:\d+\.[ \t]*)?decisions\b|\Z)"
 )
 _STEP_LINE = re.compile(r"^[ \t]*[-*][ \t]+(.+)$")
+_POINT_START = re.compile(r"^(?:create|in|add)\b", re.IGNORECASE)
+_POINT_PATH = re.compile(r"[\w./-]+\.(?:py|js|html|json|css|vue)")
+
+
+def _starts_point(text):
+    """A build step names a file and starts with Create, In, or Add."""
+    return bool(_POINT_START.match(text or "") and _POINT_PATH.search(text or ""))
 
 
 def plan_points(plan):
     """The steps the plan says to build. A file list is used when there are no steps.
 
-    A bullet keeps the lines written under it, up to the next bullet. A Reuse
-    list is not a step. Those lines name existing code. They are not built.
+    A bullet that creates or edits a file keeps the lines and the detail bullets
+    under it. A sentence such as "It selects tickets" is part of that step.
+    A Reuse list is not a step.
     """
     match = _SECTION_FILES.search(plan or "")
-    steps = []
+    raw = []
     if match:
         body = re.split(r"(?m)^Files to change:\s*$", match.group("body"), maxsplit=1)[0]
         body = re.split(r"(?im)^[ \t]*reuse:\s*$", body, maxsplit=1)[0]
@@ -511,8 +519,8 @@ def plan_points(plan):
         for line in body.splitlines():
             found = _STEP_LINE.match(line)
             if found:
-                if current:
-                    steps.append(current)
+                if current is not None:
+                    raw.append(current)
                 current = " ".join(found.group(1).split())
                 continue
             if current is None:
@@ -520,16 +528,33 @@ def plan_points(plan):
             extra = " ".join(line.split())
             if extra:
                 current = f"{current} {extra}"
-        if current:
-            steps.append(current)
+        if current is not None:
+            raw.append(current)
+        steps = []
+        if any(_starts_point(text) for text in raw):
+            current = None
+            pending = []
+            for text in raw:
+                if _starts_point(text):
+                    if current:
+                        steps.append(current[:4000])
+                    prefix = " ".join(pending)
+                    pending = []
+                    current = f"{prefix} {text}".strip() if prefix else text
+                elif current:
+                    current = f"{current} {text}"
+                else:
+                    pending.append(text)
+            if current:
+                if pending:
+                    current = f"{current} {' '.join(pending)}"
+                steps.append(current[:4000])
         unique = []
         for step in steps:
-            text = step[:2000]
-            if text and text not in unique:
-                unique.append(text)
-        steps = unique
-    if steps:
-        return steps
+            if step and step not in unique:
+                unique.append(step)
+        if unique:
+            return unique
     return files_to_change(plan)
 
 
@@ -1329,6 +1354,7 @@ def implement_issue(gl, issue):
         code_files += def_files
     images = _images(gl, issue, description, notes)
     points = plan_points(plan)
+    skipped = []
     if not points:
         result = call_implement(title, description, plan, thread, images, code)
         if not result:
@@ -1358,6 +1384,10 @@ def implement_issue(gl, issue):
             if not result:
                 print(f"No implementation to post for issue #{issue_iid}.")
                 return False
+            if result.get("kind") == "failed":
+                skipped.append(point)
+                print(f"Issue #{issue_iid} skipped a plan point.")
+                continue
             if result.get("kind") != "change":
                 detail = result.get("body") or "This plan point was not completed."
                 finish(gl, issue, "failed", f"{detail}\n\nPlan point: {point}")
@@ -1378,6 +1408,20 @@ def implement_issue(gl, issue):
                 "output": int(usage.get("output") or 0),
                 "input": int(usage.get("input") or 0),
             })
+        if merged is None:
+            detail = skipped[0] if skipped else "This plan point was not completed."
+            finish(
+                gl, issue, "failed",
+                "The reply was not a merge request with a test, or a finding that "
+                f"no code change is required.\n\nPlan point: {detail}",
+            )
+            print(f"Issue #{issue_iid} left a plan point unfinished.")
+            return True
+        if skipped:
+            extra = "\n".join(f"Not built: {point}" for point in skipped)
+            merged["notes"] = "\n".join(
+                part for part in ((merged.get("notes") or "").strip(), extra) if part
+            )
         if not any("test" in item["path"].lower() for item in merged.get("files") or []):
             finish(gl, issue, "failed", "The plan's changes do not include a test.")
             print(f"Issue #{issue_iid} finished its points without a test.")
@@ -1391,7 +1435,10 @@ def implement_issue(gl, issue):
         }
         result = merged
 
-    missing = omitted_plan_files(plan, result["files"])
+    missing = [
+        path for path in omitted_plan_files(plan, result["files"])
+        if not any(path in point for point in skipped)
+    ]
     if missing:
         finish(
             gl, issue, "failed",
