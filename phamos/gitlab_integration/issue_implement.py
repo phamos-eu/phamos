@@ -1,8 +1,8 @@
 """Start the implement CI job when a GitLab issue is labelled plan-drafted.
 
 The job is .gitlab/ai_issue_implement.py. The pipeline is created with the
-Access Token on GitLab Settings. The merge request and the comment are
-created by that job with GITLAB_API_TOKEN.
+Access Token on GitLab Settings. GITLAB_API_TOKEN reads the issue and posts
+the comment. GITLAB_AI_DEVELOPER pushes the branch and opens the merge request.
 """
 
 from urllib.parse import quote

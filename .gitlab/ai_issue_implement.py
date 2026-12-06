@@ -10,7 +10,9 @@ ANTHROPIC_API_KEY is the same variable as the issue analysis.
 
 The job reads the draft plan comment. It commits the change on a branch named
 from the issue reference and the target branch, for example
-phamos/phamos#1952_develop, and opens one merge request. It then replaces
+phamos/phamos#1952_develop, and GITLAB_AI_DEVELOPER opens one merge request.
+A reply cut off by the token limit is continued until the JSON is complete,
+then that token pushes the branch and opens the merge request. It then replaces
 plan-drafted with mr-opened. When the plan states that no code change is required, it posts
 that finding and uses no-change. A reply it cannot apply uses implement-failed.
 Adding plan-drafted again retries a failed attempt, and it also retries when the
@@ -41,6 +43,7 @@ MAX_FILE_CHARS = 80_000
 MAX_EDIT_CHARS = 2_000
 MAX_EDITS = 6
 MAX_TOKENS = 6_000
+MAX_CONTINUATIONS = 2
 CODE_FILES = 6
 CODE_CHARS = 10_000
 _MARKER_RE = re.compile(
@@ -918,8 +921,57 @@ def system_prompt():
     )
 
 
+_CONTINUE = (
+    "Continue the JSON object from the next character. "
+    "Do not repeat text already written. Do not add a preamble."
+)
+
+
+def _message_text(response):
+    parts = [
+        block.text
+        for block in response.content
+        if block.type == "text" and block.text
+    ]
+    return "\n".join(parts)
+
+
+def _join_reply(previous, piece):
+    """One reply. A continuation that repeats the cut-off end is not doubled."""
+    if not previous:
+        return piece or ""
+    if not piece:
+        return previous
+    if piece.startswith(previous):
+        return piece
+    limit = min(len(previous), len(piece), 4000)
+    for size in range(limit, 0, -1):
+        if previous.endswith(piece[:size]):
+            return previous + piece[size:]
+    return previous + piece
+
+
+def _failed_reply(cut_off):
+    if cut_off:
+        return {
+            "kind": "failed",
+            "body": "The reply was cut off before the change was complete.",
+        }
+    return {
+        "kind": "failed",
+        "body": (
+            "The reply was not a merge request with a test, or a finding that "
+            "no code change is required."
+        ),
+    }
+
+
 def call_implement(title, description, plan, thread, images, code):
-    """Ask for the change. None when the API declines, so a later run can retry."""
+    """Ask for the change. None when the API declines, so a later run can retry.
+
+    A reply that stops at the token limit is continued and joined. The merge
+    request is opened only from the finished JSON.
+    """
     import anthropic
 
     shared = analysis()
@@ -944,40 +996,39 @@ def call_implement(title, description, plan, thread, images, code):
     content.append({"type": "text", "text": text})
     system = system_prompt()
     client = anthropic.Anthropic()
-    try:
-        response = client.messages.create(
-            model=shared.MODEL,
-            max_tokens=MAX_TOKENS,
-            system=system,
-            messages=[{"role": "user", "content": content}],
-        )
-    except anthropic.APIStatusError as exc:
-        shared.fail(f"Anthropic API error: {exc.status_code} {exc.message}")
-    except anthropic.APIConnectionError as exc:
-        shared.fail(f"Could not reach the Anthropic API: {exc}")
+    messages = [{"role": "user", "content": content}]
+    reply = ""
+    for attempt in range(MAX_CONTINUATIONS + 1):
+        try:
+            response = client.messages.create(
+                model=shared.MODEL,
+                max_tokens=MAX_TOKENS,
+                system=system,
+                messages=messages,
+            )
+        except anthropic.APIStatusError as exc:
+            shared.fail(f"Anthropic API error: {exc.status_code} {exc.message}")
+        except anthropic.APIConnectionError as exc:
+            shared.fail(f"Could not reach the Anthropic API: {exc}")
 
-    if response.stop_reason == "refusal":
-        print(f"Claude declined to implement this issue ({getattr(response.stop_details, 'category', None)}).")
-        return None
-    parts = [block.text for block in response.content if block.type == "text" and block.text]
-    reply = "\n".join(parts)
-    parsed = parse_implementation(reply)
-    if response.stop_reason == "max_tokens":
-        if parsed and json_fills_reply(reply):
+        if response.stop_reason == "refusal":
+            print(
+                "Claude declined to implement this issue "
+                f"({getattr(response.stop_details, 'category', None)})."
+            )
+            return None
+        reply = _join_reply(reply, _message_text(response))
+        parsed = parse_implementation(reply)
+        cut_off = response.stop_reason == "max_tokens"
+        if parsed and (not cut_off or json_fills_reply(reply)):
             return parsed
-        return {
-            "kind": "failed",
-            "body": "The reply was cut off before the change was complete.",
-        }
-    if parsed:
-        return parsed
-    return {
-        "kind": "failed",
-        "body": (
-            "The reply was not a merge request with a test, or a finding that "
-            "no code change is required."
-        ),
-    }
+        if not cut_off or attempt == MAX_CONTINUATIONS or not reply.strip():
+            return _failed_reply(cut_off)
+        messages = [
+            {"role": "user", "content": content},
+            {"role": "assistant", "content": reply},
+            {"role": "user", "content": _CONTINUE},
+        ]
 
 
 def _images(gl, issue, description, notes):

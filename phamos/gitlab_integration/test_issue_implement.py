@@ -818,3 +818,66 @@ class TestIssueImplement(FrappeTestCase):
             failed = run(body)
             self.assertEqual(failed["kind"], "failed")
             self.assertIn("cut off", failed["body"])
+
+    def test_a_cut_off_reply_is_continued_and_the_developer_opens_the_merge_request(self):
+        script = _ci_script()
+        head = (
+            '{"kind":"change","title":"Show the editor","description":"Why",'
+            '"files":[{"path":"phamos/test_form.py","content":"def test_'
+        )
+        tail = 'form():\\n    pass\\n"}]}'
+        plan = _plan_script().comment_body(3, "plan", "6", PLAN)
+        gl = RecordingGitLab([{"id": 8, "body": plan, "system": False}])
+        published = {}
+
+        def publish(gitlab, **kwargs):
+            published.update(kwargs)
+            return {
+                "iid": 15,
+                "web_url": f"{PROJECT}/-/merge_requests/15",
+                "title": kwargs["title"],
+            }
+
+        responses = []
+        for body, reason in ((head, "max_tokens"), (tail, "end_turn")):
+            block = MagicMock()
+            block.type = "text"
+            block.text = body
+            response = MagicMock()
+            response.stop_reason = reason
+            response.content = [block]
+            responses.append(response)
+        client = MagicMock()
+        client.messages.create.side_effect = responses
+        anthropic = types.ModuleType("anthropic")
+        anthropic.Anthropic = MagicMock(return_value=client)
+        anthropic.APIStatusError = type("APIStatusError", (Exception,), {})
+        anthropic.APIConnectionError = type("APIConnectionError", (Exception,), {})
+
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch.dict(sys.modules, {"anthropic": anthropic}),
+            patch.object(script, "run_git_publish", side_effect=publish),
+            patch.dict(os.environ, {"AI_ISSUE_REPO": root, "CI_COMMIT_REF_NAME": "develop"}),
+        ):
+            script.analysis()._SOURCE_CACHE = None
+            posted = script.implement_issue(gl, _issue())
+
+        self.assertTrue(posted)
+        self.assertEqual(client.messages.create.call_count, 2)
+        continued = client.messages.create.call_args_list[1].kwargs["messages"]
+        self.assertEqual(continued[1], {"role": "assistant", "content": head})
+        self.assertEqual(continued[2]["content"], script._CONTINUE)
+        self.assertEqual(published["branch"], "phamos/phamos#7_develop")
+        self.assertEqual(
+            published["files"],
+            [{
+                "action": "create",
+                "file_path": "phamos/test_form.py",
+                "content": "def test_form():\n    pass\n",
+            }],
+        )
+        note = next(payload["body"] for path, payload in gl.posts if path == "/issues/7/notes")
+        self.assertIn("kind=mr", note)
+        self.assertIn("mr=15", note)
+        self.assertEqual(gl.puts[0]["add_labels"], "mr-opened")
