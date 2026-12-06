@@ -494,16 +494,24 @@ _SECTION_FILES = re.compile(
     r"(?P<body>.*?)(?=^#{0,3}[ \t]*(?:\d+\.[ \t]*)?decisions\b|\Z)"
 )
 _STEP_LINE = re.compile(r"^[ \t]*[-*][ \t]+(.+)$")
+_POINT_START = re.compile(r"^(?:create|in|add)\b", re.IGNORECASE)
+_POINT_PATH = re.compile(r"[\w./-]+\.(?:py|js|html|json|css|vue)")
+
+
+def _starts_point(text):
+    """A build step names a file and starts with Create, In, or Add."""
+    return bool(_POINT_START.match(text or "") and _POINT_PATH.search(text or ""))
 
 
 def plan_points(plan):
     """The steps the plan says to build. A file list is used when there are no steps.
 
-    A bullet keeps the lines written under it, up to the next bullet. A Reuse
-    list is not a step. Those lines name existing code. They are not built.
+    A bullet that creates or edits a file keeps the lines and the detail bullets
+    under it. A sentence such as "It selects tickets" is part of that step.
+    A Reuse list is not a step.
     """
     match = _SECTION_FILES.search(plan or "")
-    steps = []
+    raw = []
     if match:
         body = re.split(r"(?m)^Files to change:\s*$", match.group("body"), maxsplit=1)[0]
         body = re.split(r"(?im)^[ \t]*reuse:\s*$", body, maxsplit=1)[0]
@@ -511,8 +519,8 @@ def plan_points(plan):
         for line in body.splitlines():
             found = _STEP_LINE.match(line)
             if found:
-                if current:
-                    steps.append(current)
+                if current is not None:
+                    raw.append(current)
                 current = " ".join(found.group(1).split())
                 continue
             if current is None:
@@ -520,16 +528,28 @@ def plan_points(plan):
             extra = " ".join(line.split())
             if extra:
                 current = f"{current} {extra}"
-        if current:
-            steps.append(current)
+        if current is not None:
+            raw.append(current)
+        if any(_starts_point(text) for text in raw):
+            steps = []
+            current = None
+            for text in raw:
+                if _starts_point(text):
+                    if current:
+                        steps.append(current[:4000])
+                    current = text
+                elif current:
+                    current = f"{current} {text}"
+            if current:
+                steps.append(current[:4000])
+        else:
+            steps = [text[:4000] for text in raw if text]
         unique = []
         for step in steps:
-            text = step[:2000]
-            if text and text not in unique:
-                unique.append(text)
-        steps = unique
-    if steps:
-        return steps
+            if step and step not in unique:
+                unique.append(step)
+        if unique:
+            return unique
     return files_to_change(plan)
 
 

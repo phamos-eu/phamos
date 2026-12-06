@@ -983,6 +983,19 @@ class TestIssueImplement(FrappeTestCase):
                 "In phamos/gitlab_issue_dashboard.js, draw the chart.",
             ],
         )
+        nested = (
+            "## 3. Which files we change\n"
+            "- Create phamos/time_per_ticket_chart.py.\n"
+            "- It selects tickets with state closed and closed_at from from_date.\n"
+            "- In phamos/gitlab_issue_dashboard.js, draw the chart.\n"
+            "Reuse:\n"
+            "- TOUCH_TIME_SUBQUERY_SQL in gitlab_issue_dashboard.py returns touch_seconds.\n"
+        )
+        points = script.plan_points(nested)
+        self.assertEqual(len(points), 2)
+        self.assertIn("It selects tickets with state closed", points[0])
+        self.assertNotIn("TOUCH_TIME_SUBQUERY_SQL", points[0])
+        self.assertNotIn("TOUCH_TIME_SUBQUERY_SQL", points[1])
 
     def test_a_cut_off_reply_is_ignored_and_the_plan_opens_a_merge_request(self):
         script = _ci_script()
