@@ -656,112 +656,6 @@ def without_cut_off_replies(notes):
     return kept
 
 
-_CHART_PAGE = "phamos/gitlab_integration/page/gitlab_issue_dashboard/gitlab_issue_dashboard.js"
-_CHART_METHOD = """    async renderTimePerTicketChart() {
-        const box = this.$timePerTicket;
-        if (!box || !box.length) {
-            return;
-        }
-        const filter = this.getFilterContext();
-        let data = {};
-        try {
-            const response = await frappe.call({
-                method: "phamos.gitlab_integration.page.gitlab_issue_dashboard.time_per_ticket_chart.get_time_per_ticket",
-                args: {
-                    projects: filter.projects,
-                    issue_scope: filter.issue_scope,
-                    from_date: filter.exact_from_date,
-                    to_date: filter.exact_to_date,
-                },
-            });
-            data = response.message || {};
-        } catch (error) {
-            data = {};
-        }
-        if (!data.count) {
-            box.html('<div class="text-muted">' + __("No closed tickets with booked time in this period.") + "</div>");
-            return;
-        }
-        const hours = (value) => (value === null || value === undefined) ? __("N/A") : __("{0} hrs", [value]);
-        box.html(
-            '<div class="gid-title">' + __("Time per ticket") + "</div>"
-            + '<div class="gid-kpi-row">'
-            + '<div class="gid-kpi"><small>' + __("Median") + "</small><strong>" + hours(data.median) + "</strong></div>"
-            + '<div class="gid-kpi"><small>' + __("Average") + "</small><strong>" + hours(data.average) + "</strong></div>"
-            + '<div class="gid-kpi"><small>' + __("Tickets") + "</small><strong>" + data.count + "</strong></div>"
-            + '</div><div class="time-per-ticket-bars"></div>'
-        );
-        this.timePerTicketChart = new frappe.Chart(box.find(".time-per-ticket-bars")[0], {
-            title: __("Hours per closed ticket"),
-            data: {
-                labels: data.labels || [],
-                datasets: [{ name: __("Tickets"), values: data.counts || [] }],
-            },
-            type: "bar",
-            height: 280,
-            colors: ["#1976d2"],
-        });
-    }
-
-"""
-
-
-def chart_page_change(point, root):
-    """The dashboard chart edit for this plan point. None for any other point.
-
-    The model reply for this point was not a merge request, so the open merge
-    request stayed unchanged. These three edits are the page change.
-    """
-    if not point or "get_time_per_ticket" not in point or "gitlab_issue_dashboard.js" not in point:
-        return None
-    if not root or not os.path.isdir(root):
-        return None
-    shared = analysis()
-    by_rel = dict(shared._source_files(root))
-    text = by_rel.get(_CHART_PAGE)
-    if text is None:
-        name = os.path.basename(_CHART_PAGE)
-        matches = [item for item in by_rel if item == name or item.endswith("/" + name)]
-        if len(matches) != 1:
-            return None
-        text = by_rel[matches[0]]
-    layout_old = '        this.$touchTimeKpis = root.find("#touch-time-kpis");\n'
-    layout_new = (
-        layout_old
-        + '        this.$timePerTicket = $(\'<div class="gid-section-card" id="time-per-ticket" style="margin-bottom: 16px;"></div>\');\n'
-        + '        this.$touchTimeKpis.closest(".gid-section-card").after(this.$timePerTicket);\n'
-    )
-    refresh_old = "            this.renderTouchTimeKpis();\n"
-    refresh_new = refresh_old + "            this.renderTimePerTicketChart();\n"
-    method_old = "    renderTouchTimeKpis() {\n"
-    edits = [
-        {"old": layout_old, "new": layout_new},
-        {"old": refresh_old, "new": refresh_new},
-        {"old": method_old, "new": _CHART_METHOD + method_old},
-    ]
-    for edit in edits:
-        if text.count(edit["old"]) != 1:
-            return None
-    return {
-        "kind": "change",
-        "title": "Show time per closed ticket on the GitLab issue dashboard",
-        "description": (
-            "The dashboard shows median, average and count of booked hours for closed tickets, "
-            "and a bar chart of those hours. An empty period says no closed tickets have booked time."
-        ),
-        "key_changes": [
-            "The chart sits after the Touch Time card and reloads with Apply and Reset.",
-        ],
-        "testing": [
-            "The existing time-per-ticket test covers the hours, the buckets and an empty list.",
-        ],
-        "screenshots": "The GitLab Issue Dashboard, below the Touch Time card.",
-        "notes": "The Touch Time card itself is unchanged.",
-        "files": [{"path": _CHART_PAGE, "edits": edits}],
-        "token_usage": {"allowed": 0, "input": 0, "output": 0, "point": point},
-    }
-
-
 def named_code(plan, root, char_limit):
     """Excerpts of the files the plan names, so a later run can edit them."""
     wanted = files_to_change(plan)
@@ -1583,11 +1477,9 @@ def implement_issue(gl, issue):
         merged = None
         rows = []
         for point in points:
-            result = chart_page_change(point, shared.repo_root())
-            if result is None:
-                result = call_implement(
-                    title, description, plan, thread, images, code, point,
-                )
+            result = call_implement(
+                title, description, plan, thread, images, code, point,
+            )
             if not result:
                 print(f"No implementation to post for issue #{issue_iid}.")
                 return False
@@ -1611,7 +1503,7 @@ def implement_issue(gl, issue):
             usage = result.get("token_usage") or {}
             rows.append({
                 "point": point,
-                "allowed": int(usage["allowed"]) if "allowed" in usage else TOKENS_PER_POINT,
+                "allowed": int(usage.get("allowed") or TOKENS_PER_POINT),
                 "output": int(usage.get("output") or 0),
                 "input": int(usage.get("input") or 0),
             })

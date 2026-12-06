@@ -541,60 +541,6 @@ class TestIssueImplement(FrappeTestCase):
         self.assertEqual(gl.puts[0]["add_labels"], "mr ready for merge")
         self.assertIn("mr-opened", gl.puts[0]["remove_labels"])
 
-    def test_the_script_writes_the_dashboard_chart_onto_the_open_merge_request(self):
-        script = _ci_script()
-        root = Path(__file__).resolve().parents[2]
-        page = root / "phamos/gitlab_integration/page/gitlab_issue_dashboard/gitlab_issue_dashboard.js"
-        page_path = "phamos/gitlab_integration/page/gitlab_issue_dashboard/gitlab_issue_dashboard.js"
-        body = (
-            "## 3. Which files we change\n"
-            "- Create phamos/gitlab_integration/page/gitlab_issue_dashboard/time_per_ticket_chart.py.\n"
-            "- In phamos/gitlab_integration/page/gitlab_issue_dashboard/gitlab_issue_dashboard.js, "
-            "add the chart after the Touch Time card and call get_time_per_ticket.\n\n"
-            "Files to change:\n"
-            "- phamos/gitlab_integration/page/gitlab_issue_dashboard/time_per_ticket_chart.py\n"
-            "- phamos/gitlab_integration/page/gitlab_issue_dashboard/gitlab_issue_dashboard.js\n"
-        )
-        plan = _plan_script().comment_body(3, "plan", "6", body)
-        published = {}
-
-        def publish(_gl, **kwargs):
-            published.update(kwargs)
-            return {"iid": 15, "web_url": f"{PROJECT}/-/merge_requests/15", "title": kwargs["title"]}
-
-        with (
-            patch.object(script, "call_implement", side_effect=AssertionError("model ran")),
-            patch.object(script, "run_git_publish", side_effect=publish),
-            patch.object(script, "changed_paths", return_value=[
-                "phamos/gitlab_integration/page/gitlab_issue_dashboard/time_per_ticket_chart.py",
-                "phamos/gitlab_integration/page/gitlab_issue_dashboard/test_time_per_ticket_chart.py",
-            ]),
-            patch.dict(os.environ, {"AI_ISSUE_REPO": str(root), "CI_COMMIT_REF_NAME": "develop"}),
-        ):
-            script.analysis()._SOURCE_CACHE = None
-            issue = _issue(labels=["mr-opened"])
-            gl = RecordingGitLab(
-                [{"id": 8, "body": plan, "system": False}],
-                files={page_path: page.read_text(encoding="utf-8")},
-                mrs=[{
-                    "iid": 15,
-                    "state": "opened",
-                    "source_branch": script.branch_name(issue),
-                    "title": "Add the chart",
-                }],
-            )
-            posted = script.implement_issue(gl, issue)
-
-        self.assertTrue(posted)
-        self.assertEqual(gl.puts[0]["add_labels"], "mr ready for merge")
-        self.assertEqual(published["files"][0]["file_path"], page_path)
-        updated = published["files"][0]["content"]
-        self.assertIn("No closed tickets with booked time in this period.", updated)
-        self.assertIn("this.renderTimePerTicketChart();", updated)
-        self.assertIn('id="time-per-ticket"', updated)
-        self.assertEqual(updated.count("this.renderTouchTimeKpis();"), 1)
-        self.assertIn("this.$touchTimeKpis.html(html);", updated)
-
     def test_a_follow_up_edit_uses_the_test_already_on_the_merge_request(self):
         script = _ci_script()
         body = (
