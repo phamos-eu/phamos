@@ -10,10 +10,10 @@ issue analysis: ANTHROPIC_API_KEY and GITLAB_API_TOKEN.
 The label stays on the issue while the draft is in progress. Each comment is
 the plan. It starts with the summary, then what we will do, which files we
 change, and the decisions still open. A later run reads every message on the
-issue. It posts the plan again as a reply on the plan's own thread. Replying
-"approved", with nothing added after it, only replaces the label with
-plan-drafted. The plan is not posted again. A message added after that
-approval is part of the next plan, still in the same thread.
+issue and posts the plan again as a reply on the last message. It does not
+open a new thread. Replying "approved", with nothing added after it, only
+replaces the label with plan-drafted. The plan is not posted again. A message
+added after that approval is part of the next plan.
 This does not write code. The plan-drafted label starts ai_issue_implement,
 which opens one merge request and does not merge it.
 """
@@ -530,6 +530,16 @@ def reply_block(replies):
     )
 
 
+def reply_discussion(notes, current):
+    """The thread of the latest message, so the plan is a reply, not a new thread."""
+    for note in notes or []:
+        if note.get("system") or not (note.get("body") or "").strip():
+            continue
+        if note.get("discussion_id"):
+            return note.get("discussion_id")
+    return (current or {}).get("discussion_id")
+
+
 def post_note(gl, issue_iid, body, discussion_id=None):
     """Post a comment. A discussion id puts it in that thread, under the reply."""
     quoted = urllib.parse.quote(str(issue_iid), safe="")
@@ -625,9 +635,7 @@ def plan_issue(gl, issue):
         print(f"Issue #{issue_iid}: the reply had no summary, so it was not posted.")
         return False
     reply = "0" if not replies else note_key(replies[-1])
-    discussion_id = (current or {}).get("discussion_id")
-    if not discussion_id and replies:
-        discussion_id = replies[-1].get("discussion_id")
+    discussion_id = reply_discussion(notes, current)
     post_note(
         gl, issue_iid, comment_body(next_turn_number(notes), kind, reply, text),
         discussion_id,

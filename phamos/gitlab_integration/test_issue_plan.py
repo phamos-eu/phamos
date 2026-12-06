@@ -429,8 +429,8 @@ class TestIssuePlan(FrappeTestCase):
             posted = script.plan_issue(FakeGitLab(), _issue())
 
         self.assertTrue(posted)
-        self.assertEqual(posts[0][0], "/issues/7/discussions/thread-plan/notes")
-        self.assertNotIn("thread-fail", posts[0][0])
+        self.assertEqual(posts[0][0], "/issues/7/discussions/thread-fail/notes")
+        self.assertNotIn("thread-plan", posts[0][0])
         self.assertIn("Reuse the Touch time query.", posts[0][1])
 
     def test_approved_before_a_summary_does_not_close_the_plan(self):
