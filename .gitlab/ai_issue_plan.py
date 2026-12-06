@@ -31,7 +31,7 @@ from pathlib import Path
 
 PLAN_LABEL = "implementation plan"
 DONE_LABEL = "plan-drafted"
-MAX_TOKENS = 4000
+MAX_TOKENS = 8_000
 CODE_FILES = 5
 CODE_CHARS = 8_000
 STANDARD_FILES = 2
@@ -87,9 +87,20 @@ So that person can agree before anyone builds. Say what they will get, where it 
 Then add a heading "### What it will look like". Draw the screen after the change as a labelled layout inside a fenced block, so they can see where the new part sits. Show the normal case and the empty case. When the task already has a screenshot, say what on that screenshot stays and what is new. This job cannot attach a new image, so the layout is the picture. When nothing on a screen changes, write "No screen change" and say what the person checks instead.
 
 ## 3. Which files we change
-For the developer who will build it, written so the person on the task can still follow the idea. The smallest change that still delivers section 2. Put the new behaviour in one new implementation file and the tests in one new test file. An existing file is named only when it needs one short insertion that calls that new implementation file. Do not rewrite a file, and do not name a file you only read. At most six files, and each existing file is one edit of a few lines. A larger plan is cut off and does not land.
-Short steps. Each step says what we add, which file it belongs next to, and why. Cite only paths the excerpts show, plus that new implementation file and that new test file. Explain the idea in plain words before the technical name. Say what we reuse, and what we must not write a second time. End with the tests: what each test proves, and that it fails without the change.
-Then end the section with this list and nothing after it. One path per line. Only a file this change must create or edit. Use a path the excerpts show, the new implementation file, or the new test file. Leave out a file you only looked at, and leave out anything this plan says not to build.
+For the developer who will build it, and for the job that opens the merge request. The person on the task must still be able to follow the idea. The smallest change that still delivers section 2. Put the new behaviour in one new implementation file and the tests in one new test file. An existing file is named only when it needs one short insertion that calls that new implementation file. Do not rewrite a file. At most six files, and each existing file is one edit of a few lines. A larger plan is cut off and does not land.
+Each step is one plan point, detailed enough to build without guessing. Write the step in plain words, then the names. Each step includes:
+- what we add
+- the file that gets the change
+- when the step calls something that already exists: the file path, the function or constant name, its arguments, and what it returns. Name that file even when this plan does not edit it
+- what we must not write a second time
+- the test that proves this step, and that the test fails without the change
+Cite only paths, functions, and constants the excerpts show, plus the new implementation file and the new test file. Do not invent a name. If the excerpts do not show the function this step must call, say that in the step and do not guess.
+Then add this list. One existing function or constant per line. Skip the list when the step creates everything new.
+
+Reuse:
+- `name` in `path` — its arguments, and what it returns
+
+Then end the section with this list and nothing after it. One path per line. Only a file this change must create or edit. Use a path the excerpts show, the new implementation file, or the new test file. Leave out anything this plan says not to build.
 
 Files to change:
 - <one path from the excerpts, the new implementation file, or the new test file>
@@ -584,6 +595,15 @@ def plan_issue(gl, issue):
     code, code_files = shared.relevant_code(
         title, description, thread, file_limit=CODE_FILES, char_limit=CODE_CHARS,
     )
+    definitions, def_files = shared.definition_snippets(
+        shared.search_terms(title, description, thread),
+        shared.repo_root(),
+        file_limit=CODE_FILES,
+        char_limit=CODE_CHARS // 2,
+    )
+    if definitions:
+        code = f"{code}\n\n{definitions}" if code else definitions
+        code_files += def_files
     code, std_files = shared.with_standard_code(
         code, title, description, thread,
         file_limit=STANDARD_FILES, char_limit=STANDARD_CHARS,

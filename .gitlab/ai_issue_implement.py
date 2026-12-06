@@ -1272,6 +1272,15 @@ def implement_issue(gl, issue):
     if named:
         code = named + ("\n\n" + code if code else "")
         code_files += named_files
+    definitions, def_files = shared.definition_snippets(
+        shared.search_terms(focus, plan[:6000]),
+        shared.repo_root(),
+        file_limit=CODE_FILES,
+        char_limit=CODE_CHARS // 2,
+    )
+    if definitions:
+        code = f"{code}\n\n{definitions}" if code else definitions
+        code_files += def_files
     images = _images(gl, issue, description, notes)
     points = plan_points(plan)
     if not points:

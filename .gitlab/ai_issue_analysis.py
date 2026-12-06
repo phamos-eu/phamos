@@ -379,6 +379,75 @@ def _snippet(text, terms, window_limit=3):
     return "\n...\n".join(parts)
 
 
+_DEF_NAME = re.compile(
+    r"^[ \t]*(?:async\s+def|def|class|function|export\s+function)\s+([A-Za-z_][\w]*)"
+    r"|^\s*([A-Z][A-Z0-9_]{3,})\s*="
+)
+
+
+def _defined_name(line):
+    match = _DEF_NAME.match(line or "")
+    if not match:
+        return None
+    return match.group(1) or match.group(2)
+
+
+def definition_snippets(terms, root, file_limit=6, char_limit=8_000, line_limit=40):
+    """Functions and constants whose names match the search terms.
+
+    A short window around the first mention can miss the real function later
+    in the same file. The plan and the merge request need that definition.
+    """
+    wanted = []
+    for term in terms or []:
+        word = str(term).lower()
+        if len(word) >= 4 and word not in wanted:
+            wanted.append(word)
+    if not wanted or not root or not os.path.isdir(root):
+        return "", 0
+    parts = []
+    used = 0
+    kept = 0
+    for rel, text in _source_files(root):
+        if kept >= file_limit or used >= char_limit:
+            break
+        lines = text.splitlines()
+        blocks = []
+        index = 0
+        while index < len(lines) and len(blocks) < 3:
+            name = _defined_name(lines[index])
+            if not name or not any(term in name.lower() for term in wanted):
+                index += 1
+                continue
+            indent = len(lines[index]) - len(lines[index].lstrip(" \t"))
+            end = min(len(lines), index + line_limit)
+            for cursor in range(index + 1, end):
+                nxt = _defined_name(lines[cursor])
+                if not nxt:
+                    continue
+                nxt_indent = len(lines[cursor]) - len(lines[cursor].lstrip(" \t"))
+                if nxt_indent <= indent:
+                    end = cursor
+                    break
+            block = "\n".join(
+                f"{index + offset + 1}: {lines[index + offset]}"
+                for offset in range(end - index)
+            )
+            blocks.append(block)
+            index = end
+        if not blocks:
+            continue
+        chunk = f"### {rel}\n" + "\n...\n".join(blocks)
+        if used and used + len(chunk) > char_limit:
+            break
+        if len(chunk) > char_limit:
+            chunk = chunk[:char_limit]
+        parts.append(chunk)
+        used += len(chunk)
+        kept += 1
+    return "\n\n".join(parts), kept
+
+
 def read_app_version(app_dir):
     """The __version__ of a Frappe app checkout, or '' when it has none."""
     package = os.path.basename(os.path.abspath(app_dir))

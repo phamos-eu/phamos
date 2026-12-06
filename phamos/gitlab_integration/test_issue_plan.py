@@ -549,6 +549,22 @@ class TestIssuePlan(FrappeTestCase):
         self.assertIn("phamos/timesheet_record.py", seen["code"])
         self.assertIn("create_timesheet_record_from_action_panel", seen["code"])
 
+    def test_a_later_function_definition_is_sent_with_the_plan(self):
+        script = _ci_script()
+        filler = "touch_time_days = 1\n" * 30
+        source = filler + "def _build_touch_time_kpis(from_date, to_date, projects, issue_scope='both'):\n    return {'filtered': 1}\n"
+        with tempfile.TemporaryDirectory() as root:
+            os.makedirs(os.path.join(root, "phamos"))
+            with open(os.path.join(root, "phamos", "dashboard.py"), "w", encoding="utf-8") as handle:
+                handle.write(source)
+            script.analysis()._SOURCE_CACHE = None
+            text, count = script.analysis().definition_snippets(
+                ["touch", "time"], root, file_limit=4, char_limit=4000,
+            )
+        self.assertEqual(count, 1)
+        self.assertIn("def _build_touch_time_kpis", text)
+        self.assertIn("phamos/dashboard.py", text)
+
     def test_parse_and_approval(self):
         script = _ci_script()
         self.assertEqual(
@@ -611,9 +627,12 @@ class TestIssuePlan(FrappeTestCase):
         self.assertIn("one new implementation file", text)
         self.assertIn("one new test file", text)
         self.assertIn("one short insertion", text)
+        self.assertIn("detailed enough to build without guessing", text)
+        self.assertIn("what it returns", text)
+        self.assertIn("Reuse:", text)
         self.assertNotIn("disable-model-invocation", text)
         shared = script.analysis()
         roles = ("senior-functional-consultant", "functional-manager", "senior-developer")
         self.assertLess(len(shared.role_brief(*roles)), len(shared.role_preamble(*roles)) // 2)
-        self.assertEqual(script.MAX_TOKENS, 4000)
+        self.assertEqual(script.MAX_TOKENS, 8000)
         self.assertEqual(script.CODE_CHARS, 8000)
