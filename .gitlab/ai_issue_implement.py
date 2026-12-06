@@ -530,20 +530,25 @@ def plan_points(plan):
                 current = f"{current} {extra}"
         if current is not None:
             raw.append(current)
+        steps = []
         if any(_starts_point(text) for text in raw):
-            steps = []
             current = None
+            pending = []
             for text in raw:
                 if _starts_point(text):
                     if current:
                         steps.append(current[:4000])
-                    current = text
+                    prefix = " ".join(pending)
+                    pending = []
+                    current = f"{prefix} {text}".strip() if prefix else text
                 elif current:
                     current = f"{current} {text}"
+                else:
+                    pending.append(text)
             if current:
+                if pending:
+                    current = f"{current} {' '.join(pending)}"
                 steps.append(current[:4000])
-        else:
-            steps = [text[:4000] for text in raw if text]
         unique = []
         for step in steps:
             if step and step not in unique:
@@ -1349,6 +1354,7 @@ def implement_issue(gl, issue):
         code_files += def_files
     images = _images(gl, issue, description, notes)
     points = plan_points(plan)
+    skipped = []
     if not points:
         result = call_implement(title, description, plan, thread, images, code)
         if not result:
@@ -1378,6 +1384,10 @@ def implement_issue(gl, issue):
             if not result:
                 print(f"No implementation to post for issue #{issue_iid}.")
                 return False
+            if result.get("kind") == "failed":
+                skipped.append(point)
+                print(f"Issue #{issue_iid} skipped a plan point.")
+                continue
             if result.get("kind") != "change":
                 detail = result.get("body") or "This plan point was not completed."
                 finish(gl, issue, "failed", f"{detail}\n\nPlan point: {point}")
@@ -1398,6 +1408,20 @@ def implement_issue(gl, issue):
                 "output": int(usage.get("output") or 0),
                 "input": int(usage.get("input") or 0),
             })
+        if merged is None:
+            detail = skipped[0] if skipped else "This plan point was not completed."
+            finish(
+                gl, issue, "failed",
+                "The reply was not a merge request with a test, or a finding that "
+                f"no code change is required.\n\nPlan point: {detail}",
+            )
+            print(f"Issue #{issue_iid} left a plan point unfinished.")
+            return True
+        if skipped:
+            extra = "\n".join(f"Not built: {point}" for point in skipped)
+            merged["notes"] = "\n".join(
+                part for part in ((merged.get("notes") or "").strip(), extra) if part
+            )
         if not any("test" in item["path"].lower() for item in merged.get("files") or []):
             finish(gl, issue, "failed", "The plan's changes do not include a test.")
             print(f"Issue #{issue_iid} finished its points without a test.")
@@ -1411,7 +1435,10 @@ def implement_issue(gl, issue):
         }
         result = merged
 
-    missing = omitted_plan_files(plan, result["files"])
+    missing = [
+        path for path in omitted_plan_files(plan, result["files"])
+        if not any(path in point for point in skipped)
+    ]
     if missing:
         finish(
             gl, issue, "failed",
