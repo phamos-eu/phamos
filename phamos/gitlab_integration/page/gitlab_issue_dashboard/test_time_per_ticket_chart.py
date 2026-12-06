@@ -53,10 +53,6 @@ def _make_issue(project, closed_at):
 
 
 def _make_timesheet(issue, hours, docstatus):
-	table_fields = frappe.get_meta('Timesheet').get_table_fields()
-	fieldname = next((df.fieldname for df in table_fields if df.options == 'Timesheet Record'), None)
-	assert fieldname, 'Timesheet has no table field for Timesheet Record'
-
 	timesheet = frappe.get_doc(
 		{
 			'doctype': 'Timesheet',
@@ -67,14 +63,12 @@ def _make_timesheet(issue, hours, docstatus):
 	_stamp(timesheet)
 	timesheet.db_insert()
 
+	# The chart joins on Timesheet Record.timesheet, not the parent link.
 	record = frappe.get_doc(
 		{
 			'doctype': 'Timesheet Record',
 			'name': frappe.generate_hash(length=10),
-			'parent': timesheet.name,
-			'parenttype': 'Timesheet',
-			'parentfield': fieldname,
-			'idx': 1,
+			'timesheet': timesheet.name,
 			'gitlab_issue': issue,
 			'actual_time': hours * 3600,
 		}
