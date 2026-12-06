@@ -43,6 +43,8 @@ class GitLabIssueDashboard {
         this.$resetBtn = root.find("#gid-reset-filters");
         this.$leadTimeKpis = root.find("#lead-time-kpis");
         this.$touchTimeKpis = root.find("#touch-time-kpis");
+        this.$timePerTicketKpis = root.find("#time-per-ticket-kpis");
+        this.$timePerTicketChart = root.find("#time-per-ticket-chart");
         this.$cycleTimeKpis = root.find("#cycle-time-kpis");
         this.$agingKpis = root.find("#aging-kpis");
         this.$agingProjectKpis = root.find("#aging-project-kpis");
@@ -92,6 +94,7 @@ class GitLabIssueDashboard {
                 this.renderAgingChart();
                 this.renderFlowChart();
                 this.renderLifetimeTicketsChart();
+                this.renderTimePerTicketChart();
             }
         });
 
@@ -371,6 +374,57 @@ class GitLabIssueDashboard {
         }
     }
 
+    async loadTimePerTicket() {
+        const { projects, issue_scope, exact_from_date, exact_to_date } = this.getFilterContext();
+        try {
+            const response = await frappe.call({
+                method: "phamos.gitlab_integration.page.gitlab_issue_dashboard.time_per_ticket_chart.get_time_per_ticket",
+                args: {
+                    projects,
+                    issue_scope,
+                    from_date: exact_from_date,
+                    to_date: exact_to_date,
+                },
+            });
+            this.timePerTicket = response.message || {};
+        } catch (error) {
+            this.timePerTicket = {};
+            console.error(error);
+        }
+        this.renderTimePerTicketChart();
+    }
+
+    renderTimePerTicketChart() {
+        this.destroyChart(this.timePerTicketChart);
+        this.timePerTicketChart = null;
+        this.$timePerTicketChart.empty();
+
+        const data = this.timePerTicket || {};
+        const counts = data.counts || [];
+        const hoursText = (value) => (value == null ? __("—") : value);
+        this.$timePerTicketKpis.html(`
+            <div class="gid-kpi"><small>${__("Tickets")}</small><strong>${data.count || 0}</strong></div>
+            <div class="gid-kpi"><small>${__("Median hours")}</small><strong>${hoursText(data.median)}</strong></div>
+            <div class="gid-kpi"><small>${__("Average hours")}</small><strong>${hoursText(data.average)}</strong></div>
+        `);
+
+        if (!counts.some((count) => count)) {
+            this.$timePerTicketChart.html(`<p class="text-muted">${__("No data found for selected filters.")}</p>`);
+            return;
+        }
+
+        this.timePerTicketChart = new frappe.Chart(this.$timePerTicketChart[0], {
+            title: __("Hours per closed ticket"),
+            data: {
+                labels: data.labels || [],
+                datasets: [{ name: __("Tickets"), values: counts }],
+            },
+            type: "bar",
+            height: 300,
+            colors: [this.getChartColors("flow")[0]],
+        });
+    }
+
     async loadData() {
         try {
             frappe.dom.freeze(__("Loading dashboard..."));
@@ -414,6 +468,7 @@ class GitLabIssueDashboard {
             this.renderAgingChart();
             this.renderFlowChart();
             this.renderFlowTable();
+            await this.loadTimePerTicket();
         } catch (error) {
             frappe.msgprint({
                 title: __("Dashboard Error"),
