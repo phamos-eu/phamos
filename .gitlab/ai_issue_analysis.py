@@ -383,21 +383,13 @@ _DEF_NAME = re.compile(
     r"^[ \t]*(?:async\s+def|def|class|function|export\s+function)\s+([A-Za-z_][\w]*)"
     r"|^\s*([A-Z][A-Z0-9_]{3,})\s*="
 )
-_JS_METHOD = re.compile(r"^[ \t]*(?:async\s+)?([A-Za-z_][\w]*)\s*\([^;]*\)\s*\{")
-_JS_SKIP = {
-    "if", "for", "while", "switch", "catch", "with", "function", "return",
-    "else", "try", "do", "new", "typeof", "await", "async",
-}
 
 
 def _defined_name(line):
     match = _DEF_NAME.match(line or "")
-    if match:
-        return match.group(1) or match.group(2)
-    found = _JS_METHOD.match(line or "")
-    if not found or found.group(1).lower() in _JS_SKIP:
+    if not match:
         return None
-    return found.group(1)
+    return match.group(1) or match.group(2)
 
 
 def definition_snippets(terms, root, file_limit=6, char_limit=8_000, line_limit=40):
