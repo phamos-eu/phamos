@@ -74,9 +74,16 @@ frappe.ui.form.on("OKR", {
 
 		// Create Child OKR button (only when saved, so this OKR can be set as parent)
 		if (!frm.is_new() && frm.doc.name) {
-			frm.add_custom_button(__('Create Child OKR'), function() {
-				frappe.new_doc('OKR', { parent_okr: frm.doc.name }).run();
-			}, __('Create'));
+			frm.add_custom_button(
+				__("Create Child OKR"),
+				function () {
+					frappe.new_doc("OKR", { parent_okr: frm.doc.name }).run();
+				},
+				__("Create")
+			);
+			if (frm.has_perm("write")) {
+				frm.add_custom_button(__("Check in"), () => open_check_in_dialog(frm));
+			}
 		}
 	},
 
@@ -138,6 +145,44 @@ frappe.ui.form.on("OKR", {
 		}
 	}
 });
+
+// A check-in is a comment on the OKR; it also sets Last Check-in, Confidence and Risk Status (#2309).
+function open_check_in_dialog(frm) {
+	const dialog = new frappe.ui.Dialog({
+		title: __("Check in"),
+		fields: [
+			{ fieldname: "update", fieldtype: "Small Text", label: __("Update"), reqd: 1 },
+			{
+				fieldname: "confidence_level",
+				fieldtype: "Percent",
+				label: __("Confidence"),
+				reqd: 1,
+				default: frm.doc.confidence_level,
+			},
+			{
+				fieldname: "risk_status",
+				fieldtype: "Select",
+				label: __("Risk Status"),
+				options: frappe.meta.get_docfield("OKR", "risk_status").options,
+				default: frm.doc.risk_status || "Green",
+			},
+		],
+		primary_action_label: __("Check in"),
+		primary_action(values) {
+			frappe
+				.call({
+					method: "phamos.okr_addon.doctype.okr.okr.check_in",
+					args: { okr: frm.doc.name, ...values },
+					freeze: true,
+				})
+				.then(() => {
+					dialog.hide();
+					frm.reload_doc();
+				});
+		},
+	});
+	dialog.show();
+}
 
 // Add form handler for Measurable child table to ensure progress section is visible
 frappe.ui.form.on('Measurable', {

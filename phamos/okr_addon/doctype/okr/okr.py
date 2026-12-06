@@ -3,7 +3,7 @@
 
 import re
 import frappe
-from frappe.utils import nowdate, add_days, getdate
+from frappe.utils import nowdate, add_days, getdate, escape_html
 from frappe.model.document import Document
 
 # ID format: YYYY-Qx-#### (e.g. 2026-Q1-0001)
@@ -709,25 +709,6 @@ class OKR(Document):
 
         return round(overall_health, 1)
 
-    def get_risk_summary(self):
-        """Get summary of risks and blockers"""
-        if not self.blockers:
-            return {
-                "total_blockers": 0,
-                "critical_blockers": 0,
-                "resolved_blockers": 0
-            }
-
-        total_blockers = len(self.blockers)
-        critical_blockers = sum(1 for b in self.blockers if b.severity == "Critical")
-        resolved_blockers = sum(1 for b in self.blockers if b.status == "Resolved")
-
-        return {
-            "total_blockers": total_blockers,
-            "critical_blockers": critical_blockers,
-            "resolved_blockers": resolved_blockers
-        }
-
     def get_okr_grade(self):
         """Get OKR grade based on score"""
         score = self.okr_score or 0.0
@@ -1015,6 +996,26 @@ def recalculate_measurable_progress(okr_name):
     except Exception as e:
         frappe.log_error(f"Error recalculating measurable progress: {str(e)}")
         return False
+
+
+@frappe.whitelist(methods=["POST"])
+def check_in(okr: str, update: str, confidence_level: float, risk_status: str):
+    """Record a check-in as a comment on the OKR and set its check-in date, confidence and risk.
+
+    Progress is not set here: it is calculated from the KR rows when the OKR is saved.
+    """
+    doc = frappe.get_doc("OKR", okr)
+    doc.check_permission("write")
+    doc.add_comment(
+        "Comment",
+        frappe._("Check-in: confidence {0}%, risk {1}").format(f"{confidence_level:g}", frappe._(risk_status))
+        + f"<br>{escape_html(update)}",
+    )
+    doc.last_check_in = nowdate()
+    doc.confidence_level = confidence_level
+    doc.risk_status = risk_status
+    doc.save()
+
 
 @frappe.whitelist()
 def get_okr_type_options():

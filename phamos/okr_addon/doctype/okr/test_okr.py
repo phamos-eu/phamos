@@ -4,7 +4,7 @@
 import frappe
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import nowdate, add_days, getdate
-from phamos.okr_addon.doctype.okr.okr import get_next_okr_id, OKR_ID_PATTERN
+from phamos.okr_addon.doctype.okr.okr import get_next_okr_id, OKR_ID_PATTERN, check_in
 
 
 class TestOKR(FrappeTestCase):
@@ -107,6 +107,34 @@ class TestOKR(FrappeTestCase):
 		# Cleanup
 		child_okr.delete()
 		parent_okr.delete()
+
+	def test_check_in_records_a_comment_and_updates_the_okr(self):
+		okr = frappe.get_doc({**self.test_okr_data, "check_in_frequency": "Weekly"}).insert()
+		progress_before = okr.progress
+
+		check_in(okr.name, "Two offers sent, one signed.", 60, "Yellow")
+
+		okr.reload()
+		self.assertEqual(str(okr.last_check_in), nowdate())
+		self.assertEqual(str(okr.next_check_in), add_days(nowdate(), 7))
+		self.assertEqual(okr.confidence_level, 60)
+		self.assertEqual(okr.risk_status, "Yellow")
+		self.assertEqual(okr.progress, progress_before)
+		comments = frappe.get_all(
+			"Comment",
+			filters={"reference_doctype": "OKR", "reference_name": okr.name, "comment_type": "Comment"},
+			pluck="content",
+		)
+		self.assertEqual(len(comments), 1)
+		self.assertIn("Two offers sent, one signed.", comments[0])
+		self.assertIn("60", comments[0])
+		self.assertIn("Yellow", comments[0])
+
+	def test_check_in_needs_write_permission(self):
+		okr = frappe.get_doc(self.test_okr_data.copy()).insert()
+		frappe.set_user("Guest")
+		with self.assertRaises(frappe.PermissionError):
+			check_in(okr.name, "Update", 50, "Green")
 
 	def tearDown(self):
 		"""Clean up test data after each test."""
