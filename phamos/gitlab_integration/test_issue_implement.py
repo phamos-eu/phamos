@@ -308,8 +308,8 @@ class TestIssueImplement(FrappeTestCase):
         self.assertIn("mr=15", note)
         self.assertIn(f"{PROJECT}/-/merge_requests/15", note)
         self.assertEqual(gl.puts, [{
-            "add_labels": "mr-opened",
-            "remove_labels": "plan-drafted",
+            "add_labels": "mr ready for merge",
+            "remove_labels": "plan-drafted,mr-opened",
         }])
 
     def test_no_change_posts_the_finding_and_skips_the_merge_request(self):
@@ -386,6 +386,72 @@ class TestIssueImplement(FrappeTestCase):
         self.assertIn("Not built:", published["description"])
         self.assertIn("gitlab_issue_dashboard.js", published["description"])
         self.assertEqual(gl.puts[0]["add_labels"], "mr-opened")
+
+    def test_an_open_merge_request_receives_the_remaining_file(self):
+        script = _ci_script()
+        body = (
+            "## 3. Which files we change\n"
+            "- Create phamos/time_per_ticket_chart.py.\n"
+            "- In phamos/gitlab_issue_dashboard.js, draw the chart.\n\n"
+            "Files to change:\n"
+            "- phamos/time_per_ticket_chart.py\n"
+            "- phamos/gitlab_issue_dashboard.js\n"
+        )
+        plan = _plan_script().comment_body(3, "plan", "6", body)
+        published = {}
+        seen = []
+
+        def implement(*args, **kwargs):
+            point = args[6] if len(args) > 6 else kwargs.get("point")
+            seen.append(point)
+            return {
+                "kind": "change",
+                "title": "Show the chart",
+                "description": "The page draws the buckets.",
+                "files": [
+                    {"path": "phamos/gitlab_issue_dashboard.js", "content": "chart();\n"},
+                    {"path": TEST, "content": "QUnit.test('chart', function() {});\n"},
+                ],
+            }
+
+        def publish(_gl, **kwargs):
+            published.update(kwargs)
+            return {
+                "iid": 15,
+                "web_url": f"{PROJECT}/-/merge_requests/15",
+                "title": kwargs["title"],
+            }
+
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch.object(script, "call_implement", side_effect=implement),
+            patch.object(script, "run_git_publish", side_effect=publish),
+            patch.object(script, "changed_paths", return_value=["phamos/time_per_ticket_chart.py"]),
+            patch.dict(os.environ, {"AI_ISSUE_REPO": root, "CI_COMMIT_REF_NAME": "develop"}),
+        ):
+            script.analysis()._SOURCE_CACHE = None
+            issue = _issue()
+            gl = RecordingGitLab(
+                [{"id": 8, "body": plan, "system": False}],
+                mrs=[{
+                    "iid": 15,
+                    "state": "opened",
+                    "source_branch": script.branch_name(issue),
+                    "title": "Add the chart",
+                    "web_url": f"{PROJECT}/-/merge_requests/15",
+                }],
+            )
+            posted = script.implement_issue(gl, issue)
+
+        self.assertTrue(posted)
+        self.assertEqual(len(seen), 1)
+        self.assertIn("gitlab_issue_dashboard.js", seen[0])
+        self.assertNotIn("time_per_ticket_chart.py", seen[0])
+        note = next(payload["body"] for path, payload in gl.posts if path.endswith("/notes"))
+        self.assertIn("Updated !15", note)
+        self.assertEqual(gl.puts[0]["add_labels"], "mr ready for merge")
+        self.assertIn("mr-opened", gl.puts[0]["remove_labels"])
+        self.assertIn("gitlab_issue_dashboard.js", published["files"][0]["file_path"])
 
     def test_an_unfinished_plan_point_is_not_opened(self):
         script = _ci_script()
@@ -475,7 +541,7 @@ class TestIssueImplement(FrappeTestCase):
         self.assertEqual(published["branch"], "phamos/phamos#7_develop")
         opened = [payload["body"] for path, payload in gl.posts if path.endswith("/notes")]
         self.assertTrue(any("mr=16" in body for body in opened))
-        self.assertEqual(gl.puts[0]["add_labels"], "mr-opened")
+        self.assertEqual(gl.puts[0]["add_labels"], "mr ready for merge")
 
     def test_an_open_merge_request_is_reused(self):
         script = _ci_script()
@@ -988,7 +1054,7 @@ class TestIssueImplement(FrappeTestCase):
         note = next(payload["body"] for path, payload in gl.posts if path == "/issues/7/notes")
         self.assertIn("kind=mr", note)
         self.assertIn("mr=15", note)
-        self.assertEqual(gl.puts[0]["add_labels"], "mr-opened")
+        self.assertEqual(gl.puts[0]["add_labels"], "mr ready for merge")
 
     def test_the_token_budget_grows_with_the_files_in_the_plan(self):
         script = _ci_script()
@@ -1101,4 +1167,4 @@ class TestIssueImplement(FrappeTestCase):
         self.assertIn("| Total | 32,000 | 3,400 |", description)
         self.assertLess(description.index("**Further comments"), description.index("| Plan point | Allowed | Used |"))
         self.assertLess(description.index("| Total |"), description.index("**Checklist:**"))
-        self.assertEqual(gl.puts[0]["add_labels"], "mr-opened")
+        self.assertEqual(gl.puts[0]["add_labels"], "mr ready for merge")
