@@ -69,9 +69,12 @@
 #   one merge request. The branch is the issue reference plus the target, for
 #   example phamos/phamos#1952_develop. The merge request targets the pipeline
 #   ref (develop on the schedule). The job comments the link and
-#   replaces plan-drafted with mr-opened. When the plan states that no code
-#   change is required, it comments that finding and uses no-change instead.
-#   A reply the job cannot apply uses implement-failed. It does not merge.
+#   replaces plan-drafted with mr-opened. While that label is on the issue,
+#   the same job checks the open merge request and commits the planned files
+#   that are not on it yet. When every planned file is there, it replaces
+#   mr-opened with mr ready for merge. It does not merge. When the plan states
+#   that no code change is required, it comments that finding and uses
+#   no-change instead. A reply the job cannot apply uses implement-failed.
 #   Adding plan-drafted again retries a failed attempt. GITLAB_API_TOKEN reads
 #   the issue and posts the comment. GITLAB_AI_DEVELOPER pushes the branch and
 #   opens the merge request.
@@ -83,7 +86,7 @@ workflow:
     # a branch pipeline otherwise. An issue-analysis run is an API pipeline
     # and must be created even when that branch has an open MR.
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: '$CI_PIPELINE_SOURCE == "api" && $AI_ISSUE_IID && $AI_ISSUE_LABEL =~ /^(bug|question|implementation plan|plan-drafted)$/'
+    - if: '$CI_PIPELINE_SOURCE == "api" && $AI_ISSUE_IID && $AI_ISSUE_LABEL =~ /^(bug|question|implementation plan|plan-drafted|mr-opened)$/'
     - if: '$CI_PIPELINE_SOURCE == "schedule" && $AI_ISSUE_POLL == "true"'
     - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
       when: never
@@ -372,7 +375,7 @@ ai_issue_implement:
     - if: '$AI_ISSUE_IMPLEMENT_ENABLED == "false"'
       when: never
     - if: '$CI_PIPELINE_SOURCE == "schedule" && $AI_ISSUE_POLL == "true"'
-    - if: '$CI_PIPELINE_SOURCE == "api" && $AI_ISSUE_IID && $AI_ISSUE_LABEL == "plan-drafted"'
+    - if: '$CI_PIPELINE_SOURCE == "api" && $AI_ISSUE_IID && $AI_ISSUE_LABEL =~ /^(plan-drafted|mr-opened)$/'
   script:
     - /home/frappe/frappe-bench/env/bin/pip install --quiet --disable-pip-version-check --target "$CI_PROJECT_DIR/.vendor" "anthropic==2.8.0"
     - PYTHONPATH="$CI_PROJECT_DIR/.vendor" /home/frappe/frappe-bench/env/bin/python .gitlab/ai_issue_implement.py

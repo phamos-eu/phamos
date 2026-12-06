@@ -17,9 +17,10 @@ plan-drafted with mr-opened. When the plan states that no code change is require
 that finding and uses no-change. A reply it cannot apply uses implement-failed.
 Adding plan-drafted again retries a failed attempt, and it also retries when the
 merge request from the last attempt is closed. An open merge request stays
-open: the next run commits the planned files that are not on it yet. When
-every planned file is on that merge request, the label becomes
-mr ready for merge. This does not merge.
+open. The mr-opened label starts the same job: it checks that merge request
+and commits the planned files that are not on it yet. When every planned file
+is on that merge request, the label becomes mr ready for merge. This does not
+merge.
 """
 
 import base64
@@ -298,10 +299,11 @@ def draft_text(notes):
 
 
 def has_trigger(issue):
+    """True when the issue is waiting to be implemented or to finish its merge request."""
     for title in issue.get("labels") or []:
         if isinstance(title, dict):
             title = title.get("title") or ""
-        if str(title).split("::")[-1].strip().lower() == TRIGGER:
+        if str(title).split("::")[-1].strip().lower() in (TRIGGER, MR_LABEL):
             return True
     return False
 
@@ -358,9 +360,38 @@ def issue_notes(gl, issue_iid):
     ) or []
 
 
-def post_note(gl, issue_iid, body):
+def post_note(gl, issue_iid, body, discussion_id=None):
+    """Post a comment. A discussion id puts it under the person's message."""
     quoted = urllib.parse.quote(str(issue_iid), safe="")
+    if discussion_id:
+        discussion = urllib.parse.quote(str(discussion_id), safe="")
+        gl.post(f"/issues/{quoted}/discussions/{discussion}/notes", {"body": body})
+        return
     gl.post(f"/issues/{quoted}/notes", {"body": body})
+
+
+def human_discussion(notes):
+    """The thread of the latest message from a person."""
+    planner = plan_script()
+    for note in planner.newest_first(notes):
+        if planner.is_human(note) and note.get("discussion_id"):
+            return note.get("discussion_id")
+    return None
+
+
+def already_opened(notes, mr, text):
+    """True when this merge request was already announced with Opened !id."""
+    if not str(text or "").startswith("Opened !"):
+        return False
+    iid = str(mr or "").strip()
+    if not iid:
+        return False
+    for note in notes or []:
+        fields = marker_fields(note.get("body"))
+        body = note.get("body") or ""
+        if fields and fields["kind"] == "mr" and str(fields["mr"]) == iid and "Opened !" in body:
+            return True
+    return False
 
 
 def swap_label(gl, issue, add, also_remove=()):
@@ -377,7 +408,12 @@ def swap_label(gl, issue, add, also_remove=()):
 
 def finish(gl, issue, kind, text, mr="", label=None):
     add = label or {"mr": MR_LABEL, "no-change": NO_CHANGE_LABEL, "failed": FAILED_LABEL}[kind]
-    post_note(gl, issue.get("iid"), comment_body(kind, text, mr))
+    notes = plan_script().issue_comments(gl, issue.get("iid"))
+    if already_opened(notes, mr, text):
+        swap_label(gl, issue, add, also_remove=(MR_LABEL,) if add == READY_LABEL else ())
+        print(f"Issue #{issue.get('iid')} already has the opened notice for !{mr}.")
+        return
+    post_note(gl, issue.get("iid"), comment_body(kind, text, mr), human_discussion(notes))
     swap_label(gl, issue, add, also_remove=(MR_LABEL,) if add == READY_LABEL else ())
 
 
@@ -1343,7 +1379,7 @@ def _images(gl, issue, description, notes):
 def implement_issue(gl, issue):
     """Open one merge request, or record why none was opened. True when a comment was posted."""
     if not has_trigger(issue):
-        print(f"Issue #{issue.get('iid')} has no {TRIGGER} label.")
+        print(f"Issue #{issue.get('iid')} has no {TRIGGER} or {MR_LABEL} label.")
         return False
 
     issue_iid = str(issue.get("iid"))
@@ -1551,11 +1587,14 @@ def implement_issue(gl, issue):
 
 
 def poll(gl):
-    """Open merge requests for plan-drafted issues that do not have one yet."""
+    """Open or finish merge requests for plan-drafted and mr-opened issues."""
     limit = analysis()._poll_limit()
     posted = 0
     seen = set()
-    for issue in analysis().open_labelled_issues(gl, TRIGGER):
+    issues = []
+    for label in (TRIGGER, MR_LABEL):
+        issues.extend(analysis().open_labelled_issues(gl, label))
+    for issue in issues:
         iid = issue.get("iid")
         if iid in seen:
             continue
@@ -1580,8 +1619,8 @@ def main():
     issue_iid = os.environ.get("AI_ISSUE_IID")
     if issue_iid:
         label = shared.env("AI_ISSUE_LABEL")
-        if label != TRIGGER:
-            shared.fail(f"AI_ISSUE_LABEL must be {TRIGGER!r}, got {label!r}.")
+        if label not in (TRIGGER, MR_LABEL):
+            shared.fail(f"AI_ISSUE_LABEL must be {TRIGGER!r} or {MR_LABEL!r}, got {label!r}.")
         issue = gl.get(f"/issues/{urllib.parse.quote(issue_iid, safe='')}") or {}
         issue["iid"] = issue.get("iid") or issue_iid
         implement_issue(gl, issue)

@@ -183,14 +183,15 @@ class TestIssueImplement(FrappeTestCase):
                     "changes": {
                         "labels": {
                             "previous": [_label("plan-drafted")],
-                            "current": [_label("plan-drafted"), _label("mr-opened")],
+                            "current": [_label("mr-opened")],
                         }
                     },
                 },
-                ["plan-drafted", "mr-opened"],
+                ["mr-opened"],
                 42,
             )
-        enqueue.assert_not_called()
+        enqueue.assert_called_once()
+        self.assertEqual(enqueue.call_args.kwargs["label"], "mr-opened")
 
     def test_an_approved_summary_is_the_draft_plan(self):
         script = _ci_script()
@@ -387,6 +388,38 @@ class TestIssueImplement(FrappeTestCase):
         self.assertIn("gitlab_issue_dashboard.js", published["description"])
         self.assertEqual(gl.puts[0]["add_labels"], "mr-opened")
 
+    def test_the_opened_notice_is_one_reply_on_the_persons_message(self):
+        script = _ci_script()
+
+        class GitLab(RecordingGitLab):
+            def get(self, path, **params):
+                if path.endswith("/discussions"):
+                    return [{
+                        "id": "thread-user",
+                        "notes": [{
+                            "id": 4,
+                            "body": "approved",
+                            "system": False,
+                            "author": {"username": "sonali"},
+                        }],
+                    }]
+                return super().get(path, **params)
+
+            def post(self, path, payload):
+                super().post(path, payload)
+                self.notes.append({
+                    "id": 20 + len(self.notes),
+                    "body": payload["body"],
+                    "system": False,
+                })
+
+        gl = GitLab([])
+        issue = _issue()
+        script.finish(gl, issue, "mr", "Opened !1490: Add the chart", "1490")
+        script.finish(gl, issue, "mr", "Opened !1490: Add the chart again", "1490")
+        replies = [path for path, _payload in gl.posts if "/discussions/" in path]
+        self.assertEqual(replies, ["/issues/7/discussions/thread-user/notes"])
+
     def test_an_open_merge_request_receives_the_remaining_file(self):
         script = _ci_script()
         body = (
@@ -452,6 +485,61 @@ class TestIssueImplement(FrappeTestCase):
         self.assertEqual(gl.puts[0]["add_labels"], "mr ready for merge")
         self.assertIn("mr-opened", gl.puts[0]["remove_labels"])
         self.assertIn("gitlab_issue_dashboard.js", published["files"][0]["file_path"])
+
+    def test_mr_opened_checks_the_merge_request_and_marks_it_ready(self):
+        script = _ci_script()
+        body = (
+            "## 3. Which files we change\n"
+            "- Create phamos/time_per_ticket_chart.py.\n"
+            "- In phamos/gitlab_issue_dashboard.js, draw the chart.\n\n"
+            "Files to change:\n"
+            "- phamos/time_per_ticket_chart.py\n"
+            "- phamos/gitlab_issue_dashboard.js\n"
+        )
+        plan = _plan_script().comment_body(3, "plan", "6", body)
+
+        def implement(*args, **kwargs):
+            return {
+                "kind": "change",
+                "title": "Show the chart",
+                "description": "The page draws the buckets.",
+                "files": [
+                    {"path": "phamos/gitlab_issue_dashboard.js", "content": "chart();\n"},
+                    {"path": TEST, "content": "QUnit.test('chart', function() {});\n"},
+                ],
+            }
+
+        def publish(_gl, **kwargs):
+            return {
+                "iid": 15,
+                "web_url": f"{PROJECT}/-/merge_requests/15",
+                "title": kwargs["title"],
+            }
+
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch.object(script, "call_implement", side_effect=implement),
+            patch.object(script, "run_git_publish", side_effect=publish),
+            patch.object(script, "changed_paths", return_value=["phamos/time_per_ticket_chart.py"]),
+            patch.dict(os.environ, {"AI_ISSUE_REPO": root, "CI_COMMIT_REF_NAME": "develop"}),
+        ):
+            script.analysis()._SOURCE_CACHE = None
+            issue = _issue(labels=["mr-opened"])
+            gl = RecordingGitLab(
+                [{"id": 8, "body": plan, "system": False}],
+                mrs=[{
+                    "iid": 15,
+                    "state": "opened",
+                    "source_branch": script.branch_name(issue),
+                    "title": "Add the chart",
+                    "web_url": f"{PROJECT}/-/merge_requests/15",
+                }],
+            )
+            posted = script.implement_issue(gl, issue)
+
+        self.assertTrue(posted)
+        self.assertEqual(gl.puts[0]["add_labels"], "mr ready for merge")
+        self.assertIn("mr-opened", gl.puts[0]["remove_labels"])
 
     def test_an_unfinished_plan_point_is_not_opened(self):
         script = _ci_script()
