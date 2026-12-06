@@ -357,6 +357,82 @@ class TestIssuePlan(FrappeTestCase):
             "remove_labels": "implementation plan",
         }])
 
+    def test_messages_after_approval_rewrite_the_plan_on_the_same_thread(self):
+        script = _ci_script()
+        summary = script.comment_body(2, "summary", "0", "## 1. Summary\n\nShow hours per ticket.")
+        failed = (
+            "<!-- phamos-ai-issue-implement kind=failed mr= -->\n"
+            "The Touch time function was not in the excerpts.\n"
+        )
+        notes = [
+            {"id": 1, "body": "Keep the first requirement about closed tickets.", "system": False},
+        ]
+        notes.extend(
+            {"id": index, "body": f"Older note {index}.", "system": False}
+            for index in range(2, 14)
+        )
+        notes.append({"id": 14, "body": summary, "system": False, "created_at": "2026-12-06T10:00:00Z"})
+        notes.append({
+            "id": 15,
+            "body": "approved",
+            "system": False,
+            "created_at": "2026-12-06T10:05:00Z",
+            "author": {"username": "sonali"},
+        })
+        notes.append({
+            "id": 16,
+            "body": failed,
+            "system": False,
+            "created_at": "2026-12-06T10:20:00Z",
+            "author": {"username": "project_3_bot"},
+        })
+        posts = []
+
+        class FakeGitLab:
+            server = GITLAB
+
+            def get(self, path, **params):
+                if path.endswith("/discussions"):
+                    return [
+                        {
+                            "id": "thread-plan",
+                            "notes": [notes[-3], notes[-2]],
+                        },
+                        {
+                            "id": "thread-fail",
+                            "notes": [notes[-1]],
+                        },
+                    ]
+                return list(notes)
+
+            def download(self, url):
+                return None
+
+            def post(self, path, payload):
+                posts.append((path, payload["body"]))
+
+            def put(self, path, payload):
+                raise AssertionError("label changed before the rewritten plan")
+
+        def planner(title, description, thread, images, code, previous_kind, questions):
+            self.assertIn("Keep the first requirement about closed tickets.", thread)
+            self.assertIn("The Touch time function was not in the excerpts.", thread)
+            self.assertIn("Implement:", thread)
+            return "summary", "## 1. Summary\n\nReuse the Touch time query."
+
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch.object(script, "call_planner", side_effect=planner),
+            patch.dict(os.environ, {"AI_ISSUE_REPO": root}),
+        ):
+            script.analysis()._SOURCE_CACHE = None
+            posted = script.plan_issue(FakeGitLab(), _issue())
+
+        self.assertTrue(posted)
+        self.assertEqual(posts[0][0], "/issues/7/discussions/thread-plan/notes")
+        self.assertNotIn("thread-fail", posts[0][0])
+        self.assertIn("Reuse the Touch time query.", posts[0][1])
+
     def test_approved_before_a_summary_does_not_close_the_plan(self):
         script = _ci_script()
         question = script.comment_body(1, "question", "0", "Which doctype?")

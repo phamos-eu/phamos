@@ -9,10 +9,11 @@ issue analysis: ANTHROPIC_API_KEY and GITLAB_API_TOKEN.
 
 The label stays on the issue while the draft is in progress. Each comment is
 the plan. It starts with the summary, then what we will do, which files we
-change, and the decisions still open. A later run reads a reply on the issue
-or in the plan's thread. When one is there, it posts the plan again as a reply
-on that comment, with the answer filled in. Replying "approved" only
-replaces the label with plan-drafted. The plan is not posted again.
+change, and the decisions still open. A later run reads every message on the
+issue. It posts the plan again as a reply on the plan's own thread. Replying
+"approved", with nothing added after it, only replaces the label with
+plan-drafted. The plan is not posted again. A message added after that
+approval is part of the next plan, still in the same thread.
 This does not write code. The plan-drafted label starts ai_issue_implement,
 which opens one merge request and does not merge it.
 """
@@ -198,13 +199,20 @@ def note_key(note):
     return hashlib.sha256((note.get("body") or "").encode()).hexdigest()[:16]
 
 
+def is_job_note(note):
+    """A comment posted by one of the issue jobs, not by a person."""
+    body = (note or {}).get("body") or ""
+    return (
+        "phamos-ai-issue-plan" in body
+        or "phamos-ai-issue-analysis" in body
+        or "phamos-ai-issue-implement" in body
+    )
+
+
 def is_human(note):
-    if note.get("system"):
+    if note.get("system") or is_job_note(note):
         return False
-    body = note.get("body") or ""
-    if "phamos-ai-issue-plan" in body or "phamos-ai-issue-analysis" in body:
-        return False
-    return bool(body.strip())
+    return bool((note.get("body") or "").strip())
 
 
 def has_plan_label(issue):
@@ -234,31 +242,35 @@ def _created(note):
     return (note or {}).get("created_at") or ""
 
 
-def newer_humans(notes, plan_note):
-    """Human replies posted after the latest planning comment, oldest first.
+def notes_after(notes, plan_note):
+    """Every note posted after the latest planning comment, oldest first.
 
-    A reply in the plan's own thread counts, including one GitLab keeps on
-    the discussion rather than as a later top-level note.
+    A reply in the plan's own thread counts. Job results posted later count too.
     """
-    plan_id = _note_id(plan_note) if plan_note else None
-    if plan_note is not None and plan_id is None:
+    if not plan_note:
+        return []
+    plan_id = _note_id(plan_note)
+    if plan_id is None:
         found = []
-        for note in notes:
+        for note in notes or []:
             if note is plan_note:
                 break
-            if is_human(note):
-                found.append(note)
+            if note.get("system") or not (note.get("body") or "").strip():
+                continue
+            found.append(note)
         found.reverse()
         return found
-    plan_discussion = (plan_note or {}).get("discussion_id")
+    plan_discussion = plan_note.get("discussion_id")
     plan_created = _created(plan_note)
     found = []
     seen = set()
-    for note in notes:
-        if not is_human(note):
+    for note in notes or []:
+        if note.get("system") or not (note.get("body") or "").strip():
             continue
         note_id = _note_id(note)
-        later_id = plan_id is not None and note_id is not None and note_id > plan_id
+        if note_id is not None and note_id == plan_id:
+            continue
+        later_id = note_id is not None and note_id > plan_id
         same_thread = bool(plan_discussion) and note.get("discussion_id") == plan_discussion
         later_in_thread = same_thread and _created(note) > plan_created
         if not later_id and not later_in_thread:
@@ -270,6 +282,25 @@ def newer_humans(notes, plan_note):
         found.append(note)
     found.sort(key=lambda note: (_created(note), _note_id(note) or 0))
     return found
+
+
+def newer_humans(notes, plan_note):
+    """Human replies posted after the latest planning comment, oldest first."""
+    return [note for note in notes_after(notes, plan_note) if is_human(note)]
+
+
+def approval_stands(replies, later):
+    """True when the last human reply is only an approval and nothing follows it."""
+    if not replies or not accepts_summary(replies[-1].get("body")):
+        return False
+    approval_id = _note_id(replies[-1])
+    if approval_id is None:
+        return not any(note is not replies[-1] for note in later)
+    for note in later or []:
+        note_id = _note_id(note)
+        if note_id is not None and note_id > approval_id:
+            return False
+    return True
 
 
 def question_count(notes):
@@ -286,9 +317,10 @@ def next_turn_number(notes):
 
 
 def thread_text(notes):
+    """Every message on the issue, oldest first. Each note stays within the cap."""
     lines = []
     ordered = list(reversed(newest_first(notes)))
-    for note in ordered[-12:]:
+    for note in ordered:
         body = (note.get("body") or "").strip()
         if note.get("system") or not body:
             continue
@@ -296,6 +328,9 @@ def thread_text(notes):
         if fields:
             who = f"Planner ({fields['kind']})"
             body = plan_text(body) or body
+        elif "phamos-ai-issue-implement" in body:
+            who = "Implement"
+            body = re.sub(r"^<!--.*?-->\s*", "", body, count=1, flags=re.DOTALL)
         elif "phamos-ai-issue-analysis" in body:
             who = "Analysis"
         else:
@@ -342,6 +377,8 @@ def system_prompt():
         + "Plain sentences. Lists where they are easier to read. "
         + "When the person has replied, write the four sections again with that answer filled in, "
         + "and drop the decision they already made. "
+        + "The thread is every message on the task. A message from Implement is an earlier attempt. "
+        + "Write the plan again so a missing file or function named there is in section 3. "
         + "Never use kind: question or kind: plan.\n"
         + SUMMARY_SECTIONS
     )
@@ -514,17 +551,18 @@ def plan_issue(gl, issue):
     current = latest_plan(notes)
     fields = marker_fields(current.get("body")) if current else None
 
-    if fields and fields["kind"] == "plan":
+    later = notes_after(notes, current) if current else []
+    replies = [note for note in later if is_human(note)] if current else []
+    if fields and fields["kind"] == "plan" and not later:
         mark_drafted(gl, issue)
         print(f"Issue #{issue_iid} already has a draft plan.")
         return False
 
-    replies = newer_humans(notes, current) if current else []
-    if current and not replies:
+    if current and not later:
         print(f"Issue #{issue_iid} is waiting for a reply.")
         return False
 
-    if fields and fields["kind"] == "summary" and accepts_summary(replies[-1].get("body")):
+    if fields and fields["kind"] == "summary" and approval_stands(replies, later):
         if not plan_text(current.get("body")):
             print(f"Issue #{issue_iid} has an empty summary, so the label was not changed.")
             return False
@@ -567,7 +605,9 @@ def plan_issue(gl, issue):
         print(f"Issue #{issue_iid}: the reply had no summary, so it was not posted.")
         return False
     reply = "0" if not replies else note_key(replies[-1])
-    discussion_id = replies[-1].get("discussion_id") if replies else None
+    discussion_id = (current or {}).get("discussion_id")
+    if not discussion_id and replies:
+        discussion_id = replies[-1].get("discussion_id")
     post_note(
         gl, issue_iid, comment_body(next_turn_number(notes), kind, reply, text),
         discussion_id,
