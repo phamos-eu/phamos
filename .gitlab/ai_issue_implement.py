@@ -358,9 +358,38 @@ def issue_notes(gl, issue_iid):
     ) or []
 
 
-def post_note(gl, issue_iid, body):
+def post_note(gl, issue_iid, body, discussion_id=None):
+    """Post a comment. A discussion id puts it under the person's message."""
     quoted = urllib.parse.quote(str(issue_iid), safe="")
+    if discussion_id:
+        discussion = urllib.parse.quote(str(discussion_id), safe="")
+        gl.post(f"/issues/{quoted}/discussions/{discussion}/notes", {"body": body})
+        return
     gl.post(f"/issues/{quoted}/notes", {"body": body})
+
+
+def human_discussion(notes):
+    """The thread of the latest message from a person."""
+    planner = plan_script()
+    for note in planner.newest_first(notes):
+        if planner.is_human(note) and note.get("discussion_id"):
+            return note.get("discussion_id")
+    return None
+
+
+def already_opened(notes, mr, text):
+    """True when this merge request was already announced with Opened !id."""
+    if not str(text or "").startswith("Opened !"):
+        return False
+    iid = str(mr or "").strip()
+    if not iid:
+        return False
+    for note in notes or []:
+        fields = marker_fields(note.get("body"))
+        body = note.get("body") or ""
+        if fields and fields["kind"] == "mr" and str(fields["mr"]) == iid and "Opened !" in body:
+            return True
+    return False
 
 
 def swap_label(gl, issue, add, also_remove=()):
@@ -377,7 +406,12 @@ def swap_label(gl, issue, add, also_remove=()):
 
 def finish(gl, issue, kind, text, mr="", label=None):
     add = label or {"mr": MR_LABEL, "no-change": NO_CHANGE_LABEL, "failed": FAILED_LABEL}[kind]
-    post_note(gl, issue.get("iid"), comment_body(kind, text, mr))
+    notes = plan_script().issue_comments(gl, issue.get("iid"))
+    if already_opened(notes, mr, text):
+        swap_label(gl, issue, add, also_remove=(MR_LABEL,) if add == READY_LABEL else ())
+        print(f"Issue #{issue.get('iid')} already has the opened notice for !{mr}.")
+        return
+    post_note(gl, issue.get("iid"), comment_body(kind, text, mr), human_discussion(notes))
     swap_label(gl, issue, add, also_remove=(MR_LABEL,) if add == READY_LABEL else ())
 
 

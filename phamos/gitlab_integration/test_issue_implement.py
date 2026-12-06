@@ -387,6 +387,38 @@ class TestIssueImplement(FrappeTestCase):
         self.assertIn("gitlab_issue_dashboard.js", published["description"])
         self.assertEqual(gl.puts[0]["add_labels"], "mr-opened")
 
+    def test_the_opened_notice_is_one_reply_on_the_persons_message(self):
+        script = _ci_script()
+
+        class GitLab(RecordingGitLab):
+            def get(self, path, **params):
+                if path.endswith("/discussions"):
+                    return [{
+                        "id": "thread-user",
+                        "notes": [{
+                            "id": 4,
+                            "body": "approved",
+                            "system": False,
+                            "author": {"username": "sonali"},
+                        }],
+                    }]
+                return super().get(path, **params)
+
+            def post(self, path, payload):
+                super().post(path, payload)
+                self.notes.append({
+                    "id": 20 + len(self.notes),
+                    "body": payload["body"],
+                    "system": False,
+                })
+
+        gl = GitLab([])
+        issue = _issue()
+        script.finish(gl, issue, "mr", "Opened !1490: Add the chart", "1490")
+        script.finish(gl, issue, "mr", "Opened !1490: Add the chart again", "1490")
+        replies = [path for path, _payload in gl.posts if "/discussions/" in path]
+        self.assertEqual(replies, ["/issues/7/discussions/thread-user/notes"])
+
     def test_an_open_merge_request_receives_the_remaining_file(self):
         script = _ci_script()
         body = (
