@@ -497,18 +497,37 @@ _STEP_LINE = re.compile(r"^[ \t]*[-*][ \t]+(.+)$")
 
 
 def plan_points(plan):
-    """The steps the plan says to build. A file list is used when there are no steps."""
+    """The steps the plan says to build. A file list is used when there are no steps.
+
+    A bullet keeps the lines written under it, up to the next bullet. A Reuse
+    list is not a step. Those lines name existing code. They are not built.
+    """
     match = _SECTION_FILES.search(plan or "")
     steps = []
     if match:
         body = re.split(r"(?m)^Files to change:\s*$", match.group("body"), maxsplit=1)[0]
+        body = re.split(r"(?im)^[ \t]*reuse:\s*$", body, maxsplit=1)[0]
+        current = None
         for line in body.splitlines():
             found = _STEP_LINE.match(line)
-            if not found:
+            if found:
+                if current:
+                    steps.append(current)
+                current = " ".join(found.group(1).split())
                 continue
-            text = " ".join(found.group(1).split())
-            if text and text not in steps:
-                steps.append(text[:500])
+            if current is None:
+                continue
+            extra = " ".join(line.split())
+            if extra:
+                current = f"{current} {extra}"
+        if current:
+            steps.append(current)
+        unique = []
+        for step in steps:
+            text = step[:2000]
+            if text and text not in unique:
+                unique.append(text)
+        steps = unique
     if steps:
         return steps
     return files_to_change(plan)
@@ -1012,6 +1031,11 @@ def system_prompt():
         + "Each existing file gets one short insertion that calls it. "
         + "Do not rewrite a file. "
         + "Code excerpts are the only existing code you may copy from. "
+        + "When the plan names a function or constant the excerpts do not show, "
+        + "still write the change. Import the path and the name the plan gives. "
+        + "Do not guess a different name. Do not refuse and do not answer in prose. "
+        + "Put that missing excerpt in notes, and name any extra file or behaviour "
+        + "this point added. "
         + "Return kind no-change only when the plan itself states that no code "
         + "change is required, and say where that behaviour already appears. "
         + "When the plan says to add code, or to add code if something cannot be "
@@ -1056,6 +1080,13 @@ def system_prompt():
 _CONTINUE = (
     "Continue the JSON object from the next character. "
     "Do not repeat text already written. Do not add a preamble."
+)
+_JSON_ONLY = (
+    "The last reply was not a JSON merge request. "
+    "Return one JSON object and nothing else. kind is change. "
+    "Include the files for this plan point. "
+    "If a name in the plan is missing from the excerpts, import the path the plan gives "
+    "and say that in notes. Do not explain and do not refuse."
 )
 
 
@@ -1143,8 +1174,10 @@ def call_implement(title, description, plan, thread, images, code, point=None):
     if point:
         point_text = (
             f"Plan point:\n{point}\n\n"
-            "Implement this plan point completely. Use the tokens it needs. "
-            "Do not skip it and do not leave it for another point.\n\n"
+            "Implement this plan point completely, including the lines under its bullet. "
+            "Use the tokens it needs. "
+            "Do not skip it and do not leave it for another point. "
+            "Return the JSON change. Do not answer in sentences.\n\n"
         )
     text = (
         f"{point_text}"
@@ -1174,6 +1207,8 @@ def call_implement(title, description, plan, thread, images, code, point=None):
     read_tokens = 0
     write_tokens = 0
     granted = 0
+    nudged = False
+    replace_reply = False
     for attempt in range(MAX_CONTINUATIONS + 1):
         try:
             response = client.messages.create(
@@ -1197,11 +1232,22 @@ def call_implement(title, description, plan, thread, images, code, point=None):
         read_tokens += read_add
         write_tokens += write_add
         granted += budget
-        reply = _join_reply(reply, _message_text(response))
+        piece = _message_text(response)
+        reply = piece if replace_reply else _join_reply(reply, piece)
+        replace_reply = False
         parsed = parse_implementation(reply, require_test=not point)
         cut_off = response.stop_reason == "max_tokens"
         if parsed and (not cut_off or json_fills_reply(reply)):
             return _with_usage(parsed, plan, read_tokens, write_tokens, granted, point)
+        if not cut_off and reply.strip() and not nudged and attempt < MAX_CONTINUATIONS:
+            nudged = True
+            replace_reply = True
+            messages = [
+                {"role": "user", "content": content},
+                {"role": "assistant", "content": reply},
+                {"role": "user", "content": _JSON_ONLY},
+            ]
+            continue
         if not cut_off or attempt == MAX_CONTINUATIONS or not reply.strip():
             return _with_usage(
                 _failed_reply(cut_off), plan, read_tokens, write_tokens, granted, point,
