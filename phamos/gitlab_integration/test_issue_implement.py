@@ -342,29 +342,41 @@ class TestIssueImplement(FrappeTestCase):
             "remove_labels": "plan-drafted",
         }])
 
-    def test_a_refusal_does_not_replace_plan_drafted_when_the_plan_lists_files(self):
+    def test_an_unfinished_plan_point_is_not_opened(self):
         script = _ci_script()
-        body = PLAN + "\n\nFiles to change:\n- phamos/page/dashboard.js\n"
+        body = (
+            "## 3. Which files we change\n"
+            "- Add the editor line in the form script.\n"
+            "- Prove the empty case in the test.\n\n"
+            "Files to change:\n"
+            f"- {SOURCE}\n- {TEST}\n"
+        )
         plan = _plan_script().comment_body(3, "plan", "6", body)
         gl = RecordingGitLab([{"id": 8, "body": plan, "system": False}])
 
-        def implement(*args):
-            return {
-                "kind": "no-change",
-                "body": "I could not see gitlab_issue_dashboard.js, so I made no edit.",
-            }
+        def implement(*args, **kwargs):
+            point = args[6] if len(args) > 6 else kwargs.get("point")
+            if str(point or "").startswith("Prove"):
+                return {
+                    "kind": "no-change",
+                    "body": "I could not see the test file, so I made no edit.",
+                }
+            return _change()
 
         with (
             tempfile.TemporaryDirectory() as root,
             patch.object(script, "call_implement", side_effect=implement),
+            patch.object(script, "run_git_publish", side_effect=AssertionError("should not push")),
             patch.dict(os.environ, {"AI_ISSUE_REPO": root}),
         ):
             script.analysis()._SOURCE_CACHE = None
             posted = script.implement_issue(gl, _issue())
 
-        self.assertFalse(posted)
-        self.assertEqual(gl.posts, [])
-        self.assertEqual(gl.puts, [])
+        self.assertTrue(posted)
+        note = next(payload["body"] for path, payload in gl.posts if path.endswith("/notes"))
+        self.assertIn("kind=failed", note)
+        self.assertIn("Prove the empty case in the test.", note)
+        self.assertEqual(gl.puts[0]["add_labels"], "implement-failed")
 
     def test_an_existing_result_does_not_open_another_merge_request(self):
         script = _ci_script()
@@ -896,4 +908,89 @@ class TestIssueImplement(FrappeTestCase):
         note = next(payload["body"] for path, payload in gl.posts if path == "/issues/7/notes")
         self.assertIn("kind=mr", note)
         self.assertIn("mr=15", note)
+        self.assertEqual(gl.puts[0]["add_labels"], "mr-opened")
+
+    def test_the_token_budget_grows_with_the_files_in_the_plan(self):
+        script = _ci_script()
+        one = "Files to change:\n- phamos/form.js\n"
+        two = one + "- phamos/test_form.js\n"
+        six = "".join(f"- phamos/part_{index}.py\n" for index in range(6))
+        twelve = "".join(f"- phamos/part_{index}.py\n" for index in range(12))
+        self.assertEqual(script.token_budget("No list here."), 6000)
+        self.assertEqual(script.token_budget(one), 16000)
+        self.assertEqual(script.token_budget(two), 32000)
+        self.assertEqual(script.token_budget("Files to change:\n" + six), 96000)
+        self.assertEqual(script.token_budget("Files to change:\n" + twelve), 192000)
+        steps = (
+            "## 3. Which files we change\n"
+            "- Add the editor line in the form script.\n"
+            "- Prove the empty case in the test.\n\n"
+            "Files to change:\n- phamos/form.js\n"
+        )
+        self.assertEqual(
+            script.plan_points(steps),
+            ["Add the editor line in the form script.", "Prove the empty case in the test."],
+        )
+        self.assertEqual(script.token_budget(steps), 32000)
+
+    def test_a_cut_off_reply_is_ignored_and_the_plan_opens_a_merge_request(self):
+        script = _ci_script()
+        body = (
+            PLAN
+            + "\n\nFiles to change:\n"
+            + f"- {SOURCE}\n- {TEST}\n"
+        )
+        plan = _plan_script().comment_body(3, "plan", "6", body)
+        failed = script.comment_body("failed", script.CUT_OFF_REPLY)
+        gl = RecordingGitLab([
+            {"id": 8, "body": plan, "system": False},
+            {"id": 9, "body": failed, "system": False, "author": {"username": "project_3_bot"}},
+        ])
+        seen = {"points": []}
+
+        def implement(*args, **kwargs):
+            point = args[6] if len(args) > 6 else kwargs.get("point")
+            seen["points"].append(point)
+            seen["thread"] = args[3]
+            seen["plan"] = args[2]
+            change = _change()
+            change["token_usage"] = {
+                "allowed": script.TOKENS_PER_POINT,
+                "input": 1000,
+                "output": 2000 if point == SOURCE else 1400,
+                "point": point,
+            }
+            return change
+
+        published = {}
+
+        def publish(gitlab, **kwargs):
+            published.update(kwargs)
+            return {
+                "iid": 15,
+                "web_url": f"{PROJECT}/-/merge_requests/15",
+                "title": kwargs["title"],
+            }
+
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch.object(script, "call_implement", side_effect=implement),
+            patch.object(script, "run_git_publish", side_effect=publish),
+            patch.dict(os.environ, {"AI_ISSUE_REPO": root, "CI_COMMIT_REF_NAME": "develop"}),
+        ):
+            script.analysis()._SOURCE_CACHE = None
+            posted = script.implement_issue(gl, _issue())
+
+        self.assertTrue(posted)
+        self.assertEqual(seen["points"], [SOURCE, TEST])
+        self.assertNotIn(script.CUT_OFF_REPLY, seen["thread"])
+        self.assertIn("Implementation plan", seen["plan"])
+        self.assertEqual(script.token_budget(seen["plan"]), 32000)
+        description = published["description"]
+        self.assertIn("| Plan point | Allowed | Used |", description)
+        self.assertIn(f"| {SOURCE} | 16,000 | 2,000 |", description)
+        self.assertIn(f"| {TEST} | 16,000 | 1,400 |", description)
+        self.assertIn("| Total | 32,000 | 3,400 |", description)
+        self.assertLess(description.index("**Further comments"), description.index("| Plan point | Allowed | Used |"))
+        self.assertLess(description.index("| Total |"), description.index("**Checklist:**"))
         self.assertEqual(gl.puts[0]["add_labels"], "mr-opened")
