@@ -9,10 +9,11 @@ issue analysis: ANTHROPIC_API_KEY and GITLAB_API_TOKEN.
 
 The label stays on the issue while the draft is in progress. Each comment is
 the plan. It starts with the summary, then what we will do, which files we
-change, and the decisions still open. A later run reads a reply on the issue
-or in the plan's thread. When one is there, it posts the plan again as a reply
-on that comment, with the answer filled in. Replying "approved" only
-replaces the label with plan-drafted. The plan is not posted again.
+change, and the decisions still open. A later run reads every message on the
+issue and posts the plan again as a reply on the last message. It does not
+open a new thread. Replying "approved", with nothing added after it, only
+replaces the label with plan-drafted. The plan is not posted again. A message
+added after that approval is part of the next plan.
 This does not write code. The plan-drafted label starts ai_issue_implement,
 which opens one merge request and does not merge it.
 """
@@ -30,7 +31,7 @@ from pathlib import Path
 
 PLAN_LABEL = "implementation plan"
 DONE_LABEL = "plan-drafted"
-MAX_TOKENS = 4000
+MAX_TOKENS = 8_000
 CODE_FILES = 5
 CODE_CHARS = 8_000
 STANDARD_FILES = 2
@@ -86,9 +87,20 @@ So that person can agree before anyone builds. Say what they will get, where it 
 Then add a heading "### What it will look like". Draw the screen after the change as a labelled layout inside a fenced block, so they can see where the new part sits. Show the normal case and the empty case. When the task already has a screenshot, say what on that screenshot stays and what is new. This job cannot attach a new image, so the layout is the picture. When nothing on a screen changes, write "No screen change" and say what the person checks instead.
 
 ## 3. Which files we change
-For the developer who will build it, written so the person on the task can still follow the idea. The smallest change that still delivers section 2. Put the new behaviour in one new implementation file and the tests in one new test file. An existing file is named only when it needs one short insertion that calls that new implementation file. Do not rewrite a file, and do not name a file you only read. At most six files, and each existing file is one edit of a few lines. A larger plan is cut off and does not land.
-Short steps. Each step says what we add, which file it belongs next to, and why. Cite only paths the excerpts show, plus that new implementation file and that new test file. Explain the idea in plain words before the technical name. Say what we reuse, and what we must not write a second time. End with the tests: what each test proves, and that it fails without the change.
-Then end the section with this list and nothing after it. One path per line. Only a file this change must create or edit. Use a path the excerpts show, the new implementation file, or the new test file. Leave out a file you only looked at, and leave out anything this plan says not to build.
+For the developer who will build it, and for the job that opens the merge request. The person on the task must still be able to follow the idea. The smallest change that still delivers section 2. Put the new behaviour in one new implementation file and the tests in one new test file. An existing file is named only when it needs one short insertion that calls that new implementation file. Do not rewrite a file. At most six files, and each existing file is one edit of a few lines. A larger plan is cut off and does not land.
+Each step is one plan point, detailed enough to build without guessing. Write the step in plain words, then the names. Each step includes:
+- what we add
+- the file that gets the change
+- when the step calls something that already exists: the file path, the function or constant name, its arguments, and what it returns. Name that file even when this plan does not edit it
+- what we must not write a second time
+- the test that proves this step, and that the test fails without the change
+Cite only paths, functions, and constants the excerpts show, plus the new implementation file and the new test file. Do not invent a name. If the excerpts do not show the function this step must call, say that in the step and do not guess.
+Then add this list. One existing function or constant per line. Skip the list when the step creates everything new.
+
+Reuse:
+- `name` in `path` — its arguments, and what it returns
+
+Then end the section with this list and nothing after it. One path per line. Only a file this change must create or edit. Use a path the excerpts show, the new implementation file, or the new test file. Leave out anything this plan says not to build.
 
 Files to change:
 - <one path from the excerpts, the new implementation file, or the new test file>
@@ -198,13 +210,20 @@ def note_key(note):
     return hashlib.sha256((note.get("body") or "").encode()).hexdigest()[:16]
 
 
+def is_job_note(note):
+    """A comment posted by one of the issue jobs, not by a person."""
+    body = (note or {}).get("body") or ""
+    return (
+        "phamos-ai-issue-plan" in body
+        or "phamos-ai-issue-analysis" in body
+        or "phamos-ai-issue-implement" in body
+    )
+
+
 def is_human(note):
-    if note.get("system"):
+    if note.get("system") or is_job_note(note):
         return False
-    body = note.get("body") or ""
-    if "phamos-ai-issue-plan" in body or "phamos-ai-issue-analysis" in body:
-        return False
-    return bool(body.strip())
+    return bool((note.get("body") or "").strip())
 
 
 def has_plan_label(issue):
@@ -234,31 +253,35 @@ def _created(note):
     return (note or {}).get("created_at") or ""
 
 
-def newer_humans(notes, plan_note):
-    """Human replies posted after the latest planning comment, oldest first.
+def notes_after(notes, plan_note):
+    """Every note posted after the latest planning comment, oldest first.
 
-    A reply in the plan's own thread counts, including one GitLab keeps on
-    the discussion rather than as a later top-level note.
+    A reply in the plan's own thread counts. Job results posted later count too.
     """
-    plan_id = _note_id(plan_note) if plan_note else None
-    if plan_note is not None and plan_id is None:
+    if not plan_note:
+        return []
+    plan_id = _note_id(plan_note)
+    if plan_id is None:
         found = []
-        for note in notes:
+        for note in notes or []:
             if note is plan_note:
                 break
-            if is_human(note):
-                found.append(note)
+            if note.get("system") or not (note.get("body") or "").strip():
+                continue
+            found.append(note)
         found.reverse()
         return found
-    plan_discussion = (plan_note or {}).get("discussion_id")
+    plan_discussion = plan_note.get("discussion_id")
     plan_created = _created(plan_note)
     found = []
     seen = set()
-    for note in notes:
-        if not is_human(note):
+    for note in notes or []:
+        if note.get("system") or not (note.get("body") or "").strip():
             continue
         note_id = _note_id(note)
-        later_id = plan_id is not None and note_id is not None and note_id > plan_id
+        if note_id is not None and note_id == plan_id:
+            continue
+        later_id = note_id is not None and note_id > plan_id
         same_thread = bool(plan_discussion) and note.get("discussion_id") == plan_discussion
         later_in_thread = same_thread and _created(note) > plan_created
         if not later_id and not later_in_thread:
@@ -270,6 +293,25 @@ def newer_humans(notes, plan_note):
         found.append(note)
     found.sort(key=lambda note: (_created(note), _note_id(note) or 0))
     return found
+
+
+def newer_humans(notes, plan_note):
+    """Human replies posted after the latest planning comment, oldest first."""
+    return [note for note in notes_after(notes, plan_note) if is_human(note)]
+
+
+def approval_stands(replies, later):
+    """True when the last human reply is only an approval and nothing follows it."""
+    if not replies or not accepts_summary(replies[-1].get("body")):
+        return False
+    approval_id = _note_id(replies[-1])
+    if approval_id is None:
+        return not any(note is not replies[-1] for note in later)
+    for note in later or []:
+        note_id = _note_id(note)
+        if note_id is not None and note_id > approval_id:
+            return False
+    return True
 
 
 def question_count(notes):
@@ -286,9 +328,10 @@ def next_turn_number(notes):
 
 
 def thread_text(notes):
+    """Every message on the issue, oldest first. Each note stays within the cap."""
     lines = []
     ordered = list(reversed(newest_first(notes)))
-    for note in ordered[-12:]:
+    for note in ordered:
         body = (note.get("body") or "").strip()
         if note.get("system") or not body:
             continue
@@ -296,6 +339,9 @@ def thread_text(notes):
         if fields:
             who = f"Planner ({fields['kind']})"
             body = plan_text(body) or body
+        elif "phamos-ai-issue-implement" in body:
+            who = "Implement"
+            body = re.sub(r"^<!--.*?-->\s*", "", body, count=1, flags=re.DOTALL)
         elif "phamos-ai-issue-analysis" in body:
             who = "Analysis"
         else:
@@ -342,6 +388,8 @@ def system_prompt():
         + "Plain sentences. Lists where they are easier to read. "
         + "When the person has replied, write the four sections again with that answer filled in, "
         + "and drop the decision they already made. "
+        + "The thread is every message on the task. A message from Implement is an earlier attempt. "
+        + "Write the plan again so a missing file or function named there is in section 3. "
         + "Never use kind: question or kind: plan.\n"
         + SUMMARY_SECTIONS
     )
@@ -482,6 +530,16 @@ def reply_block(replies):
     )
 
 
+def reply_discussion(notes, current):
+    """The thread of the latest message, so the plan is a reply, not a new thread."""
+    for note in notes or []:
+        if note.get("system") or not (note.get("body") or "").strip():
+            continue
+        if note.get("discussion_id"):
+            return note.get("discussion_id")
+    return (current or {}).get("discussion_id")
+
+
 def post_note(gl, issue_iid, body, discussion_id=None):
     """Post a comment. A discussion id puts it in that thread, under the reply."""
     quoted = urllib.parse.quote(str(issue_iid), safe="")
@@ -514,17 +572,18 @@ def plan_issue(gl, issue):
     current = latest_plan(notes)
     fields = marker_fields(current.get("body")) if current else None
 
-    if fields and fields["kind"] == "plan":
+    later = notes_after(notes, current) if current else []
+    replies = [note for note in later if is_human(note)] if current else []
+    if fields and fields["kind"] == "plan" and not later:
         mark_drafted(gl, issue)
         print(f"Issue #{issue_iid} already has a draft plan.")
         return False
 
-    replies = newer_humans(notes, current) if current else []
-    if current and not replies:
+    if current and not later:
         print(f"Issue #{issue_iid} is waiting for a reply.")
         return False
 
-    if fields and fields["kind"] == "summary" and accepts_summary(replies[-1].get("body")):
+    if fields and fields["kind"] == "summary" and approval_stands(replies, later):
         if not plan_text(current.get("body")):
             print(f"Issue #{issue_iid} has an empty summary, so the label was not changed.")
             return False
@@ -546,6 +605,15 @@ def plan_issue(gl, issue):
     code, code_files = shared.relevant_code(
         title, description, thread, file_limit=CODE_FILES, char_limit=CODE_CHARS,
     )
+    definitions, def_files = shared.definition_snippets(
+        shared.search_terms(title, description, thread),
+        shared.repo_root(),
+        file_limit=CODE_FILES,
+        char_limit=CODE_CHARS // 2,
+    )
+    if definitions:
+        code = f"{code}\n\n{definitions}" if code else definitions
+        code_files += def_files
     code, std_files = shared.with_standard_code(
         code, title, description, thread,
         file_limit=STANDARD_FILES, char_limit=STANDARD_CHARS,
@@ -567,7 +635,7 @@ def plan_issue(gl, issue):
         print(f"Issue #{issue_iid}: the reply had no summary, so it was not posted.")
         return False
     reply = "0" if not replies else note_key(replies[-1])
-    discussion_id = replies[-1].get("discussion_id") if replies else None
+    discussion_id = reply_discussion(notes, current)
     post_note(
         gl, issue_iid, comment_body(next_turn_number(notes), kind, reply, text),
         discussion_id,

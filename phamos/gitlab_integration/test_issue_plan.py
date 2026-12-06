@@ -357,6 +357,82 @@ class TestIssuePlan(FrappeTestCase):
             "remove_labels": "implementation plan",
         }])
 
+    def test_messages_after_approval_rewrite_the_plan_on_the_same_thread(self):
+        script = _ci_script()
+        summary = script.comment_body(2, "summary", "0", "## 1. Summary\n\nShow hours per ticket.")
+        failed = (
+            "<!-- phamos-ai-issue-implement kind=failed mr= -->\n"
+            "The Touch time function was not in the excerpts.\n"
+        )
+        notes = [
+            {"id": 1, "body": "Keep the first requirement about closed tickets.", "system": False},
+        ]
+        notes.extend(
+            {"id": index, "body": f"Older note {index}.", "system": False}
+            for index in range(2, 14)
+        )
+        notes.append({"id": 14, "body": summary, "system": False, "created_at": "2026-12-06T10:00:00Z"})
+        notes.append({
+            "id": 15,
+            "body": "approved",
+            "system": False,
+            "created_at": "2026-12-06T10:05:00Z",
+            "author": {"username": "sonali"},
+        })
+        notes.append({
+            "id": 16,
+            "body": failed,
+            "system": False,
+            "created_at": "2026-12-06T10:20:00Z",
+            "author": {"username": "project_3_bot"},
+        })
+        posts = []
+
+        class FakeGitLab:
+            server = GITLAB
+
+            def get(self, path, **params):
+                if path.endswith("/discussions"):
+                    return [
+                        {
+                            "id": "thread-plan",
+                            "notes": [notes[-3], notes[-2]],
+                        },
+                        {
+                            "id": "thread-fail",
+                            "notes": [notes[-1]],
+                        },
+                    ]
+                return list(notes)
+
+            def download(self, url):
+                return None
+
+            def post(self, path, payload):
+                posts.append((path, payload["body"]))
+
+            def put(self, path, payload):
+                raise AssertionError("label changed before the rewritten plan")
+
+        def planner(title, description, thread, images, code, previous_kind, questions):
+            self.assertIn("Keep the first requirement about closed tickets.", thread)
+            self.assertIn("The Touch time function was not in the excerpts.", thread)
+            self.assertIn("Implement:", thread)
+            return "summary", "## 1. Summary\n\nReuse the Touch time query."
+
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch.object(script, "call_planner", side_effect=planner),
+            patch.dict(os.environ, {"AI_ISSUE_REPO": root}),
+        ):
+            script.analysis()._SOURCE_CACHE = None
+            posted = script.plan_issue(FakeGitLab(), _issue())
+
+        self.assertTrue(posted)
+        self.assertEqual(posts[0][0], "/issues/7/discussions/thread-fail/notes")
+        self.assertNotIn("thread-plan", posts[0][0])
+        self.assertIn("Reuse the Touch time query.", posts[0][1])
+
     def test_approved_before_a_summary_does_not_close_the_plan(self):
         script = _ci_script()
         question = script.comment_body(1, "question", "0", "Which doctype?")
@@ -473,6 +549,22 @@ class TestIssuePlan(FrappeTestCase):
         self.assertIn("phamos/timesheet_record.py", seen["code"])
         self.assertIn("create_timesheet_record_from_action_panel", seen["code"])
 
+    def test_a_later_function_definition_is_sent_with_the_plan(self):
+        script = _ci_script()
+        filler = "touch_time_days = 1\n" * 30
+        source = filler + "def _build_touch_time_kpis(from_date, to_date, projects, issue_scope='both'):\n    return {'filtered': 1}\n"
+        with tempfile.TemporaryDirectory() as root:
+            os.makedirs(os.path.join(root, "phamos"))
+            with open(os.path.join(root, "phamos", "dashboard.py"), "w", encoding="utf-8") as handle:
+                handle.write(source)
+            script.analysis()._SOURCE_CACHE = None
+            text, count = script.analysis().definition_snippets(
+                ["touch", "time"], root, file_limit=4, char_limit=4000,
+            )
+        self.assertEqual(count, 1)
+        self.assertIn("def _build_touch_time_kpis", text)
+        self.assertIn("phamos/dashboard.py", text)
+
     def test_parse_and_approval(self):
         script = _ci_script()
         self.assertEqual(
@@ -535,9 +627,12 @@ class TestIssuePlan(FrappeTestCase):
         self.assertIn("one new implementation file", text)
         self.assertIn("one new test file", text)
         self.assertIn("one short insertion", text)
+        self.assertIn("detailed enough to build without guessing", text)
+        self.assertIn("what it returns", text)
+        self.assertIn("Reuse:", text)
         self.assertNotIn("disable-model-invocation", text)
         shared = script.analysis()
         roles = ("senior-functional-consultant", "functional-manager", "senior-developer")
         self.assertLess(len(shared.role_brief(*roles)), len(shared.role_preamble(*roles)) // 2)
-        self.assertEqual(script.MAX_TOKENS, 4000)
+        self.assertEqual(script.MAX_TOKENS, 8000)
         self.assertEqual(script.CODE_CHARS, 8000)
