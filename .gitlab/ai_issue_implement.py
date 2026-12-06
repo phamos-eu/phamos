@@ -16,8 +16,10 @@ then that token pushes the branch and opens the merge request. It then replaces
 plan-drafted with mr-opened. When the plan states that no code change is required, it posts
 that finding and uses no-change. A reply it cannot apply uses implement-failed.
 Adding plan-drafted again retries a failed attempt, and it also retries when the
-merge request from the last attempt is closed. An open merge request is left
-as it is. This does not merge.
+merge request from the last attempt is closed. An open merge request stays
+open: the next run commits the planned files that are not on it yet. When
+every planned file is on that merge request, the label becomes
+mr ready for merge. This does not merge.
 """
 
 import base64
@@ -35,6 +37,7 @@ from pathlib import Path
 
 TRIGGER = "plan-drafted"
 MR_LABEL = "mr-opened"
+READY_LABEL = "mr ready for merge"
 NO_CHANGE_LABEL = "no-change"
 FAILED_LABEL = "implement-failed"
 MARKER = "<!-- phamos-ai-issue-implement kind={kind} mr={mr} -->"
@@ -360,18 +363,59 @@ def post_note(gl, issue_iid, body):
     gl.post(f"/issues/{quoted}/notes", {"body": body})
 
 
-def swap_label(gl, issue, add):
+def swap_label(gl, issue, add, also_remove=()):
     quoted = urllib.parse.quote(str(issue.get("iid")), safe="")
+    remove = list(analysis().labels_to_remove(issue, TRIGGER))
+    for name in also_remove:
+        if name not in remove:
+            remove.append(name)
     gl.put(f"/issues/{quoted}", {
         "add_labels": add,
-        "remove_labels": ",".join(analysis().labels_to_remove(issue, TRIGGER)),
+        "remove_labels": ",".join(remove),
     })
 
 
-def finish(gl, issue, kind, text, mr=""):
-    add = {"mr": MR_LABEL, "no-change": NO_CHANGE_LABEL, "failed": FAILED_LABEL}[kind]
+def finish(gl, issue, kind, text, mr="", label=None):
+    add = label or {"mr": MR_LABEL, "no-change": NO_CHANGE_LABEL, "failed": FAILED_LABEL}[kind]
     post_note(gl, issue.get("iid"), comment_body(kind, text, mr))
-    swap_label(gl, issue, add)
+    swap_label(gl, issue, add, also_remove=(MR_LABEL,) if add == READY_LABEL else ())
+
+
+def changed_paths(gl, branch, base):
+    """Files this branch already changes, compared with the target branch."""
+    try:
+        data = gl.get("/repository/compare", **{"from": base, "to": branch}) or {}
+    except urllib.error.HTTPError:
+        return []
+    if not isinstance(data, dict):
+        return []
+    paths = []
+    for diff in data.get("diffs") or []:
+        path = diff.get("new_path") or diff.get("old_path")
+        if path and path not in paths:
+            paths.append(path)
+    return paths
+
+
+def _covered(path, present):
+    return any(item == path or item.endswith("/" + path) or path.endswith("/" + item) for item in present)
+
+
+def remaining_files(plan, present):
+    """Planned files that are not on the merge request yet."""
+    return [path for path in files_to_change(plan) if not _covered(path, present)]
+
+
+def remaining_points(plan, remaining):
+    """Plan points that still name a file the merge request does not have."""
+    points = plan_points(plan)
+    if not remaining:
+        return points
+    chosen = [
+        point for point in points
+        if any(path in point for path in remaining)
+    ]
+    return chosen or points
 
 
 def open_merge_request(gl, branch):
@@ -837,8 +881,9 @@ def merge_description(issue, text, change=None):
     )
 
 
-def opened_text(mr, title):
-    lines = [f"Opened !{mr.get('iid')}: {title}"]
+def opened_text(mr, title, updated=False):
+    verb = "Updated" if updated else "Opened"
+    lines = [f"{verb} !{mr.get('iid')}: {title}"]
     url = (mr.get("web_url") or "").strip()
     if url:
         lines.append(url)
@@ -1309,14 +1354,31 @@ def implement_issue(gl, issue):
         swap_label(gl, issue, NO_CHANGE_LABEL)
         print(f"Issue #{issue_iid} already has a no-change result.")
         return False
-    if marker and marker["kind"] == "mr" and marked_merge_request_open(gl, marker):
-        swap_label(gl, issue, MR_LABEL)
-        print(f"Issue #{issue_iid} already has an open merge request.")
-        return False
 
     branch = branch_name(issue)
+    base = base_branch()
     existing = open_merge_request(gl, branch)
-    if existing:
+    if not existing and marker and marker["kind"] == "mr" and marked_merge_request_open(gl, marker):
+        existing = gl.get(f"/merge_requests/{urllib.parse.quote(str(marker['mr']), safe='')}") or None
+        if not isinstance(existing, dict) or existing.get("state") != "opened":
+            existing = None
+    already = changed_paths(gl, branch, base) if existing else []
+    wanted = files_to_change(plan) if plan else []
+    left = remaining_files(plan, already) if plan else []
+    if existing and wanted and not left:
+        finish(
+            gl, issue, "mr",
+            f"Merge request !{existing.get('iid')} has every file from the plan. It is ready to merge.",
+            existing.get("iid"),
+            label=READY_LABEL,
+        )
+        print(f"Issue #{issue_iid} merge request !{existing.get('iid')} is ready to merge.")
+        return True
+    if existing and not wanted:
+        if marker and marker["kind"] == "mr":
+            swap_label(gl, issue, MR_LABEL)
+            print(f"Issue #{issue_iid} already has an open merge request.")
+            return False
         finish(gl, issue, "mr", opened_text(existing, existing.get("title") or branch), existing.get("iid"))
         print(f"Issue #{issue_iid} already has merge request !{existing.get('iid')}.")
         return True
@@ -1353,7 +1415,7 @@ def implement_issue(gl, issue):
         code = f"{code}\n\n{definitions}" if code else definitions
         code_files += def_files
     images = _images(gl, issue, description, notes)
-    points = plan_points(plan)
+    points = remaining_points(plan, left)
     skipped = []
     if not points:
         result = call_implement(title, description, plan, thread, images, code)
@@ -1410,12 +1472,16 @@ def implement_issue(gl, issue):
             })
         if merged is None:
             detail = skipped[0] if skipped else "This plan point was not completed."
-            finish(
-                gl, issue, "failed",
+            text = (
                 "The reply was not a merge request with a test, or a finding that "
-                f"no code change is required.\n\nPlan point: {detail}",
+                f"no code change is required.\n\nPlan point: {detail}"
             )
-            print(f"Issue #{issue_iid} left a plan point unfinished.")
+            if existing:
+                finish(gl, issue, "mr", text, existing.get("iid"))
+                print(f"Issue #{issue_iid} left a plan point unfinished. The open merge request stays.")
+            else:
+                finish(gl, issue, "failed", text)
+                print(f"Issue #{issue_iid} left a plan point unfinished.")
             return True
         if skipped:
             extra = "\n".join(f"Not built: {point}" for point in skipped)
@@ -1435,8 +1501,10 @@ def implement_issue(gl, issue):
         }
         result = merged
 
+    present = [{"path": path} for path in already]
+    present.extend(result["files"])
     missing = [
-        path for path in omitted_plan_files(plan, result["files"])
+        path for path in omitted_plan_files(plan, present)
         if not any(path in point for point in skipped)
     ]
     if missing:
@@ -1467,9 +1535,16 @@ def implement_issue(gl, issue):
         )
         print(f"Issue #{issue_iid} already matches the draft.")
         return True
-    finish(gl, issue, "mr", opened_text(mr, result["title"]), mr.get("iid"))
+    ready = not skipped and not missing
+    note = opened_text(mr, result["title"], updated=bool(existing))
+    if ready:
+        note = f"{note}\n\nIt has every file from the plan. It is ready to merge."
+    finish(
+        gl, issue, "mr", note, mr.get("iid"),
+        label=READY_LABEL if ready else MR_LABEL,
+    )
     print(
-        f"Opened !{mr.get('iid')} for issue #{issue_iid} "
+        f"{'Updated' if existing else 'Opened'} !{mr.get('iid')} for issue #{issue_iid} "
         f"({code_files} code file(s))."
     )
     return True
