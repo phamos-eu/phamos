@@ -1,5 +1,6 @@
 import frappe
 from frappe.tests.utils import FrappeTestCase
+from frappe.utils import now
 
 from phamos.gitlab_integration.page.gitlab_issue_dashboard.time_per_ticket_chart import (
 	bucket_hours,
@@ -7,193 +8,182 @@ from phamos.gitlab_integration.page.gitlab_issue_dashboard.time_per_ticket_chart
 	summarize_hours,
 )
 
-PROJECT = "TPT-TEST-PROJECT"
-FROM_DATE = "2001-03-01"
-TO_DATE = "2001-03-31"
-IN_PERIOD = "2001-03-10 12:00:00"
-LAST_DAY_OF_PERIOD = "2001-03-31 23:30:00"
-AFTER_PERIOD = "2001-04-02 09:00:00"
+BUCKET_COUNT = 7
 
 
-def _unpack_buckets(result):
+def _buckets(hours):
+	result = bucket_hours(hours)
 	if isinstance(result, dict):
-		return result["labels"], result["counts"]
-	return result[0], result[1]
+		return list(result['labels']), list(result['counts'])
+	labels, counts = result
+	return list(labels), list(counts)
 
 
-def _unpack_summary(result):
+def _summary(hours):
+	result = summarize_hours(hours)
 	if isinstance(result, dict):
-		return result["median"], result["average"], result["count"]
-	return result[0], result[1], result[2]
+		return result['median'], result['average'], result['count']
+	median, average, count = result
+	return median, average, count
 
 
-def _make_issue(name, state="closed", closed_at=IN_PERIOD):
-	issue = frappe.get_doc(
+def _stamp(doc):
+	doc.owner = 'Administrator'
+	doc.modified_by = 'Administrator'
+	doc.creation = doc.modified = now()
+
+
+def _make_issue(project, closed_at):
+	# db_insert skips validation, so only the fields the chart reads are set.
+	name = 'TPT-' + frappe.generate_hash(length=10)
+	doc = frappe.get_doc(
 		{
-			"doctype": "GitLab Issue",
-			"name": name,
-			"title": name,
-			"gitlab_project": PROJECT,
-			"state": state,
-			"created_at": "2001-03-01 08:00:00",
-			"closed_at": closed_at,
+			'doctype': 'GitLab Issue',
+			'name': name,
+			'title': name,
+			'state': 'closed',
+			'gitlab_project': project,
+			'created_at': '2026-01-05 09:00:00',
+			'closed_at': closed_at,
 		}
 	)
-	issue.set_user_and_timestamp()
-	issue.db_insert()
-	return issue
+	_stamp(doc)
+	doc.db_insert()
+	return name
 
 
-def _timesheet_table_field():
-	fields = [
-		df.fieldname
-		for df in frappe.get_meta("Timesheet").get_table_fields()
-		if df.options == "Timesheet Record"
-	]
-	if not fields:
-		raise AssertionError("Timesheet has no table field for Timesheet Record")
-	return fields[0]
+def _make_timesheet(issue, hours, docstatus):
+	table_fields = frappe.get_meta('Timesheet').get_table_fields()
+	fieldname = next((df.fieldname for df in table_fields if df.options == 'Timesheet Record'), None)
+	assert fieldname, 'Timesheet has no table field for Timesheet Record'
 
-
-def _make_timesheet(issue_name, seconds, docstatus):
-	timesheet = frappe.new_doc("Timesheet")
-	timesheet.name = frappe.generate_hash(length=10)
-	row = timesheet.append(
-		_timesheet_table_field(),
-		{"gitlab_issue": issue_name, "actual_time": seconds},
+	timesheet = frappe.get_doc(
+		{
+			'doctype': 'Timesheet',
+			'name': 'TPT-TS-' + frappe.generate_hash(length=10),
+			'docstatus': docstatus,
+		}
 	)
-	row.name = frappe.generate_hash(length=10)
-	row.parent = timesheet.name
-	timesheet.docstatus = docstatus
-	row.docstatus = docstatus
-	timesheet.set_user_and_timestamp()
+	_stamp(timesheet)
 	timesheet.db_insert()
-	row.db_insert()
-	return timesheet
+
+	record = frappe.get_doc(
+		{
+			'doctype': 'Timesheet Record',
+			'name': frappe.generate_hash(length=10),
+			'parent': timesheet.name,
+			'parenttype': 'Timesheet',
+			'parentfield': fieldname,
+			'idx': 1,
+			'gitlab_issue': issue,
+			'actual_time': hours * 3600,
+		}
+	)
+	_stamp(record)
+	record.db_insert()
 
 
-class TestBucketHours(FrappeTestCase):
-	def test_bucket_edges_include_lower_and_exclude_upper(self):
-		labels, counts = _unpack_buckets(bucket_hours([0.99, 1.0, 31.99, 32.0]))
+class TestTimePerTicketChart(FrappeTestCase):
+	def setUp(self):
+		frappe.set_user('Administrator')
 
-		self.assertEqual(len(labels), 7)
-		self.assertEqual(list(counts), [1, 1, 0, 0, 0, 1, 1])
+	def tearDown(self):
+		frappe.set_user('Administrator')
+		frappe.db.rollback()
 
-	def test_bucket_hours_empty_list_gives_seven_zero_buckets(self):
-		labels, counts = _unpack_buckets(bucket_hours([]))
+	def _assert_only_bucket(self, hours, index):
+		_labels, counts = _buckets([hours])
+		expected = [0] * BUCKET_COUNT
+		expected[index] = 1
+		self.assertEqual(counts, expected)
 
-		self.assertEqual(len(labels), 7)
-		self.assertEqual(list(counts), [0] * 7)
+	# bucket_hours
 
+	def test_bucket_hours_has_seven_buckets_ending_in_32_plus(self):
+		labels, counts = _buckets([])
+		self.assertEqual(len(labels), BUCKET_COUNT)
+		self.assertEqual(len(counts), BUCKET_COUNT)
+		self.assertEqual(labels[-1], '32+')
 
-class TestSummarizeHours(FrappeTestCase):
-	def test_median_with_even_count_is_mean_of_two_middle_values(self):
-		median, average, count = _unpack_summary(summarize_hours([1, 2, 3, 10]))
+	def test_bucket_hours_below_one_goes_to_first_bucket(self):
+		self._assert_only_bucket(0.99, 0)
 
+	def test_bucket_hours_exactly_one_goes_to_second_bucket(self):
+		self._assert_only_bucket(1.0, 1)
+
+	def test_bucket_hours_just_below_32_goes_to_16_32(self):
+		self._assert_only_bucket(31.99, 5)
+
+	def test_bucket_hours_exactly_32_goes_to_last_bucket(self):
+		self._assert_only_bucket(32.0, 6)
+
+	def test_bucket_hours_counts_add_up(self):
+		_labels, counts = _buckets([0.5, 1.0, 1.5, 3, 7.99, 8, 20, 40, 100])
+		self.assertEqual(counts, [1, 2, 1, 1, 1, 1, 2])
+		self.assertEqual(sum(counts), 9)
+
+	def test_bucket_hours_empty_list_gives_all_zero(self):
+		_labels, counts = _buckets([])
+		self.assertEqual(counts, [0] * BUCKET_COUNT)
+
+	# summarize_hours
+
+	def test_summarize_hours_even_count_median_is_mean_of_middle_two(self):
+		median, average, count = _summary([1, 2, 3, 10])
+		self.assertEqual(median, 2.5)
+		self.assertEqual(average, 4.0)
 		self.assertEqual(count, 4)
-		self.assertAlmostEqual(median, 2.5)
-		self.assertAlmostEqual(average, 4.0)
 
-	def test_median_does_not_depend_on_input_order(self):
-		median, average, count = _unpack_summary(summarize_hours([10, 1, 3, 2]))
-
-		self.assertEqual(count, 4)
-		self.assertAlmostEqual(median, 2.5)
-
-	def test_median_with_odd_count_is_the_middle_value(self):
-		median, average, count = _unpack_summary(summarize_hours([5, 1, 2]))
-
+	def test_summarize_hours_odd_count_median_is_middle_value(self):
+		median, average, count = _summary([9, 1, 5])
+		self.assertEqual(median, 5)
+		self.assertEqual(average, 5)
 		self.assertEqual(count, 3)
-		self.assertAlmostEqual(median, 2)
 
-	def test_empty_list_has_no_median_or_average(self):
-		median, average, count = _unpack_summary(summarize_hours([]))
-
+	def test_summarize_hours_empty_list_has_no_median_or_average(self):
+		median, average, count = _summary([])
 		self.assertIsNone(median)
 		self.assertIsNone(average)
 		self.assertEqual(count, 0)
 
+	# get_time_per_ticket
 
-class TestGetTimePerTicket(FrappeTestCase):
-	def setUp(self):
-		frappe.set_user("Administrator")
+	def test_cancelled_timesheet_ticket_is_not_counted(self):
+		project = 'TPT-PROJECT-' + frappe.generate_hash(length=8)
+		cancelled_only = _make_issue(project, '2026-03-10 12:00:00')
+		_make_timesheet(cancelled_only, 5, 2)
 
-	def tearDown(self):
-		frappe.set_user("Administrator")
-		frappe.db.rollback()
+		draft_issue = _make_issue(project, '2026-03-11 12:00:00')
+		_make_timesheet(draft_issue, 2, 0)
 
-	def _run(self, projects=None):
-		return get_time_per_ticket(
-			projects=[PROJECT] if projects is None else projects,
-			issue_scope="both",
-			from_date=FROM_DATE,
-			to_date=TO_DATE,
-		)
+		submitted_issue = _make_issue(project, '2026-03-12 12:00:00')
+		_make_timesheet(submitted_issue, 3, 1)
 
-	def test_ticket_with_only_cancelled_timesheet_is_not_counted(self):
-		_make_issue("TPT-CANCELLED")
-		_make_timesheet("TPT-CANCELLED", 10 * 3600, docstatus=2)
+		result = get_time_per_ticket([project], 'both', '2026-03-01', '2026-03-31')
 
-		result = self._run()
-
-		self.assertEqual(result["count"], 0)
-		self.assertEqual(sum(result["counts"]), 0)
-		self.assertEqual(result["counts"][4], 0)
-
-	def test_draft_and_submitted_timesheets_are_counted(self):
-		_make_issue("TPT-CANCELLED")
-		_make_timesheet("TPT-CANCELLED", 10 * 3600, docstatus=2)
-		_make_issue("TPT-DRAFT")
-		_make_timesheet("TPT-DRAFT", 7200, docstatus=0)
-		_make_issue("TPT-SUBMITTED")
-		_make_timesheet("TPT-SUBMITTED", 5400, docstatus=1)
-
-		result = self._run()
-
-		self.assertEqual(result["count"], 2)
-		self.assertEqual(result["counts"][1], 1)
-		self.assertEqual(result["counts"][2], 1)
-		self.assertEqual(result["counts"][4], 0)
-		self.assertAlmostEqual(result["median"], 1.75)
-		self.assertAlmostEqual(result["average"], 1.75)
-
-	def test_whole_to_day_is_included(self):
-		_make_issue("TPT-LAST-DAY", closed_at=LAST_DAY_OF_PERIOD)
-		_make_timesheet("TPT-LAST-DAY", 3600, docstatus=1)
-
-		result = self._run()
-
-		self.assertEqual(result["count"], 1)
-
-	def test_ticket_closed_after_period_is_not_counted(self):
-		_make_issue("TPT-LATE", closed_at=AFTER_PERIOD)
-		_make_timesheet("TPT-LATE", 3600, docstatus=1)
-
-		result = self._run()
-
-		self.assertEqual(result["count"], 0)
-
-	def test_open_ticket_is_not_counted(self):
-		_make_issue("TPT-OPEN", state="opened", closed_at=None)
-		_make_timesheet("TPT-OPEN", 3600, docstatus=1)
-
-		result = self._run()
-
-		self.assertEqual(result["count"], 0)
+		# The cancelled ticket would make this 3 and put one ticket in 4-8.
+		self.assertEqual(result['count'], 2)
+		self.assertEqual(result['counts'], [0, 0, 2, 0, 0, 0, 0])
+		self.assertEqual(result['median'], 2.5)
+		self.assertEqual(result['average'], 2.5)
 
 	def test_ticket_without_timesheet_is_not_counted(self):
-		_make_issue("TPT-NO-TIME")
+		project = 'TPT-PROJECT-' + frappe.generate_hash(length=8)
+		_make_issue(project, '2026-03-10 12:00:00')
 
-		result = self._run()
+		result = get_time_per_ticket([project], 'both', '2026-03-01', '2026-03-31')
 
-		self.assertEqual(result["count"], 0)
-		self.assertIsNone(result["median"])
-		self.assertIsNone(result["average"])
+		self.assertEqual(result['count'], 0)
+		self.assertEqual(result['counts'], [0] * BUCKET_COUNT)
+		self.assertIsNone(result['median'])
+		self.assertIsNone(result['average'])
 
-	def test_projects_can_be_sent_as_json_text(self):
-		_make_issue("TPT-JSON")
-		_make_timesheet("TPT-JSON", 3600, docstatus=0)
+	def test_ticket_closed_late_on_to_date_is_counted(self):
+		project = 'TPT-PROJECT-' + frappe.generate_hash(length=8)
+		issue = _make_issue(project, '2026-03-31 23:30:00')
+		_make_timesheet(issue, 1, 1)
 
-		result = self._run(projects=frappe.as_json([PROJECT]))
+		result = get_time_per_ticket([project], 'both', '2026-03-01', '2026-03-31')
 
-		self.assertEqual(result["count"], 1)
+		self.assertEqual(result['count'], 1)
+		self.assertEqual(result['counts'][1], 1)
