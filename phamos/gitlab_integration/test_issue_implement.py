@@ -541,6 +541,58 @@ class TestIssueImplement(FrappeTestCase):
         self.assertEqual(gl.puts[0]["add_labels"], "mr ready for merge")
         self.assertIn("mr-opened", gl.puts[0]["remove_labels"])
 
+    def test_a_follow_up_edit_uses_the_test_already_on_the_merge_request(self):
+        script = _ci_script()
+        body = (
+            "## 3. Which files we change\n"
+            "- Create phamos/time_per_ticket_chart.py.\n"
+            "- In phamos/gitlab_issue_dashboard.js, draw the chart.\n\n"
+            "Files to change:\n"
+            "- phamos/time_per_ticket_chart.py\n"
+            "- phamos/gitlab_issue_dashboard.js\n"
+        )
+        plan = _plan_script().comment_body(3, "plan", "6", body)
+        published = {}
+
+        def implement(*args, **kwargs):
+            return {
+                "kind": "change",
+                "title": "Show the chart",
+                "description": "The page draws the buckets.",
+                "files": [{"path": "phamos/gitlab_issue_dashboard.js", "content": "chart();\n"}],
+            }
+
+        def publish(_gl, **kwargs):
+            published.update(kwargs)
+            return {"iid": 15, "web_url": f"{PROJECT}/-/merge_requests/15", "title": kwargs["title"]}
+
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch.object(script, "call_implement", side_effect=implement),
+            patch.object(script, "run_git_publish", side_effect=publish),
+            patch.object(script, "changed_paths", return_value=[
+                "phamos/time_per_ticket_chart.py",
+                "phamos/test_time_per_ticket_chart.py",
+            ]),
+            patch.dict(os.environ, {"AI_ISSUE_REPO": root, "CI_COMMIT_REF_NAME": "develop"}),
+        ):
+            script.analysis()._SOURCE_CACHE = None
+            issue = _issue(labels=["mr-opened"])
+            gl = RecordingGitLab(
+                [{"id": 8, "body": plan, "system": False}],
+                mrs=[{
+                    "iid": 15,
+                    "state": "opened",
+                    "source_branch": script.branch_name(issue),
+                    "title": "Add the chart",
+                }],
+            )
+            posted = script.implement_issue(gl, issue)
+
+        self.assertTrue(posted)
+        self.assertEqual(published["files"][0]["file_path"], "phamos/gitlab_issue_dashboard.js")
+        self.assertEqual(gl.puts[0]["add_labels"], "mr ready for merge")
+
     def test_an_unfinished_plan_point_is_not_opened(self):
         script = _ci_script()
         body = (

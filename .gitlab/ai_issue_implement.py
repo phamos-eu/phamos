@@ -1283,7 +1283,8 @@ def call_implement(title, description, plan, thread, images, code, point=None):
             "Implement this plan point completely, including the lines under its bullet. "
             "Use the tokens it needs. "
             "Do not skip it and do not leave it for another point. "
-            "Return the JSON change. Do not answer in sentences.\n\n"
+            "Return the JSON change. Do not answer in sentences.\n"
+            "Include a new test file only when this point names one.\n\n"
         )
     text = (
         f"{point_text}"
@@ -1524,7 +1525,8 @@ def implement_issue(gl, issue):
             merged["notes"] = "\n".join(
                 part for part in ((merged.get("notes") or "").strip(), extra) if part
             )
-        if not any("test" in item["path"].lower() for item in merged.get("files") or []):
+        covered_paths = list(already) + [item["path"] for item in merged.get("files") or []]
+        if not any("test" in path.lower() for path in covered_paths):
             finish(gl, issue, "failed", "The plan's changes do not include a test.")
             print(f"Issue #{issue_iid} finished its points without a test.")
             return True
