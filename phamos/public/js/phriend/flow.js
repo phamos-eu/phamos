@@ -1,7 +1,8 @@
 // The report flow: four steps, each one optional.
 //   1 Type and priority: what kind of report, how urgent (first, so the user decides what
 //     this is before anything else; PM decision 2026-11-15, #1900)
-//   2 Screenshot: draw on it, black things out, or leave it out
+//   2 Screenshot: draw on it, black things out, or leave it out; add more images (a file,
+//     pasted or dropped), each drawn on the same way
 //   3 What happened: title and description
 //   4 Check and send
 // Loaded on demand (Desk: phriend_flow.bundle.js, cockpits: a dynamic import), so pages
@@ -19,6 +20,10 @@ import { DRAFT_KEY, browser_name, escape_html, sleep, storage_set } from "./util
 // The steps, in their order. The screenshot is taken at the click whatever comes first.
 const STEP = { kind: 0, shot: 1, text: 2, check: 3 };
 const LAST_STEP = STEP.check;
+// images a report may add besides the page screenshot (api.MAX_IMAGES)
+const MAX_IMAGES = 5;
+// longest side of an added image, in pixels: a photo of 4000 px would only make the report slow
+const MAX_IMAGE_SIDE = 2400;
 
 // picture / crossed-out picture for the "Leave out" / "Use the screenshot" button
 const ICON_SHOT = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 16 L9 11 L13 14 L16 12 L21 16"/></svg>';
@@ -59,7 +64,7 @@ class Flow {
 		this.ctx = ctx;
 		this.on_close = on_close;
 		this.step = 0;
-		const { canvas, from_failed, has_screenshot, ...text } = draft || {};
+		const { canvas, images, from_failed, has_screenshot, ...text } = draft || {};
 		this.values = {
 			title: "",
 			comment: "",
@@ -71,6 +76,8 @@ class Flow {
 			...text,
 		};
 		this.include_screenshot = has_screenshot !== false;
+		this.images = []; // added images: { annotator, box, thumb }
+		this.active = 0; // shown on the screenshot step: 0 the page screenshot, n the nth added image
 		this.touched = new Set(); // steps the user changed something in
 		if (draft && (draft.title || draft.comment)) this.touched.add(STEP.text);
 		this.sender = phriend.sender || (phriend.sender = new Sender(phriend));
@@ -86,6 +93,7 @@ class Flow {
 		this.show(draft && (draft.title || draft.comment) ? STEP.text : STEP.kind);
 		if (canvas) this.use_screenshot(canvas);
 		else this.start_capture();
+		(images || []).forEach((image) => this.add_image_canvas(image));
 		this.load_reported();
 		this.load_test_target();
 	}
@@ -168,7 +176,11 @@ class Flow {
 						</section>
 					</section>
 					<section class="pane" data-pane="1" hidden>
-						<div class="shot"><div class="skeleton"><span class="spinner"></span>${escape_html(__("Taking a screenshot of the page…"))}</div></div>
+						<div class="shots">
+							<div class="shot"><div class="skeleton"><span class="spinner"></span>${escape_html(__("Taking a screenshot of the page…"))}</div></div>
+						</div>
+						<div class="shot-strip" data-strip></div>
+						<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden data-file>
 						<div class="shot-bar">
 							<span class="grow" data-shot-hint>${escape_html(__("Draw an arrow to the problem, box it, write on it, or black out private data."))}</span>
 							<button type="button" class="btn with-icon" data-toggle-shot hidden></button>
@@ -200,6 +212,10 @@ class Flow {
 			panel: $(".panel"),
 			title: $("#ph-title"),
 			shot: $(".shot"),
+			shots: $(".shots"),
+			strip: $("[data-strip]"),
+			file: $("[data-file]"),
+			shot_pane: $('[data-pane="1"]'),
 			shot_hint: $("[data-shot-hint]"),
 			toggle_shot: $("[data-toggle-shot]"),
 			in_title: $("#ph-in-title"),
@@ -234,6 +250,7 @@ class Flow {
 		this.bind();
 		this.sync_choices();
 		this.sync_mode();
+		this.render_strip();
 	}
 
 	// A test result asks for the GitLab issue and the result instead of urgency, and its text
@@ -294,7 +311,13 @@ class Flow {
 				return;
 			}
 			if (t.hasAttribute("data-close")) this.close();
-			else if (t.hasAttribute("data-dot")) this.show(Number(t.dataset.dot));
+			else if (t.hasAttribute("data-dot")) {
+				if (t.dataset.image) this.select_image(Number(t.dataset.image));
+				this.show(Number(t.dataset.dot));
+			}
+			else if (t.dataset.pickImage) this.select_image(Number(t.dataset.pickImage));
+			else if (t.dataset.removeImage) this.remove_image(Number(t.dataset.removeImage));
+			else if (t.hasAttribute("data-add-image")) this.el.file.click();
 			else if (t.hasAttribute("data-back")) this.show(this.step - 1);
 			else if (t.hasAttribute("data-next")) this.step === LAST_STEP ? this.send() : this.show(this.step + 1);
 			else if (t.hasAttribute("data-skip")) this.skip_screenshot();
@@ -358,11 +381,47 @@ class Flow {
 		host.addEventListener("keydown", this.on_host_key);
 		document.addEventListener("keydown", this.on_page_key, true);
 		// the canvas tracks the pointer: count a drawing as a change on the screenshot step
-		this.el.shot.addEventListener("pointerup", () => {
-			if (this.annotator && this.annotator.has_drawing()) {
+		this.el.shots.addEventListener("pointerup", () => {
+			const a = this.active_annotator();
+			if (a && a.has_drawing()) {
 				this.touched.add(STEP.shot);
 				this.update_footer();
 			}
+		});
+		// more images: chosen, pasted (anywhere while the flow is open) or dropped on the step
+		this.el.file.addEventListener("change", () => {
+			this.add_images([...this.el.file.files]);
+			this.el.file.value = "";
+		});
+		this.on_paste = (e) => {
+			// text pasted into a field stays text, even when the clipboard has a picture of it too
+			// (Excel and Word put both there)
+			const target = e.composedPath()[0];
+			const field = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA");
+			if (field && e.clipboardData && [...e.clipboardData.types].includes("text/plain")) return;
+			const files = [...((e.clipboardData && e.clipboardData.items) || [])]
+				.filter((item) => item.kind === "file" && item.type.startsWith("image/"))
+				.map((item) => item.getAsFile())
+				.filter(Boolean);
+			if (!files.length || !this.layer.isConnected || this.in_duplicates) return;
+			e.preventDefault();
+			this.add_images(files);
+		};
+		document.addEventListener("paste", this.on_paste, true);
+		const pane = this.el.shot_pane;
+		pane.addEventListener("dragover", (e) => {
+			if (!e.dataTransfer || ![...e.dataTransfer.types].includes("Files")) return;
+			e.preventDefault();
+			pane.classList.add("dropping");
+		});
+		pane.addEventListener("dragleave", (e) => {
+			if (!pane.contains(e.relatedTarget)) pane.classList.remove("dropping");
+		});
+		pane.addEventListener("drop", (e) => {
+			pane.classList.remove("dropping");
+			if (!e.dataTransfer || !e.dataTransfer.files.length) return;
+			e.preventDefault();
+			this.add_images([...e.dataTransfer.files]);
 		});
 	}
 
@@ -404,15 +463,16 @@ class Flow {
 
 	// True when Escape on the screenshot step dropped a selected drawing
 	shot_selection_cleared() {
-		return this.step === STEP.shot && Boolean(this.annotator) && this.annotator.clear_selection();
+		const a = this.step === STEP.shot && this.active_annotator();
+		return Boolean(a) && a.clear_selection();
 	}
 
 	// On the screenshot step: Cmd/Ctrl+Z undoes, a letter picks a tool (shown in the tooltips),
 	// Delete or Backspace removes the selected drawing, the arrow keys nudge it (Shift: ten times).
 	// Not while typing on the screenshot. True when the key was used.
 	shot_key(e) {
-		const a = this.annotator;
-		if (!a || !this.include_screenshot || a.editing) return false;
+		const a = this.active_annotator();
+		if (!a || a.editing) return false;
 		const mod = IS_MAC ? e.metaKey : e.ctrlKey;
 		if (mod && !e.altKey && !e.shiftKey && String(e.key).toLowerCase() === "z") {
 			a.undo();
@@ -474,7 +534,7 @@ class Flow {
 		this.el.title.textContent = this.step_title(step);
 		// for screen readers, which don't notice the heading change
 		this.el.announce.textContent = __("Step {0} of 4: {1}", [step + 1, this.step_title(step)]);
-		if (step === STEP.shot && this.annotator) this.shot_seen = true;
+		if (step === STEP.shot && this.annotator && this.active === 0) this.shot_seen = true;
 		if (step === STEP.check) this.render_summary();
 		this.update_footer();
 
@@ -512,7 +572,7 @@ class Flow {
 		// The screenshot step: "Next" keeps the screenshot, "Skip" goes on without it (PM,
 		// 2026-11-15). Only while there is a screenshot to leave out.
 		const on_shot = this.step === STEP.shot;
-		this.el.skip.hidden = !(on_shot && this.include_screenshot && !this.capture_failed);
+		this.el.skip.hidden = !(on_shot && this.active === 0 && this.include_screenshot && !this.capture_failed);
 		// always "Next": every step is optional anyway, and a label that changes while typing
 		// moves the button (UX review of !1162)
 		const send_label = this.is_test() ? __("Post to GitLab") : __("Send to Phriend");
@@ -555,6 +615,19 @@ class Flow {
 		const shot = this.screenshot_canvas();
 		const waiting = this.include_screenshot && !this.annotator && !this.capture_failed;
 		if (shot) this.shot_seen = true; // the thumbnail below shows it
+		const count = (shot ? 1 : 0) + this.images.length;
+		const pictures =
+			count > 1
+				? __("{0} images", [count])
+				: shot
+					? __("with screenshot")
+					: count
+						? __("1 image")
+						: waiting
+							? __("screenshot still being taken…")
+							: __("no screenshot");
+		const thumb = (i) =>
+			`<button type="button" class="to-step" data-dot="${STEP.shot}" data-image="${i}" title="${escape_html(__("Change"))}"><img class="thumb" data-thumb="${i}" alt="${escape_html(i ? __("Image {0}", [i]) : __("Screenshot"))}"></button>`;
 		const errors = (c.recent_errors || []).length;
 		const failed = (c.failed_requests || []).length;
 		const problems = [
@@ -584,7 +657,7 @@ class Flow {
 							[
 								__(type_label(v.report_type)),
 								test ? __(result_label(v.test_result)) : __(v.priority),
-								shot ? __("with screenshot") : waiting ? __("screenshot still being taken…") : __("no screenshot"),
+								pictures,
 							].join(" · ")
 						)}</p>
 					</button>
@@ -593,10 +666,15 @@ class Flow {
 					${facts.map(([k, val]) => `<div class="fact"><span>${escape_html(k)}</span><span>${escape_html(val)}</span></div>`).join("")}
 					<details><summary>${escape_html(__("Everything that is sent"))}</summary><pre></pre></details>
 				</div>
-				<div>${shot ? `<button type="button" class="to-step" data-dot="${STEP.shot}" title="${escape_html(__("Change"))}"><img class="thumb" alt="${escape_html(__("Screenshot"))}"></button>` : ""}</div>
+				<div>${shot ? thumb(0) : ""}${
+					this.images.length ? `<div class="thumbs">${this.images.map((_, n) => thumb(n + 1)).join("")}</div>` : ""
+				}</div>
 			</div>`;
 		this.el.summary.querySelector("pre").textContent = JSON.stringify(this.args_without_screenshot(), null, 2);
-		if (shot) this.el.summary.querySelector("img").src = shot.toDataURL("image/jpeg", 0.7);
+		if (shot) this.el.summary.querySelector('[data-thumb="0"]').src = shot.toDataURL("image/jpeg", 0.7);
+		this.images.forEach(({ annotator }, n) => {
+			this.el.summary.querySelector(`[data-thumb="${n + 1}"]`).src = annotator.result().toDataURL("image/jpeg", 0.7);
+		});
 	}
 
 	// ----------------------------------------------------------- screenshot
@@ -623,9 +701,11 @@ class Flow {
 
 	use_screenshot(canvas) {
 		this.annotator = new Annotator(this.el.shot, canvas, this.__);
-		this.el.toggle_shot.hidden = false;
+		this.page_thumb = thumbnail(canvas);
 		this.sync_screenshot_state(); // also right when "Skip" was pressed before it was ready
-		if (this.step === STEP.shot) this.shot_seen = true;
+		this.render_strip();
+		// seen only when it is the one shown, not behind an added image
+		if (this.step === STEP.shot && this.active === 0) this.shot_seen = true;
 		if (this.step === STEP.check) this.render_summary(); // it said "still being taken"
 		this.update_footer();
 	}
@@ -636,6 +716,7 @@ class Flow {
 			__("No screenshot this time.")
 		)}</strong><span>${escape_html(__("Describe what you see in the next step instead."))}</span></div>`;
 		this.el.shot_hint.textContent = "";
+		this.render_strip();
 		this.update_footer(); // nothing to skip any more
 	}
 
@@ -643,6 +724,7 @@ class Flow {
 		this.include_screenshot = !this.include_screenshot;
 		this.touched.add(STEP.shot);
 		this.sync_screenshot_state();
+		this.render_strip();
 		this.update_footer();
 	}
 
@@ -659,6 +741,16 @@ class Flow {
 		const wrap = this.el.shot.querySelector(".annotator");
 		// left out: dimmed, and nothing to draw on
 		if (wrap) wrap.classList.toggle("off", !on);
+		// the button and the hint speak of the page screenshot; an added image is taken out with its ×
+		this.el.toggle_shot.hidden = !this.annotator || this.active !== 0;
+		if (this.active !== 0) {
+			this.el.shot_hint.textContent = __("Draw on this image, or black out private data.");
+			return;
+		}
+		if (this.capture_failed) {
+			this.el.shot_hint.textContent = "";
+			return;
+		}
 		this.el.toggle_shot.innerHTML = `${on ? ICON_NO_SHOT : ICON_SHOT}<span>${escape_html(
 			on ? __("Leave out the screenshot") : __("Use the screenshot")
 		)}</span>`;
@@ -670,6 +762,102 @@ class Flow {
 	screenshot_canvas() {
 		if (!this.include_screenshot || !this.annotator) return null;
 		return this.annotator.result();
+	}
+
+	// the drawing tools work on what is shown: the page screenshot (while it is used) or an image
+	active_annotator() {
+		if (this.active) return this.images[this.active - 1].annotator;
+		return this.include_screenshot ? this.annotator : null;
+	}
+
+	// ------------------------------------------------------- added images
+
+	// The row under the screenshot: the page screenshot, the added images (each with ×), and
+	// "Add image". A click shows that one to draw on.
+	render_strip() {
+		const __ = this.__;
+		const item = (i, label, url, off) => {
+			const on = this.active === i;
+			const image = url ? `<img alt="" src="${url}">` : `<span>${escape_html(label)}</span>`;
+			const remove = i
+				? `<button type="button" class="strip-remove" data-remove-image="${i}" aria-label="${escape_html(__("Remove {0}", [label]))}" title="${escape_html(__("Remove"))}">×</button>`
+				: "";
+			return `<span class="strip-item"><button type="button" class="strip-thumb${on ? " on" : ""}${off ? " off" : ""}" data-pick-image="${i}" aria-pressed="${on}" aria-label="${escape_html(label)}" title="${escape_html(label)}">${image}</button>${remove}</span>`;
+		};
+		const page = item(0, __("Screenshot"), this.page_thumb, !this.include_screenshot || this.capture_failed);
+		const added = this.images.map(({ thumb }, n) => item(n + 1, __("Image {0}", [n + 1]), thumb)).join("");
+		const add =
+			this.images.length < MAX_IMAGES
+				? `<button type="button" class="strip-add" data-add-image title="${escape_html(__("From a file, or paste ({0}) or drop it here", [IS_MAC ? "⌘V" : "Ctrl+V"]))}"><span aria-hidden="true">+</span>${escape_html(__("Add image"))}</button>`
+				: `<span class="strip-note">${escape_html(__("Up to {0} images", [MAX_IMAGES]))}</span>`;
+		this.el.strip.innerHTML = page + added + add;
+	}
+
+	select_image(i) {
+		const a = this.active_annotator();
+		if (a) a.clear_selection();
+		this.active = Math.max(0, Math.min(this.images.length, i));
+		this.el.shot.hidden = this.active !== 0;
+		this.images.forEach(({ box }, n) => (box.hidden = this.active !== n + 1));
+		if (this.step === STEP.shot && this.active === 0 && this.annotator) this.shot_seen = true;
+		this.sync_screenshot_state();
+		this.render_strip();
+		this.update_footer();
+	}
+
+	// Files from the picker, the clipboard or a drop: each becomes an image to draw on. Shows the
+	// screenshot step with the last one, so nothing is added unseen.
+	async add_images(files) {
+		const __ = this.__;
+		const images = files.filter((file) => file && String(file.type).startsWith("image/"));
+		const room = MAX_IMAGES - this.images.length;
+		let added = 0;
+		let problem = files.length > images.length ? __("Only images can be added.") : "";
+		if (images.length > room) problem = __("Up to {0} images", [MAX_IMAGES]);
+		for (const file of images.slice(0, Math.max(0, room))) {
+			let canvas;
+			try {
+				canvas = await image_canvas(file);
+			} catch (e) {
+				console.warn("Phriend could not read an image", e);
+				problem = __("That image could not be read.");
+				continue;
+			}
+			if (!this.layer.isConnected || this.images.length >= MAX_IMAGES) return;
+			this.add_image_canvas(canvas);
+			added += 1;
+		}
+		if (added) {
+			this.touched.add(STEP.shot);
+			if (this.step !== STEP.shot) this.show(STEP.shot);
+			this.select_image(this.images.length);
+		}
+		if (problem) {
+			this.el.shot_hint.textContent = problem;
+			this.el.announce.textContent = problem;
+		}
+	}
+
+	add_image_canvas(canvas) {
+		const box = document.createElement("div");
+		box.className = "shot";
+		box.hidden = true;
+		this.el.shots.appendChild(box);
+		this.images.push({ annotator: new Annotator(box, canvas, this.__), box, thumb: thumbnail(canvas) });
+		this.render_strip();
+	}
+
+	remove_image(i) {
+		const image = this.images[i - 1];
+		if (!image) return;
+		image.box.remove();
+		this.images.splice(i - 1, 1);
+		this.touched.add(STEP.shot);
+		// the one shown went: its neighbour on the left; one further left: the same one again.
+		// Set before select_image, which clears the selection of the one shown (gone, if it was this)
+		this.active = this.active === i ? i - 1 : this.active > i ? this.active - 1 : this.active;
+		this.select_image(this.active);
+		if (this.step === STEP.check) this.render_summary();
 	}
 
 	// ----------------------------------------------------------------- send
@@ -718,6 +906,8 @@ class Flow {
 		// on the summary. One still being taken, or not looked at, stays here (GDPR review of
 		// !1162: an unseen screenshot can't have been blacked out).
 		const include = this.include_screenshot && !this.capture_failed && Boolean(this.annotator) && this.shot_seen;
+		// the added images were all shown when they were added (add_images)
+		const added = this.images.map(({ annotator }) => annotator);
 		const flow = this;
 		const report = {
 			draft: {
@@ -732,12 +922,20 @@ class Flow {
 			},
 			test: this.is_test(),
 			canvas: null, // the screenshot with the drawing, kept for "Edit" after a failure
+			images: [], // the added images with their drawings, kept the same way
 			// encodes the screenshot after the flow closed, so closing feels instant
 			async args() {
 				const canvas = include && flow.annotator ? flow.annotator.result() : null;
 				report.canvas = canvas;
+				report.images = added.map((a) => a.result());
 				flow.annotator = null;
-				return { ...args, context: JSON.stringify(args.context), screenshot: canvas ? to_data_url(canvas) : null };
+				flow.images = [];
+				return {
+					...args,
+					context: JSON.stringify(args.context),
+					screenshot: canvas ? to_data_url(canvas) : null,
+					images: report.images.map(to_data_url).filter(Boolean),
+				};
 			},
 		};
 		this.close(true, true);
@@ -747,7 +945,12 @@ class Flow {
 	// ---------------------------------------------------------------- close
 
 	is_dirty() {
-		return this.values.title.trim() || this.values.comment.trim() || (this.annotator && this.annotator.has_drawing());
+		return (
+			this.values.title.trim() ||
+			this.values.comment.trim() ||
+			(this.annotator && this.annotator.has_drawing()) ||
+			this.images.length
+		);
 	}
 
 	close(force = false, sent = false) {
@@ -756,7 +959,11 @@ class Flow {
 		const ball = this.phriend.ball;
 		ball.host.removeEventListener("keydown", this.on_host_key);
 		document.removeEventListener("keydown", this.on_page_key, true);
-		if (!sent) this.annotator = null;
+		document.removeEventListener("paste", this.on_paste, true);
+		if (!sent) {
+			this.annotator = null;
+			this.images = [];
+		}
 		if (!sent && !this.sender.busy()) {
 			// closed without sending: a draft kept from an earlier failure goes too (the user
 			// confirmed that when there was text; with none there is nothing to lose)
@@ -1231,6 +1438,46 @@ class Flow {
 		this.update_footer();
 		this.el.next.focus();
 	}
+}
+
+// A small picture of a canvas, for the row of images (a data URL)
+function thumbnail(canvas) {
+	const height = 96;
+	const scale = Math.min(1, height / (canvas.height || 1));
+	const small = document.createElement("canvas");
+	small.width = Math.max(1, Math.round(canvas.width * scale));
+	small.height = Math.max(1, Math.round(canvas.height * scale));
+	small.getContext("2d").drawImage(canvas, 0, 0, small.width, small.height);
+	return small.toDataURL("image/jpeg", 0.8);
+}
+
+// An image file as a canvas, at most MAX_IMAGE_SIDE pixels on its longest side
+function image_canvas(file) {
+	return new Promise((resolve, reject) => {
+		const url = URL.createObjectURL(file);
+		const img = new Image();
+		img.onload = () => {
+			URL.revokeObjectURL(url);
+			const w = img.naturalWidth;
+			const h = img.naturalHeight;
+			if (!w || !h) return reject(new Error("The image is empty"));
+			const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(w, h));
+			const canvas = document.createElement("canvas");
+			canvas.width = Math.round(w * scale);
+			canvas.height = Math.round(h * scale);
+			const ctx = canvas.getContext("2d");
+			// a transparent PNG gets white behind it, as JPEG has no transparency
+			ctx.fillStyle = "#ffffff";
+			ctx.fillRect(0, 0, canvas.width, canvas.height);
+			ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+			resolve(canvas);
+		};
+		img.onerror = () => {
+			URL.revokeObjectURL(url);
+			reject(new Error("Not an image the browser can read"));
+		};
+		img.src = url;
+	});
 }
 
 function type_label(value) {

@@ -528,9 +528,9 @@ class Phriend {
 			return;
 		}
 		if (sender && sender.failed && !draft) {
-			// the ball reopens the report that didn't go out, with its own screenshot
+			// the ball reopens the report that didn't go out, with its own screenshot and images
 			const failed = sender.failed.report;
-			draft = { ...failed.draft, canvas: failed.canvas, from_failed: true };
+			draft = { ...failed.draft, canvas: failed.canvas, images: failed.images, from_failed: true };
 		}
 		this.open = true;
 		// opened: no "Click me!" for the next 10 to 20 days

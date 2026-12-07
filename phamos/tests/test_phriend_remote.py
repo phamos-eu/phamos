@@ -76,7 +76,7 @@ class TestPhriendRemote(FrappeTestCase):
 		post.return_value = response(json={"message": {"name": "ISS-2026-00042"}})
 		issues, files = frappe.db.count("Issue"), frappe.db.count("File")
 
-		result = api.create_report(**report_args(screenshot=base.PNG))
+		result = api.create_report(**report_args(screenshot=base.PNG, images=[base.PNG]))
 
 		self.assertEqual(result, {"name": "ISS-2026-00042", "url": "https://main.example.com/app/issue/ISS-2026-00042"})
 		self.assertEqual((frappe.db.count("Issue"), frappe.db.count("File")), (issues, files))
@@ -88,6 +88,7 @@ class TestPhriendRemote(FrappeTestCase):
 		self.assertEqual(payload["reporter_email"], frappe.db.get_value("User", "Administrator", "email"))
 		self.assertEqual((payload["title"], payload["screenshot"], payload["ref_docname"]),
 			("Totals are wrong", base.PNG, "Administrator"))
+		self.assertEqual(payload["images"], [base.PNG])
 
 	@patch("phamos.phriend.remote.requests.post")
 	def test_system_name_defaults_to_the_site(self, post, *_):
@@ -176,7 +177,7 @@ class TestPhriendRemote(FrappeTestCase):
 	# ---- receiving side
 
 	def test_receive_makes_the_issue_marked_with_its_system(self, *_):
-		issue = self.receive(screenshot=base.PNG,
+		issue = self.receive(screenshot=base.PNG, images=[base.PNG],
 			page_url="https://evil.example/app/user/Administrator?tab=1")
 
 		self.assertEqual((issue.phriend_source_system, issue.phriend_source_url),
@@ -191,6 +192,7 @@ class TestPhriendRemote(FrappeTestCase):
 		self.assertIn('href="https://develop.example.com/app/user/Administrator"', issue.description)
 		self.assertIn("on develop", issue.description)
 		self.assertTrue(issue.phriend_screenshot)
+		self.assertEqual(len(api._image_files(issue.name)), 1)
 		self.assertEqual(frappe.db.get_value("ToDo", {"reference_name": issue.name, "status": "Open"}, "allocated_to"),
 			"Administrator")
 
