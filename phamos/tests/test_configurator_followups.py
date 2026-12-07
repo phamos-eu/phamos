@@ -1235,3 +1235,25 @@ class TestSalesView(FollowupTestBase):
 		finally:
 			frappe.set_user("Administrator")
 		self.assertEqual(frappe.db.get_value("Configurator Follow-up", row.name, "status"), "Planned")
+
+	def test_a_failing_digest_does_not_fail_the_last_answer(self):
+		from phamos.configurator.followups import digest
+
+		configuration = self.configuration(self.lead(), modules=1)
+		self.finish_kickoff(configuration, "_test_a")
+		with patch.object(digest, "render", side_effect=KeyError("gone")):
+			for set_key, answers in (("_test_a", {"q1": "x"}), ("_test_b", {f"pain|{MODULES[0]}": "2"})):
+				[row] = self.rows(configuration.name, question_set=set_key)
+				row = frappe.get_doc("Configurator Follow-up", row.name)
+				engine.send_invite(row)
+				self.as_guest(engine.save_followup, row.name, self.token(row.name), answers, 1)
+		self.assertEqual(frappe.db.get_value("Opportunity", configuration.opportunity, "sales_stage"), "Needs Analysis")
+		self.assertTrue(frappe.db.exists("Error Log", {"method": "Configurator follow-up: digest failed"}))
+
+	def test_skipping_the_kickoff_starts_the_recommended_set(self):
+		configuration = self.configuration(self.lead())
+		[kickoff] = self.rows(configuration.name)
+		self.assertIn("skip", self.sales.available_actions(frappe.get_doc("Configurator Follow-up", kickoff.name)))
+		self.sales.run(kickoff.name, "skip")
+		self.assertEqual([(r.question_set, r.status) for r in self.rows(configuration.name)],
+			[("kickoff", "Skipped"), ("_test_b", "Planned")], "the first set of set_order")

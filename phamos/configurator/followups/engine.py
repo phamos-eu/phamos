@@ -747,13 +747,19 @@ def _send_digest(config):
 	by mail to the sales contact."""
 	from phamos.configurator.followups import digest
 
-	html = digest.render(config)
-	reference = ("Opportunity", config.opportunity) if config.opportunity else ("Lead", config.lead)
-	if reference[1]:
-		frappe.get_doc({"doctype": "Comment", "comment_type": "Comment", "reference_doctype": reference[0],
-			"reference_name": reference[1], "comment_email": "Administrator",
-			"content": f"<p><b>{frappe.utils.escape_html(_('Follow-up questions: all answered'))}</b></p>{html}",
-		}).insert(ignore_permissions=True)
+	# A side effect for Sales: it must never fail the prospect's last answer. Without it, the mail still goes.
+	html = ""
+	try:
+		html = digest.render(config)
+		reference = ("Opportunity", config.opportunity) if config.opportunity else ("Lead", config.lead)
+		if reference[1]:
+			frappe.get_doc({"doctype": "Comment", "comment_type": "Comment", "reference_doctype": reference[0],
+				"reference_name": reference[1], "comment_email": "Administrator",
+				"content": f"<p><b>{frappe.utils.escape_html(_('Follow-up questions: all answered'))}</b></p>{html}",
+			}).insert(ignore_permissions=True)
+	except Exception:
+		frappe.log_error(title="Configurator follow-up: digest failed", reference_doctype="Implementation Configuration",
+			reference_name=config.name)
 	recipient = config.sales_contact and frappe.db.get_value("User", config.sales_contact, "email")
 	if not recipient:
 		return
