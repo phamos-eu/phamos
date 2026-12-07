@@ -76,3 +76,4 @@ phamos.patches.v1_0.ophice_areas_to_site_jitsi_server #2108
 phamos.patches.v1_0.create_team_assignments #1974
 phamos.patches.v1_0.set_ophice_encounter_delay_default #2303
 phamos.patches.v1_0.backfill_reviewed_revision_on_meeting_reviews
+phamos.patches.v1_0.backfill_chapter_review_date_snapshots
