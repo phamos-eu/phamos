@@ -3,6 +3,7 @@
 
 import re
 import frappe
+from frappe import _
 from frappe.utils import nowdate, add_days, getdate, escape_html
 from frappe.model.document import Document
 
@@ -50,7 +51,29 @@ class OKR(Document):
     def validate(self):
         self.validate_okr_id_format()
         self.validate_measurables()
+        self.validate_parent_links()
         self.validate_and_update_is_group()
+
+    def validate_parent_links(self):
+        """A new or changed parent must be due today or later, and of the same or a higher level.
+
+        A parent that was valid when it was chosen stays valid after its date passes.
+        """
+        parent_changed = (
+            self.is_new() or self.has_value_changed("parent_okr") or self.has_value_changed("parent_kra")
+        )
+        if self.parent_okr and (parent_changed or self.has_value_changed("okr_type")):
+            problem = parent_okr_problem(self, self.parent_okr, check_dates=parent_changed)
+            if problem:
+                frappe.throw(problem, title=_("Parent OKR"))
+        if self.parent_okr and self.parent_kra and parent_changed:
+            if not parent_kr_is_open(self.parent_okr, self.parent_kra):
+                frappe.throw(
+                    _(
+                        "Parent KR {0} is past its due date. Choose a key result that is due today or later."
+                    ).format(frappe.bold(parse_parent_kra(self.parent_kra)[0])),
+                    title=_("Parent KR"),
+                )
 
     def validate_okr_id_format(self):
         """Ensure ID (name) is in format yyyy-Q#-####. Allow legacy title-as-name for existing docs."""
@@ -114,7 +137,6 @@ class OKR(Document):
             # If parent will have no children after this deletion, uncheck parent's is_group
             if remaining_children == 0:
                 frappe.db.set_value("OKR", self.parent_okr, "is_group", 0, update_modified=False)
-                frappe.db.commit()
 
         # Update parent measurable progress if this OKR was linked via parent_kra
         if self.parent_okr and self.parent_kra:
@@ -297,7 +319,6 @@ class OKR(Document):
             # Automatically set is_group = 1 on parent if not already set
             if not parent_is_group:
                 frappe.db.set_value("OKR", self.parent_okr, "is_group", 1, update_modified=False)
-                frappe.db.commit()
 
         # Step 2: Update old parent's is_group if parent_okr was changed/removed
         if not self.is_new():
@@ -317,7 +338,6 @@ class OKR(Document):
                     # If old parent has no children left, uncheck is_group
                     if remaining_children == 0:
                         frappe.db.set_value("OKR", old_parent_okr, "is_group", 0, update_modified=False)
-                        frappe.db.commit()
 
         # Step 3: Ensure this OKR's is_group is correct based on its children
         # Check if this OKR has any children (excluding self for new records)
@@ -778,10 +798,12 @@ def _stored_parent_kra_for_measurable(parent_doc, measurable, row_idx):
     return measurable.metric_name
 
 
-def _get_parent_kra_options_with_title(parent_okr):
+def _get_parent_kra_options_with_title(parent_okr, current=None):
     """
-    Return all measurables from parent OKR. Each option: [value, description].
+    Return the open measurables of the parent OKR. Each option: [value, description].
     When same KR appears multiple times (different titles), value = "metric_name||idx" so each is visible.
+    A row is open when its due date (time_bound), or else the parent's target date, is today or later.
+    The current value always stays, so an existing link is not cleared when its date passes.
     """
     if not parent_okr:
         return []
@@ -799,6 +821,8 @@ def _get_parent_kra_options_with_title(parent_okr):
             description = f"{metric_name} — {kr_title}" if kr_title else metric_name
             # Unique value when same KR has multiple titles so duplicates show as separate options
             value = f"{metric_name}||{idx}" if counts[metric_name] > 1 else metric_name
+            if value != current and not _is_open(measurable.time_bound or parent_doc.target_date):
+                continue
             out.append([value, description])
         return out
     except frappe.DoesNotExistError:
@@ -822,10 +846,10 @@ def get_krs_from_parent_okr(parent_okr):
     return out
 
 
-@frappe.whitelist()
-def get_parent_kr_options(parent_okr):
-    """Options for Parent KR: all measurables with title; value is unique (metric_name or metric_name||idx)."""
-    options = _get_parent_kra_options_with_title(parent_okr)
+@frappe.whitelist(methods=["POST"])
+def get_parent_kr_options(parent_okr: str, current: str | None = None):
+    """Options for Parent KR: the open measurables with title; value is unique (metric_name or metric_name||idx)."""
+    options = _get_parent_kra_options_with_title(parent_okr, current)
     return [{"value": o[0], "label": o[1]} for o in options]
 
 
@@ -1022,3 +1046,113 @@ def get_okr_type_options():
     """Fetch okr_type options from OKR Setting's child table."""
     setting = frappe.get_single("OKR Setting")
     return [row.okr_type for row in setting.okr_types]
+
+
+# Parent rules (#2309): a parent is due today or later, and of the same or a higher level.
+# Level 1 is the highest; it comes from the Level column of OKR Setting's OKR Types.
+
+
+def _okr_type_levels():
+    """{okr_type: level} from OKR Setting. A type without a level is not checked."""
+    rows = frappe.get_all(
+        "OKR Type",
+        filters={"parenttype": "OKR Setting", "parent": "OKR Setting"},
+        fields=["okr_type", "level"],
+    )
+    return {row.okr_type: row.level for row in rows if row.level}
+
+
+def _is_open(due_date):
+    return bool(due_date) and getdate(due_date) >= getdate(nowdate())
+
+
+def _ancestors(okr_name):
+    """okr_name and every OKR above it in the tree."""
+    seen = set()
+    current = okr_name
+    while current and current not in seen:
+        seen.add(current)
+        current = frappe.db.get_value("OKR", current, "parent_okr")
+    return seen
+
+
+def _descendants(okr_name):
+    """Every OKR below okr_name in the tree."""
+    children = {}
+    for row in frappe.get_all("OKR", fields=["name", "parent_okr"], filters={"parent_okr": ["is", "set"]}):
+        children.setdefault(row.parent_okr, []).append(row.name)
+    found = set()
+    todo = list(children.get(okr_name, []))
+    while todo:
+        name = todo.pop()
+        if name not in found:
+            found.add(name)
+            todo.extend(children.get(name, []))
+    return found
+
+
+def parent_okr_problem(child, parent_name, check_dates=True, levels=None):
+    """The reason parent_name cannot be the parent OKR of child, or None when it can."""
+    if child.name and parent_name == child.name:
+        return _("An OKR cannot be its own parent.")
+    parent = frappe.db.get_value("OKR", parent_name, ["target_date", "okr_type"], as_dict=True)
+    if not parent:
+        return _("Parent OKR {0} does not exist.").format(frappe.bold(parent_name))
+    if check_dates and not _is_open(parent.target_date):
+        return _(
+            "Parent OKR {0} has no target date in the future. Choose an OKR that is due today or later."
+        ).format(frappe.bold(parent_name))
+    levels = _okr_type_levels() if levels is None else levels
+    child_level, parent_level = levels.get(child.okr_type), levels.get(parent.okr_type)
+    if child_level and parent_level and parent_level > child_level:
+        return _(
+            "A {0} OKR cannot be the parent of a {1} OKR. Choose a parent of the same or a higher level."
+        ).format(_(parent.okr_type), _(child.okr_type))
+    if child.name and child.name in _ancestors(parent_name):
+        return _("Parent OKR {0} is below this OKR in the tree.").format(frappe.bold(parent_name))
+    return None
+
+
+def parent_kr_is_open(parent_okr, parent_kra):
+    """True when the parent KR row is due today or later. A row without a due date uses the parent's target date."""
+    parent = frappe.get_doc("OKR", parent_okr)
+    metric_name, idx = parse_parent_kra(parent_kra)
+    for i, row in enumerate(parent.measurables or []):
+        if row.metric_name == metric_name and (idx is None or i == idx):
+            return _is_open(row.time_bound or parent.target_date)
+    return True
+
+
+@frappe.whitelist()
+@frappe.validate_and_sanitize_search_inputs
+def parent_okr_query(doctype: str, txt: str, searchfield: str, start: int, page_len: int, filters: dict):
+    """Parent OKR dropdown: OKRs due today or later, of the same or a higher level, never the OKR itself or one below it."""
+    filters = frappe.parse_json(filters) or {}
+    okr = filters.get("okr") or ""
+    own_level = None
+    levels = _okr_type_levels()
+    if filters.get("okr_type"):
+        own_level = levels.get(filters.get("okr_type"))
+    below = _descendants(okr) if okr else set()
+    candidates = frappe.get_list(
+        "OKR",
+        filters={"target_date": [">=", nowdate()]},
+        or_filters={"name": ["like", f"%{txt}%"], "title": ["like", f"%{txt}%"]},
+        fields=["name", "title", "okr_type", "target_date"],
+        order_by="target_date asc, name asc",
+    )
+    out = []
+    for okr_row in candidates:
+        if okr_row.name == okr or okr_row.name in below:
+            continue
+        level = levels.get(okr_row.okr_type)
+        if own_level and level and level > own_level:
+            continue
+        out.append(
+            [
+                okr_row.name,
+                okr_row.title,
+                f"{_(okr_row.okr_type or '')} · {frappe.format(okr_row.target_date, 'Date')}",
+            ]
+        )
+    return out[int(start) : int(start) + int(page_len)]

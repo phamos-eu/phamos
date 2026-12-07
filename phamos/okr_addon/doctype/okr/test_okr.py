@@ -4,7 +4,13 @@
 import frappe
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import nowdate, add_days, getdate
-from phamos.okr_addon.doctype.okr.okr import get_next_okr_id, OKR_ID_PATTERN, check_in
+from phamos.okr_addon.doctype.okr.okr import (
+	OKR_ID_PATTERN,
+	check_in,
+	get_next_okr_id,
+	get_parent_kr_options,
+	parent_okr_query,
+)
 
 
 class TestOKR(FrappeTestCase):
@@ -135,6 +141,117 @@ class TestOKR(FrappeTestCase):
 		frappe.set_user("Guest")
 		with self.assertRaises(frappe.PermissionError):
 			check_in(okr.name, "Update", 50, "Green")
+
+	# Parent rules (#2309): a parent is due today or later, and of the same or a higher level.
+
+	def _set_levels(self):
+		setting = frappe.get_single("OKR Setting")
+		setting.okr_types = []
+		for okr_type, level in (("Company", 1), ("Department", 2), ("User", 4)):
+			setting.append("okr_types", {"okr_type": okr_type, "level": level})
+		setting.save()
+
+	def _okr(self, title, okr_type=None, target_date=None, **extra):
+		return frappe.get_doc(
+			{
+				"doctype": "OKR",
+				"title": title,
+				"okr_type": okr_type,
+				"target_date": target_date or add_days(nowdate(), 30),
+				**extra,
+			}
+		).insert()
+
+	def _kr(self, title):
+		return (
+			frappe.get_doc({"doctype": "KR", "title": f"{title} {frappe.generate_hash(length=6)}"})
+			.insert()
+			.name
+		)
+
+	def test_parent_okr_must_be_due_today_or_later(self):
+		parent = self._okr("Past parent", target_date=add_days(nowdate(), -1))
+		with self.assertRaises(frappe.ValidationError):
+			self._okr("Child", parent_okr=parent.name)
+
+	def test_parent_okr_must_be_same_or_higher_level(self):
+		self._set_levels()
+		user_okr = self._okr("User parent", okr_type="User")
+		with self.assertRaises(frappe.ValidationError):
+			self._okr("Company child", okr_type="Company", parent_okr=user_okr.name)
+		company_okr = self._okr("Company parent", okr_type="Company")
+		self._okr("Department child", okr_type="Department", parent_okr=company_okr.name)
+		self._okr("Company child", okr_type="Company", parent_okr=company_okr.name)
+
+	def test_okr_below_in_the_tree_cannot_become_parent(self):
+		top = self._okr("Top")
+		below = self._okr("Below", parent_okr=top.name)
+		top.parent_okr = below.name
+		with self.assertRaises(frappe.ValidationError):
+			top.save()
+
+	def test_parent_link_stays_valid_after_its_date_passes(self):
+		parent = self._okr("Parent")
+		child = self._okr("Child", parent_okr=parent.name)
+		frappe.db.set_value("OKR", parent.name, "target_date", add_days(nowdate(), -1))
+		child.description = "Edited after the parent's target date"
+		child.save()
+
+	def test_parent_okr_query_lists_only_open_okrs_of_same_or_higher_level(self):
+		self._set_levels()
+		child = self._okr("Department OKR", okr_type="Department")
+		open_company = self._okr("Open company", okr_type="Company")
+		past_company = self._okr("Past company", okr_type="Company", target_date=add_days(nowdate(), -1))
+		open_user = self._okr("Open user", okr_type="User")
+		below = self._okr("Below", okr_type="Department", parent_okr=child.name)
+
+		names = [
+			row[0]
+			for row in parent_okr_query(
+				"OKR", "", "name", 0, 500, {"okr": child.name, "okr_type": "Department"}
+			)
+		]
+
+		self.assertIn(open_company.name, names)
+		self.assertNotIn(past_company.name, names)
+		self.assertNotIn(open_user.name, names)
+		self.assertNotIn(child.name, names)
+		self.assertNotIn(below.name, names)
+
+	def test_parent_kr_options_list_only_open_rows(self):
+		past_kr, open_kr, undated_kr = self._kr("Past"), self._kr("Open"), self._kr("Undated")
+		parent = self._okr(
+			"Parent",
+			measurables=[
+				{
+					"metric_name": past_kr,
+					"baseline_value": 0,
+					"committed_target": 10,
+					"time_bound": add_days(nowdate(), -1),
+				},
+				{
+					"metric_name": open_kr,
+					"baseline_value": 0,
+					"committed_target": 10,
+					"time_bound": nowdate(),
+				},
+				{"metric_name": undated_kr, "baseline_value": 0, "committed_target": 10},
+			],
+		)
+
+		values = [o["value"] for o in get_parent_kr_options(parent.name)]
+		self.assertEqual(values, [open_kr, undated_kr])
+		values = [o["value"] for o in get_parent_kr_options(parent.name, current=past_kr)]
+		self.assertIn(past_kr, values)
+
+		with self.assertRaises(frappe.ValidationError):
+			self._okr("Child", parent_okr=parent.name, parent_kra=past_kr)
+		self._okr("Child", parent_okr=parent.name, parent_kra=open_kr)
+
+	def test_okr_form_has_no_risks_section(self):
+		meta = frappe.get_meta("OKR")
+		self.assertFalse(meta.has_field("mitigation_plan"))
+		self.assertFalse(meta.has_field("section_break_2"))
 
 	def tearDown(self):
 		"""Clean up test data after each test."""
