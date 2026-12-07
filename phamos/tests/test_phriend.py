@@ -28,6 +28,13 @@ PNG = "data:image/png;base64," + base64.b64encode(
 ).decode()
 
 
+def png(color):
+	"""A small PNG of one colour: Frappe stores files with the same content once, under one URL."""
+	buffer = io.BytesIO()
+	Image.new("RGB", (2, 2), color).save(buffer, format="PNG")
+	return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
+
+
 GITLAB_IMPLEMENTATION = "PHRIEND-TEST-2167"
 
 
@@ -174,6 +181,36 @@ class TestPhriend(FrappeTestCase):
 				self.assertFalse(issue.phriend_screenshot)
 				self.assertIn("The screenshot could not be saved", issue.description)
 				self.assertFalse(frappe.get_all("File", {"attached_to_name": issue.name}))
+
+	def test_added_images_are_attached_beside_the_screenshot(self, _enqueue):
+		# besides the page screenshot, the flow sends the images the user added, each drawn on
+		issue = self.report(screenshot=png((1, 2, 3)), images=[png((4, 5, 6)), png((7, 8, 9))])
+		self.assertTrue(issue.phriend_screenshot)
+		files = api._image_files(issue.name)
+		# Frappe adds a hash to a name already taken on disk
+		self.assertEqual([f.file_name[: len(issue.name) + 10] for f in files],
+			[f"phriend-{issue.name}-1", f"phriend-{issue.name}-2"])
+		self.assertNotIn(issue.phriend_screenshot, [f.file_url for f in files])
+		for f in files:
+			self.assertEqual((f.attached_to_doctype, f.attached_to_name, f.is_private), ("Issue", issue.name, 1))
+			self.assertIn(f'src="{f.file_url}"', issue.description)
+
+		# as JSON too (a form post), and without a page screenshot
+		issue = self.report(images=json.dumps([PNG]))
+		self.assertFalse(issue.phriend_screenshot)
+		self.assertEqual(len(api._image_files(issue.name)), 1)
+
+	def test_a_broken_or_extra_image_costs_that_image_not_the_report(self, _enqueue):
+		issue = self.report(images=["data:,", PNG])
+		self.assertEqual(len(api._image_files(issue.name)), 1)
+		self.assertIn("An image could not be saved", issue.description)
+
+		issue = self.report(images=[PNG] * (api.MAX_IMAGES + 2))
+		self.assertEqual(len(api._image_files(issue.name)), api.MAX_IMAGES)
+		self.assertIn(f"only {api.MAX_IMAGES} images are kept", issue.description)
+
+		issue = self.report(images="not json")
+		self.assertFalse(api._image_files(issue.name))
 
 	def test_something_else_is_a_report_type(self, _enqueue):
 		# the flow offers "Something else" next to Bug, Improvement and Question (#1900)
@@ -703,6 +740,28 @@ class TestPhriend(FrappeTestCase):
 			(issue.name, "7", "4242", "opened"))
 		self.assertEqual((record.labels, record.assignee, record.gitlab_username), ("phriend, bug", "Dev One", "dev1"))
 		self.assertEqual(str(record.created_at), "2026-11-17 09:30:00")
+
+	@patch("phamos.phriend.api.requests.post")
+	def test_gitlab_issue_carries_the_added_images(self, post, _enqueue):
+		self.set_settings(gitlab_token="glpat-test")
+		self.gitlab_project()
+		issue = self.report(screenshot=png((11, 2, 3)), images=[png((14, 5, 6)), png((17, 8, 9))])
+		post.side_effect = [
+			response(json={"markdown": "![shot](/uploads/x/shot.png)"}),
+			response(json={"markdown": "![one](/uploads/x/one.png)"}),
+			response(json={"markdown": "![two](/uploads/x/two.png)"}),
+			response(json=self.created(8)),
+		]
+
+		api.create_gitlab_issue(issue.name)
+
+		*uploads, create = post.call_args_list
+		self.assertEqual([u.kwargs["files"]["file"][0][: len(issue.name) + 10] for u in uploads[1:]],
+			[f"phriend-{issue.name}-1", f"phriend-{issue.name}-2"])
+		description = create.kwargs["data"]["description"]
+		self.assertIn("## Images", description)
+		self.assertLess(description.index("shot.png"), description.index("one.png"))
+		self.assertLess(description.index("one.png"), description.index("two.png"))
 
 	@patch("phamos.phriend.api.requests.post")
 	def test_an_issue_can_hold_several_gitlab_issues(self, post, _enqueue):

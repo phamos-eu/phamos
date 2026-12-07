@@ -98,6 +98,23 @@ class TestTestResults(PhriendCase):
 
 	@patch("phamos.phriend.api.requests.post")
 	@patch("phamos.phriend.api.requests.get")
+	def test_result_carries_the_added_images(self, get, post, _enqueue):
+		get.return_value = response(json={
+			"web_url": "https://git.example.com/phamos/phamos/-/issues/1862",
+			"title": "DAP running first", "references": {"full": "phamos/phamos#1862"},
+		})
+		post.side_effect = [
+			response(json={"markdown": "![shot](/uploads/abc/shot.png)"}),
+			response(json={"markdown": "![one](/uploads/abc/one.png)"}),
+			response(json={"id": 43}),
+		]
+		api.add_test_evidence(gitlab_issue="#1862", result="Passed", title="Stop dialog", screenshot=PNG, images=[PNG])
+		body = post.call_args_list[-1][1]["data"]["body"]
+		self.assertIn("![shot](/uploads/abc/shot.png)", body)
+		self.assertIn("![one](/uploads/abc/one.png)", body)
+
+	@patch("phamos.phriend.api.requests.post")
+	@patch("phamos.phriend.api.requests.get")
 	def test_an_unknown_issue_posts_nothing(self, get, post, _enqueue):
 		get.return_value = response(status=404, json={"message": "404 Not found"})
 		with self.assertRaises(frappe.ValidationError):

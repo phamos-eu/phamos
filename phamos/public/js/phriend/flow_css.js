@@ -163,6 +163,25 @@ button.btn:disabled { opacity: 0.5; cursor: default; }
 /* the screenshot area keeps one height whether loading, failed or shown (UX review) */
 .panel { --ph-shot-h: min(52vh, 460px); }
 .annotator.off { opacity: 0.25; pointer-events: none; }
+/* the row of images under the screenshot: the page screenshot, added images, "Add image" */
+.shot-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
+.strip-item { position: relative; }
+button.strip-thumb { display: flex; align-items: center; justify-content: center; width: 72px; height: 48px; padding: 0; overflow: hidden;
+	border: 2px solid var(--ph-border); border-radius: 8px; background: var(--ph-surface); color: var(--ph-muted); font: 11px var(--ph-font); cursor: pointer; }
+button.strip-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+button.strip-thumb.on { border-color: var(--ph-accent); }
+button.strip-thumb.off img { opacity: 0.35; }
+button.strip-remove { position: absolute; top: -7px; right: -7px; width: 20px; height: 20px; padding: 0; border-radius: 50%;
+	border: 1px solid var(--ph-border-strong); background: var(--ph-bg); color: var(--ph-text); font: 14px/1 var(--ph-font); cursor: pointer; }
+button.strip-remove:hover { background: var(--ph-danger); border-color: var(--ph-danger); color: var(--ph-on-danger); }
+button.strip-add { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; width: 72px; height: 48px;
+	padding: 0; border: 1px dashed var(--ph-border-strong); border-radius: 8px; background: transparent; color: var(--ph-muted);
+	font: 11px var(--ph-font); cursor: pointer; }
+button.strip-add span { font-size: 18px; line-height: 1; }
+button.strip-add:hover { background: var(--ph-surface); color: var(--ph-text); }
+.strip-note { font-size: 12px; color: var(--ph-muted); }
+.pane.dropping .shots { outline: 2px dashed var(--ph-accent); outline-offset: 4px; border-radius: 10px; }
+.thumbs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
 .canvas-wrap { position: relative; flex: 1; min-width: 0; height: var(--ph-shot-h); overflow: auto; display: flex; align-items: center; justify-content: center;
 	border: 1px solid var(--ph-border); border-radius: 10px; background: var(--ph-surface); }
 .canvas-wrap canvas { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; cursor: crosshair; touch-action: none; }

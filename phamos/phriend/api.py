@@ -25,6 +25,7 @@ from phamos.phriend.boot import is_for_user, web_boot
 from phamos.phriend.gitlab_issues import link_created
 
 MAX_SCREENSHOT_BYTES = 15 * 1024 * 1024
+MAX_IMAGES = 5  # images a report may add besides the page screenshot
 REPORT_DOCTYPE = "Issue"
 REPORT_TYPES = ("Bug", "Improvement", "Question", "Other")  # "Other" is "Something else" in the flow (#1900)
 # "Improvement" was "Idea" (#1924); a tab still running the old flow, or its saved draft, sends "Idea"
@@ -66,6 +67,7 @@ REPORT_FIELDS = (
 	"ref_docname",
 	"context",
 	"screenshot",
+	"images",
 	"page_title",
 )
 
@@ -83,11 +85,13 @@ def create_report(
 	context=None,
 	screenshot=None,
 	page_title=None,
+	images=None,
 ):
 	"""Every step of the report flow can be skipped, so only the page is required (#1899).
 
 	`page_title` is what the flow showed as "Reported on" (for example "Issue ISS-2026-00012");
-	an empty title becomes that.
+	an empty title becomes that. `images`: data URLs of the images the user added besides the
+	page screenshot (a list, or its JSON).
 
 	On a system with a target system (Phriend Settings), the report becomes an Issue there and
 	nothing is created here: returns {"name", "url"} of that Issue (phamos.phriend.remote).
@@ -104,6 +108,7 @@ def create_report(
 		"ref_docname": ref_docname,
 		"context": context,
 		"screenshot": screenshot,
+		"images": images,
 		"page_title": page_title,
 	}
 	if settings.target_url:
@@ -215,21 +220,25 @@ def make_report(settings, fields, reporter, reporter_name, reporter_email, sourc
 	shot, shot_problem = _decode_screenshot(f["screenshot"]) if f["screenshot"] else (None, None)
 	if shot_problem:
 		issue.description += f"<p><small>{escape_html(_('The screenshot could not be saved: {0}').format(shot_problem))}</small></p>"
+	images, image_problems = _decode_images(f["images"])
+	for problem in image_problems:
+		issue.description += f"<p><small>{escape_html(_('An image could not be saved: {0}').format(problem))}</small></p>"
 	issue.insert(ignore_permissions=True)
 	if not reporter:
 		# Reporter Name fetches from Reported By; with no user here, keep the name that was sent
 		issue.db_set("phriend_reported_by_name", reporter_name, update_modified=False)
 
+	shown, updates = "", {}
 	if shot:
 		file_url = _save_screenshot(issue.name, *shot)
-		issue.db_set(
-			{
-				"phriend_screenshot": file_url,
-				"description": issue.description
-				+ f'<p><img src="{file_url}" alt="Screenshot" style="max-width: 100%"></p>',
-			},
-			update_modified=False,
-		)
+		updates["phriend_screenshot"] = file_url
+		shown += f'<p><img src="{file_url}" alt="Screenshot" style="max-width: 100%"></p>'
+	for n, (ext, content) in enumerate(images, 1):
+		file_url = _save_file(issue.name, f"phriend-{issue.name}-{n}.{ext}", content)
+		shown += f'<p><img src="{file_url}" alt="{escape_html(_("Image {0}").format(n))}" style="max-width: 100%"></p>'
+	if shown:
+		updates["description"] = issue.description + shown
+		issue.db_set(updates, update_modified=False)
 
 	assignee = settings.assign_to or reporter
 	if assignee:
@@ -679,20 +688,62 @@ def _decode_screenshot(data_url):
 	return (kind[0], content), None
 
 
+def _decode_images(images):
+	"""The images added to a report: [(ext, content)] and, in words, what was dropped. A broken
+	image costs that image, never the report; past MAX_IMAGES the rest is dropped."""
+	if isinstance(images, str):
+		try:
+			images = json.loads(images) if images.strip() else []
+		except ValueError:
+			images = None
+	if images is None:
+		return [], []
+	if not isinstance(images, list):
+		return [], [_("not a list of images")]
+	kept, problems = [], []
+	for data_url in images[:MAX_IMAGES]:
+		image, problem = _decode_screenshot(data_url)
+		if image:
+			kept.append(image)
+		else:
+			problems.append(problem)
+	if len(images) > MAX_IMAGES:
+		problems.append(_("only {0} images are kept").format(MAX_IMAGES))
+	return kept, problems
+
+
 def _save_screenshot(docname, ext, content):
+	return _save_file(docname, f"phriend-{docname}.{ext}", content, "phriend_screenshot")
+
+
+def _save_file(docname, file_name, content, field=None):
 	file_doc = frappe.get_doc(
 		{
 			"doctype": "File",
-			"file_name": f"phriend-{docname}.{ext}",
+			"file_name": file_name,
 			"attached_to_doctype": REPORT_DOCTYPE,
 			"attached_to_name": docname,
-			"attached_to_field": "phriend_screenshot",
+			"attached_to_field": field,
 			"is_private": 1,
 			"content": content,
 		}
 	)
 	file_doc.insert(ignore_permissions=True)
 	return file_doc.file_url
+
+
+def _image_files(docname):
+	"""The Files of the images added to a report (_save_file names them), in their order."""
+	return frappe.get_all(
+		"File",
+		filters={
+			"attached_to_doctype": REPORT_DOCTYPE,
+			"attached_to_name": docname,
+			"file_name": ["like", f"phriend-{docname}-%"],
+		},
+		fields=["name", "file_name", "file_url", "attached_to_doctype", "attached_to_name", "is_private"],
+		order_by="file_name asc",
+	)
 
 
 # --------------------------------------------------------------------------
@@ -954,10 +1005,11 @@ def create_gitlab_issue(issue, labels=None, title=None, gitlab_project=None, mil
 	screenshot_md = (
 		_upload_screenshot(api, headers, doc.phriend_screenshot, sudo) if doc.get("phriend_screenshot") else ""
 	)
+	images_md = [_upload_file(api, headers, f.name, sudo) for f in _image_files(doc.name)]
 
 	payload = {
 		"title": cstr(title or doc.subject)[:255],
-		"description": _issue_markdown(doc, screenshot_md),
+		"description": _issue_markdown(doc, screenshot_md, images_md),
 		"labels": labels,
 	}
 	if milestone_id:
@@ -993,7 +1045,12 @@ def create_gitlab_issue(issue, labels=None, title=None, gitlab_project=None, mil
 
 
 def _upload_screenshot(api, headers, file_url, sudo=None):
-	file_doc = frappe.get_doc("File", {"file_url": file_url})
+	return _upload_file(api, headers, {"file_url": file_url}, sudo)
+
+
+def _upload_file(api, headers, file, sudo=None):
+	"""file: a File's name, or filters that find it"""
+	file_doc = frappe.get_doc("File", file)
 	content = file_doc.get_content()
 	if isinstance(content, str):
 		content = content.encode()
@@ -1124,6 +1181,7 @@ def add_test_evidence(
 	context=None,
 	screenshot=None,
 	status=None,
+	images=None,
 ):
 	"""Post a test result (screenshot + note) as a comment on a GitLab issue and, when a status
 	is chosen, make it the issue's one status label."""
@@ -1153,6 +1211,12 @@ def add_test_evidence(
 		ext, content = shot
 		stamp = frappe.utils.now_datetime().strftime("%Y%m%d-%H%M%S")
 		screenshot_md = _upload_image(api, headers, f"phriend-test-{iid}-{stamp}.{ext}", content)
+	images, image_problems = _decode_images(images)
+	stamp = frappe.utils.now_datetime().strftime("%Y%m%d-%H%M%S")
+	images_md = [
+		_upload_image(api, headers, f"phriend-test-{iid}-{stamp}-{n}.{ext}", content)
+		for n, (ext, content) in enumerate(images, 1)
+	]
 
 	body = _test_markdown(
 		result=result,
@@ -1164,6 +1228,8 @@ def add_test_evidence(
 		screenshot_md=screenshot_md,
 		shot_problem=shot_problem,
 		status=status,
+		images_md=images_md,
+		image_problems=image_problems,
 	)
 	response = requests.post(f"{api}/issues/{iid}/notes", headers=headers, data={"body": body}, timeout=TIMEOUT)
 	_raise_for_gitlab(response, _("comment"))
@@ -1207,7 +1273,10 @@ def _set_status_label(api, headers, iid, status, current_labels):
 	return None
 
 
-def _test_markdown(result, title, comment, route, page_url, context, screenshot_md, shot_problem, status=None):
+def _test_markdown(
+	result, title, comment, route, page_url, context, screenshot_md, shot_problem, status=None,
+	images_md=(), image_problems=(),
+):
 	lines = [f"### {TEST_HEADINGS[result]}: {' '.join(title.split())}", ""]
 	if status:
 		lines += [f"**Status → {status}**", ""]
@@ -1217,6 +1286,10 @@ def _test_markdown(result, title, comment, route, page_url, context, screenshot_
 		lines += [screenshot_md, ""]
 	elif shot_problem:
 		lines += [f"_The screenshot could not be added: {shot_problem}_", ""]
+	for image_md in images_md:
+		lines += [image_md, ""]
+	for problem in image_problems:
+		lines += [f"_An image could not be added: {problem}_", ""]
 
 	lines += [
 		f"- Page: {_page_markdown(route, page_url)}",
@@ -1242,7 +1315,7 @@ def _page_markdown(route, page_url):
 	return f"`{route}`" if route else "-"
 
 
-def _issue_markdown(report, screenshot_md):
+def _issue_markdown(report, screenshot_md, images_md=()):
 	if not report.get("phriend_type"):
 		return _plain_issue_markdown(report)
 
@@ -1267,6 +1340,10 @@ def _issue_markdown(report, screenshot_md):
 
 	if screenshot_md:
 		lines += ["## Screenshot", "", screenshot_md, ""]
+	if images_md:
+		lines += ["## Images", ""]
+		for image_md in images_md:
+			lines += [image_md, ""]
 
 	if report.get("phriend_context"):
 		lines += [

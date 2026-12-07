@@ -81,24 +81,65 @@ function phriend_render_gitlab_issues(frm) {
 	});
 }
 
+// The images the reporter added besides the screenshot: attachments named
+// phriend-<issue>-<n>.<ext> (api._save_file), in their order
+function phriend_added_images(frm) {
+	const prefix = `phriend-${frm.doc.name}-`;
+	const number = (f) => parseInt(f.file_name.slice(prefix.length), 10);
+	return ((frm.get_docinfo() || {}).attachments || [])
+		.filter((f) => f.file_name && f.file_name.startsWith(prefix) && number(f) > 0)
+		.sort((a, b) => number(a) - number(b))
+		.map((f) => f.file_url);
+}
+
+// One image large, the others small below it: a click on one shows it large. The link under
+// the large one is its file; the Attach field (only ever the screenshot) stays hidden.
 function phriend_render_preview(frm) {
 	const field = frm.get_field("phriend_screenshot_preview");
 	if (!field) return;
-	const url = frm.doc.phriend_screenshot;
+	frm.toggle_display("phriend_screenshot", false);
+	const esc = frappe.utils.escape_html;
+	const shown = [];
+	if (frm.doc.phriend_screenshot) shown.push({ url: frm.doc.phriend_screenshot, label: __("Screenshot") });
+	phriend_added_images(frm).forEach((url, n) => shown.push({ url, label: __("Image {0}", [n + 1]) }));
+	const label = `<label class="control-label">${__("Screenshot")}</label>`;
+	if (!shown.length) {
+		field.$wrapper.html(
+			`<div class="form-group">${label}<p class="text-muted small">${__("No screenshot was captured for this report.")}</p></div>`
+		);
+		return;
+	}
+	const border = "border: 1px solid var(--border-color); border-radius: var(--border-radius-md);";
+	const thumbs =
+		shown.length > 1
+			? `<div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px;">${shown
+					.map(
+						(s, i) => `<button type="button" class="btn p-0" data-phriend-shot="${i}" title="${esc(s.label)}"
+							style="width: 72px; height: 48px; overflow: hidden; ${border}">
+							<img src="${encodeURI(s.url)}" alt="${esc(s.label)}" style="width: 100%; height: 100%; object-fit: cover;">
+						</button>`
+					)
+					.join("")}</div>`
+			: "";
 	field.$wrapper.html(
-		url
-			? `<div class="form-group">
-				<label class="control-label">${__("Screenshot")}</label>
-				<a href="${encodeURI(url)}" target="_blank" title="${__("Open full size")}">
-					<img src="${encodeURI(url)}" alt="${__("Screenshot")}"
-						style="max-width: 100%; border: 1px solid var(--border-color); border-radius: var(--border-radius-md);">
-				</a>
-			</div>`
-			: `<div class="form-group">
-				<label class="control-label">${__("Screenshot")}</label>
-				<p class="text-muted small">${__("No screenshot was captured for this report.")}</p>
-			</div>`
+		`<div class="form-group">${label}
+			<a data-phriend-big target="_blank" title="${__("Open full size")}"><img style="max-width: 100%; ${border}"></a>
+			${thumbs}
+			<a data-phriend-url target="_blank" class="small text-muted d-inline-block mt-2" style="word-break: break-all;"></a>
+		</div>`
 	);
+	const show = (i) => {
+		const { url, label } = shown[i];
+		const href = encodeURI(url);
+		field.$wrapper.find("[data-phriend-big]").attr("href", href).find("img").attr({ src: href, alt: label });
+		field.$wrapper.find("[data-phriend-url]").attr("href", href).text(url);
+		field.$wrapper.find("[data-phriend-shot]").each((n, b) => {
+			b.style.borderColor = n === i ? "var(--primary)" : "var(--border-color)";
+			b.setAttribute("aria-pressed", String(n === i));
+		});
+	};
+	field.$wrapper.find("[data-phriend-shot]").on("click", (e) => show(Number(e.currentTarget.dataset.phriendShot)));
+	show(0);
 }
 
 function phriend_create_gitlab_issue(frm) {
