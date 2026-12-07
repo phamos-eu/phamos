@@ -74,6 +74,28 @@ class OKR(Document):
                     ).format(frappe.bold(parse_parent_kra(self.parent_kra)[0])),
                     title=_("Parent KR"),
                 )
+        if not self.is_new() and self.has_value_changed("okr_type"):
+            problem = self.child_level_problem()
+            if problem:
+                frappe.throw(problem, title=_("Child OKRs"))
+
+    def child_level_problem(self):
+        """The reason this OKR's type is too low for its child OKRs, or None."""
+        levels = _okr_type_levels()
+        own_level = levels.get(self.okr_type)
+        if not own_level:
+            return None
+        children = frappe.get_all(
+            "OKR", filters={"parent_okr": self.name}, fields=["name", "title", "okr_type"]
+        )
+        higher = [c for c in children if levels.get(c.okr_type) and levels.get(c.okr_type) < own_level]
+        if not higher:
+            return None
+        names = ", ".join(frappe.bold(f"{c.name} ({c.title})") for c in higher)
+        return _(
+            "A {0} OKR cannot be the parent of these child OKRs of a higher level: {1}. "
+            "Move them to another parent first, or choose a type of the same or a higher level."
+        ).format(_(self.okr_type), names)
 
     def validate_okr_id_format(self):
         """Ensure ID (name) is in format yyyy-Q#-####. Allow legacy title-as-name for existing docs."""
