@@ -407,6 +407,12 @@ class TestConfiguratorFollowups(FollowupTestBase):
 			"email_template": "Configurator Follow-up Thanks (EN)"}))
 		self.assertTrue(frappe.db.exists("ToDo", {"reference_type": "Lead", "reference_name": configuration.lead,
 			"allocated_to": SALES, "status": "Open"}))
+		# #1793: the digest sits in the Opportunity's timeline, the answers in the prospect's words
+		[comment] = frappe.get_all("Comment", filters={"reference_doctype": "Opportunity",
+			"reference_name": configuration.opportunity, "comment_type": "Comment"}, pluck="content")
+		self.assertIn("Test A", comment)
+		self.assertIn("Pick one: X", comment, "the option's label, not its value")
+		self.assertIn("Pain: 2", comment)
 
 	def test_sales_stage_never_goes_backwards(self):
 		configuration = self.configuration(self.lead())
@@ -1101,3 +1107,131 @@ class TestReferenceReading(FollowupTestBase):
 		row = engine.schedule_set(configuration, self.KEY, now=True)
 		row.reload()
 		self.assertEqual((row.status, row.scheduled_on), ("Skipped", None), "not given a due date again")
+
+	def test_sales_picks_a_reference_by_hand_and_it_is_sent(self):
+		from phamos.configurator.followups import sales
+
+		name = self.reference("Two modules", MODULES[:2])
+		configuration = self.config()
+		row = engine.schedule_set(configuration, self.KEY)
+		frappe.db.set_value("Implementation Web Profile", name, "published", 0)
+		engine.send_invite(frappe.get_doc("Configurator Follow-up", row.name))
+		row.reload()
+		todo = row.todo
+		self.assertEqual(sales.available_actions(row), ["pick_reference"])
+		self.assertRaises(frappe.ValidationError, sales.run, row.name, "pick_reference", name)
+		frappe.db.set_value("Implementation Web Profile", name, "published", 1)
+		sales.run(row.name, "pick_reference", name)
+		row.reload()
+		self.assertEqual((row.status, row.reference, row.skip_reason), ("Sent", name, None))
+		self.assertEqual(frappe.db.get_value("ToDo", todo, "status"), "Closed")
+
+
+class TestSalesView(FollowupTestBase):
+	"""Sales' actions, the band on the Lead and the digest (phamos/phamos#1793)."""
+
+	def setUp(self):
+		super().setUp()
+		from phamos.configurator.followups import sales
+
+		self.sales = sales
+
+	def sent(self, configuration, set_key="_test_a"):
+		self.finish_kickoff(configuration, set_key)
+		[row] = self.rows(configuration.name, question_set=set_key)
+		row = frappe.get_doc("Configurator Follow-up", row.name)
+		self.assertTrue(engine.send_invite(row))
+		return row
+
+	def test_send_now_sends_a_planned_row_unless_the_chain_is_paused(self):
+		configuration = self.configuration(self.lead())
+		[row] = self.rows(configuration.name)
+		self.sales.set_paused(configuration.name, 1)
+		self.assertRaises(frappe.ValidationError, self.sales.run, row.name, "send_now")
+		self.sales.set_paused(configuration.name, 0)
+		self.sales.run(row.name, "send_now")
+		row = frappe.get_doc("Configurator Follow-up", row.name)
+		self.assertEqual(row.status, "Sent")
+		self.assertTrue(row.sent_on and row.communication)
+
+	def test_skip_moves_the_chain_on_without_a_mail_and_closes_the_todo(self):
+		configuration = self.configuration(self.lead())
+		row = self.sent(configuration)
+		engine._assign(row, configuration, "stalled")
+		row.save(ignore_permissions=True)
+		todo = row.todo
+		mails = frappe.db.count("Communication", {"reference_name": configuration.opportunity})
+		self.sales.run(row.name, "skip")
+		row.reload()
+		self.assertEqual((row.status, row.skip_reason), ("Skipped", "by_sales"))
+		self.assertEqual(frappe.db.get_value("ToDo", todo, "status"), "Closed")
+		self.assertEqual([r.status for r in self.rows(configuration.name, question_set="_test_b")], ["Planned"],
+			"the next set is planned")
+		self.assertEqual(frappe.db.count("Communication", {"reference_name": configuration.opportunity}), mails)
+
+	def test_resend_counts_as_the_reminder(self):
+		configuration = self.configuration(self.lead())
+		row = self.sent(configuration)
+		self.sales.run(row.name, "resend")
+		row.reload()
+		self.assertEqual(row.reminder_count, 1)
+		self.assertEqual(frappe.db.count("Communication", {"reference_name": configuration.opportunity,
+			"email_template": "Configurator Follow-up Invite (EN)"}), 3, "kick-off, invite and the resend")
+		self.assertRaises(frappe.ValidationError, self.sales.run, row.name, "resend")  # max_reminders = 1
+
+	def test_ask_again_is_a_new_row_and_the_old_one_stays(self):
+		configuration = self.configuration(self.lead())
+		row = self.sent(configuration)
+		self.assertRaises(frappe.ValidationError, self.sales.run, row.name, "ask_again")  # not answered yet
+		self.as_guest(engine.save_followup, row.name, self.token(row.name), {"q1": "x"}, 1)
+		new = self.sales.run(row.name, "ask_again")
+		self.assertNotEqual(new.name, row.name)
+		new.reload()
+		self.assertEqual((new.question_set, new.status), ("_test_a", "Sent"))
+		self.assertGreater(new.sequence, row.sequence)
+		self.assertEqual(frappe.db.get_value("Configurator Follow-up", row.name, "status"), "Completed")
+
+	def test_pause_chain_stops_the_scheduler(self):
+		configuration = self.configuration(self.lead())
+		[row] = self.rows(configuration.name)
+		frappe.db.set_value("Configurator Follow-up", row.name, "scheduled_on", add_days(now_datetime(), -1))
+		self.sales.set_paused(configuration.name, 1)
+		with patch.object(frappe.db, "commit"):
+			engine.send_due_followups()
+		self.assertEqual(frappe.db.get_value("Configurator Follow-up", row.name, "status"), "Planned")
+		self.sales.set_paused(configuration.name, 0)
+		with patch.object(frappe.db, "commit"):
+			engine.send_due_followups()
+		self.assertEqual(frappe.db.get_value("Configurator Follow-up", row.name, "status"), "Sent")
+
+	def test_the_band_lists_only_this_leads_rows_in_order_with_the_ranking(self):
+		from phamos.configurator.api import list_followups_for_lead
+
+		lead = self.lead()
+		configuration = self.configuration(lead)
+		configuration.db_set("priority_order", "scope,time,budget")
+		self.sent(configuration, "_test_a")
+		self.configuration(self.lead(email="cfu-other@example.com"), email="cfu-other@example.com")
+		band = list_followups_for_lead(lead)
+		self.assertEqual(band["configuration"], configuration.name)
+		self.assertEqual(band["ranking"], "Scope › Time › Budget")
+		self.assertEqual([(r.question_set, r.sequence) for r in band["rows"]], [("kickoff", 1), ("_test_a", 2)])
+		self.assertEqual(band["rows"][1]["actions"], ["skip", "resend"])
+		self.assertIsNone(list_followups_for_lead(self.lead(email="cfu-none@example.com")))
+
+	def test_a_user_without_write_on_the_configuration_gets_permission_error(self):
+		from phamos.configurator.api import followup_action, set_chain_paused
+
+		reader = "cfu-reader@example.com"
+		if not frappe.db.exists("User", reader):
+			frappe.get_doc({"doctype": "User", "email": reader, "first_name": "Rita", "send_welcome_email": 0,
+				"user_type": "System User"}).insert(ignore_permissions=True)
+		configuration = self.configuration(self.lead())
+		[row] = self.rows(configuration.name)
+		frappe.set_user(reader)
+		try:
+			self.assertRaises(frappe.PermissionError, followup_action, row.name, "send_now")
+			self.assertRaises(frappe.PermissionError, set_chain_paused, configuration.name, 1)
+		finally:
+			frappe.set_user("Administrator")
+		self.assertEqual(frappe.db.get_value("Configurator Follow-up", row.name, "status"), "Planned")

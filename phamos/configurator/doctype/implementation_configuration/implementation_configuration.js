@@ -16,7 +16,9 @@ frappe.ui.form.on("Implementation Configuration", {
 
 	// "Save revision" (#2269): a snapshot of the configuration as it is now, e.g. after a clarification call.
 	refresh(frm) {
-		if (frm.is_new() || !frm.perm[0]?.write) return;
+		if (frm.is_new()) return;
+		add_followup_buttons(frm);
+		if (!frm.perm[0]?.write) return;
 		frm.add_custom_button(__("Save revision"), () => {
 			if (frm.is_dirty()) {
 				frappe.msgprint(__("Please save the configuration first."));
@@ -44,4 +46,35 @@ frappe.ui.form.on("Implementation Configuration", {
 
 function item_query(group) {
 	return group ? { filters: { item_group: ["descendants of (inclusive)", group] } } : {};
+}
+
+// The follow-up chain (#1793): pause or resume it, read the digest. Shown once the chain has rows.
+function add_followup_buttons(frm) {
+	frappe.db.count("Configurator Follow-up", { filters: { configuration: frm.doc.name } }).then((count) => {
+		if (!count) return;
+		const group = __("Follow-up questions");
+		frm.add_custom_button(
+			__("Digest"),
+			() =>
+				frappe.xcall("phamos.configurator.api.get_digest", { configuration: frm.doc.name }).then((html) => {
+					const dialog = new frappe.ui.Dialog({ title: __("Follow-up digest"), size: "large" });
+					dialog.$body.html(`<div class="followup-digest">${html}</div>`);
+					dialog.show();
+				}),
+			group
+		);
+		if (!frm.perm[0]?.write) return;
+		const paused = !!frm.doc.followups_paused;
+		frm.add_custom_button(
+			paused ? __("Resume chain") : __("Pause chain"),
+			() =>
+				frappe
+					.xcall("phamos.configurator.api.set_chain_paused", {
+						configuration: frm.doc.name,
+						paused: paused ? 0 : 1,
+					})
+					.then(() => frm.reload_doc()),
+			group
+		);
+	});
 }

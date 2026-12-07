@@ -314,9 +314,14 @@
    "group": "Revisions",
    "link_doctype": "Implementation Configuration Revision",
    "link_fieldname": "configuration"
+  },
+  {
+   "group": "Follow-up questions",
+   "link_doctype": "Configurator Follow-up",
+   "link_fieldname": "configuration"
   }
  ],
- "modified": "2026-12-04 00:00:00.000000",
+ "modified": "2026-12-07 00:00:00.000000",
  "modified_by": "Administrator",
  "module": "Configurator",
  "name": "Implementation Configuration",

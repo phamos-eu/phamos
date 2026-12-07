@@ -743,16 +743,21 @@ def complete_chain(row, config):
 
 
 def _send_digest(config):
-	"""Until #1793 renders it: a plain list of the answered sets for the sales contact."""
+	"""The digest (#1793) as a Comment on the Opportunity (else the Lead), next to the mails in the timeline, and
+	by mail to the sales contact."""
+	from phamos.configurator.followups import digest
+
+	html = digest.render(config)
+	reference = ("Opportunity", config.opportunity) if config.opportunity else ("Lead", config.lead)
+	if reference[1]:
+		frappe.get_doc({"doctype": "Comment", "comment_type": "Comment", "reference_doctype": reference[0],
+			"reference_name": reference[1], "comment_email": "Administrator",
+			"content": f"<p><b>{frappe.utils.escape_html(_('Follow-up questions: all answered'))}</b></p>{html}",
+		}).insert(ignore_permissions=True)
 	recipient = config.sales_contact and frappe.db.get_value("User", config.sales_contact, "email")
 	if not recipient:
 		return
-	rows = frappe.get_all(DOCTYPE, filters={"configuration": config.name, "status": "Completed"},
-		fields=["name", "question_set", "part", "part_count", "response_hours", "ai_used"], order_by="sequence, part")
-	lines = "".join(
-		f"<li><a href=\"{get_url('/app/configurator-follow-up/' + r.name)}\">{frappe.utils.escape_html(r.question_set)}</a>"
-		f" ({r.part}/{r.part_count}) · {flt(r.response_hours, 1)} h · AI: {frappe.utils.escape_html(r.ai_used or '-')}</li>"
-		for r in rows)
+	link = get_url(f"/app/implementation-configuration/{config.name}")
 	frappe.sendmail(recipients=[recipient], subject=_("All follow-up questions answered: {0}").format(config.name),
-		message=f"<p>{frappe.utils.escape_html(config.company_name or config.contact_name or config.name)}</p><ul>{lines}</ul>",
+		message=f'{html}<p><a href="{link}">{frappe.utils.escape_html(config.name)}</a></p>',
 		reference_doctype="Implementation Configuration", reference_name=config.name)
