@@ -4458,3 +4458,53 @@ Only active entries are read. Suggested entries start inactive.,Nur aktive Eintr
 Lower numbers are read first.,Kleinere Zahlen werden zuerst gelesen.
 Only a trainer can change a playbook entry.,Nur ein Trainer kann einen Leitfaden-Eintrag ändern.
 "Procedures and decisions every AI assistant reads (#2313). Assistants may only suggest entries; a trainer activates them.","Abläufe und Entscheidungen, die jeder KI-Assistent liest (#2313). Assistenten dürfen Einträge nur vorschlagen; ein Trainer aktiviert sie."
+AI assistant: {0},KI-Assistent: {0}
+No questions answered yet.,Noch keine Fragen beantwortet.
+Not answered,Nicht beantwortet
+No answers.,Keine Antworten.
+You may not change the follow-up questions of {0}.,Sie dürfen die Rückfragen zu {0} nicht ändern.
+Unknown action.,Unbekannte Aktion.
+This can't be done with follow-up questions in status {0}.,Das geht bei Rückfragen im Status {0} nicht.
+The follow-up questions of this configuration are paused. Resume them first.,Die Rückfragen zu dieser Konfiguration sind pausiert. Setzen Sie sie zuerst fort.
+These questions can't be sent: {0}.,Diese Fragen können nicht gesendet werden: {0}.
+The reminder for these questions was already sent.,Die Erinnerung zu diesen Fragen wurde bereits gesendet.
+This question set no longer exists.,Diesen Fragenblock gibt es nicht mehr.
+The prospect has not agreed to receive customer references.,Der Interessent hat Kundenreferenzen nicht zugestimmt.
+Please pick a published customer reference.,Bitte wählen Sie eine veröffentlichte Kundenreferenz.
+Sent.,Gesendet.
+Skipped.,Übersprungen.
+Sent again.,Erneut gesendet.
+Asked again: {0},Erneut gefragt: {0}
+Reference set and sent.,Referenz gesetzt und gesendet.
+Follow-up questions: all answered,Rückfragen: alle beantwortet
+Send these questions to the prospect now?,Diese Fragen jetzt an den Interessenten senden?
+Skip this set? The chain moves on without a mail.,Diesen Block überspringen? Es geht ohne Mail mit dem nächsten weiter.
+Resend,Erneut senden
+Send the invite again? It counts as the reminder.,Die Einladung erneut senden? Sie zählt als Erinnerung.
+Ask again,Erneut fragen
+Send the same questions again as a new follow-up?,Dieselben Fragen als neue Rückfrage erneut senden?
+Pick reference,Referenz wählen
+Answers of the prospect; they can't be changed.,Antworten des Interessenten; sie können nicht geändert werden.
+Show answers,Antworten anzeigen
+Customer reference,Kundenreferenz
+Set and send,Setzen und senden
+Follow-up questions,Rückfragen
+Digest,Zusammenfassung
+Follow-up digest,Zusammenfassung der Rückfragen
+Resume chain,Rückfragen fortsetzen
+Pause chain,Rückfragen pausieren
+No configurator request,Keine Konfigurator-Anfrage
+Closing {0},Abschluss {0}
+Paused: nothing is sent until you resume.,"Pausiert: Nichts wird gesendet, bis Sie fortsetzen."
+No follow-up questions yet,Noch keine Rückfragen
+Could not save,Konnte nicht gespeichert werden
+{0} of {1} answered,{0} von {1} beantwortet
+Open ToDo,Offenes ToDo
+Opted out,Abgemeldet
+Time,Zeit,Configurator follow-up
+Budget,Budget,Configurator follow-up
+Scope,Umfang,Configurator follow-up
+Chosen order,Gewählte Reihenfolge
+Sent {0},Gesendet {0}
+answered {0},beantwortet {0}
+after {0} h,nach {0} h
