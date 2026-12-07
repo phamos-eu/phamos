@@ -1140,6 +1140,7 @@ def parent_okr_query(doctype: str, txt: str, searchfield: str, start: int, page_
         or_filters={"name": ["like", f"%{txt}%"], "title": ["like", f"%{txt}%"]},
         fields=["name", "title", "okr_type", "target_date"],
         order_by="target_date asc, name asc",
+        limit_page_length=0,
     )
     out = []
     for okr_row in candidates:

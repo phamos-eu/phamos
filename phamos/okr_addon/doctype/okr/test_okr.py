@@ -197,6 +197,23 @@ class TestOKR(FrappeTestCase):
 		child.description = "Edited after the parent's target date"
 		child.save()
 
+	def test_type_change_under_an_expired_parent_checks_the_level_only(self):
+		self._set_levels()
+		parent = self._okr("Company parent", okr_type="Company")
+		child = self._okr("Department child", okr_type="Department", parent_okr=parent.name)
+		frappe.db.set_value("OKR", parent.name, "target_date", add_days(nowdate(), -1))
+
+		child.okr_type = "Company"
+		child.save()
+
+		parent.reload()
+		parent.okr_type = "User"
+		parent.save()
+		child.reload()
+		child.okr_type = "Department"
+		with self.assertRaises(frappe.ValidationError):
+			child.save()
+
 	def test_parent_okr_query_lists_only_open_okrs_of_same_or_higher_level(self):
 		self._set_levels()
 		child = self._okr("Department OKR", okr_type="Department")
