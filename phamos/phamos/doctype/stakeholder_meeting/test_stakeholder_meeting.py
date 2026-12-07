@@ -133,6 +133,46 @@ class TestStakeholderMeeting(FrappeTestCase):
 
 		self.assertEqual(frappe.db.get_value("Implementation Chapter", self.chapter.name, "current_level"), 2)
 
+	def test_date_edited_in_meeting_is_written_to_chapter(self):
+		meeting = make_meeting(self.implementation.name)
+		set_progress(meeting, target_date="2026-12-31")
+		meeting.submit()
+
+		self.chapter.reload()
+		row = meeting.chapter_reviews[0]
+		row.reload()
+		self.assertEqual(str(self.chapter.target_date), "2026-12-31")
+		self.assertEqual(str(self.chapter.planned_start), "2026-01-01")
+		self.assertEqual(self.chapter.current_revision, row.current_revision)
+		self.assertNotEqual(row.current_revision, row.previous_revision)
+
+	def test_date_changed_on_chapter_shows_in_draft_meeting(self):
+		meeting = make_meeting(self.implementation.name)
+		# A date change after the meeting was created, e.g. from the Implementation's Modules grid.
+		frappe.db.set_value("Implementation Chapter", self.chapter.name, "target_date", "2026-08-31")
+
+		meeting.reload()
+		meeting.run_method("onload")
+		self.assertEqual(str(meeting.chapter_reviews[0].target_date), "2026-08-31")
+
+		set_progress(meeting)
+		meeting.submit()
+		row = meeting.chapter_reviews[0]
+		row.reload()
+		self.assertEqual(str(row.target_date), "2026-08-31")
+		self.assertEqual(
+			str(frappe.db.get_value("Implementation Chapter", self.chapter.name, "target_date")), "2026-08-31"
+		)
+
+	def test_date_edited_in_meeting_is_kept_on_save(self):
+		meeting = make_meeting(self.implementation.name)
+		meeting.chapter_reviews[0].target_date = "2026-12-31"
+		meeting.save()
+
+		meeting.reload()
+		meeting.run_method("onload")
+		self.assertEqual(str(meeting.chapter_reviews[0].target_date), "2026-12-31")
+
 	def test_scope_change_updates_locked_content(self):
 		meeting = make_meeting(self.implementation.name)
 		set_progress(
