@@ -4,8 +4,8 @@
 """Question set "Processes and team in depth" (#1790): one block per chosen module, four per part.
 
 It finds the real scope per module and the people behind it, which is where estimates go wrong. The blocks start
-with the highest target level (ties: the more complex module first). IT support and the number of daily users
-come after the blocks of the last part. The engine adds the closing AI question to every part.
+with the highest target level (ties: the more complex module first). IT support comes after the blocks of the last
+part; the number of system users is asked in "Company facts" (#2327). The engine adds the closing AI question to every part.
 """
 
 from frappe import _lt
@@ -16,7 +16,7 @@ KEY = "processes_team"
 
 DEFINITION = {
 	"key": KEY,
-	"version": 1,
+	"version": 2,
 	"minutes": 3,
 	"title": _lt("Processes and team in depth"),
 	"summary": _lt("Per module: who owns it, what hurts, what must work on day one."),
@@ -35,9 +35,6 @@ DEFINITION = {
 			"options": [("In-house IT", _lt("In-house IT")), ("External partner", _lt("External partner")),
 				("One person on the side", _lt("One person on the side")),
 				("Nobody in particular", _lt("Nobody in particular"))]},
-		{"key": "daily_users", "type": "single",
-			"label": _lt("How many people will work in the new system every day?"),
-			"options": [("1–5", "1–5"), ("6–20", "6–20"), ("21–50", "21–50"), ("> 50", _lt("More than 50"))]},
 	],
 }
 

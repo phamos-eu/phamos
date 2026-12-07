@@ -620,7 +620,7 @@ def _after_complete(row, config, definition, rows, values):
 				config.db_set(field, cint(value))
 			continue
 		target = config.opportunity if doctype == "Opportunity" else config.lead if doctype == "Lead" else None
-		if target and value and not frappe.db.get_value(doctype, target, field):
+		if target and value and _unset(frappe.db.get_value(doctype, target, field), doctype, field):
 			frappe.db.set_value(doctype, target, field, value)
 	if row.part < row.part_count:
 		next_part = frappe.db.get_value(DOCTYPE, {"configuration": config.name, "question_set": row.question_set,
@@ -633,6 +633,16 @@ def _after_complete(row, config, definition, rows, values):
 		schedule_set(config, remaining[0], now=False)
 	elif not frappe.db.exists(DOCTYPE, {"configuration": config.name, "status": ["in", OPEN]}):
 		complete_chain(row, config)  # only when no set is still waiting or paused
+
+
+# Values that count as not filled in: a Select without a default gets its first option on every new record, so
+# Lead.no_of_employees reads "1-10" until someone sets it (#2327). The prospect's answer replaces it; a Lead that
+# really has 1–10 employees gets the same value back.
+UNSET = {("Lead", "no_of_employees"): {"1-10"}}
+
+
+def _unset(current, doctype, field):
+	return not current or current in UNSET.get((doctype, field), ())
 
 
 def _later(s):
