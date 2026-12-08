@@ -5,6 +5,7 @@ from frappe.utils import now
 from phamos.gitlab_integration.page.gitlab_issue_dashboard.time_per_ticket_chart import (
 	bucket_hours,
 	get_time_per_ticket,
+	gitlab_issue_url,
 	summarize_hours,
 )
 
@@ -33,7 +34,7 @@ def _stamp(doc):
 	doc.creation = doc.modified = now()
 
 
-def _make_issue(project, closed_at):
+def _make_issue(project, closed_at, issue_id=None, issue_url=None):
 	# db_insert skips validation, so only the fields the chart reads are set.
 	name = 'TPT-' + frappe.generate_hash(length=10)
 	doc = frappe.get_doc(
@@ -41,6 +42,8 @@ def _make_issue(project, closed_at):
 			'doctype': 'GitLab Issue',
 			'name': name,
 			'title': name,
+			'issue_id': issue_id,
+			'issue_url': issue_url,
 			'state': 'closed',
 			'gitlab_project': project,
 			'created_at': '2026-01-05 09:00:00',
@@ -134,6 +137,16 @@ class TestTimePerTicketChart(FrappeTestCase):
 		self.assertEqual(average, 5)
 		self.assertEqual(count, 3)
 
+	def test_stored_gitlab_url_is_kept(self):
+		url = 'https://git.phamos.eu/phamos/phamos/-/work_items/111'
+		self.assertEqual(gitlab_issue_url(url, 'https://git.phamos.eu/phamos/phamos', '111'), url)
+
+	def test_missing_gitlab_url_is_built_from_the_project(self):
+		self.assertEqual(
+			gitlab_issue_url('', 'https://git.phamos.eu/phamos/phamos/', '111'),
+			'https://git.phamos.eu/phamos/phamos/-/issues/111',
+		)
+
 	def test_summarize_hours_empty_list_has_no_median_or_average(self):
 		median, average, count = _summary([])
 		self.assertIsNone(median)
@@ -171,6 +184,24 @@ class TestTimePerTicketChart(FrappeTestCase):
 		self.assertEqual(result['counts'], [0] * BUCKET_COUNT)
 		self.assertIsNone(result['median'])
 		self.assertIsNone(result['average'])
+
+	def test_each_ticket_keeps_its_issue_number(self):
+		project = 'TPT-PROJECT-' + frappe.generate_hash(length=8)
+		low_url = 'https://git.phamos.eu/phamos/phamos/-/issues/111'
+		low = _make_issue(project, '2026-03-10 12:00:00', issue_id='111', issue_url=low_url)
+		_make_timesheet(low, 0.5, 1)
+		high = _make_issue(project, '2026-03-11 12:00:00', issue_id='222')
+		_make_timesheet(high, 40, 1)
+
+		result = get_time_per_ticket([project], 'both', '2026-03-01', '2026-03-31')
+
+		by_id = {row['issue_id']: row for row in result['tickets']}
+		self.assertEqual(set(by_id), {'111', '222'})
+		self.assertEqual(by_id['111']['bucket'], 0)
+		self.assertEqual(by_id['111']['hours'], 0.5)
+		self.assertEqual(by_id['111']['issue_url'], low_url)
+		self.assertEqual(by_id['222']['bucket'], 6)
+		self.assertEqual(by_id['222']['hours'], 40.0)
 
 	def test_ticket_closed_late_on_to_date_is_counted(self):
 		project = 'TPT-PROJECT-' + frappe.generate_hash(length=8)
