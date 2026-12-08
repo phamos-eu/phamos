@@ -32,8 +32,6 @@
   "okr_score",
   "section_break_jrnw",
   "measurables",
-  "section_break_2",
-  "mitigation_plan",
   "lft",
   "rgt",
   "old_parent"
@@ -166,16 +164,6 @@
    "read_only": 1
   },
   {
-   "fieldname": "section_break_2",
-   "fieldtype": "Section Break",
-   "label": "Risks"
-  },
-  {
-   "fieldname": "mitigation_plan",
-   "fieldtype": "Text Editor",
-   "label": "Risks, blockers and dependencies"
-  },
-  {
    "fieldname": "timeline_cadence_section",
    "fieldtype": "Section Break",
    "label": "Timeline & Cadence"
@@ -258,7 +246,7 @@
    "link_fieldname": "parent_okr"
   }
  ],
- "modified": "2026-12-04 17:00:00.000000",
+ "modified": "2026-12-07 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "OKR Addon",
  "name": "OKR",

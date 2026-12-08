@@ -93,4 +93,5 @@ phamos.patches.v1_0.set_ophice_encounter_delay_default #2303
 phamos.patches.v1_0.followup_subjects_name_the_part #1791
 phamos.patches.v1_0.issue_assistant_chat_follow_up_default #2231
 phamos.patches.v1_0.remove_unused_okr_doctypes #2309
+phamos.patches.v1_0.set_okr_type_levels #2309
 phamos.patches.v1_0.backfill_chapter_review_date_snapshots
