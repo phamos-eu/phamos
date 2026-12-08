@@ -50,9 +50,30 @@ class OKR(Document):
 
     def validate(self):
         self.validate_okr_id_format()
+        self.set_key_results()
         self.validate_measurables()
         self.validate_parent_links()
         self.validate_and_update_is_group()
+
+    def set_key_results(self):
+        """Every key result row links to the KR of the OKR's type, such as "Company KR" (#2309).
+
+        An OKR without a type keeps the KRs of its rows.
+        """
+        kr = ensure_type_kr(self.okr_type)
+        if not kr:
+            return
+        for row in self.measurables or []:
+            row.metric_name = kr
+
+    def relink_child_okrs(self):
+        """Keep each child OKR's Parent KR on its row when rows are added, moved, removed or get another KR.
+
+        Parent KR stores the KR name, with "||" and the row position when the KR is on several rows.
+        """
+        before = self.get_doc_before_save()
+        if before:
+            move_child_parent_krs(self.name, parent_kra_values_by_row(before), parent_kra_values_by_row(self))
 
     def validate_parent_links(self):
         """A new or changed parent must be due today or later, and of the same or a higher level.
@@ -141,6 +162,9 @@ class OKR(Document):
         self.okr_score = self.calculate_okr_score()
         # Set next check-in date
         self.set_next_check_in()
+
+    def on_update(self):
+        self.relink_child_okrs()
 
     def after_save(self):
         self.update_parent_okr_progress()
@@ -581,9 +605,6 @@ class OKR(Document):
                 "on_track": 0,
                 "ahead_of_schedule": 0,
                 "average_progress": 0,
-                "average_confidence": 0,
-                "leading_indicators": 0,
-                "lagging_indicators": 0,
                 "overdue_count": 0,
                 "due_soon_count": 0,
                 "progress_distribution": {
@@ -592,11 +613,6 @@ class OKR(Document):
                     "fair": 0,
                     "poor": 0,
                     "critical": 0
-                },
-                "confidence_distribution": {
-                    "high": 0,
-                    "medium": 0,
-                    "low": 0
                 }
             }
 
@@ -610,15 +626,11 @@ class OKR(Document):
         on_track = 0
         ahead_of_schedule = 0
         total_progress = 0
-        total_confidence = 0
-        leading_indicators = 0
-        lagging_indicators = 0
         overdue_count = 0
         due_soon_count = 0
 
         # Distribution counters
         progress_dist = {"excellent": 0, "good": 0, "fair": 0, "poor": 0, "critical": 0}
-        confidence_dist = {"high": 0, "medium": 0, "low": 0}
 
         today = getdate(nowdate())
 
@@ -648,7 +660,7 @@ class OKR(Document):
                 else:
                     progress_dist["critical"] += 1
 
-                if hasattr(measurable, 'time_bound') and measurable.time_bound:
+                if measurable.time_bound:
                     days_remaining = (getdate(measurable.time_bound) - today).days
                     progress_ratio = measurable.percent_complete / 100
                     if days_remaining < 0:
@@ -670,22 +682,6 @@ class OKR(Document):
                         else:
                             on_track += 1
 
-            if hasattr(measurable, 'confidence_level') and measurable.confidence_level is not None:
-                total_confidence += measurable.confidence_level
-
-                if measurable.confidence_level >= 80:
-                    confidence_dist["high"] += 1
-                elif measurable.confidence_level >= 60:
-                    confidence_dist["medium"] += 1
-                else:
-                    confidence_dist["low"] += 1
-
-            if hasattr(measurable, 'kr_type'):
-                if measurable.kr_type == "Leading":
-                    leading_indicators += 1
-                elif measurable.kr_type == "Lagging":
-                    lagging_indicators += 1
-
         return {
             "total": total,
             "completed": completed,
@@ -695,33 +691,22 @@ class OKR(Document):
             "on_track": on_track,
             "ahead_of_schedule": ahead_of_schedule,
             "average_progress": round(total_progress / total, 1) if total > 0 else 0,
-            "average_confidence": round(total_confidence / total, 1) if total > 0 else 0,
-            "leading_indicators": leading_indicators,
-            "lagging_indicators": lagging_indicators,
             "overdue_count": overdue_count,
             "due_soon_count": due_soon_count,
             "progress_distribution": progress_dist,
-            "confidence_distribution": confidence_dist,
             "completion_rate": round((completed / total) * 100, 1) if total > 0 else 0,
             "risk_score": round((at_risk / total) * 100, 1) if total > 0 else 0,
-            "overall_health": self._calculate_overall_health(progress_dist, confidence_dist, overdue_count, total) if hasattr(self, '_calculate_overall_health') else 0
+            "overall_health": self._calculate_overall_health(progress_dist, overdue_count, total),
         }
 
-    def _calculate_overall_health(self, progress_dist, confidence_dist, overdue_count, total):
-        """Calculate overall health score (0-100)"""
+    def _calculate_overall_health(self, progress_dist, overdue_count, total):
+        """Overall health score (0-100): 60 % progress, 40 % timeline.
+
+        Key results have no confidence any more (#2309); the OKR's own confidence comes from check-ins.
+        """
         if total == 0:
-            if hasattr(self, 'progress') and hasattr(self, 'confidence_level'):
-                progress_score = self.progress or 0
-                confidence_score = self.confidence_level or 50
-                return round((progress_score + confidence_score) / 2, 1)
-            return 0
+            return round(self.progress or 0, 1)
 
-        # Weight factors
-        progress_weight = 0.4
-        confidence_weight = 0.3
-        timeline_weight = 0.3
-
-        # Progress score (0-100)
         progress_score = (
             progress_dist["excellent"] * 100 +
             progress_dist["good"] * 80 +
@@ -729,27 +714,8 @@ class OKR(Document):
             progress_dist["poor"] * 40 +
             progress_dist["critical"] * 20
         ) / total
-
-        # Confidence score (0-100) - handle case where no confidence data
-        confidence_score = 0
-        if sum(confidence_dist.values()) > 0:
-            confidence_score = (
-                confidence_dist["high"] * 100 +
-                confidence_dist["medium"] * 70 +
-                confidence_dist["low"] * 40
-            ) / sum(confidence_dist.values())
-        else:
-            confidence_score = 50
-
         timeline_score = max(0, 100 - (overdue_count / total) * 50)
-
-        overall_health = (
-            progress_score * progress_weight +
-            confidence_score * confidence_weight +
-            timeline_score * timeline_weight
-        )
-
-        return round(overall_health, 1)
+        return round(progress_score * 0.6 + timeline_score * 0.4, 1)
 
     def get_okr_grade(self):
         """Get OKR grade based on score"""
@@ -1082,6 +1048,50 @@ def _okr_type_levels():
         fields=["okr_type", "level"],
     )
     return {row.okr_type: row.level for row in rows if row.level}
+
+
+def ensure_type_kr(okr_type: str | None) -> str | None:
+    """The KR all key results of an OKR of this type link to, such as "Company KR"; made when missing.
+
+    None when the type is not one of the OKR Types in OKR Setting.
+    """
+    if not okr_type or okr_type not in get_okr_type_options():
+        return None
+    name = f"{okr_type} KR"
+    if not frappe.db.exists("KR", name):
+        frappe.get_doc(
+            {"doctype": "KR", "title": name, "description": _("Key results of {0} OKRs").format(_(okr_type))}
+        ).insert(ignore_permissions=True)
+    return name
+
+
+def move_child_parent_krs(okr_name: str, old_values: dict[str, str], new_values: dict[str, str]) -> None:
+    """Point the child OKRs of okr_name from each row's old Parent KR value to the row's new one.
+
+    old_values and new_values are {row name: Parent KR value}, as parent_kra_values_by_row gives them.
+    A child of a removed row loses its Parent KR, so it does not end up on another row.
+    """
+    moved = {
+        value: new_values.get(row, "") for row, value in old_values.items() if new_values.get(row) != value
+    }
+    if not moved:
+        return
+    children = frappe.get_all(
+        "OKR",
+        filters={"parent_okr": okr_name, "parent_kra": ["in", list(moved)]},
+        fields=["name", "parent_kra"],
+    )
+    for child in children:
+        frappe.db.set_value("OKR", child.name, "parent_kra", moved[child.parent_kra], update_modified=False)
+
+
+def parent_kra_values_by_row(okr_doc: Document) -> dict[str, str]:
+    """{row name: the Parent KR value that points at this row} for an OKR's key result rows."""
+    return {
+        row.name: _stored_parent_kra_for_measurable(okr_doc, row, i)
+        for i, row in enumerate(okr_doc.measurables or [])
+        if row.metric_name
+    }
 
 
 def _is_open(due_date):

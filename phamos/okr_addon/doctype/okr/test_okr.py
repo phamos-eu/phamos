@@ -282,6 +282,93 @@ class TestOKR(FrappeTestCase):
 		self.assertFalse(meta.has_field("mitigation_plan"))
 		self.assertFalse(meta.has_field("section_break_2"))
 
+	# One KR per OKR type (#2309, note 124322).
+
+	def _row(self, **extra):
+		return {"baseline_value": 0, "committed_target": 10, **extra}
+
+	def test_key_result_rows_have_no_kr_type_or_confidence_and_a_target_date(self):
+		meta = frappe.get_meta("Measurable")
+		self.assertFalse(meta.has_field("kr_type"))
+		self.assertFalse(meta.has_field("confidence_level"))
+		self.assertEqual(meta.get_field("time_bound").label, "Target Date")
+
+	def test_rows_get_the_kr_of_the_okr_type(self):
+		self._set_levels()
+		okr = self._okr("Department OKR", okr_type="Department", measurables=[self._row(), self._row()])
+
+		self.assertEqual([row.metric_name for row in okr.measurables], ["Department KR", "Department KR"])
+		self.assertTrue(frappe.db.exists("KR", "Department KR"))
+
+	def test_a_type_missing_from_okr_setting_gets_no_kr(self):
+		self._set_levels()
+		kr = self._kr("Own")
+		okr = self._okr("Guild OKR", okr_type="Guild", measurables=[self._row(metric_name=kr)])
+
+		self.assertEqual(okr.measurables[0].metric_name, kr)
+		self.assertFalse(frappe.db.exists("KR", "Guild KR"))
+
+	def test_type_change_moves_rows_and_child_links_to_the_new_kr(self):
+		self._set_levels()
+		parent = self._okr("Parent", okr_type="Company", measurables=[self._row(), self._row()])
+		child = self._okr("Child", okr_type="Department", parent_okr=parent.name, parent_kra="Company KR||1")
+
+		parent.reload()
+		parent.okr_type = "Department"
+		parent.save()
+
+		self.assertEqual([row.metric_name for row in parent.measurables], ["Department KR", "Department KR"])
+		self.assertEqual(frappe.db.get_value("OKR", child.name, "parent_kra"), "Department KR||1")
+
+	def test_child_link_follows_its_row_when_rows_are_added_or_moved(self):
+		self._set_levels()
+		parent = self._okr("Parent", okr_type="Company", measurables=[self._row(kr_title="Revenue")])
+		child = self._okr("Child", okr_type="Company", parent_okr=parent.name, parent_kra="Company KR")
+
+		parent.reload()
+		parent.append("measurables", self._row(kr_title="Margin"))
+		parent.save()
+		self.assertEqual(frappe.db.get_value("OKR", child.name, "parent_kra"), "Company KR||0")
+
+		parent.reload()
+		revenue, margin = parent.measurables
+		parent.measurables = [margin, revenue]
+		for idx, row in enumerate(parent.measurables, 1):
+			row.idx = idx
+		parent.save()
+		self.assertEqual(frappe.db.get_value("OKR", child.name, "parent_kra"), "Company KR||1")
+
+	def test_child_of_a_removed_row_loses_its_parent_kr(self):
+		self._set_levels()
+		parent = self._okr("Parent", okr_type="Company", measurables=[self._row(), self._row(), self._row()])
+		first = self._okr("First", okr_type="Company", parent_okr=parent.name, parent_kra="Company KR||0")
+		second = self._okr("Second", okr_type="Company", parent_okr=parent.name, parent_kra="Company KR||1")
+
+		parent.reload()
+		parent.remove(parent.measurables[0])
+		parent.save()
+
+		self.assertFalse(frappe.db.get_value("OKR", first.name, "parent_kra"))
+		self.assertEqual(frappe.db.get_value("OKR", second.name, "parent_kra"), "Company KR||0")
+
+	def test_patch_moves_rows_to_the_kr_of_their_type(self):
+		from phamos.patches.v1_0.kr_per_okr_type import execute
+
+		self._set_levels()
+		old_kr = self._kr("Revenue")
+		parent = self._okr("Parent", okr_type="Company", measurables=[self._row()])
+		row = parent.measurables[0]
+		frappe.db.set_value("Measurable", row.name, "metric_name", old_kr)
+		child = self._okr("Child", okr_type="Company", parent_okr=parent.name)
+		frappe.db.set_value("OKR", child.name, "parent_kra", old_kr)
+
+		execute()
+
+		self.assertEqual(frappe.db.get_value("Measurable", row.name, "metric_name"), "Company KR")
+		self.assertEqual(frappe.db.get_value("Measurable", row.name, "kr_title"), old_kr)
+		self.assertEqual(frappe.db.get_value("OKR", child.name, "parent_kra"), "Company KR")
+		self.assertFalse(frappe.db.exists("KR", old_kr))
+
 	def tearDown(self):
 		"""Clean up test data after each test."""
 		frappe.set_user("Administrator")

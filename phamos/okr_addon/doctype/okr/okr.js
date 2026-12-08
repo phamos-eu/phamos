@@ -100,6 +100,10 @@ frappe.ui.form.on("OKR", {
 		}
 	},
 
+	okr_type(frm) {
+		set_key_results(frm, frm.doc.measurables || []);
+	},
+
 	measurables_add(frm, cdt, cdn) {
 		// Handle when a new measurable is added
 		let measurable = frm.get_doc(cdt, cdn);
@@ -108,6 +112,7 @@ frappe.ui.form.on("OKR", {
 			if (!measurable.percent_complete) {
 				measurable.percent_complete = 0;
 			}
+			set_key_results(frm, [measurable]);
 		}
 		frm.refresh_field('measurables');
 		update_progress(frm);
@@ -158,6 +163,17 @@ frappe.ui.form.on("OKR", {
 		}
 	}
 });
+
+// Key result rows link to the KR of the OKR's type, such as "Company KR" (#2309).
+// Same name rule as ensure_type_kr in okr.py, which makes the KR and sets the rows again on save.
+function set_key_results(frm, rows) {
+	if (!frm.doc.okr_type) return;
+	const kr = `${frm.doc.okr_type} KR`;
+	rows.forEach((row) => {
+		row.metric_name = kr;
+	});
+	frm.refresh_field("measurables");
+}
 
 // A check-in is a comment on the OKR; it also sets Last Check-in, Confidence and Risk Status (#2309).
 function open_check_in_dialog(frm) {
