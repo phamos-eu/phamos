@@ -2,6 +2,19 @@
 // For license information, please see license.txt
 
 frappe.ui.form.on("OKR", {
+	setup: function (frm) {
+		// Parent OKR: only OKRs due today or later, of the same or a higher level (#2309)
+		frm.set_query("parent_okr", function () {
+			const filters = {};
+			if (!frm.is_new()) filters.okr = frm.doc.name;
+			if (frm.doc.okr_type) filters.okr_type = frm.doc.okr_type;
+			return {
+				query: "phamos.okr_addon.doctype.okr.okr.parent_okr_query",
+				filters: filters,
+			};
+		});
+	},
+
 	onload: function(frm) {
 		// Populate OKR Type from backend's allowed doctypes (in setting)
 		frappe.call({
@@ -772,7 +785,7 @@ function addComment() {
 	});
 }
 
-// Parent KR: dropdown with all measurables (KR + title); duplicate KRs get unique value so each shows
+// Parent KR: dropdown with the open measurables (KR + title); duplicate KRs get unique value so each shows
 function render_parent_kr_dropdown(frm) {
 	const field = frm.fields_dict.parent_kra;
 	if (!field || !field.$wrapper || !field.$wrapper.length) return;
@@ -785,7 +798,7 @@ function render_parent_kr_dropdown(frm) {
 
 	frappe.call({
 		method: 'phamos.okr_addon.doctype.okr.okr.get_parent_kr_options',
-		args: { parent_okr: frm.doc.parent_okr },
+		args: { parent_okr: frm.doc.parent_okr, current: frm.doc.parent_kra || "" },
 		callback: function(r) {
 			if (!r.message || !r.message.length) return;
 			const options = r.message;
