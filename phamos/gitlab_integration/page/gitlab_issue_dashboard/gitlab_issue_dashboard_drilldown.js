@@ -61,6 +61,7 @@ Object.assign(GitLabIssueDashboard.prototype, {
 
     buildListViewUrl(params) {
         const searchParams = new URLSearchParams();
+        searchParams.set("deleted_in_gitlab", 0);
 
         if (params.projects && params.projects.length) {
             searchParams.set("gitlab_project", JSON.stringify(["in", params.projects]));

@@ -6,6 +6,7 @@ from frappe import _
 from frappe.utils import add_days, flt, getdate
 
 from phamos.gitlab_integration.page.gitlab_issue_dashboard.gitlab_issue_dashboard import (
+	NOT_DELETED_SQL,
 	TOUCH_TIME_SUBQUERY_SQL,
 )
 
@@ -45,6 +46,7 @@ def _normalize_projects(projects):
 def _fetch_hours(projects, issue_scope, from_date, to_date):
 	touch_sql = TOUCH_TIME_SUBQUERY_SQL.strip().rstrip(";")
 	conditions = [
+		NOT_DELETED_SQL,
 		"gi.state = 'closed'",
 		"gi.closed_at >= %(from_dt)s",
 		"gi.closed_at < %(to_dt)s",
