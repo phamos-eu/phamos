@@ -9,6 +9,7 @@
   "title",
   "description",
   "state",
+  "deleted_in_gitlab",
   "created_at",
   "closed_at",
   "due_date",
@@ -55,6 +56,15 @@
    "fieldname": "state",
    "fieldtype": "Data",
    "label": "State"
+  },
+  {
+   "default": "0",
+   "description": "Issue no longer exists in GitLab. Hidden from the dashboard.",
+   "fieldname": "deleted_in_gitlab",
+   "fieldtype": "Check",
+   "in_standard_filter": 1,
+   "label": "Deleted in GitLab",
+   "read_only": 1
   },
   {
    "fieldname": "created_at",
@@ -227,7 +237,7 @@
    "link_fieldname": "gitlab_issue"
   }
  ],
- "modified": "2026-11-18 21:00:00.000000",
+ "modified": "2026-12-08 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Gitlab Integration",
  "name": "GitLab Issue",

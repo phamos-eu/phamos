@@ -331,6 +331,46 @@ def get_issues_for_project(project_id, updated_after=None, state="all"):
     return all_issues
 
 
+def mark_issues_deleted_in_gitlab(project_name, fetched_iids):
+    """GitLab sends no webhook when an issue is deleted, so after a full fetch
+    flag every local issue of the project that GitLab no longer returns, and
+    clear the flag on any that came back."""
+    if not fetched_iids:
+        # An empty fetch is far more likely a token/API problem than a project
+        # whose issues were all deleted
+        return
+
+    iids = tuple(str(iid) for iid in fetched_iids)
+    frappe.db.sql(
+        """
+        UPDATE `tabGitLab Issue` SET deleted_in_gitlab = 0
+        WHERE gitlab_project = %s AND deleted_in_gitlab = 1 AND issue_id IN %s
+        """,
+        (project_name, iids),
+    )
+
+    missing = frappe.get_all(
+        "GitLab Issue",
+        filters={"gitlab_project": project_name, "deleted_in_gitlab": 0, "issue_id": ["not in", iids]},
+        pluck="name",
+    )
+    if not missing:
+        return
+
+    total = frappe.db.count("GitLab Issue", {"gitlab_project": project_name, "deleted_in_gitlab": 0})
+    if len(missing) > total / 2:
+        frappe.log_error(
+            title="GitLab Deleted Issue Check Skipped",
+            message=f"Project: {project_name}, {len(missing)} of {total} issues missing from GitLab. Not flagged.",
+        )
+        return
+
+    frappe.db.sql(
+        "UPDATE `tabGitLab Issue` SET deleted_in_gitlab = 1 WHERE name IN %s",
+        (tuple(missing),),
+    )
+
+
 def get_issue_for_project(project_id, issue_iid):
     settings = frappe.get_single("GitLab Settings")
     base_url = settings.gitlab_url.rstrip("/")
@@ -746,6 +786,8 @@ def sync_all_issues():
                         )
                     )
 
+            mark_issues_deleted_in_gitlab(project["name"], fetched_iids)
+
             # ── Step 5: Update last_synced ──
             project_doc = frappe.get_doc("GitLab Project", project["name"])
             project_doc.last_synced = now_datetime()
@@ -882,6 +924,8 @@ def sync_issues_for_project(project_name):
                     frappe.get_traceback(),
                     f"GitLab Parent Link Error - {project.title}"
                 )
+
+        mark_issues_deleted_in_gitlab(project.name, fetched_iids)
 
         frappe.db.set_value(
             "GitLab Project",
@@ -1157,7 +1201,8 @@ def _handle_issue_webhook(payload):
             "name"
         )
         if existing:
-            frappe.delete_doc("GitLab Issue", existing, ignore_permissions=True)
+            # Flag instead of delete: timesheets and other records link to the issue
+            frappe.db.set_value("GitLab Issue", existing, "deleted_in_gitlab", 1, update_modified=False)
             frappe.db.commit()
         return
 
@@ -1202,6 +1247,7 @@ def _handle_issue_webhook(payload):
         "issue_url"      : issue_attrs.get("url", ""),
         "labels"         : labels_str,
         "gitlab_milestone": milestone_name,
+        "deleted_in_gitlab": 0,
     }
     data.update(timestamp_data)
     data.update(_get_issue_time_fields(issue_attrs))
