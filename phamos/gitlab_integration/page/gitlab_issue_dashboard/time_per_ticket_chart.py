@@ -14,12 +14,16 @@ BUCKET_EDGES = (0, 1, 2, 4, 8, 16, 32)
 BUCKET_LABELS = ("0–1", "1–2", "2–4", "4–8", "8–16", "16–32", "32+")
 
 
+def bucket_index(hours):
+	"""Index of the bucket that holds this many hours. The last bucket is open ended."""
+	return max(0, bisect_right(BUCKET_EDGES, hours) - 1)
+
+
 def bucket_hours(hours_list):
 	"""Sort hours into the seven fixed buckets. Returns (labels, counts)."""
 	counts = [0] * len(BUCKET_LABELS)
 	for hours in hours_list:
-		index = max(0, bisect_right(BUCKET_EDGES, hours) - 1)
-		counts[index] += 1
+		counts[bucket_index(hours)] += 1
 	return list(BUCKET_LABELS), counts
 
 
@@ -34,6 +38,38 @@ def summarize_hours(hours_list):
 	}
 
 
+def gitlab_issue_url(issue_url, project_web_url, issue_id):
+	"""Page for this ticket on GitLab. The stored address wins."""
+	if issue_url:
+		return issue_url
+	if project_web_url and issue_id:
+		return f"{str(project_web_url).rstrip('/')}/-/issues/{issue_id}"
+	return ""
+
+
+def _fill_gitlab_urls(tickets):
+	needs_url = sorted({
+		ticket["gitlab_project"]
+		for ticket in tickets
+		if not ticket["issue_url"] and ticket["gitlab_project"] and ticket["issue_id"]
+	})
+	web_urls = {}
+	if needs_url:
+		for row in frappe.get_all(
+			"GitLab Project",
+			filters={"name": ["in", needs_url]},
+			fields=["name", "web_url"],
+			limit_page_length=0,
+		):
+			web_urls[row.name] = row.web_url
+	for ticket in tickets:
+		ticket["issue_url"] = gitlab_issue_url(
+			ticket["issue_url"],
+			web_urls.get(ticket["gitlab_project"]),
+			ticket["issue_id"],
+		)
+
+
 def _normalize_projects(projects):
 	if isinstance(projects, str):
 		projects = frappe.parse_json(projects) if projects.strip() else []
@@ -42,7 +78,8 @@ def _normalize_projects(projects):
 	return [p for p in (projects or []) if p]
 
 
-def _fetch_hours(projects, issue_scope, from_date, to_date):
+def _fetch_tickets(projects, issue_scope, from_date, to_date):
+	"""One row per closed ticket that has logged hours. Hours stay unrounded."""
 	touch_sql = TOUCH_TIME_SUBQUERY_SQL.strip().rstrip(";")
 	conditions = [
 		"gi.state = 'closed'",
@@ -64,7 +101,11 @@ def _fetch_hours(projects, issue_scope, from_date, to_date):
 
 	rows = frappe.db.sql(
 		f"""
-		SELECT tt.touch_seconds AS touch_seconds
+		SELECT gi.issue_id AS issue_id,
+			gi.title AS title,
+			gi.issue_url AS issue_url,
+			gi.gitlab_project AS gitlab_project,
+			tt.touch_seconds AS touch_seconds
 		FROM `tabGitLab Issue` gi
 		INNER JOIN ({touch_sql}) tt ON tt.gitlab_issue = gi.name
 		WHERE {" AND ".join(conditions)}
@@ -72,7 +113,19 @@ def _fetch_hours(projects, issue_scope, from_date, to_date):
 		values,
 		as_dict=True,
 	)
-	return [flt(row.touch_seconds) / 3600 for row in rows]
+	tickets = []
+	for row in rows:
+		hours = flt(row.touch_seconds) / 3600
+		tickets.append({
+			"issue_id": row.issue_id or "",
+			"title": row.title or "",
+			"issue_url": row.issue_url or "",
+			"gitlab_project": row.gitlab_project or "",
+			"hours": hours,
+			"bucket": bucket_index(hours),
+		})
+	tickets.sort(key=lambda ticket: (-ticket["hours"], str(ticket["issue_id"])))
+	return tickets
 
 
 @frappe.whitelist()
@@ -87,13 +140,19 @@ def get_time_per_ticket(projects=None, issue_scope="both", from_date=None, to_da
 	if not from_date or not to_date:
 		frappe.throw(_("From Date and To Date are required."))
 
-	hours_list = _fetch_hours(_normalize_projects(projects), issue_scope, from_date, to_date)
+	tickets = _fetch_tickets(_normalize_projects(projects), issue_scope, from_date, to_date)
+	hours_list = [ticket["hours"] for ticket in tickets]
 	labels, counts = bucket_hours(hours_list)
 	summary = summarize_hours(hours_list)
+	# The chart buckets the raw hours. The table shows the same hours to 2 decimals.
+	for ticket in tickets:
+		ticket["hours"] = round(ticket["hours"], 2)
+	_fill_gitlab_urls(tickets)
 	return {
 		"labels": labels,
 		"counts": counts,
 		"median": summary["median"],
 		"average": summary["average"],
 		"count": summary["count"],
+		"tickets": tickets,
 	}
