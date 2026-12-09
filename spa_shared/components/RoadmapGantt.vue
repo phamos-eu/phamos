@@ -100,6 +100,9 @@
 						/>
 					</template>
 
+					<!-- open date proposals (#2243), over the bars so they show where they overlap -->
+					<ProposalBar v-for="item in proposalBars" :key="`proposal-${item.name}`" :proposal="item.proposal" :rect="item.rect" />
+
 					<div v-if="!rows.length" class="roadmap-gantt__empty">
 						{{ __("Nothing planned yet") }}
 					</div>
@@ -132,6 +135,7 @@ import RoadmapHeader from "./roadmap/RoadmapHeader.vue"
 import RoadmapRowList from "./roadmap/RoadmapRowList.vue"
 import LevelBar from "./roadmap/LevelBar.vue"
 import BaselineBar from "./roadmap/BaselineBar.vue"
+import ProposalBar from "./roadmap/ProposalBar.vue"
 import EventDot from "./roadmap/EventDot.vue"
 import MarkerLayer from "./roadmap/MarkerLayer.vue"
 import SlackLabel from "./roadmap/SlackLabel.vue"
@@ -227,6 +231,19 @@ const baselineBars = computed(() => {
 		const rect = barRect(timeline.value, baseline.start, baseline.end)
 		if (!rect) continue
 		out.push({ name: item.name, baseline, rect: { ...rect, top: item.rect.top + BAR_HEIGHT + 1 } })
+	}
+	return out
+})
+
+/** Open date proposals (#2243): the outline at the proposed dates, in the bar's own lane. */
+const proposalBars = computed(() => {
+	const out = []
+	for (const item of placedBars.value) {
+		const proposal = item.bar.proposal
+		if (!proposal?.start || !proposal?.end) continue
+		const rect = barRect(timeline.value, proposal.start, proposal.end)
+		if (!rect) continue
+		out.push({ name: item.name, proposal, rect: { ...rect, top: item.rect.top - 2, height: item.rect.height + 4 } })
 	}
 	return out
 })

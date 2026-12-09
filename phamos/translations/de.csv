@@ -2685,7 +2685,7 @@ Live Since,Live seit
 Phriend Feedback,Phriend-Rückmeldung
 The web address /de/dokumentation/{0} is reserved for the search. Rename the book in BookStack first.,Die Webadresse /de/dokumentation/{0} ist für die Suche reserviert. Bitte das Buch zuerst in BookStack umbenennen.
 Ophice,Ophice
-"Move with WASD or the arrow keys, Shift to go faster, Space to jump (twice: double jump, hold: fly)","Mit WASD oder den Pfeiltasten bewegen, Umschalttaste für schneller, Leertaste zum Springen (zweimal: Doppelsprung, halten: fliegen)"
+"Move with WASD, the arrow keys or a right click on the map, Shift to go faster, Space to jump (twice: double jump, hold: fly)","Mit WASD, den Pfeiltasten oder einem Rechtsklick auf die Karte bewegen, Umschalttaste für schneller, Leertaste zum Springen (zweimal: Doppelsprung, halten: fliegen)"
 Ophice could not be loaded.,Ophice konnte nicht geladen werden.
 Please log in to use Ophice.,"Bitte melden Sie sich an, um Ophice zu nutzen."
 Ophice is only available to System Users.,Ophice steht nur Systembenutzern zur Verfügung.
@@ -3184,7 +3184,6 @@ Weeks,Wochen
 Quarters,Quartale
 Compare with baseline,Mit Baseline vergleichen
 A baseline is set when the Planning meeting is submitted.,"Eine Baseline entsteht, wenn das Planungsmeeting gebucht wird."
-Propose a date change,Terminänderung vorschlagen
 {0} features,{0} Features
 "Nothing planned yet. Chapters and modules are planned in Desk, on the Implementation.","Noch nichts geplant. Kapitel und Module werden im Desk geplant, an der Implementation."
 1 chapter,1 Kapitel
@@ -3520,6 +3519,26 @@ entered by {0},eingetragen von {0}
 {0}: the forecast improved,{0}: die Prognose hat sich verbessert
 "{0}: {1} h, within 10 % of the {2} h predicted","{0}: {1} h, innerhalb von 10 % der geplanten {2} h"
 {0}: {1} reached level {2},{0}: {1} hat Stufe {2} erreicht
+Withdrawn,Zurückgezogen
+Reason for the decision,Begründung der Entscheidung
+Why the proposal was rejected or withdrawn. The proposer's own reason stays in Reason.,Warum der Vorschlag abgelehnt oder zurückgezogen wurde. Die Begründung des Vorschlags bleibt unter Begründung.
+"Proposed: one side asked. Agreed: both sides agreed, applied at the planning session. Withdrawn: the proposer took it back. Applied – awaiting customer: a PM changed it directly; the customer confirms or disputes it.","Vorgeschlagen: eine Seite hat gefragt. Vereinbart: beide Seiten haben zugestimmt, wird im Planungsmeeting angewendet. Zurückgezogen: die vorschlagende Seite hat ihn zurückgenommen. Angewendet – wartet auf Kunden: ein PM hat es direkt geändert; der Kunde bestätigt oder widerspricht."
+Give a short reason.,Bitte kurz begründen.
+"A proposal for this is open: agree, reject or withdraw it first.","Dazu ist ein Vorschlag offen: erst zustimmen, ablehnen oder zurückziehen."
+A Draft chapter isn't agreed yet: edit it directly.,Ein Kapitel im Entwurf ist noch nicht vereinbart: bearbeiten Sie es direkt.
+A cancelled chapter is not planned any more.,Ein abgesagtes Kapitel ist nicht mehr geplant.
+A chapter's title and description change in a Stakeholder Meeting.,Titel und Beschreibung eines Kapitels ändern sich in einem Stakeholder-Meeting.
+"Changes can be proposed for features, releases, chapters and the implementation.","Änderungen können für Features, Releases, Kapitel und die Implementierung vorgeschlagen werden."
+Name the values to change. Plan changes are proposed in the Implementation Cockpit.,Nennen Sie die zu ändernden Werte. Planänderungen werden im Implementierungs-Cockpit vorgeschlagen.
+Only the side that proposed it can withdraw it.,"Nur die Seite, die ihn vorgeschlagen hat, kann ihn zurückziehen."
+{0} proposes a change to {1}.,{0} schlägt eine Änderung an {1} vor.
+{0} agreed to the change of {1}.,{0} hat der Änderung an {1} zugestimmt.
+{0} rejected the change of {1}.,{0} hat die Änderung an {1} abgelehnt.
+{0} confirmed the change of {1}.,{0} hat die Änderung an {1} bestätigt.
+{0} disputes the change of {1}.,{0} widerspricht der Änderung an {1}.
+The customer,Der Kunde
+Choose a planned chapter of this implementation.,Wählen Sie ein geplantes Kapitel dieser Implementierung.
+Target Date must be after Planned Start.,Das Zieldatum muss nach dem geplanten Start liegen.
 No activity for {0} days,Seit {0} Tagen keine Aktivität
 First response missed,Erste Antwort verpasst
 First response due,Erste Antwort bald fällig
@@ -3565,3 +3584,62 @@ Issue Assistant: working on it since {0}.,Anfrage-Assistent: arbeitet daran seit
 Issue Assistant: done {0}. Its brief is in the Issue chat.,Anfrage-Assistent: fertig {0}. Seine Kurzinfo steht im Anfrage-Chat.
 Issue Assistant: failed {0}: {1},Anfrage-Assistent: fehlgeschlagen {0}: {1}
 Issue Assistant: {0},Anfrage-Assistent: {0}
+Decisions,Entscheidungen
+Waiting for you,Wartet auf Sie
+Waiting for the other side,Wartet auf die andere Seite
+Nothing waits for a decision.,Nichts wartet auf eine Entscheidung.
+1 decision waits for you,1 Entscheidung wartet auf Sie
+{0} decisions wait for you,{0} Entscheidungen warten auf Sie
+{0} waiting,{0} offen
+Nothing in the agreed plan changes without both sides. Here you decide on proposals and confirm changes made directly.,Am vereinbarten Plan ändert sich nichts ohne beide Seiten. Hier entscheiden Sie über Vorschläge und bestätigen direkte Änderungen.
+"A proposal names new values and a reason. The other side agrees or rejects it; agreed, it is applied at once, or when its Planning meeting is submitted.","Ein Vorschlag nennt neue Werte und einen Grund. Die andere Seite stimmt zu oder lehnt ab; vereinbart, wird er sofort angewendet oder wenn sein Planungsmeeting gebucht wird."
+The side that proposed can withdraw it while the other side hasn't decided.,"Die vorschlagende Seite kann ihn zurückziehen, solange die andere Seite nicht entschieden hat."
+A change phamos made directly waits for the customer to confirm it. A disputed change stays as it is and goes on the next meeting's agenda.,"Eine Änderung, die phamos direkt gemacht hat, wartet auf die Bestätigung des Kunden. Eine bestrittene Änderung bleibt bestehen und kommt auf die Tagesordnung des nächsten Meetings."
+Agreed. The change is applied.,Zugestimmt. Die Änderung ist angewendet.
+Agreed. It is applied when its Planning meeting is submitted.,"Zugestimmt. Sie wird angewendet, wenn ihr Planungsmeeting gebucht wird."
+Rejected.,Abgelehnt.
+Withdrawn.,Zurückgezogen.
+Confirmed.,Bestätigt.
+Disputed. It goes on the next meeting's agenda.,Widersprochen. Das kommt auf die Tagesordnung des nächsten Meetings.
+Could not load the decisions,Die Entscheidungen konnten nicht geladen werden
+Could not save the decision,Die Entscheidung konnte nicht gespeichert werden
+Reject the proposal,Vorschlag ablehnen
+Withdraw your proposal,Ihren Vorschlag zurückziehen
+Dispute the change,Der Änderung widersprechen
+Reject,Ablehnen
+Dispute,Widersprechen
+Reason (optional),Begründung (optional)
+Proposed by {0} on {1},Vorgeschlagen von {0} am {1}
+Customer: {0},Kunde: {0}
+phamos: {0},phamos: {0}
+Decided on {0},Entschieden am {0}
+Both sides agreed; it is applied when its Planning meeting is submitted.,"Beide Seiten haben zugestimmt; sie wird angewendet, wenn ihr Planungsmeeting gebucht wird."
+"Settle it with the customer, e.g. in the next meeting.","Klären Sie es mit dem Kunden, z. B. im nächsten Meeting."
+Applied,Angewendet
+Planned Start,Geplanter Start
+Target Date,Zieldatum
+A change is proposed,Eine Änderung ist vorgeschlagen
+A date proposal is open; decide on it first.,Ein Terminvorschlag ist offen; entscheiden Sie zuerst darüber.
+A target level proposal is open; decide on it first.,Ein Vorschlag zum Ziellevel ist offen; entscheiden Sie zuerst darüber.
+All decisions,Alle Entscheidungen
+Could not check the new dates,Die neuen Termine konnten nicht geprüft werden
+Could not send the proposal,Der Vorschlag konnte nicht gesendet werden
+End date unchanged,Endtermin unverändert
+End date {0},Endtermin {0}
+Open proposal,Offener Vorschlag
+"Overlaps {0}, which it waits for","Überschneidet sich mit {0}, auf das es wartet"
+"Overlaps {0}, which waits for it","Überschneidet sich mit {0}, das darauf wartet"
+Propose,Vorschlagen
+Propose a change,Änderung vorschlagen
+Propose a change to {0},Änderung an {0} vorschlagen
+Proposed by {0},Vorgeschlagen von {0}
+Proposed. The other side decides now.,Vorgeschlagen. Jetzt entscheidet die andere Seite.
+Proposed: {0} – {1},Vorgeschlagen: {0} – {1}
+proposed,vorgeschlagen
+A level is a number from 1 to 6.,Ein Level ist eine Zahl von 1 bis 6.
+Encounter delay (ms),Verzögerung bei Begegnungen (ms)
+"How long someone stands next to another person before the chat and the call open, in milliseconds (0 to 10000). Walking past opens nothing. Meeting and cockpit spaces open at once.","Wie lange jemand neben einer anderen Person stehen muss, bevor Chat und Anruf sich öffnen, in Millisekunden (0 bis 10000). Wer vorbeigeht, öffnet nichts. Besprechungs- und Cockpit-Bereiche öffnen sich sofort."
+The encounter delay must be between 0 and {0} milliseconds.,Die Verzögerung bei Begegnungen muss zwischen 0 und {0} Millisekunden liegen.
+Issue chat,Anfrage-Chat
+Raven Bot linked on the AI Agent,Raven-Bot am KI-Agenten verknüpft
+Create a Raven Bot in Raven and link it on AI Agent {0} (field Raven Bot); without it the brief stays on the run and nobody can talk to the assistant in the chat,"Legen Sie in Raven einen Raven-Bot an und verknüpfen Sie ihn am KI-Agenten {0} (Feld Raven Bot); ohne ihn bleibt die Kurzinfo am Lauf, und niemand kann im Chat mit dem Assistenten sprechen"

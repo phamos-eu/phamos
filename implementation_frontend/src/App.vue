@@ -21,7 +21,7 @@ import CockpitSidebar from "@spa/components/CockpitSidebar.vue"
 import { __ } from "@spa/utils/i18n.js"
 import ScopePicker from "./components/ScopePicker.vue"
 import SidebarContact from "./components/SidebarContact.vue"
-import { loadImplementation } from "./implementationStore.js"
+import { current, loadImplementation } from "./implementationStore.js"
 import { scope } from "./scopeStore.js"
 
 const route = useRoute()
@@ -44,6 +44,8 @@ const navItems = computed(() =>
 				{ name: "Timesheets", label: __("Timesheets"), icon: "clock" },
 				{ name: "Budget", label: __("Budget"), icon: "file-text" },
 				{ name: "Roadmap", label: __("Roadmap"), icon: "calendar" },
+				// plan changes for both sides to decide; the count is what waits for this viewer (#2242)
+				{ name: "Decisions", label: __("Decisions"), icon: "check-square", count: current.data?.decisions_waiting || 0 },
 				{ name: "Team", label: __("Contact & Team"), icon: "users" },
 				{ name: "Links", label: __("Links"), icon: "link" },
 			]

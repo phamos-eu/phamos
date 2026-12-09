@@ -300,6 +300,7 @@
 				@pointercancel="camera().onPointerUp"
 				@click.capture="camera().onClickCapture"
 				@click="onViewportClick"
+				@contextmenu="onViewportContextMenu"
 				@dblclick="onViewportDblclick"
 				@wheel="onViewportWheel"
 			>
@@ -365,6 +366,7 @@
 					:style="chipStyle(other)"
 					:data-selected="selectedSet.has(other.user) ? '1' : undefined"
 					@click="onPersonClick(other, $event)"
+					@contextmenu="onChipContextMenu(other, $event)"
 					:title="
 						other.guest
 							? __('Guest · {0}', [other.full_name])
@@ -535,6 +537,13 @@
 						/>
 					</div>
 				</template>
+				<!-- Walk with the right button (#2311): the ring on the spot my chip walks to; only I see it. -->
+				<div
+					v-if="walkTarget"
+					class="ophice-walk-ring pointer-events-none absolute"
+					:style="chipStyle(walkTarget)"
+					data-testid="walk-ring"
+				/>
 				<!-- Meeting points (PM, 2026-11-22): a bouncing pin; a click flies me there. -->
 				<div
 					v-for="pin in visiblePins"
@@ -753,6 +762,7 @@ import { openFloatingWindow } from "../utils/pip.js"
 import { dropSpotOutside } from "../utils/ophiceDrop.js"
 import { areaUnder, isTyping, isWalkKey, walkedOut } from "../utils/ophiceWalkOut.js"
 import { stepBlocked } from "../utils/ophiceStep.js"
+import { clampSpot, keepsContextMenu, spotAt, walkGesture, walkStep } from "../utils/ophiceWalk.js"
 import { bellState, createEncounterAlert } from "../utils/encounterAlert.js"
 import {
 	CALL_DEFAULT,
@@ -763,7 +773,7 @@ import {
 	resizeCall,
 	splitCall,
 } from "../utils/ophiceCall.js"
-import { stopTimer } from "../utils/ophiceStop.js"
+import { DEFAULT_ENCOUNTER_DELAY, encounterDelayMs, stopTimer } from "../utils/ophiceStop.js"
 import MeetingHuddle from "../components/MeetingHuddle.vue"
 import AreaLayer from "../components/AreaLayer.vue"
 import AreaDialog from "../components/AreaDialog.vue"
@@ -995,6 +1005,7 @@ const imageBox = computed(() =>
 
 /** A press on the map pans it (after a few px), unless a tool or a panel owns the press. */
 function onViewportDown(event) {
+	rightDown = event.button === 2 ? { x: event.clientX, y: event.clientY } : null
 	if (editingAreas.value || adjustingBackground.value) return
 	if (event.target.closest?.("[data-no-pan], button, a, input, textarea, select")) {
 		// A finger on a chip does not pan, but it can pinch with a second finger (#2213).
@@ -1286,6 +1297,36 @@ const tapped = new Set()
 let shift = false
 let frame = null
 let lastTime = 0
+// Walk with the right button (#2311): the spot my chip walks to (only I see its ring), or null.
+const walkTarget = ref(null)
+let walkRun = false
+// Where the right button went down, so a right drag is not read as a click.
+let rightDown = null
+
+/** Walk my chip to a spot (tiles); `run` like Shift on the keys. */
+function walkTo(spot, run) {
+	if (!me.value || lifting || jump || flying.value) return
+	stopTravel(true)
+	chatWith.value = null
+	backFromStatus()
+	peopleSidebar.value?.fold()
+	held.clear()
+	tapped.clear()
+	heldCount.value = 0
+	walkTarget.value = clampSpot(spot, me.value.cols, me.value.rows)
+	walkRun = run
+	// Walking on: the stop before opens nothing (#2171).
+	pendingStop.cancel()
+	if (!frame) {
+		lastTime = performance.now()
+		frame = requestAnimationFrame(tick)
+	}
+}
+
+/** A key, Space, Go to or leaving the window takes over from a walk. */
+function stopWalk() {
+	walkTarget.value = null
+}
 let saveTimer = null
 let saved = null
 
@@ -1342,6 +1383,7 @@ function onKeydown(event) {
 		spaceHeld = true
 		if (event.repeat) return
 		stopTravel(true)
+		stopWalk()
 		backFromStatus()
 		// Moving my chip folds the people list back (#2091).
 		peopleSidebar.value?.fold()
@@ -1352,8 +1394,9 @@ function onKeydown(event) {
 	const key = event.key.toLowerCase()
 	if (!DIRECTIONS[key]) return
 	event.preventDefault()
-	// A key takes over from Go to: the chip comes down where it is.
+	// A key takes over from Go to and from a walk: the chip comes down where it is.
 	stopTravel(true)
+	stopWalk()
 	backFromStatus()
 	peopleSidebar.value?.fold()
 	held.add(key)
@@ -1403,20 +1446,31 @@ function liveBubble(user) {
 	return bubble && (bubble.loading || bubble.encounter) ? bubble : null
 }
 
-// Passing by (#2171): a stop opens the chat, call or meeting only after a short pause (STOP_DELAY);
-// walking on, jumping or Go to within it opens nothing.
-const pendingStop = stopTimer(openOnStop, () => !held.size && !flying.value && !jump && !travel)
+// Passing by (#2171): a stop next to someone opens the chat and call only after the site's
+// encounter delay (#2303, Cockpit Settings → Ophice); walking on, jumping or Go to within it opens
+// nothing. Meeting and cockpit spaces open at once (PM, 2026-12-04).
+let encounterDelay = DEFAULT_ENCOUNTER_DELAY
+const standing = () => !held.size && !flying.value && !jump && !travel && !walkTarget.value
+const pendingStop = stopTimer(openEncounterOnStop, standing, () => encounterDelay)
 function chatOnStop() {
+	// Same check as the encounter's pause, without the pause (AI review of !1458).
+	if (standing()) openSpaceOnStop()
 	pendingStop.stopped()
 }
 
-/** Stood still after a stop: next to someone, the chat opens (or gets the keyboard if already open). */
-function openOnStop() {
+/** Stood still after a stop inside a space: its meeting joins, a cockpit space opens its cockpit. */
+function openSpaceOnStop() {
 	joinAreaIfInside()
+	// Walked from the mini map over a cockpit (#2155): nothing opens behind the cockpit.
+	if (props.cockpitOpen) return
+	openCockpitSpace()
+}
+
+/** Stood still next to someone: the chat opens (or gets the keyboard if already open). */
+function openEncounterOnStop() {
 	// Walked from the mini map over a cockpit (#2155): no chat opens behind the cockpit; the
 	// other person can still start one, which the mini map pings.
 	if (props.cockpitOpen) return
-	openCockpitSpace()
 	const other = nearestInRange()
 	if (!other || dismissed.has(other.user)) return
 	const bubble = liveBubble(other.user)
@@ -1446,6 +1500,7 @@ function reopenDismissed() {
 function releaseAll() {
 	// A flight comes down where it is, like on a key (AI review of !1303).
 	stopTravel(true)
+	stopWalk()
 	held.clear()
 	heldCount.value = 0
 	tapped.clear()
@@ -1508,6 +1563,7 @@ function dropOut(area) {
 	})
 	if (!spot) return
 	// Keys held while it is carried do nothing: the chip is in a hand, not walking.
+	stopWalk()
 	held.clear()
 	tapped.clear()
 	lifting = true
@@ -2533,6 +2589,44 @@ function onViewportClick(event) {
 	if (!event.metaKey && !event.ctrlKey && !event.shiftKey) clearSelection()
 }
 
+/** Walking with the right button is possible right now (not in the meeting view or a map tool). */
+function canWalkByMouse() {
+	return Boolean(me.value) && !meetingArea.value && !editingAreas.value && !adjustingBackground.value && !placingPin.value
+}
+
+/**
+ * A right click on the map (#2311): on empty ground my chip walks there, Shift runs. The
+ * browser's menu stays on my chip, buttons, inputs and the panels on the map; elsewhere on the
+ * map the right button walks, so its menu does not open there.
+ */
+function onViewportContextMenu(event) {
+	if (keepsContextMenu(event.target)) return
+	event.preventDefault()
+	const gesture = walkGesture(event, rightDown)
+	rightDown = null
+	if (!gesture || !canWalkByMouse()) return
+	const cam = camera()
+	const box = event.currentTarget.getBoundingClientRect()
+	const spot = spotAt(event.clientX - box.left, event.clientY - box.top, {
+		panX: cam.pan.x,
+		panY: cam.pan.y,
+		originX: cam.origin.value.x,
+		originY: cam.origin.value.y,
+		tile: cam.tile.value,
+	})
+	if (spot) walkTo(spot, gesture.run)
+}
+
+/** A right click on someone's chip: walk up to them; the walk stops next to them (#2311). */
+function onChipContextMenu(other, event) {
+	event.preventDefault()
+	event.stopPropagation()
+	const gesture = walkGesture(event, rightDown)
+	rightDown = null
+	if (!gesture || !canWalkByMouse()) return
+	walkTo({ x: other.x, y: other.y }, gesture.run)
+}
+
 // Edge markers: everyone off the visible map (PM, 2026-11-23), and the meeting points. The
 // selected and the ones glowing right now stand out. The farther away, the smaller the marker.
 const EDGE_MARGIN = 24
@@ -2661,6 +2755,7 @@ function travelTo(spot, mode) {
 	if (!me.value || lifting) return
 	chatWith.value = null
 	stopTravel()
+	stopWalk()
 	backFromStatus()
 	peopleSidebar.value?.fold()
 	held.clear()
@@ -3343,7 +3438,8 @@ function tick(now) {
 		dx += DIRECTIONS[key][0]
 		dy += DIRECTIONS[key][1]
 	}
-	if ((!keys.size && !jump) || !me.value || lifting) {
+	if (lifting) stopWalk()
+	if ((!keys.size && !jump && !walkTarget.value) || !me.value || lifting) {
 		frame = null
 		moving.value = false
 		if (sendTimer) sendMove()
@@ -3383,7 +3479,28 @@ function tick(now) {
 		checkEncounters()
 		leaveMeetingIfOutside()
 	}
+	if (walkTarget.value && !length && !jump) walkFrame(dt)
 	frame = requestAnimationFrame(tick)
+}
+
+/** One frame of a walk to the right-clicked spot (#2311): like the keys, then as after a key walk. */
+function walkFrame(dt) {
+	const target = walkTarget.value
+	const distance = Math.hypot(target.x - me.value.x, target.y - me.value.y)
+	if (distance) lastDir = [(target.x - me.value.x) / distance, (target.y - me.value.y) / distance]
+	const result = walkStep(me.value, target, (walkRun ? SHIFT_SPEED : SPEED) * dt, (from, to) => !stepBlocked(others.value, from, to, MIN_DISTANCE))
+	moving.value = !result.arrived && !result.stuck
+	moveTo(result.x, result.y)
+	camera().followChip(me.value.x, me.value.y)
+	scheduleSave()
+	queueMove()
+	checkEncounters()
+	leaveMeetingIfOutside()
+	if (!result.arrived && !result.stuck) return
+	// Arrived, or someone stands in the way: a stop, as when the keys are let go.
+	walkTarget.value = null
+	moving.value = false
+	chatOnStop()
 }
 
 function scheduleSave() {
@@ -3443,6 +3560,7 @@ onMounted(async () => {
 		setAreas(data.areas)
 		canEditMap.value = Boolean(data.can_edit_map)
 		autoCockpit.value = data.auto_cockpit !== false
+		encounterDelay = encounterDelayMs(data.encounter_delay)
 		for (const notice of data.notices || []) upsertNotice(notice)
 		pins.value = data.pins || []
 		for (const chip of data.others || []) upsertOther(chip)
@@ -3817,6 +3935,23 @@ onBeforeUnmount(() => {
 }
 @keyframes ophice-edge {
 	50% { transform: scale(1.1); }
+}
+/* Walk with the right button (#2311): a ring on the ground where my chip walks to. */
+.ophice-walk-ring::before {
+	content: "";
+	position: absolute;
+	inset: 22%;
+	border: 2px solid var(--text-ink-blue-3, #2563eb);
+	border-radius: 9999px;
+	transform: scaleY(0.55) translateY(55%);
+	animation: ophice-walk-ring 900ms ease-out infinite;
+}
+@keyframes ophice-walk-ring {
+	from { opacity: 1; scale: 0.6; }
+	to { opacity: 0.25; scale: 1.15; }
+}
+@media (prefers-reduced-motion: reduce) {
+	.ophice-walk-ring::before { animation: none; }
 }
 /* Meeting point: a bouncing pin with a little shadow and its label. */
 .ophice-pin {

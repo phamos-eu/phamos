@@ -12,6 +12,7 @@ import Links from "./views/Links.vue"
 import Features from "./views/Features.vue"
 import NoImplementation from "./views/NoImplementation.vue"
 import Roadmap from "./views/Roadmap.vue"
+import Decisions from "./views/Decisions.vue"
 import { planningRedirect } from "./utils/roadmapView.js"
 
 // Every page belongs to one implementation, so it is part of the URL: links into the cockpit
@@ -44,6 +45,8 @@ const router = createRouter({
 		// Roadmap (#2035): modules, chapters and features over time; it replaced the Planning placeholder
 		{ path: "/:implementation/roadmap", name: "Roadmap", component: Roadmap, props: true },
 		{ path: "/:implementation/planning", redirect: planningRedirect },
+		// Decisions (#2242): every change to the agreed plan, and what waits for whom
+		{ path: "/:implementation/decisions", name: "Decisions", component: Decisions, props: true },
 		...sections.map((s) => ({
 			path: `/:implementation/${s.path}`,
 			name: s.name,
