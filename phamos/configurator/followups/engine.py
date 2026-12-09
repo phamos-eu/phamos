@@ -636,8 +636,8 @@ def _after_complete(row, config, definition, rows, values):
 
 
 # Values that count as not filled in: a Select without a default gets its first option on every new record, so
-# Lead.no_of_employees reads "1-10" until someone sets it (#2327). The prospect's answer replaces it; a Lead that
-# really has 1–10 employees gets the same value back.
+# Lead.no_of_employees reads "1-10" until someone sets it (#2327). The prospect's answer replaces it, also a "1-10"
+# that Sales set by hand, since the two can't be told apart (accepted by the PM, !1503).
 UNSET = {("Lead", "no_of_employees"): {"1-10"}}
 
 
