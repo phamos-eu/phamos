@@ -97,12 +97,13 @@ def _change():
 
 
 class RecordingGitLab:
-    def __init__(self, notes, files=None, mrs=None, branches=None, changes=None):
+    def __init__(self, notes, files=None, mrs=None, branches=None, changes=None, compares=None):
         self.notes = list(notes)
         self.files = dict(files or {})
         self.mrs = list(mrs or [])
         self.branches = set(branches or [])
         self.changes = {str(key): value for key, value in (changes or {}).items()}
+        self.compares = dict(compares or {})
         self.posts = []
         self.puts = []
         self.server = GITLAB
@@ -134,6 +135,9 @@ class RecordingGitLab:
                 if str(mr.get("iid")) == iid:
                     return mr
             raise _missing()
+        if path == "/repository/compare":
+            key = (params.get("from"), params.get("to"))
+            return {"diffs": list(self.compares.get(key, []))}
         if path.startswith("/repository/branches/"):
             name = urllib.parse.unquote(path.split("/repository/branches/", 1)[1])
             if name not in self.branches:
@@ -1519,3 +1523,100 @@ class TestIssueImplement(FrappeTestCase):
         self.assertIn("no merge request to revise", note)
         self.assertEqual(gl.puts[0]["add_labels"], "implement-failed")
         self.assertIn("Revision Needed", gl.puts[0]["remove_labels"])
+
+    def test_a_merged_merge_request_is_revised_on_the_target_branch(self):
+        script = _ci_script()
+        opened = script.comment_body(
+            "mr",
+            f"Opened !1506: Show the chart\n{PROJECT}/-/merge_requests/1506",
+            "1506",
+        )
+        feedback = (
+            "On click of the graph, show a popup table like Touch Time, "
+            "not the table of tasks under the chart."
+        )
+        issue = _issue(labels=["Revision Needed"])
+        old_branch = script.branch_name(issue)
+        gl = RecordingGitLab(
+            [
+                {"id": 9, "body": opened, "system": False},
+                {
+                    "id": 10,
+                    "body": feedback,
+                    "system": False,
+                    "author": {"username": "sonali.narkar"},
+                },
+            ],
+            files={SOURCE: "function chart() {\n    showTable();\n}\n"},
+            mrs=[{
+                "iid": 1506,
+                "state": "merged",
+                "source_branch": old_branch,
+                "target_branch": "develop",
+                "title": "Show the chart",
+                "description": "Draws a table under the chart.",
+                "sha": "headsha",
+                "diff_refs": {"base_sha": "basesha", "head_sha": "headsha"},
+                "web_url": f"{PROJECT}/-/merge_requests/1506",
+                "created_at": "2026-12-01T00:00:00Z",
+            }],
+            compares={
+                ("basesha", "headsha"): [
+                    {"new_path": SOURCE},
+                    {"new_path": TEST},
+                ],
+            },
+        )
+        seen = {}
+
+        def implement(*args, **kwargs):
+            seen["revision"] = kwargs.get("revision")
+            seen["code"] = args[5]
+            seen["require_test"] = kwargs.get("require_test")
+            return {
+                "kind": "change",
+                "title": "Open the ticket list in a popup",
+                "description": "A click on a bar opens the same popup Touch Time uses.",
+                "key_changes": ["Open a popup instead of the table under the chart."],
+                "testing": ["The existing test fails when a click renders the table under the chart."],
+                "screenshots": "Look at the popup that opens from a bar.",
+                "notes": "The merged merge request already has the test.",
+                "files": [{
+                    "path": SOURCE,
+                    "edits": [{"old": "showTable();", "new": "showPopup();"}],
+                }],
+                "token_usage": {"allowed": 16000, "input": 4000, "output": 1500},
+            }
+
+        published = {}
+
+        def publish(_gl, **kwargs):
+            published.update(kwargs)
+            return {
+                "iid": 1510,
+                "web_url": f"{PROJECT}/-/merge_requests/1510",
+                "title": kwargs["title"],
+            }
+
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch.object(script, "call_implement", side_effect=implement),
+            patch.object(script, "run_git_publish", side_effect=publish),
+            patch.dict(os.environ, {"AI_ISSUE_REPO": root, "CI_COMMIT_REF_NAME": "develop"}),
+        ):
+            script.analysis()._SOURCE_CACHE = None
+            posted = script.implement_issue(gl, issue)
+
+        self.assertTrue(posted)
+        self.assertFalse(seen["require_test"])
+        self.assertIn("already merged", seen["revision"])
+        self.assertIn("showTable", seen["code"])
+        self.assertIn(SOURCE, seen["revision"])
+        self.assertEqual(published["start"], "develop")
+        self.assertEqual(published["branch"], f"{old_branch}_revision_1506")
+        self.assertIn("showPopup();", published["files"][0]["content"])
+        self.assertIn("already merged", published["description"])
+        self.assertIn("**Token use:**", published["description"])
+        note = next(payload["body"] for path, payload in gl.posts if path.endswith("/notes"))
+        self.assertIn("!1510", note)
+        self.assertIn("revises !1506", note)
