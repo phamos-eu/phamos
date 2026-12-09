@@ -15,7 +15,16 @@ class MonthlySalaryInvoice(Document):
 
         self.name = f"ACC-SINV-{year}-{int(month):03d}"
     
+    def set_beneficiary_from_supplier(self):
+        if not self.supplier_name:
+            return
+
+        if self.is_new() or self.has_value_changed("supplier") or not self.beneficiary_name:
+            self.beneficiary_name = self.supplier_name
+
     def validate(self):
+        self.set_beneficiary_from_supplier()
+
         if not self.supplier_email:
             frappe.throw(frappe._("Supplier Email is required. Please set an email on the Employee."))
 
