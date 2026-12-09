@@ -137,6 +137,21 @@ class TestTimePerTicketChart(FrappeTestCase):
 		self.assertEqual(average, 5)
 		self.assertEqual(count, 3)
 
+	def test_time_per_ticket_uses_popup_and_not_inline_table(self):
+		import os
+
+		folder = os.path.dirname(__file__)
+		with open(os.path.join(folder, 'gitlab_issue_dashboard_layout.html'), encoding='utf-8') as handle:
+			layout = handle.read()
+		with open(os.path.join(folder, 'gitlab_issue_dashboard.js'), encoding='utf-8') as handle:
+			script = handle.read()
+
+		self.assertNotIn('time-per-ticket-table', layout)
+		self.assertNotIn('renderTimePerTicketTable', script)
+		self.assertIn('showTimePerTicketDialog(index)', script)
+		self.assertIn('showTimePerTicketDialog(null)', script)
+		self.assertIn('new frappe.ui.Dialog', script)
+
 	def test_stored_gitlab_url_is_kept(self):
 		url = 'https://git.phamos.eu/phamos/phamos/-/work_items/111'
 		self.assertEqual(gitlab_issue_url(url, 'https://git.phamos.eu/phamos/phamos', '111'), url)
