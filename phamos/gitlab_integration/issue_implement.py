@@ -1,5 +1,8 @@
 """Start the implement CI job when a GitLab issue is labelled plan-drafted.
 
+The issue must also have phriend and ready for bot. The same applies to
+mr-opened and Revision Needed. A trigger without both does not start the job.
+
 The job is .gitlab/ai_issue_implement.py. The pipeline is created with the
 Access Token on GitLab Settings. GITLAB_API_TOKEN reads the issue and posts
 the comment. GITLAB_AI_DEVELOPER pushes the branch and opens the merge request.
@@ -23,6 +26,7 @@ from phamos.gitlab_integration.issue_analysis import (
     _is_ci_project,
     _label_titles,
     _norm,
+    has_bot_labels,
 )
 
 TRIGGER_LABEL = "plan-drafted"
@@ -34,7 +38,7 @@ def enqueue_issue_implement(payload, labels_list, project_id):
     """Queue one pipeline when this event adds plan-drafted, mr-opened or Revision Needed."""
     try:
         label = _trigger_added(payload, labels_list)
-        if not label:
+        if not label or not has_bot_labels(labels_list):
             return
         _enqueue_for_issue(payload, project_id, label)
     except Exception:

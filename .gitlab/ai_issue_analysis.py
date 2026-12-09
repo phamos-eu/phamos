@@ -2,10 +2,11 @@
 """Analyses a GitLab issue and posts the result as a comment.
 
 Invoked by .gitlab-ci.yml's ai_issue_analysis job. A pipeline schedule with
-AI_ISSUE_POLL=true checks open bug and question issues. Set AI_ISSUE_PROJECT
-(for example phamos/developer) to read those issues from another project; the
-code still comes from this checkout. A pipeline started with AI_ISSUE_IID and
-AI_ISSUE_LABEL analyses that one issue. Uses the same CI/CD variables as the
+AI_ISSUE_POLL=true checks open bug and question issues that also have both
+phriend and ready for bot. Set AI_ISSUE_PROJECT (for example phamos/developer)
+to read those issues from another project; the code still comes from this
+checkout. A pipeline started with AI_ISSUE_IID and AI_ISSUE_LABEL analyses
+that one issue when it has both labels. Uses the same CI/CD variables as the
 MR review: ANTHROPIC_API_KEY and GITLAB_API_TOKEN.
 """
 
@@ -22,6 +23,9 @@ import urllib.request
 MARKER = "<!-- phamos-ai-issue-analysis label={label} digest={digest} -->"
 ANALYSIS_LABELS = ("bug", "question")
 ANALYSED_LABEL = "analysed"
+PHRIEND_LABEL = "phriend"
+READY_FOR_BOT_LABEL = "ready for bot"
+BOT_LABELS = (PHRIEND_LABEL, READY_FOR_BOT_LABEL)
 MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-5-5")
 MAX_IMAGES = 5
 MAX_IMAGE_BYTES = 4_500_000
@@ -668,6 +672,22 @@ def _poll_limit():
         return 5
 
 
+def label_leaf(title):
+    """The label name, without a scoped prefix such as status::."""
+    if isinstance(title, dict):
+        title = title.get("title") or title.get("name") or ""
+    return str(title).split("::")[-1].strip().lower()
+
+
+def missing_bot_label(issue):
+    """The first of phriend and ready for bot that this issue does not have."""
+    leaves = {label_leaf(title) for title in issue.get("labels") or []}
+    for name in BOT_LABELS:
+        if name not in leaves:
+            return name
+    return None
+
+
 def labels_to_remove(issue, label):
     """The bug or question label that brought this issue into the schedule."""
     found = []
@@ -692,6 +712,10 @@ def mark_analysed(gl, issue, label):
 def analyse_issue(gl, issue, label):
     """Post one analysis comment. Returns True when a new comment was posted."""
     issue_iid = str(issue.get("iid"))
+    missing = missing_bot_label(issue)
+    if missing:
+        print(f"Issue #{issue_iid} has no {missing} label.")
+        return False
     title = issue.get("title") or ""
     description = issue.get("description") or ""
     digest = _digest(label, title, description)
@@ -731,10 +755,11 @@ def analyse_issue(gl, issue, label):
 
 
 def open_labelled_issues(gl, label):
+    """Open issues that have this label, phriend, and ready for bot."""
     return gl.get(
         "/issues",
         state="opened",
-        labels=label,
+        labels=",".join((label, *BOT_LABELS)),
         order_by="updated_at",
         sort="desc",
         per_page=50,

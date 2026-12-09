@@ -1,5 +1,8 @@
 """Start the plan CI job when a GitLab issue is labelled implementation plan.
 
+The issue must also have phriend and ready for bot. A plan label without both
+does not start the job.
+
 The job is .gitlab/ai_issue_plan.py. A new comment on that issue starts the
 same job again so the next question does not wait for the schedule. The
 pipeline is created with the Access Token on GitLab Settings. The comment
@@ -16,6 +19,7 @@ from phamos.gitlab_integration.issue_analysis import (
     _is_ci_project,
     _label_titles,
     _norm,
+    has_bot_labels,
 )
 
 PLAN_LABEL = "implementation plan"
@@ -24,7 +28,7 @@ PLAN_LABEL = "implementation plan"
 def enqueue_issue_plan(payload, labels_list, project_id):
     """Queue one pipeline when this event adds the implementation plan label."""
     try:
-        if not _plan_label_added(payload, labels_list):
+        if not _plan_label_added(payload, labels_list) or not has_bot_labels(labels_list):
             return
         _enqueue_for_issue(payload, project_id)
     except Exception:
@@ -40,7 +44,7 @@ def enqueue_plan_from_note(payload):
         if "phamos-ai-issue-plan" in (attrs.get("note") or ""):
             return
         issue = payload.get("issue") or {}
-        if not _has_plan_label(issue.get("labels")):
+        if not _has_plan_label(issue.get("labels")) or not has_bot_labels(issue.get("labels")):
             return
         _enqueue_for_issue(payload, (payload.get("project") or {}).get("id"), issue)
     except Exception:

@@ -2,10 +2,11 @@
 """Drafts an implementation plan on a GitLab issue.
 
 Invoked by .gitlab-ci.yml's ai_issue_plan job. A pipeline schedule with
-AI_ISSUE_POLL=true checks open issues labelled "implementation plan". The
-phamos site starts one issue by calling the pipeline API with AI_ISSUE_IID
-and AI_ISSUE_LABEL=implementation plan. Uses the same CI/CD variables as the
-issue analysis: ANTHROPIC_API_KEY and GITLAB_API_TOKEN.
+AI_ISSUE_POLL=true checks open issues labelled "implementation plan" that also
+have phriend and ready for bot. The phamos site starts one issue by calling
+the pipeline API with AI_ISSUE_IID and AI_ISSUE_LABEL=implementation plan.
+The job skips an issue that is missing either label. Uses the same CI/CD
+variables as the issue analysis: ANTHROPIC_API_KEY and GITLAB_API_TOKEN.
 
 The label stays on the issue while the draft is in progress. Each comment is
 the plan. It starts with the summary, then what we will do, which files we
@@ -604,6 +605,10 @@ def plan_issue(gl, issue):
     """Post the next planning comment. Returns True when a new comment was posted."""
     if not has_plan_label(issue):
         print(f"Issue #{issue.get('iid')} has no {PLAN_LABEL} label.")
+        return False
+    missing = analysis().missing_bot_label(issue)
+    if missing:
+        print(f"Issue #{issue.get('iid')} has no {missing} label.")
         return False
 
     issue_iid = str(issue.get("iid"))
