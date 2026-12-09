@@ -2,7 +2,7 @@
 //   1 Type and priority: what kind of report, how urgent (first, so the user decides what
 //     this is before anything else; PM decision 2026-11-15, #1900)
 //   2 Screenshot: draw on it, black things out, or leave it out; add more images (a file,
-//     pasted or dropped), each drawn on the same way
+//     pasted or dropped, or captured from other tabs through the floating bar), each drawn on the same way
 //   3 What happened: title and description
 //   4 Check and send
 // Loaded on demand (Desk: phriend_flow.bundle.js, cockpits: a dynamic import), so pages
@@ -11,6 +11,7 @@
 import { Annotator } from "./annotator";
 import { SVG } from "./ball";
 import { capture, to_data_url } from "./capture";
+import { can_float, open_float } from "./float_bar";
 import { FLOW_CSS } from "./flow_css";
 import { call } from "./request";
 import { Sender } from "./send";
@@ -28,6 +29,9 @@ const MAX_IMAGE_SIDE = 2400;
 // picture / crossed-out picture for the "Leave out" / "Use the screenshot" button
 const ICON_SHOT = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 16 L9 11 L13 14 L16 12 L21 16"/></svg>';
 const ICON_NO_SHOT = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M4 4 L20 20"/></svg>';
+
+// a window with an arrow out of it, for "Minimize" (the report shrinks to the floating bar)
+const ICON_FLOAT = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4 h6 v6 M20 4 L11 13"/><path d="M18 14 v4 a2 2 0 0 1 -2 2 H6 a2 2 0 0 1 -2 -2 V8 a2 2 0 0 1 2 -2 h4"/></svg>';
 
 // [value stored on the Issue, label, hint]
 const TYPES = [
@@ -57,6 +61,20 @@ export function open_report(options) {
 	return new Flow(options);
 }
 
+// "Minimize": Chrome and Edge float the bar in its own window; elsewhere it sits in every ERP tab,
+// which needs the tabs to talk to each other
+function can_minimize() {
+	return can_float() || typeof BroadcastChannel === "function";
+}
+
+// This page's screenshot as a data URL: another tab's floating bar asked for it (tab_bridge.js)
+export async function capture_page(key) {
+	const { canvas } = await capture(key);
+	const url = to_data_url(canvas);
+	if (!url) throw new Error("The screenshot is too large");
+	return url;
+}
+
 class Flow {
 	constructor({ phriend, ctx, draft, on_close }) {
 		this.phriend = phriend;
@@ -77,6 +95,8 @@ class Flow {
 		};
 		this.include_screenshot = has_screenshot !== false;
 		this.images = []; // added images: { annotator, box, thumb }
+		this.bar = null; // the floating bar while the report floats above the tabs (float_bar.js)
+		this.bar_busy = false; // a capture or paste is being taken in on the bar
 		this.active = 0; // shown on the screenshot step: 0 the page screenshot, n the nth added image
 		this.touched = new Set(); // steps the user changed something in
 		if (draft && (draft.title || draft.comment)) this.touched.add(STEP.text);
@@ -144,6 +164,7 @@ class Flow {
 						})
 						.join("")}</div>
 					<span class="sr-only" data-announce aria-live="polite"></span>
+					${can_minimize() ? `<button type="button" class="btn with-icon float-btn" data-float title="${escape_html(__("Shrink this report to a small box that stays above every tab, to capture other ERP tabs"))}">${ICON_FLOAT}${escape_html(__("Minimize"))}</button>` : ""}
 					<button type="button" class="icon-btn" data-close aria-label="${escape_html(__("Close"))}" title="${escape_html(__("Close"))}">
 						<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6 L18 18 M18 6 L6 18"/></svg>
 					</button>
@@ -311,6 +332,7 @@ class Flow {
 				return;
 			}
 			if (t.hasAttribute("data-close")) this.close();
+			else if (t.hasAttribute("data-float")) this.float_report();
 			else if (t.hasAttribute("data-dot")) {
 				if (t.dataset.image) this.select_image(Number(t.dataset.image));
 				this.show(Number(t.dataset.dot));
@@ -370,10 +392,11 @@ class Flow {
 		// on the page are caught before the page gets them.
 		const host = this.phriend.ball.host;
 		this.on_host_key = (e) => {
-			this.keydown(e);
+			if (!this.bar) this.keydown(e); // minimized: the keys are the bar's, in this page outside Chrome
 			e.stopPropagation();
 		};
 		this.on_page_key = (e) => {
+			if (this.bar) return; // floating: the page is the user's again
 			if (e.composedPath().includes(host)) return;
 			this.keydown(e);
 			if (e.key !== "Tab") e.stopPropagation();
@@ -403,7 +426,7 @@ class Flow {
 				.filter((item) => item.kind === "file" && item.type.startsWith("image/"))
 				.map((item) => item.getAsFile())
 				.filter(Boolean);
-			if (!files.length || !this.layer.isConnected || this.in_duplicates) return;
+			if (!files.length || !this.layer.isConnected || this.in_duplicates || this.bar) return;
 			e.preventDefault();
 			this.add_images(files);
 		};
@@ -786,10 +809,10 @@ class Flow {
 		};
 		const page = item(0, __("Screenshot"), this.page_thumb, !this.include_screenshot || this.capture_failed);
 		const added = this.images.map(({ thumb }, n) => item(n + 1, __("Image {0}", [n + 1]), thumb)).join("");
-		const add =
-			this.images.length < MAX_IMAGES
-				? `<button type="button" class="strip-add" data-add-image title="${escape_html(__("From a file, or paste ({0}) or drop it here", [IS_MAC ? "⌘V" : "Ctrl+V"]))}"><span aria-hidden="true">+</span>${escape_html(__("Add image"))}</button>`
-				: `<span class="strip-note">${escape_html(__("Up to {0} images", [MAX_IMAGES]))}</span>`;
+		const room = this.images.length < MAX_IMAGES;
+		const add = room
+			? `<button type="button" class="strip-add" data-add-image title="${escape_html(__("From a file, or paste ({0}) or drop it here", [IS_MAC ? "⌘V" : "Ctrl+V"]))}"><span aria-hidden="true">+</span>${escape_html(__("Add image"))}</button>`
+			: `<span class="strip-note">${escape_html(__("Up to {0} images", [MAX_IMAGES]))}</span>`;
 		this.el.strip.innerHTML = page + added + add;
 	}
 
@@ -836,6 +859,183 @@ class Flow {
 			this.el.shot_hint.textContent = problem;
 			this.el.announce.textContent = problem;
 		}
+	}
+
+	// ---------------------------------------------------------- floating bar
+
+	// "Minimize": the dialog steps away and a small window above all tabs takes over, so the user
+	// can go to other ERP tabs for screenshots. The ERP tab in front draws itself: no permission,
+	// no picker. Other sites can't be captured (the browser would ask to share the screen; users
+	// did not want that, #2328). "Open" brings the dialog back.
+	async float_report() {
+		if (this.bar) return;
+		const __ = this.__;
+		const bar = await this.open_bar();
+		if (!bar) {
+			this.el.announce.textContent = __("The floating window could not be opened.");
+			return;
+		}
+		if (!this.layer.isConnected) return bar.close(); // closed meanwhile
+		this.bar = bar;
+		this.layer.style.display = "none";
+		if (bar.in_page) this.start_relay();
+		this.update_bar();
+	}
+
+	// The floating bar's window, with its buttons wired to the report
+	open_bar() {
+		return open_float({
+			__: this.__,
+			theme_from: this.phriend.ball.host,
+			in_page: can_float() ? null : this.phriend.ball.shadow,
+			max: MAX_IMAGES,
+			on_capture: () => this.bar_capture(),
+			on_images: (files) => this.bar_images(files),
+			on_open: () => this.unfloat(),
+			on_discard: () => {
+				this.bar = null;
+				this.layer.style.display = "";
+				this.close(true);
+			},
+		});
+	}
+
+	// "Capture": the ERP tab in front draws itself (this one or another, tab_bridge.js), then the
+	// bar asks which part to keep and lends it the image's drawing box, to draw on as in the
+	// dialog. Another site in front: the bar says it can't be captured.
+	async bar_capture() {
+		if (!this.bar || this.bar_busy || this.images.length >= MAX_IMAGES) return;
+		const __ = this.__;
+		const bar = this.bar;
+		this.bar_busy = true;
+		this.update_bar({ hint: __("Taking the screenshot…") });
+		let screen = null;
+		let problem = "";
+		try {
+			const url = await this.phriend.tabs.capture_front();
+			if (url) screen = await data_url_canvas(url);
+		} catch (e) {
+			console.warn("Phriend could not capture the ERP tab", e);
+			problem = (e && e.message) || String(e);
+		}
+		this.bar_busy = false;
+		if (this.bar !== bar) return;
+		if (problem) return this.update_bar({ hint: __("Could not capture: {0}", [problem]), warn: true });
+		if (!screen) return this.update_bar({ hint: __("Only ERP tabs can be captured. Go to one and Capture."), warn: true });
+		this.update_bar();
+		const canvas = await bar.crop(screen);
+		if (!canvas || this.bar !== bar || this.images.length >= MAX_IMAGES) return this.update_bar();
+		this.add_image_canvas(canvas);
+		this.touched.add(STEP.shot);
+		const image = this.images[this.images.length - 1];
+		const result = await bar.edit(image.box, image.annotator);
+		// the drawing box comes back to the dialog, drawings and all
+		image.box.hidden = true;
+		this.el.shots.appendChild(image.box);
+		const index = this.images.indexOf(image) + 1;
+		if (result === "remove" && index) this.remove_image(index);
+		else if (image.annotator.has_drawing()) this.touched.add(STEP.shot);
+		// the bar was closed while drawing: the dialog is back, show what it shows
+		if (this.bar !== bar && this.layer.isConnected) this.select_image(this.active);
+		this.update_bar(result === "remove" ? {} : { hint: __("Added. Next tab, or Open to send.") });
+	}
+
+	// Screenshots pasted or dropped on the bar: the same as on the dialog, said on the bar
+	async bar_images(files) {
+		if (!this.bar || this.bar_busy) return;
+		const __ = this.__;
+		const before = this.images.length;
+		this.bar_busy = true;
+		this.update_bar();
+		try {
+			await this.add_images(files);
+		} finally {
+			this.bar_busy = false;
+		}
+		const added = this.images.length - before;
+		// add_images says what went wrong on the dialog's hint
+		if (added) this.update_bar({ hint: __("Added. Next tab, or Open to draw and send.") });
+		else this.update_bar({ hint: this.el.shot_hint.textContent, warn: true });
+	}
+
+	unfloat() {
+		if (!this.bar) return;
+		this.bar = null;
+		this.end_relay();
+		if (!this.layer.isConnected) return;
+		this.layer.style.display = "";
+		this.show(STEP.shot);
+		this.select_image(this.images.length);
+		window.focus(); // best effort: Chrome may keep the tab the user is on
+	}
+
+	update_bar(extra = {}) {
+		if (!this.bar) return;
+		this.bar.update({
+			count: this.images.length,
+			busy: this.bar_busy,
+			...extra,
+		});
+		if (this.relay_id) this.post_minimized();
+	}
+
+	// ---- outside Chrome: the bar in every ERP tab. This tab keeps the report; the others send
+	// it their screenshots (remote_bar below), and their Open and Discard come here.
+
+	start_relay() {
+		this.relay_id = `${this.phriend.tabs.tab}-${Date.now().toString(36)}`;
+		this.phriend.minimized = this;
+		this.on_relay_gone = () => this.phriend.tabs.post({ type: "report-end", report: this.relay_id });
+		window.addEventListener("pagehide", this.on_relay_gone);
+	}
+
+	end_relay() {
+		if (!this.relay_id) return;
+		this.phriend.tabs.post({ type: "report-end", report: this.relay_id });
+		window.removeEventListener("pagehide", this.on_relay_gone);
+		if (this.phriend.minimized === this) this.phriend.minimized = null;
+		this.relay_id = null;
+	}
+
+	post_minimized() {
+		this.phriend.tabs.post({ type: "report-min", report: this.relay_id, count: this.images.length, title: document.title });
+	}
+
+	// A message from another ERP tab's bar (index.js passes them on)
+	relay(message) {
+		if (!this.relay_id || !this.bar) return;
+		if (message.type === "report-who") return this.post_minimized();
+		if (message.report !== this.relay_id) return;
+		const bar = this.bar;
+		if (message.type === "report-add") this.add_relayed(message);
+		else if (message.type === "report-open") {
+			this.unfloat();
+			bar.close();
+		} else if (message.type === "report-discard") {
+			this.end_relay();
+			this.bar = null;
+			bar.close();
+			this.layer.style.display = "";
+			this.close(true);
+		}
+	}
+
+	// A screenshot from another tab's bar, with what was drawn on it there
+	async add_relayed({ url, shapes }) {
+		if (this.images.length >= MAX_IMAGES) return;
+		let canvas;
+		try {
+			canvas = await data_url_canvas(url);
+		} catch (e) {
+			return console.warn("Phriend could not read a screenshot from another tab", e);
+		}
+		if (!this.layer.isConnected || this.images.length >= MAX_IMAGES) return;
+		this.add_image_canvas(canvas);
+		const { annotator } = this.images[this.images.length - 1];
+		(shapes || []).forEach((shape) => annotator.shapes.push(shape));
+		annotator.redraw();
+		this.touched.add(STEP.shot);
+		this.update_bar({ hint: this.__("Added from another tab.") });
 	}
 
 	add_image_canvas(canvas) {
@@ -957,6 +1157,13 @@ class Flow {
 		if (this.phriend.recording) return this.stop_editing_shortcut();
 		if (!force && this.is_dirty()) return this.ask_discard();
 		const ball = this.phriend.ball;
+		if (this.bar) {
+			const bar = this.bar;
+			this.bar = null;
+			bar.close();
+			this.layer.style.display = "";
+		}
+		this.end_relay();
 		ball.host.removeEventListener("keydown", this.on_host_key);
 		document.removeEventListener("keydown", this.on_page_key, true);
 		document.removeEventListener("paste", this.on_paste, true);
@@ -1449,6 +1656,116 @@ function thumbnail(canvas) {
 	small.height = Math.max(1, Math.round(canvas.height * scale));
 	small.getContext("2d").drawImage(canvas, 0, 0, small.width, small.height);
 	return small.toDataURL("image/jpeg", 0.8);
+}
+
+// ---- the bar of a report minimized in another ERP tab (outside Chrome; index.js shows it).
+// Its screenshots are taken and drawn on here, then sent to the report's tab.
+
+let remote = null; // { bar, report, title, busy }
+
+// state: { report, count, title } from "report-min"; null (with report) from "report-end"
+export async function remote_bar(phriend, state, ended_report = null) {
+	if (!state) {
+		if (remote && (!ended_report || remote.report === ended_report)) {
+			remote.bar.close();
+			remote = null;
+		}
+		return;
+	}
+	if (phriend.open && !remote) return; // a report of this tab's own is open
+	if (remote && remote.report !== state.report) {
+		remote.bar.close();
+		remote = null;
+	}
+	if (!remote) {
+		const r = { report: state.report, title: state.title, busy: false, bar: null };
+		remote = r;
+		r.bar = await open_float({
+			__: phriend.__,
+			theme_from: phriend.ball.host,
+			in_page: phriend.ball.shadow,
+			max: MAX_IMAGES,
+			on_capture: () => remote_capture(phriend, r),
+			on_images: (files) => remote_images(phriend, r, files),
+			on_open: () => {
+				phriend.tabs.post({ type: "report-open", report: r.report });
+				phriend.ball.say(escape_html(phriend.__("Your report is open in the tab \"{0}\".", [r.title])), 6000);
+				if (remote === r) remote = null;
+			},
+			on_discard: () => {
+				phriend.tabs.post({ type: "report-discard", report: r.report });
+				if (remote === r) remote = null;
+			},
+		});
+		if (remote !== r) return r.bar && r.bar.close(); // ended meanwhile
+	}
+	remote.title = state.title;
+	remote.count = state.count;
+	if (!remote.busy) remote.bar.update({ count: state.count });
+}
+
+async function remote_capture(phriend, r) {
+	if (r.busy || r.count >= MAX_IMAGES) return;
+	const __ = phriend.__;
+	r.busy = true;
+	r.bar.update({ count: r.count, busy: true, hint: __("Taking the screenshot…") });
+	try {
+		const page = phriend.host.page_context() || {};
+		const key = page.ref_doctype || String(page.route || "").split("/")[0] || "page";
+		const screen = await data_url_canvas(await capture_page(key));
+		const canvas = await r.bar.crop(screen);
+		if (!canvas) return;
+		const box = document.createElement("div");
+		box.className = "shot";
+		const annotator = new Annotator(box, canvas, __);
+		const result = await r.bar.edit(box, annotator);
+		box.remove();
+		if (result !== "done" || remote !== r) return;
+		const url = to_data_url(canvas);
+		if (!url) throw new Error("The screenshot is too large");
+		phriend.tabs.post({ type: "report-add", report: r.report, url, shapes: annotator.shapes.map((shape) => ({ ...shape })) });
+		r.hint = __("Added. Next tab, or Open to send.");
+	} catch (e) {
+		console.warn("Phriend could not capture this tab", e);
+		r.hint = __("Could not capture: {0}", [(e && e.message) || String(e)]);
+		r.warn = true;
+	} finally {
+		r.busy = false;
+		if (remote === r) r.bar.update({ count: r.count, hint: r.hint || "", warn: r.warn || false });
+		r.hint = "";
+		r.warn = false;
+	}
+}
+
+async function remote_images(phriend, r, files) {
+	for (const file of files.filter((f) => f && String(f.type).startsWith("image/"))) {
+		try {
+			const url = to_data_url(await image_canvas(file));
+			if (url) phriend.tabs.post({ type: "report-add", report: r.report, url, shapes: [] });
+		} catch (e) {
+			console.warn("Phriend could not read an image", e);
+		}
+	}
+}
+
+// A data URL (another tab's screenshot) as a canvas, at most MAX_IMAGE_SIDE pixels on its longest side
+function data_url_canvas(url) {
+	return new Promise((resolve, reject) => {
+		const img = new Image();
+		img.onload = () => {
+			const w = img.naturalWidth;
+			const h = img.naturalHeight;
+			if (!w || !h) return reject(new Error("The screenshot is empty"));
+			const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(w, h));
+			const canvas = document.createElement("canvas");
+			canvas.width = Math.round(w * scale);
+			canvas.height = Math.round(h * scale);
+			canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+			resolve(canvas);
+		};
+		img.onerror = () => reject(new Error("The screenshot could not be read"));
+		img.src = url;
+	});
 }
 
 // An image file as a canvas, at most MAX_IMAGE_SIDE pixels on its longest side
