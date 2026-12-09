@@ -152,6 +152,15 @@ class TestTimePerTicketChart(FrappeTestCase):
 		self.assertIn('showTimePerTicketDialog(null)', script)
 		self.assertIn('new frappe.ui.Dialog', script)
 
+		hooks = os.path.normpath(os.path.join(folder, '..', '..', '..', 'hooks.py'))
+		cache_js = os.path.normpath(os.path.join(folder, '..', '..', '..', 'public', 'js', 'gitlab_issue_dashboard_page_cache.js'))
+		with open(hooks, encoding='utf-8') as handle:
+			hook_text = handle.read()
+		with open(cache_js, encoding='utf-8') as handle:
+			cache_text = handle.read()
+		self.assertIn('/assets/phamos/js/gitlab_issue_dashboard_page_cache.js', hook_text)
+		self.assertIn('localStorage.removeItem("_page:gitlab-issue-dashboard")', cache_text)
+
 	def test_stored_gitlab_url_is_kept(self):
 		url = 'https://git.phamos.eu/phamos/phamos/-/work_items/111'
 		self.assertEqual(gitlab_issue_url(url, 'https://git.phamos.eu/phamos/phamos', '111'), url)
