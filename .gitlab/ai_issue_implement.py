@@ -23,9 +23,10 @@ is on that merge request, the label becomes mr ready for merge. This does not
 merge.
 Revision Needed means the last merge request does not meet the requirements.
 The job reads that merge request, the person's messages and the screenshots,
-and opens a new merge request on a new branch. The description follows
-.gitlab/PR_TEMPLATE.md and adds the tokens that revision used. The previous
-merge request stays open.
+and opens a new merge request on a new branch. A merged merge request is
+revised from its target branch, where that code already landed. The
+description follows .gitlab/PR_TEMPLATE.md and adds the tokens that revision
+used. The previous merge request is left as it is.
 """
 
 import base64
@@ -1645,6 +1646,38 @@ def revision_branch_name(issue, mr):
     return f"{branch_name(issue)}_revision_{mr.get('iid')}"
 
 
+def revision_target(mr):
+    """The branch a merged merge request already landed on."""
+    return (mr.get("target_branch") or "").strip() or base_branch()
+
+
+def _diff_refs(mr):
+    """The commits GitLab still stores after the source branch is gone."""
+    refs = mr.get("diff_refs") or {}
+    base = (refs.get("base_sha") or refs.get("start_sha") or "").strip()
+    head = (refs.get("head_sha") or mr.get("sha") or "").strip()
+    return base, head
+
+
+def revision_read_ref(gl, issue, mr):
+    """The branch this revision edits.
+
+    A merged merge request is already on its target branch. GitLab may have
+    deleted the source branch, and a compare with the target is empty, so the
+    new work starts there. An open merge request is revised on its source
+    branch. A retry uses the revision branch when that already exists.
+    """
+    new_branch = revision_branch_name(issue, mr)
+    if branch_exists(gl, new_branch):
+        return new_branch
+    if mr.get("state") == "merged":
+        return revision_target(mr)
+    source = (mr.get("source_branch") or "").strip()
+    if source and branch_exists(gl, source):
+        return source
+    return None
+
+
 def merge_request_changes(gl, mr):
     """The diffs GitLab stores on the merge request."""
     quoted = urllib.parse.quote(str(mr.get("iid")), safe="")
@@ -1654,7 +1687,8 @@ def merge_request_changes(gl, mr):
         return []
     if not isinstance(data, dict):
         return []
-    return [item for item in (data.get("changes") or []) if isinstance(item, dict)]
+    raw = data.get("changes") or data.get("diffs") or []
+    return [item for item in raw if isinstance(item, dict)]
 
 
 def _diff_paths(changes):
@@ -1666,7 +1700,28 @@ def _diff_paths(changes):
     return paths
 
 
-def merge_request_diff_text(changes, limit=12_000):
+def merge_request_paths(gl, mr, changes):
+    """Files the last merge request changed.
+
+    After a merge, the source branch and the target branch match, so the
+    compare is empty. The stored base and head commits still name the files.
+    """
+    paths = _diff_paths(changes)
+    base_sha, head_sha = _diff_refs(mr)
+    if base_sha and head_sha and base_sha != head_sha:
+        for path in changed_paths(gl, head_sha, base_sha):
+            if path not in paths:
+                paths.append(path)
+    if mr.get("state") != "merged":
+        source = (mr.get("source_branch") or "").strip()
+        if source:
+            for path in changed_paths(gl, source, revision_target(mr)):
+                if path not in paths:
+                    paths.append(path)
+    return paths
+
+
+def merge_request_diff_text(changes, paths=None, limit=12_000):
     """The last merge request's diff, short enough to send with the revision."""
     parts = []
     used = 0
@@ -1679,17 +1734,19 @@ def merge_request_diff_text(changes, limit=12_000):
             chunk = chunk[:limit]
         parts.append(chunk)
         used += len(chunk)
-    return "\n\n".join(parts)
+    if parts:
+        return "\n\n".join(parts)
+    names = [path for path in (paths or []) if path]
+    if not names:
+        return ""
+    return "Files:\n" + "\n".join(f"- {path}" for path in names)
 
 
-def merge_request_file_text(gl, changes, ref, limit=CODE_CHARS):
+def merge_request_file_text(gl, paths, ref, limit=CODE_CHARS):
     """The files on the last merge request, so an edit can copy their lines."""
-    paths = _diff_paths(changes)
-    if not paths and ref:
-        paths = changed_paths(gl, ref, base_branch())
     parts = []
     used = 0
-    for path in paths:
+    for path in paths or []:
         if not safe_path(path):
             continue
         text = file_text(gl, path, ref)
@@ -1706,15 +1763,16 @@ def merge_request_file_text(gl, changes, ref, limit=CODE_CHARS):
     return "Code on the last merge request:\n\n" + "\n\n".join(parts)
 
 
-def merge_request_has_test(gl, mr, changes):
-    """True when the last merge request already contains a test."""
-    paths = _diff_paths(changes)
-    source = (mr.get("source_branch") or "").strip()
-    if source:
-        for path in changed_paths(gl, source, base_branch()):
-            if path not in paths:
-                paths.append(path)
-    return any("test" in path.lower() for path in paths)
+def revision_needs_test(mr, paths):
+    """True when the revision itself has to add a test file.
+
+    A merged merge request already has its tests on the target branch. A
+    compare with that branch is empty, so requiring a new test file rejects
+    the edit that the latest comments asked for.
+    """
+    if mr.get("state") == "merged":
+        return False
+    return not any("test" in path.lower() for path in paths or [])
 
 
 def _announcement_id(notes, mr):
@@ -1801,10 +1859,14 @@ def _revision_usage(result, mr):
 def revise_issue(gl, issue, notes):
     """Open a new merge request from the last one and the latest comments.
 
-    True when a comment was posted. The previous merge request stays open.
+    True when a comment was posted. The previous merge request is left as it is.
     """
     issue_iid = str(issue.get("iid"))
     previous = last_merge_request(gl, issue, notes)
+    if previous:
+        full = fetch_merge_request(gl, previous.get("iid"))
+        if full:
+            previous = full
     if not previous:
         finish(
             gl, issue, "failed",
@@ -1829,8 +1891,8 @@ def revise_issue(gl, issue, notes):
         print(f"Issue #{issue_iid} has nothing to revise from.")
         return True
 
-    source = (previous.get("source_branch") or "").strip()
-    if not source or not branch_exists(gl, source):
+    read_ref = revision_read_ref(gl, issue, previous)
+    if not read_ref:
         finish(
             gl, issue, "failed",
             f"The branch for !{previous.get('iid')} is not in the repository, "
@@ -1840,11 +1902,11 @@ def revise_issue(gl, issue, notes):
         return True
 
     new_branch = revision_branch_name(issue, previous)
-    read_ref = new_branch if branch_exists(gl, new_branch) else source
     plan = draft_text(notes) or ""
     changes = merge_request_changes(gl, previous)
+    paths = merge_request_paths(gl, previous, changes)
     shared = analysis()
-    mr_code = merge_request_file_text(gl, changes, read_ref)
+    mr_code = merge_request_file_text(gl, paths, read_ref)
     focus = feedback or plan_search_text(plan) or (issue.get("title") or "")
     named = ""
     if plan:
@@ -1859,13 +1921,24 @@ def revise_issue(gl, issue, notes):
     )
     code_text = "\n\n".join(part for part in (mr_code, named, code) if part)
     previous_iid = previous.get("iid")
+    merged = previous.get("state") == "merged"
+    merged_note = ""
+    if merged:
+        merged_note = (
+            f"Last merge request !{previous_iid} is already merged. "
+            f"Its code is on {read_ref}. Change that code. "
+            "The tests from that merge request are already on this branch. "
+            "Send edits for the files that must change. "
+            "Add a new test file only when no existing test covers this change.\n\n"
+        )
     revision = (
+        f"{merged_note}"
         f"Last merge request !{previous_iid}: {previous.get('title') or ''}\n"
         f"{(previous.get('web_url') or '').strip()}\n\n"
         f"Description of !{previous_iid}:\n{(previous.get('description') or '(none)')[:2000]}\n\n"
         f"What still has to change:\n{feedback or '(see the screenshots)'}\n\n"
         f"Earlier messages:\n{history or '(none)'}\n\n"
-        f"Diff of the last merge request:\n{merge_request_diff_text(changes) or '(no diff)'}\n"
+        f"Diff of the last merge request:\n{merge_request_diff_text(changes, paths) or '(no diff)'}\n"
     )
     result = call_implement(
         issue.get("title") or "",
@@ -1875,7 +1948,7 @@ def revise_issue(gl, issue, notes):
         images,
         code_text,
         revision=revision,
-        require_test=not merge_request_has_test(gl, previous, changes),
+        require_test=revision_needs_test(previous, paths),
     )
     if not result:
         print(f"No revision to post for issue #{issue_iid}.")
@@ -1888,8 +1961,9 @@ def revise_issue(gl, issue, notes):
 
     result["token_usage"] = _revision_usage(result, previous)
     current = (result.get("description") or "").strip()
+    landed = " It is already merged." if merged else ""
     result["description"] = (
-        f"This revises !{previous_iid}, which did not meet the latest comments. {current}"
+        f"This revises !{previous_iid}, which did not meet the latest comments.{landed} {current}"
     ).strip()
     try:
         opened = push_change(
