@@ -31,6 +31,7 @@ import * as play from "./play";
 import * as quiet from "./quiet";
 import { call } from "./request";
 import { rating_item } from "./rating";
+import { TabBridge } from "./tab_bridge";
 import { Voice } from "./voice";
 import { format, matches, parse } from "./shortcut";
 import { DRAFT_KEY, browser_name, escape_html, storage_get, storage_set } from "./util";
@@ -57,6 +58,29 @@ class Phriend {
 		this.recording = false; // the flow is taking a new shortcut: keys are for it
 		this.set_quiet_state(host.quiet || null); // leave me in peace (#2010)
 		this.set_shortcut(host.shortcut || "");
+		// a report minimized in another ERP tab may ask this one for its screenshot (#2328)
+		this.tabs = new TabBridge(() => this.capture_for_other_tab());
+		// Outside Chrome a minimized report's bar sits in every ERP tab: the report's tab gets the
+		// others' screenshots, Open and Discard; the others show the bar
+		this.minimized = null; // the report flow minimized in this tab
+		for (const type of ["report-who", "report-add", "report-open", "report-discard"])
+			this.tabs.on(type, (message) => this.minimized && this.minimized.relay(message));
+		this.tabs.on("report-min", (message) => {
+			if (!this.minimized && this.ball) this.load_flow().then((flow) => flow.remote_bar(this, message), () => {});
+		});
+		this.tabs.on("report-end", (message) => {
+			if (this._flow) this._flow.then((flow) => flow.remote_bar(this, null, message.report), () => {});
+		});
+		// a tab opened while a report is minimized elsewhere asks for it
+		setTimeout(() => this.tabs.post({ type: "report-who" }), 1500);
+	}
+
+	// This page's screenshot as a data URL, for the floating bar of a report in another tab
+	async capture_for_other_tab() {
+		const flow = await this.load_flow();
+		const page = this.host.page_context() || {};
+		const key = page.ref_doctype || String(page.route || "").split("/")[0] || "page";
+		return flow.capture_page(key);
 	}
 
 	// ---- leave me in peace (#2010)
