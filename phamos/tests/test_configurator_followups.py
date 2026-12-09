@@ -8,6 +8,7 @@ bench --site <site> run-tests --app phamos --module phamos.tests.test_configurat
 Nothing is sent: mails only land in the Email Queue, which is rolled back with everything else.
 """
 
+import importlib
 import json
 from unittest.mock import patch
 
@@ -1019,6 +1020,58 @@ class TestCompanyFacts(FollowupTestBase):
 		html = digest.render_row(row.name)
 		self.assertIn("10–50 million EUR", html)
 		self.assertNotIn("30000000", html)
+
+
+class TestTodaysSystems(FollowupTestBase):
+	"""The question set "Today's systems and what is good about them" (phamos/phamos#2325): one table of programs."""
+
+	KEY = "todays_systems"
+	PROGRAMS = [{"program": "Lexware", "used_for": "invoices, stock", "good": "fast to type in"},
+		{"program": "Excel"}]
+
+	def setUp(self):
+		super().setUp()
+		from phamos.configurator.followups.todays_systems import DEFINITION
+
+		followups._registry[self.KEY] = DEFINITION
+
+	def row(self, configuration):
+		row = engine.schedule_set(configuration, self.KEY)
+		row.db_set("status", "Sent")
+		return row
+
+	def save(self, row, answers):
+		self.as_guest(engine.save_followup, row.name, self.token(row.name), answers, 1)
+
+	def test_offered_to_every_prospect_and_unlisted_sets_follow_set_modules(self):
+		configuration = self.configuration(self.lead(), modules=0)
+		self.assertIn(self.KEY, engine.remaining_sets(configuration))
+		with patch.dict(followups._registry, clear=True):
+			for module in followups.SET_MODULES:
+				importlib.reload(importlib.import_module(module))
+			self.assertEqual(followups.ordered_keys("")[-2:], [self.KEY, "company_facts"],
+				"unlisted sets in the order of SET_MODULES, not alphabetical")
+			self.assertEqual(followups.ordered_keys("company_facts")[:1], ["company_facts"], "a listed set comes first")
+
+	def test_one_program_is_required_and_the_rest_is_optional(self):
+		row = self.row(self.configuration(self.lead()))
+		self.assertRaises(frappe.ValidationError, self.save, row, {})
+		self.assertRaises(frappe.ValidationError, self.save, row, {"programs": [{"used_for": "no program name"}]})
+		self.save(row, {"programs": self.PROGRAMS})
+		self.assertEqual(frappe.db.get_value("Configurator Follow-up", row.name, "status"), "Completed")
+		programs = [(a.value, json.loads(a.value_text)) for a in frappe.get_doc("Configurator Follow-up", row.name).answers
+			if a.question_key == "programs"]
+		self.assertEqual([v for v, _t in programs], ["Lexware", "Excel"])
+		self.assertEqual(programs[0][1]["good"], "fast to type in")
+
+	def test_the_digest_shows_the_programs(self):
+		from phamos.configurator.followups import digest
+
+		row = self.row(self.configuration(self.lead()))
+		self.save(row, {"programs": self.PROGRAMS, "keeps_running": "CAD", "satisfaction": "4"})
+		html = digest.render_row(row.name)
+		for text in ("Lexware · invoices, stock · fast to type in", "Excel", "CAD", "4"):
+			self.assertIn(text, html)
 
 
 class TestReferenceReading(FollowupTestBase):

@@ -4547,3 +4547,15 @@ Outgoing deliveries,Ausgehende Lieferungen
 Sales invoices,Ausgangsrechnungen,Configurator follow-up
 Purchase orders,Bestellungen,Configurator follow-up
 "201–1,000",201–1.000
+Today's systems,Ihre heutigen Systeme
+The programs you use today and what is good about them.,"Die Programme, die Sie heute nutzen, und was an ihnen gut ist."
+"Which programs do you work with today, and what do you like about them? What works well today should not get worse with ERPNext.","Mit welchen Programmen arbeiten Sie heute, und was gefällt Ihnen daran? Was heute gut funktioniert, soll mit ERPNext nicht schlechter werden."
+The programs you use today,"Die Programme, die Sie heute nutzen"
+"One row per program, spreadsheets included.","Eine Zeile pro Programm, Tabellenkalkulationen eingeschlossen."
+Add another program,Weiteres Programm hinzufügen
+Program,Programm
+"Used for, e.g. invoices, stock","Wofür, z. B. Rechnungen, Lager"
+"What is good about it, what must not get worse?","Was ist daran gut, was darf nicht schlechter werden?"
+Which of your programs must keep running next to ERPNext?,Welche Ihrer Programme müssen neben ERPNext weiterlaufen?
+How satisfied are you with your systems today overall?,Wie zufrieden sind Sie insgesamt mit Ihren heutigen Systemen?
+"1 = not satisfied, 5 = very satisfied","1 = nicht zufrieden, 5 = sehr zufrieden"
