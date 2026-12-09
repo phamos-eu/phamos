@@ -4357,7 +4357,6 @@ Who looks after your IT systems today?,Wer betreut heute Ihre IT-Systeme?
 In-house IT,Eigene IT
 External partner,Externer Partner
 One person on the side,Eine Person nebenbei
-How many people will work in the new system every day?,Wie viele Menschen werden täglich im neuen System arbeiten?
 More than 50,Mehr als 50
 Confirm,Bestätigen
 Required: the other side reads it before deciding.,"Pflichtfeld: Die andere Seite liest ihn, bevor sie entscheidet."
@@ -4508,3 +4507,43 @@ Chosen order,Gewählte Reihenfolge
 Sent {0},Gesendet {0}
 answered {0},beantwortet {0}
 after {0} h,nach {0} h
+Company facts,Eckdaten des Unternehmens
+"The size of your business, in rough ranges.","Die Größe Ihres Unternehmens, in groben Spannen."
+A few quick questions about the size of your business. Rough ranges are enough.,Ein paar kurze Fragen zur Größe Ihres Unternehmens. Grobe Spannen genügen.
+How many employees does your company have?,Wie viele Mitarbeitende hat Ihr Unternehmen?
+1–10,1–10
+11–50,11–50
+51–200,51–200
+201–500,201–500
+"501–1,000",501–1.000
+"more than 1,000",mehr als 1.000
+"Annual revenue, roughly","Jahresumsatz, ungefähr"
+"Why we ask: the size of your business tells us which reference projects compare with yours. A rough range is enough, and you can skip it.","Warum wir fragen: Die Größe Ihres Unternehmens zeigt uns, welche Referenzprojekte mit Ihrem vergleichbar sind. Eine grobe Spanne genügt, und Sie können die Frage überspringen."
+less than 1 million EUR,weniger als 1 Mio. EUR
+1–2 million EUR,1–2 Mio. EUR
+2–5 million EUR,2–5 Mio. EUR
+5–10 million EUR,5–10 Mio. EUR
+10–50 million EUR,10–50 Mio. EUR
+more than 50 million EUR,mehr als 50 Mio. EUR
+How many people will need their own login (system users)?,Wie viele Personen brauchen einen eigenen Zugang (Systembenutzer)?
+1–5,1–5
+6–20,6–20
+21–50,21–50
+51–100,51–100
+more than 100,mehr als 100
+How many active customers?,Wie viele aktive Kunden?
+How many active suppliers?,Wie viele aktive Lieferanten?
+up to 100,bis 100
+"101–1,000",101–1.000
+"1,001–10,000",1.001–10.000
+"more than 10,000",mehr als 10.000
+"How many items (products, spare parts, services)?","Wie viele Artikel (Produkte, Ersatzteile, Dienstleistungen)?"
+"up to 1,000",bis 1.000
+"10,001–100,000",10.001–100.000
+"more than 100,000",mehr als 100.000
+"Per week, roughly: how many …","Pro Woche, ungefähr: wie viele …"
+Sales orders,Kundenaufträge,Configurator follow-up
+Outgoing deliveries,Ausgehende Lieferungen
+Sales invoices,Ausgangsrechnungen,Configurator follow-up
+Purchase orders,Bestellungen,Configurator follow-up
+"201–1,000",201–1.000

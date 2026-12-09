@@ -769,7 +769,7 @@ class TestProcessesTeam(FollowupTestBase):
 	def test_the_closing_questions_only_on_the_last_part(self):
 		rows = self.parts([4] * 6)
 		keys = [[q["key"] for s in self.page(r)["sections"] if not s["item"] for q in s["questions"]] for r in rows]
-		self.assertEqual(keys, [["ai_used", "ai_tool"], ["it_support", "daily_users", "ai_used", "ai_tool"]])
+		self.assertEqual(keys, [["ai_used", "ai_tool"], ["it_support", "ai_used", "ai_tool"]])
 
 	def test_block_answers_are_keyed_by_module_and_the_owner_is_required(self):
 		first, last = self.parts([4] * 5)
@@ -786,7 +786,7 @@ class TestProcessesTeam(FollowupTestBase):
 		self.assertRaises(frappe.ValidationError, self.as_guest, engine.save_followup, last.name,
 			self.token(last.name), last_answers, 1)  # the IT question is required on the last part
 		self.as_guest(engine.save_followup, last.name, self.token(last.name),
-			{**last_answers, "it_support": "External partner", "daily_users": "6–20"}, 1)
+			{**last_answers, "it_support": "External partner"}, 1)
 		self.assertEqual(frappe.db.get_value("Configurator Follow-up", last.name, "status"), "Completed")
 
 
@@ -961,6 +961,64 @@ class TestDataMigration(FollowupTestBase):
 
 	def test_a_set_of_one_part_keeps_its_title_in_the_subject(self):
 		self.assertEqual(mail_subject(self.row()), "Data migration: a few questions for your quotation")
+
+
+class TestCompanyFacts(FollowupTestBase):
+	"""The question set "Company facts" (phamos/phamos#2327): size as ranges, into the Lead's standard fields."""
+
+	KEY = "company_facts"
+	ANSWERS = {"employees": "11-50", "system_users": "6-20"}
+
+	def setUp(self):
+		super().setUp()
+		from phamos.configurator.followups.company_facts import DEFINITION
+
+		followups._registry[self.KEY] = DEFINITION
+
+	def row(self, configuration):
+		row = engine.schedule_set(configuration, self.KEY)
+		row.db_set("status", "Sent")
+		return row
+
+	def save(self, row, answers):
+		self.as_guest(engine.save_followup, row.name, self.token(row.name), answers, 1)
+
+	def test_offered_to_every_prospect_and_last_in_the_order(self):
+		configuration = self.configuration(self.lead(), modules=0)
+		self.assertEqual(engine.remaining_sets(configuration)[-1], self.KEY, "not in set_order: last")
+
+	def test_employees_and_the_middle_of_the_revenue_range_fill_the_empty_lead(self):
+		configuration = self.configuration(self.lead())
+		row = self.row(configuration)
+		for missing in self.ANSWERS:
+			self.assertRaises(frappe.ValidationError, self.save, row,
+				{k: v for k, v in self.ANSWERS.items() if k != missing})
+		self.save(row, {**self.ANSWERS, "revenue": "3500000", "items": "10001-100000", "invoices_per_week": "0"})
+		lead = frappe.db.get_value("Lead", configuration.lead, ["no_of_employees", "annual_revenue"], as_dict=True)
+		self.assertEqual((lead.no_of_employees, lead.annual_revenue), ("11-50", 3500000))
+		labels = {q["key"]: q for s in self.as_guest(engine.get_followup, row.name, self.token(row.name))["sections"]
+			for q in s["questions"]}
+		self.assertIn("Why we ask", labels["revenue"]["help"])
+
+	def test_revenue_is_optional_and_a_filled_lead_is_kept(self):
+		lead = self.lead()
+		frappe.db.set_value("Lead", lead, {"no_of_employees": "201-500", "annual_revenue": 12000000})
+		row = self.row(self.configuration(lead))
+		self.save(row, {**self.ANSWERS, "revenue": "500000"})
+		self.assertEqual(frappe.db.get_value("Lead", lead, ["no_of_employees", "annual_revenue"]),
+			("201-500", 12000000), "only empty fields are filled")
+		row = self.row(self.configuration(self.lead(email="cfu-norevenue@example.com"), email="cfu-norevenue@example.com"))
+		self.save(row, self.ANSWERS)
+		self.assertEqual(frappe.db.get_value("Configurator Follow-up", row.name, "status"), "Completed")
+
+	def test_the_digest_shows_the_range_not_the_number(self):
+		from phamos.configurator.followups import digest
+
+		row = self.row(self.configuration(self.lead()))
+		self.save(row, {**self.ANSWERS, "revenue": "30000000"})
+		html = digest.render_row(row.name)
+		self.assertIn("10–50 million EUR", html)
+		self.assertNotIn("30000000", html)
 
 
 class TestReferenceReading(FollowupTestBase):
