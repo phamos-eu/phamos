@@ -39,6 +39,7 @@ translations.
 """
 
 import importlib
+import sys
 import json
 import math
 
@@ -153,10 +154,13 @@ def step1_answers(configuration):
 
 def ordered_keys(set_order=None):
 	"""The sets in the recommended order of Configurator Settings, unknown keys left out, unlisted ones last in the
-	order of SET_MODULES (#2325: not alphabetical, so "Today's systems" and "Company facts" really come last)."""
+	order of SET_MODULES (#2325: not alphabetical, so "Today's systems" and "Company facts" really come last).
+	Sets of other modules (demo, tests) come after those, in the order they were registered."""
 	sets = question_sets()
 	listed = [key.strip() for key in (set_order or "").splitlines() if key.strip() in sets]
-	return list(dict.fromkeys(listed + [key for key in sets if key not in listed]))
+	rank = {getattr(sys.modules.get(module), "KEY", None): i for i, module in enumerate(SET_MODULES)}
+	unlisted = sorted((key for key in sets if key not in listed), key=lambda key: rank.get(key, len(SET_MODULES)))
+	return list(dict.fromkeys(listed + unlisted))
 
 
 # --- items and parts -----------------------------------------------------------------------------------------

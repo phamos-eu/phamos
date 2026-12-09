@@ -1046,9 +1046,8 @@ class TestTodaysSystems(FollowupTestBase):
 	def test_offered_to_every_prospect_and_unlisted_sets_follow_set_modules(self):
 		configuration = self.configuration(self.lead(), modules=0)
 		self.assertIn(self.KEY, engine.remaining_sets(configuration))
-		with patch.dict(followups._registry, clear=True):
-			for module in followups.SET_MODULES:
-				importlib.reload(importlib.import_module(module))
+		definitions = [importlib.import_module(module).DEFINITION for module in followups.SET_MODULES]
+		with patch.dict(followups._registry, {d["key"]: d for d in reversed(definitions)}, clear=True):
 			self.assertEqual(followups.ordered_keys("")[-2:], [self.KEY, "company_facts"],
 				"unlisted sets in the order of SET_MODULES, not alphabetical")
 			self.assertEqual(followups.ordered_keys("company_facts")[:1], ["company_facts"], "a listed set comes first")
@@ -1068,10 +1067,12 @@ class TestTodaysSystems(FollowupTestBase):
 		from phamos.configurator.followups import digest
 
 		row = self.row(self.configuration(self.lead()))
-		self.save(row, {"programs": self.PROGRAMS, "keeps_running": "CAD", "satisfaction": "4"})
+		self.save(row, {"programs": self.PROGRAMS, "keeps_running": "CAD tool", "satisfaction": "4"})
 		html = digest.render_row(row.name)
-		for text in ("Lexware · invoices, stock · fast to type in", "Excel", "CAD", "4"):
-			self.assertIn(text, html)
+		for line in ("<li>The programs you use today: Lexware · invoices, stock · fast to type in, Excel</li>",
+				"<li>Which of your programs must keep running next to ERPNext?: CAD tool</li>",
+				"<li>How satisfied are you with your systems today overall?: 4</li>"):
+			self.assertIn(line, html)
 
 
 class TestReferenceReading(FollowupTestBase):
