@@ -7,6 +7,10 @@ the comment. GITLAB_AI_DEVELOPER pushes the branch and opens the merge request.
 Adding mr-opened starts the same job again. That run checks the open merge
 request, commits the planned files that are not on it yet, and replaces
 mr-opened with mr ready for merge once every planned file is there.
+
+Adding Revision Needed means the last merge request did not meet the
+requirements. The same job reads that merge request, the person's messages
+and the screenshots, and opens a new merge request.
 """
 
 from urllib.parse import quote
@@ -23,10 +27,11 @@ from phamos.gitlab_integration.issue_analysis import (
 
 TRIGGER_LABEL = "plan-drafted"
 CONTINUE_LABEL = "mr-opened"
+REVISION_LABEL = "Revision Needed"
 
 
 def enqueue_issue_implement(payload, labels_list, project_id):
-    """Queue one pipeline when this event adds plan-drafted or mr-opened."""
+    """Queue one pipeline when this event adds plan-drafted, mr-opened or Revision Needed."""
     try:
         label = _trigger_added(payload, labels_list)
         if not label:
@@ -105,10 +110,15 @@ def _trigger_added(payload, labels_list):
 
 
 def _matched_trigger(labels):
-    """The implement label this event added. plan-drafted wins when both are new."""
+    """The implement label this event added.
+
+    Revision Needed wins, then plan-drafted, then mr-opened.
+    """
     found = None
     for title in _label_titles(labels):
         leaf = title.split("::")[-1].strip().lower()
+        if leaf == REVISION_LABEL.lower():
+            return REVISION_LABEL
         if leaf == TRIGGER_LABEL:
             return TRIGGER_LABEL
         if leaf == CONTINUE_LABEL:

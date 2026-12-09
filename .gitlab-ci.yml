@@ -75,7 +75,11 @@
 #   mr-opened with mr ready for merge. It does not merge. When the plan states
 #   that no code change is required, it comments that finding and uses
 #   no-change instead. A reply the job cannot apply uses implement-failed.
-#   Adding plan-drafted again retries a failed attempt. GITLAB_API_TOKEN reads
+#   Adding plan-drafted again retries a failed attempt. Revision Needed means
+#   the last merge request missed the requirements: the job reads that merge
+#   request, the person's messages and screenshots, and opens a new merge
+#   request. Its description follows .gitlab/PR_TEMPLATE.md and records the
+#   tokens used. GITLAB_API_TOKEN reads
 #   the issue and posts the comment. GITLAB_AI_DEVELOPER pushes the branch and
 #   opens the merge request.
 #   Set AI_ISSUE_IMPLEMENT_ENABLED=false to turn the job off.
@@ -86,7 +90,7 @@ workflow:
     # a branch pipeline otherwise. An issue-analysis run is an API pipeline
     # and must be created even when that branch has an open MR.
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: '$CI_PIPELINE_SOURCE == "api" && $AI_ISSUE_IID && $AI_ISSUE_LABEL =~ /^(bug|question|implementation plan|plan-drafted|mr-opened)$/'
+    - if: '$CI_PIPELINE_SOURCE == "api" && $AI_ISSUE_IID && $AI_ISSUE_LABEL =~ /^(bug|question|implementation plan|plan-drafted|mr-opened|Revision Needed)$/'
     - if: '$CI_PIPELINE_SOURCE == "schedule" && $AI_ISSUE_POLL == "true"'
     - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
       when: never
@@ -374,7 +378,7 @@ ai_issue_implement:
     - if: '$AI_ISSUE_IMPLEMENT_ENABLED == "false"'
       when: never
     - if: '$CI_PIPELINE_SOURCE == "schedule" && $AI_ISSUE_POLL == "true"'
-    - if: '$CI_PIPELINE_SOURCE == "api" && $AI_ISSUE_IID && $AI_ISSUE_LABEL =~ /^(plan-drafted|mr-opened)$/'
+    - if: '$CI_PIPELINE_SOURCE == "api" && $AI_ISSUE_IID && $AI_ISSUE_LABEL =~ /^(plan-drafted|mr-opened|Revision Needed)$/'
   script:
     - /home/frappe/frappe-bench/env/bin/pip install --quiet --disable-pip-version-check --target "$CI_PROJECT_DIR/.vendor" "anthropic==2.8.0"
     - PYTHONPATH="$CI_PROJECT_DIR/.vendor" /home/frappe/frappe-bench/env/bin/python .gitlab/ai_issue_implement.py
