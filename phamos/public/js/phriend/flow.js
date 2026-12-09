@@ -14,6 +14,7 @@ import { capture, to_data_url } from "./capture";
 import { FLOW_CSS } from "./flow_css";
 import { call } from "./request";
 import { Sender } from "./send";
+import { ScreenShots } from "./screen_shots";
 import { IS_MAC, format, from_event, problem } from "./shortcut";
 import { DRAFT_KEY, browser_name, escape_html, sleep, storage_set } from "./util";
 
@@ -78,6 +79,12 @@ class Flow {
 		this.include_screenshot = has_screenshot !== false;
 		this.images = []; // added images: { annotator, box, thumb }
 		this.active = 0; // shown on the screenshot step: 0 the page screenshot, n the nth added image
+		const screens = new ScreenShots(this);
+		const closed = this.on_close;
+		this.on_close = (...args) => {
+			screens.destroy();
+			if (closed) return closed(...args);
+		};
 		this.touched = new Set(); // steps the user changed something in
 		if (draft && (draft.title || draft.comment)) this.touched.add(STEP.text);
 		this.sender = phriend.sender || (phriend.sender = new Sender(phriend));
