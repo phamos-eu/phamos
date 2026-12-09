@@ -21,6 +21,11 @@ open. The mr-opened label starts the same job: it checks that merge request
 and commits the planned files that are not on it yet. When every planned file
 is on that merge request, the label becomes mr ready for merge. This does not
 merge.
+Revision Needed means the last merge request does not meet the requirements.
+The job reads that merge request, the person's messages and the screenshots,
+and opens a new merge request on a new branch. The description follows
+.gitlab/PR_TEMPLATE.md and adds the tokens that revision used. The previous
+merge request stays open.
 """
 
 import base64
@@ -39,6 +44,7 @@ from pathlib import Path
 TRIGGER = "plan-drafted"
 MR_LABEL = "mr-opened"
 READY_LABEL = "mr ready for merge"
+REVISION_LABEL = "Revision Needed"
 NO_CHANGE_LABEL = "no-change"
 FAILED_LABEL = "implement-failed"
 MARKER = "<!-- phamos-ai-issue-implement kind={kind} mr={mr} -->"
@@ -298,12 +304,38 @@ def draft_text(notes):
     return planner.plan_text(latest.get("body"))
 
 
-def has_trigger(issue):
-    """True when the issue is waiting to be implemented or to finish its merge request."""
+def label_leaf(title):
+    """The label name, without a scoped prefix such as status::."""
+    if isinstance(title, dict):
+        title = title.get("title") or ""
+    return str(title).split("::")[-1].strip().lower()
+
+
+def has_label(issue, leaf):
+    return any(label_leaf(title) == leaf for title in issue.get("labels") or [])
+
+
+def has_revision(issue):
+    """True when the last merge request has to be revised."""
+    return has_label(issue, REVISION_LABEL.lower())
+
+
+def revision_label_titles(issue):
+    """The Revision Needed label as it is written on the issue."""
+    found = []
     for title in issue.get("labels") or []:
-        if isinstance(title, dict):
-            title = title.get("title") or ""
-        if str(title).split("::")[-1].strip().lower() in (TRIGGER, MR_LABEL):
+        raw = title.get("title") if isinstance(title, dict) else title
+        if label_leaf(raw) == REVISION_LABEL.lower() and raw not in found:
+            found.append(raw)
+    if not found:
+        found.append(REVISION_LABEL)
+    return found
+
+
+def has_trigger(issue):
+    """True when the issue is waiting to be implemented, revised, or finished."""
+    for title in issue.get("labels") or []:
+        if label_leaf(title) in (TRIGGER, MR_LABEL, REVISION_LABEL.lower()):
             return True
     return False
 
@@ -397,6 +429,10 @@ def already_opened(notes, mr, text):
 def swap_label(gl, issue, add, also_remove=()):
     quoted = urllib.parse.quote(str(issue.get("iid")), safe="")
     remove = list(analysis().labels_to_remove(issue, TRIGGER))
+    if has_revision(issue):
+        for name in revision_label_titles(issue):
+            if name not in remove:
+                remove.append(name)
     for name in also_remove:
         if name not in remove:
             remove.append(name)
@@ -950,6 +986,32 @@ def _point_label(text):
     return " ".join(str(text or "This plan").replace("|", "/").split())[:180]
 
 
+def _usage_totals(usage):
+    """Allowed, input and output tokens for one change or a list of plan points."""
+    usage = usage if isinstance(usage, dict) else {}
+    points = list(usage.get("points") or [])
+    if points:
+        return (
+            sum(int(item.get("allowed") or 0) for item in points),
+            sum(int(item.get("input") or 0) for item in points),
+            sum(int(item.get("output") or 0) for item in points),
+        )
+    return (
+        int(usage.get("allowed") or 0),
+        int(usage.get("input") or 0),
+        int(usage.get("output") or 0),
+    )
+
+
+def token_summary(usage):
+    """One sentence for the tokens this merge request used."""
+    allowed, incoming, output = _usage_totals(usage)
+    return (
+        f"This change used {_cell(output)} output tokens of {_cell(allowed)} allowed, "
+        f"and {_cell(incoming)} input tokens."
+    )
+
+
 def token_table(usage):
     """Tokens allowed and used for each point in the plan."""
     usage = usage if isinstance(usage, dict) else {}
@@ -999,7 +1061,9 @@ def merge_description(issue, text, change=None):
         notes.append(_JOB_NOTE)
     screenshots = _plain_items(extra.get("screenshots"), limit=4) or ["Not applicable."]
     usage = extra.get("token_usage")
-    table = f"\n\n{token_table(usage)}" if isinstance(usage, dict) else ""
+    table = ""
+    if isinstance(usage, dict):
+        table = f"\n\n**Token use:**\n\n{token_summary(usage)}\n\n{token_table(usage)}"
 
     return (
         f"## Description\n\n{prose}\n\n"
@@ -1189,14 +1253,20 @@ def run_git_publish(gl, *, branch, start, base, title, description, commit_messa
     raise GitPublishError(1, "The branch was pushed but no merge request was opened.")
 
 
-def push_change(gl, issue, change):
-    """Commit and open the merge request. None when every file already matches."""
-    branch = branch_name(issue)
+def push_change(gl, issue, change, *, branch=None, read_ref=None, start=None):
+    """Commit and open the merge request. None when every file already matches.
+
+    A revision passes its own branch. read_ref is the commit the edits apply
+    to, which is the last merge request when that branch is still there.
+    """
+    branch = branch or branch_name(issue)
     base = base_branch()
-    actions = commit_actions(gl, base, change["files"])
+    read_ref = read_ref or base
+    actions = commit_actions(gl, read_ref, change["files"])
     if not actions:
         return None
-    start = branch if branch_exists(gl, branch) else base
+    if start is None:
+        start = branch if branch_exists(gl, branch) else base
     return run_git_publish(
         gl,
         branch=branch,
@@ -1361,18 +1431,33 @@ def _failed_reply(cut_off):
     }
 
 
-def call_implement(title, description, plan, thread, images, code, point=None):
+def call_implement(title, description, plan, thread, images, code, point=None, revision=None, require_test=None):
     """Ask for the change. None when the API declines, so a later run can retry.
 
     A named plan point gets the full allowance for that point, and a cut-off
     reply is continued until that point's JSON is finished. The merge request
-    is opened only from the finished JSON.
+    is opened only from the finished JSON. A revision uses the last merge
+    request, the person's messages and the screenshots, and still returns
+    that same JSON change.
     """
     import anthropic
 
     shared = analysis()
+    wants_test = (not point) if require_test is None else require_test
     point_text = ""
-    if point:
+    if revision:
+        point_text = (
+            "The last merge request did not meet the requirements. "
+            "Write a new change that does. "
+            "The latest messages and the screenshots say what is still wrong. "
+            "Keep the parts of the last merge request that already match. "
+            "Change what those messages and screenshots ask for. "
+            "The code excerpts include the files on that merge request. "
+            "Copy the exact lines from those excerpts when you edit. "
+            "Return the JSON change. Do not answer in sentences.\n\n"
+            f"{revision}\n\n"
+        )
+    elif point:
         point_text = (
             f"Plan point:\n{point}\n\n"
             "Implement this plan point completely, including the lines under its bullet. "
@@ -1408,7 +1493,12 @@ def call_implement(title, description, plan, thread, images, code, point=None):
     client = anthropic.Anthropic()
     messages = [{"role": "user", "content": content}]
     reply = ""
-    budget = TOKENS_PER_POINT if point else token_budget(plan)
+    if point:
+        budget = TOKENS_PER_POINT
+    elif revision:
+        budget = max(token_budget(plan), TOKENS_PER_POINT)
+    else:
+        budget = token_budget(plan)
     read_tokens = 0
     write_tokens = 0
     granted = 0
@@ -1440,7 +1530,7 @@ def call_implement(title, description, plan, thread, images, code, point=None):
         piece = _message_text(response)
         reply = piece if replace_reply else _join_reply(reply, piece)
         replace_reply = False
-        parsed = parse_implementation(reply, require_test=not point)
+        parsed = parse_implementation(reply, require_test=wants_test)
         cut_off = response.stop_reason == "max_tokens"
         if parsed and (not cut_off or json_fills_reply(reply)):
             return _with_usage(parsed, plan, read_tokens, write_tokens, granted, point)
@@ -1475,14 +1565,382 @@ def _images(gl, issue, description, notes):
     return images
 
 
+def _mr_sort_key(mr):
+    try:
+        iid = int(mr.get("iid") or 0)
+    except (TypeError, ValueError):
+        iid = 0
+    return (mr.get("created_at") or "", iid)
+
+
+def marker_merge_requests(notes):
+    """Merge request iids named by this job, oldest first."""
+    found = []
+    seen = set()
+    for note in notes or []:
+        fields = marker_fields(note.get("body"))
+        iid = str((fields or {}).get("mr") or "").strip()
+        if not fields or fields["kind"] != "mr" or not iid or iid in seen:
+            continue
+        seen.add(iid)
+        found.append((_note_id(note), iid))
+    found.sort()
+    return [iid for _order, iid in found]
+
+
+def fetch_merge_request(gl, iid):
+    quoted = urllib.parse.quote(str(iid), safe="")
+    try:
+        data = gl.get(f"/merge_requests/{quoted}") or {}
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            return None
+        raise
+    if isinstance(data, dict) and data.get("iid"):
+        return data
+    return None
+
+
+def last_merge_request(gl, issue, notes):
+    """The newest merge request for this issue. None when there is none."""
+    found = {}
+
+    def keep(row):
+        if isinstance(row, dict) and row.get("iid"):
+            found[str(row.get("iid"))] = row
+
+    quoted = urllib.parse.quote(str(issue.get("iid")), safe="")
+    try:
+        related = gl.get(f"/issues/{quoted}/related_merge_requests", per_page=100) or []
+    except urllib.error.HTTPError:
+        related = []
+    for row in related:
+        keep(row)
+    for iid in marker_merge_requests(notes):
+        if iid not in found:
+            keep(fetch_merge_request(gl, iid))
+    branch = branch_name(issue)
+    try:
+        rows = gl.get(
+            "/merge_requests",
+            state="all",
+            source_branch=branch,
+            order_by="created_at",
+            sort="desc",
+            per_page=5,
+        ) or []
+    except urllib.error.HTTPError:
+        rows = []
+    for row in rows:
+        keep(row)
+    if not found:
+        keep(open_merge_request(gl, branch))
+    if not found:
+        return None
+    return max(found.values(), key=_mr_sort_key)
+
+
+def revision_branch_name(issue, mr):
+    """A new branch, so the revision opens a new merge request."""
+    return f"{branch_name(issue)}_revision_{mr.get('iid')}"
+
+
+def merge_request_changes(gl, mr):
+    """The diffs GitLab stores on the merge request."""
+    quoted = urllib.parse.quote(str(mr.get("iid")), safe="")
+    try:
+        data = gl.get(f"/merge_requests/{quoted}/changes") or {}
+    except urllib.error.HTTPError:
+        return []
+    if not isinstance(data, dict):
+        return []
+    return [item for item in (data.get("changes") or []) if isinstance(item, dict)]
+
+
+def _diff_paths(changes):
+    paths = []
+    for diff in changes or []:
+        path = diff.get("new_path") or diff.get("old_path")
+        if path and path not in paths:
+            paths.append(path)
+    return paths
+
+
+def merge_request_diff_text(changes, limit=12_000):
+    """The last merge request's diff, short enough to send with the revision."""
+    parts = []
+    used = 0
+    for diff in changes or []:
+        path = diff.get("new_path") or diff.get("old_path") or "file"
+        chunk = f"### {path}\n{diff.get('diff') or ''}"
+        if used and used + len(chunk) > limit:
+            break
+        if len(chunk) > limit:
+            chunk = chunk[:limit]
+        parts.append(chunk)
+        used += len(chunk)
+    return "\n\n".join(parts)
+
+
+def merge_request_file_text(gl, changes, ref, limit=CODE_CHARS):
+    """The files on the last merge request, so an edit can copy their lines."""
+    paths = _diff_paths(changes)
+    if not paths and ref:
+        paths = changed_paths(gl, ref, base_branch())
+    parts = []
+    used = 0
+    for path in paths:
+        if not safe_path(path):
+            continue
+        text = file_text(gl, path, ref)
+        if not isinstance(text, str):
+            continue
+        body = text[:4000]
+        chunk = f"### {path}\n{body}"
+        if used and used + len(chunk) > limit:
+            break
+        parts.append(chunk)
+        used += len(chunk)
+    if not parts:
+        return ""
+    return "Code on the last merge request:\n\n" + "\n\n".join(parts)
+
+
+def merge_request_has_test(gl, mr, changes):
+    """True when the last merge request already contains a test."""
+    paths = _diff_paths(changes)
+    source = (mr.get("source_branch") or "").strip()
+    if source:
+        for path in changed_paths(gl, source, base_branch()):
+            if path not in paths:
+                paths.append(path)
+    return any("test" in path.lower() for path in paths)
+
+
+def _announcement_id(notes, mr):
+    """The comment that opened this merge request, or 0 when none names it."""
+    iid = str((mr or {}).get("iid") or "")
+    found = 0
+    for note in notes or []:
+        fields = marker_fields(note.get("body"))
+        if fields and fields["kind"] == "mr" and str(fields["mr"]) == iid:
+            found = max(found, _note_id(note))
+    return found
+
+
+def split_human_notes(notes, mr):
+    """Human comments after the merge request, then the ones that came before.
+
+    With no opening comment, every human comment is treated as the revision.
+    """
+    planner = plan_script()
+    humans = [note for note in notes or [] if planner.is_human(note)]
+    cutoff = _announcement_id(notes, mr)
+    if not cutoff:
+        return sorted(humans, key=_note_id), []
+    later = [note for note in humans if _note_id(note) > cutoff]
+    earlier = [note for note in humans if _note_id(note) <= cutoff]
+    return sorted(later, key=_note_id), sorted(earlier, key=_note_id)
+
+
+def render_notes(notes):
+    """Human comments, oldest first, each one within the note cap."""
+    shared = analysis()
+    lines = []
+    for note in notes or []:
+        body = (note.get("body") or "").strip()
+        if not body:
+            continue
+        who = (note.get("author") or {}).get("username") or "someone"
+        lines.append(f"{who}: {body[:shared.MAX_NOTE_CHARS]}")
+    return "\n\n".join(lines)
+
+
+def revision_images(gl, issue, description, later, earlier):
+    """Screenshots from the latest comments, then the rest of the issue."""
+    shared = analysis()
+    web_url = shared.project_web_url(issue.get("web_url"))
+    texts = [note.get("body") or "" for note in later]
+    texts.append(description or "")
+    texts.extend(note.get("body") or "" for note in earlier)
+    urls = []
+    for text in texts:
+        for url in shared.image_urls(text, web_url, gl.server):
+            if url not in urls:
+                urls.append(url)
+            if len(urls) == shared.MAX_IMAGES:
+                break
+        if len(urls) == shared.MAX_IMAGES:
+            break
+    images = []
+    for url in urls:
+        downloaded = gl.download(url)
+        if downloaded:
+            images.append(downloaded)
+    return images
+
+
+def _revision_usage(result, mr):
+    """Name the token row after the merge request this revision answers."""
+    usage = dict(result.get("token_usage") or {})
+    label = f"Revision of !{mr.get('iid')}"
+    point = {
+        "point": label,
+        "allowed": int(usage.get("allowed") or 0),
+        "output": int(usage.get("output") or 0),
+        "input": int(usage.get("input") or 0),
+    }
+    usage["point"] = label
+    usage["points"] = [point]
+    usage["allowed"] = point["allowed"]
+    usage["output"] = point["output"]
+    usage["input"] = point["input"]
+    return usage
+
+
+def revise_issue(gl, issue, notes):
+    """Open a new merge request from the last one and the latest comments.
+
+    True when a comment was posted. The previous merge request stays open.
+    """
+    issue_iid = str(issue.get("iid"))
+    previous = last_merge_request(gl, issue, notes)
+    if not previous:
+        finish(
+            gl, issue, "failed",
+            "This issue has no merge request to revise, so no new merge request was opened.",
+        )
+        print(f"Issue #{issue_iid} has no merge request to revise.")
+        return True
+
+    later, earlier = split_human_notes(notes, previous)
+    feedback = render_notes(later)
+    history = render_notes(earlier)
+    description = issue.get("description") or ""
+    images = revision_images(gl, issue, description, later, earlier)
+    if not feedback:
+        feedback = history
+        history = ""
+    if not feedback and not images:
+        finish(
+            gl, issue, "failed",
+            "Revision Needed has no message or screenshot that says what to change.",
+        )
+        print(f"Issue #{issue_iid} has nothing to revise from.")
+        return True
+
+    source = (previous.get("source_branch") or "").strip()
+    if not source or not branch_exists(gl, source):
+        finish(
+            gl, issue, "failed",
+            f"The branch for !{previous.get('iid')} is not in the repository, "
+            "so no new merge request was opened.",
+        )
+        print(f"Issue #{issue_iid} cannot revise !{previous.get('iid')}: the branch is gone.")
+        return True
+
+    new_branch = revision_branch_name(issue, previous)
+    read_ref = new_branch if branch_exists(gl, new_branch) else source
+    plan = draft_text(notes) or ""
+    changes = merge_request_changes(gl, previous)
+    shared = analysis()
+    mr_code = merge_request_file_text(gl, changes, read_ref)
+    focus = feedback or plan_search_text(plan) or (issue.get("title") or "")
+    named = ""
+    if plan:
+        named, _named_files = named_code(plan, shared.repo_root(), CODE_CHARS // 2)
+    code, _code_files = shared.relevant_code(
+        focus,
+        f"{issue.get('title') or ''}\n{description}",
+        feedback[:6000],
+        file_limit=CODE_FILES,
+        char_limit=max(0, CODE_CHARS - len(mr_code) - len(named)),
+        window_limit=5,
+    )
+    code_text = "\n\n".join(part for part in (mr_code, named, code) if part)
+    previous_iid = previous.get("iid")
+    revision = (
+        f"Last merge request !{previous_iid}: {previous.get('title') or ''}\n"
+        f"{(previous.get('web_url') or '').strip()}\n\n"
+        f"Description of !{previous_iid}:\n{(previous.get('description') or '(none)')[:2000]}\n\n"
+        f"What still has to change:\n{feedback or '(see the screenshots)'}\n\n"
+        f"Earlier messages:\n{history or '(none)'}\n\n"
+        f"Diff of the last merge request:\n{merge_request_diff_text(changes) or '(no diff)'}\n"
+    )
+    result = call_implement(
+        issue.get("title") or "",
+        description,
+        plan or "(no draft plan)",
+        plan_script().thread_text(without_cut_off_replies(notes)),
+        images,
+        code_text,
+        revision=revision,
+        require_test=not merge_request_has_test(gl, previous, changes),
+    )
+    if not result:
+        print(f"No revision to post for issue #{issue_iid}.")
+        return False
+    if result.get("kind") != "change":
+        detail = result.get("body") or "The revision was not a merge request."
+        finish(gl, issue, "failed", f"{detail}\n\nLast merge request: !{previous_iid}")
+        print(f"Issue #{issue_iid} was not revised.")
+        return True
+
+    result["token_usage"] = _revision_usage(result, previous)
+    current = (result.get("description") or "").strip()
+    result["description"] = (
+        f"This revises !{previous_iid}, which did not meet the latest comments. {current}"
+    ).strip()
+    try:
+        opened = push_change(
+            gl, issue, result,
+            branch=new_branch,
+            read_ref=read_ref,
+            start=read_ref,
+        )
+    except GitPublishError as exc:
+        finish(gl, issue, "failed", str(exc))
+        print(f"Issue #{issue_iid} was not revised ({exc.code}).")
+        return True
+    except urllib.error.HTTPError as exc:
+        message = permanent_message(exc)
+        if message is None:
+            raise
+        finish(gl, issue, "failed", message)
+        print(f"Issue #{issue_iid} was not revised ({exc.code}).")
+        return True
+    if opened is None:
+        finish(
+            gl, issue, "no-change",
+            f"!{previous_iid} already matches the latest comments, so no new merge request was opened.",
+        )
+        print(f"Issue #{issue_iid} already matches the revision.")
+        return True
+
+    note = opened_text(opened, result["title"])
+    note = (
+        f"{note}\n\n"
+        f"This revises !{previous_iid}. "
+        "The last merge request did not meet the latest comments."
+    )
+    finish(gl, issue, "mr", note, opened.get("iid"), label=READY_LABEL)
+    print(f"Opened !{opened.get('iid')} as a revision of !{previous_iid} for issue #{issue_iid}.")
+    return True
+
+
 def implement_issue(gl, issue):
     """Open one merge request, or record why none was opened. True when a comment was posted."""
     if not has_trigger(issue):
-        print(f"Issue #{issue.get('iid')} has no {TRIGGER} or {MR_LABEL} label.")
+        print(
+            f"Issue #{issue.get('iid')} has no {TRIGGER}, {MR_LABEL} "
+            f"or {REVISION_LABEL} label."
+        )
         return False
 
     issue_iid = str(issue.get("iid"))
     notes = plan_script().issue_comments(gl, issue_iid)
+    if has_revision(issue):
+        return revise_issue(gl, issue, notes)
     plan = draft_text(notes)
     marker = latest_marker(notes)
     if marker and marker["kind"] == "no-change" and not plan_requires_code(plan):
@@ -1691,12 +2149,12 @@ def implement_issue(gl, issue):
 
 
 def poll(gl):
-    """Open or finish merge requests for plan-drafted and mr-opened issues."""
+    """Open or finish merge requests for plan-drafted, mr-opened and Revision Needed."""
     limit = analysis()._poll_limit()
     posted = 0
     seen = set()
     issues = []
-    for label in (TRIGGER, MR_LABEL):
+    for label in (TRIGGER, MR_LABEL, REVISION_LABEL):
         issues.extend(analysis().open_labelled_issues(gl, label))
     for issue in issues:
         iid = issue.get("iid")
@@ -1723,8 +2181,11 @@ def main():
     issue_iid = os.environ.get("AI_ISSUE_IID")
     if issue_iid:
         label = shared.env("AI_ISSUE_LABEL")
-        if label not in (TRIGGER, MR_LABEL):
-            shared.fail(f"AI_ISSUE_LABEL must be {TRIGGER!r} or {MR_LABEL!r}, got {label!r}.")
+        if label not in (TRIGGER, MR_LABEL, REVISION_LABEL):
+            shared.fail(
+                f"AI_ISSUE_LABEL must be {TRIGGER!r}, {MR_LABEL!r} or {REVISION_LABEL!r}, "
+                f"got {label!r}."
+            )
         issue = gl.get(f"/issues/{urllib.parse.quote(issue_iid, safe='')}") or {}
         issue["iid"] = issue.get("iid") or issue_iid
         implement_issue(gl, issue)

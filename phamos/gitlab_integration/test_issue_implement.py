@@ -97,10 +97,12 @@ def _change():
 
 
 class RecordingGitLab:
-    def __init__(self, notes, files=None, mrs=None):
+    def __init__(self, notes, files=None, mrs=None, branches=None, changes=None):
         self.notes = list(notes)
         self.files = dict(files or {})
         self.mrs = list(mrs or [])
+        self.branches = set(branches or [])
+        self.changes = {str(key): value for key, value in (changes or {}).items()}
         self.posts = []
         self.puts = []
         self.server = GITLAB
@@ -109,11 +111,13 @@ class RecordingGitLab:
     def get(self, path, **params):
         if path.endswith("/notes"):
             return list(self.notes)
+        if path.startswith("/issues/") and path.endswith("/related_merge_requests"):
+            return list(self.mrs)
         if path == "/merge_requests":
             state = params.get("state")
             source = params.get("source_branch")
             rows = list(self.mrs)
-            if state:
+            if state and state != "all":
                 rows = [mr for mr in rows if mr.get("state", "opened") == state]
             if source:
                 rows = [
@@ -121,6 +125,9 @@ class RecordingGitLab:
                     if not mr.get("source_branch") or mr.get("source_branch") == source
                 ]
             return rows
+        if path.startswith("/merge_requests/") and path.endswith("/changes"):
+            iid = urllib.parse.unquote(path.split("/merge_requests/", 1)[1].split("/", 1)[0])
+            return {"changes": list(self.changes.get(iid, []))}
         if path.startswith("/merge_requests/"):
             iid = urllib.parse.unquote(path.rsplit("/", 1)[-1])
             for mr in self.mrs:
@@ -128,7 +135,10 @@ class RecordingGitLab:
                     return mr
             raise _missing()
         if path.startswith("/repository/branches/"):
-            raise _missing()
+            name = urllib.parse.unquote(path.split("/repository/branches/", 1)[1])
+            if name not in self.branches:
+                raise _missing()
+            return {"name": name}
         if path.startswith("/repository/files/"):
             key = urllib.parse.unquote(path.split("/repository/files/", 1)[1])
             if key not in self.files:
@@ -192,6 +202,28 @@ class TestIssueImplement(FrappeTestCase):
             )
         enqueue.assert_called_once()
         self.assertEqual(enqueue.call_args.kwargs["label"], "mr-opened")
+
+    def test_a_newly_added_revision_needed_label_is_queued(self):
+        payload = {
+            "object_attributes": {"action": "update", "iid": 2321},
+            "project": {"path_with_namespace": "phamos/phamos", "default_branch": "develop"},
+            "changes": {
+                "labels": {
+                    "previous": [_label("mr-opened")],
+                    "current": [_label("mr-opened"), _label("Revision Needed")],
+                }
+            },
+        }
+        with (
+            patch("frappe.db.get_single_value", return_value="phamos/phamos"),
+            patch("frappe.enqueue") as enqueue,
+        ):
+            issue_implement.enqueue_issue_implement(
+                payload, ["mr-opened", "Revision Needed"], 42,
+            )
+        enqueue.assert_called_once()
+        self.assertEqual(enqueue.call_args.kwargs["issue_iid"], "2321")
+        self.assertEqual(enqueue.call_args.kwargs["label"], "Revision Needed")
 
     def test_an_approved_summary_is_the_draft_plan(self):
         script = _ci_script()
@@ -1322,6 +1354,168 @@ class TestIssueImplement(FrappeTestCase):
         self.assertIn(f"| {SOURCE} | 16,000 | 2,000 |", description)
         self.assertIn(f"| {TEST} | 16,000 | 1,400 |", description)
         self.assertIn("| Total | 32,000 | 3,400 |", description)
-        self.assertLess(description.index("**Further comments"), description.index("| Plan point | Allowed | Used |"))
+        self.assertIn("**Token use:**", description)
+        self.assertIn(
+            "This change used 3,400 output tokens of 32,000 allowed, and 2,000 input tokens.",
+            description,
+        )
+        self.assertLess(description.index("**Further comments"), description.index("**Token use:**"))
+        self.assertLess(description.index("**Token use:**"), description.index("| Plan point | Allowed | Used |"))
         self.assertLess(description.index("| Total |"), description.index("**Checklist:**"))
         self.assertEqual(gl.puts[0]["add_labels"], "mr ready for merge")
+
+    def test_revision_needed_opens_a_new_merge_request(self):
+        script = _ci_script()
+        plan = _plan_script().comment_body(
+            3, "plan", "6",
+            PLAN + f"\n\nFiles to change:\n- {SOURCE}\n- {TEST}\n",
+        )
+        opened = script.comment_body(
+            "mr",
+            f"Opened !15: Show the chart\n{PROJECT}/-/merge_requests/15",
+            "15",
+        )
+        feedback = (
+            "On click of the graph, show a popup table like Touch Time, "
+            "not the table of tasks under the chart.\n\n"
+            "![chart](/uploads/chart.png)"
+        )
+        issue = _issue(labels=["Revision Needed"])
+        branch = script.branch_name(issue)
+        gl = RecordingGitLab(
+            [
+                {"id": 8, "body": plan, "system": False},
+                {"id": 9, "body": opened, "system": False},
+                {
+                    "id": 10,
+                    "body": feedback,
+                    "system": False,
+                    "author": {"username": "sonali.narkar"},
+                },
+            ],
+            files={
+                SOURCE: "function chart() {\n    showTable();\n}\n",
+                TEST: "QUnit.test('chart', function() {});\n",
+            },
+            mrs=[
+                {
+                    "iid": 14,
+                    "state": "closed",
+                    "source_branch": branch,
+                    "title": "First try",
+                    "created_at": "2026-11-01T00:00:00Z",
+                    "web_url": f"{PROJECT}/-/merge_requests/14",
+                },
+                {
+                    "iid": 15,
+                    "state": "opened",
+                    "source_branch": branch,
+                    "title": "Show the chart",
+                    "description": "Draws a table under the chart.",
+                    "created_at": "2026-12-01T00:00:00Z",
+                    "web_url": f"{PROJECT}/-/merge_requests/15",
+                },
+            ],
+            branches={branch},
+            changes={
+                "15": [
+                    {"new_path": SOURCE, "diff": "@@ showTable"},
+                    {"new_path": TEST, "diff": "@@ test"},
+                ],
+            },
+        )
+        seen = {}
+
+        def implement(*args, **kwargs):
+            seen["revision"] = kwargs.get("revision")
+            seen["images"] = args[4]
+            seen["code"] = args[5]
+            seen["require_test"] = kwargs.get("require_test")
+            return {
+                "kind": "change",
+                "title": "Open the ticket list in a popup",
+                "description": "A click on a bar opens the same popup Touch Time uses.",
+                "key_changes": [f"In {SOURCE}, open a popup instead of the table under the chart."],
+                "testing": ["The test fails when a click renders the table under the chart."],
+                "screenshots": "Look at the popup that opens from a bar.",
+                "notes": "Followed the latest comment.",
+                "files": [{
+                    "path": SOURCE,
+                    "edits": [{"old": "showTable();", "new": "showPopup();"}],
+                }],
+                "token_usage": {"allowed": 16000, "input": 4000, "output": 1500},
+            }
+
+        published = {}
+
+        def publish(_gl, **kwargs):
+            published.update(kwargs)
+            return {
+                "iid": 21,
+                "web_url": f"{PROJECT}/-/merge_requests/21",
+                "title": kwargs["title"],
+            }
+
+        gl.download = lambda url: ("image/png", b"png")
+
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch.object(script, "call_implement", side_effect=implement),
+            patch.object(script, "run_git_publish", side_effect=publish),
+            patch.dict(os.environ, {"AI_ISSUE_REPO": root, "CI_COMMIT_REF_NAME": "develop"}),
+        ):
+            script.analysis()._SOURCE_CACHE = None
+            posted = script.implement_issue(gl, issue)
+
+        self.assertTrue(posted)
+        self.assertIn("What still has to change", seen["revision"])
+        self.assertIn("popup table like Touch Time", seen["revision"])
+        self.assertIn("sonali.narkar:", seen["revision"])
+        self.assertIn("!15", seen["revision"])
+        self.assertNotIn("!14", seen["revision"])
+        self.assertEqual(seen["images"], [("image/png", b"png")])
+        self.assertIn("showTable", seen["code"])
+        self.assertFalse(seen["require_test"])
+        self.assertEqual(published["branch"], f"{branch}_revision_15")
+        self.assertEqual(published["start"], branch)
+        self.assertIn("showPopup();", published["files"][0]["content"])
+        description = published["description"]
+        for heading in (
+            "## Description",
+            "**Key changes:**",
+            "**Related issue(s)/ticket(s):**",
+            "**Testing done:**",
+            "**Screenshots & GIFs (if applicable):**",
+            "**Further comments/notes (optional):**",
+            "**Checklist:**",
+            "**Token use:**",
+        ):
+            self.assertIn(heading, description)
+        self.assertIn("This revises !15", description)
+        self.assertIn("| Revision of !15 | 16,000 | 1,500 |", description)
+        self.assertIn(
+            "This change used 1,500 output tokens of 16,000 allowed, and 4,000 input tokens.",
+            description,
+        )
+        self.assertLess(description.index("**Further comments"), description.index("**Token use:**"))
+        self.assertLess(description.index("**Token use:**"), description.index("**Checklist:**"))
+        note = next(payload["body"] for path, payload in gl.posts if path.endswith("/notes"))
+        self.assertIn("!21", note)
+        self.assertIn("revises !15", note)
+        self.assertEqual(gl.puts[0]["add_labels"], "mr ready for merge")
+        self.assertIn("Revision Needed", gl.puts[0]["remove_labels"])
+
+    def test_revision_needed_without_a_merge_request_fails(self):
+        script = _ci_script()
+        gl = RecordingGitLab([])
+        with (
+            patch.object(script, "call_implement", side_effect=AssertionError("should not call")),
+            patch.dict(os.environ, {"CI_COMMIT_REF_NAME": "develop"}),
+        ):
+            posted = script.implement_issue(gl, _issue(labels=["Revision Needed"]))
+
+        self.assertTrue(posted)
+        note = next(payload["body"] for path, payload in gl.posts if path.endswith("/notes"))
+        self.assertIn("no merge request to revise", note)
+        self.assertEqual(gl.puts[0]["add_labels"], "implement-failed")
+        self.assertIn("Revision Needed", gl.puts[0]["remove_labels"])
