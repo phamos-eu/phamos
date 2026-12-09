@@ -53,6 +53,9 @@ MAX_FILES = 12
 MAX_FILE_CHARS = 80_000
 MAX_EDIT_CHARS = 2_000
 MAX_EDITS = 6
+# A revision may replace one function. The Time per Ticket table is already
+# longer than the short edit a new plan point is allowed.
+REVISION_EDIT_CHARS = 16_000
 MAX_TOKENS = 6_000
 TOKENS_PER_POINT = 16_000
 MAX_CONTINUATIONS = 2
@@ -119,9 +122,9 @@ def safe_path(path):
     return path
 
 
-def _edits(value):
-    """Small replacements for a file that already exists. None when unusable."""
-    if not isinstance(value, list) or not value or len(value) > MAX_EDITS:
+def _edits(value, max_edit_chars=MAX_EDIT_CHARS, max_edits=MAX_EDITS):
+    """Replacements for a file that already exists. None when unusable."""
+    if not isinstance(value, list) or not value or len(value) > max_edits:
         return None
     cleaned = []
     for item in value:
@@ -136,15 +139,15 @@ def _edits(value):
             or "\x00" in new
             or not old.strip()
             or old == new
-            or len(old) > MAX_EDIT_CHARS
-            or len(new) > MAX_EDIT_CHARS
+            or len(old) > max_edit_chars
+            or len(new) > max_edit_chars
         ):
             return None
         cleaned.append({"old": old, "new": new})
     return cleaned
 
 
-def _one_file(item, seen):
+def _one_file(item, seen, max_edit_chars=MAX_EDIT_CHARS, max_edits=MAX_EDITS):
     """One new file, or edits to one existing file."""
     if not isinstance(item, dict):
         return None
@@ -156,7 +159,7 @@ def _one_file(item, seen):
     if has_edits == has_content:
         return None
     if has_edits:
-        edits = _edits(item.get("edits"))
+        edits = _edits(item.get("edits"), max_edit_chars, max_edits)
         if not edits:
             return None
         return {"path": path, "edits": edits}
@@ -171,7 +174,7 @@ def _one_file(item, seen):
     return {"path": path, "content": content}
 
 
-def _change(data, require_test=True):
+def _change(data, require_test=True, max_edit_chars=MAX_EDIT_CHARS, max_edits=MAX_EDITS):
     title = " ".join(str(data.get("title") or "").split())
     files = data.get("files")
     if not title or not isinstance(files, list) or not files or len(files) > MAX_FILES:
@@ -179,7 +182,7 @@ def _change(data, require_test=True):
     cleaned = []
     seen = set()
     for item in files:
-        parsed = _one_file(item, seen)
+        parsed = _one_file(item, seen, max_edit_chars, max_edits)
         if not parsed:
             return None
         seen.add(parsed["path"])
@@ -222,7 +225,7 @@ def json_fills_reply(text):
     return False
 
 
-def parse_implementation(text, require_test=True):
+def parse_implementation(text, require_test=True, max_edit_chars=MAX_EDIT_CHARS, max_edits=MAX_EDITS):
     """The model's JSON object, or None when it is not a usable reply.
 
     Unterminated JSON is rejected. A value that ends early and leaves more
@@ -250,10 +253,102 @@ def parse_implementation(text, require_test=True):
                 return {"kind": "no-change", "body": body}
             continue
         if kind == "change":
-            parsed = _change(data, require_test=require_test)
+            parsed = _change(
+                data,
+                require_test=require_test,
+                max_edit_chars=max_edit_chars,
+                max_edits=max_edits,
+            )
             if parsed:
                 return parsed
     return None
+
+
+def _reply_object(text):
+    """The JSON object in a reply, or None when the reply is not JSON."""
+    if not text or not str(text).strip():
+        return None
+    stripped = str(text).strip()
+    fenced = _FENCE.sub("", stripped).strip()
+    for candidate in (stripped, fenced):
+        start = candidate.find("{")
+        if start < 0:
+            continue
+        try:
+            data, _end = json.JSONDecoder().raw_decode(candidate[start:])
+        except json.JSONDecodeError:
+            continue
+        if isinstance(data, dict):
+            return data
+    return None
+
+
+def _file_problem(item, max_edit_chars, max_edits):
+    """Why one file in a change cannot be committed. Empty when it can."""
+    if not isinstance(item, dict):
+        return "A file in the reply was not an object."
+    path = item.get("path")
+    safe = safe_path(path) if isinstance(path, str) else None
+    if not safe:
+        return "A file path in the reply is outside this app."
+    has_edits = "edits" in item and item.get("edits") is not None
+    has_content = "content" in item and item.get("content") is not None
+    if has_edits == has_content:
+        return f"{safe} needs either edits or the whole file, not both."
+    if not has_edits:
+        return ""
+    edits = item.get("edits")
+    if not isinstance(edits, list) or not edits:
+        return f"{safe} has no edits."
+    if len(edits) > max_edits:
+        return f"{safe} has more than {max_edits} edits."
+    for edit in edits:
+        if not isinstance(edit, dict):
+            return f"An edit in {safe} was not an object."
+        old = edit.get("old")
+        new = edit.get("new")
+        if not isinstance(old, str) or not isinstance(new, str) or not old.strip() or old == new:
+            return f"An edit in {safe} did not replace a real block of lines."
+        if len(old) > max_edit_chars or len(new) > max_edit_chars:
+            return (
+                f"An edit in {safe} is longer than {max_edit_chars} characters. "
+                "Split it, or replace one shorter block."
+            )
+    return ""
+
+
+def explain_reply(text, require_test=True, max_edit_chars=MAX_EDIT_CHARS, max_edits=MAX_EDITS):
+    """Why this reply cannot be committed. Empty when it can."""
+    data = _reply_object(text)
+    if not isinstance(data, dict):
+        return "The reply was not a JSON object."
+    kind = str(data.get("kind") or "").strip().lower()
+    if kind == "no-change":
+        if str(data.get("body") or "").strip():
+            return ""
+        return "The reply said no change but did not say where that behaviour already appears."
+    if kind != "change":
+        return "The reply was not a JSON change."
+    if not " ".join(str(data.get("title") or "").split()):
+        return "The reply had no title."
+    files = data.get("files")
+    if not isinstance(files, list) or not files:
+        return "The reply had no files."
+    if len(files) > MAX_FILES:
+        return f"The reply changed more than {MAX_FILES} files."
+    for item in files:
+        problem = _file_problem(item, max_edit_chars, max_edits)
+        if problem:
+            return problem
+    if require_test and not any(
+        "test" in (safe_path(item.get("path")) or "").lower()
+        for item in files
+        if isinstance(item, dict)
+    ):
+        return "The reply had no test file."
+    if parse_implementation(text, require_test, max_edit_chars, max_edits):
+        return ""
+    return "The reply could not be applied."
 
 
 def marker_fields(body):
@@ -375,11 +470,12 @@ def base_branch():
     return "develop"
 
 
-def comment_body(kind, text, mr=""):
+def comment_body(kind, text, mr="", footer=None):
+    note = footer or _FOOTER[kind]
     return (
         f"{MARKER.format(kind=kind, mr=mr or '')}\n"
         f"{text}\n\n"
-        f"<sub>{_FOOTER[kind]}</sub>"
+        f"<sub>{note}</sub>"
     )
 
 
@@ -450,7 +546,13 @@ def finish(gl, issue, kind, text, mr="", label=None):
         swap_label(gl, issue, add, also_remove=(MR_LABEL,) if add == READY_LABEL else ())
         print(f"Issue #{issue.get('iid')} already has the opened notice for !{mr}.")
         return
-    post_note(gl, issue.get("iid"), comment_body(kind, text, mr), human_discussion(notes))
+    footer = None
+    if kind == "failed" and has_revision(issue):
+        footer = (
+            "The Revision Needed label was replaced with implement-failed. "
+            "Add Revision Needed again to try once more."
+        )
+    post_note(gl, issue.get("iid"), comment_body(kind, text, mr, footer), human_discussion(notes))
     swap_label(gl, issue, add, also_remove=(MR_LABEL,) if add == READY_LABEL else ())
 
 
@@ -1417,22 +1519,25 @@ def _with_usage(result, plan, read_tokens, write_tokens, allowed, point=None):
     return recorded
 
 
-def _failed_reply(cut_off):
+def _failed_reply(cut_off, reason=""):
     if cut_off:
         return {
             "kind": "failed",
             "body": CUT_OFF_REPLY,
         }
-    return {
-        "kind": "failed",
-        "body": (
+    detail = " ".join(str(reason or "").split())
+    if not detail:
+        detail = (
             "The reply was not a merge request with a test, or a finding that "
             "no code change is required."
-        ),
-    }
+        )
+    return {"kind": "failed", "body": detail}
 
 
-def call_implement(title, description, plan, thread, images, code, point=None, revision=None, require_test=None):
+def call_implement(
+    title, description, plan, thread, images, code, point=None, revision=None,
+    require_test=None, max_edit_chars=None,
+):
     """Ask for the change. None when the API declines, so a later run can retry.
 
     A named plan point gets the full allowance for that point, and a cut-off
@@ -1445,6 +1550,7 @@ def call_implement(title, description, plan, thread, images, code, point=None, r
 
     shared = analysis()
     wants_test = (not point) if require_test is None else require_test
+    edit_chars = MAX_EDIT_CHARS if max_edit_chars is None else max_edit_chars
     point_text = ""
     if revision:
         point_text = (
@@ -1531,22 +1637,40 @@ def call_implement(title, description, plan, thread, images, code, point=None, r
         piece = _message_text(response)
         reply = piece if replace_reply else _join_reply(reply, piece)
         replace_reply = False
-        parsed = parse_implementation(reply, require_test=wants_test)
+        parsed = parse_implementation(
+            reply,
+            require_test=wants_test,
+            max_edit_chars=edit_chars,
+        )
         cut_off = response.stop_reason == "max_tokens"
         if parsed and (not cut_off or json_fills_reply(reply)):
             return _with_usage(parsed, plan, read_tokens, write_tokens, granted, point)
         if not cut_off and reply.strip() and not nudged and attempt < MAX_CONTINUATIONS:
             nudged = True
             replace_reply = True
+            follow = _JSON_ONLY
+            if revision:
+                reason = explain_reply(reply, require_test=wants_test, max_edit_chars=edit_chars)
+                follow = (
+                    "The last reply was not a JSON change that can be committed. "
+                    + (f"{reason} " if reason else "")
+                    + "Return one JSON object and nothing else. kind is change. "
+                    + "A new test file is not required when a test already covers this change. "
+                    + f"Each old and new string must be at most {edit_chars} characters. "
+                    + "Copy exact lines from the excerpts. Do not explain and do not refuse."
+                )
             messages = [
                 {"role": "user", "content": content},
                 {"role": "assistant", "content": reply},
-                {"role": "user", "content": _JSON_ONLY},
+                {"role": "user", "content": follow},
             ]
             continue
         if not cut_off or attempt == MAX_CONTINUATIONS or not reply.strip():
+            reason = ""
+            if not cut_off:
+                reason = explain_reply(reply, require_test=wants_test, max_edit_chars=edit_chars)
             return _with_usage(
-                _failed_reply(cut_off), plan, read_tokens, write_tokens, granted, point,
+                _failed_reply(cut_off, reason), plan, read_tokens, write_tokens, granted, point,
             )
         messages = [
             {"role": "user", "content": content},
@@ -1742,8 +1866,56 @@ def merge_request_diff_text(changes, paths=None, limit=12_000):
     return "Files:\n" + "\n".join(f"- {path}" for path in names)
 
 
-def merge_request_file_text(gl, paths, ref, limit=CODE_CHARS):
+def _focused_excerpt(text, terms, limit=6_000):
+    """Lines around the words this revision uses, not the start of a long file.
+
+    The Time per Ticket table sits far below the top of the dashboard script.
+    The first few thousand characters never show it, so an edit cannot copy it.
+    """
+    lines = text.splitlines()
+    if not lines:
+        return ""
+    needles = sorted(
+        {term.lower() for term in terms if term and len(term) >= 5},
+        key=len,
+        reverse=True,
+    )
+    needles.extend(["timeperticket", "time-per-ticket", "rendertouchtime"])
+    lowered = [line.lower() for line in lines]
+    hits = []
+    for index, line in enumerate(lowered):
+        if any(term in line for term in needles):
+            hits.append(index)
+    chosen = []
+    for index in hits:
+        if chosen and index < chosen[-1] + 40:
+            continue
+        chosen.append(index)
+        if len(chosen) == 5:
+            break
+    if not chosen:
+        chosen = [0]
+    parts = []
+    used = 0
+    for index in chosen:
+        start = max(0, index - 2)
+        end = min(len(lines), index + 70)
+        body = "\n".join(
+            f"{start + offset + 1}: {lines[start + offset]}"
+            for offset in range(end - start)
+        )
+        if used and used + len(body) > limit:
+            break
+        if len(body) > limit:
+            body = body[:limit]
+        parts.append(body)
+        used += len(body)
+    return "\n...\n".join(parts)
+
+
+def merge_request_file_text(gl, paths, ref, focus="", limit=CODE_CHARS):
     """The files on the last merge request, so an edit can copy their lines."""
+    terms = analysis().search_terms(focus or "")
     parts = []
     used = 0
     for path in paths or []:
@@ -1752,7 +1924,8 @@ def merge_request_file_text(gl, paths, ref, limit=CODE_CHARS):
         text = file_text(gl, path, ref)
         if not isinstance(text, str):
             continue
-        body = text[:4000]
+        per_file = max(1_500, limit // max(1, len([item for item in paths if item])))
+        body = _focused_excerpt(text, terms, per_file)
         chunk = f"### {path}\n{body}"
         if used and used + len(chunk) > limit:
             break
@@ -1906,7 +2079,7 @@ def revise_issue(gl, issue, notes):
     changes = merge_request_changes(gl, previous)
     paths = merge_request_paths(gl, previous, changes)
     shared = analysis()
-    mr_code = merge_request_file_text(gl, paths, read_ref)
+    mr_code = merge_request_file_text(gl, paths, read_ref, feedback)
     focus = feedback or plan_search_text(plan) or (issue.get("title") or "")
     named = ""
     if plan:
@@ -1929,6 +2102,7 @@ def revise_issue(gl, issue, notes):
             f"Its code is on {read_ref}. Change that code. "
             "The tests from that merge request are already on this branch. "
             "Send edits for the files that must change. "
+            f"Each old and new string may be as long as one function, up to {REVISION_EDIT_CHARS} characters. "
             "Add a new test file only when no existing test covers this change.\n\n"
         )
     revision = (
@@ -1949,6 +2123,7 @@ def revise_issue(gl, issue, notes):
         code_text,
         revision=revision,
         require_test=revision_needs_test(previous, paths),
+        max_edit_chars=REVISION_EDIT_CHARS,
     )
     if not result:
         print(f"No revision to post for issue #{issue_iid}.")

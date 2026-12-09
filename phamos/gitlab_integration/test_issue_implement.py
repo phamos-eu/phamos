@@ -7,6 +7,7 @@ import base64
 import email.message
 import importlib.util
 import io
+import json
 import os
 import subprocess
 import sys
@@ -1620,3 +1621,42 @@ class TestIssueImplement(FrappeTestCase):
         note = next(payload["body"] for path, payload in gl.posts if path.endswith("/notes"))
         self.assertIn("!1510", note)
         self.assertIn("revises !1506", note)
+
+    def test_a_revision_accepts_a_function_sized_edit(self):
+        script = _ci_script()
+        old = "function renderTimePerTicketTable() {\n" + ("    row();\n" * 200)
+        new = old.replace("row();", "popup();", 1)
+        payload = {
+            "kind": "change",
+            "title": "Open the ticket list in a popup",
+            "description": "A click opens the popup.",
+            "files": [{
+                "path": "phamos/gitlab_issue_dashboard.js",
+                "edits": [{"old": old, "new": new}],
+            }],
+        }
+        text = json.dumps(payload)
+        self.assertGreater(len(old), script.MAX_EDIT_CHARS)
+        self.assertLess(len(old), script.REVISION_EDIT_CHARS)
+        self.assertIsNone(script.parse_implementation(text, require_test=False))
+        parsed = script.parse_implementation(
+            text, require_test=False, max_edit_chars=script.REVISION_EDIT_CHARS,
+        )
+        self.assertEqual(parsed["files"][0]["edits"][0]["new"], new)
+        reason = script.explain_reply(text, require_test=False)
+        self.assertIn("longer than 2000 characters", reason)
+
+    def test_a_revision_excerpt_includes_the_table_function(self):
+        script = _ci_script()
+        filler = "\n".join(f"let line{index} = 1;" for index in range(400))
+        source = filler + "\nrenderTimePerTicketTable() {\n    showTable();\n}\n"
+        gl = RecordingGitLab([], files={"phamos/dashboard.js": source})
+        text = script.merge_request_file_text(
+            gl,
+            ["phamos/dashboard.js"],
+            "develop",
+            "show a popup table like Touch Time",
+        )
+        self.assertIn("renderTimePerTicketTable", text)
+        self.assertIn("showTable", text)
+        self.assertNotIn("let line0 = 1;", text)
