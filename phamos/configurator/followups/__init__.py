@@ -39,6 +39,7 @@ translations.
 """
 
 import importlib
+import sys
 import json
 import math
 
@@ -62,7 +63,7 @@ CONFIGURATION_FIELDS = {"planned_hours_per_week"}
 KICKOFF = "kickoff"
 REFERENCE_SET = "reference_reading"  # #1792: listed only with the prospect's consent and a matching reference
 
-# Modules of the question sets, registered on first use (#1788–#1792 and #2327 add theirs here).
+# Modules of the question sets, registered on first use (#1788–#1792, #2325 and #2327 add theirs here).
 SET_MODULES = [
 	"phamos.configurator.followups.kickoff",
 	"phamos.configurator.followups.prior_erp_experience",
@@ -71,6 +72,7 @@ SET_MODULES = [
 	"phamos.configurator.followups.integrations",
 	"phamos.configurator.followups.data_migration",
 	"phamos.configurator.followups.reference_reading",
+	"phamos.configurator.followups.todays_systems",
 	"phamos.configurator.followups.company_facts",
 ]
 
@@ -151,10 +153,14 @@ def step1_answers(configuration):
 
 
 def ordered_keys(set_order=None):
-	"""The sets in the recommended order of Configurator Settings, unknown keys left out, unlisted ones last."""
+	"""The sets in the recommended order of Configurator Settings, unknown keys left out, unlisted ones last in the
+	order of SET_MODULES (#2325: not alphabetical, so "Today's systems" and "Company facts" really come last).
+	Sets of other modules (demo, tests) come after those, in the order they were registered."""
 	sets = question_sets()
 	listed = [key.strip() for key in (set_order or "").splitlines() if key.strip() in sets]
-	return list(dict.fromkeys(listed + sorted(set(sets) - set(listed))))
+	rank = {getattr(sys.modules.get(module), "KEY", None): i for i, module in enumerate(SET_MODULES)}
+	unlisted = sorted((key for key in sets if key not in listed), key=lambda key: rank.get(key, len(SET_MODULES)))
+	return list(dict.fromkeys(listed + unlisted))
 
 
 # --- items and parts -----------------------------------------------------------------------------------------
