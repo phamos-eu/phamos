@@ -104,10 +104,11 @@ def _row_html(row, config):
 	if row.question_set == REFERENCE_SET and row.reference:
 		html.append(_line(_("Reference"), _reference_title(row.reference)))
 	labels = _option_labels(row)
+	columns = _columns(row)
 	groups = {}
 	for answer in row.answers:
 		groups.setdefault(answer.block_item or "", {}).setdefault((answer.question_key, answer.label), []).append(
-			_value(answer, labels.get(answer.question_key, {})))
+			_value(answer, labels.get(answer.question_key, {}), columns.get(answer.question_key)))
 	titles = _module_titles()
 	for item, questions in groups.items():
 		if item:
@@ -119,14 +120,17 @@ def _row_html(row, config):
 	return "\n".join(html)
 
 
-def _value(answer, labels):
+def _value(answer, labels, order=None):
 	if answer.value_text is not None and answer.value is not None:  # a table row: its columns
 		try:
-			columns = json.loads(answer.value_text)
+			cells = json.loads(answer.value_text)
 		except ValueError:
 			return answer.value
-		return " · ".join(str(value) for value in columns.values() if value not in (None, "")) if isinstance(
-			columns, dict) else answer.value
+		if not isinstance(cells, dict):
+			return answer.value
+		# The stored row is sorted by key; show it in the table's column order (#2325).
+		keys = [key for key in order or () if key in cells] + [key for key in cells if key not in (order or ())]
+		return " · ".join(str(cells[key]) for key in keys if cells[key] not in (None, ""))
 	if answer.value_text is not None:
 		return answer.value_text
 	return str(labels.get(answer.value, answer.value or ""))
@@ -143,6 +147,13 @@ def _option_labels(row):
 		definition = _with_reference(definition, row)
 	questions = [*definition.get("questions", []), *(definition.get("blocks") or {}).get("questions", [])]
 	return {q["key"]: {value: label for value, label, *_extra in q.get("options") or []} for q in questions}
+
+
+def _columns(row):
+	"""{question_key: [column keys]} of the set's table questions, in their order."""
+	definition = get_set(row.question_set) or {}
+	questions = [*definition.get("questions", []), *(definition.get("blocks") or {}).get("questions", [])]
+	return {q["key"]: [column["key"] for column in q["columns"]] for q in questions if q.get("columns")}
 
 
 def _reference_title(name):
