@@ -1,6 +1,18 @@
 // Phriend buttons on Issue: jump back to the reported page; any Issue can get GitLab issues,
 // several if needed, listed in the "GitLab Issues" block (GitLab Issue records linked to it).
 
+// Once the Issue has a GitLab issue, the create button goes (#1935)
+frappe.ui.form.on("Issue", {
+	refresh(frm) {
+		if (!frm.doc.gitlab_issue_url) return;
+		// the other handler adds the button; wait one tick so this runs after it
+		setTimeout(() => {
+			frm.remove_custom_button(__("Create GitLab Issue"));
+			frm.remove_custom_button(__("Create another GitLab Issue"));
+		}, 0);
+	},
+});
+
 frappe.ui.form.on("Issue", {
 	phriend_screenshot(frm) {
 		phriend_render_preview(frm);
