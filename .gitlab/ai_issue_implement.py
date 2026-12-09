@@ -2,9 +2,12 @@
 """Opens one merge request from a drafted implementation plan.
 
 Invoked by .gitlab-ci.yml's ai_issue_implement job. A pipeline schedule with
-AI_ISSUE_POLL=true checks open issues labelled plan-drafted. The phamos site
-starts one issue by calling the pipeline API with AI_ISSUE_IID and
-AI_ISSUE_LABEL=plan-drafted. GITLAB_API_TOKEN reads the issue and posts the
+AI_ISSUE_POLL=true checks open issues labelled plan-drafted that also have
+phriend and ready for bot. The same applies to mr-opened and Revision Needed.
+The phamos site starts one issue by calling the pipeline API with AI_ISSUE_IID
+and AI_ISSUE_LABEL=plan-drafted. The job skips an issue that is missing either
+label.
+GITLAB_API_TOKEN reads the issue and posts the
 comment. GITLAB_AI_DEVELOPER pushes the branch and opens the merge request.
 ANTHROPIC_API_KEY is the same variable as the issue analysis.
 
@@ -2179,6 +2182,10 @@ def revise_issue(gl, issue, notes):
 
 def implement_issue(gl, issue):
     """Open one merge request, or record why none was opened. True when a comment was posted."""
+    missing = analysis().missing_bot_label(issue)
+    if missing:
+        print(f"Issue #{issue.get('iid')} has no {missing} label.")
+        return False
     if not has_trigger(issue):
         print(
             f"Issue #{issue.get('iid')} has no {TRIGGER}, {MR_LABEL} "

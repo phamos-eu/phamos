@@ -100,7 +100,7 @@ class TestIssueAnalysis(FrappeTestCase):
             patch("frappe.db.get_single_value", return_value="phamos/phamos"),
             patch("frappe.enqueue") as enqueue,
         ):
-            analysis.enqueue_issue_analysis(payload, ["bug"], 99)
+            analysis.enqueue_issue_analysis(payload, ["bug", "phriend", "ready for bot"], 99)
         enqueue.assert_not_called()
 
     def test_a_new_bug_label_queues_one_pipeline_after_commit(self):
@@ -112,7 +112,7 @@ class TestIssueAnalysis(FrappeTestCase):
             patch("frappe.db.get_single_value", return_value="phamos/phamos"),
             patch("frappe.enqueue") as enqueue,
         ):
-            analysis.enqueue_issue_analysis(payload, ["bug", "bug"], 42)
+            analysis.enqueue_issue_analysis(payload, ["bug", "bug", "phriend", "ready for bot"], 42)
         enqueue.assert_called_once_with(
             "phamos.gitlab_integration.issue_analysis.trigger_analysis_pipeline",
             queue="short",
@@ -123,6 +123,54 @@ class TestIssueAnalysis(FrappeTestCase):
             label="bug",
             ref="develop",
         )
+
+    def test_a_bug_without_phriend_does_not_start_a_pipeline(self):
+        payload = {
+            "object_attributes": {"action": "open", "iid": 7},
+            "project": {"path_with_namespace": "phamos/phamos", "default_branch": "develop"},
+        }
+        with (
+            patch("frappe.db.get_single_value", return_value="phamos/phamos"),
+            patch("frappe.enqueue") as enqueue,
+        ):
+            analysis.enqueue_issue_analysis(payload, ["bug"], 42)
+        enqueue.assert_not_called()
+
+        with (
+            patch("frappe.db.get_single_value", return_value="phamos/phamos"),
+            patch("frappe.enqueue") as enqueue,
+        ):
+            analysis.enqueue_issue_analysis(payload, ["bug", "phriend"], 42)
+        enqueue.assert_not_called()
+
+    def test_the_ci_job_skips_a_bug_without_phriend(self):
+        script = _ci_script()
+        posts = []
+
+        class FakeGitLab:
+            server = GITLAB
+
+            def get(self, path, **params):
+                return []
+
+            def post(self, path, payload):
+                posts.append(path)
+
+            def put(self, path, payload):
+                posts.append(path)
+
+            def download(self, url):
+                return None
+
+        posted = script.analyse_issue(FakeGitLab(), {
+            "iid": 7,
+            "title": "Save button does nothing",
+            "description": "Clicking save does nothing",
+            "labels": ["bug"],
+            "web_url": f"{PROJECT}/-/issues/7",
+        }, "bug")
+        self.assertFalse(posted)
+        self.assertEqual(posts, [])
 
     def test_the_pipeline_is_started_with_the_gitlab_settings_token(self):
         settings = MagicMock(gitlab_url=GITLAB + "/")
@@ -152,6 +200,7 @@ class TestIssueAnalysis(FrappeTestCase):
             "title": "Save button does nothing",
             "description": "Clicking save shows ![dialog](/uploads/abc/dialog.png)",
             "web_url": f"{PROJECT}/-/issues/7",
+            "labels": ["bug", "phriend", "ready for bot"],
         }
         notes = []
         posts = []
@@ -215,7 +264,7 @@ class TestIssueAnalysis(FrappeTestCase):
             "title": "Save button does nothing",
             "description": "Clicking save does nothing",
             "web_url": f"{PROJECT}/-/issues/7",
-            "labels": ["bug"],
+            "labels": ["bug", "phriend", "ready for bot"],
         }
         done_title, done_description = "Old question", "Already answered"
         done_digest = script._digest("question", done_title, done_description)
@@ -224,7 +273,7 @@ class TestIssueAnalysis(FrappeTestCase):
             "title": done_title,
             "description": done_description,
             "web_url": f"{PROJECT}/-/issues/8",
-            "labels": ["question"],
+            "labels": ["question", "phriend", "ready for bot"],
         }
         posts = []
 
@@ -234,7 +283,7 @@ class TestIssueAnalysis(FrappeTestCase):
 
             def get(self, path, **params):
                 if path == "/issues":
-                    return {"bug": [fresh], "question": [done]}.get(params.get("labels"), [])
+                    return {"bug,phriend,ready for bot": [fresh], "question,phriend,ready for bot": [done]}.get(params.get("labels"), [])
                 if path == "/issues/8/notes":
                     return [{"body": script.MARKER.format(label="question", digest=done_digest), "system": False}]
                 if path.endswith("/notes"):
@@ -277,13 +326,13 @@ class TestIssueAnalysis(FrappeTestCase):
                 self.server = server.rstrip("/")
 
             def get(self, path, **params):
-                if path == "/issues" and params.get("labels") == "bug":
+                if path == "/issues" and params.get("labels") == "bug,phriend,ready for bot":
                     return [{
                         "iid": 79,
                         "title": "Timesheet record",
                         "description": "How is a timesheet record created from the action panel?",
                         "web_url": f"{GITLAB}/phamos/developer/-/issues/79",
-                        "labels": ["bug"],
+                        "labels": ["bug", "phriend", "ready for bot"],
                     }]
                 if path.endswith("/notes"):
                     return []
@@ -357,6 +406,7 @@ class TestIssueAnalysis(FrappeTestCase):
             "title": "Timesheet record",
             "description": "How is a timesheet record created from the action panel?",
             "web_url": f"{PROJECT}/-/issues/9",
+            "labels": ["question", "phriend", "ready for bot"],
         }
         with tempfile.TemporaryDirectory() as root:
             os.makedirs(os.path.join(root, "phamos"))

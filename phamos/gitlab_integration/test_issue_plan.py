@@ -36,7 +36,7 @@ def _issue(**kwargs):
         "title": "Save button does nothing",
         "description": "Clicking save does nothing",
         "web_url": f"{PROJECT}/-/issues/7",
-        "labels": ["implementation plan"],
+        "labels": ["implementation plan", "phriend", "ready for bot"],
     }
     data.update(kwargs)
     return data
@@ -58,7 +58,9 @@ class TestIssuePlan(FrappeTestCase):
             patch("frappe.db.get_single_value", return_value="phamos/phamos"),
             patch("frappe.enqueue") as enqueue,
         ):
-            issue_plan.enqueue_issue_plan(payload, ["Doing", "workflow::implementation plan"], 42)
+            issue_plan.enqueue_issue_plan(
+                payload, ["Doing", "workflow::implementation plan", "phriend", "ready for bot"], 42,
+            )
         enqueue.assert_called_once()
         self.assertEqual(
             enqueue.call_args.kwargs["issue_iid"],
@@ -85,6 +87,25 @@ class TestIssuePlan(FrappeTestCase):
             )
         enqueue.assert_not_called()
 
+    def test_a_plan_without_phriend_does_not_start_a_pipeline(self):
+        payload = {
+            "object_attributes": {"action": "open", "iid": 7},
+            "project": {"path_with_namespace": "phamos/phamos", "default_branch": "develop"},
+        }
+        with (
+            patch("frappe.db.get_single_value", return_value="phamos/phamos"),
+            patch("frappe.enqueue") as enqueue,
+        ):
+            issue_plan.enqueue_issue_plan(payload, ["implementation plan"], 42)
+        enqueue.assert_not_called()
+
+        with (
+            patch("frappe.db.get_single_value", return_value="phamos/phamos"),
+            patch("frappe.enqueue") as enqueue,
+        ):
+            issue_plan.enqueue_issue_plan(payload, ["implementation plan", "phriend"], 42)
+        enqueue.assert_not_called()
+
     def test_a_different_project_does_not_start_a_pipeline(self):
         payload = {
             "object_attributes": {"action": "open", "iid": 7},
@@ -94,7 +115,7 @@ class TestIssuePlan(FrappeTestCase):
             patch("frappe.db.get_single_value", return_value="phamos/phamos"),
             patch("frappe.enqueue") as enqueue,
         ):
-            issue_plan.enqueue_issue_plan(payload, ["implementation plan"], 99)
+            issue_plan.enqueue_issue_plan(payload, ["implementation plan", "phriend", "ready for bot"], 99)
         enqueue.assert_not_called()
 
     def test_the_pipeline_is_started_with_the_plan_label(self):
@@ -126,7 +147,7 @@ class TestIssuePlan(FrappeTestCase):
                 "system": False,
                 "note": "Use the Sales Invoice.",
             },
-            "issue": {"iid": 7, "labels": [_label("implementation plan")]},
+            "issue": {"iid": 7, "labels": [_label("implementation plan"), _label("phriend"), _label("ready for bot")]},
             "project": {"id": 42, "path_with_namespace": "phamos/phamos", "default_branch": "develop"},
         }
         with (
@@ -564,7 +585,7 @@ class TestIssuePlan(FrappeTestCase):
         ):
             script.analysis()._SOURCE_CACHE = None
             script.poll(FakeGitLab())
-        self.assertEqual(seen["labels"], "implementation plan")
+        self.assertEqual(seen["labels"], "implementation plan,phriend,ready for bot")
         self.assertEqual(posts[-1], "/issues/9/notes")
 
     def test_planning_sends_matching_repository_code(self):

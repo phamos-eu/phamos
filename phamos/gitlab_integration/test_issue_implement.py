@@ -59,7 +59,7 @@ def _issue(**kwargs):
         "title": "Save button does nothing",
         "description": "Clicking save does nothing",
         "web_url": f"{PROJECT}/-/issues/7",
-        "labels": ["plan-drafted"],
+        "labels": ["plan-drafted", "phriend", "ready for bot"],
     }
     data.update(kwargs)
     return data
@@ -183,7 +183,7 @@ class TestIssueImplement(FrappeTestCase):
             patch("frappe.db.get_single_value", return_value="phamos/phamos"),
             patch("frappe.enqueue") as enqueue,
         ):
-            issue_implement.enqueue_issue_implement(payload, ["plan-drafted"], 42)
+            issue_implement.enqueue_issue_implement(payload, ["plan-drafted", "phriend", "ready for bot"], 42)
         enqueue.assert_called_once()
         self.assertEqual(enqueue.call_args.kwargs["issue_iid"], "7")
 
@@ -202,7 +202,7 @@ class TestIssueImplement(FrappeTestCase):
                         }
                     },
                 },
-                ["mr-opened"],
+                ["mr-opened", "phriend", "ready for bot"],
                 42,
             )
         enqueue.assert_called_once()
@@ -224,11 +224,30 @@ class TestIssueImplement(FrappeTestCase):
             patch("frappe.enqueue") as enqueue,
         ):
             issue_implement.enqueue_issue_implement(
-                payload, ["mr-opened", "Revision Needed"], 42,
+                payload, ["mr-opened", "Revision Needed", "phriend", "ready for bot"], 42,
             )
         enqueue.assert_called_once()
         self.assertEqual(enqueue.call_args.kwargs["issue_iid"], "2321")
         self.assertEqual(enqueue.call_args.kwargs["label"], "Revision Needed")
+
+    def test_a_draft_without_phriend_does_not_start_a_pipeline(self):
+        payload = {
+            "object_attributes": {"action": "open", "iid": 7},
+            "project": {"path_with_namespace": "phamos/phamos", "default_branch": "develop"},
+        }
+        with (
+            patch("frappe.db.get_single_value", return_value="phamos/phamos"),
+            patch("frappe.enqueue") as enqueue,
+        ):
+            issue_implement.enqueue_issue_implement(payload, ["plan-drafted"], 42)
+        enqueue.assert_not_called()
+
+        with (
+            patch("frappe.db.get_single_value", return_value="phamos/phamos"),
+            patch("frappe.enqueue") as enqueue,
+        ):
+            issue_implement.enqueue_issue_implement(payload, ["plan-drafted", "phriend"], 42)
+        enqueue.assert_not_called()
 
     def test_an_approved_summary_is_the_draft_plan(self):
         script = _ci_script()
@@ -250,7 +269,7 @@ class TestIssueImplement(FrappeTestCase):
             patch("frappe.db.get_single_value", return_value="phamos/phamos"),
             patch("frappe.enqueue") as enqueue,
         ):
-            issue_implement.enqueue_issue_implement(payload, ["plan-drafted"], 99)
+            issue_implement.enqueue_issue_implement(payload, ["plan-drafted", "phriend", "ready for bot"], 99)
         enqueue.assert_not_called()
 
     def test_the_pipeline_is_started_with_the_plan_drafted_label(self):
@@ -561,7 +580,7 @@ class TestIssueImplement(FrappeTestCase):
             patch.dict(os.environ, {"AI_ISSUE_REPO": root, "CI_COMMIT_REF_NAME": "develop"}),
         ):
             script.analysis()._SOURCE_CACHE = None
-            issue = _issue(labels=["mr-opened"])
+            issue = _issue(labels=["mr-opened", "phriend", "ready for bot"])
             gl = RecordingGitLab(
                 [{"id": 8, "body": plan, "system": False}],
                 mrs=[{
@@ -631,7 +650,7 @@ class TestIssueImplement(FrappeTestCase):
             patch.dict(os.environ, {"AI_ISSUE_REPO": root, "CI_COMMIT_REF_NAME": "develop"}),
         ):
             script.analysis()._SOURCE_CACHE = None
-            issue = _issue(labels=["mr-opened"])
+            issue = _issue(labels=["mr-opened", "phriend", "ready for bot"])
             gl = RecordingGitLab(
                 [{"id": 8, "body": plan, "system": False}],
                 mrs=[{
@@ -1385,7 +1404,7 @@ class TestIssueImplement(FrappeTestCase):
             "not the table of tasks under the chart.\n\n"
             "![chart](/uploads/chart.png)"
         )
-        issue = _issue(labels=["Revision Needed"])
+        issue = _issue(labels=["Revision Needed", "phriend", "ready for bot"])
         branch = script.branch_name(issue)
         gl = RecordingGitLab(
             [
@@ -1517,7 +1536,7 @@ class TestIssueImplement(FrappeTestCase):
             patch.object(script, "call_implement", side_effect=AssertionError("should not call")),
             patch.dict(os.environ, {"CI_COMMIT_REF_NAME": "develop"}),
         ):
-            posted = script.implement_issue(gl, _issue(labels=["Revision Needed"]))
+            posted = script.implement_issue(gl, _issue(labels=["Revision Needed", "phriend", "ready for bot"]))
 
         self.assertTrue(posted)
         note = next(payload["body"] for path, payload in gl.posts if path.endswith("/notes"))
@@ -1536,7 +1555,7 @@ class TestIssueImplement(FrappeTestCase):
             "On click of the graph, show a popup table like Touch Time, "
             "not the table of tasks under the chart."
         )
-        issue = _issue(labels=["Revision Needed"])
+        issue = _issue(labels=["Revision Needed", "phriend", "ready for bot"])
         old_branch = script.branch_name(issue)
         gl = RecordingGitLab(
             [
