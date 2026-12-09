@@ -12,5 +12,7 @@ def execute():
 			review.target_date_before = review.target_date
 		WHERE review.parenttype = 'Stakeholder Meeting'
 			AND meeting.docstatus = 0
+			AND review.planned_start_before IS NULL
+			AND review.target_date_before IS NULL
 		"""
 	)
