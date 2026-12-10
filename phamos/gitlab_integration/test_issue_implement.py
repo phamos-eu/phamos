@@ -1054,6 +1054,48 @@ class TestIssueImplement(FrappeTestCase):
         self.assertIn("phamos/page/dashboard.js", note)
         self.assertEqual(gl.puts[0]["add_labels"], "implement-failed")
 
+    def test_a_screen_change_without_a_page_file_is_not_opened(self):
+        script = _ci_script()
+        drawn = (
+            "## 2. What we will do\n\nEach idea you created gets a Delete action.\n\n"
+            "### What it will look like\n\n"
+            "```\n| Idea title | Actions |\n| Test idea  | [Delete] |\n```\n\n"
+            "## 3. Which files we change\n\n"
+            "Create phamos/api/idea_delete.py.\n\n"
+            "Files to change:\n"
+            "- phamos/api/idea_delete.py\n"
+            "- phamos/api/test_idea_delete.py\n"
+        )
+        self.assertTrue(script.screen_without_file(drawn))
+        named = drawn.replace(
+            "- phamos/api/idea_delete.py\n",
+            "- personal_frontend/src/views/Ideas.vue\n- phamos/api/idea_delete.py\n",
+        )
+        self.assertFalse(script.screen_without_file(named))
+        server_only = drawn.replace(
+            "```\n| Idea title | Actions |\n| Test idea  | [Delete] |\n```",
+            "No screen change. The person checks the idea is gone.",
+        )
+        self.assertFalse(script.screen_without_file(server_only))
+        self.assertFalse(script.screen_without_file(PLAN))
+
+        plan = _plan_script().comment_body(3, "plan", "6", drawn)
+        gl = RecordingGitLab([{"id": 8, "body": plan, "system": False}])
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch.object(script, "call_implement", side_effect=AssertionError("should not implement")),
+            patch.object(script, "run_git_publish", side_effect=AssertionError("should not push")),
+            patch.dict(os.environ, {"AI_ISSUE_REPO": root, "CI_COMMIT_REF_NAME": "develop"}),
+        ):
+            script.analysis()._SOURCE_CACHE = None
+            posted = script.implement_issue(gl, _issue())
+
+        self.assertTrue(posted)
+        note = next(payload["body"] for path, payload in gl.posts if path.endswith("/notes"))
+        self.assertIn("kind=failed", note)
+        self.assertIn("names no screen file", note)
+        self.assertEqual(gl.puts[0]["add_labels"], "implement-failed")
+
     def test_the_search_starts_from_the_files_named_in_the_plan(self):
         script = _ci_script()
         seen = {}
@@ -1085,13 +1127,13 @@ class TestIssueImplement(FrappeTestCase):
         self.assertIn("renderTouchTimeKpis", seen["code"])
         self.assertIn("phamos/gitlab_issue_dashboard.js", seen["code"])
 
-    def test_the_implement_prompt_uses_the_developer_and_tester_skills(self):
+    def test_the_implement_prompt_uses_the_senior_developer_skill(self):
         script = _ci_script()
         text = script.system_prompt()
-        self.assertIn("# Senior Software Developer", text)
         self.assertIn("# Senior Developer", text)
-        self.assertIn("# Senior Automation Tester", text)
-        self.assertIn("# Senior Software Tester", text)
+        self.assertNotIn("# Senior Software Developer", text)
+        self.assertNotIn("# Senior Automation Tester", text)
+        self.assertNotIn("# Senior Software Tester", text)
         self.assertIn("Return one JSON object", text)
         self.assertIn("## Description", text)
         self.assertIn("**Key changes:**", text)
@@ -1103,19 +1145,14 @@ class TestIssueImplement(FrappeTestCase):
         self.assertIn("everyday words", text)
         self.assertIn('"edits"', text)
         self.assertIn("Files to change", text)
-        self.assertIn("The senior developer implements the approved plan.", text)
-        self.assertIn("The senior tester writes the tests that prove it.", text)
-        self.assertIn("A test that cannot fail is not a test.", text)
+        self.assertIn("Do not stop after the new Python file", text)
+        self.assertIn("The senior developer implements the approved plan and writes the tests that prove it.", text)
+        self.assertIn("Do not hand this work to another role.", text)
+        self.assertIn("A change includes a test that fails without it.", text)
         self.assertIn("Prefer `frappe.get_doc`", text)
         self.assertNotIn("disable-model-invocation", text)
         shared = script.analysis()
-        roles = (
-            "senior-developer",
-            "senior-software-developer",
-            "senior-software-tester",
-            "senior-automation-tester",
-        )
-        self.assertIn(shared.role_preamble(*roles), text)
+        self.assertIn(shared.role_preamble("senior-developer"), text)
         self.assertEqual(script.MAX_TOKENS, 6000)
         self.assertIn("smallest edit", text)
         self.assertIn("Do not rewrite a file", text)
