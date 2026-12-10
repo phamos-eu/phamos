@@ -60,7 +60,12 @@ class TestHourUom(FrappeTestCase):
 			patch("frappe.msgprint") as msgprint,
 		):
 			self.assertEqual(_so_hour_items("_T-SO-1503"), [])
+			# asked again in the same request (another caller): no second alert
+			self.assertEqual(_so_hour_items("_T-SO-1503"), [])
 		msgprint.assert_called_once()
+
+	def tearDown(self):
+		frappe.flags.pop("mis_no_hour_items_alerted", None)
 
 
 class TestDeliveryNoteMonthlyImplementationSummary(FrappeTestCase):

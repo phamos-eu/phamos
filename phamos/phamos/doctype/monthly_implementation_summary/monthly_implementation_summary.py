@@ -45,6 +45,17 @@ def _so_hour_items(sales_order):
 		return hour_items
 	if len(items) == 1:
 		return items
+	_alert_no_hour_items(sales_order, hour_uom)
+	return []
+
+
+def _alert_no_hour_items(sales_order, hour_uom):
+	# Callers loop over all Sales Orders of an Implementation and may ask for the same one again
+	# in the same request: show the alert once per Sales Order per request.
+	alerted = frappe.flags.setdefault("mis_no_hour_items_alerted", set())
+	if sales_order in alerted:
+		return
+	alerted.add(sales_order)
 	frappe.msgprint(
 		frappe._("Sales Order {0} has no items with UOM {1}; its hours are counted as 0.").format(
 			sales_order, frappe.bold(hour_uom)
@@ -52,7 +63,6 @@ def _so_hour_items(sales_order):
 		indicator="orange",
 		alert=True,
 	)
-	return []
 
 
 def _get_month_date_range(year_str, month_name):
