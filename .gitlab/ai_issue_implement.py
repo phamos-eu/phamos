@@ -1581,7 +1581,10 @@ def call_implement(
             "The latest messages and the screenshots say what is still wrong. "
             "Keep the parts of the last merge request that already match. "
             "Change what those messages and screenshots ask for. "
-            "The code excerpts include the files on that merge request. "
+            "The code excerpts include the files on that merge request and the pages "
+            "in this app that match the message and the screenshots. "
+            "A missing button or other control is added on that existing page. "
+            "Do not add a new component that no page imports. "
             "Copy the exact lines from those excerpts when you edit. "
             "Return the JSON change. Do not answer in sentences.\n\n"
             f"{revision}\n\n"
@@ -2012,28 +2015,154 @@ def render_notes(notes):
     return "\n\n".join(lines)
 
 
-def revision_images(gl, issue, description, later, earlier):
-    """Screenshots from the latest comments, then the rest of the issue."""
+def _images_in(gl, issue, texts):
+    """Downloaded screenshots referenced by these texts, in order."""
     shared = analysis()
     web_url = shared.project_web_url(issue.get("web_url"))
-    texts = [note.get("body") or "" for note in later]
-    texts.append(description or "")
-    texts.extend(note.get("body") or "" for note in earlier)
-    urls = []
-    for text in texts:
-        for url in shared.image_urls(text, web_url, gl.server):
-            if url not in urls:
-                urls.append(url)
-            if len(urls) == shared.MAX_IMAGES:
-                break
-        if len(urls) == shared.MAX_IMAGES:
-            break
     images = []
-    for url in urls:
-        downloaded = gl.download(url)
-        if downloaded:
-            images.append(downloaded)
+    seen = set()
+    for text in texts:
+        for url in shared.image_urls(text or "", web_url, gl.server):
+            if url in seen:
+                continue
+            seen.add(url)
+            downloaded = gl.download(url)
+            if downloaded:
+                images.append(downloaded)
+            if len(images) == shared.MAX_IMAGES:
+                return images
     return images
+
+
+def revision_images(gl, issue, description, later, earlier):
+    """Screenshots added after the last merge request.
+
+    Older screenshots are used only when the new comments have none.
+    """
+    latest = _images_in(gl, issue, [note.get("body") or "" for note in later or []])
+    if latest:
+        return latest
+    return _images_in(
+        gl, issue,
+        [description or ""] + [note.get("body") or "" for note in earlier or []],
+    )
+
+
+_QUOTED_LABEL = re.compile(r"[\"“]([^\"”\n]{3,80})[\"”]|'([^'\n]{3,80})'")
+
+
+def labels_from_message(text):
+    """Phrases the person put in quotes. A sentence without quotes has none."""
+    found = []
+    for match in _QUOTED_LABEL.finditer(text or ""):
+        label = " ".join((match.group(1) or match.group(2) or "").split())
+        if label and label not in found:
+            found.append(label)
+        if len(found) == 8:
+            break
+    return found
+
+
+def _labels_from_reply(text):
+    match = re.search(r"\{.*\}", text or "", re.DOTALL)
+    if not match:
+        return []
+    try:
+        data = json.loads(match.group(0))
+    except json.JSONDecodeError:
+        return []
+    raw = data.get("labels") if isinstance(data, dict) else None
+    if not isinstance(raw, list):
+        return []
+    found = []
+    for label in raw:
+        if not isinstance(label, str):
+            continue
+        label = " ".join(label.split())
+        if len(label) < 3 or label in found:
+            continue
+        found.append(label)
+        if len(found) == 8:
+            break
+    return found
+
+
+def visible_labels(images):
+    """Button and title labels readable on the screenshots. Empty when none can be read."""
+    if not images:
+        return []
+    import anthropic
+
+    shared = analysis()
+    content = []
+    for index, (media_type, data) in enumerate(images[: shared.MAX_IMAGES], start=1):
+        content.append({"type": "text", "text": f"Screenshot {index}:"})
+        content.append({
+            "type": "image",
+            "source": {
+                "type": "base64",
+                "media_type": media_type,
+                "data": base64.standard_b64encode(data).decode(),
+            },
+        })
+    content.append({
+        "type": "text",
+        "text": (
+            "Read the words on these screenshots. Return one JSON object and nothing else: "
+            '{"labels":["Hand in for Vote"]}. '
+            "Include the page title and each button name, copied as they appear. "
+            "At most eight labels."
+        ),
+    })
+    try:
+        client = anthropic.Anthropic()
+        with client.messages.stream(
+            model=shared.MODEL,
+            max_tokens=400,
+            messages=[{"role": "user", "content": content}],
+        ) as stream:
+            response = stream.get_final_message()
+    except Exception as exc:
+        print(f"Could not read the revision screenshots ({exc}).")
+        return []
+    return _labels_from_reply(_message_text(response))
+
+
+def app_pages_for_labels(root, labels, char_limit=6_000):
+    """Excerpts of the app files that contain the labels from the message or the screenshots."""
+    wanted = []
+    for label in labels or []:
+        label = " ".join(str(label).split())
+        if len(label) < 3 or label in wanted:
+            continue
+        wanted.append(label)
+        if len(wanted) == 8:
+            break
+    if not wanted or not root or not os.path.isdir(root):
+        return ""
+    shared = analysis()
+    ranked = []
+    for rel, text in shared._source_files(root):
+        if not rel.endswith((".vue", ".js", ".py", ".html")):
+            continue
+        lowered = text.lower()
+        hits = [label for label in wanted if label.lower() in lowered]
+        if hits:
+            ranked.append((len(hits), rel, text, hits))
+    ranked.sort(key=lambda row: (-row[0], row[1]))
+    parts = []
+    used = 0
+    for _hits, rel, text, hits in ranked[:4]:
+        block = f"### {rel}\n" + shared._snippet(text, [label.lower() for label in hits], window_limit=4)
+        if used and used + len(block) > char_limit:
+            break
+        if len(block) > char_limit:
+            block = block[:char_limit]
+        parts.append(block)
+        used += len(block)
+    if not parts:
+        return ""
+    return "Pages in this app that match the message and the screenshots:\n\n" + "\n\n".join(parts)
 
 
 def _revision_usage(result, mr):
@@ -2089,6 +2218,13 @@ def revise_issue(gl, issue, notes):
         print(f"Issue #{issue_iid} has nothing to revise from.")
         return True
 
+    shared = analysis()
+    seen_labels = labels_from_message(feedback)
+    for label in visible_labels(images):
+        if label not in seen_labels:
+            seen_labels.append(label)
+    found_pages = app_pages_for_labels(shared.repo_root(), seen_labels)
+
     read_ref = revision_read_ref(gl, issue, previous)
     if not read_ref:
         finish(
@@ -2103,7 +2239,6 @@ def revise_issue(gl, issue, notes):
     plan = draft_text(notes) or ""
     changes = merge_request_changes(gl, previous)
     paths = merge_request_paths(gl, previous, changes)
-    shared = analysis()
     mr_code = merge_request_file_text(gl, paths, read_ref, feedback)
     focus = feedback or plan_search_text(plan) or (issue.get("title") or "")
     named = ""
@@ -2112,12 +2247,12 @@ def revise_issue(gl, issue, notes):
     code, _code_files = shared.relevant_code(
         focus,
         f"{issue.get('title') or ''}\n{description}",
-        feedback[:6000],
+        " ".join(seen_labels) + "\n" + feedback[:6000],
         file_limit=CODE_FILES,
-        char_limit=max(0, CODE_CHARS - len(mr_code) - len(named)),
+        char_limit=max(0, CODE_CHARS - len(found_pages) - len(mr_code) - len(named)),
         window_limit=5,
     )
-    code_text = "\n\n".join(part for part in (mr_code, named, code) if part)
+    code_text = "\n\n".join(part for part in (found_pages, mr_code, named, code) if part)
     previous_iid = previous.get("iid")
     merged = previous.get("state") == "merged"
     merged_note = ""
@@ -2130,8 +2265,15 @@ def revise_issue(gl, issue, notes):
             f"Each old and new string may be as long as one function, up to {REVISION_EDIT_CHARS} characters. "
             "Add a new test file only when no existing test covers this change.\n\n"
         )
+    page_note = ""
+    if found_pages:
+        page_note = (
+            "Edit the page listed under Pages in this app. "
+            "Do not add a new component that no page imports.\n\n"
+        )
     revision = (
         f"{merged_note}"
+        f"{page_note}"
         f"Last merge request !{previous_iid}: {previous.get('title') or ''}\n"
         f"{(previous.get('web_url') or '').strip()}\n\n"
         f"Description of !{previous_iid}:\n{(previous.get('description') or '(none)')[:2000]}\n\n"

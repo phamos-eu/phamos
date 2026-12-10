@@ -1531,6 +1531,7 @@ class TestIssueImplement(FrappeTestCase):
         with (
             tempfile.TemporaryDirectory() as root,
             patch.object(script, "call_implement", side_effect=implement),
+            patch.object(script, "visible_labels", return_value=[]),
             patch.object(script, "run_git_publish", side_effect=publish),
             patch.dict(os.environ, {"AI_ISSUE_REPO": root, "CI_COMMIT_REF_NAME": "develop"}),
         ):
@@ -1574,6 +1575,90 @@ class TestIssueImplement(FrappeTestCase):
         self.assertIn("revises !15", note)
         self.assertEqual(gl.puts[0]["add_labels"], "mr ready for merge")
         self.assertIn("Revision Needed", gl.puts[0]["remove_labels"])
+
+    def test_a_revision_finds_the_page_named_on_the_screenshot(self):
+        script = _ci_script()
+        self.assertEqual(
+            script._labels_from_reply('{"labels":["Hand in for Vote","Start writing"]}'),
+            ["Hand in for Vote", "Start writing"],
+        )
+        plan = _plan_script().comment_body(3, "plan", "6", PLAN)
+        opened = script.comment_body("mr", "Opened !15: Add delete\n" + PROJECT + "/-/merge_requests/15", "15")
+        issue = _issue(labels=["Revision Needed", "phriend", "ready for bot"])
+        branch = script.branch_name(issue)
+        gl = RecordingGitLab(
+            [
+                {"id": 8, "body": plan, "system": False},
+                {"id": 9, "body": opened, "system": False},
+                {
+                    "id": 4,
+                    "body": "Earlier screen.\n\n![old](/uploads/old.png)",
+                    "system": False,
+                    "author": {"username": "sonali.narkar"},
+                },
+                {
+                    "id": 10,
+                    "body": "The button is not visible.\n\n![idea](/uploads/idea.png)",
+                    "system": False,
+                    "author": {"username": "sonali.narkar"},
+                },
+            ],
+            mrs=[{
+                "iid": 15,
+                "state": "opened",
+                "source_branch": branch,
+                "title": "Add delete",
+                "description": "API only.",
+                "created_at": "2026-12-01T00:00:00Z",
+                "web_url": f"{PROJECT}/-/merge_requests/15",
+            }],
+            branches={branch},
+        )
+        downloaded = []
+
+        def download(url):
+            downloaded.append(url)
+            return ("image/png", b"png")
+
+        gl.download = download
+        seen = {}
+
+        def implement(*args, **kwargs):
+            seen["code"] = args[5]
+            seen["revision"] = kwargs.get("revision")
+            return {
+                "kind": "change",
+                "title": "Show Delete on the open idea",
+                "description": "The open idea has a Delete button.",
+                "files": [{
+                    "path": "phamos/api/test_idea_detail_delete.py",
+                    "content": "def test_delete():\n    pass\n",
+                }],
+                "token_usage": {"allowed": 16000, "input": 100, "output": 100},
+            }
+
+        def publish(_gl, **kwargs):
+            return {"iid": 22, "web_url": f"{PROJECT}/-/merge_requests/22", "title": kwargs["title"]}
+
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch.object(script, "call_implement", side_effect=implement),
+            patch.object(script, "visible_labels", return_value=["Hand in for Vote", "Start writing"]),
+            patch.object(script, "run_git_publish", side_effect=publish),
+            patch.dict(os.environ, {"AI_ISSUE_REPO": root, "CI_COMMIT_REF_NAME": "develop"}),
+        ):
+            page = os.path.join(root, "personal_frontend", "src", "views")
+            os.makedirs(page)
+            with open(os.path.join(page, "IdeaDetail.vue"), "w", encoding="utf-8") as handle:
+                handle.write("<template>\n<button>Hand in for Vote</button>\n<button>Start writing</button>\n</template>\n")
+            script.analysis()._SOURCE_CACHE = None
+            posted = script.implement_issue(gl, issue)
+
+        self.assertTrue(posted)
+        self.assertTrue(all(url.endswith("/idea.png") for url in downloaded))
+        self.assertIn("personal_frontend/src/views/IdeaDetail.vue", seen["code"])
+        self.assertIn("Hand in for Vote", seen["code"])
+        self.assertIn("Do not add a new component that no page imports.", seen["revision"])
 
     def test_revision_needed_without_a_merge_request_fails(self):
         script = _ci_script()
