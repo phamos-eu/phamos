@@ -34,7 +34,7 @@ question on every part, or on the last one with "ai_question": "last". Blocks fo
 configuration's order; with "order": "level" (modules only) the highest target level comes first, ties by the
 catalogue complexity of the module's web profile (Critical first), then the configuration's order.
 
-The sets themselves are #1788–#1792 and #2327; each one adds its module to SET_MODULES. A new set is one file plus
+The sets themselves are #1788–#1792 and #2325–#2327; each one adds its module to SET_MODULES. A new set is one file plus
 translations.
 """
 
@@ -63,7 +63,7 @@ CONFIGURATION_FIELDS = {"planned_hours_per_week"}
 KICKOFF = "kickoff"
 REFERENCE_SET = "reference_reading"  # #1792: listed only with the prospect's consent and a matching reference
 
-# Modules of the question sets, registered on first use (#1788–#1792, #2325 and #2327 add theirs here).
+# Modules of the question sets, registered on first use (#1788–#1792 and #2325–#2327 add theirs here).
 SET_MODULES = [
 	"phamos.configurator.followups.kickoff",
 	"phamos.configurator.followups.prior_erp_experience",
@@ -73,6 +73,7 @@ SET_MODULES = [
 	"phamos.configurator.followups.data_migration",
 	"phamos.configurator.followups.reference_reading",
 	"phamos.configurator.followups.todays_systems",
+	"phamos.configurator.followups.hardware_devices",
 	"phamos.configurator.followups.company_facts",
 ]
 

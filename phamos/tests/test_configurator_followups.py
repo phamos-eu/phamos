@@ -1048,8 +1048,9 @@ class TestTodaysSystems(FollowupTestBase):
 		self.assertIn(self.KEY, engine.remaining_sets(configuration))
 		definitions = [importlib.import_module(module).DEFINITION for module in followups.SET_MODULES]
 		with patch.dict(followups._registry, {d["key"]: d for d in reversed(definitions)}, clear=True):
-			self.assertEqual(followups.ordered_keys("")[-2:], [self.KEY, "company_facts"],
-				"unlisted sets in the order of SET_MODULES, not alphabetical")
+			keys = followups.ordered_keys("")
+			self.assertEqual(keys[-1], "company_facts", "unlisted sets in the order of SET_MODULES, not alphabetical")
+			self.assertLess(keys.index(self.KEY), keys.index("company_facts"))
 			self.assertEqual(followups.ordered_keys("company_facts")[:1], ["company_facts"], "a listed set comes first")
 
 	def test_one_program_is_required_and_the_rest_is_optional(self):
@@ -1072,6 +1073,67 @@ class TestTodaysSystems(FollowupTestBase):
 		for line in ("<li>The programs you use today: Lexware · invoices, stock · fast to type in, Excel</li>",
 				"<li>Which of your programs must keep running next to ERPNext?: CAD tool</li>",
 				"<li>How satisfied are you with your systems today overall?: 4</li>"):
+			self.assertIn(line, html)
+
+
+class TestHardwareDevices(FollowupTestBase):
+	"""The question set "Hardware and devices" (phamos/phamos#2326): two device lists, offered by modules."""
+
+	KEY = "hardware_devices"
+
+	def setUp(self):
+		super().setUp()
+		from phamos.configurator.followups.hardware_devices import DEFINITION
+
+		self.definition = DEFINITION
+		# The test configurations carry test modules only, so the answer tests skip the module check.
+		followups._registry[self.KEY] = {key: value for key, value in DEFINITION.items() if key != "offered"}
+
+	def row(self, configuration):
+		row = engine.schedule_set(configuration, self.KEY)
+		row.db_set("status", "Sent")
+		return row
+
+	def save(self, row, answers):
+		self.as_guest(engine.save_followup, row.name, self.token(row.name), answers, 1)
+
+	def test_offered_only_with_a_device_module(self):
+		offered = self.definition["offered"]
+		for module in ("Inventory", "Manufacturing", "HR & Payroll", "Quality Management"):
+			self.assertTrue(offered(frappe._dict(modules=[frappe._dict(module="Accounting"), frappe._dict(module=module)])), module)
+		self.assertFalse(offered(frappe._dict(modules=[frappe._dict(module="Accounting"), frappe._dict(module="CRM")])))
+		with patch.dict(followups._registry, {self.KEY: self.definition}):
+			self.assertNotIn(self.KEY, engine.remaining_sets(self.configuration(self.lead())), "test modules only")
+
+	def test_comes_after_todays_systems_and_before_company_facts(self):
+		definitions = [importlib.import_module(module).DEFINITION for module in followups.SET_MODULES]
+		with patch.dict(followups._registry, {d["key"]: d for d in reversed(definitions)}, clear=True):
+			self.assertEqual(followups.ordered_keys("")[-3:], ["todays_systems", self.KEY, "company_facts"])
+
+	def test_only_the_day_one_list_is_required(self):
+		row = self.row(self.configuration(self.lead()))
+		self.assertRaises(frappe.ValidationError, self.save, row, {"later": ["Scales"], "ownership": "Buy new"})
+		self.save(row, {"day_one": ["None"]})
+		self.assertEqual(frappe.db.get_value("Configurator Follow-up", row.name, "status"), "Completed")
+
+	def test_other_opens_a_text_under_its_own_list(self):
+		row = self.row(self.configuration(self.lead()))
+		self.save(row, {"day_one": ["Other"], "day_one_other": "Glue dispenser", "later_other": "dropped: Other not ticked"})
+		answers = {a.question_key: a.value_text for a in frappe.get_doc("Configurator Follow-up", row.name).answers}
+		self.assertEqual(answers.get("day_one_other"), "Glue dispenser")
+		self.assertNotIn("later_other", answers)
+
+	def test_the_digest_shows_both_lists(self):
+		from phamos.configurator.followups import digest
+
+		row = self.row(self.configuration(self.lead()))
+		self.save(row, {"day_one": ["Handheld scanners", "Label printers"], "later": ["Machines"],
+			"ownership": "Not decided yet", "machine_data": "CNC mill"})
+		html = digest.render_row(row.name)
+		for line in ("<li>Which devices must work from day one?: Handheld scanners, Label printers</li>",
+				"<li>Which would you like to add later?: Machines</li>",
+				"<li>Do you already have these devices, or will you buy new ones?: Not decided yet</li>",
+				"<li>If machines or other systems should send or receive data: which ones?: CNC mill</li>"):
 			self.assertIn(line, html)
 
 
