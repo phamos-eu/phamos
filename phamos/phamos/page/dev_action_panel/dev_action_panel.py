@@ -179,6 +179,14 @@ def get_active_session():
     return _get_active_session_raw(user)
 
 
+@frappe.whitelist()
+def get_my_designation():
+    """Job title shown under the user's name: the Designation of their active Employee, or None."""
+    return frappe.db.get_value(
+        "Employee", {"user_id": frappe.session.user, "status": "Active"}, "designation"
+    ) or None
+
+
 def _get_active_session_raw(user):
     """
     Internal (no whitelist) version — shared by get_my_issues() and get_active_session().

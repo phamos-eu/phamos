@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from "vue";
+import { computed, ref, onMounted } from "vue";
 
 const props = defineProps({
   projects: Array,
@@ -21,6 +21,13 @@ const emit = defineEmits(["select-project", "change-view", "toggle-mine", "sync"
 const user = frappe.session.user;
 const userName = frappe.user.full_name() || user;
 const userInitial = (userName[0] || "?").toUpperCase();
+
+// Job title from the user's Employee Designation (Developer, Project Manager, …); hidden when not set
+const designation = ref("");
+onMounted(async () => {
+  const r = await frappe.call({ method: "phamos.phamos.page.dev_action_panel.dev_action_panel.get_my_designation" });
+  designation.value = r.message || "";
+});
 
 function fmtElapsed(s) {
   if (!s) return "00:00:00";
@@ -56,7 +63,7 @@ const ISSUE_ICON = "M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00
       <div class="sb__avatar">{{ userInitial }}</div>
       <div class="sb__user-info">
         <div class="sb__user-name">{{ userName }}</div>
-        <div class="sb__user-role">Developer</div>
+        <div v-if="designation" class="sb__user-role">{{ designation }}</div>
       </div>
     </div>
 
