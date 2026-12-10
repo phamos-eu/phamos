@@ -7,7 +7,8 @@ Devices drive effort (drivers, label layouts, shop-floor screens, machine data) 
 only when step 1 lists a module where devices are common: stock, production, time clocks, quality checks (PM,
 2026-12-10). Two independent lists over the same devices, "from day one" and "later", instead of a second list limited
 to the first one's answers, which the engine can't do; a device ticked in both counts as a must. The other questions
-show to everyone, since show_if can't say "Machines in either list". One part; the engine adds the closing AI question.
+show to everyone, since show_if can't say "Machines in either list". "Other" opens a short text under its own
+list, for devices we don't list yet (PM, 2026-12-10); a curated list we can extend follows in its own issue. One part; the engine adds the closing AI question.
 """
 
 from frappe import _lt
@@ -26,6 +27,7 @@ DEVICES = [
 	("Cameras", _lt("Cameras", context=CONTEXT)),
 	("Machines", _lt("Machines", context=CONTEXT)),
 	("Time clocks", _lt("Time clocks")),
+	("Other", _lt("Other", context=CONTEXT)),
 	("None", _lt("None", context=CONTEXT)),
 ]
 
@@ -44,8 +46,12 @@ DEFINITION = {
 	"questions": [
 		{"key": "day_one", "type": "multi", "required": True,
 			"label": _lt("Which devices must work from day one?"), "options": DEVICES},
+		{"key": "day_one_other", "type": "text", "max_length": 140, "show_if": {"day_one": "Other"},
+			"label": _lt("Which other devices?")},
 		{"key": "later", "type": "multi",
 			"label": _lt("Which would you like to add later?"), "options": DEVICES},
+		{"key": "later_other", "type": "text", "max_length": 140, "show_if": {"later": "Other"},
+			"label": _lt("Which other devices?")},
 		{"key": "ownership", "type": "single",
 			"label": _lt("Do you already have these devices, or will you buy new ones?"),
 			"options": [("Already have", _lt("Already have")), ("Buy new", _lt("Buy new")),

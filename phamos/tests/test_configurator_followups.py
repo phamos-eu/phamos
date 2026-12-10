@@ -1116,6 +1116,13 @@ class TestHardwareDevices(FollowupTestBase):
 		self.save(row, {"day_one": ["None"]})
 		self.assertEqual(frappe.db.get_value("Configurator Follow-up", row.name, "status"), "Completed")
 
+	def test_other_opens_a_text_under_its_own_list(self):
+		row = self.row(self.configuration(self.lead()))
+		self.save(row, {"day_one": ["Other"], "day_one_other": "Glue dispenser", "later_other": "dropped: Other not ticked"})
+		answers = {a.question_key: a.value_text for a in frappe.get_doc("Configurator Follow-up", row.name).answers}
+		self.assertEqual(answers.get("day_one_other"), "Glue dispenser")
+		self.assertNotIn("later_other", answers)
+
 	def test_the_digest_shows_both_lists(self):
 		from phamos.configurator.followups import digest
 
