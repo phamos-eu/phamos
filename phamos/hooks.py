@@ -134,8 +134,6 @@ app_include_js = [
     "checklist_dialog.bundle.js",  # Linked Checklists dialog (hashed bundle, see above)
     "web_profile_form.bundle.js",  # Web Profile forms: missing-translation hint, preview link
     "phriend.bundle.js",  # Phriend: screenshot + comment -> Issue (#1850)
-    # Desk stores this page in localStorage and then skips the server copy.
-    "/assets/phamos/js/gitlab_issue_dashboard_page_cache.js",
 ]
 
 
