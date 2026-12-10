@@ -4559,3 +4559,24 @@ Program,Programm
 Which of your programs must keep running next to ERPNext?,Welche Ihrer Programme müssen neben ERPNext weiterlaufen?
 How satisfied are you with your systems today overall?,Wie zufrieden sind Sie insgesamt mit Ihren heutigen Systemen?
 "1 = not satisfied, 5 = very satisfied","1 = nicht zufrieden, 5 = sehr zufrieden"
+Handheld scanners,Handscanner
+Label printers,Etikettendrucker
+RFID terminals,RFID-Terminals
+Tablets on the shop floor,Tablets in der Produktion oder im Lager
+Scales,Waagen,Configurator follow-up
+Cameras,Kameras,Configurator follow-up
+Machines,Maschinen,Configurator follow-up
+Time clocks,Zeiterfassungsterminals
+Hardware and devices,Hardware und Geräte
+"The devices that should work with ERPNext, from day one or later.","Die Geräte, die mit ERPNext arbeiten sollen, ab dem ersten Tag oder später."
+"Scanners, printers, terminals or machines often decide how smooth daily work is. Which of them should work with ERPNext?","Scanner, Drucker, Terminals oder Maschinen entscheiden oft, wie reibungslos die tägliche Arbeit läuft. Welche davon sollen mit ERPNext arbeiten?"
+Which devices must work from day one?,Welche Geräte müssen ab dem ersten Tag funktionieren?
+Which would you like to add later?,Welche möchten Sie später ergänzen?
+"Do you already have these devices, or will you buy new ones?","Haben Sie diese Geräte schon, oder kaufen Sie neue?"
+Already have,Schon vorhanden
+Buy new,Neu kaufen
+Both,Beides,Configurator follow-up
+Not decided yet,Noch nicht entschieden
+If machines or other systems should send or receive data: which ones?,Falls Maschinen oder andere Systeme Daten senden oder empfangen sollen: welche?
+Anything else we should know about devices or the shop floor?,"Gibt es noch etwas, das wir über Geräte oder die Produktion wissen sollten?"
+Which other devices?,Welche anderen Geräte?
