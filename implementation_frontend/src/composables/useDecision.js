@@ -5,7 +5,7 @@ import { reactive, ref } from "vue"
 import { call } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
 import { notifySuccess } from "@spa/utils/notify.js"
-import { ACTIONS, CHANGE_API, doneMessage, reasonFor } from "../utils/decisions.js"
+import { ACTIONS, CHANGE_API, doneMessage, reasonFor, targetName } from "../utils/decisions.js"
 
 const DIALOG_TEXT = {
 	reject: () => ({ title: __("Reject the proposal"), confirm: __("Reject") }),
@@ -18,8 +18,9 @@ const DIALOG_TEXT = {
  * shows a failure that happened outside the dialog.
  */
 export function useDecision({ onDone, onError } = {}) {
-	// the change whose decision is on its way, so its buttons wait
+	// the change whose decision is on its way, so its buttons wait, and which button spins
 	const busy = ref(null)
+	const busyAction = ref(null)
 	const dialog = reactive({ open: false, title: "", confirm: "", target: "", reason: "", required: false, error: "", change: null, action: null })
 
 	function act(change, action) {
@@ -28,7 +29,7 @@ export function useDecision({ onDone, onError } = {}) {
 		Object.assign(dialog, {
 			...DIALOG_TEXT[action](),
 			open: true,
-			target: `${__(change.change_type)} · ${change.target?.label || ""}`,
+			target: `${__(change.change_type)} · ${targetName(change)}`,
 			reason: "",
 			required: reasonFor(action) === "required",
 			error: "",
@@ -47,6 +48,7 @@ export function useDecision({ onDone, onError } = {}) {
 
 	async function send(change, action, reason) {
 		busy.value = change.name
+		busyAction.value = action
 		try {
 			const status = await call(`${CHANGE_API}.${ACTIONS[action].method}`, { name: change.name, ...(reason !== undefined ? { reason } : {}) })
 			dialog.open = false
@@ -57,9 +59,10 @@ export function useDecision({ onDone, onError } = {}) {
 			else onError?.(message)
 		} finally {
 			busy.value = null
+			busyAction.value = null
 			await onDone?.()
 		}
 	}
 
-	return { busy, dialog, act, submitDialog }
+	return { busy, busyAction, dialog, act, submitDialog }
 }
