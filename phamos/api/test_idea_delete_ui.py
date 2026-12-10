@@ -34,4 +34,5 @@ class TestIdeaDeleteButton(FrappeTestCase):
 	def test_button_is_shown_only_to_the_creator(self):
 		source = button_source()
 		self.assertIn('v-if="canDelete"', source)
-		self.assertIn("props.idea.owner === currentUser()", source)
+		self.assertIn("ownerName.value === currentUser()", source)
+		self.assertIn("frappe.client.get_value", source)

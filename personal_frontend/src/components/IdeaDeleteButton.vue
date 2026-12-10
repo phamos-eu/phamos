@@ -11,7 +11,7 @@
 </template>
 
 <script setup>
-import { computed, ref } from "vue"
+import { computed, onMounted, ref } from "vue"
 import { useRouter } from "vue-router"
 
 const props = defineProps({
@@ -29,8 +29,28 @@ function currentUser() {
 	return match ? decodeURIComponent(match[1]) : ""
 }
 
+// The page may not send the owner, so we read it from the server when it is missing.
+const loadedOwner = ref("")
+const ownerName = computed(() => (props.idea && props.idea.owner) || loadedOwner.value)
+
+onMounted(async () => {
+	if (!props.idea || props.idea.owner || !props.idea.name) return
+	try {
+		const filters = encodeURIComponent(JSON.stringify({ name: props.idea.name }))
+		const response = await fetch(
+			`/api/method/frappe.client.get_value?doctype=Idea&fieldname=owner&filters=${filters}`,
+			{ credentials: "include" }
+		)
+		if (!response.ok) return
+		const data = await response.json()
+		loadedOwner.value = (data && data.message && data.message.owner) || ""
+	} catch (e) {
+		// no owner, so no button
+	}
+})
+
 // Only the creator may delete. The server checks this again.
-const canDelete = computed(() => !!props.idea && props.idea.owner === currentUser())
+const canDelete = computed(() => !!props.idea && !!ownerName.value && ownerName.value === currentUser())
 
 async function onDelete() {
 	if (!window.confirm("Delete this idea? This cannot be undone.")) return

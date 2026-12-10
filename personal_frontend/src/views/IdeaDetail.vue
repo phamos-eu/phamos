@@ -1,4 +1,5 @@
 <template>
+	<IdeaDeleteButton :idea="idea" />
 	<div class="flex h-full min-h-0 bg-surface-gray-1">
 		<div class="h-full min-h-0 flex-1 overflow-y-auto p-5">
 			<div class="flex flex-col gap-4">
@@ -187,6 +188,7 @@
 </template>
 
 <script setup>
+import IdeaDeleteButton from "../components/IdeaDeleteButton.vue"
 import { computed, nextTick, onMounted, ref, watch } from "vue"
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from "vue-router"
 import { Badge, call } from "frappe-ui"

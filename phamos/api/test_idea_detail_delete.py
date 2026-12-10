@@ -43,10 +43,13 @@ class TestIdeaDetailDelete(FrappeTestCase):
 		self.assertIn("IdeaDeleteButton", source)
 		self.assertIn("<IdeaDeleteButton", source)
 
-	def test_get_idea_returns_the_owner(self):
-		sources = get_idea_sources()
-		self.assertTrue(sources, "get_idea was not found")
-		self.assertTrue(
-			any('"owner"' in body or "'owner'" in body for body in sources),
-			"get_idea must include owner",
+	def test_button_finds_the_owner_when_the_page_sends_none(self):
+		app_path = frappe.get_app_path("phamos")
+		path = os.path.join(
+			os.path.dirname(app_path), "personal_frontend", "src", "components", "IdeaDeleteButton.vue"
 		)
+		with open(path, encoding="utf-8") as handle:
+			source = handle.read()
+		self.assertIn("frappe.client.get_value", source)
+		self.assertIn("fieldname=owner", source)
+		self.assertIn("!!ownerName.value", source)
