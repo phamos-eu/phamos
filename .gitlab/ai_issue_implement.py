@@ -1635,12 +1635,15 @@ def call_implement(
     replace_reply = False
     for attempt in range(MAX_CONTINUATIONS + 1):
         try:
-            response = client.messages.create(
+            # A long max_tokens is refused unless the reply is streamed. The SDK
+            # estimates more than 10 minutes once the budget passes about 21,000 tokens.
+            with client.messages.stream(
                 model=shared.MODEL,
                 max_tokens=budget,
                 system=system,
                 messages=messages,
-            )
+            ) as stream:
+                response = stream.get_final_message()
         except anthropic.APIStatusError as exc:
             shared.fail(f"Anthropic API error: {exc.status_code} {exc.message}")
         except anthropic.APIConnectionError as exc:

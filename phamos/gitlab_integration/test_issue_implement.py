@@ -85,6 +85,15 @@ def _http(code):
     )
 
 
+def _stream(response):
+    """A streamed message whose final message is `response`."""
+    stream = MagicMock()
+    stream.__enter__.return_value = stream
+    stream.__exit__.return_value = False
+    stream.get_final_message.return_value = response
+    return stream
+
+
 def _change():
     return {
         "kind": "change",
@@ -1176,7 +1185,7 @@ class TestIssueImplement(FrappeTestCase):
             response.stop_reason = "max_tokens"
             response.content = [block]
             client = MagicMock()
-            client.messages.create.return_value = response
+            client.messages.stream.return_value = _stream(response)
             anthropic = types.ModuleType("anthropic")
             anthropic.Anthropic = MagicMock(return_value=client)
             anthropic.APIStatusError = type("APIStatusError", (Exception,), {})
@@ -1212,7 +1221,7 @@ class TestIssueImplement(FrappeTestCase):
             response.content = [block]
             blocks.append(response)
         client = MagicMock()
-        client.messages.create.side_effect = blocks
+        client.messages.stream.side_effect = [_stream(response) for response in blocks]
         anthropic = types.ModuleType("anthropic")
         anthropic.Anthropic = MagicMock(return_value=client)
         anthropic.APIStatusError = type("APIStatusError", (Exception,), {})
@@ -1224,7 +1233,7 @@ class TestIssueImplement(FrappeTestCase):
             )
         self.assertEqual(result["kind"], "change")
         self.assertIn("TOUCH_TIME_SUBQUERY_SQL", result["notes"])
-        follow = client.messages.create.call_args_list[1].kwargs["messages"]
+        follow = client.messages.stream.call_args_list[1].kwargs["messages"]
         self.assertEqual(follow[2]["content"], script._JSON_ONLY)
 
     def test_joining_a_continuation_keeps_indentation_and_a_shared_quote(self):
@@ -1272,7 +1281,7 @@ class TestIssueImplement(FrappeTestCase):
             response.content = [block]
             responses.append(response)
         client = MagicMock()
-        client.messages.create.side_effect = responses
+        client.messages.stream.side_effect = [_stream(response) for response in responses]
         anthropic = types.ModuleType("anthropic")
         anthropic.Anthropic = MagicMock(return_value=client)
         anthropic.APIStatusError = type("APIStatusError", (Exception,), {})
@@ -1288,8 +1297,8 @@ class TestIssueImplement(FrappeTestCase):
             posted = script.implement_issue(gl, _issue())
 
         self.assertTrue(posted)
-        self.assertEqual(client.messages.create.call_count, 2)
-        continued = client.messages.create.call_args_list[1].kwargs["messages"]
+        self.assertEqual(client.messages.stream.call_count, 2)
+        continued = client.messages.stream.call_args_list[1].kwargs["messages"]
         self.assertEqual(continued[1], {"role": "assistant", "content": head})
         self.assertEqual(continued[2]["content"], script._CONTINUE)
         self.assertEqual(published["branch"], "phamos/phamos#7_develop")
