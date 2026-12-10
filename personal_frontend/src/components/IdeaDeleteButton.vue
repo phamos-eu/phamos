@@ -11,7 +11,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from "vue"
+import { computed, ref, watch } from "vue"
 import { useRouter } from "vue-router"
 
 const props = defineProps({
@@ -33,21 +33,31 @@ function currentUser() {
 const loadedOwner = ref("")
 const ownerName = computed(() => (props.idea && props.idea.owner) || loadedOwner.value)
 
-onMounted(async () => {
-	if (!props.idea || props.idea.owner || !props.idea.name) return
+async function loadOwner(name, hasOwner) {
+	loadedOwner.value = ""
+	if (!name || hasOwner) return
 	try {
-		const filters = encodeURIComponent(JSON.stringify({ name: props.idea.name }))
+		const filters = encodeURIComponent(JSON.stringify({ name }))
 		const response = await fetch(
 			`/api/method/frappe.client.get_value?doctype=Idea&fieldname=owner&filters=${filters}`,
 			{ credentials: "include" }
 		)
 		if (!response.ok) return
 		const data = await response.json()
+		// ignore a late answer for an idea that is no longer open
+		if (!props.idea || props.idea.name !== name) return
 		loadedOwner.value = (data && data.message && data.message.owner) || ""
 	} catch (e) {
 		// no owner, so no button
 	}
-})
+}
+
+// Look the owner up again each time another idea is opened.
+watch(
+	() => props.idea && props.idea.name,
+	(name) => loadOwner(name, props.idea && props.idea.owner),
+	{ immediate: true }
+)
 
 // Only the creator may delete. The server checks this again.
 const canDelete = computed(() => !!props.idea && !!ownerName.value && ownerName.value === currentUser())

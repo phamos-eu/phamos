@@ -1,5 +1,4 @@
 <template>
-	<IdeaDeleteButton :idea="idea" />
 	<div class="flex h-full min-h-0 bg-surface-gray-1">
 		<div class="h-full min-h-0 flex-1 overflow-y-auto p-5">
 			<div class="flex flex-col gap-4">
@@ -32,6 +31,7 @@
 						/>
 						<div class="flex items-center gap-3 pt-2">
 							<DocSyncBanner :autosave="autosave" />
+							<IdeaDeleteButton :key="idea.name" :idea="idea" />
 							<!-- Hand in for vote (#1842): open to every cockpit user; the badge shows the votes so far. -->
 							<template v-if="idea.vote_status">
 								<router-link :to="{ name: 'IdeaVoteDetail', params: { name: idea.name } }">
