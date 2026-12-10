@@ -29,6 +29,40 @@ class TestMonthlyImplementationSummary(FrappeTestCase):
 	pass
 
 
+class TestHourUom(FrappeTestCase):
+	"""#1503: the UOM that counts as hours comes from Phamos Settings, "Hour" when it's empty."""
+
+	def _items(self, *uoms):
+		return [frappe._dict(name=f"row{i}", uom=u, stock_uom=u) for i, u in enumerate(uoms)]
+
+	def test_hour_uom_from_settings(self):
+		from phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary import _get_hour_uom
+
+		with patch("frappe.db.get_single_value", return_value="Stunde"):
+			self.assertEqual(_get_hour_uom(), "Stunde")
+		with patch("frappe.db.get_single_value", return_value=None):
+			self.assertEqual(_get_hour_uom(), "Hour")
+
+	def test_so_hour_items_uses_configured_uom(self):
+		from phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary import _so_hour_items
+
+		items = self._items("Stunde", "Nos")
+		with patch("frappe.get_all", return_value=items), patch(f"{MOD}._get_hour_uom", return_value="Stunde"):
+			self.assertEqual([i.name for i in _so_hour_items("_T-SO-1503")], ["row0"])
+
+	def test_so_hour_items_without_hour_line_alerts(self):
+		from phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary import _so_hour_items
+
+		items = self._items("Stunde", "Nos")
+		with (
+			patch("frappe.get_all", return_value=items),
+			patch(f"{MOD}._get_hour_uom", return_value="Hour"),
+			patch("frappe.msgprint") as msgprint,
+		):
+			self.assertEqual(_so_hour_items("_T-SO-1503"), [])
+		msgprint.assert_called_once()
+
+
 class TestDeliveryNoteMonthlyImplementationSummary(FrappeTestCase):
 	"""The Delivery Note shows its MIS in the "phamos" section at the top of the form."""
 
