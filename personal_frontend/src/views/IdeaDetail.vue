@@ -31,6 +31,7 @@
 						/>
 						<div class="flex items-center gap-3 pt-2">
 							<DocSyncBanner :autosave="autosave" />
+							<IdeaDeleteButton :key="idea.name" :idea="idea" />
 							<!-- Hand in for vote (#1842): open to every cockpit user; the badge shows the votes so far. -->
 							<template v-if="idea.vote_status">
 								<router-link :to="{ name: 'IdeaVoteDetail', params: { name: idea.name } }">
@@ -187,6 +188,7 @@
 </template>
 
 <script setup>
+import IdeaDeleteButton from "../components/IdeaDeleteButton.vue"
 import { computed, nextTick, onMounted, ref, watch } from "vue"
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from "vue-router"
 import { Badge, call } from "frappe-ui"
