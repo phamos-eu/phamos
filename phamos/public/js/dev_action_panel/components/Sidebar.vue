@@ -25,8 +25,12 @@ const userInitial = (userName[0] || "?").toUpperCase();
 // Job title from the user's Employee Designation (Developer, Project Manager, …); hidden when not set
 const designation = ref("");
 onMounted(async () => {
-  const r = await frappe.call({ method: "phamos.phamos.page.dev_action_panel.dev_action_panel.get_my_designation" });
-  designation.value = r.message || "";
+  try {
+    const r = await frappe.call({ method: "phamos.phamos.page.dev_action_panel.dev_action_panel.get_my_designation" });
+    designation.value = r.message || "";
+  } catch (e) {
+    designation.value = "";
+  }
 });
 
 function fmtElapsed(s) {
