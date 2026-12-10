@@ -314,7 +314,8 @@
 			</div>
 			<!--
 				The map (#2089): a view onto a canvas that can be bigger than the window. Drag or scroll to
-				look around (it bounces at the edges), Ctrl/⌘ + scroll or the buttons to zoom. In a meeting
+				look around (it bounces at the edges), Ctrl/⌘ + scroll or the buttons to zoom. The frame has
+				rounded corners, the map in it does not: its fog moves with it. In a meeting
 				it is the mini map at the bottom left, with its own zoom. The canvas holds the background
 				image (it may reach beyond the grid; those parts are dimmed) and the walkable grid.
 			-->
@@ -322,7 +323,7 @@
 				v-if="me"
 				class="ophice-viewport overflow-hidden"
 				:class="[
-					meetingArea ? (inTiles ? 'z-20 rounded-xl bg-surface-gray-2' : 'absolute z-20 rounded-lg border border-outline-gray-2 bg-surface-gray-2 shadow-xl') : 'absolute inset-0',
+					meetingArea ? (inTiles ? 'z-20 rounded-xl bg-surface-gray-2' : 'absolute z-20 rounded-lg border border-outline-gray-2 bg-surface-gray-2 shadow-xl') : 'absolute inset-0 rounded-xl',
 					{ 'cursor-crosshair': placingPin || placingFlag },
 				]"
 				:style="viewportStyle"

@@ -65,12 +65,12 @@ const box = computed(() => ({
 	height: `${props.placement.height * props.tile}px`,
 }))
 
-// The map's edge (#2139): rounded, darker towards the rim, moving like a slow tide. Sizes follow
-// the image's size on screen.
+// The map's edge (#2139): darker towards the rim, moving like a slow tide. Sizes follow the image's
+// size on screen. The corners are square: the frame the map shows in is the rounded part.
 const SIDES = ["top", "right", "bottom", "left"]
 const edgeVars = computed(() => {
 	const short = Math.min(props.placement.width, props.placement.height) * props.tile
-	return { "--edge": `${Math.round(short * 0.07)}px`, "--round": `${Math.round(short * 0.05)}px` }
+	return { "--edge": `${Math.round(short * 0.07)}px`, "--corner": `${Math.round(short * 0.05)}px` }
 })
 
 // Wave speeds in seconds: primes, so the waves never line up the same way again (they would after
@@ -141,19 +141,17 @@ function round(value) {
 </script>
 
 <style scoped>
-/* Soft, rounded edges of the map (#2139), like the cockpit glow: the image darkens towards its
+/* Soft edges of the map (#2139), like the cockpit glow: the image darkens towards its
    rim and fades out, so the map ends like a horizon, not a cut. A slow tide breathes in and out and
    faint waves run along each side, clockwise. Only transform and opacity move (the compositor);
    no script runs per frame. */
 .bg-image {
 	--fade-out: 2.5%;
 	--shade: rgb(15 23 42 / 0.42);
-	border-radius: var(--round);
 }
 /* The fade-out sits on the still image only: a mask on the parent would make the browser
    recomposite the whole image for every frame of the waves. */
 .bg-image__img {
-	border-radius: inherit;
 	-webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade-out), #000 calc(100% - var(--fade-out)), transparent),
 		linear-gradient(to bottom, transparent, #000 var(--fade-out), #000 calc(100% - var(--fade-out)), transparent);
 	-webkit-mask-composite: source-in;
@@ -161,10 +159,9 @@ function round(value) {
 		linear-gradient(to bottom, transparent, #000 var(--fade-out), #000 calc(100% - var(--fade-out)), transparent);
 	mask-composite: intersect;
 }
-/* The rim: an inset shadow follows the rounded corners. */
+/* The rim: an inset shadow along all four sides. */
 .bg-image__shade,
 .bg-image__tide {
-	border-radius: inherit;
 	box-shadow: inset 0 0 var(--edge) calc(var(--edge) * 0.35) var(--shade);
 }
 /* The tide: a second rim that grows a little and fades, so the dark edge breathes in and out. */
@@ -191,16 +188,16 @@ function round(value) {
 	left: 0;
 	right: 0;
 	height: var(--edge);
-	-webkit-mask-image: linear-gradient(to right, transparent, #000 var(--round), #000 calc(100% - var(--round)), transparent);
-	mask-image: linear-gradient(to right, transparent, #000 var(--round), #000 calc(100% - var(--round)), transparent);
+	-webkit-mask-image: linear-gradient(to right, transparent, #000 var(--corner), #000 calc(100% - var(--corner)), transparent);
+	mask-image: linear-gradient(to right, transparent, #000 var(--corner), #000 calc(100% - var(--corner)), transparent);
 }
 .bg-image__edge--left,
 .bg-image__edge--right {
 	top: 0;
 	bottom: 0;
 	width: var(--edge);
-	-webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--round), #000 calc(100% - var(--round)), transparent);
-	mask-image: linear-gradient(to bottom, transparent, #000 var(--round), #000 calc(100% - var(--round)), transparent);
+	-webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--corner), #000 calc(100% - var(--corner)), transparent);
+	mask-image: linear-gradient(to bottom, transparent, #000 var(--corner), #000 calc(100% - var(--corner)), transparent);
 }
 .bg-image__edge--top { top: 0; }
 .bg-image__edge--bottom { bottom: 0; }
