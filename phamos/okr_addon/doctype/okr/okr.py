@@ -4,7 +4,7 @@
 import re
 import frappe
 from frappe import _
-from frappe.utils import nowdate, add_days, getdate, escape_html
+from frappe.utils import nowdate, add_days, add_months, getdate, escape_html
 from frappe.model.document import Document
 
 # ID format: YYYY-Qx-#### (e.g. 2026-Q1-0001)
@@ -757,13 +757,6 @@ def get_measurable_summary_static(okr_name):
     doc = frappe.get_doc("OKR", okr_name)
     return doc.get_measurable_summary()
 
-# Server-side functions for frontend calls
-@frappe.whitelist()
-def get_measurable_summary_for_frontend(okr_name):
-    """Get measurable summary for frontend display"""
-    doc = frappe.get_doc("OKR", okr_name)
-    return doc.get_measurable_summary()
-
 def parse_parent_kra(value):
     """
     Parse parent_kra stored value: "metric_name" or "metric_name||idx" for duplicate KRs.
@@ -939,60 +932,73 @@ def get_child_kra_progress(okr_name):
         frappe.log_error(f"Error getting child KRA progress: {str(e)}")
         return []
 
-@frappe.whitelist()
-def get_child_okrs(okr_name):
-    """Get child OKRs for an OKR (OKRs that have this OKR as their parent_okr)"""
-    child_okrs = []
 
-    if not okr_name:
-        return child_okrs
+# OKR Progress section of the OKR form (#2309)
+CADENCE_MONTHS = {"Monthly": 1, "Quarterly": 3, "Annual": 12}
+BEHIND_MARGIN = 10  # percentage points below where progress should be today
 
-    # Get OKRs that have this OKR as parent (parent_okr = this OKR's name)
-    child_okrs = frappe.get_all(
+
+@frappe.whitelist(methods=["GET"])
+def get_okr_progress(okr: str) -> dict:
+    """The key result rows of the OKR and its direct child OKRs, each with a status.
+
+    A child OKR has the index of the row it feeds (its Parent KR) in "row", else None.
+    """
+    doc = frappe.get_doc("OKR", okr)
+    doc.check_permission("read")
+    months = CADENCE_MONTHS.get(doc.okr_cadence, 3)
+
+    rows = []
+    for row in doc.measurables or []:
+        percent = row.percent_complete or 0
+        due = row.time_bound or doc.target_date
+        rows.append(
+            {
+                "title": row.kr_title or row.metric_name,
+                "current": row.current_value or 0,
+                "committed": row.committed_target or 0,
+                "percent": percent,
+                "date": due,
+                "status": okr_progress_status(percent, due, months),
+            }
+        )
+
+    children = frappe.get_list(
         "OKR",
-        filters={"parent_okr": okr_name},
-        fields=["name", "title", "progress", "okr_score", "responsible_person",
-               "target_date", "risk_status", "confidence_level", "okr_type"],
-        order_by="creation desc"
+        filters={"parent_okr": okr},
+        fields=["name", "title", "progress", "target_date", "okr_type", "okr_cadence", "parent_kra"],
+        order_by="creation asc",
     )
+    for child in children:
+        kr_row = _parent_kr_row(doc, child.parent_kra) if child.parent_kra else None
+        child.row = doc.measurables.index(kr_row) if kr_row else None
+        child.percent = child.progress or 0
+        child.date = child.target_date
+        child_months = CADENCE_MONTHS.get(child.okr_cadence, 3)
+        child.status = okr_progress_status(child.percent, child.target_date, child_months)
 
-    # Add status category and format data
-    for child in child_okrs:
-        child['status_category'] = _get_status_category_for_okr(child)
-        child['progress_display'] = f"{child.get('progress', 0):.1f}%"
-        child['score_display'] = f"{child.get('okr_score', 0):.2f}"
+    return {"rows": rows, "children": children}
 
-    return child_okrs
 
-def _get_status_category_for_okr(okr):
-    """Get status category for an OKR based on progress and target date"""
-    progress = okr.get('progress', 0) or 0
-    target_date = okr.get('target_date')
+def okr_progress_status(percent, due_date, months=3, today=None) -> str:
+    """done, overdue, behind or on track.
 
-    if not target_date:
-        if progress >= 100:
-            return 'completed'
-        elif progress >= 70:
-            return 'on_track'
-        else:
-            return 'at_risk'
+    OKRs have no start date: the period starts one cadence (months) before the due date.
+    Behind: more than BEHIND_MARGIN points below where progress should be today.
+    """
+    if (percent or 0) >= 100:
+        return "done"
+    if not due_date:
+        return "on track"
+    today = getdate(today or nowdate())
+    due = getdate(due_date)
+    if due < today:
+        return "overdue"
+    start = add_months(due, -months)
+    span = (due - start).days or 1
+    expected = min(max((today - start).days / span * 100, 0), 100)
+    return "behind" if (percent or 0) + BEHIND_MARGIN < expected else "on track"
 
-    from frappe.utils import getdate, nowdate
-    days_remaining = (getdate(target_date) - getdate(nowdate())).days
-
-    if progress >= 100:
-        return 'completed'
-    elif days_remaining < 0:
-        return 'overdue'
-    elif days_remaining <= 7:
-        if progress < 80:
-            return 'at_risk'
-        else:
-            return 'on_track'
-    elif progress < 60:
-        return 'at_risk'
-    else:
-        return 'on_track'
 
 @frappe.whitelist()
 def recalculate_measurable_progress(okr_name):

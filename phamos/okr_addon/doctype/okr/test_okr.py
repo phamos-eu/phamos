@@ -9,7 +9,9 @@ from phamos.okr_addon.doctype.okr.okr import (
 	check_in,
 	get_next_okr_id,
 	get_parent_kr_options,
+	get_okr_progress,
 	get_parent_target_date,
+	okr_progress_status,
 	parent_okr_query,
 )
 
@@ -287,6 +289,31 @@ class TestOKR(FrappeTestCase):
 
 	def _row(self, **extra):
 		return {"baseline_value": 0, "committed_target": 10, **extra}
+
+	def test_progress_status(self):
+		# Quarter from 2026-12-31 to 2027-03-31 (90 days); on 2027-02-15 progress should be about 51 %
+		due, today = "2027-03-31", "2027-02-15"
+		self.assertEqual(okr_progress_status(100, due, 3, today), "done")
+		self.assertEqual(okr_progress_status(50, "2027-02-01", 3, today), "overdue")
+		self.assertEqual(okr_progress_status(45, due, 3, today), "on track")
+		self.assertEqual(okr_progress_status(40, due, 3, today), "behind")
+		self.assertEqual(okr_progress_status(0, None, 3, today), "on track")
+
+	def test_okr_progress_nests_direct_children_under_their_key_result(self):
+		self._set_levels()
+		parent = self._okr(
+			"Parent",
+			okr_type="Company",
+			measurables=[self._row(kr_title="Jan"), self._row(kr_title="Feb")],
+		)
+		feb = self._okr("Feb", okr_type="Company", parent_okr=parent.name, parent_kra="Company KR||1")
+		loose = self._okr("Loose", okr_type="Company", parent_okr=parent.name)
+		self._okr("Grandchild", okr_type="Company", parent_okr=feb.name)
+
+		progress = get_okr_progress(parent.name)
+
+		self.assertEqual([row["title"] for row in progress["rows"]], ["Jan", "Feb"])
+		self.assertEqual({c.name: c.row for c in progress["children"]}, {feb.name: 1, loose.name: None})
 
 	def test_child_target_date_comes_from_parent_kr_else_parent_okr(self):
 		self._set_levels()

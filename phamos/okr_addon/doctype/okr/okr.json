@@ -4,8 +4,6 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
-  "child_okrs_section",
-  "child_okrs_html",
   "section_break_gxwn",
   "title",
   "okr_type",
@@ -152,18 +150,6 @@
    "options": "Measurable"
   },
   {
-   "collapsible": 1,
-   "fieldname": "child_okrs_section",
-   "fieldtype": "Section Break",
-   "label": "Child OKR"
-  },
-  {
-   "fieldname": "child_okrs_html",
-   "fieldtype": "HTML",
-   "label": "Child OKRs Progress",
-   "read_only": 1
-  },
-  {
    "fieldname": "timeline_cadence_section",
    "fieldtype": "Section Break",
    "label": "Timeline & Cadence"
@@ -247,7 +233,7 @@
    "link_fieldname": "parent_okr"
   }
  ],
- "modified": "2026-12-11 16:00:00.000000",
+ "modified": "2026-12-11 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "OKR Addon",
  "name": "OKR",

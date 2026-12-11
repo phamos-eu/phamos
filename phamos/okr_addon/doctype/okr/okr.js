@@ -42,8 +42,7 @@ frappe.ui.form.on("OKR", {
 		set_target_date_from_parent(frm);
 	},
 	refresh(frm) {
-		// Render measurable summary in the form
-		render_measurable_summary_form(frm);
+		render_okr_progress(frm);
 
 		// Add market-standard features
 		addMarketStandardFeatures(frm);
@@ -85,9 +84,6 @@ frappe.ui.form.on("OKR", {
 				};
 			}
 		}, 300);
-
-		// Render child OKRs in HTML field (with delay to ensure field is ready)
-		setTimeout(() => renderChildOKRsInField(frm), 200);
 
 		// Create Child OKR button (only when saved, so this OKR can be set as parent)
 		if (!frm.is_new() && frm.doc.name) {
@@ -144,13 +140,13 @@ frappe.ui.form.on("OKR", {
 		// Handle when a measurable is removed
 		frm.refresh_field('measurables');
 		update_progress(frm);
-		render_measurable_summary_form(frm);
+		render_okr_progress(frm);
 	},
 
 	measurables_percent_complete(frm, cdt, cdn) {
 		// Update progress when percent complete changes
 		update_progress(frm);
-		render_measurable_summary_form(frm);
+		render_okr_progress(frm);
 	},
 
 	measurables_baseline_value(frm, cdt, cdn) {
@@ -328,335 +324,114 @@ function validate_measurable_values(measurable) {
 	}
 }
 
-// Render measurable summary in the form
-function render_measurable_summary_form(frm) {
-	// Empty the form dashboard to prevent duplicates
-	$('.measurable_summary').remove();
+// OKR Progress: the key results of this OKR, each with the child OKRs that feed it (#2309).
+// The status of each item comes from okr_progress_status in okr.py.
+const OKR_STATUS_COLORS = {
+	done: "var(--green-500)",
+	"on track": "var(--blue-500)",
+	behind: "var(--orange-500)",
+	overdue: "var(--red-500)",
+};
 
-	let measurables = frm.doc.measurables || [];
-
-	if (measurables.length === 0) {
-		// Show empty state in dashboard
-		let empty_html = `
-			<div style="text-align: center; padding: 20px; color: #7f8c8d;">
-				<div style="font-size: 2em; margin-bottom: 10px;">📊</div>
-				<div style="font-weight: 600; margin-bottom: 5px;">No Measurables</div>
-				<div style="font-size: 0.9em;">Add measurables to see progress summary</div>
-			</div>
-		`;
-		frm.dashboard.add_section(
-			__('📊 Measurable Summary (KR)'),
-			empty_html,
-			'measurable_summary'
-		);
+function render_okr_progress(frm) {
+	if (frm.is_new()) {
+		frm.dashboard.parent.find(".okr-progress").remove();
 		return;
 	}
-
-	// Get enhanced summary from backend
-	frappe.call({
-		method: 'phamos.okr_addon.doctype.okr.okr.get_measurable_summary_for_frontend',
-		args: { okr_name: frm.doc.name },
-		callback: function(r) {
-			if (r.message) {
-				renderEnhancedSummary(frm, r.message);
-			} else {
-				// Fallback to basic calculation if backend method not available
-				renderBasicSummary(frm, measurables);
-			}
-		}
-	});
+	// refresh can run several times; only the newest answer draws the section
+	const request = (frm._okr_progress_request = (frm._okr_progress_request || 0) + 1);
+	frappe
+		.call({
+			method: "phamos.okr_addon.doctype.okr.okr.get_okr_progress",
+			args: { okr: frm.doc.name },
+			type: "GET",
+		})
+		.then(({ message }) => {
+			if (request !== frm._okr_progress_request) return;
+			frm.dashboard.parent.find(".okr-progress").remove();
+			const html = okr_progress_html(message);
+			frm.dashboard.add_section(html, __("OKR Progress"), "okr-progress");
+			frm.dashboard.show();
+		});
 }
 
-// Render enhanced summary with comprehensive metrics
-function renderEnhancedSummary(frm, summary) {
-	let card_html = `
-		<div style="width: 100%; background: white; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); overflow: hidden;">
-			<div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
-				<!-- All 7 Circles in Single Flex Container -->
-				<div style="display: flex; justify-content: space-around; align-items: center; padding: 30px 20px; background: #f8f9fa; flex-wrap: wrap; gap: 15px;">
-					<!-- Total KRs Circle -->
-					<div style="text-align: center; flex: 1; min-width: 80px;">
-						<div style="position: relative; width: 70px; height: 70px; margin: 0 auto 8px;">
-							<svg width="70" height="70" viewBox="0 0 70 70">
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#e9ecef" stroke-width="5"/>
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#2c3e50" stroke-width="5"
-									stroke-dasharray="${2 * Math.PI * 30}" stroke-dashoffset="${2 * Math.PI * 30 * (1 - 1)}"
-									transform="rotate(-90 35 35)" style="transition: stroke-dashoffset 0.5s ease;"/>
-							</svg>
-							<div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 1em; font-weight: 700; color: #2c3e50;">${summary.total}</div>
-						</div>
-						<div style="color: #7f8c8d; font-size: 0.8em; font-weight: 500;">Total KRs</div>
-					</div>
-
-					<!-- Completed Circle -->
-					<div style="text-align: center; flex: 1; min-width: 80px;">
-						<div style="position: relative; width: 70px; height: 70px; margin: 0 auto 8px;">
-							<svg width="70" height="70" viewBox="0 0 70 70">
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#e9ecef" stroke-width="5"/>
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#27ae60" stroke-width="5"
-									stroke-dasharray="${2 * Math.PI * 30}" stroke-dashoffset="${2 * Math.PI * 30 * (1 - (summary.completed / summary.total))}"
-									transform="rotate(-90 35 35)" style="transition: stroke-dashoffset 0.5s ease;"/>
-							</svg>
-							<div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 1em; font-weight: 700; color: #27ae60;">${summary.completed}</div>
-						</div>
-						<div style="color: #27ae60; font-size: 0.8em; font-weight: 500;">✅ Completed</div>
-					</div>
-
-					<!-- In Progress Circle -->
-					<div style="text-align: center; flex: 1; min-width: 80px;">
-						<div style="position: relative; width: 70px; height: 70px; margin: 0 auto 8px;">
-							<svg width="70" height="70" viewBox="0 0 70 70">
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#e9ecef" stroke-width="5"/>
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#f39c12" stroke-width="5"
-									stroke-dasharray="${2 * Math.PI * 30}" stroke-dashoffset="${2 * Math.PI * 30 * (1 - (summary.in_progress / summary.total))}"
-									transform="rotate(-90 35 35)" style="transition: stroke-dashoffset 0.5s ease;"/>
-							</svg>
-							<div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 1em; font-weight: 700; color: #f39c12;">${summary.in_progress}</div>
-						</div>
-						<div style="color: #f39c12; font-size: 0.8em; font-weight: 500;">🔄 In Progress</div>
-					</div>
-
-					<!-- Not Started Circle -->
-					<div style="text-align: center; flex: 1; min-width: 80px;">
-						<div style="position: relative; width: 70px; height: 70px; margin: 0 auto 8px;">
-							<svg width="70" height="70" viewBox="0 0 70 70">
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#e9ecef" stroke-width="5"/>
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#e74c3c" stroke-width="5"
-									stroke-dasharray="${2 * Math.PI * 30}" stroke-dashoffset="${2 * Math.PI * 30 * (1 - (summary.not_started / summary.total))}"
-									transform="rotate(-90 35 35)" style="transition: stroke-dashoffset 0.5s ease;"/>
-							</svg>
-							<div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 1em; font-weight: 700; color: #e74c3c;">${summary.not_started}</div>
-						</div>
-						<div style="color: #e74c3c; font-size: 0.8em; font-weight: 500;">⏳ Not Started</div>
-					</div>
-
-					<!-- On Track Circle -->
-					<div style="text-align: center; flex: 1; min-width: 80px;">
-						<div style="position: relative; width: 70px; height: 70px; margin: 0 auto 8px;">
-							<svg width="70" height="70" viewBox="0 0 70 70">
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#e9ecef" stroke-width="5"/>
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#27ae60" stroke-width="5"
-									stroke-dasharray="${2 * Math.PI * 30}" stroke-dashoffset="${2 * Math.PI * 30 * (1 - (summary.on_track / summary.total))}"
-									transform="rotate(-90 35 35)" style="transition: stroke-dashoffset 0.5s ease;"/>
-							</svg>
-							<div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 1em; font-weight: 700; color: #27ae60;">${summary.on_track}</div>
-						</div>
-						<div style="color: #27ae60; font-size: 0.8em; font-weight: 500;">🟢 On Track</div>
-					</div>
-
-					<!-- At Risk Circle -->
-					<div style="text-align: center; flex: 1; min-width: 80px;">
-						<div style="position: relative; width: 70px; height: 70px; margin: 0 auto 8px;">
-							<svg width="70" height="70" viewBox="0 0 70 70">
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#e9ecef" stroke-width="5"/>
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#f39c12" stroke-width="5"
-									stroke-dasharray="${2 * Math.PI * 30}" stroke-dashoffset="${2 * Math.PI * 30 * (1 - (summary.at_risk / summary.total))}"
-									transform="rotate(-90 35 35)" style="transition: stroke-dashoffset 0.5s ease;"/>
-							</svg>
-							<div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 1em; font-weight: 700; color: #f39c12;">${summary.at_risk}</div>
-						</div>
-						<div style="color: #f39c12; font-size: 0.8em; font-weight: 500;">🟡 At Risk</div>
-					</div>
-
-					<!-- Overdue Circle -->
-					<div style="text-align: center; flex: 1; min-width: 80px;">
-						<div style="position: relative; width: 70px; height: 70px; margin: 0 auto 8px;">
-							<svg width="70" height="70" viewBox="0 0 70 70">
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#e9ecef" stroke-width="5"/>
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#e74c3c" stroke-width="5"
-									stroke-dasharray="${2 * Math.PI * 30}" stroke-dashoffset="${2 * Math.PI * 30 * (1 - (summary.overdue_count / summary.total))}"
-									transform="rotate(-90 35 35)" style="transition: stroke-dashoffset 0.5s ease;"/>
-							</svg>
-							<div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 1em; font-weight: 700; color: #e74c3c;">${summary.overdue_count}</div>
-						</div>
-						<div style="color: #e74c3c; font-size: 0.8em; font-weight: 500;">🔴 Overdue</div>
-					</div>
-				</div>
-
-				<!-- Progress & Health Section -->
-				<div style="padding: 25px; background: #f8f9fa;">
-					<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
-						<div style="font-weight: 600; color: #2c3e50; font-size: 1.1em;">📈 Progress Overview</div>
-						<div style="display: flex; gap: 15px;">
-							<div style="text-align: center; background: white; padding: 10px 15px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
-								<div style="font-weight: bold; color: #27ae60; font-size: 1.2em;">${summary.average_progress}%</div>
-								<div style="font-size: 0.8em; color: #7f8c8d;">Avg Progress</div>
-							</div>
-							<div style="text-align: center; background: white; padding: 10px 15px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
-								<div style="font-weight: bold; color: #3498db; font-size: 1.2em;">${summary.overall_health}</div>
-								<div style="font-size: 0.8em; color: #7f8c8d;">Health Score</div>
-							</div>
-							<div style="text-align: center; background: white; padding: 10px 15px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
-								<div style="font-weight: bold; color: #27ae60; font-size: 1.2em;">${summary.completion_rate}%</div>
-								<div style="font-size: 0.8em; color: #7f8c8d;">Completion Rate</div>
-							</div>
-							<div style="text-align: center; background: white; padding: 10px 15px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
-								<div style="font-weight: bold; color: #e74c3c; font-size: 1.2em;">${summary.risk_score}%</div>
-								<div style="font-size: 0.8em; color: #7f8c8d;">Risk Score</div>
-							</div>
-						</div>
-					</div>
-
-					<!-- Progress Bar -->
-					<div style="background: #e9ecef; border-radius: 10px; height: 12px; overflow: hidden; box-shadow: inset 0 1px 3px rgba(0,0,0,0.1);">
-						<div style="background: linear-gradient(90deg, #27ae60, #2ecc71); height: 100%; width: ${summary.average_progress}%; transition: width 0.5s ease; border-radius: 10px;"></div>
-					</div>
-				</div>
-
-
-			</div>
-		</div>
-	`;
-
-	// Add the enhanced summary to form dashboard
-	frm.dashboard.add_section(
-		card_html,
-		__('📊 Measurable Summary (KR)')
-	);
+function okr_progress_html({ rows, children }) {
+	if (!rows.length && !children.length) {
+		return `<div class="text-muted">${__("Add key results to see the progress here.")}</div>`;
+	}
+	const average = rows.length ? rows.reduce((sum, r) => sum + r.percent, 0) / rows.length : 0;
+	let body = rows
+		.map((row, i) => {
+			const target = `${okr_number(row.current)} / ${okr_number(row.committed)}`;
+			const kids = children.filter((c) => c.row === i);
+			return (
+				okr_progress_line(frappe.utils.escape_html(row.title), row, 0, target) +
+				kids.map(okr_progress_child).join("")
+			);
+		})
+		.join("");
+	const others = children.filter((c) => c.row == null);
+	if (others.length) {
+		body +=
+			`<div class="text-muted" style="padding:7px 0;border-top:1px solid var(--border-color);font-size:var(--text-sm)">
+				${__("Child OKRs without a key result")}</div>` + others.map(okr_progress_child).join("");
+	}
+	return `
+		<div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">
+			<b style="font-size:var(--text-lg)">${format_number(average, null, 1)}%</b>
+			<div style="flex:1">${okr_progress_bar(average, "on track", 10)}</div>
+			<span style="font-size:var(--text-sm)">${okr_status_counts([...rows, ...children])}</span>
+		</div>${body}`;
 }
 
-// Render basic summary as fallback
-function renderBasicSummary(frm, measurables) {
-	let summary = {
-		total: measurables.length,
-		completed: 0,
-		in_progress: 0,
-		not_started: 0,
-		average_progress: 0
-	};
-
-	let total_progress = 0;
-
-	measurables.forEach(function(measurable, index) {
-		if (measurable.percent_complete === 100) {
-			summary.completed++;
-		} else if (measurable.percent_complete > 0) {
-			summary.in_progress++;
-		} else {
-			summary.not_started++;
-		}
-
-		if (measurable.percent_complete) {
-			total_progress += measurable.percent_complete;
-		}
-	});
-
-	summary.average_progress = summary.total > 0 ? (total_progress / summary.total).toFixed(1) : 0;
-	let overall_progress = summary.total > 0 ? (total_progress / summary.total) : 0;
-
-	let card_html = `
-		<div style="width: 100%; background: white; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); overflow: hidden;">
-			<div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
-				<!-- All 4 Circles in Single Flex Container -->
-				<div style="display: flex; justify-content: space-around; align-items: center; padding: 30px 20px; background: #f8f9fa; flex-wrap: wrap; gap: 15px;">
-					<!-- Total KRs Circle -->
-					<div style="text-align: center; flex: 1; min-width: 80px;">
-						<div style="position: relative; width: 70px; height: 70px; margin: 0 auto 8px;">
-							<svg width="70" height="70" viewBox="0 0 70 70">
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#e9ecef" stroke-width="5"/>
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#2c3e50" stroke-width="5"
-									stroke-dasharray="${2 * Math.PI * 30}" stroke-dashoffset="${2 * Math.PI * 30 * (1 - 1)}"
-									transform="rotate(-90 35 35)" style="transition: stroke-dashoffset 0.5s ease;"/>
-							</svg>
-							<div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 1em; font-weight: 700; color: #2c3e50;">${summary.total}</div>
-						</div>
-						<div style="color: #7f8c8d; font-size: 0.8em; font-weight: 500;">Total KRs</div>
-					</div>
-
-					<!-- Completed Circle -->
-					<div style="text-align: center; flex: 1; min-width: 80px;">
-						<div style="position: relative; width: 70px; height: 70px; margin: 0 auto 8px;">
-							<svg width="70" height="70" viewBox="0 0 70 70">
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#e9ecef" stroke-width="5"/>
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#27ae60" stroke-width="5"
-									stroke-dasharray="${2 * Math.PI * 30}" stroke-dashoffset="${2 * Math.PI * 30 * (1 - (summary.completed / summary.total))}"
-									transform="rotate(-90 35 35)" style="transition: stroke-dashoffset 0.5s ease;"/>
-							</svg>
-							<div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 1em; font-weight: 700; color: #27ae60;">${summary.completed}</div>
-						</div>
-						<div style="color: #27ae60; font-size: 0.8em; font-weight: 500;">✅ Completed</div>
-					</div>
-
-					<!-- In Progress Circle -->
-					<div style="text-align: center; flex: 1; min-width: 80px;">
-						<div style="position: relative; width: 70px; height: 70px; margin: 0 auto 8px;">
-							<svg width="70" height="70" viewBox="0 0 70 70">
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#e9ecef" stroke-width="5"/>
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#f39c12" stroke-width="5"
-									stroke-dasharray="${2 * Math.PI * 30}" stroke-dashoffset="${2 * Math.PI * 30 * (1 - (summary.in_progress / summary.total))}"
-									transform="rotate(-90 35 35)" style="transition: stroke-dashoffset 0.5s ease;"/>
-							</svg>
-							<div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 1em; font-weight: 700; color: #f39c12;">${summary.in_progress}</div>
-						</div>
-						<div style="color: #f39c12; font-size: 0.8em; font-weight: 500;">🔄 In Progress</div>
-					</div>
-
-					<!-- Not Started Circle -->
-					<div style="text-align: center; flex: 1; min-width: 80px;">
-						<div style="position: relative; width: 70px; height: 70px; margin: 0 auto 8px;">
-							<svg width="70" height="70" viewBox="0 0 70 70">
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#e9ecef" stroke-width="5"/>
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#e74c3c" stroke-width="5"
-									stroke-dasharray="${2 * Math.PI * 30}" stroke-dashoffset="${2 * Math.PI * 30 * (1 - (summary.not_started / summary.total))}"
-									transform="rotate(-90 35 35)" style="transition: stroke-dashoffset 0.5s ease;"/>
-							</svg>
-							<div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 1em; font-weight: 700; color: #e74c3c;">${summary.not_started}</div>
-						</div>
-						<div style="color: #e74c3c; font-size: 0.8em; font-weight: 500;">⏳ Not Started</div>
-					</div>
-				</div>
-
-				<!-- Progress Overview -->
-				<div style="padding: 25px; background: #f8f9fa;">
-					<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
-						<div style="font-weight: 600; color: #2c3e50; font-size: 1.1em;">📈 Progress Overview</div>
-						<div style="text-align: center; background: white; padding: 10px 15px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
-							<div style="font-weight: bold; color: #27ae60; font-size: 1.2em;">${summary.average_progress}%</div>
-							<div style="font-size: 0.8em; color: #7f8c8d;">Avg Progress</div>
-						</div>
-					</div>
-
-					<!-- Progress Bar -->
-					<div style="background: #e9ecef; border-radius: 10px; height: 12px; overflow: hidden; margin-bottom: 20px; box-shadow: inset 0 1px 3px rgba(0,0,0,0.1);">
-						<div style="background: linear-gradient(90deg, #27ae60, #2ecc71); height: 100%; width: ${overall_progress}%; transition: width 0.5s ease; border-radius: 10px;"></div>
-					</div>
-				</div>
-			</div>
-		</div>
-	`;
-
-	// Add the basic summary to form dashboard
-	frm.dashboard.add_section(
-		card_html,
-		__('📊 Measurable Summary (KR)')
-	);
+function okr_progress_child(child) {
+	const title = frappe.utils.escape_html(child.title || child.name);
+	const link = `<a href="/app/okr/${encodeURIComponent(child.name)}">${title}</a>`;
+	const type = child.okr_type ? __(child.okr_type) : "";
+	const right = [type, okr_date(child.date)].filter(Boolean).join(" · ");
+	return okr_progress_line(link, child, 1, right);
 }
 
-// Helper functions for enhanced UI
-function get_progress_color(percentage) {
-	if (percentage >= 80) return '#27ae60'; // Green
-	if (percentage >= 60) return '#f39c12'; // Orange
-	if (percentage >= 40) return '#3498db'; // Blue
-	if (percentage >= 20) return '#e67e22'; // Dark Orange
-	return '#e74c3c'; // Red
+// One row: a key result (depth 0) or a child OKR (depth 1)
+function okr_progress_line(title, item, depth, right) {
+	const key_result = depth === 0;
+	return `
+		<div style="display:flex;align-items:center;gap:10px;font-size:var(--text-sm);
+			padding:${key_result ? 7 : 3}px 0 ${key_result ? 7 : 3}px ${depth * 22}px;
+			${key_result ? "border-top:1px solid var(--border-color)" : ""}">
+			<span style="color:${OKR_STATUS_COLORS[item.status]}" title="${__(item.status)}">
+				${key_result ? "●" : "└"}</span>
+			<div class="ellipsis" style="width:34%;${key_result ? "font-weight:600" : ""}">${title}</div>
+			<div style="flex:1">${okr_progress_bar(item.percent, item.status, key_result ? 8 : 4)}</div>
+			<div style="width:52px;text-align:right">${format_number(item.percent, null, 0)}%</div>
+			<div class="text-muted ellipsis" style="width:190px;text-align:right">
+				${key_result ? `${right} · ${okr_date(item.date)}` : right}</div>
+		</div>`;
 }
 
-function get_status_icon(percentage) {
-	if (percentage === 100) return '✅';
-	if (percentage >= 80) return '🚀';
-	if (percentage >= 60) return '📈';
-	if (percentage >= 40) return '🔄';
-	if (percentage >= 20) return '⚠️';
-	return '⏳';
+function okr_progress_bar(percent, status, height) {
+	return `<div style="height:${height}px;background:var(--gray-200);border-radius:${height}px">
+		<div style="width:${Math.min(percent, 100)}%;height:100%;border-radius:${height}px;
+			background:${OKR_STATUS_COLORS[status]}"></div></div>`;
 }
 
-function get_progress_status(percentage) {
-	if (percentage === 100) return 'Completed';
-	if (percentage >= 80) return 'Near Completion';
-	if (percentage >= 60) return 'Good Progress';
-	if (percentage >= 40) return 'Halfway';
-	if (percentage >= 20) return 'Early Stage';
-	return 'Not Started';
+function okr_status_counts(items) {
+	return Object.keys(OKR_STATUS_COLORS)
+		.map((status) => {
+			const count = items.filter((i) => i.status === status).length;
+			const color = count ? OKR_STATUS_COLORS[status] : "var(--gray-400)";
+			return `<span style="margin-left:12px;color:${color}">●</span>
+				<span class="text-muted">${count} ${__(status)}</span>`;
+		})
+		.join("");
+}
+
+function okr_number(value) {
+	return value ? format_number(value, null, 0) : "0";
+}
+
+function okr_date(date) {
+	return date ? frappe.datetime.str_to_user(date) : "";
 }
 
 // Market-standard features for enhanced UX
@@ -882,187 +657,6 @@ function open_requested_kr_row(frm) {
 	if (!row) return;
 	const grid_row = frm.fields_dict.measurables.grid.grid_rows_by_docname[row.name];
 	if (grid_row) grid_row.show_form();
-}
-
-// Render Child OKRs in HTML Field
-function renderChildOKRsInField(frm) {
-	// Check if field exists
-	if (!frm.fields_dict.child_okrs_html) {
-		console.warn('child_okrs_html field not found');
-		return;
-	}
-
-	// Only show if this OKR can have children (has a name and is saved)
-	if (!frm.doc.name || frm.is_new()) {
-		const emptyHtml = '<div style="text-align: center; padding: 20px; color: #8d99a6; font-size: 12px;">No child OKRs available. Save this OKR first.</div>';
-		frm.fields_dict.child_okrs_html.set_value(emptyHtml);
-		return;
-	}
-
-	// Fetch child OKRs
-	frappe.call({
-		method: 'phamos.okr_addon.doctype.okr.okr.get_child_okrs',
-		args: {
-			okr_name: frm.doc.name
-		},
-		callback: function(r) {
-			if (r.message && r.message.length > 0) {
-				const html = renderChildOKRsHTML(frm, r.message);
-				frm.fields_dict.child_okrs_html.set_value(html);
-			} else {
-				const emptyHtml = '<div style="text-align: center; padding: 20px; color: #8d99a6; font-size: 12px;">No child OKRs found</div>';
-				frm.fields_dict.child_okrs_html.set_value(emptyHtml);
-			}
-		},
-		error: function(r) {
-			console.error('Error fetching child OKRs:', r);
-			const errorHtml = '<div style="text-align: center; padding: 20px; color: #e74c3c; font-size: 12px;">Error loading child OKRs</div>';
-			if (frm.fields_dict.child_okrs_html) {
-				frm.fields_dict.child_okrs_html.set_value(errorHtml);
-			}
-		}
-	});
-}
-
-function renderChildOKRsHTML(frm, childOKRs) {
-	// Calculate average progress
-	const totalProgress = childOKRs.reduce((sum, child) => sum + (child.progress || 0), 0);
-	const avgProgress = childOKRs.length > 0 ? (totalProgress / childOKRs.length).toFixed(1) : 0;
-	const avgProgressColor = getProgressColor(avgProgress);
-
-	let html = `
-		<div class="child-okrs-section" style="margin-bottom: 15px;">
-			<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding: 8px 0;">
-				<div style="display: flex; align-items: center; gap: 8px;">
-					<span style="font-size: 12px; color: #8d99a6; background: #f0f4f7; padding: 2px 8px; border-radius: 10px;">
-						${childOKRs.length} OKR${childOKRs.length !== 1 ? 's' : ''}
-					</span>
-				</div>
-				<div style="display: flex; align-items: center; gap: 12px;">
-					<div style="display: flex; align-items: center; gap: 6px;">
-						<span style="font-size: 12px; color: #8d99a6;">Avg Progress:</span>
-						<span style="font-size: 14px; font-weight: 600; color: ${avgProgressColor};">${avgProgress}%</span>
-					</div>
-					<div style="width: 80px; height: 5px; background: #e9ecef; border-radius: 3px; overflow: hidden;">
-						<div style="width: ${avgProgress}%; height: 100%; background: ${avgProgressColor}; transition: width 0.3s;"></div>
-					</div>
-				</div>
-			</div>
-			<div class="child-okrs-table" style="
-				background: #fff;
-				border: 1px solid #e0e0e0;
-				border-radius: 4px;
-				overflow: hidden;
-			">
-				<table style="width: 100%; border-collapse: collapse; font-size: 12px;">
-					<thead>
-						<tr style="background: #f8f9fa; border-bottom: 1px solid #e0e0e0;">
-							<th style="padding: 6px 8px; text-align: left; font-weight: 600; color: #8d99a6; font-size: 11px; width: 32%;">Title</th>
-							<th style="padding: 6px 8px; text-align: left; font-weight: 600; color: #8d99a6; font-size: 11px; width: 12%;">Progress</th>
-							<th style="padding: 6px 8px; text-align: center; font-weight: 600; color: #8d99a6; font-size: 11px; width: 10%;">Score</th>
-							<th style="padding: 6px 8px; text-align: left; font-weight: 600; color: #8d99a6; font-size: 11px; width: 12%;">OKR Type</th>
-							<th style="padding: 6px 8px; text-align: left; font-weight: 600; color: #8d99a6; font-size: 11px; width: 17%;">Responsible</th>
-							<th style="padding: 6px 8px; text-align: left; font-weight: 600; color: #8d99a6; font-size: 11px; width: 17%;">Target Date</th>
-						</tr>
-					</thead>
-					<tbody>
-	`;
-
-	childOKRs.forEach((child, index) => {
-		const progress = child.progress || 0;
-		const progressColor = getProgressColor(progress);
-		const rowBg = index % 2 === 0 ? '#fff' : '#fafbfc';
-
-		html += `
-			<tr class="child-okr-row" style="
-				background: ${rowBg};
-				border-bottom: 1px solid #f0f0f0;
-				cursor: pointer;
-				transition: background 0.15s;
-			" data-okr-name="${child.name}"
-			onclick="frappe.set_route('Form', 'OKR', '${child.name}')"
-			onmouseover="this.style.background='#f0f7ff'; this.style.borderLeft='3px solid ${progressColor}';"
-			onmouseout="this.style.background='${rowBg}'; this.style.borderLeft='none';">
-				<td style="padding: 6px 8px;">
-					<div style="font-weight: 600; color: #36414c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px; font-size: 12px;" title="${child.title}">
-						${child.title}
-					</div>
-				</td>
-				<td style="padding: 6px 8px;">
-					<div style="display: flex; align-items: center; gap: 6px;">
-						<div style="flex: 1; min-width: 50px; height: 3px; background: #e9ecef; border-radius: 2px; overflow: hidden;">
-							<div style="width: ${progress}%; height: 100%; background: ${progressColor}; transition: width 0.3s;"></div>
-						</div>
-						<span style="font-weight: 600; color: #36414c; font-size: 11px; min-width: 35px; text-align: right;">${child.progress_display || '0%'}</span>
-					</div>
-				</td>
-				<td style="padding: 6px 8px; text-align: center;">
-					<span style="color: #36414c; font-weight: 600; font-size: 11px;">
-						<i class="fa fa-star" style="color: #f39c12; font-size: 10px; margin-right: 2px;"></i>${child.score_display || '0.00'}
-					</span>
-				</td>
-				<td style="padding: 6px 8px;">
-					<span style="color: #8d99a6; font-size: 11px; font-weight: 500;">
-						${child.okr_type || '-'}
-					</span>
-				</td>
-				<td style="padding: 6px 8px;">
-					${child.responsible_person ? `
-						<div style="color: #8d99a6; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 120px;" title="${child.responsible_person}">
-							<i class="fa fa-user" style="font-size: 10px; margin-right: 3px;"></i>${child.responsible_person}
-						</div>
-					` : '<span style="color: #d1d8dd;">-</span>'}
-				</td>
-				<td style="padding: 6px 8px;">
-					${child.target_date ? `
-						<div style="color: #8d99a6; font-size: 11px;">
-							<i class="fa fa-calendar" style="font-size: 10px; margin-right: 3px;"></i>${frappe.datetime.str_to_user(child.target_date)}
-						</div>
-					` : '<span style="color: #d1d8dd;">-</span>'}
-				</td>
-			</tr>
-		`;
-	});
-
-	html += `
-					</tbody>
-				</table>
-			</div>
-		</div>
-	`;
-
-	return html;
-}
-
-
-function getStatusClass(status) {
-	const classes = {
-		'completed': 'badge-success',
-		'on_track': 'badge-info',
-		'at_risk': 'badge-warning',
-		'overdue': 'badge-danger'
-	};
-	return classes[status] || 'badge-secondary';
-}
-
-function getStatusIcon(status) {
-	const icons = {
-		'completed': '✓',
-		'on_track': '→',
-		'at_risk': '⚠',
-		'overdue': '⚠'
-	};
-	return icons[status] || '•';
-}
-
-function getStatusColor(status) {
-	const colors = {
-		'completed': '#27ae60',
-		'on_track': '#3498db',
-		'at_risk': '#f39c12',
-		'overdue': '#e74c3c'
-	};
-	return colors[status] || '#95a5a6';
 }
 
 // Compute stored parent_kra value for a measurable row (matches backend _stored_parent_kra_for_measurable)
