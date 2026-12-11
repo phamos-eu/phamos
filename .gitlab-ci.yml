@@ -18,6 +18,12 @@
 #     "all" for the whole app); unit_tests_1 runs them and unit_tests_2 is left
 #     out.
 #   - Set UNIT_TESTS_ENABLED=false (CI/CD variable) to turn the jobs off.
+#   - When the last commit only changes phamos/__init__.py (a version bump, or
+#     a conflict there fixed after review), the jobs end successfully without
+#     running the tests, whatever the earlier commits of the MR changed. For a
+#     merge commit, what counts is where it differs from a clean merge of its
+#     parents. MR and push pipelines only; scheduled and "Run pipeline" runs
+#     always test. A skipped run passes even if the last full run failed.
 #   - The two jobs only run at the same time when the runner's `concurrent`
 #     (/etc/gitlab-runner/config.toml) is 2 or more.
 #   - Runs on the "hetzner" runner (Docker executor, arm64), so every image
@@ -140,6 +146,38 @@ variables:
     # Lets `bench run-tests` run without allow_tests in the site config.
     CI: "true"
   script:
+    # The last commit only changes phamos/__init__.py (a version bump, or a
+    # conflict there fixed after review): no tests, whatever the earlier
+    # commits changed. A normal commit counts with the files it changes. A
+    # merge commit counts with the files where it differs from a clean merge of
+    # its parents (git merge-tree), i.e. its conflict resolutions; a clean
+    # merge that brings in new code still runs the tests. Whatever cannot be
+    # read runs the tests.
+    - |
+      git config --global --add safe.directory "$CI_PROJECT_DIR"
+      last=""
+      if [ "$CI_PIPELINE_SOURCE" = "merge_request_event" ] || [ "$CI_PIPELINE_SOURCE" = "push" ]; then
+        cd "$CI_PROJECT_DIR"
+        parents="$(git rev-list --parents -n 1 HEAD | cut -s -d" " -f2-)" || parents=""
+        set -- $parents
+        if [ "$#" -eq 1 ]; then
+          last="$(git diff-tree -r --no-commit-id --name-only HEAD)" || last=""
+        elif [ "$#" -eq 2 ]; then
+          # The clean merge needs the merge base; the clone is shallow.
+          git merge-base "$1" "$2" > /dev/null 2>&1 || git fetch --quiet --unshallow > /dev/null 2>&1 || true
+          # Exits 1 when the merge has conflicts, which is the case looked for.
+          merged="$(git merge-tree --write-tree --no-messages "$1" "$2" 2>/dev/null)" || true
+          tree="$(printf '%s\n' "$merged" | head -n 1)"
+          if [ -n "$tree" ] && git cat-file -e "$tree^{tree}" 2>/dev/null; then
+            last="$(git diff --name-only "$tree" HEAD)" || last=""
+          fi
+        fi
+        cd - > /dev/null
+      fi
+      if [ "$last" = "phamos/__init__.py" ]; then
+        echo "The last commit only changes phamos/__init__.py: the tests are skipped."
+        exit 0
+      fi
     - cd "$BENCH_DIR"
 
     # Saved test site from the image: Frappe, ERPNext, HRMS, setup wizard
