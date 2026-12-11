@@ -70,12 +70,7 @@
 									<span class="ml-auto whitespace-nowrap text-ink-gray-6">{{ __(row.stage) }}</span>
 								</div>
 							</router-link>
-							<IdeaDeleteButton
-								variant="link"
-								class="ml-auto"
-								:idea="row"
-								@deleted="reloadIdeasAfterDelete()"
-							/>
+							<IdeaDeleteButton variant="link" :idea="row" class="ml-auto" @deleted="reloadIdeasAfterDelete" />
 						</li>
 					</ul>
 				</section>
