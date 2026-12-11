@@ -48,10 +48,7 @@ frappe.ui.form.on("OKR", {
 		// Add market-standard features
 		addMarketStandardFeatures(frm);
 
-		// Add Parent links to Connections (Parent KR and/or Parent OKR)
-		if (frm.doc.parent_kra || frm.doc.parent_okr) {
-			setTimeout(() => addParentLink(frm), 500);
-		}
+		open_requested_kr_row(frm);
 
 		setTimeout(function() { render_parent_kr_dropdown(frm); }, 250);
 
@@ -855,7 +852,10 @@ function render_parent_kr_dropdown(frm) {
 				$link.toggle(!!kr_name);
 				$link.off('click').on('click', function(e) {
 					e.preventDefault();
-					if (kr_name) frappe.set_route('Form', 'KR', kr_name);
+					if (!kr_name) return;
+					// Open the parent OKR at this key result row (#2309)
+					frappe.flags.open_kr_row = { okr: frm.doc.parent_okr, kra: val };
+					frappe.set_route("Form", "OKR", frm.doc.parent_okr);
 				});
 			}
 			update_open_link();
@@ -870,75 +870,18 @@ function render_parent_kr_dropdown(frm) {
 	});
 }
 
-// Add Parent links (KR and/or OKR) to Connections section
-function addParentLink(frm) {
-	if (!frm.dashboard || !frm.dashboard.transactions_area) return;
-
-	let $area = frm.dashboard.transactions_area;
-	$area.find('.parent-link').remove(); // Remove existing parent links
-
-	let parentLinks = [];
-
-	// Add Parent KR if exists (parent_kra may be "metric_name" or "metric_name||idx")
-	if (frm.doc.parent_kra) {
-		const kr_name = String(frm.doc.parent_kra).split('||')[0].trim();
-		if (kr_name) {
-			parentLinks.push({
-				doctype: 'KR',
-				name: kr_name,
-				label: 'Parent KR',
-				type: 'KR'
-			});
-		}
-	}
-
-	// Add Parent OKR if exists
-	if (frm.doc.parent_okr) {
-		parentLinks.push({
-			doctype: 'OKR',
-			name: frm.doc.parent_okr,
-			label: 'Parent OKR',
-			type: 'OKR'
-		});
-	}
-
-	if (parentLinks.length === 0) return;
-
-	let $firstCol = $area.find('.col-md-4').first();
-	if ($firstCol.length) {
-		// Find the container for document links (after form-link-title)
-		let $linkContainer = $firstCol.find('.form-link-title').next();
-		if (!$linkContainer.length || !$linkContainer.hasClass('document-link')) {
-			// If no container exists, create one or use the column itself
-			$linkContainer = $firstCol;
-		}
-
-		// Insert at the beginning - after form-link-title if exists, otherwise at start
-		let $title = $firstCol.find('.form-link-title');
-		let $insertAfter = $title.length ? $title : $firstCol;
-
-		// Create Parent links for both KR and OKR
-		parentLinks.forEach((parentInfo) => {
-			let $link = $(`
-				<div class="document-link parent-link" data-doctype="${parentInfo.doctype}" data-names='["${parentInfo.name}"]'>
-					<div class="document-link-badge" data-doctype="${parentInfo.doctype}">
-						<span class="count">1</span>
-						<a class="badge-link">${__(parentInfo.label)}</a>
-					</div>
-				</div>
-			`);
-
-			// Insert after the reference point
-			$link.insertAfter($insertAfter);
-			$insertAfter = $link; // Next link goes after this one
-
-			// Make clickable
-			$link.find('.badge-link').on('click', (e) => {
-				e.preventDefault();
-				frappe.set_route('Form', parentInfo.doctype, parentInfo.name);
-			});
-		});
-	}
+// Open KR on a child OKR opens its parent here, at the key result row (#2309).
+// parent_kra is "Company KR" or "Company KR||1" (row 2) when the parent has more rows of that KR.
+function open_requested_kr_row(frm) {
+	const request = frappe.flags.open_kr_row;
+	if (!request || request.okr !== frm.doc.name) return;
+	frappe.flags.open_kr_row = null;
+	const [metric_name, idx] = String(request.kra).split("||");
+	const rows = frm.doc.measurables || [];
+	const row = idx ? rows[cint(idx)] : rows.find((r) => r.metric_name === metric_name);
+	if (!row) return;
+	const grid_row = frm.fields_dict.measurables.grid.grid_rows_by_docname[row.name];
+	if (grid_row) grid_row.show_form();
 }
 
 // Render Child OKRs in HTML Field
