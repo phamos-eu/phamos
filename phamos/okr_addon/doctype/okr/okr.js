@@ -813,6 +813,8 @@ function addComment() {
 function render_parent_kr_dropdown(frm) {
 	const field = frm.fields_dict.parent_kra;
 	if (!field || !field.$wrapper || !field.$wrapper.length) return;
+	// The form calls this twice on load; only the newest answer draws the dropdown (#2309)
+	const request = (frm._parent_kr_request = (frm._parent_kr_request || 0) + 1);
 
 	field.$wrapper.find('.parent-kr-select-wrap').remove();
 	field.$wrapper.find('.parent-kr-open-link').remove();
@@ -824,6 +826,8 @@ function render_parent_kr_dropdown(frm) {
 		method: 'phamos.okr_addon.doctype.okr.okr.get_parent_kr_options',
 		args: { parent_okr: frm.doc.parent_okr, current: frm.doc.parent_kra || "" },
 		callback: function(r) {
+			if (request !== frm._parent_kr_request) return;
+			field.$wrapper.find(".parent-kr-select-wrap").remove();
 			if (!r.message || !r.message.length) return;
 			const options = r.message;
 			const $inputArea = field.$wrapper.find('.control-input').length ? field.$wrapper.find('.control-input') : field.$wrapper.find('.control-input-wrapper').first();
