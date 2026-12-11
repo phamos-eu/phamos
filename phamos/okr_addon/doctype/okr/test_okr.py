@@ -9,6 +9,7 @@ from phamos.okr_addon.doctype.okr.okr import (
 	check_in,
 	get_next_okr_id,
 	get_parent_kr_options,
+	get_parent_target_date,
 	parent_okr_query,
 )
 
@@ -286,6 +287,21 @@ class TestOKR(FrappeTestCase):
 
 	def _row(self, **extra):
 		return {"baseline_value": 0, "committed_target": 10, **extra}
+
+	def test_child_target_date_comes_from_parent_kr_else_parent_okr(self):
+		self._set_levels()
+		okr_date, kr_date = add_days(nowdate(), 90), add_days(nowdate(), 30)
+		parent = self._okr(
+			"Parent",
+			okr_type="Company",
+			target_date=okr_date,
+			measurables=[self._row(time_bound=kr_date), self._row()],
+		)
+		dated, undated = "Company KR||0", "Company KR||1"
+
+		self.assertEqual(getdate(get_parent_target_date(parent.name, dated)), getdate(kr_date))
+		self.assertEqual(getdate(get_parent_target_date(parent.name, undated)), getdate(okr_date))
+		self.assertEqual(getdate(get_parent_target_date(parent.name)), getdate(okr_date))
 
 	def test_key_result_rows_have_no_kr_type_or_confidence_and_a_target_date(self):
 		meta = frappe.get_meta("Measurable")

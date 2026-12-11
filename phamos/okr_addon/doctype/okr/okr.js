@@ -26,6 +26,8 @@ frappe.ui.form.on("OKR", {
 			}
 		});
 
+		// Create Child OKR opens a new OKR with Parent OKR set (#2309)
+		if (frm.is_new()) set_target_date_from_parent(frm);
 	},
 
 	parent_okr: function(frm) {
@@ -33,6 +35,11 @@ frappe.ui.form.on("OKR", {
 			frm.set_value("parent_kra", "");
 		}
 		setTimeout(function() { render_parent_kr_dropdown(frm); }, 200);
+		set_target_date_from_parent(frm);
+	},
+
+	parent_kra(frm) {
+		set_target_date_from_parent(frm);
 	},
 	refresh(frm) {
 		// Render measurable summary in the form
@@ -175,6 +182,22 @@ function set_key_results(frm, rows) {
 		row.metric_name = kr;
 	});
 	frm.refresh_field("measurables");
+}
+
+// A child OKR is due with its parent: the Parent KR row's Target Date, else the Parent OKR's (#2309).
+// A new OKR follows every parent change; a saved OKR only gets a date when it has none.
+function set_target_date_from_parent(frm) {
+	if (!frm.doc.parent_okr) return;
+	if (!frm.is_new() && frm.doc.target_date) return;
+	frappe
+		.call({
+			method: "phamos.okr_addon.doctype.okr.okr.get_parent_target_date",
+			args: { parent_okr: frm.doc.parent_okr, parent_kra: frm.doc.parent_kra || null },
+			type: "GET",
+		})
+		.then(({ message: date }) => {
+			if (date && date !== frm.doc.target_date) frm.set_value("target_date", date);
+		});
 }
 
 // A check-in is a comment on the OKR; it also sets Last Check-in, Confidence and Risk Status (#2309).

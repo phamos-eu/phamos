@@ -1148,11 +1148,28 @@ def parent_okr_problem(child, parent_name, check_dates=True, levels=None):
 def parent_kr_is_open(parent_okr, parent_kra):
     """True when the parent KR row is due today or later. A row without a due date uses the parent's target date."""
     parent = frappe.get_doc("OKR", parent_okr)
+    row = _parent_kr_row(parent, parent_kra)
+    if not row:
+        return True
+    return _is_open(row.time_bound or parent.target_date)
+
+
+def _parent_kr_row(parent, parent_kra):
+    """The key result row of the parent OKR that parent_kra points to, or None."""
     metric_name, idx = parse_parent_kra(parent_kra)
     for i, row in enumerate(parent.measurables or []):
         if row.metric_name == metric_name and (idx is None or i == idx):
-            return _is_open(row.time_bound or parent.target_date)
-    return True
+            return row
+    return None
+
+
+@frappe.whitelist(methods=["GET"])
+def get_parent_target_date(parent_okr: str, parent_kra: str | None = None) -> str | None:
+    """Target Date for a child OKR: the Parent KR row's Target Date, else the Parent OKR's (#2309)."""
+    parent = frappe.get_doc("OKR", parent_okr)
+    parent.check_permission("read")
+    row = _parent_kr_row(parent, parent_kra) if parent_kra else None
+    return (row and row.time_bound) or parent.target_date
 
 
 @frappe.whitelist()
