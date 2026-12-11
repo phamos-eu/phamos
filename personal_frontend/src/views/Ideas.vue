@@ -49,7 +49,7 @@
 						{{ stageFilter ? __("No idea in this stage.") : __("No ideas yet. A short name is enough to start.") }}
 					</p>
 					<ul v-else class="divide-y divide-outline-gray-1">
-						<li v-for="row in rows" :key="row.name">
+						<li v-for="row in rows" :key="row.name" class="flex items-center">
 							<router-link
 								:to="{ name: 'IdeaDetail', params: { name: row.name } }"
 								data-list-item
@@ -70,6 +70,12 @@
 									<span class="ml-auto whitespace-nowrap text-ink-gray-6">{{ __(row.stage) }}</span>
 								</div>
 							</router-link>
+							<IdeaDeleteButton
+								variant="link"
+								class="ml-auto"
+								:idea="row"
+								@deleted="reloadIdeasAfterDelete()"
+							/>
 						</li>
 					</ul>
 				</section>
@@ -79,6 +85,8 @@
 </template>
 
 <script setup>
+import IdeaDeleteButton from "../components/IdeaDeleteButton.vue"
+import { loadIdeas as reloadIdeasAfterDelete } from "../ideasStore"
 import { computed, onMounted, ref, watch } from "vue"
 import { useRoute, useRouter } from "vue-router"
 import { RadioGroup, RadioGroupLabel, RadioGroupOption } from "@headlessui/vue"
