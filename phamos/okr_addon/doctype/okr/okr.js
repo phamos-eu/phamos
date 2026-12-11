@@ -652,9 +652,6 @@ function addMarketStandardFeatures(frm) {
 
 	// Add collaboration features
 	addCollaborationFeatures(frm);
-
-	// Add export/share functionality
-	addExportShareFeatures(frm);
 }
 
 // Add achievement badges
@@ -778,45 +775,6 @@ function addCollaborationFeatures(frm) {
 		collabContainer = $('<div class="collaboration-container"></div>');
 	}
 	collabContainer.html(commentHtml);
-}
-
-// Add export/share features
-function addExportShareFeatures(frm) {
-	// Create Child OKR is added in refresh (so it only shows when doc has name)
-	// Add export button
-	frm.add_custom_button(__('📊 Export Report'), function() {
-		exportOKRReport(frm);
-	}, __('Actions'));
-
-	// Add share button
-	frm.add_custom_button(__('📤 Share'), function() {
-		shareOKR(frm);
-	}, __('Actions'));
-}
-
-// Export objective report
-function exportOKRReport(frm) {
-	frappe.call({
-		method: 'okr_addon.okr_addon.page.okr_dashboard.okr_dashboard.export_dashboard',
-		args: {
-			format: 'pdf',
-			okr_name: frm.doc.name
-		},
-		callback: function(r) {
-			if (r.message && r.message.file_url) {
-				window.open(r.message.file_url, '_blank');
-			}
-		}
-	});
-}
-
-// Share objective
-function shareOKR(frm) {
-	frappe.msgprint({
-		title: __('Share OKR'),
-		message: __('Sharing functionality will be implemented here.'),
-		indicator: 'blue'
-	});
 }
 
 // Add comment function
