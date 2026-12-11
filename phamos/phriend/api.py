@@ -619,7 +619,47 @@ def _project_api(base, project):
 	return f"{base}/api/v4/projects/{quote(project, safe='')}"
 
 
-def _raise_for_gitlab(response, what):
+def _gitlab_username_for(base, headers, user, name=None):
+	"""The reporter's GitLab username; None when not found.
+
+	By the "Reported by" name first: only when exactly one active GitLab user has that name.
+	Then by email, as ERPNext and GitLab names can differ (only an admin token sees emails).
+	"""
+	if not user or user in ("Administrator", "Guest"):
+		return None
+
+	name = " ".join(cstr(name or frappe.db.get_value("User", user, "full_name")).split())
+	if name:
+		matches = [
+			u.get("username") for u in _gitlab_users(base, headers, name)
+			if _plain_name(u.get("name")) == _plain_name(name) and u.get("state") == "active"
+		]
+		if len(matches) == 1:
+			return matches[0]
+
+	email = cstr(frappe.db.get_value("User", user, "email") or user).strip().lower()
+	if "@" not in email:
+		return None
+	for gitlab_user in _gitlab_users(base, headers, email):
+		if cstr(gitlab_user.get("email")).strip().lower() == email:
+			return gitlab_user.get("username")
+	return None
+
+
+def _plain_name(name):
+	return " ".join(cstr(name).lower().split())
+
+
+def _gitlab_users(base, headers, search):
+	try:
+		response = requests.get(f"{base}/api/v4/users", headers=headers, params={"search": search}, timeout=TIMEOUT)
+		return response.json() if response.ok else []
+	except Exception:
+		frappe.log_error(frappe.get_traceback(), "Phriend: GitLab user lookup failed")
+		return []
+
+
+def _raise_for_gitlab(response, what, sudo=None):
 	if response.ok:
 		return
 	try:
@@ -627,13 +667,30 @@ def _raise_for_gitlab(response, what):
 		detail = detail.get("message") or detail.get("error") or detail
 	except Exception:
 		detail = response.text[:500]
+	# 401 (invalid or expired token) falls through to the generic message, Sudo or not
 	if cstr(detail) == "insufficient_scope":
+		if sudo:
+			frappe.throw(
+				_(
+					"GitLab {0} failed: the GitLab token is missing the <b>api</b> or <b>sudo</b> scope. "
+					"Create a token with both scopes (on an admin account) and add it in Phriend Settings."
+				).format(what),
+				title=_("GitLab token needs the api and sudo scopes"),
+			)
 		frappe.throw(
 			_(
 				"GitLab {0} failed: the GitLab token is missing the <b>api</b> scope. "
 				"Create a token with the <b>api</b> scope (Reporter role or higher) and add it in Phriend Settings."
 			).format(what),
 			title=_("GitLab token needs the api scope"),
+		)
+	if sudo and response.status_code == 403:
+		frappe.throw(
+			_(
+				"GitLab {0} as <b>{1}</b> failed: the GitLab token must belong to an admin, "
+				"and {1} needs access to the project. ({2})"
+			).format(what, escape_html(sudo), escape_html(cstr(detail))),
+			title=_("GitLab could not act as the reporter"),
 		)
 	frappe.throw(_("GitLab {0} failed ({1}): {2}").format(what, response.status_code, escape_html(cstr(detail))))
 
@@ -679,7 +736,15 @@ def create_gitlab_issue(issue, labels=None, title=None):
 	# internal assistant: always the configured project (phamos/phamos by default), never a user's choice
 	api = _project_api(base, settings.gitlab_project or DEFAULT_GITLAB_PROJECT)
 
-	screenshot_md = _upload_screenshot(api, headers, doc.phriend_screenshot) if doc.get("phriend_screenshot") else ""
+	# GitLab shows the token's owner as author unless we act as the reporter (Sudo, admin token only)
+	sudo = _gitlab_username_for(base, headers, doc.get("phriend_reported_by") or doc.owner,
+		doc.get("phriend_reported_by_name"))
+	if sudo:
+		headers = {**headers, "Sudo": sudo}
+
+	screenshot_md = (
+		_upload_screenshot(api, headers, doc.phriend_screenshot, sudo) if doc.get("phriend_screenshot") else ""
+	)
 
 	payload = {
 		"title": cstr(title or doc.subject)[:255],
@@ -687,7 +752,7 @@ def create_gitlab_issue(issue, labels=None, title=None):
 		"labels": labels if labels is not None else (settings.gitlab_labels or ""),
 	}
 	response = requests.post(f"{api}/issues", headers=headers, data=payload, timeout=TIMEOUT)
-	_raise_for_gitlab(response, _("issue creation"))
+	_raise_for_gitlab(response, _("issue creation"), sudo)
 	created = response.json()
 	web_url = created.get("web_url")
 
@@ -716,7 +781,7 @@ def create_gitlab_issue(issue, labels=None, title=None):
 	return {"web_url": web_url, "iid": created.get("iid"), "reference": reference, "gitlab_issue": record}
 
 
-def _upload_screenshot(api, headers, file_url):
+def _upload_screenshot(api, headers, file_url, sudo=None):
 	file_doc = frappe.get_doc("File", {"file_url": file_url})
 	content = file_doc.get_content()
 	if isinstance(content, str):
@@ -728,7 +793,7 @@ def _upload_screenshot(api, headers, file_url):
 		files={"file": (file_doc.file_name, content, mimetype)},
 		timeout=TIMEOUT,
 	)
-	_raise_for_gitlab(response, _("screenshot upload"))
+	_raise_for_gitlab(response, _("screenshot upload"), sudo)
 	return response.json().get("markdown", "")
 
 
