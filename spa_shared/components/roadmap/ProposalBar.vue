@@ -1,12 +1,12 @@
 <template>
 	<!-- Where a bar would sit with its open date proposal (#2243): a dashed outline over the
-	     bar's row. It doesn't take clicks, so the bar under it stays selectable. -->
+	     bar's row. It doesn't take clicks, so the bar under it stays selectable; for the same
+	     reason it shows no tooltip, the bar's own says a change is proposed. -->
 	<div
 		class="roadmap-proposal-bar"
 		:style="{ left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` }"
-		:title="title"
 		role="img"
-		:aria-label="title"
+		:aria-label="label"
 	/>
 </template>
 
@@ -23,7 +23,7 @@ const props = defineProps({
 	rect: { type: Object, required: true },
 })
 
-const title = computed(() =>
+const label = computed(() =>
 	__("Proposed: {0} – {1}", [formatDate(isoDay(props.proposal.start)), formatDate(isoDay(props.proposal.end))])
 )
 </script>

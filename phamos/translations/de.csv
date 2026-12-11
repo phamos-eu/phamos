@@ -1510,6 +1510,7 @@ Nobody,Niemand
 Reason,Grund
 Edit,Bearbeiten
 Withdraw,Zurückziehen
+Withdraw proposal,Vorschlag zurückziehen
 Decided leave can no longer be changed here. Ask HR if something needs to change.,"Entschiedener Urlaub kann hier nicht mehr geändert werden. Wenden Sie sich an HR, wenn etwas geändert werden muss."
 Waiting for {0},Wartet auf {0}
 Leave saved,Urlaub gespeichert
@@ -2450,7 +2451,6 @@ Dropping a feature sets its status to Dropped and nothing else.,Das Streichen ei
 A change of type {0} may set only: {1},Eine Änderung der Art {0} darf nur Folgendes setzen: {1}
 This change is {0} and cannot be changed that way.,Diese Änderung ist {0} und kann so nicht geändert werden.
 Your side has agreed already. The other side decides now.,Ihre Seite hat bereits zugestimmt. Jetzt entscheidet die andere Seite.
-Say why you dispute the change.,"Sagen Sie, warum Sie der Änderung widersprechen."
 Name the customer contact who decided.,"Nennen Sie den Kundenkontakt, der entschieden hat."
 {0} is not a customer stakeholder of this implementation.,{0} ist kein Kunden-Stakeholder dieser Implementierung.
 Agree,Zustimmen
@@ -3524,6 +3524,7 @@ Reason for the decision,Begründung der Entscheidung
 Why the proposal was rejected or withdrawn. The proposer's own reason stays in Reason.,Warum der Vorschlag abgelehnt oder zurückgezogen wurde. Die Begründung des Vorschlags bleibt unter Begründung.
 "Proposed: one side asked. Agreed: both sides agreed, applied at the planning session. Withdrawn: the proposer took it back. Applied – awaiting customer: a PM changed it directly; the customer confirms or disputes it.","Vorgeschlagen: eine Seite hat gefragt. Vereinbart: beide Seiten haben zugestimmt, wird im Planungsmeeting angewendet. Zurückgezogen: die vorschlagende Seite hat ihn zurückgenommen. Angewendet – wartet auf Kunden: ein PM hat es direkt geändert; der Kunde bestätigt oder widerspricht."
 Give a short reason.,Bitte kurz begründen.
+Withdraw your own proposal instead.,"Ziehen Sie Ihren Vorschlag zurück, statt ihn abzulehnen."
 "A proposal for this is open: agree, reject or withdraw it first.","Dazu ist ein Vorschlag offen: erst zustimmen, ablehnen oder zurückziehen."
 A Draft chapter isn't agreed yet: edit it directly.,Ein Kapitel im Entwurf ist noch nicht vereinbart: bearbeiten Sie es direkt.
 A cancelled chapter is not planned any more.,Ein abgesagtes Kapitel ist nicht mehr geplant.
@@ -3643,3 +3644,92 @@ The encounter delay must be between 0 and {0} milliseconds.,Die Verzögerung bei
 Issue chat,Anfrage-Chat
 Raven Bot linked on the AI Agent,Raven-Bot am KI-Agenten verknüpft
 Create a Raven Bot in Raven and link it on AI Agent {0} (field Raven Bot); without it the brief stays on the run and nobody can talk to the assistant in the chat,"Legen Sie in Raven einen Raven-Bot an und verknüpfen Sie ihn am KI-Agenten {0} (Feld Raven Bot); ohne ihn bleibt die Kurzinfo am Lauf, und niemand kann im Chat mit dem Assistenten sprechen"
+Prior ERP experience,Bisherige ERP-Erfahrung
+"Your earlier ERP projects — what worked, what did not.","Ihre bisherigen ERP-Projekte – was gut lief, was nicht."
+"A few questions about ERP projects you have been through. If there were several, please answer for the most recent one.","Ein paar Fragen zu ERP-Projekten, die Sie schon erlebt haben. Wenn es mehrere waren, antworten Sie bitte für das jüngste."
+Have you implemented an ERP system before?,Haben Sie schon einmal ein ERP-System eingeführt?
+How many ERP implementations have you been through?,Wie viele ERP-Einführungen haben Sie schon erlebt?
+3 or more,3 oder mehr
+Which system was the most recent?,Welches System war das jüngste?
+DATEV-based,DATEV-basiert
+Which system?,Welches System?
+How long ago did it go live?,Wie lange ist der Produktivstart her?
+Less than 1 year,Weniger als 1 Jahr
+1–3 years,1–3 Jahre
+3–5 years,3–5 Jahre
+More than 5 years,Mehr als 5 Jahre
+It never went live,Es ging nie in Betrieb
+Is it still in use?,Ist es noch im Einsatz?
+"No, replaced","Nein, abgelöst"
+"No, abandoned","Nein, aufgegeben"
+What was your role then?,Welche Rolle hatten Sie damals?
+Decision maker,Entscheider/in
+Project lead,Projektleitung
+Key user,Key User
+End user,Anwender/in
+External consultant,Externe Beratung
+Not involved,Nicht beteiligt
+Was it successful?,War es erfolgreich?
+What went well?,Was lief gut?
+"What went wrong, or what would you do differently?","Was lief schief, oder was würden Sie heute anders machen?"
+How long did the implementation take?,Wie lange hat die Einführung gedauert?
+Less than 3 months,Weniger als 3 Monate
+3–6 months,3–6 Monate
+6–12 months,6–12 Monate
+More than 12 months,Mehr als 12 Monate
+Who implemented it?,Wer hat es eingeführt?
+In-house,Intern
+A partner,Ein Partner
+A mix of both,Beides gemischt
+How many people in your company work with an ERP day to day?,Wie viele Menschen in Ihrem Unternehmen arbeiten täglich mit einem ERP?
+More than 10,Mehr als 10
+"Commitment, confidence and decision path","Engagement, Zuversicht und Entscheidungsweg"
+"Budget, decisions and the time your team can give.","Budget, Entscheidungen und die Zeit, die Ihr Team einbringen kann."
+"A few questions about budget, decisions and the time your team can give. There are no wrong answers: they help us plan the project with you realistically.","Ein paar Fragen zu Budget, Entscheidungen und der Zeit, die Ihr Team einbringen kann. Es gibt keine falschen Antworten: Sie helfen uns, das Projekt realistisch mit Ihnen zu planen."
+Is the budget for this project approved?,Ist das Budget für dieses Projekt freigegeben?
+"Yes, approved","Ja, freigegeben"
+"Requested, not yet approved","Beantragt, noch nicht freigegeben"
+Not yet requested,Noch nicht beantragt
+There is no fixed budget,Es gibt kein festes Budget
+Who approves it?,Wer gibt es frei?
+A role or a name.,Eine Rolle oder ein Name.
+Who makes the final decision on the ERP project?,Wer trifft die endgültige Entscheidung über das ERP-Projekt?
+Who else must agree before you can start?,"Wer muss noch zustimmen, bevor Sie starten können?"
+Project lead (hours per week),Projektleitung (Stunden pro Woche)
+Who will give the hours per week for this project?,Wer bringt die Stunden pro Woche für dieses Projekt ein?
+"Key users, all together (hours per week)","Key User, alle zusammen (Stunden pro Woche)"
+IT (hours per week),IT (Stunden pro Woche)
+Management (hours per week),Geschäftsführung (Stunden pro Woche)
+Does your project lead have time freed up from the daily business for this?,Ist Ihre Projektleitung dafür vom Tagesgeschäft freigestellt?
+"Yes, formally","Ja, offiziell"
+"No, on top of the daily work","Nein, zusätzlich zur täglichen Arbeit"
+How confident are you that your team will adopt the new system?,"Wie zuversichtlich sind Sie, dass Ihr Team das neue System annimmt?"
+"1 = not confident, 5 = very confident","1 = nicht zuversichtlich, 5 = sehr zuversichtlich"
+"If go-live slips by three months, what happens?","Was passiert, wenn sich der Produktivstart um drei Monate verschiebt?"
+What is your biggest worry about this project?,Was ist Ihre größte Sorge bei diesem Projekt?
+"Have you set a hard deadline (e.g. end of fiscal year, end of an old contract)?","Gibt es eine feste Frist (z. B. Ende des Geschäftsjahres, Ende eines alten Vertrags)?"
+All together (hours per week),Alle zusammen (Stunden pro Woche)
+"From your request. If it no longer fits, correct it here.","Aus Ihrer Anfrage. Wenn es nicht mehr passt, korrigieren Sie es hier."
+"The hours by role add up to {0}, but all together is {1}. Please correct one of them.","Die Stunden nach Rolle ergeben zusammen {0}, insgesamt sind aber {1} angegeben. Bitte korrigieren Sie eine der Angaben."
+Which dates?,Welche Termine?
+Add another date,Weiteren Termin hinzufügen
+What happens then?,Was passiert dann?
+Remove row {0},Zeile {0} entfernen
+Add a row,Zeile hinzufügen
+"{0}: the parts add up to {1}, not {2}.","{0}: Die Teile ergeben zusammen {1}, nicht {2}."
+Processes and team in depth,Prozesse und Team im Detail
+"Per module: who owns it, what hurts, what must work on day one.","Pro Modul: Wer ist verantwortlich, was schmerzt, was muss ab dem ersten Tag laufen."
+"Three short questions per module you chose, a few modules at a time. A role is enough where we ask for a person.","Drei kurze Fragen pro gewähltem Modul, jeweils ein paar Module auf einmal. Wo wir nach einer Person fragen, genügt eine Rolle."
+Who owns this process today?,Wer ist heute für diesen Prozess verantwortlich?
+What hurts most in this process today?,Was schmerzt heute in diesem Prozess am meisten?
+What must this module do on day one? Anything that can wait?,Was muss dieses Modul ab dem ersten Tag können? Was kann warten?
+Who looks after your IT systems today?,Wer betreut heute Ihre IT-Systeme?
+In-house IT,Eigene IT
+External partner,Externer Partner
+One person on the side,Eine Person nebenbei
+How many people will work in the new system every day?,Wie viele Menschen werden täglich im neuen System arbeiten?
+More than 50,Mehr als 50
+Confirm,Bestätigen
+Required: the other side reads it before deciding.,"Pflichtfeld: Die andere Seite liest ihn, bevor sie entscheidet."
+The dates are proposed; the target level was not: {0},"Die Termine sind vorgeschlagen, das Ziel-Level nicht: {0}"
+"A dashed outline shows the dates someone proposed for a chapter, and “proposed” marks a chapter with an open proposal. Open the chapter to agree or reject it.","Ein gestrichelter Rahmen zeigt die für ein Kapitel vorgeschlagenen Termine, „vorgeschlagen“ markiert ein Kapitel mit offenem Vorschlag. Öffnen Sie das Kapitel, um zuzustimmen oder abzulehnen."

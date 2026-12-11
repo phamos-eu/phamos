@@ -524,6 +524,7 @@ doc_events = {
     },
     "Implementation": {
         "on_update": [
+            "phamos.phamos.doctype.timesheet_record.timesheet_record.sync_implementation_time_limit_summary_on_save",
             "phamos.web_profile.mirror.push_to_profiles",
             # direct edits of agreed plan values wait for the customer's confirmation (#1971)
             "phamos.phamos.doctype.implementation_change.implementation_change.record_direct_edits",
@@ -645,6 +646,8 @@ scheduler_events = {
         "phamos.api.personal_challenges.evaluate_all_challenges",
         # Employment Contract: Upcoming -> Active -> Expired as dates pass (#1596)
         "phamos.phamos.doctype.employment_contract.employment_contract.update_contract_statuses",
+        # Implementation time limit: the monthly summary starts fresh with each month (#798)
+        "phamos.phamos.doctype.timesheet_record.timesheet_record.refresh_monthly_time_limit_summaries",
     ],
     "weekly": [
         # Personal Cockpit: checklists left behind by ToDos deleted without hooks (#1554)

@@ -8,6 +8,7 @@ from phamos.phamos.timesheet_utils import (
     percent_billable_or_preset,
     project_percent_billable_preset,
 )
+from phamos.phamos.doctype.timesheet_record.timesheet_record import compute_time_limit_status
 from phamos.gitlab_integration.issue_refs import issue_created_during, link_gitlab_issues
 from frappe.query_builder import Order
 from frappe.query_builder.functions import Coalesce, Sum, Count, Max
@@ -489,6 +490,14 @@ def stop_timer(name, result, percent_billable=None, activity_type=None, manual_e
     doc.percent_billable = percent_billable_or_preset(percent_billable, doc.project)
     if activity_type:
         doc.activity_type = activity_type
+
+    time_limit_status = compute_time_limit_status(doc)
+    if time_limit_status.get("exceeds"):
+        doc.save(ignore_permissions=True)
+        frappe.db.commit()
+        time_limit_status["name"] = doc.name
+        time_limit_status["session_state"] = "exceeds_time_limit"
+        return time_limit_status
 
     doc.save(ignore_permissions=True)
     doc.submit()
