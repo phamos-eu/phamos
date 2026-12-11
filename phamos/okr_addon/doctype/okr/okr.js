@@ -106,19 +106,19 @@ frappe.ui.form.on("OKR", {
 		set_key_results(frm, frm.doc.measurables || []);
 	},
 
-	measurables_add(frm, cdt, cdn) {
-		// Handle when a new measurable is added
-		let measurable = frm.get_doc(cdt, cdn);
-		if (measurable) {
-			// Set default values
-			if (!measurable.percent_complete) {
-				measurable.percent_complete = 0;
-			}
-			set_key_results(frm, [measurable]);
-		}
-		frm.refresh_field('measurables');
-		update_progress(frm);
-		render_measurable_summary_form(frm);
+	// Rows without a Target Date take the OKR's; dates the user set stay (#2309)
+	target_date(frm) {
+		(frm.doc.measurables || []).forEach((row) => {
+			if (!row.time_bound) row.time_bound = frm.doc.target_date;
+		});
+		frm.refresh_field("measurables");
+	},
+
+	// An empty Baseline counts as 0, so the mandatory check passes (#2309)
+	validate(frm) {
+		(frm.doc.measurables || []).forEach((row) => {
+			if (row.baseline_value == null) row.baseline_value = 0;
+		});
 	},
 
 	measurables_form_render(frm, cdt, cdn) {
@@ -260,6 +260,14 @@ frappe.ui.form.on('Measurable', {
 				}, 300);
 			}
 		}, 100);
+	},
+
+	// A new row starts with the OKR's Key Result and Target Date; Baseline defaults to 0 (#2309).
+	// Child table events run on the child DocType, so this is here and not on OKR.
+	measurables_add(frm, cdt, cdn) {
+		const row = locals[cdt][cdn];
+		if (!row.time_bound) row.time_bound = frm.doc.target_date;
+		set_key_results(frm, [row]);
 	},
 
 	current_value: set_percent_complete,

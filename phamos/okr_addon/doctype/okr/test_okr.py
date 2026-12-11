@@ -417,3 +417,14 @@ class TestKeyResultRowLayout(FrappeTestCase):
 			],
 		)
 		self.assertLessEqual(sum(f.columns for f in self.meta.fields if f.in_list_view), 10)
+
+	def test_baseline_defaults_to_zero(self):
+		okr = frappe.get_doc(
+			{
+				"doctype": "OKR",
+				"title": "Baseline default",
+				"target_date": add_days(nowdate(), 30),
+				"measurables": [{"kr_title": "No baseline", "committed_target": 10}],
+			}
+		).insert()
+		self.assertEqual(okr.measurables[0].baseline_value, 0)
