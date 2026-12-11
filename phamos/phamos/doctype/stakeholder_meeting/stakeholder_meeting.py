@@ -44,7 +44,23 @@ CHAPTER_SNAPSHOT_FIELDS = (
 	"planned_start",
 	"target_date",
 )
+# Chapter dates a review row may change; each has a *_before field on the row.
+CHAPTER_DATE_FIELDS = ("planned_start", "target_date")
 IMPLEMENTATION_SNAPSHOT_FIELDS = ("last_stakeholder_meeting", "last_reviewed_on", "next_review_due")
+# Chapter fields read to fill a Chapter Review row.
+CHAPTER_REVIEW_SOURCE_FIELDS = (
+	"name",
+	"implementation",
+	"chapter_title",
+	"current_revision",
+	"status",
+	"current_level",
+	"target_level",
+	"planned_start",
+	"target_date",
+	"last_meeting",
+	"last_reviewed_on",
+)
 
 
 class StakeholderMeeting(Document):
@@ -52,8 +68,30 @@ class StakeholderMeeting(Document):
 		self.seed_attendees_from_implementation()
 		self.seed_chapter_reviews_from_implementation()
 
+	def onload(self):
+		# Show the Chapters' current dates when a draft is opened, not only after its next save.
+		if self.docstatus == 0:
+			self.refresh_chapter_review_dates()
+
 	def validate(self):
 		self.validate_chapter_reviews()
+		if self.docstatus == 0 or getattr(self, "_action", None) == "submit":
+			self.refresh_chapter_review_dates()
+
+	@frappe.whitelist()
+	def fetch_from_implementation(self):
+		"""Fill attendees and chapter reviews as soon as the Implementation is
+		picked, so the chair sees them before the first save. Replaces any rows
+		seeded for a previously picked Implementation."""
+		if self.name and frappe.db.exists(self.doctype, self.name):
+			frappe.throw(frappe._("Attendees and Chapter Reviews are only filled in before the first save."))
+		if self.implementation:
+			frappe.has_permission("Implementation", "read", self.implementation, throw=True)
+
+		self.set("attendees", [])
+		self.set("chapter_reviews", [])
+		self.seed_attendees_from_implementation()
+		self.seed_chapter_reviews_from_implementation()
 
 	def validate_chapter_reviews(self):
 		"""Each Chapter may be reviewed once per meeting and must belong to this
@@ -67,22 +105,7 @@ class StakeholderMeeting(Document):
 			seen.add(row.chapter)
 
 			chapter = frappe.db.get_value(
-				"Implementation Chapter",
-				row.chapter,
-				[
-					"name",
-					"implementation",
-					"chapter_title",
-					"current_revision",
-					"status",
-					"current_level",
-					"target_level",
-					"planned_start",
-					"target_date",
-					"last_meeting",
-					"last_reviewed_on",
-				],
-				as_dict=True,
+				"Implementation Chapter", row.chapter, CHAPTER_REVIEW_SOURCE_FIELDS, as_dict=True
 			)
 			if not chapter:
 				continue
@@ -98,6 +121,31 @@ class StakeholderMeeting(Document):
 					row.current_level = chapter.current_level
 					row.target_level = chapter.target_level
 				row.update(self.get_chapter_review_snapshot(chapter))
+
+	def refresh_chapter_review_dates(self):
+		"""Keep each row's planned dates in step with its Chapter until submit, so a date
+		changed on the Implementation shows up here. A date edited in this meeting (it no
+		longer matches its *_before value) is kept and is written to the Chapter on submit."""
+		chapter_names = [row.chapter for row in self.chapter_reviews if row.chapter]
+		if not chapter_names:
+			return
+
+		live_dates = {
+			chapter.name: chapter
+			for chapter in frappe.get_all(
+				"Implementation Chapter",
+				filters={"name": ["in", chapter_names]},
+				fields=["name", *CHAPTER_DATE_FIELDS],
+			)
+		}
+		for row in self.chapter_reviews:
+			chapter = live_dates.get(row.chapter)
+			if not chapter:
+				continue
+			for fieldname in CHAPTER_DATE_FIELDS:
+				if as_date(row.get(fieldname)) == as_date(row.get(f"{fieldname}_before")):
+					row.set(fieldname, chapter.get(fieldname))
+				row.set(f"{fieldname}_before", chapter.get(fieldname))
 
 	def before_submit(self):
 		missing = [row.chapter_title or row.chapter for row in self.chapter_reviews if not row.progress]
@@ -268,6 +316,14 @@ class StakeholderMeeting(Document):
 				chapter.target_level = row.target_level
 			level_changed = (cint(chapter.current_level), cint(chapter.target_level)) != levels_before
 
+			# Same rule for the planned dates: write only a date edited in this meeting.
+			# A cleared date is ignored rather than wiping the Chapter's date.
+			dates_before = tuple(as_date(chapter.get(fieldname)) for fieldname in CHAPTER_DATE_FIELDS)
+			for fieldname in CHAPTER_DATE_FIELDS:
+				if row.get(fieldname) and as_date(row.get(fieldname)) != as_date(row.get(f"{fieldname}_before")):
+					chapter.set(fieldname, as_date(row.get(fieldname)))
+			dates_changed = tuple(as_date(chapter.get(fieldname)) for fieldname in CHAPTER_DATE_FIELDS) != dates_before
+
 			if row.chapter_status_after:
 				chapter.status = row.chapter_status_after
 			chapter.last_meeting = self.name
@@ -285,7 +341,7 @@ class StakeholderMeeting(Document):
 				chapter.target_date = row.proposed_target_date
 
 			new_revision_name = None
-			if row.scope_change or level_changed:
+			if row.scope_change or level_changed or dates_changed:
 				new_revision_name = create_revision_snapshot(chapter).name
 
 			if new_revision_name:
@@ -304,6 +360,10 @@ class StakeholderMeeting(Document):
 			if new_revision_name:
 				row_updates.update(previous_revision=row.current_revision, current_revision=new_revision_name)
 				created_revisions.append((chapter.name, new_revision_name))
+			elif chapter.current_revision and row.current_revision != chapter.current_revision:
+				# Record the Revision actually reviewed, e.g. when the row was added
+				# while the Chapter was still Draft, so the Chapter history shows it.
+				row_updates["current_revision"] = chapter.current_revision
 			row.db_set(row_updates, update_modified=False)
 
 		self.notify_created_revisions(created_revisions)
@@ -394,29 +454,19 @@ class StakeholderMeeting(Document):
 		chapters = frappe.get_all(
 			"Implementation Chapter",
 			filters={"implementation": self.implementation, "status": ["in", CHAPTER_REVIEW_STATUSES]},
-			fields=[
-				"name",
-				"chapter_title",
-				"current_revision",
-				"status",
-				"current_level",
-				"target_level",
-				"planned_start",
-				"target_date",
-				"last_meeting",
-				"last_reviewed_on",
-			],
+			fields=list(CHAPTER_REVIEW_SOURCE_FIELDS),
 		)
 		for chapter in chapters:
-			self.append(
-				"chapter_reviews",
-				{
-					"chapter": chapter.name,
-					"current_level": chapter.current_level,
-					"target_level": chapter.target_level,
-					**self.get_chapter_review_snapshot(chapter),
-				},
-			)
+			self.append("chapter_reviews", self.get_new_chapter_review_values(chapter))
+
+	def get_new_chapter_review_values(self, chapter):
+		"""A fresh review row for this Chapter: its live levels plus the snapshot going into the meeting."""
+		return {
+			"chapter": chapter.name,
+			"current_level": chapter.current_level,
+			"target_level": chapter.target_level,
+			**self.get_chapter_review_snapshot(chapter),
+		}
 
 	def get_chapter_review_snapshot(self, chapter):
 		"""The Chapter's state going into this meeting, as stored on its review row."""
@@ -429,6 +479,8 @@ class StakeholderMeeting(Document):
 			"target_level_before": chapter.target_level,
 			"planned_start": chapter.planned_start,
 			"target_date": chapter.target_date,
+			"planned_start_before": chapter.planned_start,
+			"target_date_before": chapter.target_date,
 			"drift_detected": drift_detected,
 			"drift_details": drift_details,
 		}
@@ -496,6 +548,29 @@ class StakeholderMeeting(Document):
 			else frappe._("Changed since the last submitted meeting:")
 		)
 		return 1, heading + " " + "; ".join(changes)
+
+
+@frappe.whitelist()
+def get_chapter_review_row(implementation, chapter):
+	"""Values for a Chapter Review row the chair adds or changes by hand, so its
+	dates, levels and revision show before saving."""
+	frappe.has_permission("Implementation Chapter", "read", chapter, throw=True)
+	chapter_values = frappe.db.get_value(
+		"Implementation Chapter", chapter, CHAPTER_REVIEW_SOURCE_FIELDS, as_dict=True
+	)
+	if not chapter_values or chapter_values.implementation != implementation:
+		frappe.throw(
+			frappe._("Chapter {0} does not belong to Implementation {1}.").format(chapter, implementation)
+		)
+
+	meeting = frappe.new_doc("Stakeholder Meeting")
+	meeting.implementation = implementation
+	return meeting.get_new_chapter_review_values(chapter_values)
+
+
+def as_date(value):
+	"""getdate() that keeps an empty value empty instead of returning today."""
+	return getdate(value) if value else None
 
 
 def get_db_snapshot(doctype, name, fieldnames):

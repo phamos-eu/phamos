@@ -12,6 +12,8 @@
   "chapter_status_before",
   "current_level_before",
   "target_level_before",
+  "planned_start_before",
+  "target_date_before",
   "planned_start",
   "target_date",
   "drift_detected",
@@ -20,12 +22,12 @@
   "chapter_status_after",
   "current_level",
   "target_level",
+  "decision_description",
+  "decision",
   "scope_change",
   "proposed_chapter_title",
   "proposed_chapter_introduction",
   "proposed_full_chapter_description",
-  "decision_description",
-  "decision",
   "column_break_proposed",
   "proposed_planned_start",
   "proposed_target_date",
@@ -72,22 +74,20 @@
    "fieldname": "chapter_status_before",
    "fieldtype": "Select",
    "label": "Status Before Meeting",
-   "options": "Draft\nPlanned\nIn Progress\nBlocked\nCancelled",
+   "options": "Draft\nPlanned\nIn Progress\nBlocked\nCompleted\nCancelled",
    "read_only": 1
   },
   {
-   "description": "Snapshot of the Chapter's Planned Start when this row was seeded.",
+   "description": "Follows the Chapter while the meeting is a draft, unless edited here. An edit is written to the Chapter on submit.",
    "fieldname": "planned_start",
    "fieldtype": "Date",
-   "label": "Planned Start",
-   "read_only": 1
+   "label": "Planned Start"
   },
   {
-   "description": "Snapshot of the Chapter's Target Date when this row was seeded.",
+   "description": "Follows the Chapter while the meeting is a draft, unless edited here. An edit is written to the Chapter on submit.",
    "fieldname": "target_date",
    "fieldtype": "Date",
-   "label": "Target Date",
-   "read_only": 1
+   "label": "Target Date"
   },
   {
    "columns": 1,
@@ -114,7 +114,7 @@
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Progress",
-   "options": "\nOn Track\nAt Risk\nOff Track"
+   "options": "\nOn Track\nAt Risk\nOff Track\nComplete"
   },
   {
    "columns": 2,
@@ -123,7 +123,7 @@
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Chapter Status After",
-   "options": "\nDraft\nPlanned\nIn Progress\nBlocked\nCancelled"
+   "options": "\nDraft\nPlanned\nIn Progress\nBlocked\nCompleted\nCancelled"
   },
   {
    "columns": 1,
@@ -142,28 +142,28 @@
   {
    "columns": 1,
    "default": "0",
-   "description": "Flag that this review surfaced a scope change. Reveals proposed content fields below, pre-filled from the current revision. Submitting the meeting creates a new Chapter Revision from them and updates the Chapter's current revision.",
+   "description": "Reveals the proposed content below. Submitting creates a new Chapter Revision from it.",
    "fieldname": "scope_change",
    "fieldtype": "Check",
    "label": "Scope Change"
   },
   {
    "depends_on": "eval:doc.scope_change",
-   "description": "Pre-filled from the current revision when Scope Change is checked. Required to submit if Scope Change is checked.",
+   "description": "Pre-filled from the Chapter when Scope Change is checked. Required to submit if Scope Change is checked.",
    "fieldname": "proposed_chapter_title",
    "fieldtype": "Data",
    "label": "Proposed Chapter Title"
   },
   {
    "depends_on": "eval:doc.scope_change",
-   "description": "Pre-filled from the current revision when Scope Change is checked.",
+   "description": "Pre-filled from the Chapter when Scope Change is checked.",
    "fieldname": "proposed_chapter_introduction",
    "fieldtype": "Small Text",
    "label": "Proposed Chapter Introduction"
   },
   {
    "depends_on": "eval:doc.scope_change",
-   "description": "Pre-filled from the current revision when Scope Change is checked. Required to submit if Scope Change is checked.",
+   "description": "Pre-filled from the Chapter when Scope Change is checked. Required to submit if Scope Change is checked.",
    "fieldname": "proposed_full_chapter_description",
    "fieldtype": "Text Editor",
    "label": "Proposed Full Chapter Description"
@@ -175,21 +175,20 @@
   },
   {
    "depends_on": "eval:doc.scope_change",
-   "description": "Pre-filled from the current revision when Scope Change is checked. Required to submit if Scope Change is checked.",
+   "description": "Pre-filled from the Chapter when Scope Change is checked. Required to submit if Scope Change is checked.",
    "fieldname": "proposed_planned_start",
    "fieldtype": "Date",
    "label": "Proposed Planned Start"
   },
   {
    "depends_on": "eval:doc.scope_change",
-   "description": "Pre-filled from the current revision when Scope Change is checked. Required to submit if Scope Change is checked.",
+   "description": "Pre-filled from the Chapter when Scope Change is checked. Required to submit if Scope Change is checked.",
    "fieldname": "proposed_target_date",
    "fieldtype": "Date",
    "label": "Proposed Target Date"
   },
   {
    "columns": 2,
-   "depends_on": "eval:doc.scope_change",
    "fieldname": "decision",
    "fieldtype": "Select",
    "in_list_view": 1,
@@ -197,7 +196,6 @@
    "options": "\nYes\nNo\nDeferred"
   },
   {
-   "depends_on": "eval:doc.decision",
    "description": "Context or rationale for this decision.",
    "fieldname": "decision_description",
    "fieldtype": "Small Text",
@@ -213,13 +211,31 @@
    "fieldname": "current_level_before",
    "fieldtype": "Int",
    "label": "Current Level Before Meeting",
-   "read_only": 1
+   "read_only": 1,
+   "hidden": 1
   },
   {
    "description": "Snapshot of the Chapter's Target Level when this row was seeded. Submit only changes the Chapter's level if it was edited in this meeting.",
    "fieldname": "target_level_before",
    "fieldtype": "Int",
    "label": "Target Level Before Meeting",
+   "read_only": 1,
+   "hidden": 1
+  },
+  {
+   "description": "The Chapter's Planned Start, to tell whether it was edited in this meeting.",
+   "fieldname": "planned_start_before",
+   "fieldtype": "Date",
+   "hidden": 1,
+   "label": "Planned Start Before Meeting",
+   "read_only": 1
+  },
+  {
+   "description": "The Chapter's Target Date, to tell whether it was edited in this meeting.",
+   "fieldname": "target_date_before",
+   "fieldtype": "Date",
+   "hidden": 1,
+   "label": "Target Date Before Meeting",
    "read_only": 1
   },
   {
@@ -234,7 +250,7 @@
  ],
  "istable": 1,
  "links": [],
- "modified": "2026-10-20 10:00:00.000000",
+ "modified": "2026-12-07 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "Phamos",
  "name": "Stakeholder Meeting Chapter Review",
