@@ -99,3 +99,13 @@ class TestIdeaDelete(FrappeTestCase):
         frappe.set_user("Administrator")
         self.assertFalse(frappe.db.exists("Idea", parent))
         self.assertTrue(frappe.db.exists("Idea", child))
+
+    def test_empty_name_is_refused(self):
+        name = _make_idea(OWNER)
+        frappe.set_user(OWNER)
+
+        with self.assertRaises(frappe.ValidationError):
+            delete_idea("")
+
+        frappe.set_user("Administrator")
+        self.assertTrue(frappe.db.exists("Idea", name))

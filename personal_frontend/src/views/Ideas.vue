@@ -53,7 +53,7 @@
 							<router-link
 								:to="{ name: 'IdeaDetail', params: { name: row.name } }"
 								data-list-item
-								class="flex flex-col gap-2 px-4 py-3 hover:bg-surface-gray-1 focus:outline-none focus-visible:bg-surface-gray-2"
+								class="flex min-w-0 flex-1 flex-col gap-2 px-4 py-3 hover:bg-surface-gray-1 focus:outline-none focus-visible:bg-surface-gray-2"
 							>
 								<span class="truncate text-sm font-medium text-ink-gray-9">{{ row.title }}</span>
 								<p v-if="excerpt(row)" class="line-clamp-2 text-sm text-ink-gray-5">{{ excerpt(row) }}</p>
