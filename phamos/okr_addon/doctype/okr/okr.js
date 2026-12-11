@@ -94,6 +94,8 @@ frappe.ui.form.on("OKR", {
 				},
 				__("Create")
 			);
+			// Dark Create menu, as on Sales Order (#2309)
+			frm.page.set_inner_btn_group_as_primary(__("Create"));
 			if (frm.has_perm("write")) {
 				frm.add_custom_button(__("Check in"), () => open_check_in_dialog(frm));
 			}
