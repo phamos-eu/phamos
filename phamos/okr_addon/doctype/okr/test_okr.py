@@ -373,3 +373,47 @@ class TestOKR(FrappeTestCase):
 		"""Clean up test data after each test."""
 		frappe.set_user("Administrator")
 		frappe.db.rollback()
+
+
+class TestKeyResultRowLayout(FrappeTestCase):
+	"""Key result rows (Measurable) as asked in #2309, 2026-12-11."""
+
+	def setUp(self):
+		self.meta = frappe.get_meta("Measurable")
+
+	def test_percent_complete_is_read_only_next_to_current_value(self):
+		percent = self.meta.get_field("percent_complete")
+		self.assertTrue(percent.read_only)
+		order = [f.fieldname for f in self.meta.fields]
+		# Right column of Progress Tracking, after Ref Link and the column break
+		self.assertEqual(
+			order[order.index("current_value") : order.index("percent_complete") + 1],
+			["current_value", "ref_link", "column_break_grvw", "percent_complete"],
+		)
+
+	def test_target_date_is_in_key_result_details(self):
+		self.assertEqual(self.meta.get_field("measurement_section").label, "Key Result Details")
+		order = [f.fieldname for f in self.meta.fields]
+		self.assertLess(order.index("time_bound"), order.index("progress_tracking_section"))
+		self.assertIsNone(self.meta.get_field("confidence_and_time_management_section"))
+
+	def test_ref_link_is_one_line(self):
+		ref_link = self.meta.get_field("ref_link")
+		self.assertEqual(ref_link.fieldtype, "Data")
+		self.assertEqual(ref_link.length, 1000)
+
+	def test_grid_columns(self):
+		grid = [f.fieldname for f in self.meta.fields if f.in_list_view]
+		self.assertEqual(
+			grid,
+			[
+				"kr_title",
+				"baseline_value",
+				"committed_target",
+				"stretch_target",
+				"time_bound",
+				"current_value",
+				"percent_complete",
+			],
+		)
+		self.assertLessEqual(sum(f.columns for f in self.meta.fields if f.in_list_view), 10)

@@ -258,8 +258,25 @@ frappe.ui.form.on('Measurable', {
 				}, 300);
 			}
 		}, 100);
-	}
+	},
+
+	current_value: set_percent_complete,
+	baseline_value: set_percent_complete,
+	committed_target: set_percent_complete,
 });
+
+// % Complete is read only: show it while the user types (#2309).
+// Same formula as Measurable.auto_calculate_percent_complete; the server sets it again on save.
+function set_percent_complete(frm, cdt, cdn) {
+	const row = locals[cdt][cdn];
+	const current = flt(row.current_value);
+	const baseline = flt(row.baseline_value);
+	const target = flt(row.committed_target);
+	const span = target - baseline;
+	let percent = ((current - baseline) / span) * 100;
+	if (span === 0) percent = current >= target ? 100 : 0;
+	frappe.model.set_value(cdt, cdn, "percent_complete", Math.min(Math.max(percent, 0), 100));
+}
 
 // Function to update progress
 function update_progress(frm) {
