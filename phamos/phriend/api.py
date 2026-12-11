@@ -619,26 +619,44 @@ def _project_api(base, project):
 	return f"{base}/api/v4/projects/{quote(project, safe='')}"
 
 
-def _gitlab_username_for(base, headers, user):
-	"""The reporter's GitLab username, matched by email; None when not found.
+def _gitlab_username_for(base, headers, user, name=None):
+	"""The reporter's GitLab username; None when not found.
 
-	Only an admin token sees users' emails, so with any other token this finds no one.
+	By the "Reported by" name first: only when exactly one active GitLab user has that name.
+	Then by email, as ERPNext and GitLab names can differ (only an admin token sees emails).
 	"""
 	if not user or user in ("Administrator", "Guest"):
 		return None
+
+	name = " ".join(cstr(name or frappe.db.get_value("User", user, "full_name")).split())
+	if name:
+		matches = [
+			u.get("username") for u in _gitlab_users(base, headers, name)
+			if _plain_name(u.get("name")) == _plain_name(name) and u.get("state") == "active"
+		]
+		if len(matches) == 1:
+			return matches[0]
+
 	email = cstr(frappe.db.get_value("User", user, "email") or user).strip().lower()
 	if "@" not in email:
 		return None
+	for gitlab_user in _gitlab_users(base, headers, email):
+		if cstr(gitlab_user.get("email")).strip().lower() == email:
+			return gitlab_user.get("username")
+	return None
+
+
+def _plain_name(name):
+	return " ".join(cstr(name).lower().split())
+
+
+def _gitlab_users(base, headers, search):
 	try:
-		response = requests.get(f"{base}/api/v4/users", headers=headers, params={"search": email}, timeout=TIMEOUT)
-		if not response.ok:
-			return None
-		for gitlab_user in response.json():
-			if cstr(gitlab_user.get("email")).strip().lower() == email:
-				return gitlab_user.get("username")
+		response = requests.get(f"{base}/api/v4/users", headers=headers, params={"search": search}, timeout=TIMEOUT)
+		return response.json() if response.ok else []
 	except Exception:
 		frappe.log_error(frappe.get_traceback(), "Phriend: GitLab user lookup failed")
-	return None
+		return []
 
 
 def _raise_for_gitlab(response, what, sudo=None):
@@ -719,7 +737,8 @@ def create_gitlab_issue(issue, labels=None, title=None):
 	api = _project_api(base, settings.gitlab_project or DEFAULT_GITLAB_PROJECT)
 
 	# GitLab shows the token's owner as author unless we act as the reporter (Sudo, admin token only)
-	sudo = _gitlab_username_for(base, headers, doc.get("phriend_reported_by") or doc.owner)
+	sudo = _gitlab_username_for(base, headers, doc.get("phriend_reported_by") or doc.owner,
+		doc.get("phriend_reported_by_name"))
 	if sudo:
 		headers = {**headers, "Sudo": sudo}
 

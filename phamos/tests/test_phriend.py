@@ -862,18 +862,63 @@ class TestPhriend(FrappeTestCase):
 
 	@patch("phamos.phriend.api.requests.get")
 	@patch("phamos.phriend.api.requests.post")
+	def test_reporter_is_found_by_the_reported_by_name_first(self, post, get, _enqueue):
+		# ERPNext and GitLab emails can differ (#2121 on develop): the "Reported by" name decides first
+		self.set_settings(gitlab_token="glpat-admin")
+		self.gitlab_project()
+		issue = self.report()
+		frappe.db.set_value("Issue", issue.name, {"phriend_reported_by": "gunther@example.com",
+			"phriend_reported_by_name": "Gunther Schmidt"})
+		get.return_value = response(json=[
+			{"username": "Gunthers.Cursor.Agent", "name": "Gunthers.Cursor.Agent", "state": "active"},
+			{"username": "gunther.schmidt", "name": "gunther  schmidt", "state": "active"}])
+		post.return_value = response(json=self.created(10))
+
+		api.create_gitlab_issue(issue.name)
+
+		get.assert_called_once()
+		self.assertEqual(get.call_args.kwargs["params"], {"search": "Gunther Schmidt"})
+		self.assertEqual(post.call_args.kwargs["headers"], {"PRIVATE-TOKEN": "glpat-admin", "Sudo": "gunther.schmidt"})
+
+	@patch("phamos.phriend.api.requests.get")
+	@patch("phamos.phriend.api.requests.post")
+	def test_a_name_shared_by_two_gitlab_users_or_a_blocked_one_falls_back_to_the_email(self, post, get, _enqueue):
+		self.set_settings(gitlab_token="glpat-admin")
+		self.gitlab_project()
+		issue = self.report()
+		frappe.db.set_value("Issue", issue.name, {"phriend_reported_by": "gunther@example.com",
+			"phriend_reported_by_name": "Gunther Schmidt"})
+		post.return_value = response(json=self.created(11))
+		twins = [{"username": "gs1", "name": "Gunther Schmidt", "state": "active"},
+			{"username": "gs2", "name": "Gunther Schmidt", "state": "active"}]
+		blocked = [{"username": "gs1", "name": "Gunther Schmidt", "state": "blocked"}]
+		by_email = [{"username": "gs2", "email": "gunther@example.com"}]
+
+		for users, email_users, sudo in ((twins, [], None), (blocked, [], None), (twins, by_email, "gs2")):
+			get.reset_mock()
+			get.side_effect = [response(json=users), response(json=email_users)]
+			api.create_gitlab_issue(issue.name)
+			self.assertEqual([c.kwargs["params"] for c in get.call_args_list],
+				[{"search": "Gunther Schmidt"}, {"search": "gunther@example.com"}])
+			expected = {"PRIVATE-TOKEN": "glpat-admin", **({"Sudo": sudo} if sudo else {})}
+			self.assertEqual(post.call_args.kwargs["headers"], expected)
+
+	@patch("phamos.phriend.api.requests.get")
+	@patch("phamos.phriend.api.requests.post")
 	def test_reporter_without_a_gitlab_user_falls_back_to_the_token_owner(self, post, get, _enqueue):
 		self.set_settings(gitlab_token="glpat-test")
 		self.gitlab_project()
 		issue = self.report()
-		frappe.db.set_value("Issue", issue.name, "phriend_reported_by", "nobody@example.com")
+		frappe.db.set_value("Issue", issue.name, {"phriend_reported_by": "nobody@example.com",
+			"phriend_reported_by_name": "No Body"})
 		post.return_value = response(json=self.created(8))
 
 		for answer in (response(json=[]), response(status=403), ConnectionError("down")):
 			get.reset_mock()
 			get.return_value, get.side_effect = (None, answer) if isinstance(answer, Exception) else (answer, None)
 			api.create_gitlab_issue(issue.name)
-			get.assert_called_once()
+			# the email search, then the name search
+			self.assertEqual(get.call_count, 2)
 			self.assertEqual(post.call_args.kwargs["headers"], {"PRIVATE-TOKEN": "glpat-test"})
 
 	@patch("phamos.phriend.api.requests.get")
