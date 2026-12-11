@@ -32,19 +32,27 @@
 				/>
 				<p v-if="openLevel" class="text-xs text-ink-gray-5">{{ __("A target level proposal is open; decide on it first.") }}</p>
 
-				<div v-if="preview || previewError" class="rounded-lg bg-surface-gray-2 px-3 py-2 text-sm" aria-live="polite">
-					<p v-if="previewError" class="text-ink-red-4">{{ previewError }}</p>
-					<template v-else>
-						<p :class="preview.end_shift_days > 0 ? 'text-ink-amber-3' : 'text-ink-gray-8'">
-							{{ preview.end_shift_days ? __("End date {0}", [shiftLabel(preview.end_shift_days, __)]) : __("End date unchanged") }}
-						</p>
-						<p v-for="clash in preview.clashes" :key="clash.chapter" class="text-ink-red-4">
-							{{ clash.direction === "depends on" ? __("Overlaps {0}, which it waits for", [clash.title]) : __("Overlaps {0}, which waits for it", [clash.title]) }}
-						</p>
-					</template>
-				</div>
+				<DateEffect
+					v-if="modelValue && datesChanged"
+					class="rounded-lg bg-surface-gray-2 px-3 py-2 text-sm"
+					:implementation="implementation"
+					:chapter="bar.chapter"
+					:start="form.planned_start"
+					:end="form.target_date"
+					:delay="300"
+					show-error
+				/>
 
-				<FormControl v-model="form.reason" type="textarea" :label="__('Reason')" :rows="3" />
+				<!-- Cmd/Ctrl+Enter proposes from the reason, the last thing filled in -->
+				<FormControl
+					v-model="form.reason"
+					type="textarea"
+					:label="__('Reason')"
+					:description="__('Required: the other side reads it before deciding.')"
+					:rows="3"
+					@keydown.meta.enter.prevent="submit"
+					@keydown.ctrl.enter.prevent="submit"
+				/>
 				<ErrorMessage :message="error" />
 			</div>
 		</template>
@@ -56,8 +64,8 @@ import { computed, reactive, ref, watch } from "vue"
 import { call } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
 import { notifySuccess } from "@spa/utils/notify.js"
-import spaConfig from "../config"
-import { CHANGE_API, shiftLabel } from "../utils/decisions.js"
+import DateEffect from "./DateEffect.vue"
+import { CHANGE_API } from "../utils/decisions.js"
 import { openProposal, proposalsToSend } from "../utils/roadmapView.js"
 
 const props = defineProps({
@@ -71,12 +79,19 @@ const emit = defineEmits(["update:modelValue", "proposed"])
 const form = reactive({ planned_start: "", target_date: "", target_level: "", reason: "" })
 const saving = ref(false)
 const error = ref("")
-const preview = ref(null)
-const previewError = ref("")
 
 const openDates = computed(() => openProposal(props.bar, "Dates"))
 const openLevel = computed(() => openProposal(props.bar, "Target level"))
-const levelOptions = [1, 2, 3, 4, 5, 6].map((n) => ({ label: `L${n}`, value: String(n) }))
+// levels 1 to 6 (#1694); the empty choice only for a chapter without a target level, since a
+// level can't be proposed away
+const levelOptions = computed(() => [
+	...(props.bar.target_level ? [] : [{ label: "—", value: "" }]),
+	...[1, 2, 3, 4, 5, 6].map((n) => ({ label: `L${n}`, value: String(n) })),
+])
+// the effect shows only for dates that differ from the chapter's and aren't already proposed
+const datesChanged = computed(
+	() => !openDates.value && (form.planned_start !== (props.bar.planned_start || "") || form.target_date !== (props.bar.target_date || ""))
+)
 const toSend = computed(() => proposalsToSend(props.bar, form))
 
 watch(
@@ -90,52 +105,16 @@ watch(
 			reason: "",
 		})
 		error.value = ""
-		preview.value = null
-		previewError.value = ""
 	},
 	{ immediate: true }
 )
-
-// What the new dates do, asked again shortly after the dates stop changing.
-let previewTimer = null
-let previewId = 0
-watch(
-	() => [form.planned_start, form.target_date],
-	([start, end]) => {
-		clearTimeout(previewTimer)
-		if (!props.modelValue || openDates.value || (start === props.bar.planned_start && end === props.bar.target_date)) {
-			preview.value = null
-			previewError.value = ""
-			return
-		}
-		previewTimer = setTimeout(() => loadPreview(start, end), 300)
-	}
-)
-
-async function loadPreview(start, end) {
-	const id = ++previewId
-	try {
-		const result = await call(`${spaConfig.api}.preview_chapter_dates`, {
-			implementation: props.implementation,
-			chapter: props.bar.chapter,
-			planned_start: start || null,
-			target_date: end || null,
-		})
-		if (id !== previewId) return
-		preview.value = result
-		previewError.value = ""
-	} catch (e) {
-		if (id !== previewId) return
-		preview.value = null
-		previewError.value = e?.messages?.[0] || e?.message || __("Could not check the new dates")
-	}
-}
 
 function close() {
 	emit("update:modelValue", false)
 }
 
 async function submit() {
+	if (saving.value || !toSend.value.length) return
 	if (!form.reason.trim()) {
 		error.value = __("Give a short reason.")
 		return
@@ -159,7 +138,9 @@ async function submit() {
 		notifySuccess(__("Proposed. The other side decides now."))
 		close()
 	} catch (e) {
-		error.value = e?.messages?.[0] || e?.message || __("Could not send the proposal")
+		const message = e?.messages?.[0] || e?.message || __("Could not send the proposal")
+		// the dates went through and the level didn't: say so, or it reads as if nothing was sent
+		error.value = sent ? __("The dates are proposed; the target level was not: {0}", [message]) : message
 	} finally {
 		saving.value = false
 		if (sent) emit("proposed")
