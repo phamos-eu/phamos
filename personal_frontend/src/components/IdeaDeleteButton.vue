@@ -1,12 +1,21 @@
 <template>
-	<button
-		v-if="canDelete"
-		type="button"
-		class="idea-delete-button"
-		:disabled="busy"
-		@click="onDelete"
+	<Button
+		v-if="variant !== 'link' && canDelete"
+		variant="solid"
+		:loading="busy"
+		@click="remove(__('Delete this idea? It is removed for good. Ideas that came out of it stay.'), __('Could not delete the idea'))"
 	>
-		Delete
+		<template #prefix><FeatherIcon name="trash-2" class="h-4 w-4" /></template>
+		{{ __("Delete Idea") }}
+	</Button>
+	<button
+		v-else-if="variant === 'link'"
+		type="button"
+		class="shrink-0 whitespace-nowrap px-4 py-3 text-sm text-ink-gray-6 hover:text-ink-red-4 focus:outline-none focus-visible:underline"
+		:disabled="busy"
+		@click="remove(__('Delete this idea? It is removed for good. Ideas that came out of it stay.'), __('Could not delete the idea'))"
+	>
+		{{ __("Delete Idea") }}
 	</button>
 </template>
 
@@ -16,6 +25,7 @@ import { useRouter } from "vue-router"
 
 const props = defineProps({
 	idea: { type: Object, required: true },
+	variant: { type: String, default: "solid" },
 })
 const emit = defineEmits(["deleted"])
 
@@ -29,13 +39,13 @@ function currentUser() {
 	return match ? decodeURIComponent(match[1]) : ""
 }
 
-// The page may not send the owner, so we read it from the server when it is missing.
+// The idea page may not send the owner, so it is read from the server when it is missing.
 const loadedOwner = ref("")
 const ownerName = computed(() => (props.idea && props.idea.owner) || loadedOwner.value)
 
 async function loadOwner(name, hasOwner) {
 	loadedOwner.value = ""
-	if (!name || hasOwner) return
+	if (props.variant === "link" || !name || hasOwner) return
 	try {
 		const filters = encodeURIComponent(JSON.stringify({ name }))
 		const response = await fetch(
@@ -52,21 +62,21 @@ async function loadOwner(name, hasOwner) {
 	}
 }
 
-// Look the owner up again each time another idea is opened.
 watch(
 	() => props.idea && props.idea.name,
 	(name) => loadOwner(name, props.idea && props.idea.owner),
 	{ immediate: true }
 )
 
-// Only the creator may delete. The server checks this again.
+// Only the owner sees the solid button. The server checks the owner again.
 const canDelete = computed(() => !!props.idea && !!ownerName.value && ownerName.value === currentUser())
 
-async function onDelete() {
-	if (!window.confirm("Delete this idea? This cannot be undone.")) return
+async function remove(question, failMessage) {
+	if (busy.value || !props.idea || !props.idea.name) return
+	if (!window.confirm(question)) return
 	busy.value = true
 	try {
-		const response = await fetch("/api/method/phamos.api.idea_delete.delete_idea", {
+		const response = await fetch("/api/method/phamos.personal_cockpit.idea_delete.delete_idea", {
 			method: "POST",
 			credentials: "include",
 			headers: {
@@ -76,21 +86,14 @@ async function onDelete() {
 			body: JSON.stringify({ name: props.idea.name }),
 		})
 		if (!response.ok) {
-			let message = "The idea could not be deleted."
-			try {
-				const data = await response.json()
-				if (data && data._server_messages) {
-					const first = JSON.parse(JSON.parse(data._server_messages)[0])
-					if (first && first.message) message = first.message
-				}
-			} catch (e) {
-				// keep the default message
-			}
-			window.alert(message)
+			window.alert(failMessage)
 			return
 		}
 		emit("deleted", props.idea.name)
-		router.push({ name: "Ideas" })
+		// The list stays where it is and drops the row. The idea page opens My Ideas.
+		if (props.variant !== "link") router.push({ name: "Ideas" })
+	} catch (e) {
+		window.alert(failMessage)
 	} finally {
 		busy.value = false
 	}
