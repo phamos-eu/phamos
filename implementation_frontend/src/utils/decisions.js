@@ -9,13 +9,25 @@ export const AWAITING = "Applied – awaiting customer"
 // hasn't confirmed, a dispute not settled yet.
 const OPEN_STATUSES = ["Proposed", "Agreed", AWAITING, "Disputed"]
 
-// The whitelisted decisions (implementation_change.py) and what each asks of the viewer.
+// The whitelisted decisions (implementation_change.py), what each asks of the viewer (#2219
+// decision 13), its button text (translated where it shows, actionLabel) and whether it is the
+// row's main button.
 export const ACTIONS = {
-	agree: { method: "agree_change", reason: null },
-	reject: { method: "reject_change", reason: "required" },
-	withdraw: { method: "withdraw_change", reason: "optional" },
-	confirm: { method: "confirm_change", reason: null },
-	dispute: { method: "dispute_change", reason: "required" },
+	agree: { method: "agree_change", reason: null, label: "Agree", primary: true },
+	reject: { method: "reject_change", reason: "required", label: "Reject" },
+	withdraw: { method: "withdraw_change", reason: "optional", label: "Withdraw" },
+	confirm: { method: "confirm_change", reason: null, label: "Confirm", primary: true },
+	dispute: { method: "dispute_change", reason: "required", label: "Dispute" },
+}
+
+/** A decision's button text. `translate` is `__`. */
+export function actionLabel(action, translate) {
+	return translate(ACTIONS[action]?.label || action)
+}
+
+/** The button style of a decision: the one that moves the change forward stands out. */
+export function actionVariant(action) {
+	return ACTIONS[action]?.primary ? "solid" : "subtle"
 }
 export const CHANGE_API = "phamos.phamos.doctype.implementation_change.implementation_change"
 
@@ -35,19 +47,23 @@ export function groupChanges(changes, side) {
 
 const LEVEL_FIELDS = ["target_level", "current_level"]
 
+/** A date value as get_changes sends it ("2026-07-31", or a datetime). */
+function isDateString(value) {
+	return typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value)
+}
+
 /** One value as people read it: a date, a level, a list, or "—". */
 export function formatValue(field, value) {
 	if (value === null || value === undefined || value === "") return "—"
 	if (Array.isArray(value)) return value.join(", ")
 	if (LEVEL_FIELDS.includes(field)) return `L${value}`
-	if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value)) return dayjs(value).format("D MMM YYYY")
+	if (isDateString(value)) return dayjs(value).format("D MMM YYYY")
 	return String(value)
 }
 
 /** Days a date value moves (new − old), for "+7 d"; null when either side isn't a date. */
 export function shiftDays(oldValue, newValue) {
-	const isDate = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v)
-	if (!isDate(oldValue) || !isDate(newValue)) return null
+	if (!isDateString(oldValue) || !isDateString(newValue)) return null
 	return dayjs(newValue.slice(0, 10)).diff(dayjs(oldValue.slice(0, 10)), "day")
 }
 
@@ -60,18 +76,23 @@ export function valueLines(change) {
 	return (change?.values || [])
 		.filter((v) => !((v.old === null || v.old === undefined || v.old === "") && label && v.new === label))
 		.map((v) => ({
-		field: v.field,
-		label: v.label || v.field,
-		old: formatValue(v.field, v.old),
-		new: formatValue(v.field, v.new),
-		shift: shiftDays(v.old, v.new),
-	}))
+			field: v.field,
+			label: v.label || v.field,
+			old: formatValue(v.field, v.old),
+			new: formatValue(v.field, v.new),
+			shift: shiftDays(v.old, v.new),
+		}))
 }
 
 /** "+7 d" / "−3 d" for a shift, "" for none. `translate` is `__`. */
 export function shiftLabel(days, translate = (text, args) => text.replace(/\{(\d+)\}/g, (_, i) => args?.[i] ?? "")) {
 	if (!days) return ""
 	return days > 0 ? translate("+{0} d", [days]) : translate("{0} d", [days])
+}
+
+/** What a change is about, as the row and the dialog name it. */
+export function targetName(change) {
+	return change?.target?.label || change?.target?.name || ""
 }
 
 /** Where the changed record lives in the cockpit: a chapter on the Roadmap, a feature in its panel. */
