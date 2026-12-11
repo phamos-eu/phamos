@@ -18,6 +18,9 @@
 #     "all" for the whole app); unit_tests_1 runs them and unit_tests_2 is left
 #     out.
 #   - Set UNIT_TESTS_ENABLED=false (CI/CD variable) to turn the jobs off.
+#   - When phamos/__init__.py is the only changed file (a release bumping
+#     __version__), the jobs end successfully without running the tests. MR
+#     and push pipelines only; scheduled and "Run pipeline" runs always test.
 #   - The two jobs only run at the same time when the runner's `concurrent`
 #     (/etc/gitlab-runner/config.toml) is 2 or more.
 #   - Runs on the "hetzner" runner (Docker executor, arm64), so every image
@@ -140,6 +143,28 @@ variables:
     # Lets `bench run-tests` run without allow_tests in the site config.
     CI: "true"
   script:
+    # Only phamos/__init__.py changed (a release bumps __version__ there): no
+    # tests needed. MR pipelines compare with the MR's diff base, push
+    # pipelines with the commit before the push. When that base cannot be read
+    # (shallow clone, new branch), the tests run.
+    - |
+      git config --global --add safe.directory "$CI_PROJECT_DIR"
+      base=""
+      if [ "$CI_PIPELINE_SOURCE" = "merge_request_event" ]; then
+        base="$CI_MERGE_REQUEST_DIFF_BASE_SHA"
+      elif [ "$CI_PIPELINE_SOURCE" = "push" ] && [ "$CI_COMMIT_BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
+        base="$CI_COMMIT_BEFORE_SHA"
+      fi
+      if [ -n "$base" ]; then
+        git -C "$CI_PROJECT_DIR" cat-file -e "$base^{commit}" 2>/dev/null \
+          || git -C "$CI_PROJECT_DIR" fetch --quiet --depth=1 origin "$base" 2>/dev/null \
+          || true
+        if changed="$(git -C "$CI_PROJECT_DIR" diff --name-only "$base" HEAD 2>/dev/null)" \
+          && [ "$changed" = "phamos/__init__.py" ]; then
+          echo "Only phamos/__init__.py changed: the tests are skipped."
+          exit 0
+        fi
+      fi
     - cd "$BENCH_DIR"
 
     # Saved test site from the image: Frappe, ERPNext, HRMS, setup wizard
