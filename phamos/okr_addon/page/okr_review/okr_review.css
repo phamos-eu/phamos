@@ -1,0 +1,164 @@
+.okr-review {
+	padding-bottom: var(--padding-xl);
+}
+.okr-review-strip {
+	display: grid;
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+	gap: var(--margin-md);
+	margin: var(--margin-md) 0 var(--margin-lg);
+}
+.okr-review-tile {
+	background: var(--subtle-fg);
+	border-radius: var(--border-radius-md);
+	padding: var(--padding-sm) var(--padding-md);
+}
+.okr-review-tile-link {
+	cursor: pointer;
+}
+.okr-review-tile-link:hover {
+	background: var(--gray-200);
+}
+.okr-review-tile-label {
+	font-size: var(--text-sm);
+	color: var(--text-muted);
+}
+.okr-review-tile-value {
+	font-size: var(--text-2xl);
+	font-weight: 600;
+}
+.okr-review-tabs,
+.okr-review-kr-filter {
+	margin-bottom: var(--margin-md);
+}
+.okr-review-empty {
+	padding: 40px;
+	text-align: center;
+	color: var(--text-muted);
+}
+.okr-review-bar {
+	position: relative;
+	height: 8px;
+	border-radius: 4px;
+	background: var(--gray-200);
+	margin: 6px 0;
+}
+.okr-review-bar span {
+	display: block;
+	height: 100%;
+	border-radius: 4px;
+}
+.okr-review-tick {
+	position: absolute;
+	top: -3px;
+	width: 2px;
+	height: 14px;
+	background: var(--text-color);
+}
+.okr-review-card {
+	width: 220px;
+	text-align: left;
+	background: var(--card-bg);
+	border: 1px solid var(--border-color);
+	border-top: 3px solid var(--gray-400);
+	border-radius: var(--border-radius-md);
+	padding: var(--padding-sm) var(--padding-md);
+}
+.okr-review-context {
+	opacity: 0.5;
+}
+.okr-review-card-head {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	font-size: var(--text-xs);
+	margin-bottom: 4px;
+}
+.okr-review-level {
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	color: var(--text-muted);
+}
+.okr-review-title {
+	display: block;
+	font-weight: 600;
+}
+.okr-review-meta {
+	font-size: var(--text-sm);
+	color: var(--text-muted);
+}
+.okr-review-late {
+	color: var(--red-600);
+}
+.okr-review-table td,
+.okr-review-table th {
+	vertical-align: middle;
+}
+.okr-review-table .indicator-pill {
+	white-space: nowrap;
+}
+
+/* Org chart: each child list hangs from a line under its parent card. */
+.okr-review-org {
+	overflow-x: auto;
+	padding: var(--padding-sm) 0;
+}
+.okr-review-org ul {
+	display: flex;
+	justify-content: center;
+	position: relative;
+	margin: 0;
+	padding: 18px 0 0;
+}
+.okr-review-org > ul {
+	padding-top: 0;
+}
+.okr-review-org li {
+	list-style: none;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	position: relative;
+	padding: 18px 8px 0;
+}
+.okr-review-org li::before,
+.okr-review-org li::after {
+	content: "";
+	position: absolute;
+	top: 0;
+	right: 50%;
+	width: 50%;
+	height: 18px;
+	border-top: 1px solid var(--gray-400);
+}
+.okr-review-org li::after {
+	right: auto;
+	left: 50%;
+	border-left: 1px solid var(--gray-400);
+}
+.okr-review-org li:only-child {
+	padding-top: 0;
+}
+.okr-review-org li:only-child::before,
+.okr-review-org li:only-child::after,
+.okr-review-org > ul > li::before,
+.okr-review-org > ul > li::after {
+	display: none;
+}
+.okr-review-org > ul > li {
+	padding-top: 0;
+}
+.okr-review-org li:first-child::before,
+.okr-review-org li:last-child::after {
+	border: 0 none;
+}
+.okr-review-org li:last-child::before {
+	border-right: 1px solid var(--gray-400);
+}
+.okr-review-org ul ul::before {
+	content: "";
+	position: absolute;
+	top: 0;
+	left: 50%;
+	height: 18px;
+	border-left: 1px solid var(--gray-400);
+}
