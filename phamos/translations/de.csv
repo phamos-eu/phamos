@@ -5397,11 +5397,3 @@ This runs in the background for up to 4 hours. Newsletters and other long jobs m
 This runs in the background for up to 1 hour. Newsletters and other long jobs may have to wait until it is done.,"Das läuft bis zu 1 Stunde im Hintergrund. Newsletter und andere lange Jobs müssen eventuell warten, bis es fertig ist."
 Save GitLab Settings first: this uses the saved values.,Speichern Sie zuerst die GitLab Settings: Es werden die gespeicherten Werte verwendet.
 (not set),(nicht eingetragen)
-used up,aufgebraucht
-no deliveries yet,noch keine Lieferungen
-Estimated time 1 week,Geschätzt noch 1 Woche
-Estimated time {0} weeks,Geschätzt noch {0} Wochen
-Estimated time 1 month,Geschätzt noch 1 Monat
-Estimated time {0} months,Geschätzt noch {0} Monate
-Delivered Hours: {0} hrs,Gelieferte Stunden: {0} Std.
-Remaining Hours: {0} / {1} hrs ({2}),Verbleibende Stunden: {0} / {1} Std. ({2})
