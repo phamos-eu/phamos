@@ -2,6 +2,7 @@
 # See license.txt
 
 import frappe
+from erpnext.setup.doctype.employee.test_employee import make_employee
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import add_days, add_months, getdate, nowdate
 
@@ -111,7 +112,10 @@ class TestOkrReview(FrappeTestCase):
 
 	def test_an_employee_can_read_the_review(self):
 		okr = self._okr("Visible to employees", "Company")
-		employee = self._user("okr-review-employee@example.com", ["Employee"])
+		employee = "okr-review-employee@example.com"
+		# ERPNext keeps the Employee role only on a user with an Employee record
+		make_employee(employee)
+		self._user(employee, ["Employee"])
 
 		frappe.set_user(employee)
 		names = {row["name"] for row in get_review_data()["okrs"]}
@@ -126,14 +130,19 @@ class TestOkrReview(FrappeTestCase):
 			get_review_data()
 
 	def _user(self, email, roles):
-		if not frappe.db.exists("User", email):
-			frappe.get_doc(
+		user = (
+			frappe.get_doc("User", email)
+			if frappe.db.exists("User", email)
+			else frappe.get_doc(
 				{
 					"doctype": "User",
 					"email": email,
 					"first_name": email.split("@")[0],
 					"send_welcome_email": 0,
-					"roles": [{"role": role} for role in roles],
 				}
 			).insert(ignore_permissions=True)
+		)
+		user.remove_roles(*[row.role for row in user.roles])
+		if roles:
+			user.add_roles(*roles)
 		return email
