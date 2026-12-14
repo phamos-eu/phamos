@@ -226,12 +226,11 @@
    "link_fieldname": "parent_okr"
   }
  ],
- "modified": "2026-12-14 12:00:00.000000",
+ "modified": "2026-12-14 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "OKR Addon",
  "name": "OKR",
  "naming_rule": "By fieldname",
- "title_field": "title",
  "nsm_parent_field": "parent_okr",
  "owner": "Administrator",
  "permissions": [
@@ -244,11 +243,16 @@
    "role": "System Manager",
    "share": 1,
    "write": 1
+  },
+  {
+   "read": 1,
+   "role": "Employee"
   }
  ],
  "row_format": "Dynamic",
  "sort_field": "modified",
  "sort_order": "DESC",
  "states": [],
+ "title_field": "title",
  "track_changes": 1
 }
