@@ -533,6 +533,45 @@ class TestOKR(FrappeTestCase):
 		self.assertEqual(round(frappe.db.get_value("OKR", fine.name, "progress")), 20)
 		self.assertTrue(frappe.db.exists("Error Log", {"method": f"recalculate_okr_progress: {broken.name}"}))
 
+	# Target dates are required (#2364).
+
+	def test_okr_cannot_be_saved_without_a_target_date(self):
+		okr = frappe.get_doc({"doctype": "OKR", "title": "No date"})
+		with self.assertRaises(frappe.MandatoryError):
+			okr.insert()
+
+	def test_key_result_row_without_a_date_takes_the_okr_date(self):
+		okr = self._okr("Rows", okr_type="Company", measurables=[self._row()])
+		self.assertEqual(getdate(okr.measurables[0].time_bound), getdate(okr.target_date))
+
+		okr.target_date = None
+		with self.assertRaises(frappe.MandatoryError):
+			okr.save()
+
+	def test_patch_backfills_the_target_dates(self):
+		from phamos.patches.v1_0.backfill_okr_target_dates import execute
+
+		self._set_levels()
+		top = self._okr("Top", okr_type="Company", measurables=[self._row()])
+		middle = self._okr("Middle", okr_type="Company", parent_okr=top.name)
+		bottom = self._okr("Bottom", okr_type="Company", parent_okr=middle.name)
+		alone = self._okr("Alone", okr_type="Company")
+		# Data from before #2364: OKRs and a key result row without a date
+		for name in (middle.name, bottom.name, alone.name):
+			frappe.db.set_value("OKR", name, "target_date", None, update_modified=False)
+		frappe.db.set_value("Measurable", top.measurables[0].name, "time_bound", None, update_modified=False)
+		modified = frappe.db.get_value("OKR", bottom.name, "modified")
+
+		execute()
+
+		top_date = getdate(top.target_date)
+		self.assertEqual(getdate(frappe.db.get_value("OKR", middle.name, "target_date")), top_date)
+		self.assertEqual(getdate(frappe.db.get_value("OKR", bottom.name, "target_date")), top_date)
+		row_date = frappe.db.get_value("Measurable", top.measurables[0].name, "time_bound")
+		self.assertEqual(getdate(row_date), top_date)
+		self.assertIsNone(frappe.db.get_value("OKR", alone.name, "target_date"))
+		self.assertEqual(frappe.db.get_value("OKR", bottom.name, "modified"), modified)
+
 	def tearDown(self):
 		"""Clean up test data after each test."""
 		frappe.set_user("Administrator")
