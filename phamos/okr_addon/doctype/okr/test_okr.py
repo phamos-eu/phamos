@@ -496,6 +496,9 @@ class TestOKR(FrappeTestCase):
 		# Values saved before #2309: stale progress on both
 		frappe.db.set_value("OKR", child.name, "progress", 90, update_modified=False)
 		frappe.db.set_value("OKR", parent.name, "progress", 90, update_modified=False)
+		# lft is not reliable on every site (it was wrong on CI): the order must not depend on it
+		frappe.db.set_value("OKR", parent.name, "lft", 999999, update_modified=False)
+		frappe.db.set_value("OKR", child.name, "lft", 1, update_modified=False)
 		modified = frappe.db.get_value("OKR", parent.name, "modified")
 
 		execute()
