@@ -195,6 +195,17 @@ function _mis_reset_dn_allocation_row(dialog, rows_data, idx, so_items_map) {
 	if (!row) return;
 	Object.assign(row, _mis_default_allocation_row(row.sales_order, so_items_map));
 	dialog.fields_dict.allocations.grid.refresh();
+	_mis_render_dn_pool_html(dialog, rows_data);
+}
+
+// Two different figures (#1639): this MIS's billable hours not yet delivered vs. hours still open on the Sales Orders
+function _mis_render_dn_pool_html(dialog, rows_data) {
+	const pool = flt((dialog.__mis_state || {}).pool);
+	const so_open = rows_data.reduce((s, row) => s + Math.max(flt(row.so_remaining_hrs), 0), 0);
+	dialog.get_field("pool_html").$wrapper.html(
+		`<div class="small text-muted">${__("Billable hours to deliver (this MIS)")}: <strong>${_mis_number(pool)}</strong></div>
+		<div class="small text-muted">${__("Open hours on Sales Orders (total)")}: <strong>${_mis_number(so_open)}</strong></div>`
+	);
 }
 
 function _mis_load_dn_allocation_rows(frm, dialog, project, state) {
@@ -217,13 +228,7 @@ function _mis_load_dn_allocation_rows(frm, dialog, project, state) {
 			rows.forEach(row => state.rows_data.push(_mis_default_allocation_row(row.sales_order, state.so_items_map)));
 			dialog.fields_dict.allocations.grid.refresh();
 
-			// Two different figures (#1639): this MIS's billable hours not yet delivered vs. hours still open on the Sales Orders
-			const so_open = state.rows_data
-				.reduce((s, row) => s + Math.max(flt(row.so_remaining_hrs), 0), 0);
-			dialog.get_field("pool_html").$wrapper.html(
-				`<div class="small text-muted">${__("Billable hours to deliver (this MIS)")}: <strong>${_mis_number(pool)}</strong></div>
-				<div class="small text-muted">${__("Open hours on Sales Orders (total)")}: <strong>${_mis_number(so_open)}</strong></div>`
-			);
+			_mis_render_dn_pool_html(dialog, state.rows_data);
 		}
 	});
 }
