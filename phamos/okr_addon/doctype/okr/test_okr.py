@@ -348,6 +348,23 @@ class TestOKR(FrappeTestCase):
 		self.assertEqual(round(parent.progress), 25)
 		self.assertFalse(parent.is_group)
 
+	def test_a_parent_with_invalid_data_does_not_block_its_child(self):
+		self._set_levels()
+		parent = self._okr("Parent", okr_type="Company", measurables=[self._row(current_value=5)])
+		# Old data the parent's own validation refuses: stretch target below committed target
+		frappe.db.set_value("Measurable", parent.measurables[0].name, "stretch_target", 1)
+		modified = frappe.db.get_value("OKR", parent.name, "modified")
+
+		child = self._okr(
+			"Child", okr_type="Company", parent_okr=parent.name, measurables=[self._row(current_value=10)]
+		)
+
+		parent.reload()
+		self.assertEqual(round(parent.progress), 75)  # row 50 and child 100
+		self.assertEqual(parent.modified, modified)
+		child.delete()
+		self.assertEqual(round(frappe.db.get_value("OKR", parent.name, "progress")), 50)
+
 	def test_okr_progress_nests_direct_children_under_their_key_result(self):
 		self._set_levels()
 		parent = self._okr(

@@ -120,50 +120,6 @@ frappe.ui.form.on("OKR", {
 			if (row.baseline_value == null) row.baseline_value = 0;
 		});
 	},
-
-	measurables_form_render(frm, cdt, cdn) {
-		// Triggered when a measurable row is opened in form view
-		// Add child KRA progress when row is opened
-		if (!frm.is_new() && frm.doc.name) {
-			const measurable = locals[cdt][cdn];
-
-			if (measurable && measurable.metric_name) {
-				// Wait for form to be fully rendered
-				setTimeout(() => {
-					addChildKRAProgressToSpecificRow(frm, cdt, cdn);
-				}, 800);
-			}
-		}
-	},
-
-	measurables_remove(frm, cdt, cdn) {
-		// Handle when a measurable is removed
-		frm.refresh_field('measurables');
-		update_progress(frm);
-		render_okr_progress(frm);
-	},
-
-	measurables_percent_complete(frm, cdt, cdn) {
-		// Update progress when percent complete changes
-		update_progress(frm);
-		render_okr_progress(frm);
-	},
-
-	measurables_baseline_value(frm, cdt, cdn) {
-		// Handle baseline value changes
-		let measurable = locals[cdt][cdn];
-		if (measurable && measurable.baseline_value && measurable.target_value) {
-			validate_measurable_values(measurable);
-		}
-	},
-
-	measurables_target_value(frm, cdt, cdn) {
-		// Handle target value changes
-		let measurable = locals[cdt][cdn];
-		if (measurable && measurable.baseline_value && measurable.target_value) {
-			validate_measurable_values(measurable);
-		}
-	}
 });
 
 // Key result rows link to the KR of the OKR's type, such as "Company KR" (#2309).
@@ -302,26 +258,6 @@ function set_percent_complete(frm, cdt, cdn) {
 	let percent = ((current - baseline) / span) * 100;
 	if (span === 0) percent = current >= target ? 100 : 0;
 	frappe.model.set_value(cdt, cdn, "percent_complete", Math.min(Math.max(percent, 0), 100));
-}
-
-// Function to update progress
-function update_progress(frm) {
-	frm.save('Update').then(() => {
-		frm.refresh_field('progress');
-	});
-}
-
-// Function to validate measurable values
-function validate_measurable_values(measurable) {
-	if (measurable.baseline_value && measurable.target_value) {
-		if (measurable.baseline_value == measurable.target_value) {
-			frappe.msgprint({
-				title: __('Validation Error'),
-				message: __('Baseline value cannot be equal to target value'),
-				indicator: 'red'
-			});
-		}
-	}
 }
 
 // OKR Progress: the key results of this OKR, each with the child OKRs that feed it (#2309).

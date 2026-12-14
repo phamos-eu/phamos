@@ -189,9 +189,7 @@ class OKR(Document):
 
         # The parent's key result rows and progress without this OKR (#2309)
         if self.parent_okr and frappe.db.exists("OKR", self.parent_okr):
-            parent = frappe.get_doc("OKR", self.parent_okr)
-            parent.flags.leaving_child = self.name
-            parent.save(ignore_permissions=True)
+            frappe.get_doc("OKR", self.parent_okr).refresh_progress(leaving_child=self.name)
 
     def calculate_progress(self):
         """Progress: the average of the key result rows and the direct child OKRs, each counted once (#2309).
@@ -344,10 +342,7 @@ class OKR(Document):
         if self.is_new():
             child_count = 0  # New OKR can't have children yet
         else:
-            filters = {"parent_okr": self.name}
-            if self.flags.leaving_child:  # a child being deleted (on_trash) no longer counts
-                filters["name"] = ["!=", self.flags.leaving_child]
-            child_count = frappe.db.count("OKR", filters=filters)
+            child_count = frappe.db.count("OKR", filters={"parent_okr": self.name})
 
         # If OKR has children, ensure is_group = 1
         if child_count > 0:
@@ -443,11 +438,9 @@ class OKR(Document):
         self.next_check_in = add_days(self.last_check_in, days_to_add)
 
     def update_parent_progress(self):
-        """Save the parent OKR, so its key result rows and progress follow this child (#2309).
+        """The parent's key result rows and progress follow this child (#2309).
 
-        The parent's before_save recalculates every row, so a changed Parent KR is covered.
-        A child that moved to another parent also updates the old parent. The parent's own
-        on_update then updates its parent, one level per save.
+        A child that moved to another parent also updates the old parent.
         """
         parents = {self.parent_okr}
         before = self.get_doc_before_save()
@@ -455,8 +448,27 @@ class OKR(Document):
             parents.add(before.parent_okr)
         for name in parents:
             if name and frappe.db.exists("OKR", name):
-                # A recalculation, not a user edit of the parent: no write permission needed
-                frappe.get_doc("OKR", name).save(ignore_permissions=True)
+                frappe.get_doc("OKR", name).refresh_progress()
+
+    def refresh_progress(self, leaving_child=None):
+        """Recalculate the key result rows, Progress and OKR Score; write only these values (#2309).
+
+        Runs for a parent when a child OKR is saved or deleted (leaving_child). No save: the
+        parent's validation cannot block the child, and the parent keeps its `modified`, so a
+        user who has it open gets no timestamp conflict. Then the same for its own parent.
+        """
+        self.flags.leaving_child = leaving_child
+        self.update_measurable_targets()
+        for row in self.measurables or []:
+            frappe.db.set_value(
+                "Measurable", row.name, "percent_complete", row.percent_complete, update_modified=False
+            )
+        self.db_set(
+            {"progress": self.calculate_progress(), "okr_score": self.calculate_okr_score()},
+            update_modified=False,
+        )
+        if self.parent_okr and frappe.db.exists("OKR", self.parent_okr):
+            frappe.get_doc("OKR", self.parent_okr).refresh_progress()
 
     def get_measurable_summary(self):
         """Get comprehensive summary of measurables with market-standard metrics"""
