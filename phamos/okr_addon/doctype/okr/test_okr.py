@@ -536,9 +536,15 @@ class TestOKR(FrappeTestCase):
 	# Target dates are required (#2364).
 
 	def test_okr_cannot_be_saved_without_a_target_date(self):
-		okr = frappe.get_doc({"doctype": "OKR", "title": "No date"})
-		with self.assertRaises(frappe.MandatoryError):
+		self._set_levels()
+		okr = frappe.get_doc(
+			{"doctype": "OKR", "title": "No date", "okr_type": "User", "specific_okr_type": "Administrator"}
+		)
+		with self.assertRaises(frappe.MandatoryError) as error:
 			okr.insert()
+		# Only the date is missing: OKR Type is set, so the error is about target_date
+		self.assertIn("target_date", str(error.exception))
+		self.assertNotIn("okr_type", str(error.exception))
 
 	def test_key_result_row_without_a_date_takes_the_okr_date(self):
 		okr = self._okr("Rows", okr_type="Company", measurables=[self._row()])
