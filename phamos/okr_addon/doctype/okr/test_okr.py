@@ -485,6 +485,26 @@ class TestOKR(FrappeTestCase):
 		self.assertEqual(frappe.db.get_value("OKR", child.name, "parent_kra"), "Company KR")
 		self.assertFalse(frappe.db.exists("KR", old_kr))
 
+	def test_patch_recalculates_the_stored_progress(self):
+		from phamos.patches.v1_0.recalculate_okr_progress import execute
+
+		self._set_levels()
+		parent = self._okr("Parent", okr_type="Company", measurables=[self._row(current_value=5)])
+		child = self._okr(
+			"Child", okr_type="Company", parent_okr=parent.name, measurables=[self._row(current_value=2)]
+		)
+		# Values saved before #2309: stale progress on both
+		frappe.db.set_value("OKR", child.name, "progress", 90, update_modified=False)
+		frappe.db.set_value("OKR", parent.name, "progress", 90, update_modified=False)
+		modified = frappe.db.get_value("OKR", parent.name, "modified")
+
+		execute()
+
+		self.assertEqual(round(frappe.db.get_value("OKR", child.name, "progress")), 20)
+		# Parent: its row (50) and the child (20), each counted once
+		self.assertEqual(round(frappe.db.get_value("OKR", parent.name, "progress")), 35)
+		self.assertEqual(frappe.db.get_value("OKR", parent.name, "modified"), modified)
+
 	def tearDown(self):
 		"""Clean up test data after each test."""
 		frappe.set_user("Administrator")
