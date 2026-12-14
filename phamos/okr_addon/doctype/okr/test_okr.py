@@ -315,14 +315,26 @@ class TestOKR(FrappeTestCase):
 		)
 		parent.reload()
 		self.assertEqual([round(r.percent_complete) for r in parent.measurables], [50, 20])
-		self.assertEqual(round(parent.progress), 35)
+		# Progress: the rows (50, 20) and the child (20), each counted once
+		self.assertEqual(round(parent.progress), 30)
 
 		child.measurables[0].current_value = 8
 		child.save()
 
 		parent.reload()
 		self.assertEqual(round(parent.measurables[1].percent_complete), 80)
-		self.assertEqual(round(parent.progress), 65)
+		self.assertEqual(round(parent.progress), 70)
+		progress = get_okr_progress(parent.name)
+		self.assertEqual(round(progress["kr_progress"]), 65)
+		self.assertEqual(round(progress["child_progress"]), 80)
+		self.assertEqual(round(progress["progress"]), 70)
+
+		child.delete()
+
+		parent.reload()
+		self.assertEqual([round(r.percent_complete) for r in parent.measurables], [50, 0])
+		self.assertEqual(round(parent.progress), 25)
+		self.assertFalse(parent.is_group)
 
 	def test_okr_progress_nests_direct_children_under_their_key_result(self):
 		self._set_levels()

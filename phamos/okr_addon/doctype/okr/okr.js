@@ -355,11 +355,10 @@ function render_okr_progress(frm) {
 		});
 }
 
-function okr_progress_html({ rows, children }) {
+function okr_progress_html({ progress, kr_progress, child_progress, rows, children }) {
 	if (!rows.length && !children.length) {
 		return `<div class="text-muted">${__("Add key results to see the progress here.")}</div>`;
 	}
-	const average = rows.length ? rows.reduce((sum, r) => sum + r.percent, 0) / rows.length : 0;
 	let body = rows
 		.map((row, i) => {
 			const target = `${okr_number(row.current)} / ${okr_number(row.committed)}`;
@@ -377,11 +376,26 @@ function okr_progress_html({ rows, children }) {
 				${__("Child OKRs without a key result")}</div>` + others.map(okr_progress_child).join("");
 	}
 	return `
-		<div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">
-			<b style="font-size:var(--text-lg)">${format_number(average, null, 1)}%</b>
-			<div style="flex:1">${okr_progress_bar(average, "on track", 10)}</div>
-			<span style="font-size:var(--text-sm)">${okr_status_counts([...rows, ...children])}</span>
-		</div>${body}`;
+		${okr_summary_bar(__("OKR progress"), progress, "var(--blue-600)", true)}
+		${okr_summary_bar(__("KR progress"), kr_progress, "var(--blue-400)")}
+		${okr_summary_bar(__("Child OKR progress"), child_progress, "var(--blue-300)")}
+		<div style="text-align:right;font-size:var(--text-sm);margin:4px 0 8px">
+			${okr_status_counts([...rows, ...children])}</div>${body}`;
+}
+
+// OKR progress is the average of the KR rows and the child OKRs, each counted once (calculate_progress)
+function okr_summary_bar(label, value, color, main = false) {
+	const shown = value == null ? "–" : `${format_number(value, null, 1)}%`;
+	const height = main ? 10 : 6;
+	return `
+		<div style="display:grid;grid-template-columns:150px 1fr 64px;gap:12px;align-items:center;margin:3px 0;
+			font-size:${main ? "var(--text-base)" : "var(--text-sm)"}">
+			<div class="${main ? "bold" : "text-muted"}">${label}</div>
+			<div style="height:${height}px;background:var(--gray-200);border-radius:${height}px">
+				<div style="width:${Math.min(value || 0, 100)}%;height:100%;border-radius:${height}px;
+					background:${color}"></div></div>
+			<div style="text-align:right" class="${main ? "bold" : ""}">${shown}</div>
+		</div>`;
 }
 
 function okr_progress_child(child) {
