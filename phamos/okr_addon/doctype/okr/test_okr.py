@@ -342,6 +342,7 @@ class TestOKR(FrappeTestCase):
 			"Parent",
 			okr_type="Company",
 			measurables=[self._row(kr_title="Jan"), self._row(kr_title="Feb")],
+			responsible_person="Administrator",
 		)
 		feb = self._okr("Feb", okr_type="Company", parent_okr=parent.name, parent_kra="Company KR||1")
 		loose = self._okr("Loose", okr_type="Company", parent_okr=parent.name)
@@ -351,6 +352,9 @@ class TestOKR(FrappeTestCase):
 
 		self.assertEqual([row["title"] for row in progress["rows"]], ["Jan", "Feb"])
 		self.assertEqual({c.name: c.row for c in progress["children"]}, {feb.name: 1, loose.name: None})
+		# Key results show the OKR's responsible person; a child OKR shows its own (none here)
+		self.assertEqual([row["responsible"] for row in progress["rows"]], ["Administrator"] * 2)
+		self.assertEqual({c.responsible for c in progress["children"]}, {""})
 
 	def test_child_target_date_comes_from_parent_kr_else_parent_okr(self):
 		self._set_levels()

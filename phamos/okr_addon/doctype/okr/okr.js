@@ -415,6 +415,8 @@ function okr_progress_line(title, item, depth) {
 			<div class="ellipsis" style="width:34%;${key_result ? "font-weight:600" : ""}">${title}</div>
 			<div style="flex:1">${okr_progress_bar(item.percent, item.status, key_result ? 8 : 4)}</div>
 			<div style="width:52px;text-align:right">${format_number(item.percent, null, 0)}%</div>
+			<div class="text-muted ellipsis" style="width:160px;text-align:right">
+				${frappe.utils.escape_html(item.responsible || "")}</div>
 			<div class="text-muted" style="width:90px;text-align:right">${okr_date(item.date)}</div>
 		</div>`;
 }

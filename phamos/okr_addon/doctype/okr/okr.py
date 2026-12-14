@@ -4,7 +4,7 @@
 import re
 import frappe
 from frappe import _
-from frappe.utils import nowdate, add_days, add_months, getdate, escape_html
+from frappe.utils import nowdate, add_days, add_months, getdate, escape_html, get_fullname
 from frappe.model.document import Document
 
 # ID format: YYYY-Qx-#### (e.g. 2026-Q1-0001)
@@ -807,6 +807,8 @@ def get_okr_progress(okr: str) -> dict:
     doc = frappe.get_doc("OKR", okr)
     doc.check_permission("read")
     months = CADENCE_MONTHS.get(doc.okr_cadence, 3)
+    # A key result has no responsible person of its own: it is the OKR's
+    responsible = _full_name(doc.responsible_person)
 
     rows = []
     for row in doc.measurables or []:
@@ -816,6 +818,7 @@ def get_okr_progress(okr: str) -> dict:
             {
                 "title": row.kr_title or row.metric_name,
                 "percent": percent,
+                "responsible": responsible,
                 "date": due,
                 "status": okr_progress_status(percent, due, months),
             }
@@ -824,13 +827,22 @@ def get_okr_progress(okr: str) -> dict:
     children = frappe.get_list(
         "OKR",
         filters={"parent_okr": okr},
-        fields=["name", "title", "progress", "target_date", "okr_cadence", "parent_kra"],
+        fields=[
+            "name",
+            "title",
+            "progress",
+            "target_date",
+            "okr_cadence",
+            "parent_kra",
+            "responsible_person",
+        ],
         order_by="creation asc",
     )
     for child in children:
         kr_row = _parent_kr_row(doc, child.parent_kra) if child.parent_kra else None
         child.row = doc.measurables.index(kr_row) if kr_row else None
         child.percent = child.progress or 0
+        child.responsible = _full_name(child.responsible_person)
         child.date = child.target_date
         child_months = CADENCE_MONTHS.get(child.okr_cadence, 3)
         child.status = okr_progress_status(child.percent, child.target_date, child_months)
@@ -843,6 +855,10 @@ def get_okr_progress(okr: str) -> dict:
         "rows": rows,
         "children": children,
     }
+
+
+def _full_name(user):
+    return get_fullname(user) if user else ""
 
 
 def _average(values):
