@@ -371,15 +371,18 @@ function okr_progress_html({ progress, kr_progress, child_progress, rows, childr
 	const others = children.filter((c) => c.row == null);
 	if (others.length) {
 		body +=
-			`<div class="text-muted" style="padding:7px 0;border-top:1px solid var(--border-color);font-size:var(--text-sm)">
-				${__("Child OKRs without a key result")}</div>` + others.map(okr_progress_child).join("");
+			`<div class="text-muted" style="grid-column:1/-1;padding:7px 0;border-top:1px solid var(--border-color);
+				font-size:var(--text-sm)">${__("Child OKRs without a key result")}</div>` +
+			others.map(okr_progress_child).join("");
 	}
 	return `
 		${okr_summary_bar(__("OKR progress"), progress, "var(--blue-600)", true)}
 		${okr_summary_bar(__("KR progress"), kr_progress, "var(--blue-400)")}
 		${okr_summary_bar(__("Child OKR progress"), child_progress, "var(--blue-300)")}
 		<div style="text-align:right;font-size:var(--text-sm);margin:4px 0 8px">
-			${okr_status_counts([...rows, ...children])}</div>${body}`;
+			${okr_status_counts([...rows, ...children])}</div>
+		<div style="display:grid;column-gap:16px;
+			grid-template-columns:16px minmax(0,1.2fr) minmax(80px,1fr) auto auto auto auto">${body}</div>`;
 }
 
 // OKR progress is the average of the KR rows and the child OKRs, each counted once (calculate_progress)
@@ -404,22 +407,24 @@ function okr_progress_child(child) {
 }
 
 // One row: a key result (depth 0) or a child OKR (depth 1)
+// One row of the OKR Progress grid: a key result (depth 0) or a child OKR (depth 1).
+// The rows share the columns (subgrid), so type, person and date have equal gaps.
 function okr_progress_line(title, item, depth) {
 	const key_result = depth === 0;
+	const pad = key_result ? 7 : 3;
+	const color = OKR_STATUS_COLORS[item.status];
 	return `
-		<div style="display:flex;align-items:center;gap:10px;font-size:var(--text-sm);
-			padding:${key_result ? 7 : 3}px 0 ${key_result ? 7 : 3}px ${depth * 22}px;
+		<div style="grid-column:1/-1;display:grid;grid-template-columns:subgrid;align-items:center;
+			font-size:var(--text-sm);padding:${pad}px 0;
 			${key_result ? "border-top:1px solid var(--border-color)" : ""}">
-			<span style="color:${OKR_STATUS_COLORS[item.status]}" title="${__(item.status)}">
-				${key_result ? "●" : "└"}</span>
-			<div class="ellipsis" style="width:34%;${key_result ? "font-weight:600" : ""}">${title}</div>
-			<div style="flex:1">${okr_progress_bar(item.percent, item.status, key_result ? 8 : 4)}</div>
-			<div style="width:52px;text-align:right">${format_number(item.percent, null, 0)}%</div>
-			<div class="text-muted ellipsis" style="width:110px;text-align:right">
-				${item.okr_type ? __(item.okr_type) : ""}</div>
-			<div class="text-muted ellipsis" style="width:160px;text-align:right">
-				${frappe.utils.escape_html(item.responsible || "")}</div>
-			<div class="text-muted" style="width:90px;text-align:right">${okr_date(item.date)}</div>
+			<span style="color:${color}" title="${__(item.status)}">${key_result ? "●" : ""}</span>
+			<div class="ellipsis" style="${key_result ? "font-weight:600" : "padding-left:6px"}">
+				${key_result ? "" : `<span style="color:${color};margin-right:6px">└</span>`}${title}</div>
+			<div>${okr_progress_bar(item.percent, item.status, key_result ? 8 : 4)}</div>
+			<div style="text-align:right">${format_number(item.percent, null, 0)}%</div>
+			<div class="text-muted">${item.okr_type ? __(item.okr_type) : ""}</div>
+			<div class="text-muted">${frappe.utils.escape_html(item.responsible || "")}</div>
+			<div class="text-muted" style="text-align:right">${okr_date(item.date)}</div>
 		</div>`;
 }
 
