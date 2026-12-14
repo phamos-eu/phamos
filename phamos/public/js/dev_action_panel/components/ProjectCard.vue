@@ -248,6 +248,10 @@ function onStopKey(e)  { if (e.key === "Escape") closePanel(); if (e.key === "En
     <Transition name="panel">
       <div v-if="panel === 'stop'" class="pc__panel pc__panel--stop" @keydown="onStopKey">
         <div class="pc__panel-inner">
+          <div v-if="activeProjectSession?.goal" class="pc__panel-goal">
+            <span class="pc__panel-label">Goal</span>
+            <span class="pc__panel-goal-text">{{ activeProjectSession.goal }}</span>
+          </div>
           <div class="pc__panel-field pc__panel-field--full">
             <label class="pc__panel-label">What did you accomplish? <span class="pc__panel-required">*</span></label>
             <textarea v-model="stopResult" class="pc__panel-textarea" rows="2" placeholder="Completed the task, resolved the issue…" autofocus></textarea>

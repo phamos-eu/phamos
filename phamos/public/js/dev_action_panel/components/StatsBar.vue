@@ -8,12 +8,26 @@ function fmt(s) {
   if (m) return `${m}m ${String(sec).padStart(2,"0")}s`;
   return `${sec}s`;
 }
-function billPct(period) {
-  if (!period?.total_seconds) return 0;
-  return Math.min(100, Math.round((period.billable_seconds / period.total_seconds) * 100));
-}
 function nonBill(period) {
   return Math.max(0, (period?.total_seconds || 0) - (period?.billable_seconds || 0));
+}
+
+// On-time booking bar, as in the Project Action Panel (#1965): share of the period's
+// Timesheet Records booked on time (green), later that day (amber) or on another day (red).
+function onTime(period) {
+  return period?.on_time || { green: 0, amber: 0, red: 0 };
+}
+function onTimeStyle(period) {
+  const o = onTime(period);
+  if (!(o.green + o.amber + o.red)) return {};
+  const amberStop = o.green + o.amber;
+  return {
+    background: `linear-gradient(to right, green 0%, green ${o.green}%, orange ${o.green}%, orange ${amberStop}%, red ${amberStop}%, red 100%)`,
+  };
+}
+function onTimeTitle(period) {
+  const o = onTime(period);
+  return `Green: ${o.green}% | Amber: ${o.amber}% | Red: ${o.red}%`;
 }
 
 const PERIODS = [
@@ -25,25 +39,16 @@ const PERIODS = [
 
 <template>
   <div v-if="stats" class="sc">
-    <div v-for="p in PERIODS" :key="p.key" class="sc__card">
+    <div v-for="p in PERIODS" :key="p.key" class="sc__card" :title="onTimeTitle(stats[p.key])">
       <div class="sc__head">
         <span class="sc__label">{{ p.label }}</span>
         <span class="sc__total">{{ fmt(stats[p.key]?.total_seconds) }}</span>
       </div>
-      <div class="sc__bar">
-        <div class="sc__bar-bill"  :style="{ width: billPct(stats[p.key]) + '%' }"></div>
-        <div class="sc__bar-rest" :style="{ width: (100 - billPct(stats[p.key])) + '%' }"></div>
-      </div>
       <div class="sc__foot">
-        <span class="sc__pill sc__pill--bill">
-          <span class="sc__pip sc__pip--bill"></span>
-          {{ fmt(stats[p.key]?.billable_seconds) }} billable
-        </span>
-        <span class="sc__pill sc__pill--nb">
-          <span class="sc__pip sc__pip--nb"></span>
-          {{ fmt(nonBill(stats[p.key])) }} non-billable
-        </span>
+        <span class="sc__pill sc__pill--bill">{{ fmt(stats[p.key]?.billable_seconds) }} billable</span>
+        <span class="sc__pill">{{ fmt(nonBill(stats[p.key])) }} non-billable</span>
       </div>
+      <div class="sc__bar" :style="onTimeStyle(stats[p.key])"></div>
     </div>
   </div>
 </template>
@@ -78,25 +83,11 @@ const PERIODS = [
   letter-spacing: -0.03em; font-variant-numeric: tabular-nums;
 }
 
-/* Bar */
-.sc__bar {
-  display: flex; height: 4px; border-radius: 2px; overflow: hidden;
-  background: var(--control-bg);
-}
-.sc__bar-bill { background: #22c55e; border-radius: 2px 0 0 2px; transition: width 0.4s ease; }
-.sc__bar-rest { background: #f59e0b; border-radius: 0 2px 2px 0; transition: width 0.4s ease; }
+/* Billable / non-billable */
+.sc__foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.sc__pill { font-size: 11.5px; color: var(--text-muted); }
+.sc__pill--bill { color: var(--text-color); font-weight: 600; }
 
-/* Foot pills */
-.sc__foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.sc__pill {
-  display: inline-flex; align-items: center; gap: 5px;
-  font-size: 11.5px; color: var(--text-muted);
-}
-.sc__pip {
-  width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
-}
-.sc__pip--bill { background: #22c55e; }
-.sc__pip--nb   { background: #f59e0b; }
-.sc__pill--bill { color: #16a34a; font-weight: 600; }
-.sc__pill--nb   { color: #d97706; }
+/* On-time booking bar (#1965), as in the Project Action Panel; empty when no records */
+.sc__bar { height: 6px; border-radius: 3px; background: var(--control-bg); }
 </style>

@@ -487,3 +487,13 @@ class TestDevActionPanelStopPreset(_DapTestCase):
 		)
 		self.assertEqual(frappe.db.get_value("Timesheet Record", none["name"], "percent_billable"), "0")
 		self.assertEqual(frappe.db.get_value("Timesheet Record", half["name"], "percent_billable"), "50")
+
+
+class TestDevActionPanelStatsBar(FrappeTestCase):
+	"""#1965: on-time booking shares as in the Project Action Panel."""
+
+	def test_on_time_shares_are_percent_of_coloured_records(self):
+		self.assertEqual(dap._on_time_shares(2, 1, 1), {"green": 50.0, "amber": 25.0, "red": 25.0})
+
+	def test_on_time_shares_without_records_are_zero(self):
+		self.assertEqual(dap._on_time_shares(None, 0, None), {"green": 0, "amber": 0, "red": 0})

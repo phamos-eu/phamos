@@ -352,6 +352,10 @@ function onStopKey(e)  { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) conf
               Elapsed: <strong>{{ fmtElapsed(elapsedSeconds) }}</strong>
             </span>
           </div>
+          <div v-if="activeSession?.goal" class="ic__panel-goal">
+            <span class="ic__panel-label">Goal</span>
+            <span class="ic__panel-goal-text">{{ activeSession.goal }}</span>
+          </div>
           <div class="ic__panel-field ic__panel-field--full">
             <label class="ic__panel-label">What did you accomplish?</label>
             <textarea
