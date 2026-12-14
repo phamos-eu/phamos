@@ -456,6 +456,8 @@ function onStopKey(e)  { if (e.key === "Escape") closePanel(); if (e.key === "En
 .pc__panel-field { display: flex; flex-direction: column; gap: 4px; }
 .pc__panel-field--full { flex: 1; }
 .pc__panel-field--grow { flex: 1; min-width: 0; }
+.pc__panel-goal { display: flex; align-items: baseline; gap: 8px; }
+.pc__panel-goal-text { font-size: 13px; font-weight: 600; color: var(--text-color); overflow-wrap: anywhere; }
 .pc__panel-optional { font-size: 10px; font-weight: 400; color: var(--text-muted); text-transform: none; letter-spacing: 0; }
 .pc__panel-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
 .pc__panel-required { color: var(--red-600, #dc2626); }
