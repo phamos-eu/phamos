@@ -4,8 +4,6 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
-  "child_okrs_section",
-  "child_okrs_html",
   "section_break_gxwn",
   "title",
   "okr_type",
@@ -26,7 +24,6 @@
   "progress_performance_section",
   "progress",
   "confidence_level",
-  "progress_source",
   "column_break_llwk",
   "risk_status",
   "okr_score",
@@ -152,18 +149,6 @@
    "options": "Measurable"
   },
   {
-   "collapsible": 1,
-   "fieldname": "child_okrs_section",
-   "fieldtype": "Section Break",
-   "label": "Child OKR"
-  },
-  {
-   "fieldname": "child_okrs_html",
-   "fieldtype": "HTML",
-   "label": "Child OKRs Progress",
-   "read_only": 1
-  },
-  {
    "fieldname": "timeline_cadence_section",
    "fieldtype": "Section Break",
    "label": "Timeline & Cadence"
@@ -182,7 +167,7 @@
    "fieldtype": "Column Break"
   },
   {
-   "description": "Link this OKR to a KR (Key Result). Note: This is a reference field only, not part of tree structure.",
+   "description": "Optional: Link this OKR to a Parent KR (Key Result of the Parent OKR).",
    "fieldname": "parent_kra",
    "fieldtype": "Link",
    "label": "Parent KR",
@@ -204,12 +189,6 @@
    "in_list_view": 1,
    "label": "Is Group",
    "read_only": 1
-  },
-  {
-   "description": "Link External document where the actual progress is measured (e.g. Excel Sheet, other website dashboard etc)",
-   "fieldname": "progress_source",
-   "fieldtype": "Data",
-   "label": "Progress Source (External)"
   },
   {
    "fieldname": "section_break_gxwn",
@@ -242,11 +221,12 @@
  "is_tree": 1,
  "links": [
   {
+   "group": "Child OKRs",
    "link_doctype": "OKR",
    "link_fieldname": "parent_okr"
   }
  ],
- "modified": "2026-12-07 16:00:00.000000",
+ "modified": "2026-12-14 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "OKR Addon",
  "name": "OKR",

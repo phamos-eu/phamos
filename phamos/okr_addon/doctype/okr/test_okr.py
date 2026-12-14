@@ -10,6 +10,9 @@ from phamos.okr_addon.doctype.okr.okr import (
 	check_in,
 	get_next_okr_id,
 	get_parent_kr_options,
+	get_okr_progress,
+	get_parent_target_date,
+	okr_progress_status,
 	parent_okr_query,
 )
 
@@ -283,7 +286,274 @@ class TestOKR(FrappeTestCase):
 		self.assertFalse(meta.has_field("mitigation_plan"))
 		self.assertFalse(meta.has_field("section_break_2"))
 
+	# One KR per OKR type (#2309, note 124322).
+
+	def _row(self, **extra):
+		return {"baseline_value": 0, "committed_target": 10, **extra}
+
+	def test_progress_status(self):
+		# Quarter from 2026-12-31 to 2027-03-31 (90 days); on 2027-02-15 progress should be about 51 %
+		due, today = "2027-03-31", "2027-02-15"
+		self.assertEqual(okr_progress_status(100, due, 3, today), "done")
+		self.assertEqual(okr_progress_status(50, "2027-02-01", 3, today), "overdue")
+		self.assertEqual(okr_progress_status(45, due, 3, today), "on track")
+		self.assertEqual(okr_progress_status(40, due, 3, today), "behind")
+		self.assertEqual(okr_progress_status(0, None, 3, today), "on track")
+
+	def test_parent_kr_must_be_a_key_result_of_the_parent_okr(self):
+		self._set_levels()
+		parent = self._okr("Parent", okr_type="Company", measurables=[self._row()])
+		other = self._okr("Other", okr_type="Company", measurables=[self._row(), self._row()])
+
+		with self.assertRaises(frappe.ValidationError):
+			self._okr("No parent", okr_type="Company", parent_kra="Company KR")
+		with self.assertRaises(frappe.ValidationError):
+			# Row 2 exists in Other, not in Parent
+			self._okr("Wrong parent", okr_type="Company", parent_okr=parent.name, parent_kra="Company KR||1")
+		self._okr("Right parent", okr_type="Company", parent_okr=other.name, parent_kra="Company KR||1")
+
+	def test_saving_a_child_updates_the_parent_key_result_and_progress(self):
+		self._set_levels()
+		parent = self._okr(
+			"Parent",
+			okr_type="Company",
+			measurables=[self._row(current_value=5), self._row(current_value=0)],
+		)
+		child = self._okr(
+			"Child",
+			okr_type="Company",
+			parent_okr=parent.name,
+			parent_kra="Company KR||1",
+			measurables=[self._row(current_value=2)],
+		)
+		parent.reload()
+		self.assertEqual([round(r.percent_complete) for r in parent.measurables], [50, 20])
+		# Progress: the rows (50, 20) and the child (20), each counted once
+		self.assertEqual(round(parent.progress), 30)
+
+		child.measurables[0].current_value = 8
+		child.save()
+
+		parent.reload()
+		self.assertEqual(round(parent.measurables[1].percent_complete), 80)
+		self.assertEqual(round(parent.progress), 70)
+		progress = get_okr_progress(parent.name)
+		self.assertEqual(round(progress["kr_progress"]), 65)
+		self.assertEqual(round(progress["child_progress"]), 80)
+		self.assertEqual(round(progress["progress"]), 70)
+
+		child.delete()
+
+		parent.reload()
+		self.assertEqual([round(r.percent_complete) for r in parent.measurables], [50, 0])
+		self.assertEqual(round(parent.progress), 25)
+		self.assertFalse(parent.is_group)
+
+	def test_a_parent_with_invalid_data_does_not_block_its_child(self):
+		self._set_levels()
+		parent = self._okr("Parent", okr_type="Company", measurables=[self._row(current_value=5)])
+		# Old data the parent's own validation refuses: stretch target below committed target
+		frappe.db.set_value("Measurable", parent.measurables[0].name, "stretch_target", 1)
+		modified = frappe.db.get_value("OKR", parent.name, "modified")
+
+		child = self._okr(
+			"Child", okr_type="Company", parent_okr=parent.name, measurables=[self._row(current_value=10)]
+		)
+
+		parent.reload()
+		self.assertEqual(round(parent.progress), 75)  # row 50 and child 100
+		self.assertEqual(parent.modified, modified)
+		child.delete()
+		self.assertEqual(round(frappe.db.get_value("OKR", parent.name, "progress")), 50)
+
+	def test_okr_progress_nests_direct_children_under_their_key_result(self):
+		self._set_levels()
+		parent = self._okr(
+			"Parent",
+			okr_type="Company",
+			measurables=[self._row(kr_title="Jan"), self._row(kr_title="Feb")],
+			responsible_person="Administrator",
+		)
+		feb = self._okr("Feb", okr_type="Company", parent_okr=parent.name, parent_kra="Company KR||1")
+		loose = self._okr("Loose", okr_type="Company", parent_okr=parent.name)
+		self._okr("Grandchild", okr_type="Company", parent_okr=feb.name)
+
+		progress = get_okr_progress(parent.name)
+
+		self.assertEqual([row["title"] for row in progress["rows"]], ["Jan", "Feb"])
+		self.assertEqual({c.name: c.row for c in progress["children"]}, {feb.name: 1, loose.name: None})
+		# Key results show the OKR's responsible person; a child OKR shows its own (none here)
+		self.assertEqual([row["responsible"] for row in progress["rows"]], ["Administrator"] * 2)
+		self.assertEqual({c.responsible for c in progress["children"]}, {""})
+		self.assertEqual({row["okr_type"] for row in progress["rows"]}, {"Company"})
+		self.assertEqual({c.okr_type for c in progress["children"]}, {"Company"})
+
+	def test_child_target_date_comes_from_parent_kr_else_parent_okr(self):
+		self._set_levels()
+		okr_date, kr_date = add_days(nowdate(), 90), add_days(nowdate(), 30)
+		parent = self._okr(
+			"Parent",
+			okr_type="Company",
+			target_date=okr_date,
+			measurables=[self._row(time_bound=kr_date), self._row()],
+		)
+		dated, undated = "Company KR||0", "Company KR||1"
+
+		self.assertEqual(getdate(get_parent_target_date(parent.name, dated)), getdate(kr_date))
+		self.assertEqual(getdate(get_parent_target_date(parent.name, undated)), getdate(okr_date))
+		self.assertEqual(getdate(get_parent_target_date(parent.name)), getdate(okr_date))
+
+	def test_key_result_rows_have_no_kr_type_or_confidence_and_a_target_date(self):
+		meta = frappe.get_meta("Measurable")
+		self.assertFalse(meta.has_field("kr_type"))
+		self.assertFalse(meta.has_field("confidence_level"))
+		self.assertEqual(meta.get_field("time_bound").label, "Target Date")
+
+	def test_rows_get_the_kr_of_the_okr_type(self):
+		self._set_levels()
+		okr = self._okr("Department OKR", okr_type="Department", measurables=[self._row(), self._row()])
+
+		self.assertEqual([row.metric_name for row in okr.measurables], ["Department KR", "Department KR"])
+		self.assertTrue(frappe.db.exists("KR", "Department KR"))
+
+	def test_a_type_missing_from_okr_setting_gets_no_kr(self):
+		self._set_levels()
+		kr = self._kr("Own")
+		okr = self._okr("Guild OKR", okr_type="Guild", measurables=[self._row(metric_name=kr)])
+
+		self.assertEqual(okr.measurables[0].metric_name, kr)
+		self.assertFalse(frappe.db.exists("KR", "Guild KR"))
+
+	def test_type_change_moves_rows_and_child_links_to_the_new_kr(self):
+		self._set_levels()
+		parent = self._okr("Parent", okr_type="Company", measurables=[self._row(), self._row()])
+		child = self._okr("Child", okr_type="Department", parent_okr=parent.name, parent_kra="Company KR||1")
+
+		parent.reload()
+		parent.okr_type = "Department"
+		parent.save()
+
+		self.assertEqual([row.metric_name for row in parent.measurables], ["Department KR", "Department KR"])
+		self.assertEqual(frappe.db.get_value("OKR", child.name, "parent_kra"), "Department KR||1")
+
+	def test_child_link_follows_its_row_when_rows_are_added_or_moved(self):
+		self._set_levels()
+		parent = self._okr("Parent", okr_type="Company", measurables=[self._row(kr_title="Revenue")])
+		child = self._okr("Child", okr_type="Company", parent_okr=parent.name, parent_kra="Company KR")
+
+		parent.reload()
+		parent.append("measurables", self._row(kr_title="Margin"))
+		parent.save()
+		self.assertEqual(frappe.db.get_value("OKR", child.name, "parent_kra"), "Company KR||0")
+
+		parent.reload()
+		revenue, margin = parent.measurables
+		parent.measurables = [margin, revenue]
+		for idx, row in enumerate(parent.measurables, 1):
+			row.idx = idx
+		parent.save()
+		self.assertEqual(frappe.db.get_value("OKR", child.name, "parent_kra"), "Company KR||1")
+
+	def test_child_of_a_removed_row_loses_its_parent_kr(self):
+		self._set_levels()
+		parent = self._okr("Parent", okr_type="Company", measurables=[self._row(), self._row(), self._row()])
+		first = self._okr("First", okr_type="Company", parent_okr=parent.name, parent_kra="Company KR||0")
+		second = self._okr("Second", okr_type="Company", parent_okr=parent.name, parent_kra="Company KR||1")
+
+		parent.reload()
+		parent.remove(parent.measurables[0])
+		parent.save()
+
+		self.assertFalse(frappe.db.get_value("OKR", first.name, "parent_kra"))
+		self.assertEqual(frappe.db.get_value("OKR", second.name, "parent_kra"), "Company KR||0")
+
+	def test_patch_moves_rows_to_the_kr_of_their_type(self):
+		from phamos.patches.v1_0.kr_per_okr_type import execute
+
+		self._set_levels()
+		old_kr = self._kr("Revenue")
+		parent = self._okr("Parent", okr_type="Company", measurables=[self._row()])
+		row = parent.measurables[0]
+		child = self._okr("Child", okr_type="Company", parent_okr=parent.name)
+		# The data as it was before the patch: saving the child saves the parent, so write it after that
+		frappe.db.set_value("Measurable", row.name, "metric_name", old_kr)
+		frappe.db.set_value("OKR", child.name, "parent_kra", old_kr)
+
+		execute()
+
+		self.assertEqual(frappe.db.get_value("Measurable", row.name, "metric_name"), "Company KR")
+		self.assertEqual(frappe.db.get_value("Measurable", row.name, "kr_title"), old_kr)
+		self.assertEqual(frappe.db.get_value("OKR", child.name, "parent_kra"), "Company KR")
+		self.assertFalse(frappe.db.exists("KR", old_kr))
+
 	def tearDown(self):
 		"""Clean up test data after each test."""
 		frappe.set_user("Administrator")
 		frappe.db.rollback()
+
+
+class TestKeyResultRowLayout(FrappeTestCase):
+	"""Key result rows (Measurable) as asked in #2309, 2026-12-11."""
+
+	def setUp(self):
+		self.meta = frappe.get_meta("Measurable")
+
+	def test_percent_complete_is_read_only_next_to_current_value(self):
+		percent = self.meta.get_field("percent_complete")
+		self.assertTrue(percent.read_only)
+		order = [f.fieldname for f in self.meta.fields]
+		# Right column of Progress Tracking, after Ref Link and the column break
+		self.assertEqual(
+			order[order.index("current_value") : order.index("percent_complete") + 1],
+			["current_value", "ref_link", "column_break_grvw", "percent_complete"],
+		)
+
+	def test_target_date_is_in_key_result_details(self):
+		self.assertEqual(self.meta.get_field("measurement_section").label, "Key Result Details")
+		order = [f.fieldname for f in self.meta.fields]
+		self.assertLess(order.index("time_bound"), order.index("progress_tracking_section"))
+		self.assertIsNone(self.meta.get_field("confidence_and_time_management_section"))
+
+	def test_field_texts(self):
+		self.assertEqual(
+			self.meta.get_field("ref_link").description,
+			"Link to source where progress data is captured e.g. report etc.",
+		)
+		okr = frappe.get_meta("OKR")
+		self.assertEqual(
+			okr.get_field("parent_kra").description,
+			"Optional: Link this OKR to a Parent KR (Key Result of the Parent OKR).",
+		)
+		self.assertFalse(okr.has_field("progress_source"))
+
+	def test_ref_link_is_one_line(self):
+		ref_link = self.meta.get_field("ref_link")
+		self.assertEqual(ref_link.fieldtype, "Data")
+		self.assertEqual(ref_link.length, 1000)
+
+	def test_grid_columns(self):
+		grid = [f.fieldname for f in self.meta.fields if f.in_list_view]
+		self.assertEqual(
+			grid,
+			[
+				"kr_title",
+				"baseline_value",
+				"committed_target",
+				"stretch_target",
+				"time_bound",
+				"current_value",
+				"percent_complete",
+			],
+		)
+		self.assertLessEqual(sum(f.columns for f in self.meta.fields if f.in_list_view), 10)
+
+	def test_baseline_defaults_to_zero(self):
+		okr = frappe.get_doc(
+			{
+				"doctype": "OKR",
+				"title": "Baseline default",
+				"target_date": add_days(nowdate(), 30),
+				"measurables": [{"kr_title": "No baseline", "committed_target": 10}],
+			}
+		).insert()
+		self.assertEqual(okr.measurables[0].baseline_value, 0)
