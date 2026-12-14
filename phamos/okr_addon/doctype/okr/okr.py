@@ -87,7 +87,14 @@ class OKR(Document):
             problem = parent_okr_problem(self, self.parent_okr, check_dates=parent_changed)
             if problem:
                 frappe.throw(problem, title=_("Parent OKR"))
-        if self.parent_okr and self.parent_kra and parent_changed:
+        if self.parent_kra and parent_changed:
+            # Only a key result row of the Parent OKR can be the Parent KR
+            parent = frappe.get_doc("OKR", self.parent_okr) if self.parent_okr else None
+            if not parent or not _parent_kr_row(parent, self.parent_kra):
+                frappe.throw(
+                    _("Parent KR must be a key result of the Parent OKR. Choose a Parent OKR first."),
+                    title=_("Parent KR"),
+                )
             if not parent_kr_is_open(self.parent_okr, self.parent_kra):
                 frappe.throw(
                     _(
@@ -818,6 +825,7 @@ def get_okr_progress(okr: str) -> dict:
             {
                 "title": row.kr_title or row.metric_name,
                 "percent": percent,
+                "okr_type": doc.okr_type,
                 "responsible": responsible,
                 "date": due,
                 "status": okr_progress_status(percent, due, months),
@@ -832,6 +840,7 @@ def get_okr_progress(okr: str) -> dict:
             "title",
             "progress",
             "target_date",
+            "okr_type",
             "okr_cadence",
             "parent_kra",
             "responsible_person",

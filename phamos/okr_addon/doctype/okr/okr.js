@@ -415,6 +415,8 @@ function okr_progress_line(title, item, depth) {
 			<div class="ellipsis" style="width:34%;${key_result ? "font-weight:600" : ""}">${title}</div>
 			<div style="flex:1">${okr_progress_bar(item.percent, item.status, key_result ? 8 : 4)}</div>
 			<div style="width:52px;text-align:right">${format_number(item.percent, null, 0)}%</div>
+			<div class="text-muted ellipsis" style="width:110px;text-align:right">
+				${item.okr_type ? __(item.okr_type) : ""}</div>
 			<div class="text-muted ellipsis" style="width:160px;text-align:right">
 				${frappe.utils.escape_html(item.responsible || "")}</div>
 			<div class="text-muted" style="width:90px;text-align:right">${okr_date(item.date)}</div>
@@ -598,9 +600,14 @@ function render_parent_kr_dropdown(frm) {
 
 	field.$wrapper.find('.parent-kr-select-wrap').remove();
 	field.$wrapper.find('.parent-kr-open-link').remove();
-	field.$wrapper.find('.control-input, .control-input-wrapper, input').show();
+	// Never the plain KR link: it would offer every KR, not the rows of the Parent OKR (#2309)
+	field.$wrapper.find(".control-input, .control-value").hide();
 
-	if (!frm.doc.parent_okr) return;
+	if (!frm.doc.parent_okr) {
+		if (frm.doc.parent_kra) frm.set_value("parent_kra", "");
+		show_empty_parent_kr(field, __("Choose a Parent OKR first"));
+		return;
+	}
 
 	frappe.call({
 		method: 'phamos.okr_addon.doctype.okr.okr.get_parent_kr_options',
@@ -608,11 +615,13 @@ function render_parent_kr_dropdown(frm) {
 		callback: function(r) {
 			if (request !== frm._parent_kr_request) return;
 			field.$wrapper.find(".parent-kr-select-wrap").remove();
-			if (!r.message || !r.message.length) return;
+			if (!r.message || !r.message.length) {
+				show_empty_parent_kr(field, __("The Parent OKR has no open key results"));
+				return;
+			}
 			const options = r.message;
 			const $inputArea = field.$wrapper.find('.control-input').length ? field.$wrapper.find('.control-input') : field.$wrapper.find('.control-input-wrapper').first();
 			if (!$inputArea.length) return;
-			field.$wrapper.find('.control-input, .control-input-wrapper, input').hide();
 
 			const values = options.map(function(o) { return o.value; });
 			let current = (frm.doc.parent_kra || '').toString().trim();
@@ -643,7 +652,7 @@ function render_parent_kr_dropdown(frm) {
 			}
 			update_open_link();
 			$wrap.append($link);
-			field.$wrapper.append($wrap);
+			place_parent_kr(field, $wrap);
 			$select.on('change', function() {
 				const val = $(this).val();
 				frm.set_value('parent_kra', val || '');
@@ -651,6 +660,20 @@ function render_parent_kr_dropdown(frm) {
 			});
 		}
 	});
+}
+
+// An empty, disabled Parent KR dropdown with the reason (#2309)
+function show_empty_parent_kr(field, reason) {
+	const $select = $('<select class="form-control input-sm" disabled></select>');
+	$select.append($("<option></option>").text(reason));
+	place_parent_kr(field, $('<div class="parent-kr-select-wrap"></div>').append($select));
+}
+
+// The dropdown goes where the KR link input was, above the field's help text
+function place_parent_kr(field, $wrap) {
+	const $help = field.$wrapper.find(".help-box");
+	if ($help.length) $help.first().before($wrap);
+	else field.$wrapper.append($wrap);
 }
 
 // Open KR on a child OKR opens its parent here, at the key result row (#2309).

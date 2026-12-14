@@ -299,6 +299,18 @@ class TestOKR(FrappeTestCase):
 		self.assertEqual(okr_progress_status(40, due, 3, today), "behind")
 		self.assertEqual(okr_progress_status(0, None, 3, today), "on track")
 
+	def test_parent_kr_must_be_a_key_result_of_the_parent_okr(self):
+		self._set_levels()
+		parent = self._okr("Parent", okr_type="Company", measurables=[self._row()])
+		other = self._okr("Other", okr_type="Company", measurables=[self._row(), self._row()])
+
+		with self.assertRaises(frappe.ValidationError):
+			self._okr("No parent", okr_type="Company", parent_kra="Company KR")
+		with self.assertRaises(frappe.ValidationError):
+			# Row 2 exists in Other, not in Parent
+			self._okr("Wrong parent", okr_type="Company", parent_okr=parent.name, parent_kra="Company KR||1")
+		self._okr("Right parent", okr_type="Company", parent_okr=other.name, parent_kra="Company KR||1")
+
 	def test_saving_a_child_updates_the_parent_key_result_and_progress(self):
 		self._set_levels()
 		parent = self._okr(
@@ -355,6 +367,8 @@ class TestOKR(FrappeTestCase):
 		# Key results show the OKR's responsible person; a child OKR shows its own (none here)
 		self.assertEqual([row["responsible"] for row in progress["rows"]], ["Administrator"] * 2)
 		self.assertEqual({c.responsible for c in progress["children"]}, {""})
+		self.assertEqual({row["okr_type"] for row in progress["rows"]}, {"Company"})
+		self.assertEqual({c.okr_type for c in progress["children"]}, {"Company"})
 
 	def test_child_target_date_comes_from_parent_kr_else_parent_okr(self):
 		self._set_levels()
@@ -481,6 +495,18 @@ class TestKeyResultRowLayout(FrappeTestCase):
 		order = [f.fieldname for f in self.meta.fields]
 		self.assertLess(order.index("time_bound"), order.index("progress_tracking_section"))
 		self.assertIsNone(self.meta.get_field("confidence_and_time_management_section"))
+
+	def test_field_texts(self):
+		self.assertEqual(
+			self.meta.get_field("ref_link").description,
+			"Link to source where progress data is captured e.g. report etc.",
+		)
+		okr = frappe.get_meta("OKR")
+		self.assertEqual(
+			okr.get_field("parent_kra").description,
+			"Optional: Link this OKR to a Parent KR (Key Result of the Parent OKR).",
+		)
+		self.assertFalse(okr.has_field("progress_source"))
 
 	def test_ref_link_is_one_line(self):
 		ref_link = self.meta.get_field("ref_link")
