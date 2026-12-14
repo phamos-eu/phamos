@@ -4,7 +4,7 @@
 import re
 import frappe
 from frappe import _
-from frappe.utils import nowdate, add_days, getdate, escape_html
+from frappe.utils import nowdate, add_days, add_months, getdate, escape_html, get_fullname
 from frappe.model.document import Document
 
 # ID format: YYYY-Qx-#### (e.g. 2026-Q1-0001)
@@ -50,9 +50,30 @@ class OKR(Document):
 
     def validate(self):
         self.validate_okr_id_format()
+        self.set_key_results()
         self.validate_measurables()
         self.validate_parent_links()
         self.validate_and_update_is_group()
+
+    def set_key_results(self):
+        """Every key result row links to the KR of the OKR's type, such as "Company KR" (#2309).
+
+        An OKR without a type keeps the KRs of its rows.
+        """
+        kr = ensure_type_kr(self.okr_type)
+        if not kr:
+            return
+        for row in self.measurables or []:
+            row.metric_name = kr
+
+    def relink_child_okrs(self):
+        """Keep each child OKR's Parent KR on its row when rows are added, moved, removed or get another KR.
+
+        Parent KR stores the KR name, with "||" and the row position when the KR is on several rows.
+        """
+        before = self.get_doc_before_save()
+        if before:
+            move_child_parent_krs(self.name, parent_kra_values_by_row(before), parent_kra_values_by_row(self))
 
     def validate_parent_links(self):
         """A new or changed parent must be due today or later, and of the same or a higher level.
@@ -66,7 +87,14 @@ class OKR(Document):
             problem = parent_okr_problem(self, self.parent_okr, check_dates=parent_changed)
             if problem:
                 frappe.throw(problem, title=_("Parent OKR"))
-        if self.parent_okr and self.parent_kra and parent_changed:
+        if self.parent_kra and parent_changed:
+            # Only a key result row of the Parent OKR can be the Parent KR
+            parent = frappe.get_doc("OKR", self.parent_okr) if self.parent_okr else None
+            if not parent or not _parent_kr_row(parent, self.parent_kra):
+                frappe.throw(
+                    _("Parent KR must be a key result of the Parent OKR. Choose a Parent OKR first."),
+                    title=_("Parent KR"),
+                )
             if not parent_kr_is_open(self.parent_okr, self.parent_kra):
                 frappe.throw(
                     _(
@@ -142,10 +170,9 @@ class OKR(Document):
         # Set next check-in date
         self.set_next_check_in()
 
-    def after_save(self):
-        self.update_parent_okr_progress()
-        # Update parent OKR's measurables if this OKR is linked via parent_kra
-        self.update_parent_measurable_progress()
+    def on_update(self):
+        self.relink_child_okrs()
+        self.update_parent_progress()
 
     def on_trash(self):
         """Handle when OKR is deleted - update parent's is_group and measurable progress if needed"""
@@ -160,80 +187,29 @@ class OKR(Document):
             if remaining_children == 0:
                 frappe.db.set_value("OKR", self.parent_okr, "is_group", 0, update_modified=False)
 
-        # Update parent measurable progress if this OKR was linked via parent_kra
-        if self.parent_okr and self.parent_kra:
-            try:
-                parent = frappe.get_doc("OKR", self.parent_okr)
-                metric_name, idx = parse_parent_kra(self.parent_kra)
-                if not metric_name:
-                    metric_name = self.parent_kra
-                for i, measurable in enumerate(parent.measurables or []):
-                    if measurable.metric_name != metric_name:
-                        continue
-                    if idx is not None and i != idx:
-                        continue
-                    stored_kra = _stored_parent_kra_for_measurable(parent, measurable, i)
-                    child_okrs_with_kra = frappe.get_all(
-                        "OKR",
-                        filters={
-                            "parent_okr": self.parent_okr,
-                            "parent_kra": stored_kra,
-                            "name": ["!=", self.name]
-                        },
-                        fields=["name", "progress"]
-                    )
-
-                    if child_okrs_with_kra:
-                        total_measurable_progress = 0
-                        valid_measurable_count = 0
-                        for child_okr in child_okrs_with_kra:
-                            try:
-                                child_doc = frappe.get_doc("OKR", child_okr.name)
-                                if child_doc.measurables:
-                                    for child_measurable in child_doc.measurables:
-                                        if child_measurable.percent_complete is not None:
-                                            total_measurable_progress += child_measurable.percent_complete
-                                            valid_measurable_count += 1
-                            except Exception as e:
-                                frappe.log_error(f"Error getting child OKR measurables on delete: {str(e)}")
-                        if valid_measurable_count > 0:
-                            measurable.percent_complete = total_measurable_progress / valid_measurable_count
-                        else:
-                            measurable.percent_complete = 0
-                    else:
-                        if measurable.current_value is not None and measurable.committed_target is not None and measurable.baseline_value is not None:
-                            baseline_to_target = measurable.committed_target - measurable.baseline_value
-                            if baseline_to_target != 0:
-                                progress = (measurable.current_value - measurable.baseline_value) / baseline_to_target
-                                measurable.percent_complete = min(max(progress * 100, 0), 100)
-                            else:
-                                measurable.percent_complete = 100 if measurable.current_value >= measurable.committed_target else 0
-                        else:
-                            measurable.percent_complete = 0
-                    break
-
-                # Save parent to persist the measurable progress update
-                parent.save()
-            except Exception as e:
-                frappe.log_error(f"Error updating parent measurable progress on delete: {str(e)}")
+        # The parent's key result rows and progress without this OKR (#2309)
+        if self.parent_okr and frappe.db.exists("OKR", self.parent_okr):
+            frappe.get_doc("OKR", self.parent_okr).refresh_progress(leaving_child=self.name)
 
     def calculate_progress(self):
-        """Calculate overall progress from measurables"""
-        if not self.measurables:
-            return 0
+        """Progress: the average of the key result rows and the direct child OKRs, each counted once (#2309).
 
-        total_percent = 0
-        valid_measurables = 0
+        A child OKR that feeds a key result row counts in that row and as itself.
+        """
+        values = self.key_result_percents() + self.child_okr_progress_values()
+        return sum(values) / len(values) if values else 0
 
-        for measurable in self.measurables:
-            if measurable.percent_complete is not None:
-                total_percent += measurable.percent_complete
-                valid_measurables += 1
+    def key_result_percents(self):
+        return [row.percent_complete for row in self.measurables or [] if row.percent_complete is not None]
 
-        if valid_measurables == 0:
-            return 0
-
-        return total_percent / valid_measurables
+    def child_okr_progress_values(self):
+        """Progress of the direct child OKRs; a child being deleted (flags.leaving_child) is left out."""
+        if not self.name:
+            return []
+        filters = {"parent_okr": self.name}
+        if self.flags.leaving_child:
+            filters["name"] = ["!=", self.flags.leaving_child]
+        return [progress or 0 for progress in frappe.get_all("OKR", filters=filters, pluck="progress")]
 
     def calculate_okr_score(self):
         """Calculate OKR score (0.0-1.0) based on KR achievement"""
@@ -390,14 +366,10 @@ class OKR(Document):
             if not self.name or not measurable.metric_name:
                 continue
             stored_kra = _stored_parent_kra_for_measurable(self, measurable, i)
-            child_okrs_with_kra = frappe.get_all(
-                "OKR",
-                filters={
-                    "parent_okr": self.name,
-                    "parent_kra": stored_kra
-                },
-                fields=["name"]
-            )
+            filters = {"parent_okr": self.name, "parent_kra": stored_kra}
+            if self.flags.leaving_child:
+                filters["name"] = ["!=", self.flags.leaving_child]
+            child_okrs_with_kra = frappe.get_all("OKR", filters=filters, fields=["name"])
 
             if child_okrs_with_kra:
                 total_measurable_progress = 0
@@ -465,109 +437,38 @@ class OKR(Document):
         days_to_add = frequency_days.get(self.check_in_frequency, 7)
         self.next_check_in = add_days(self.last_check_in, days_to_add)
 
-    def update_parent_okr_progress(self):
-        """Update parent progress if this is a child (OKR parent only, KR is read-only)"""
-        # Only update if parent is OKR (KR is a standard doctype, we can't update it)
-        if self.parent_okr:
-            try:
-                parent = frappe.get_doc("OKR", self.parent_okr)
-                parent.progress = parent.calculate_progress()
-                parent.okr_score = parent.calculate_okr_score()
-                parent.save()
-            except Exception as e:
-                frappe.log_error(f"Error updating parent OKR progress: {str(e)}")
+    def update_parent_progress(self):
+        """The parent's key result rows and progress follow this child (#2309).
 
-    def update_parent_measurable_progress(self):
-        """Update parent OKR's measurable progress if this child OKR is linked via parent_kra"""
-        if not self.parent_okr:
-            return
+        A child that moved to another parent also updates the old parent.
+        """
+        parents = {self.parent_okr}
+        before = self.get_doc_before_save()
+        if before and before.parent_okr != self.parent_okr:
+            parents.add(before.parent_okr)
+        for name in parents:
+            if name and frappe.db.exists("OKR", name):
+                frappe.get_doc("OKR", name).refresh_progress()
 
-        try:
-            parent = frappe.get_doc("OKR", self.parent_okr)
-            old_parent_kra = None
+    def refresh_progress(self, leaving_child=None):
+        """Recalculate the key result rows, Progress and OKR Score; write only these values (#2309).
 
-            # Check if parent_kra was changed
-            if not self.is_new():
-                doc_before_save = self.get_doc_before_save()
-                if doc_before_save:
-                    old_parent_kra = doc_before_save.get("parent_kra")
-
-            # Update old parent_kra's measurable if it was changed/removed
-            if old_parent_kra and old_parent_kra != self.parent_kra:
-                self._update_measurable_for_kra(parent, old_parent_kra)
-
-            # Update current parent_kra's measurable if it exists
-            if self.parent_kra:
-                self._update_measurable_for_kra(parent, self.parent_kra)
-
-            # Recalculate all measurables to ensure they're up to date
-            parent.update_measurable_targets()
-
-            # Save parent to persist the measurable progress updates
-            parent.save()
-        except Exception as e:
-            frappe.log_error(f"Error updating parent measurable progress: {str(e)}")
-
-    def _update_measurable_for_kra(self, parent, kra_value):
-        """Update parent measurable progress for this stored parent_kra (metric_name or metric_name||idx)."""
-        metric_name, idx = parse_parent_kra(kra_value)
-        if not metric_name:
-            return
-        for i, measurable in enumerate(parent.measurables or []):
-            if measurable.metric_name != metric_name:
-                continue
-            if idx is not None and i != idx:
-                continue
-            stored_kra = _stored_parent_kra_for_measurable(parent, measurable, i)
-            child_okrs_with_kra = frappe.get_all(
-                "OKR",
-                filters={
-                    "parent_okr": self.parent_okr,
-                    "parent_kra": stored_kra
-                },
-                fields=["name"]
+        Runs for a parent when a child OKR is saved or deleted (leaving_child). No save: the
+        parent's validation cannot block the child, and the parent keeps its `modified`, so a
+        user who has it open gets no timestamp conflict. Then the same for its own parent.
+        """
+        self.flags.leaving_child = leaving_child
+        self.update_measurable_targets()
+        for row in self.measurables or []:
+            frappe.db.set_value(
+                "Measurable", row.name, "percent_complete", row.percent_complete, update_modified=False
             )
-
-            if child_okrs_with_kra:
-                total_measurable_progress = 0
-                valid_measurable_count = 0
-                for child_okr in child_okrs_with_kra:
-                    try:
-                        child_doc = frappe.get_doc("OKR", child_okr.name)
-                        child_doc.update_measurable_targets()
-                        if child_doc.measurables:
-                            for child_measurable in child_doc.measurables:
-                                if child_measurable.percent_complete is None:
-                                    if child_measurable.current_value is not None and child_measurable.committed_target is not None and child_measurable.baseline_value is not None:
-                                        baseline_to_target = child_measurable.committed_target - child_measurable.baseline_value
-                                        if baseline_to_target != 0:
-                                            progress = (child_measurable.current_value - child_measurable.baseline_value) / baseline_to_target
-                                            child_measurable.percent_complete = min(max(progress * 100, 0), 100)
-                                        else:
-                                            child_measurable.percent_complete = 100 if child_measurable.current_value >= child_measurable.committed_target else 0
-                                    else:
-                                        child_measurable.percent_complete = 0
-                                if child_measurable.percent_complete is not None:
-                                    total_measurable_progress += child_measurable.percent_complete
-                                    valid_measurable_count += 1
-                    except Exception as e:
-                        frappe.log_error(f"Error getting child OKR measurables for {child_okr.name}: {str(e)}")
-
-                if valid_measurable_count > 0:
-                    measurable.percent_complete = round(total_measurable_progress / valid_measurable_count, 2)
-                else:
-                    measurable.percent_complete = 0
-            else:
-                if measurable.current_value is not None and measurable.committed_target is not None and measurable.baseline_value is not None:
-                    baseline_to_target = measurable.committed_target - measurable.baseline_value
-                    if baseline_to_target != 0:
-                        progress = (measurable.current_value - measurable.baseline_value) / baseline_to_target
-                        measurable.percent_complete = min(max(progress * 100, 0), 100)
-                    else:
-                        measurable.percent_complete = 100 if measurable.current_value >= measurable.committed_target else 0
-                else:
-                    measurable.percent_complete = 0
-            break
+        self.db_set(
+            {"progress": self.calculate_progress(), "okr_score": self.calculate_okr_score()},
+            update_modified=False,
+        )
+        if self.parent_okr and frappe.db.exists("OKR", self.parent_okr):
+            frappe.get_doc("OKR", self.parent_okr).refresh_progress()
 
     def get_measurable_summary(self):
         """Get comprehensive summary of measurables with market-standard metrics"""
@@ -581,9 +482,6 @@ class OKR(Document):
                 "on_track": 0,
                 "ahead_of_schedule": 0,
                 "average_progress": 0,
-                "average_confidence": 0,
-                "leading_indicators": 0,
-                "lagging_indicators": 0,
                 "overdue_count": 0,
                 "due_soon_count": 0,
                 "progress_distribution": {
@@ -592,11 +490,6 @@ class OKR(Document):
                     "fair": 0,
                     "poor": 0,
                     "critical": 0
-                },
-                "confidence_distribution": {
-                    "high": 0,
-                    "medium": 0,
-                    "low": 0
                 }
             }
 
@@ -610,15 +503,11 @@ class OKR(Document):
         on_track = 0
         ahead_of_schedule = 0
         total_progress = 0
-        total_confidence = 0
-        leading_indicators = 0
-        lagging_indicators = 0
         overdue_count = 0
         due_soon_count = 0
 
         # Distribution counters
         progress_dist = {"excellent": 0, "good": 0, "fair": 0, "poor": 0, "critical": 0}
-        confidence_dist = {"high": 0, "medium": 0, "low": 0}
 
         today = getdate(nowdate())
 
@@ -648,7 +537,7 @@ class OKR(Document):
                 else:
                     progress_dist["critical"] += 1
 
-                if hasattr(measurable, 'time_bound') and measurable.time_bound:
+                if measurable.time_bound:
                     days_remaining = (getdate(measurable.time_bound) - today).days
                     progress_ratio = measurable.percent_complete / 100
                     if days_remaining < 0:
@@ -670,22 +559,6 @@ class OKR(Document):
                         else:
                             on_track += 1
 
-            if hasattr(measurable, 'confidence_level') and measurable.confidence_level is not None:
-                total_confidence += measurable.confidence_level
-
-                if measurable.confidence_level >= 80:
-                    confidence_dist["high"] += 1
-                elif measurable.confidence_level >= 60:
-                    confidence_dist["medium"] += 1
-                else:
-                    confidence_dist["low"] += 1
-
-            if hasattr(measurable, 'kr_type'):
-                if measurable.kr_type == "Leading":
-                    leading_indicators += 1
-                elif measurable.kr_type == "Lagging":
-                    lagging_indicators += 1
-
         return {
             "total": total,
             "completed": completed,
@@ -695,33 +568,22 @@ class OKR(Document):
             "on_track": on_track,
             "ahead_of_schedule": ahead_of_schedule,
             "average_progress": round(total_progress / total, 1) if total > 0 else 0,
-            "average_confidence": round(total_confidence / total, 1) if total > 0 else 0,
-            "leading_indicators": leading_indicators,
-            "lagging_indicators": lagging_indicators,
             "overdue_count": overdue_count,
             "due_soon_count": due_soon_count,
             "progress_distribution": progress_dist,
-            "confidence_distribution": confidence_dist,
             "completion_rate": round((completed / total) * 100, 1) if total > 0 else 0,
             "risk_score": round((at_risk / total) * 100, 1) if total > 0 else 0,
-            "overall_health": self._calculate_overall_health(progress_dist, confidence_dist, overdue_count, total) if hasattr(self, '_calculate_overall_health') else 0
+            "overall_health": self._calculate_overall_health(progress_dist, overdue_count, total),
         }
 
-    def _calculate_overall_health(self, progress_dist, confidence_dist, overdue_count, total):
-        """Calculate overall health score (0-100)"""
+    def _calculate_overall_health(self, progress_dist, overdue_count, total):
+        """Overall health score (0-100): 60 % progress, 40 % timeline.
+
+        Key results have no confidence any more (#2309); the OKR's own confidence comes from check-ins.
+        """
         if total == 0:
-            if hasattr(self, 'progress') and hasattr(self, 'confidence_level'):
-                progress_score = self.progress or 0
-                confidence_score = self.confidence_level or 50
-                return round((progress_score + confidence_score) / 2, 1)
-            return 0
+            return round(self.progress or 0, 1)
 
-        # Weight factors
-        progress_weight = 0.4
-        confidence_weight = 0.3
-        timeline_weight = 0.3
-
-        # Progress score (0-100)
         progress_score = (
             progress_dist["excellent"] * 100 +
             progress_dist["good"] * 80 +
@@ -729,27 +591,8 @@ class OKR(Document):
             progress_dist["poor"] * 40 +
             progress_dist["critical"] * 20
         ) / total
-
-        # Confidence score (0-100) - handle case where no confidence data
-        confidence_score = 0
-        if sum(confidence_dist.values()) > 0:
-            confidence_score = (
-                confidence_dist["high"] * 100 +
-                confidence_dist["medium"] * 70 +
-                confidence_dist["low"] * 40
-            ) / sum(confidence_dist.values())
-        else:
-            confidence_score = 50
-
         timeline_score = max(0, 100 - (overdue_count / total) * 50)
-
-        overall_health = (
-            progress_score * progress_weight +
-            confidence_score * confidence_weight +
-            timeline_score * timeline_weight
-        )
-
-        return round(overall_health, 1)
+        return round(progress_score * 0.6 + timeline_score * 0.4, 1)
 
     def get_okr_grade(self):
         """Get OKR grade based on score"""
@@ -788,13 +631,6 @@ def ensure_parent_is_group(parent_okr):
 @frappe.whitelist()
 def get_measurable_summary_static(okr_name):
     """Static method to get measurable summary for frontend"""
-    doc = frappe.get_doc("OKR", okr_name)
-    return doc.get_measurable_summary()
-
-# Server-side functions for frontend calls
-@frappe.whitelist()
-def get_measurable_summary_for_frontend(okr_name):
-    """Get measurable summary for frontend display"""
     doc = frappe.get_doc("OKR", okr_name)
     return doc.get_measurable_summary()
 
@@ -973,60 +809,103 @@ def get_child_kra_progress(okr_name):
         frappe.log_error(f"Error getting child KRA progress: {str(e)}")
         return []
 
-@frappe.whitelist()
-def get_child_okrs(okr_name):
-    """Get child OKRs for an OKR (OKRs that have this OKR as their parent_okr)"""
-    child_okrs = []
 
-    if not okr_name:
-        return child_okrs
+# OKR Progress section of the OKR form (#2309)
+CADENCE_MONTHS = {"Monthly": 1, "Quarterly": 3, "Annual": 12}
+BEHIND_MARGIN = 10  # percentage points below where progress should be today
 
-    # Get OKRs that have this OKR as parent (parent_okr = this OKR's name)
-    child_okrs = frappe.get_all(
+
+@frappe.whitelist(methods=["GET"])
+def get_okr_progress(okr: str) -> dict:
+    """The key result rows of the OKR and its direct child OKRs, each with a status.
+
+    A child OKR has the index of the row it feeds (its Parent KR) in "row", else None.
+    progress is the OKR's progress (calculate_progress); kr_progress and child_progress are
+    the averages of the rows and of the children, None when there are none.
+    """
+    doc = frappe.get_doc("OKR", okr)
+    doc.check_permission("read")
+    months = CADENCE_MONTHS.get(doc.okr_cadence, 3)
+    # A key result has no responsible person of its own: it is the OKR's
+    responsible = _full_name(doc.responsible_person)
+
+    rows = []
+    for row in doc.measurables or []:
+        percent = row.percent_complete or 0
+        due = row.time_bound or doc.target_date
+        rows.append(
+            {
+                "title": row.kr_title or row.metric_name,
+                "percent": percent,
+                "okr_type": doc.okr_type,
+                "responsible": responsible,
+                "date": due,
+                "status": okr_progress_status(percent, due, months),
+            }
+        )
+
+    children = frappe.get_list(
         "OKR",
-        filters={"parent_okr": okr_name},
-        fields=["name", "title", "progress", "okr_score", "responsible_person",
-               "target_date", "risk_status", "confidence_level", "okr_type"],
-        order_by="creation desc"
+        filters={"parent_okr": okr},
+        fields=[
+            "name",
+            "title",
+            "progress",
+            "target_date",
+            "okr_type",
+            "okr_cadence",
+            "parent_kra",
+            "responsible_person",
+        ],
+        order_by="creation asc",
     )
+    for child in children:
+        kr_row = _parent_kr_row(doc, child.parent_kra) if child.parent_kra else None
+        child.row = doc.measurables.index(kr_row) if kr_row else None
+        child.percent = child.progress or 0
+        child.responsible = _full_name(child.responsible_person)
+        child.date = child.target_date
+        child_months = CADENCE_MONTHS.get(child.okr_cadence, 3)
+        child.status = okr_progress_status(child.percent, child.target_date, child_months)
 
-    # Add status category and format data
-    for child in child_okrs:
-        child['status_category'] = _get_status_category_for_okr(child)
-        child['progress_display'] = f"{child.get('progress', 0):.1f}%"
-        child['score_display'] = f"{child.get('okr_score', 0):.2f}"
+    kr_values, child_values = doc.key_result_percents(), doc.child_okr_progress_values()
+    return {
+        "progress": doc.calculate_progress(),
+        "kr_progress": _average(kr_values),
+        "child_progress": _average(child_values),
+        "rows": rows,
+        "children": children,
+    }
 
-    return child_okrs
 
-def _get_status_category_for_okr(okr):
-    """Get status category for an OKR based on progress and target date"""
-    progress = okr.get('progress', 0) or 0
-    target_date = okr.get('target_date')
+def _full_name(user):
+    return get_fullname(user) if user else ""
 
-    if not target_date:
-        if progress >= 100:
-            return 'completed'
-        elif progress >= 70:
-            return 'on_track'
-        else:
-            return 'at_risk'
 
-    from frappe.utils import getdate, nowdate
-    days_remaining = (getdate(target_date) - getdate(nowdate())).days
+def _average(values):
+    """The average, or None when there is nothing to average."""
+    return sum(values) / len(values) if values else None
 
-    if progress >= 100:
-        return 'completed'
-    elif days_remaining < 0:
-        return 'overdue'
-    elif days_remaining <= 7:
-        if progress < 80:
-            return 'at_risk'
-        else:
-            return 'on_track'
-    elif progress < 60:
-        return 'at_risk'
-    else:
-        return 'on_track'
+
+def okr_progress_status(percent, due_date, months=3, today=None) -> str:
+    """done, overdue, behind or on track.
+
+    OKRs have no start date: the period starts one cadence (months) before the due date.
+    Behind: more than BEHIND_MARGIN points below where progress should be today.
+    """
+    if (percent or 0) >= 100:
+        return "done"
+    if not due_date:
+        return "on track"
+    today = getdate(today or nowdate())
+    due = getdate(due_date)
+    if due < today:
+        return "overdue"
+    start = add_months(due, -months)
+    span = (due - start).days or 1
+    expected = min(max((today - start).days / span * 100, 0), 100)
+    return "behind" if (percent or 0) + BEHIND_MARGIN < expected else "on track"
+
 
 @frappe.whitelist()
 def recalculate_measurable_progress(okr_name):
@@ -1084,6 +963,50 @@ def _okr_type_levels():
     return {row.okr_type: row.level for row in rows if row.level}
 
 
+def ensure_type_kr(okr_type: str | None) -> str | None:
+    """The KR all key results of an OKR of this type link to, such as "Company KR"; made when missing.
+
+    None when the type is not one of the OKR Types in OKR Setting.
+    """
+    if not okr_type or okr_type not in get_okr_type_options():
+        return None
+    name = f"{okr_type} KR"
+    if not frappe.db.exists("KR", name):
+        frappe.get_doc(
+            {"doctype": "KR", "title": name, "description": _("Key results of {0} OKRs").format(_(okr_type))}
+        ).insert(ignore_permissions=True)
+    return name
+
+
+def move_child_parent_krs(okr_name: str, old_values: dict[str, str], new_values: dict[str, str]) -> None:
+    """Point the child OKRs of okr_name from each row's old Parent KR value to the row's new one.
+
+    old_values and new_values are {row name: Parent KR value}, as parent_kra_values_by_row gives them.
+    A child of a removed row loses its Parent KR, so it does not end up on another row.
+    """
+    moved = {
+        value: new_values.get(row, "") for row, value in old_values.items() if new_values.get(row) != value
+    }
+    if not moved:
+        return
+    children = frappe.get_all(
+        "OKR",
+        filters={"parent_okr": okr_name, "parent_kra": ["in", list(moved)]},
+        fields=["name", "parent_kra"],
+    )
+    for child in children:
+        frappe.db.set_value("OKR", child.name, "parent_kra", moved[child.parent_kra], update_modified=False)
+
+
+def parent_kra_values_by_row(okr_doc: Document) -> dict[str, str]:
+    """{row name: the Parent KR value that points at this row} for an OKR's key result rows."""
+    return {
+        row.name: _stored_parent_kra_for_measurable(okr_doc, row, i)
+        for i, row in enumerate(okr_doc.measurables or [])
+        if row.metric_name
+    }
+
+
 def _is_open(due_date):
     return bool(due_date) and getdate(due_date) >= getdate(nowdate())
 
@@ -1138,11 +1061,28 @@ def parent_okr_problem(child, parent_name, check_dates=True, levels=None):
 def parent_kr_is_open(parent_okr, parent_kra):
     """True when the parent KR row is due today or later. A row without a due date uses the parent's target date."""
     parent = frappe.get_doc("OKR", parent_okr)
+    row = _parent_kr_row(parent, parent_kra)
+    if not row:
+        return True
+    return _is_open(row.time_bound or parent.target_date)
+
+
+def _parent_kr_row(parent, parent_kra):
+    """The key result row of the parent OKR that parent_kra points to, or None."""
     metric_name, idx = parse_parent_kra(parent_kra)
     for i, row in enumerate(parent.measurables or []):
         if row.metric_name == metric_name and (idx is None or i == idx):
-            return _is_open(row.time_bound or parent.target_date)
-    return True
+            return row
+    return None
+
+
+@frappe.whitelist(methods=["GET"])
+def get_parent_target_date(parent_okr: str, parent_kra: str | None = None) -> str | None:
+    """Target Date for a child OKR: the Parent KR row's Target Date, else the Parent OKR's (#2309)."""
+    parent = frappe.get_doc("OKR", parent_okr)
+    parent.check_permission("read")
+    row = _parent_kr_row(parent, parent_kra) if parent_kra else None
+    return (row and row.time_bound) or parent.target_date
 
 
 @frappe.whitelist()

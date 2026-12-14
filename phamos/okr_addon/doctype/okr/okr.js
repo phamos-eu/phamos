@@ -26,6 +26,8 @@ frappe.ui.form.on("OKR", {
 			}
 		});
 
+		// Create Child OKR opens a new OKR with Parent OKR set (#2309)
+		if (frm.is_new()) set_target_date_from_parent(frm);
 	},
 
 	parent_okr: function(frm) {
@@ -33,18 +35,19 @@ frappe.ui.form.on("OKR", {
 			frm.set_value("parent_kra", "");
 		}
 		setTimeout(function() { render_parent_kr_dropdown(frm); }, 200);
+		set_target_date_from_parent(frm);
+	},
+
+	parent_kra(frm) {
+		set_target_date_from_parent(frm);
 	},
 	refresh(frm) {
-		// Render measurable summary in the form
-		render_measurable_summary_form(frm);
+		render_okr_progress(frm);
 
 		// Add market-standard features
 		addMarketStandardFeatures(frm);
 
-		// Add Parent links to Connections (Parent KR and/or Parent OKR)
-		if (frm.doc.parent_kra || frm.doc.parent_okr) {
-			setTimeout(() => addParentLink(frm), 500);
-		}
+		open_requested_kr_row(frm);
 
 		setTimeout(function() { render_parent_kr_dropdown(frm); }, 250);
 
@@ -82,9 +85,6 @@ frappe.ui.form.on("OKR", {
 			}
 		}, 300);
 
-		// Render child OKRs in HTML field (with delay to ensure field is ready)
-		setTimeout(() => renderChildOKRsInField(frm), 200);
-
 		// Create Child OKR button (only when saved, so this OKR can be set as parent)
 		if (!frm.is_new() && frm.doc.name) {
 			frm.add_custom_button(
@@ -94,70 +94,60 @@ frappe.ui.form.on("OKR", {
 				},
 				__("Create")
 			);
+			// Dark Create menu, as on Sales Order (#2309)
+			frm.page.set_inner_btn_group_as_primary(__("Create"));
 			if (frm.has_perm("write")) {
 				frm.add_custom_button(__("Check in"), () => open_check_in_dialog(frm));
 			}
 		}
 	},
 
-	measurables_add(frm, cdt, cdn) {
-		// Handle when a new measurable is added
-		let measurable = frm.get_doc(cdt, cdn);
-		if (measurable) {
-			// Set default values
-			if (!measurable.percent_complete) {
-				measurable.percent_complete = 0;
-			}
-		}
-		frm.refresh_field('measurables');
-		update_progress(frm);
-		render_measurable_summary_form(frm);
+	okr_type(frm) {
+		set_key_results(frm, frm.doc.measurables || []);
 	},
 
-	measurables_form_render(frm, cdt, cdn) {
-		// Triggered when a measurable row is opened in form view
-		// Add child KRA progress when row is opened
-		if (!frm.is_new() && frm.doc.name) {
-			const measurable = locals[cdt][cdn];
-
-			if (measurable && measurable.metric_name) {
-				// Wait for form to be fully rendered
-				setTimeout(() => {
-					addChildKRAProgressToSpecificRow(frm, cdt, cdn);
-				}, 800);
-			}
-		}
+	// Rows without a Target Date take the OKR's; dates the user set stay (#2309)
+	target_date(frm) {
+		(frm.doc.measurables || []).forEach((row) => {
+			if (!row.time_bound) row.time_bound = frm.doc.target_date;
+		});
+		frm.refresh_field("measurables");
 	},
 
-	measurables_remove(frm, cdt, cdn) {
-		// Handle when a measurable is removed
-		frm.refresh_field('measurables');
-		update_progress(frm);
-		render_measurable_summary_form(frm);
+	// An empty Baseline counts as 0, so the mandatory check passes (#2309)
+	validate(frm) {
+		(frm.doc.measurables || []).forEach((row) => {
+			if (row.baseline_value == null) row.baseline_value = 0;
+		});
 	},
-
-	measurables_percent_complete(frm, cdt, cdn) {
-		// Update progress when percent complete changes
-		update_progress(frm);
-		render_measurable_summary_form(frm);
-	},
-
-	measurables_baseline_value(frm, cdt, cdn) {
-		// Handle baseline value changes
-		let measurable = locals[cdt][cdn];
-		if (measurable && measurable.baseline_value && measurable.target_value) {
-			validate_measurable_values(measurable);
-		}
-	},
-
-	measurables_target_value(frm, cdt, cdn) {
-		// Handle target value changes
-		let measurable = locals[cdt][cdn];
-		if (measurable && measurable.baseline_value && measurable.target_value) {
-			validate_measurable_values(measurable);
-		}
-	}
 });
+
+// Key result rows link to the KR of the OKR's type, such as "Company KR" (#2309).
+// Same name rule as ensure_type_kr in okr.py, which makes the KR and sets the rows again on save.
+function set_key_results(frm, rows) {
+	if (!frm.doc.okr_type) return;
+	const kr = `${frm.doc.okr_type} KR`;
+	rows.forEach((row) => {
+		row.metric_name = kr;
+	});
+	frm.refresh_field("measurables");
+}
+
+// A child OKR is due with its parent: the Parent KR row's Target Date, else the Parent OKR's (#2309).
+// A new OKR follows every parent change; a saved OKR only gets a date when it has none.
+function set_target_date_from_parent(frm) {
+	if (!frm.doc.parent_okr) return;
+	if (!frm.is_new() && frm.doc.target_date) return;
+	frappe
+		.call({
+			method: "phamos.okr_addon.doctype.okr.okr.get_parent_target_date",
+			args: { parent_okr: frm.doc.parent_okr, parent_kra: frm.doc.parent_kra || null },
+			type: "GET",
+		})
+		.then(({ message: date }) => {
+			if (date && date !== frm.doc.target_date) frm.set_value("target_date", date);
+		});
+}
 
 // A check-in is a comment on the OKR; it also sets Last Check-in, Confidence and Risk Status (#2309).
 function open_check_in_dialog(frm) {
@@ -242,358 +232,157 @@ frappe.ui.form.on('Measurable', {
 				}, 300);
 			}
 		}, 100);
-	}
+	},
+
+	// A new row starts with the OKR's Key Result and Target Date; Baseline defaults to 0 (#2309).
+	// Child table events run on the child DocType, so this is here and not on OKR.
+	measurables_add(frm, cdt, cdn) {
+		const row = locals[cdt][cdn];
+		if (!row.time_bound) row.time_bound = frm.doc.target_date;
+		set_key_results(frm, [row]);
+	},
+
+	current_value: set_percent_complete,
+	baseline_value: set_percent_complete,
+	committed_target: set_percent_complete,
 });
 
-// Function to update progress
-function update_progress(frm) {
-	frm.save('Update').then(() => {
-		frm.refresh_field('progress');
-	});
+// % Complete is read only: show it while the user types (#2309).
+// Same formula as Measurable.auto_calculate_percent_complete; the server sets it again on save.
+function set_percent_complete(frm, cdt, cdn) {
+	const row = locals[cdt][cdn];
+	const current = flt(row.current_value);
+	const baseline = flt(row.baseline_value);
+	const target = flt(row.committed_target);
+	const span = target - baseline;
+	let percent = ((current - baseline) / span) * 100;
+	if (span === 0) percent = current >= target ? 100 : 0;
+	frappe.model.set_value(cdt, cdn, "percent_complete", Math.min(Math.max(percent, 0), 100));
 }
 
-// Function to validate measurable values
-function validate_measurable_values(measurable) {
-	if (measurable.baseline_value && measurable.target_value) {
-		if (measurable.baseline_value == measurable.target_value) {
-			frappe.msgprint({
-				title: __('Validation Error'),
-				message: __('Baseline value cannot be equal to target value'),
-				indicator: 'red'
-			});
-		}
-	}
-}
+// OKR Progress: the key results of this OKR, each with the child OKRs that feed it (#2309).
+// The status of each item comes from okr_progress_status in okr.py.
+const OKR_STATUS_COLORS = {
+	done: "var(--green-500)",
+	"on track": "var(--blue-500)",
+	behind: "var(--orange-500)",
+	overdue: "var(--red-500)",
+};
 
-// Render measurable summary in the form
-function render_measurable_summary_form(frm) {
-	// Empty the form dashboard to prevent duplicates
-	$('.measurable_summary').remove();
-
-	let measurables = frm.doc.measurables || [];
-
-	if (measurables.length === 0) {
-		// Show empty state in dashboard
-		let empty_html = `
-			<div style="text-align: center; padding: 20px; color: #7f8c8d;">
-				<div style="font-size: 2em; margin-bottom: 10px;">📊</div>
-				<div style="font-weight: 600; margin-bottom: 5px;">No Measurables</div>
-				<div style="font-size: 0.9em;">Add measurables to see progress summary</div>
-			</div>
-		`;
-		frm.dashboard.add_section(
-			__('📊 Measurable Summary (KR)'),
-			empty_html,
-			'measurable_summary'
-		);
+function render_okr_progress(frm) {
+	if (frm.is_new()) {
+		frm.dashboard.parent.find(".okr-progress").remove();
 		return;
 	}
-
-	// Get enhanced summary from backend
-	frappe.call({
-		method: 'phamos.okr_addon.doctype.okr.okr.get_measurable_summary_for_frontend',
-		args: { okr_name: frm.doc.name },
-		callback: function(r) {
-			if (r.message) {
-				renderEnhancedSummary(frm, r.message);
-			} else {
-				// Fallback to basic calculation if backend method not available
-				renderBasicSummary(frm, measurables);
-			}
-		}
-	});
+	// refresh can run several times; only the newest answer draws the section
+	const request = (frm._okr_progress_request = (frm._okr_progress_request || 0) + 1);
+	frappe
+		.call({
+			method: "phamos.okr_addon.doctype.okr.okr.get_okr_progress",
+			args: { okr: frm.doc.name },
+			type: "GET",
+		})
+		.then(({ message }) => {
+			if (request !== frm._okr_progress_request) return;
+			frm.dashboard.parent.find(".okr-progress").remove();
+			const html = okr_progress_html(message);
+			frm.dashboard.add_section(html, __("OKR Progress"), "okr-progress");
+			frm.dashboard.show();
+		});
 }
 
-// Render enhanced summary with comprehensive metrics
-function renderEnhancedSummary(frm, summary) {
-	let card_html = `
-		<div style="width: 100%; background: white; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); overflow: hidden;">
-			<div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
-				<!-- All 7 Circles in Single Flex Container -->
-				<div style="display: flex; justify-content: space-around; align-items: center; padding: 30px 20px; background: #f8f9fa; flex-wrap: wrap; gap: 15px;">
-					<!-- Total KRs Circle -->
-					<div style="text-align: center; flex: 1; min-width: 80px;">
-						<div style="position: relative; width: 70px; height: 70px; margin: 0 auto 8px;">
-							<svg width="70" height="70" viewBox="0 0 70 70">
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#e9ecef" stroke-width="5"/>
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#2c3e50" stroke-width="5"
-									stroke-dasharray="${2 * Math.PI * 30}" stroke-dashoffset="${2 * Math.PI * 30 * (1 - 1)}"
-									transform="rotate(-90 35 35)" style="transition: stroke-dashoffset 0.5s ease;"/>
-							</svg>
-							<div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 1em; font-weight: 700; color: #2c3e50;">${summary.total}</div>
-						</div>
-						<div style="color: #7f8c8d; font-size: 0.8em; font-weight: 500;">Total KRs</div>
-					</div>
-
-					<!-- Completed Circle -->
-					<div style="text-align: center; flex: 1; min-width: 80px;">
-						<div style="position: relative; width: 70px; height: 70px; margin: 0 auto 8px;">
-							<svg width="70" height="70" viewBox="0 0 70 70">
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#e9ecef" stroke-width="5"/>
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#27ae60" stroke-width="5"
-									stroke-dasharray="${2 * Math.PI * 30}" stroke-dashoffset="${2 * Math.PI * 30 * (1 - (summary.completed / summary.total))}"
-									transform="rotate(-90 35 35)" style="transition: stroke-dashoffset 0.5s ease;"/>
-							</svg>
-							<div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 1em; font-weight: 700; color: #27ae60;">${summary.completed}</div>
-						</div>
-						<div style="color: #27ae60; font-size: 0.8em; font-weight: 500;">✅ Completed</div>
-					</div>
-
-					<!-- In Progress Circle -->
-					<div style="text-align: center; flex: 1; min-width: 80px;">
-						<div style="position: relative; width: 70px; height: 70px; margin: 0 auto 8px;">
-							<svg width="70" height="70" viewBox="0 0 70 70">
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#e9ecef" stroke-width="5"/>
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#f39c12" stroke-width="5"
-									stroke-dasharray="${2 * Math.PI * 30}" stroke-dashoffset="${2 * Math.PI * 30 * (1 - (summary.in_progress / summary.total))}"
-									transform="rotate(-90 35 35)" style="transition: stroke-dashoffset 0.5s ease;"/>
-							</svg>
-							<div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 1em; font-weight: 700; color: #f39c12;">${summary.in_progress}</div>
-						</div>
-						<div style="color: #f39c12; font-size: 0.8em; font-weight: 500;">🔄 In Progress</div>
-					</div>
-
-					<!-- Not Started Circle -->
-					<div style="text-align: center; flex: 1; min-width: 80px;">
-						<div style="position: relative; width: 70px; height: 70px; margin: 0 auto 8px;">
-							<svg width="70" height="70" viewBox="0 0 70 70">
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#e9ecef" stroke-width="5"/>
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#e74c3c" stroke-width="5"
-									stroke-dasharray="${2 * Math.PI * 30}" stroke-dashoffset="${2 * Math.PI * 30 * (1 - (summary.not_started / summary.total))}"
-									transform="rotate(-90 35 35)" style="transition: stroke-dashoffset 0.5s ease;"/>
-							</svg>
-							<div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 1em; font-weight: 700; color: #e74c3c;">${summary.not_started}</div>
-						</div>
-						<div style="color: #e74c3c; font-size: 0.8em; font-weight: 500;">⏳ Not Started</div>
-					</div>
-
-					<!-- On Track Circle -->
-					<div style="text-align: center; flex: 1; min-width: 80px;">
-						<div style="position: relative; width: 70px; height: 70px; margin: 0 auto 8px;">
-							<svg width="70" height="70" viewBox="0 0 70 70">
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#e9ecef" stroke-width="5"/>
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#27ae60" stroke-width="5"
-									stroke-dasharray="${2 * Math.PI * 30}" stroke-dashoffset="${2 * Math.PI * 30 * (1 - (summary.on_track / summary.total))}"
-									transform="rotate(-90 35 35)" style="transition: stroke-dashoffset 0.5s ease;"/>
-							</svg>
-							<div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 1em; font-weight: 700; color: #27ae60;">${summary.on_track}</div>
-						</div>
-						<div style="color: #27ae60; font-size: 0.8em; font-weight: 500;">🟢 On Track</div>
-					</div>
-
-					<!-- At Risk Circle -->
-					<div style="text-align: center; flex: 1; min-width: 80px;">
-						<div style="position: relative; width: 70px; height: 70px; margin: 0 auto 8px;">
-							<svg width="70" height="70" viewBox="0 0 70 70">
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#e9ecef" stroke-width="5"/>
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#f39c12" stroke-width="5"
-									stroke-dasharray="${2 * Math.PI * 30}" stroke-dashoffset="${2 * Math.PI * 30 * (1 - (summary.at_risk / summary.total))}"
-									transform="rotate(-90 35 35)" style="transition: stroke-dashoffset 0.5s ease;"/>
-							</svg>
-							<div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 1em; font-weight: 700; color: #f39c12;">${summary.at_risk}</div>
-						</div>
-						<div style="color: #f39c12; font-size: 0.8em; font-weight: 500;">🟡 At Risk</div>
-					</div>
-
-					<!-- Overdue Circle -->
-					<div style="text-align: center; flex: 1; min-width: 80px;">
-						<div style="position: relative; width: 70px; height: 70px; margin: 0 auto 8px;">
-							<svg width="70" height="70" viewBox="0 0 70 70">
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#e9ecef" stroke-width="5"/>
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#e74c3c" stroke-width="5"
-									stroke-dasharray="${2 * Math.PI * 30}" stroke-dashoffset="${2 * Math.PI * 30 * (1 - (summary.overdue_count / summary.total))}"
-									transform="rotate(-90 35 35)" style="transition: stroke-dashoffset 0.5s ease;"/>
-							</svg>
-							<div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 1em; font-weight: 700; color: #e74c3c;">${summary.overdue_count}</div>
-						</div>
-						<div style="color: #e74c3c; font-size: 0.8em; font-weight: 500;">🔴 Overdue</div>
-					</div>
-				</div>
-
-				<!-- Progress & Health Section -->
-				<div style="padding: 25px; background: #f8f9fa;">
-					<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
-						<div style="font-weight: 600; color: #2c3e50; font-size: 1.1em;">📈 Progress Overview</div>
-						<div style="display: flex; gap: 15px;">
-							<div style="text-align: center; background: white; padding: 10px 15px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
-								<div style="font-weight: bold; color: #27ae60; font-size: 1.2em;">${summary.average_progress}%</div>
-								<div style="font-size: 0.8em; color: #7f8c8d;">Avg Progress</div>
-							</div>
-							<div style="text-align: center; background: white; padding: 10px 15px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
-								<div style="font-weight: bold; color: #3498db; font-size: 1.2em;">${summary.overall_health}</div>
-								<div style="font-size: 0.8em; color: #7f8c8d;">Health Score</div>
-							</div>
-							<div style="text-align: center; background: white; padding: 10px 15px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
-								<div style="font-weight: bold; color: #27ae60; font-size: 1.2em;">${summary.completion_rate}%</div>
-								<div style="font-size: 0.8em; color: #7f8c8d;">Completion Rate</div>
-							</div>
-							<div style="text-align: center; background: white; padding: 10px 15px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
-								<div style="font-weight: bold; color: #e74c3c; font-size: 1.2em;">${summary.risk_score}%</div>
-								<div style="font-size: 0.8em; color: #7f8c8d;">Risk Score</div>
-							</div>
-						</div>
-					</div>
-
-					<!-- Progress Bar -->
-					<div style="background: #e9ecef; border-radius: 10px; height: 12px; overflow: hidden; box-shadow: inset 0 1px 3px rgba(0,0,0,0.1);">
-						<div style="background: linear-gradient(90deg, #27ae60, #2ecc71); height: 100%; width: ${summary.average_progress}%; transition: width 0.5s ease; border-radius: 10px;"></div>
-					</div>
-				</div>
-
-
-			</div>
-		</div>
-	`;
-
-	// Add the enhanced summary to form dashboard
-	frm.dashboard.add_section(
-		card_html,
-		__('📊 Measurable Summary (KR)')
-	);
+function okr_progress_html({ progress, kr_progress, child_progress, rows, children }) {
+	if (!rows.length && !children.length) {
+		return `<div class="text-muted">${__("Add key results to see the progress here.")}</div>`;
+	}
+	let body = rows
+		.map((row, i) => {
+			const kids = children.filter((c) => c.row === i);
+			return (
+				okr_progress_line(frappe.utils.escape_html(row.title), row, 0) +
+				kids.map(okr_progress_child).join("")
+			);
+		})
+		.join("");
+	const others = children.filter((c) => c.row == null);
+	if (others.length) {
+		body +=
+			`<div class="text-muted" style="grid-column:1/-1;padding:7px 0;border-top:1px solid var(--border-color);
+				font-size:var(--text-sm)">${__("Child OKRs without a key result")}</div>` +
+			others.map(okr_progress_child).join("");
+	}
+	return `
+		${okr_summary_bar(__("OKR progress"), progress, "var(--blue-600)", true)}
+		${okr_summary_bar(__("KR progress"), kr_progress, "var(--blue-400)")}
+		${okr_summary_bar(__("Child OKR progress"), child_progress, "var(--blue-300)")}
+		<div style="text-align:right;font-size:var(--text-sm);margin:4px 0 8px">
+			${okr_status_counts([...rows, ...children])}</div>
+		<div style="display:grid;column-gap:16px;
+			grid-template-columns:16px minmax(0,1.2fr) minmax(80px,1fr) auto auto auto auto">${body}</div>`;
 }
 
-// Render basic summary as fallback
-function renderBasicSummary(frm, measurables) {
-	let summary = {
-		total: measurables.length,
-		completed: 0,
-		in_progress: 0,
-		not_started: 0,
-		average_progress: 0
-	};
-
-	let total_progress = 0;
-
-	measurables.forEach(function(measurable, index) {
-		if (measurable.percent_complete === 100) {
-			summary.completed++;
-		} else if (measurable.percent_complete > 0) {
-			summary.in_progress++;
-		} else {
-			summary.not_started++;
-		}
-
-		if (measurable.percent_complete) {
-			total_progress += measurable.percent_complete;
-		}
-	});
-
-	summary.average_progress = summary.total > 0 ? (total_progress / summary.total).toFixed(1) : 0;
-	let overall_progress = summary.total > 0 ? (total_progress / summary.total) : 0;
-
-	let card_html = `
-		<div style="width: 100%; background: white; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); overflow: hidden;">
-			<div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
-				<!-- All 4 Circles in Single Flex Container -->
-				<div style="display: flex; justify-content: space-around; align-items: center; padding: 30px 20px; background: #f8f9fa; flex-wrap: wrap; gap: 15px;">
-					<!-- Total KRs Circle -->
-					<div style="text-align: center; flex: 1; min-width: 80px;">
-						<div style="position: relative; width: 70px; height: 70px; margin: 0 auto 8px;">
-							<svg width="70" height="70" viewBox="0 0 70 70">
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#e9ecef" stroke-width="5"/>
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#2c3e50" stroke-width="5"
-									stroke-dasharray="${2 * Math.PI * 30}" stroke-dashoffset="${2 * Math.PI * 30 * (1 - 1)}"
-									transform="rotate(-90 35 35)" style="transition: stroke-dashoffset 0.5s ease;"/>
-							</svg>
-							<div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 1em; font-weight: 700; color: #2c3e50;">${summary.total}</div>
-						</div>
-						<div style="color: #7f8c8d; font-size: 0.8em; font-weight: 500;">Total KRs</div>
-					</div>
-
-					<!-- Completed Circle -->
-					<div style="text-align: center; flex: 1; min-width: 80px;">
-						<div style="position: relative; width: 70px; height: 70px; margin: 0 auto 8px;">
-							<svg width="70" height="70" viewBox="0 0 70 70">
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#e9ecef" stroke-width="5"/>
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#27ae60" stroke-width="5"
-									stroke-dasharray="${2 * Math.PI * 30}" stroke-dashoffset="${2 * Math.PI * 30 * (1 - (summary.completed / summary.total))}"
-									transform="rotate(-90 35 35)" style="transition: stroke-dashoffset 0.5s ease;"/>
-							</svg>
-							<div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 1em; font-weight: 700; color: #27ae60;">${summary.completed}</div>
-						</div>
-						<div style="color: #27ae60; font-size: 0.8em; font-weight: 500;">✅ Completed</div>
-					</div>
-
-					<!-- In Progress Circle -->
-					<div style="text-align: center; flex: 1; min-width: 80px;">
-						<div style="position: relative; width: 70px; height: 70px; margin: 0 auto 8px;">
-							<svg width="70" height="70" viewBox="0 0 70 70">
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#e9ecef" stroke-width="5"/>
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#f39c12" stroke-width="5"
-									stroke-dasharray="${2 * Math.PI * 30}" stroke-dashoffset="${2 * Math.PI * 30 * (1 - (summary.in_progress / summary.total))}"
-									transform="rotate(-90 35 35)" style="transition: stroke-dashoffset 0.5s ease;"/>
-							</svg>
-							<div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 1em; font-weight: 700; color: #f39c12;">${summary.in_progress}</div>
-						</div>
-						<div style="color: #f39c12; font-size: 0.8em; font-weight: 500;">🔄 In Progress</div>
-					</div>
-
-					<!-- Not Started Circle -->
-					<div style="text-align: center; flex: 1; min-width: 80px;">
-						<div style="position: relative; width: 70px; height: 70px; margin: 0 auto 8px;">
-							<svg width="70" height="70" viewBox="0 0 70 70">
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#e9ecef" stroke-width="5"/>
-								<circle cx="35" cy="35" r="30" fill="none" stroke="#e74c3c" stroke-width="5"
-									stroke-dasharray="${2 * Math.PI * 30}" stroke-dashoffset="${2 * Math.PI * 30 * (1 - (summary.not_started / summary.total))}"
-									transform="rotate(-90 35 35)" style="transition: stroke-dashoffset 0.5s ease;"/>
-							</svg>
-							<div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 1em; font-weight: 700; color: #e74c3c;">${summary.not_started}</div>
-						</div>
-						<div style="color: #e74c3c; font-size: 0.8em; font-weight: 500;">⏳ Not Started</div>
-					</div>
-				</div>
-
-				<!-- Progress Overview -->
-				<div style="padding: 25px; background: #f8f9fa;">
-					<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
-						<div style="font-weight: 600; color: #2c3e50; font-size: 1.1em;">📈 Progress Overview</div>
-						<div style="text-align: center; background: white; padding: 10px 15px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
-							<div style="font-weight: bold; color: #27ae60; font-size: 1.2em;">${summary.average_progress}%</div>
-							<div style="font-size: 0.8em; color: #7f8c8d;">Avg Progress</div>
-						</div>
-					</div>
-
-					<!-- Progress Bar -->
-					<div style="background: #e9ecef; border-radius: 10px; height: 12px; overflow: hidden; margin-bottom: 20px; box-shadow: inset 0 1px 3px rgba(0,0,0,0.1);">
-						<div style="background: linear-gradient(90deg, #27ae60, #2ecc71); height: 100%; width: ${overall_progress}%; transition: width 0.5s ease; border-radius: 10px;"></div>
-					</div>
-				</div>
-			</div>
-		</div>
-	`;
-
-	// Add the basic summary to form dashboard
-	frm.dashboard.add_section(
-		card_html,
-		__('📊 Measurable Summary (KR)')
-	);
+// OKR progress is the average of the KR rows and the child OKRs, each counted once (calculate_progress)
+function okr_summary_bar(label, value, color, main = false) {
+	const shown = value == null ? "–" : `${format_number(value, null, 1)}%`;
+	const height = main ? 10 : 6;
+	return `
+		<div style="display:grid;grid-template-columns:150px 1fr 64px;gap:12px;align-items:center;margin:3px 0;
+			font-size:${main ? "var(--text-base)" : "var(--text-sm)"}">
+			<div class="${main ? "bold" : "text-muted"}">${label}</div>
+			<div style="height:${height}px;background:var(--gray-200);border-radius:${height}px">
+				<div style="width:${Math.min(value || 0, 100)}%;height:100%;border-radius:${height}px;
+					background:${color}"></div></div>
+			<div style="text-align:right" class="${main ? "bold" : ""}">${shown}</div>
+		</div>`;
 }
 
-// Helper functions for enhanced UI
-function get_progress_color(percentage) {
-	if (percentage >= 80) return '#27ae60'; // Green
-	if (percentage >= 60) return '#f39c12'; // Orange
-	if (percentage >= 40) return '#3498db'; // Blue
-	if (percentage >= 20) return '#e67e22'; // Dark Orange
-	return '#e74c3c'; // Red
+function okr_progress_child(child) {
+	const title = frappe.utils.escape_html(child.title || child.name);
+	const link = `<a href="/app/okr/${encodeURIComponent(child.name)}">${title}</a>`;
+	return okr_progress_line(link, child, 1);
 }
 
-function get_status_icon(percentage) {
-	if (percentage === 100) return '✅';
-	if (percentage >= 80) return '🚀';
-	if (percentage >= 60) return '📈';
-	if (percentage >= 40) return '🔄';
-	if (percentage >= 20) return '⚠️';
-	return '⏳';
+// One row: a key result (depth 0) or a child OKR (depth 1)
+// One row of the OKR Progress grid: a key result (depth 0) or a child OKR (depth 1).
+// The rows share the columns (subgrid), so type, person and date have equal gaps.
+function okr_progress_line(title, item, depth) {
+	const key_result = depth === 0;
+	const pad = key_result ? 7 : 3;
+	const color = OKR_STATUS_COLORS[item.status];
+	return `
+		<div style="grid-column:1/-1;display:grid;grid-template-columns:subgrid;align-items:center;
+			font-size:var(--text-sm);padding:${pad}px 0;
+			${key_result ? "border-top:1px solid var(--border-color)" : ""}">
+			<span style="color:${color}" title="${__(item.status)}">${key_result ? "●" : ""}</span>
+			<div class="ellipsis" style="${key_result ? "font-weight:600" : "padding-left:6px"}">
+				${key_result ? "" : `<span style="color:${color};margin-right:6px">└</span>`}${title}</div>
+			<div>${okr_progress_bar(item.percent, item.status, key_result ? 8 : 4)}</div>
+			<div style="text-align:right">${format_number(item.percent, null, 0)}%</div>
+			<div class="text-muted">${item.okr_type ? __(item.okr_type) : ""}</div>
+			<div class="text-muted">${frappe.utils.escape_html(item.responsible || "")}</div>
+			<div class="text-muted" style="text-align:right">${okr_date(item.date)}</div>
+		</div>`;
 }
 
-function get_progress_status(percentage) {
-	if (percentage === 100) return 'Completed';
-	if (percentage >= 80) return 'Near Completion';
-	if (percentage >= 60) return 'Good Progress';
-	if (percentage >= 40) return 'Halfway';
-	if (percentage >= 20) return 'Early Stage';
-	return 'Not Started';
+function okr_progress_bar(percent, status, height) {
+	return `<div style="height:${height}px;background:var(--gray-200);border-radius:${height}px">
+		<div style="width:${Math.min(percent, 100)}%;height:100%;border-radius:${height}px;
+			background:${OKR_STATUS_COLORS[status]}"></div></div>`;
+}
+
+function okr_status_counts(items) {
+	return Object.keys(OKR_STATUS_COLORS)
+		.map((status) => {
+			const count = items.filter((i) => i.status === status).length;
+			const color = count ? OKR_STATUS_COLORS[status] : "var(--gray-400)";
+			return `<span style="margin-left:12px;color:${color}">●</span>
+				<span class="text-muted">${count} ${__(status)}</span>`;
+		})
+		.join("");
+}
+
+function okr_date(date) {
+	return date ? frappe.datetime.str_to_user(date) : "";
 }
 
 // Market-standard features for enhanced UX
@@ -609,9 +398,6 @@ function addMarketStandardFeatures(frm) {
 
 	// Add collaboration features
 	addCollaborationFeatures(frm);
-
-	// Add export/share functionality
-	addExportShareFeatures(frm);
 }
 
 // Add achievement badges
@@ -737,45 +523,6 @@ function addCollaborationFeatures(frm) {
 	collabContainer.html(commentHtml);
 }
 
-// Add export/share features
-function addExportShareFeatures(frm) {
-	// Create Child OKR is added in refresh (so it only shows when doc has name)
-	// Add export button
-	frm.add_custom_button(__('📊 Export Report'), function() {
-		exportOKRReport(frm);
-	}, __('Actions'));
-
-	// Add share button
-	frm.add_custom_button(__('📤 Share'), function() {
-		shareOKR(frm);
-	}, __('Actions'));
-}
-
-// Export objective report
-function exportOKRReport(frm) {
-	frappe.call({
-		method: 'okr_addon.okr_addon.page.okr_dashboard.okr_dashboard.export_dashboard',
-		args: {
-			format: 'pdf',
-			okr_name: frm.doc.name
-		},
-		callback: function(r) {
-			if (r.message && r.message.file_url) {
-				window.open(r.message.file_url, '_blank');
-			}
-		}
-	});
-}
-
-// Share objective
-function shareOKR(frm) {
-	frappe.msgprint({
-		title: __('Share OKR'),
-		message: __('Sharing functionality will be implemented here.'),
-		indicator: 'blue'
-	});
-}
-
 // Add comment function
 function addComment() {
 	frappe.msgprint({
@@ -789,22 +536,33 @@ function addComment() {
 function render_parent_kr_dropdown(frm) {
 	const field = frm.fields_dict.parent_kra;
 	if (!field || !field.$wrapper || !field.$wrapper.length) return;
+	// The form calls this twice on load; only the newest answer draws the dropdown (#2309)
+	const request = (frm._parent_kr_request = (frm._parent_kr_request || 0) + 1);
 
 	field.$wrapper.find('.parent-kr-select-wrap').remove();
 	field.$wrapper.find('.parent-kr-open-link').remove();
-	field.$wrapper.find('.control-input, .control-input-wrapper, input').show();
+	// Never the plain KR link: it would offer every KR, not the rows of the Parent OKR (#2309)
+	field.$wrapper.find(".control-input, .control-value").hide();
 
-	if (!frm.doc.parent_okr) return;
+	if (!frm.doc.parent_okr) {
+		if (frm.doc.parent_kra) frm.set_value("parent_kra", "");
+		show_empty_parent_kr(field, __("Choose a Parent OKR first"));
+		return;
+	}
 
 	frappe.call({
 		method: 'phamos.okr_addon.doctype.okr.okr.get_parent_kr_options',
 		args: { parent_okr: frm.doc.parent_okr, current: frm.doc.parent_kra || "" },
 		callback: function(r) {
-			if (!r.message || !r.message.length) return;
+			if (request !== frm._parent_kr_request) return;
+			field.$wrapper.find(".parent-kr-select-wrap").remove();
+			if (!r.message || !r.message.length) {
+				show_empty_parent_kr(field, __("The Parent OKR has no open key results"));
+				return;
+			}
 			const options = r.message;
 			const $inputArea = field.$wrapper.find('.control-input').length ? field.$wrapper.find('.control-input') : field.$wrapper.find('.control-input-wrapper').first();
 			if (!$inputArea.length) return;
-			field.$wrapper.find('.control-input, .control-input-wrapper, input').hide();
 
 			const values = options.map(function(o) { return o.value; });
 			let current = (frm.doc.parent_kra || '').toString().trim();
@@ -827,12 +585,15 @@ function render_parent_kr_dropdown(frm) {
 				$link.toggle(!!kr_name);
 				$link.off('click').on('click', function(e) {
 					e.preventDefault();
-					if (kr_name) frappe.set_route('Form', 'KR', kr_name);
+					if (!kr_name) return;
+					// Open the parent OKR at this key result row (#2309)
+					frappe.flags.open_kr_row = { okr: frm.doc.parent_okr, kra: val };
+					frappe.set_route("Form", "OKR", frm.doc.parent_okr);
 				});
 			}
 			update_open_link();
 			$wrap.append($link);
-			field.$wrapper.append($wrap);
+			place_parent_kr(field, $wrap);
 			$select.on('change', function() {
 				const val = $(this).val();
 				frm.set_value('parent_kra', val || '');
@@ -842,256 +603,32 @@ function render_parent_kr_dropdown(frm) {
 	});
 }
 
-// Add Parent links (KR and/or OKR) to Connections section
-function addParentLink(frm) {
-	if (!frm.dashboard || !frm.dashboard.transactions_area) return;
-
-	let $area = frm.dashboard.transactions_area;
-	$area.find('.parent-link').remove(); // Remove existing parent links
-
-	let parentLinks = [];
-
-	// Add Parent KR if exists (parent_kra may be "metric_name" or "metric_name||idx")
-	if (frm.doc.parent_kra) {
-		const kr_name = String(frm.doc.parent_kra).split('||')[0].trim();
-		if (kr_name) {
-			parentLinks.push({
-				doctype: 'KR',
-				name: kr_name,
-				label: 'Parent KR',
-				type: 'KR'
-			});
-		}
-	}
-
-	// Add Parent OKR if exists
-	if (frm.doc.parent_okr) {
-		parentLinks.push({
-			doctype: 'OKR',
-			name: frm.doc.parent_okr,
-			label: 'Parent OKR',
-			type: 'OKR'
-		});
-	}
-
-	if (parentLinks.length === 0) return;
-
-	let $firstCol = $area.find('.col-md-4').first();
-	if ($firstCol.length) {
-		// Find the container for document links (after form-link-title)
-		let $linkContainer = $firstCol.find('.form-link-title').next();
-		if (!$linkContainer.length || !$linkContainer.hasClass('document-link')) {
-			// If no container exists, create one or use the column itself
-			$linkContainer = $firstCol;
-		}
-
-		// Insert at the beginning - after form-link-title if exists, otherwise at start
-		let $title = $firstCol.find('.form-link-title');
-		let $insertAfter = $title.length ? $title : $firstCol;
-
-		// Create Parent links for both KR and OKR
-		parentLinks.forEach((parentInfo) => {
-			let $link = $(`
-				<div class="document-link parent-link" data-doctype="${parentInfo.doctype}" data-names='["${parentInfo.name}"]'>
-					<div class="document-link-badge" data-doctype="${parentInfo.doctype}">
-						<span class="count">1</span>
-						<a class="badge-link">${__(parentInfo.label)}</a>
-					</div>
-				</div>
-			`);
-
-			// Insert after the reference point
-			$link.insertAfter($insertAfter);
-			$insertAfter = $link; // Next link goes after this one
-
-			// Make clickable
-			$link.find('.badge-link').on('click', (e) => {
-				e.preventDefault();
-				frappe.set_route('Form', parentInfo.doctype, parentInfo.name);
-			});
-		});
-	}
+// An empty, disabled Parent KR dropdown with the reason (#2309)
+function show_empty_parent_kr(field, reason) {
+	const $select = $('<select class="form-control input-sm" disabled></select>');
+	$select.append($("<option></option>").text(reason));
+	place_parent_kr(field, $('<div class="parent-kr-select-wrap"></div>').append($select));
 }
 
-// Render Child OKRs in HTML Field
-function renderChildOKRsInField(frm) {
-	// Check if field exists
-	if (!frm.fields_dict.child_okrs_html) {
-		console.warn('child_okrs_html field not found');
-		return;
-	}
-
-	// Only show if this OKR can have children (has a name and is saved)
-	if (!frm.doc.name || frm.is_new()) {
-		const emptyHtml = '<div style="text-align: center; padding: 20px; color: #8d99a6; font-size: 12px;">No child OKRs available. Save this OKR first.</div>';
-		frm.fields_dict.child_okrs_html.set_value(emptyHtml);
-		return;
-	}
-
-	// Fetch child OKRs
-	frappe.call({
-		method: 'phamos.okr_addon.doctype.okr.okr.get_child_okrs',
-		args: {
-			okr_name: frm.doc.name
-		},
-		callback: function(r) {
-			if (r.message && r.message.length > 0) {
-				const html = renderChildOKRsHTML(frm, r.message);
-				frm.fields_dict.child_okrs_html.set_value(html);
-			} else {
-				const emptyHtml = '<div style="text-align: center; padding: 20px; color: #8d99a6; font-size: 12px;">No child OKRs found</div>';
-				frm.fields_dict.child_okrs_html.set_value(emptyHtml);
-			}
-		},
-		error: function(r) {
-			console.error('Error fetching child OKRs:', r);
-			const errorHtml = '<div style="text-align: center; padding: 20px; color: #e74c3c; font-size: 12px;">Error loading child OKRs</div>';
-			if (frm.fields_dict.child_okrs_html) {
-				frm.fields_dict.child_okrs_html.set_value(errorHtml);
-			}
-		}
-	});
+// The dropdown goes where the KR link input was, above the field's help text
+function place_parent_kr(field, $wrap) {
+	const $help = field.$wrapper.find(".help-box");
+	if ($help.length) $help.first().before($wrap);
+	else field.$wrapper.append($wrap);
 }
 
-function renderChildOKRsHTML(frm, childOKRs) {
-	// Calculate average progress
-	const totalProgress = childOKRs.reduce((sum, child) => sum + (child.progress || 0), 0);
-	const avgProgress = childOKRs.length > 0 ? (totalProgress / childOKRs.length).toFixed(1) : 0;
-	const avgProgressColor = getProgressColor(avgProgress);
-
-	let html = `
-		<div class="child-okrs-section" style="margin-bottom: 15px;">
-			<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding: 8px 0;">
-				<div style="display: flex; align-items: center; gap: 8px;">
-					<span style="font-size: 12px; color: #8d99a6; background: #f0f4f7; padding: 2px 8px; border-radius: 10px;">
-						${childOKRs.length} OKR${childOKRs.length !== 1 ? 's' : ''}
-					</span>
-				</div>
-				<div style="display: flex; align-items: center; gap: 12px;">
-					<div style="display: flex; align-items: center; gap: 6px;">
-						<span style="font-size: 12px; color: #8d99a6;">Avg Progress:</span>
-						<span style="font-size: 14px; font-weight: 600; color: ${avgProgressColor};">${avgProgress}%</span>
-					</div>
-					<div style="width: 80px; height: 5px; background: #e9ecef; border-radius: 3px; overflow: hidden;">
-						<div style="width: ${avgProgress}%; height: 100%; background: ${avgProgressColor}; transition: width 0.3s;"></div>
-					</div>
-				</div>
-			</div>
-			<div class="child-okrs-table" style="
-				background: #fff;
-				border: 1px solid #e0e0e0;
-				border-radius: 4px;
-				overflow: hidden;
-			">
-				<table style="width: 100%; border-collapse: collapse; font-size: 12px;">
-					<thead>
-						<tr style="background: #f8f9fa; border-bottom: 1px solid #e0e0e0;">
-							<th style="padding: 6px 8px; text-align: left; font-weight: 600; color: #8d99a6; font-size: 11px; width: 32%;">Title</th>
-							<th style="padding: 6px 8px; text-align: left; font-weight: 600; color: #8d99a6; font-size: 11px; width: 12%;">Progress</th>
-							<th style="padding: 6px 8px; text-align: center; font-weight: 600; color: #8d99a6; font-size: 11px; width: 10%;">Score</th>
-							<th style="padding: 6px 8px; text-align: left; font-weight: 600; color: #8d99a6; font-size: 11px; width: 12%;">OKR Type</th>
-							<th style="padding: 6px 8px; text-align: left; font-weight: 600; color: #8d99a6; font-size: 11px; width: 17%;">Responsible</th>
-							<th style="padding: 6px 8px; text-align: left; font-weight: 600; color: #8d99a6; font-size: 11px; width: 17%;">Target Date</th>
-						</tr>
-					</thead>
-					<tbody>
-	`;
-
-	childOKRs.forEach((child, index) => {
-		const progress = child.progress || 0;
-		const progressColor = getProgressColor(progress);
-		const rowBg = index % 2 === 0 ? '#fff' : '#fafbfc';
-
-		html += `
-			<tr class="child-okr-row" style="
-				background: ${rowBg};
-				border-bottom: 1px solid #f0f0f0;
-				cursor: pointer;
-				transition: background 0.15s;
-			" data-okr-name="${child.name}"
-			onclick="frappe.set_route('Form', 'OKR', '${child.name}')"
-			onmouseover="this.style.background='#f0f7ff'; this.style.borderLeft='3px solid ${progressColor}';"
-			onmouseout="this.style.background='${rowBg}'; this.style.borderLeft='none';">
-				<td style="padding: 6px 8px;">
-					<div style="font-weight: 600; color: #36414c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px; font-size: 12px;" title="${child.title}">
-						${child.title}
-					</div>
-				</td>
-				<td style="padding: 6px 8px;">
-					<div style="display: flex; align-items: center; gap: 6px;">
-						<div style="flex: 1; min-width: 50px; height: 3px; background: #e9ecef; border-radius: 2px; overflow: hidden;">
-							<div style="width: ${progress}%; height: 100%; background: ${progressColor}; transition: width 0.3s;"></div>
-						</div>
-						<span style="font-weight: 600; color: #36414c; font-size: 11px; min-width: 35px; text-align: right;">${child.progress_display || '0%'}</span>
-					</div>
-				</td>
-				<td style="padding: 6px 8px; text-align: center;">
-					<span style="color: #36414c; font-weight: 600; font-size: 11px;">
-						<i class="fa fa-star" style="color: #f39c12; font-size: 10px; margin-right: 2px;"></i>${child.score_display || '0.00'}
-					</span>
-				</td>
-				<td style="padding: 6px 8px;">
-					<span style="color: #8d99a6; font-size: 11px; font-weight: 500;">
-						${child.okr_type || '-'}
-					</span>
-				</td>
-				<td style="padding: 6px 8px;">
-					${child.responsible_person ? `
-						<div style="color: #8d99a6; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 120px;" title="${child.responsible_person}">
-							<i class="fa fa-user" style="font-size: 10px; margin-right: 3px;"></i>${child.responsible_person}
-						</div>
-					` : '<span style="color: #d1d8dd;">-</span>'}
-				</td>
-				<td style="padding: 6px 8px;">
-					${child.target_date ? `
-						<div style="color: #8d99a6; font-size: 11px;">
-							<i class="fa fa-calendar" style="font-size: 10px; margin-right: 3px;"></i>${frappe.datetime.str_to_user(child.target_date)}
-						</div>
-					` : '<span style="color: #d1d8dd;">-</span>'}
-				</td>
-			</tr>
-		`;
-	});
-
-	html += `
-					</tbody>
-				</table>
-			</div>
-		</div>
-	`;
-
-	return html;
-}
-
-
-function getStatusClass(status) {
-	const classes = {
-		'completed': 'badge-success',
-		'on_track': 'badge-info',
-		'at_risk': 'badge-warning',
-		'overdue': 'badge-danger'
-	};
-	return classes[status] || 'badge-secondary';
-}
-
-function getStatusIcon(status) {
-	const icons = {
-		'completed': '✓',
-		'on_track': '→',
-		'at_risk': '⚠',
-		'overdue': '⚠'
-	};
-	return icons[status] || '•';
-}
-
-function getStatusColor(status) {
-	const colors = {
-		'completed': '#27ae60',
-		'on_track': '#3498db',
-		'at_risk': '#f39c12',
-		'overdue': '#e74c3c'
-	};
-	return colors[status] || '#95a5a6';
+// Open KR on a child OKR opens its parent here, at the key result row (#2309).
+// parent_kra is "Company KR" or "Company KR||1" (row 2) when the parent has more rows of that KR.
+function open_requested_kr_row(frm) {
+	const request = frappe.flags.open_kr_row;
+	if (!request || request.okr !== frm.doc.name) return;
+	frappe.flags.open_kr_row = null;
+	const [metric_name, idx] = String(request.kra).split("||");
+	const rows = frm.doc.measurables || [];
+	const row = idx ? rows[cint(idx)] : rows.find((r) => r.metric_name === metric_name);
+	if (!row) return;
+	const grid_row = frm.fields_dict.measurables.grid.grid_rows_by_docname[row.name];
+	if (grid_row) grid_row.show_form();
 }
 
 // Compute stored parent_kra value for a measurable row (matches backend _stored_parent_kra_for_measurable)
