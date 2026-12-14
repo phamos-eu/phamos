@@ -87,6 +87,9 @@
 .okr-review-table th {
 	vertical-align: middle;
 }
+.okr-review-table .indicator-pill {
+	white-space: nowrap;
+}
 
 /* Org chart: each child list hangs from a line under its parent card. */
 .okr-review-org {
