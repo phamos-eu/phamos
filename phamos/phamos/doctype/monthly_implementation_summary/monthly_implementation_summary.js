@@ -217,8 +217,12 @@ function _mis_load_dn_allocation_rows(frm, dialog, project, state) {
 			rows.forEach(row => state.rows_data.push(_mis_default_allocation_row(row.sales_order, state.so_items_map)));
 			dialog.fields_dict.allocations.grid.refresh();
 
+			// Two different figures (#1639): this MIS's billable hours not yet delivered vs. hours still open on the Sales Orders
+			const so_open = state.rows_data
+				.reduce((s, row) => s + Math.max(flt(row.so_remaining_hrs), 0), 0);
 			dialog.get_field("pool_html").$wrapper.html(
-				`<div class="small text-muted">${__("Remaining billable hours")}: <strong>${_mis_number(pool)}</strong></div>`
+				`<div class="small text-muted">${__("Billable hours to deliver (this MIS)")}: <strong>${_mis_number(pool)}</strong></div>
+				<div class="small text-muted">${__("Open hours on Sales Orders (total)")}: <strong>${_mis_number(so_open)}</strong></div>`
 			);
 		}
 	});
@@ -282,7 +286,7 @@ function _mis_show_create_dn_dialog(frm) {
 								},
 							},
 							{ fieldname: "project", fieldtype: "Data", label: __("Project"), in_list_view: 1, read_only: 1 },
-							{ fieldname: "so_remaining_hrs", fieldtype: "Float", label: __("Remaining Hrs"), in_list_view: 1, read_only: 1, precision: 2 },
+							{ fieldname: "so_remaining_hrs", fieldtype: "Float", label: __("SO Open Hrs"), in_list_view: 1, read_only: 1, precision: 2 },
 							{ fieldname: "hours", fieldtype: "Float", label: __("Hours to Deliver"), in_list_view: 1, reqd: 1, precision: 2 },
 						],
 					},
@@ -326,7 +330,7 @@ function _mis_show_create_dn_dialog(frm) {
 					}
 					if (total > dstate.pool + 0.0001) {
 						frappe.show_alert({
-							message: __("Total allocated hours ({0}) exceed remaining hours for this Project ({1}).", [total, dstate.pool]),
+							message: __("Hours to Deliver ({0}) are more than the billable hours to deliver of this MIS ({1}).", [_mis_number(total), _mis_number(dstate.pool)]),
 							indicator: "orange",
 						});
 						return;
@@ -744,7 +748,22 @@ function _mis_load_timesheet_approval_rows(frm, dialog) {
 		rows.sort((a, b) => flt(b.billable_hours) - flt(a.billable_hours));
 		rows.forEach((row) => dialog.__mis_ts_rows.push(row));
 		dialog.fields_dict.timesheet_approval.grid.refresh();
+		_mis_render_ts_totals(dialog);
 	});
+}
+
+// Totals line under the Timesheet Approval table (#1639); the selected rows get their own sums
+function _mis_render_ts_totals(dialog) {
+	const sum = (rows, field) => rows.reduce((s, row) => s + flt(row[field]), 0);
+	const rows = dialog.__mis_ts_rows;
+	const selected = dialog.fields_dict.timesheet_approval.grid.get_selected_children();
+	let html = __("Total: {0} hrs · Billable: {1} hrs", [_mis_number(sum(rows, "total_hours")), _mis_number(sum(rows, "billable_hours"))]);
+	if (selected.length) {
+		html += ` &nbsp;|&nbsp; ${__("Selected ({0}): {1} hrs · Billable: {2} hrs", [
+			selected.length, _mis_number(sum(selected, "total_hours")), _mis_number(sum(selected, "billable_hours")),
+		])}`;
+	}
+	dialog.get_field("ts_totals_html").$wrapper.html(`<div class="text-right"><strong>${html}</strong></div>`);
 }
 
 function _mis_show_timesheet_approval_dialog(frm) {
@@ -769,12 +788,13 @@ function _mis_show_timesheet_approval_dialog(frm) {
 					{ fieldname: "employee_name", fieldtype: "Data", label: __("Employee"), in_list_view: 1, read_only: 1, columns: 1 },
 					{ fieldname: "project", fieldtype: "Data", label: __("Project"), in_list_view: 1, read_only: 1, columns: 1 },
 					{ fieldname: "total_hours", fieldtype: "Float", label: __("Total"), in_list_view: 1, read_only: 1, columns: 1 },
-					{ fieldname: "billable_hours", fieldtype: "Float", label: __("Billable"), in_list_view: 1, columns: 1 },
+					{ fieldname: "billable_hours", fieldtype: "Float", label: __("Billable"), in_list_view: 1, columns: 1, onchange: () => _mis_render_ts_totals(dialog) },
 					{ fieldname: "description", fieldtype: "Data", label: __("Description"), in_list_view: 1, read_only: 1, columns: 4 },
 					{ fieldname: "rating", fieldtype: "Data", label: __("Rating"), read_only: 1, columns: 1 },
 					{ fieldname: "delivery_note", fieldtype: "Link", options: "Delivery Note", label: __("Delivery Note"), read_only: 1, columns: 2 },
 				],
 			},
+			{ fieldname: "ts_totals_html", fieldtype: "HTML" },
 		],
 		primary_action_label: __("Save"),
 		secondary_action_label: __("Submit"),
@@ -813,6 +833,8 @@ function _mis_show_timesheet_approval_dialog(frm) {
 	</style>`);
 	_mis_bind_ts_header_sort(grid, rows);
 	_mis_setup_ts_column_picker(grid);
+	// Bound after the grid's own handler, so the row's checked state is already set
+	grid.wrapper.on("click", ".grid-row-check", () => _mis_render_ts_totals(dialog));
 	dialog.show();
 	_mis_load_timesheet_approval_rows(frm, dialog);
 }
