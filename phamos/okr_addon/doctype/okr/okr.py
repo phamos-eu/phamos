@@ -815,8 +815,6 @@ def get_okr_progress(okr: str) -> dict:
         rows.append(
             {
                 "title": row.kr_title or row.metric_name,
-                "current": row.current_value or 0,
-                "committed": row.committed_target or 0,
                 "percent": percent,
                 "date": due,
                 "status": okr_progress_status(percent, due, months),
@@ -826,7 +824,7 @@ def get_okr_progress(okr: str) -> dict:
     children = frappe.get_list(
         "OKR",
         filters={"parent_okr": okr},
-        fields=["name", "title", "progress", "target_date", "okr_type", "okr_cadence", "parent_kra"],
+        fields=["name", "title", "progress", "target_date", "okr_cadence", "parent_kra"],
         order_by="creation asc",
     )
     for child in children:

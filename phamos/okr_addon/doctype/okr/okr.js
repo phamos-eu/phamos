@@ -361,10 +361,9 @@ function okr_progress_html({ progress, kr_progress, child_progress, rows, childr
 	}
 	let body = rows
 		.map((row, i) => {
-			const target = `${okr_number(row.current)} / ${okr_number(row.committed)}`;
 			const kids = children.filter((c) => c.row === i);
 			return (
-				okr_progress_line(frappe.utils.escape_html(row.title), row, 0, target) +
+				okr_progress_line(frappe.utils.escape_html(row.title), row, 0) +
 				kids.map(okr_progress_child).join("")
 			);
 		})
@@ -401,13 +400,11 @@ function okr_summary_bar(label, value, color, main = false) {
 function okr_progress_child(child) {
 	const title = frappe.utils.escape_html(child.title || child.name);
 	const link = `<a href="/app/okr/${encodeURIComponent(child.name)}">${title}</a>`;
-	const type = child.okr_type ? __(child.okr_type) : "";
-	const right = [type, okr_date(child.date)].filter(Boolean).join(" · ");
-	return okr_progress_line(link, child, 1, right);
+	return okr_progress_line(link, child, 1);
 }
 
 // One row: a key result (depth 0) or a child OKR (depth 1)
-function okr_progress_line(title, item, depth, right) {
+function okr_progress_line(title, item, depth) {
 	const key_result = depth === 0;
 	return `
 		<div style="display:flex;align-items:center;gap:10px;font-size:var(--text-sm);
@@ -418,8 +415,7 @@ function okr_progress_line(title, item, depth, right) {
 			<div class="ellipsis" style="width:34%;${key_result ? "font-weight:600" : ""}">${title}</div>
 			<div style="flex:1">${okr_progress_bar(item.percent, item.status, key_result ? 8 : 4)}</div>
 			<div style="width:52px;text-align:right">${format_number(item.percent, null, 0)}%</div>
-			<div class="text-muted ellipsis" style="width:190px;text-align:right">
-				${key_result ? `${right} · ${okr_date(item.date)}` : right}</div>
+			<div class="text-muted" style="width:90px;text-align:right">${okr_date(item.date)}</div>
 		</div>`;
 }
 
@@ -438,10 +434,6 @@ function okr_status_counts(items) {
 				<span class="text-muted">${count} ${__(status)}</span>`;
 		})
 		.join("");
-}
-
-function okr_number(value) {
-	return value ? format_number(value, null, 0) : "0";
 }
 
 function okr_date(date) {
