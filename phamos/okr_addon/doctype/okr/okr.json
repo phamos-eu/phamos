@@ -61,7 +61,8 @@
    "fieldname": "target_date",
    "fieldtype": "Date",
    "in_list_view": 1,
-   "label": "Target Date"
+   "label": "Target Date",
+   "reqd": 1
   },
   {
    "fieldname": "responsible_person",
@@ -226,7 +227,7 @@
    "link_fieldname": "parent_okr"
   }
  ],
- "modified": "2026-12-14 15:00:00.000000",
+ "modified": "2026-12-14 17:00:00.000000",
  "modified_by": "Administrator",
  "module": "OKR Addon",
  "name": "OKR",

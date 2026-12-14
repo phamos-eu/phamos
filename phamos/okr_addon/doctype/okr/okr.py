@@ -50,10 +50,20 @@ class OKR(Document):
 
     def validate(self):
         self.validate_okr_id_format()
+        self.set_key_result_dates()
         self.set_key_results()
         self.validate_measurables()
         self.validate_parent_links()
         self.validate_and_update_is_group()
+
+    def set_key_result_dates(self):
+        """A key result row without a Target Date takes the OKR's, as the form does (#2364).
+
+        The row's Target Date is required; this runs before Frappe checks required fields.
+        """
+        for row in self.measurables or []:
+            if not row.time_bound:
+                row.time_bound = self.target_date
 
     def set_key_results(self):
         """Every key result row links to the KR of the OKR's type, such as "Company KR" (#2309).
