@@ -12,6 +12,12 @@
 	border-radius: var(--border-radius-md);
 	padding: var(--padding-sm) var(--padding-md);
 }
+.okr-review-tile-link {
+	cursor: pointer;
+}
+.okr-review-tile-link:hover {
+	background: var(--gray-200);
+}
 .okr-review-tile-label {
 	font-size: var(--text-sm);
 	color: var(--text-muted);

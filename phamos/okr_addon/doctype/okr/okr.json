@@ -231,6 +231,7 @@
  "module": "OKR Addon",
  "name": "OKR",
  "naming_rule": "By fieldname",
+ "title_field": "title",
  "nsm_parent_field": "parent_okr",
  "owner": "Administrator",
  "permissions": [
@@ -253,6 +254,5 @@
  "sort_field": "modified",
  "sort_order": "DESC",
  "states": [],
- "title_field": "title",
  "track_changes": 1
 }

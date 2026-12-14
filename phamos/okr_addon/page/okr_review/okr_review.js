@@ -12,6 +12,12 @@ const OKR_REVIEW_STATUS = {
 	done: { color: "var(--green-500)", pill: "green", order: 4 },
 };
 const OKR_REVIEW_FILTERS = ["show", "level", "department", "person", "tab", "krs"];
+// Allowed values of the URL parameters with a fixed set; the first one is the default
+const OKR_REVIEW_CHOICES = {
+	show: ["open", "overdue", "all"],
+	tab: ["map", "krs"],
+	krs: ["current", "overdue", "all"],
+};
 
 frappe.pages["okr-review"].on_page_load = function (wrapper) {
 	const page = frappe.ui.make_app_page({
@@ -23,7 +29,7 @@ frappe.pages["okr-review"].on_page_load = function (wrapper) {
 };
 
 frappe.pages["okr-review"].on_page_show = function (wrapper) {
-	wrapper.okr_review?.load();
+	wrapper.okr_review?.show();
 };
 
 class OkrReview {
@@ -42,25 +48,46 @@ class OkrReview {
 		this.$body.on("click", "[data-krs]", (e) =>
 			this.set_state({ krs: $(e.currentTarget).data("krs") })
 		);
+		this.$body.on("click", "[data-overdue-krs]", () =>
+			this.set_state({ tab: "krs", krs: "overdue" })
+		);
 		page.set_secondary_action(__("Refresh"), () => this.load());
+	}
+
+	// Each visit: a URL with filters (a shared link) sets them, a bare URL gets the current ones.
+	show() {
+		if (window.location.search) {
+			this.state = this.read_url();
+			for (const [fieldname, field] of Object.entries(this.fields)) {
+				field.set_input(this.state[fieldname] || "");
+			}
+		}
+		this.write_url();
+		this.load();
 	}
 
 	read_url() {
 		const params = new URLSearchParams(window.location.search);
-		const state = { show: "open", tab: "map", krs: "current" };
+		const state = {};
 		for (const key of OKR_REVIEW_FILTERS) {
-			if (params.get(key)) state[key] = params.get(key);
+			const value = params.get(key) || "";
+			const choices = OKR_REVIEW_CHOICES[key];
+			state[key] = choices && !choices.includes(value) ? choices[0] : value;
 		}
 		return state;
 	}
 
-	set_state(changes) {
-		Object.assign(this.state, changes);
+	write_url() {
 		const params = new URLSearchParams();
 		for (const key of OKR_REVIEW_FILTERS) {
 			if (this.state[key]) params.set(key, this.state[key]);
 		}
 		window.history.replaceState(null, "", `${window.location.pathname}?${params}`);
+	}
+
+	set_state(changes) {
+		Object.assign(this.state, changes);
+		this.write_url();
 		this.render();
 	}
 
@@ -161,11 +188,17 @@ class OkrReview {
 
 	render_strip(okrs, krs) {
 		const count = (items, status) => items.filter((item) => item.status === status).length;
+		// The overdue key results tile opens their list: the default "current" list leaves them out
 		const tiles = [
 			[__("OKRs"), okrs.length, "var(--text-color)"],
 			[__("On track"), count(okrs, "on track"), OKR_REVIEW_STATUS["on track"].color],
 			[__("Behind"), count(okrs, "behind"), OKR_REVIEW_STATUS.behind.color],
-			[__("Overdue key results"), count(krs, "overdue"), OKR_REVIEW_STATUS.overdue.color],
+			[
+				__("Overdue key results"),
+				count(krs, "overdue"),
+				OKR_REVIEW_STATUS.overdue.color,
+				"data-overdue-krs",
+			],
 			[
 				__("No change in 14 days"),
 				okrs.filter((okr) => okr.stale).length,
@@ -175,8 +208,8 @@ class OkrReview {
 		this.$body.find(".okr-review-strip").html(
 			tiles
 				.map(
-					([label, value, color]) => `
-					<div class="okr-review-tile">
+					([label, value, color, action]) => `
+					<div class="okr-review-tile ${action ? "okr-review-tile-link" : ""}" ${action || ""}>
 						<div class="okr-review-tile-label">${label}</div>
 						<div class="okr-review-tile-value" style="color:${color}">${value}</div>
 					</div>`
@@ -196,11 +229,11 @@ class OkrReview {
 	}
 
 	org_chart(okrs) {
-		const shown = new Set(okrs.map((okr) => okr.name));
+		const by_name = Object.fromEntries(okrs.map((okr) => [okr.name, okr]));
 		const children = {};
 		const roots = [];
 		for (const okr of okrs) {
-			if (okr.parent_okr && shown.has(okr.parent_okr))
+			if (by_name[okr.parent_okr] && !this.in_cycle(okr, by_name))
 				(children[okr.parent_okr] ||= []).push(okr);
 			else roots.push(okr);
 		}
@@ -210,6 +243,17 @@ class OkrReview {
 				${children[okr.name] ? `<ul>${children[okr.name].map(branch).join("")}</ul>` : ""}
 			</li>`;
 		return $(`<div class="okr-review-org"><ul>${roots.map(branch).join("")}</ul></div>`);
+	}
+
+	// An OKR whose parents lead back to itself is drawn as a root, so it doesn't disappear
+	in_cycle(okr, by_name) {
+		const seen = new Set();
+		for (let parent = by_name[okr.parent_okr]; parent; parent = by_name[parent.parent_okr]) {
+			if (parent.name === okr.name) return true;
+			if (seen.has(parent.name)) return false;
+			seen.add(parent.name);
+		}
+		return false;
 	}
 
 	card(okr) {

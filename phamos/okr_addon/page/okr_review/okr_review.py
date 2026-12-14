@@ -8,9 +8,13 @@ a key result is okr_progress_status, the same as in the OKR form.
 """
 
 import frappe
-from frappe.utils import add_months, date_diff, get_fullname, getdate, nowdate
+from frappe.utils import date_diff, get_fullname, getdate, nowdate
 
-from phamos.okr_addon.doctype.okr.okr import CADENCE_MONTHS, okr_progress_status
+from phamos.okr_addon.doctype.okr.okr import (
+	CADENCE_MONTHS,
+	okr_progress_status,
+	period_elapsed_percent,
+)
 
 
 STALE_DAYS = 14
@@ -133,10 +137,7 @@ def time_used(due_date, months, today):
 	"""Share of the period that has passed, 0 to 100. The period starts one cadence before the due date."""
 	if not due_date:
 		return None
-	due = getdate(due_date)
-	start = add_months(due, -months)
-	span = date_diff(due, start) or 1
-	return round(min(max(date_diff(today, start) / span * 100, 0), 100), 1)
+	return round(period_elapsed_percent(due_date, months, today), 1)
 
 
 def _okr_type_levels():

@@ -450,12 +450,13 @@ class OKR(Document):
             if name and frappe.db.exists("OKR", name):
                 frappe.get_doc("OKR", name).refresh_progress()
 
-    def refresh_progress(self, leaving_child=None):
+    def refresh_progress(self, leaving_child=None, update_parents=True):
         """Recalculate the key result rows, Progress and OKR Score; write only these values (#2309).
 
         Runs for a parent when a child OKR is saved or deleted (leaving_child). No save: the
         parent's validation cannot block the child, and the parent keeps its `modified`, so a
-        user who has it open gets no timestamp conflict. Then the same for its own parent.
+        user who has it open gets no timestamp conflict. Then the same for its own parent,
+        unless update_parents is False (the patch recalculate_okr_progress does each OKR once).
         """
         self.flags.leaving_child = leaving_child
         self.update_measurable_targets()
@@ -467,7 +468,7 @@ class OKR(Document):
             {"progress": self.calculate_progress(), "okr_score": self.calculate_okr_score()},
             update_modified=False,
         )
-        if self.parent_okr and frappe.db.exists("OKR", self.parent_okr):
+        if update_parents and self.parent_okr and frappe.db.exists("OKR", self.parent_okr):
             frappe.get_doc("OKR", self.parent_okr).refresh_progress()
 
     def get_measurable_summary(self):
@@ -901,10 +902,19 @@ def okr_progress_status(percent, due_date, months=3, today=None) -> str:
     due = getdate(due_date)
     if due < today:
         return "overdue"
+    expected = period_elapsed_percent(due, months, today)
+    return "behind" if (percent or 0) + BEHIND_MARGIN < expected else "on track"
+
+
+def period_elapsed_percent(due_date, months, today) -> float:
+    """How much of the period has passed, 0 to 100: where progress should be today.
+
+    The period starts one cadence (months) before the due date.
+    """
+    due, today = getdate(due_date), getdate(today)
     start = add_months(due, -months)
     span = (due - start).days or 1
-    expected = min(max((today - start).days / span * 100, 0), 100)
-    return "behind" if (percent or 0) + BEHIND_MARGIN < expected else "on track"
+    return min(max((today - start).days / span * 100, 0), 100)
 
 
 @frappe.whitelist()
