@@ -3733,3 +3733,11 @@ Confirm,Bestätigen
 Required: the other side reads it before deciding.,"Pflichtfeld: Die andere Seite liest ihn, bevor sie entscheidet."
 The dates are proposed; the target level was not: {0},"Die Termine sind vorgeschlagen, das Ziel-Level nicht: {0}"
 "A dashed outline shows the dates someone proposed for a chapter, and “proposed” marks a chapter with an open proposal. Open the chapter to agree or reject it.","Ein gestrichelter Rahmen zeigt die für ein Kapitel vorgeschlagenen Termine, „vorgeschlagen“ markiert ein Kapitel mit offenem Vorschlag. Öffnen Sie das Kapitel, um zuzustimmen oder abzulehnen."
+used up,aufgebraucht
+no deliveries yet,noch keine Lieferungen
+Estimated time 1 week,Geschätzt noch 1 Woche
+Estimated time {0} weeks,Geschätzt noch {0} Wochen
+Estimated time 1 month,Geschätzt noch 1 Monat
+Estimated time {0} months,Geschätzt noch {0} Monate
+Delivered Hours: {0} hrs,Gelieferte Stunden: {0} Std.
+Remaining Hours: {0} / {1} hrs ({2}),Verbleibende Stunden: {0} / {1} Std. ({2})
