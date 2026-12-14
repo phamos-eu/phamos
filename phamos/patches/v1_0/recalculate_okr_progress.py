@@ -18,7 +18,14 @@ import frappe
 def execute():
 	parents = dict(frappe.get_all("OKR", fields=["name", "parent_okr"], as_list=True))
 	for name in sorted(parents, key=lambda name: depth(name, parents), reverse=True):
-		frappe.get_doc("OKR", name).refresh_progress(update_parents=False)
+		# One OKR with broken data must not stop the migrate: roll back that OKR, log it, go on.
+		# It keeps its old progress until it is saved again.
+		frappe.db.savepoint("recalculate_okr_progress")
+		try:
+			frappe.get_doc("OKR", name).refresh_progress(update_parents=False)
+		except Exception:
+			frappe.db.rollback(save_point="recalculate_okr_progress")
+			frappe.log_error(title=f"recalculate_okr_progress: {name}")
 
 
 def depth(name, parents):

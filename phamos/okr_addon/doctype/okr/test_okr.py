@@ -508,6 +508,31 @@ class TestOKR(FrappeTestCase):
 		self.assertEqual(round(frappe.db.get_value("OKR", parent.name, "progress")), 35)
 		self.assertEqual(frappe.db.get_value("OKR", parent.name, "modified"), modified)
 
+	def test_patch_skips_an_okr_that_fails_and_logs_it(self):
+		from unittest.mock import patch
+
+		from phamos.okr_addon.doctype.okr.okr import OKR
+		from phamos.patches.v1_0.recalculate_okr_progress import execute
+
+		self._set_levels()
+		broken = self._okr("Broken", okr_type="Company", measurables=[self._row(current_value=5)])
+		fine = self._okr("Fine", okr_type="Company", measurables=[self._row(current_value=2)])
+		for name in (broken.name, fine.name):
+			frappe.db.set_value("OKR", name, "progress", 90, update_modified=False)
+		original = OKR.refresh_progress
+
+		def refresh_or_fail(doc, *args, **kwargs):
+			if doc.name == broken.name:
+				raise frappe.ValidationError("broken data")
+			return original(doc, *args, **kwargs)
+
+		with patch.object(OKR, "refresh_progress", refresh_or_fail):
+			execute()
+
+		self.assertEqual(frappe.db.get_value("OKR", broken.name, "progress"), 90)
+		self.assertEqual(round(frappe.db.get_value("OKR", fine.name, "progress")), 20)
+		self.assertTrue(frappe.db.exists("Error Log", {"method": f"recalculate_okr_progress: {broken.name}"}))
+
 	def tearDown(self):
 		"""Clean up test data after each test."""
 		frappe.set_user("Administrator")
