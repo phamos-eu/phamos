@@ -487,3 +487,30 @@ class TestDevActionPanelStopPreset(_DapTestCase):
 		)
 		self.assertEqual(frappe.db.get_value("Timesheet Record", none["name"], "percent_billable"), "0")
 		self.assertEqual(frappe.db.get_value("Timesheet Record", half["name"], "percent_billable"), "50")
+
+
+class TestDevActionPanelStatsBar(FrappeTestCase):
+	"""#1965: on-time booking shares as in the Project Action Panel."""
+
+	def test_on_time_shares_are_percent_of_coloured_records(self):
+		self.assertEqual(dap._on_time_shares(2, 1, 1), {"green": 50.0, "amber": 25.0, "red": 25.0})
+
+	def test_on_time_shares_without_records_are_zero(self):
+		self.assertEqual(dap._on_time_shares(None, 0, None), {"green": 0, "amber": 0, "red": 0})
+
+
+class TestDevActionPanelDesignation(_DapTestCase):
+	"""The role under the user's name is the Designation of their Employee."""
+
+	def _designation(self, name):
+		if not frappe.db.exists("Designation", name):
+			frappe.get_doc({"doctype": "Designation", "designation_name": name}).insert(ignore_permissions=True)
+		return name
+
+	def test_shows_the_employee_designation(self):
+		frappe.db.set_value("Employee", self.employee, "designation", self._designation("DAP Test PM"))
+		self.assertEqual(self._as_user(dap.get_my_designation), "DAP Test PM")
+
+	def test_none_without_designation(self):
+		frappe.db.set_value("Employee", self.employee, "designation", None)
+		self.assertIsNone(self._as_user(dap.get_my_designation))
