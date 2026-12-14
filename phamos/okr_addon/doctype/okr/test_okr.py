@@ -299,6 +299,31 @@ class TestOKR(FrappeTestCase):
 		self.assertEqual(okr_progress_status(40, due, 3, today), "behind")
 		self.assertEqual(okr_progress_status(0, None, 3, today), "on track")
 
+	def test_saving_a_child_updates_the_parent_key_result_and_progress(self):
+		self._set_levels()
+		parent = self._okr(
+			"Parent",
+			okr_type="Company",
+			measurables=[self._row(current_value=5), self._row(current_value=0)],
+		)
+		child = self._okr(
+			"Child",
+			okr_type="Company",
+			parent_okr=parent.name,
+			parent_kra="Company KR||1",
+			measurables=[self._row(current_value=2)],
+		)
+		parent.reload()
+		self.assertEqual([round(r.percent_complete) for r in parent.measurables], [50, 20])
+		self.assertEqual(round(parent.progress), 35)
+
+		child.measurables[0].current_value = 8
+		child.save()
+
+		parent.reload()
+		self.assertEqual(round(parent.measurables[1].percent_complete), 80)
+		self.assertEqual(round(parent.progress), 65)
+
 	def test_okr_progress_nests_direct_children_under_their_key_result(self):
 		self._set_levels()
 		parent = self._okr(
@@ -401,8 +426,9 @@ class TestOKR(FrappeTestCase):
 		old_kr = self._kr("Revenue")
 		parent = self._okr("Parent", okr_type="Company", measurables=[self._row()])
 		row = parent.measurables[0]
-		frappe.db.set_value("Measurable", row.name, "metric_name", old_kr)
 		child = self._okr("Child", okr_type="Company", parent_okr=parent.name)
+		# The data as it was before the patch: saving the child saves the parent, so write it after that
+		frappe.db.set_value("Measurable", row.name, "metric_name", old_kr)
 		frappe.db.set_value("OKR", child.name, "parent_kra", old_kr)
 
 		execute()

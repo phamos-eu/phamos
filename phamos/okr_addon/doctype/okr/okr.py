@@ -165,11 +165,7 @@ class OKR(Document):
 
     def on_update(self):
         self.relink_child_okrs()
-
-    def after_save(self):
-        self.update_parent_okr_progress()
-        # Update parent OKR's measurables if this OKR is linked via parent_kra
-        self.update_parent_measurable_progress()
+        self.update_parent_progress()
 
     def on_trash(self):
         """Handle when OKR is deleted - update parent's is_group and measurable progress if needed"""
@@ -489,109 +485,21 @@ class OKR(Document):
         days_to_add = frequency_days.get(self.check_in_frequency, 7)
         self.next_check_in = add_days(self.last_check_in, days_to_add)
 
-    def update_parent_okr_progress(self):
-        """Update parent progress if this is a child (OKR parent only, KR is read-only)"""
-        # Only update if parent is OKR (KR is a standard doctype, we can't update it)
-        if self.parent_okr:
-            try:
-                parent = frappe.get_doc("OKR", self.parent_okr)
-                parent.progress = parent.calculate_progress()
-                parent.okr_score = parent.calculate_okr_score()
-                parent.save()
-            except Exception as e:
-                frappe.log_error(f"Error updating parent OKR progress: {str(e)}")
+    def update_parent_progress(self):
+        """Save the parent OKR, so its key result rows and progress follow this child (#2309).
 
-    def update_parent_measurable_progress(self):
-        """Update parent OKR's measurable progress if this child OKR is linked via parent_kra"""
-        if not self.parent_okr:
-            return
-
-        try:
-            parent = frappe.get_doc("OKR", self.parent_okr)
-            old_parent_kra = None
-
-            # Check if parent_kra was changed
-            if not self.is_new():
-                doc_before_save = self.get_doc_before_save()
-                if doc_before_save:
-                    old_parent_kra = doc_before_save.get("parent_kra")
-
-            # Update old parent_kra's measurable if it was changed/removed
-            if old_parent_kra and old_parent_kra != self.parent_kra:
-                self._update_measurable_for_kra(parent, old_parent_kra)
-
-            # Update current parent_kra's measurable if it exists
-            if self.parent_kra:
-                self._update_measurable_for_kra(parent, self.parent_kra)
-
-            # Recalculate all measurables to ensure they're up to date
-            parent.update_measurable_targets()
-
-            # Save parent to persist the measurable progress updates
-            parent.save()
-        except Exception as e:
-            frappe.log_error(f"Error updating parent measurable progress: {str(e)}")
-
-    def _update_measurable_for_kra(self, parent, kra_value):
-        """Update parent measurable progress for this stored parent_kra (metric_name or metric_name||idx)."""
-        metric_name, idx = parse_parent_kra(kra_value)
-        if not metric_name:
-            return
-        for i, measurable in enumerate(parent.measurables or []):
-            if measurable.metric_name != metric_name:
-                continue
-            if idx is not None and i != idx:
-                continue
-            stored_kra = _stored_parent_kra_for_measurable(parent, measurable, i)
-            child_okrs_with_kra = frappe.get_all(
-                "OKR",
-                filters={
-                    "parent_okr": self.parent_okr,
-                    "parent_kra": stored_kra
-                },
-                fields=["name"]
-            )
-
-            if child_okrs_with_kra:
-                total_measurable_progress = 0
-                valid_measurable_count = 0
-                for child_okr in child_okrs_with_kra:
-                    try:
-                        child_doc = frappe.get_doc("OKR", child_okr.name)
-                        child_doc.update_measurable_targets()
-                        if child_doc.measurables:
-                            for child_measurable in child_doc.measurables:
-                                if child_measurable.percent_complete is None:
-                                    if child_measurable.current_value is not None and child_measurable.committed_target is not None and child_measurable.baseline_value is not None:
-                                        baseline_to_target = child_measurable.committed_target - child_measurable.baseline_value
-                                        if baseline_to_target != 0:
-                                            progress = (child_measurable.current_value - child_measurable.baseline_value) / baseline_to_target
-                                            child_measurable.percent_complete = min(max(progress * 100, 0), 100)
-                                        else:
-                                            child_measurable.percent_complete = 100 if child_measurable.current_value >= child_measurable.committed_target else 0
-                                    else:
-                                        child_measurable.percent_complete = 0
-                                if child_measurable.percent_complete is not None:
-                                    total_measurable_progress += child_measurable.percent_complete
-                                    valid_measurable_count += 1
-                    except Exception as e:
-                        frappe.log_error(f"Error getting child OKR measurables for {child_okr.name}: {str(e)}")
-
-                if valid_measurable_count > 0:
-                    measurable.percent_complete = round(total_measurable_progress / valid_measurable_count, 2)
-                else:
-                    measurable.percent_complete = 0
-            else:
-                if measurable.current_value is not None and measurable.committed_target is not None and measurable.baseline_value is not None:
-                    baseline_to_target = measurable.committed_target - measurable.baseline_value
-                    if baseline_to_target != 0:
-                        progress = (measurable.current_value - measurable.baseline_value) / baseline_to_target
-                        measurable.percent_complete = min(max(progress * 100, 0), 100)
-                    else:
-                        measurable.percent_complete = 100 if measurable.current_value >= measurable.committed_target else 0
-                else:
-                    measurable.percent_complete = 0
-            break
+        The parent's before_save recalculates every row, so a changed Parent KR is covered.
+        A child that moved to another parent also updates the old parent. The parent's own
+        on_update then updates its parent, one level per save.
+        """
+        parents = {self.parent_okr}
+        before = self.get_doc_before_save()
+        if before and before.parent_okr != self.parent_okr:
+            parents.add(before.parent_okr)
+        for name in parents:
+            if name and frappe.db.exists("OKR", name):
+                # A recalculation, not a user edit of the parent: no write permission needed
+                frappe.get_doc("OKR", name).save(ignore_permissions=True)
 
     def get_measurable_summary(self):
         """Get comprehensive summary of measurables with market-standard metrics"""
