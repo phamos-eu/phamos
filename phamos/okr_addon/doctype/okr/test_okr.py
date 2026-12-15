@@ -850,7 +850,12 @@ class TestKeyResultRowLayout(FrappeTestCase):
 	"""Key result rows (Measurable) as asked in #2309, 2026-12-11."""
 
 	def setUp(self):
+		make_okr_type_fields_optional()
 		self.meta = frappe.get_meta("Measurable")
+
+	def tearDown(self):
+		frappe.db.rollback()
+		clear_okr_meta()
 
 	def test_percent_complete_is_read_only_next_to_current_value(self):
 		percent = self.meta.get_field("percent_complete")
