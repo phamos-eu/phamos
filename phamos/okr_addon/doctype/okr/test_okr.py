@@ -399,6 +399,16 @@ class TestOKR(FrappeTestCase):
 		self.assertNotIn(child.name, names)
 		self.assertNotIn(below.name, names)
 
+	def test_parent_kr_options_need_read_access_on_the_parent_okr(self):
+		parent = self._okr("Parent")
+		email = "okr-no-roles@example.com"
+		if not frappe.db.exists("User", email):
+			frappe.get_doc({"doctype": "User", "email": email, "first_name": "No roles"}).insert()
+		frappe.set_user(email)
+		with self.assertRaises(frappe.PermissionError):
+			get_parent_kr_options(parent.name)
+		frappe.set_user("Administrator")
+
 	def test_parent_kr_options_list_only_open_rows(self):
 		past_kr, open_kr, undated_kr = self._kr("Past"), self._kr("Open"), self._kr("Undated")
 		parent = self._okr(
