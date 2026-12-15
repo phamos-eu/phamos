@@ -4595,3 +4595,15 @@ Time used,Verstrichene Zeit
 Days left,Verbleibende Tage
 No OKRs match these filters.,Keine OKRs passen zu diesen Filtern.
 No key results,Keine Key Results
+Status Update,Status-Update
+Confidence,Zuversicht
+Last Check-in,Letzter Check-in
+Current Value,Aktueller Wert
+Baseline → Target,Ausgangswert → Ziel
+Calculated from the child OKRs,Aus den untergeordneten OKRs berechnet
+Add key results to this OKR before you post a status update.,"Füge diesem OKR Key Results hinzu, bevor du ein Status-Update erstellst."
+Save the OKR before you post a status update.,"Speichere das OKR, bevor du ein Status-Update erstellst."
+"KR '{0}': value {1} → {2} ({3} %), confidence {4} → {5} %","KR '{0}': Wert {1} → {2} ({3} %), Zuversicht {4} → {5} %"
+Confidence of key result {0} must be between 1 and 100 %.,Die Zuversicht von Key Result {0} muss zwischen 1 und 100 % liegen.
+Key result {0} is calculated from its child OKRs. Update the child OKRs instead.,Key Result {0} wird aus seinen untergeordneten OKRs berechnet. Aktualisiere stattdessen die untergeordneten OKRs.
+Key result {0} is not part of OKR {1}.,Key Result {0} gehört nicht zu OKR {1}.
