@@ -6,22 +6,25 @@ from erpnext.setup.doctype.employee.test_employee import make_employee
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import add_days, add_months, getdate, nowdate
 
+from phamos.okr_addon.okr_test_setup import any_department, clear_okr_meta, make_okr_type_fields_optional
 from phamos.okr_addon.page.okr_review.okr_review import OkrReview, get_review_data, status, time_used
 
 
 class TestOkrReview(FrappeTestCase):
 	def setUp(self):
 		frappe.set_user("Administrator")
+		make_okr_type_fields_optional()
 		setting = frappe.get_single("OKR Setting")
 		setting.okr_types = []
 		for okr_type, level in (("Company", 1), ("Department", 2), ("User", 4)):
 			setting.append("okr_types", {"okr_type": okr_type, "level": level})
 		setting.save()
-		self.department = frappe.get_all("Department", pluck="name", limit=1)[0]
+		self.department = any_department()
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
 		frappe.db.rollback()
+		clear_okr_meta()
 
 	def _okr(self, title, okr_type, **extra):
 		specific = {

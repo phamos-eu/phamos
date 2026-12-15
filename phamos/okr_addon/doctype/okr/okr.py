@@ -803,7 +803,12 @@ def get_krs_from_parent_okr(parent_okr):
 
 @frappe.whitelist(methods=["POST"])
 def get_parent_kr_options(parent_okr: str, current: str | None = None):
-    """Options for Parent KR: the open measurables with title; value is unique (metric_name or metric_name||idx)."""
+    """Options for Parent KR: the open measurables with title; value is unique (metric_name or metric_name||idx).
+
+    The user must be able to read the Parent OKR.
+    """
+    if parent_okr:
+        frappe.get_doc("OKR", parent_okr).check_permission("read")
     options = _get_parent_kra_options_with_title(parent_okr, current)
     return [{"value": o[0], "label": o[1]} for o in options]
 

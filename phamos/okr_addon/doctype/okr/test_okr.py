@@ -4,6 +4,7 @@
 import frappe
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import nowdate, add_days, getdate
+from phamos.okr_addon.okr_test_setup import clear_okr_meta, make_okr_type_fields_optional
 from phamos.okr_addon.doctype.okr.okr import (
 	OKR_ID_PATTERN,
 	check_in,
@@ -22,6 +23,7 @@ class TestOKR(FrappeTestCase):
 	def setUp(self):
 		"""Set up test data before each test."""
 		frappe.set_user("Administrator")
+		make_okr_type_fields_optional()
 		self.test_okr_data = {
 			"doctype": "OKR",
 			"title": "Test OKR",
@@ -398,6 +400,16 @@ class TestOKR(FrappeTestCase):
 		self.assertNotIn(open_user.name, names)
 		self.assertNotIn(child.name, names)
 		self.assertNotIn(below.name, names)
+
+	def test_parent_kr_options_need_read_access_on_the_parent_okr(self):
+		parent = self._okr("Parent")
+		email = "okr-no-roles@example.com"
+		if not frappe.db.exists("User", email):
+			frappe.get_doc({"doctype": "User", "email": email, "first_name": "No roles"}).insert()
+		frappe.set_user(email)
+		with self.assertRaises(frappe.PermissionError):
+			get_parent_kr_options(parent.name)
+		frappe.set_user("Administrator")
 
 	def test_parent_kr_options_list_only_open_rows(self):
 		past_kr, open_kr, undated_kr = self._kr("Past"), self._kr("Open"), self._kr("Undated")
@@ -830,13 +842,19 @@ class TestOKR(FrappeTestCase):
 		"""Clean up test data after each test."""
 		frappe.set_user("Administrator")
 		frappe.db.rollback()
+		clear_okr_meta()
 
 
 class TestKeyResultRowLayout(FrappeTestCase):
 	"""Key result rows (Measurable) as asked in #2309, 2026-12-11."""
 
 	def setUp(self):
+		make_okr_type_fields_optional()
 		self.meta = frappe.get_meta("Measurable")
+
+	def tearDown(self):
+		frappe.db.rollback()
+		clear_okr_meta()
 
 	def test_percent_complete_is_read_only_next_to_current_value(self):
 		percent = self.meta.get_field("percent_complete")
