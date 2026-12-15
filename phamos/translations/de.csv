@@ -4608,3 +4608,6 @@ Confidence of key result {0} must be between 1 and 100 %.,Die Zuversicht von Key
 Key result {0} is calculated from its child OKRs. Update the child OKRs instead.,Key Result {0} wird aus seinen untergeordneten OKRs berechnet. Aktualisiere stattdessen die untergeordneten OKRs.
 Key result {0} is not part of OKR {1}.,Key Result {0} gehört nicht zu OKR {1}.
 Key result {0}: {1} is not a number.,Key Result {0}: {1} ist keine Zahl.
+Configurator Device,Konfigurator-Gerät
+German Label,Deutsche Bezeichnung
+Device,Gerät

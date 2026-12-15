@@ -1088,6 +1088,23 @@ class TestHardwareDevices(FollowupTestBase):
 		self.definition = DEFINITION
 		# The test configurations carry test modules only, so the answer tests skip the module check.
 		followups._registry[self.KEY] = {key: value for key, value in DEFINITION.items() if key != "offered"}
+		# A known device list (#2341), rolled back with the test.
+		frappe.db.delete("Configurator Device")
+		from phamos.patches.v1_0.seed_configurator_devices import execute
+
+		execute()
+
+	def device(self, name, sort_order, label_de=None, active=1):
+		frappe.get_doc({"doctype": "Configurator Device", "device": name, "label_de": label_de, "active": active,
+			"sort_order": sort_order}).insert()
+
+	def options(self, row, key="day_one", lang=None):
+		"""{value: label} of a question as the page gets it."""
+		if lang:
+			row.db_set("language", lang)
+		page = self.as_guest(engine.get_followup, row.name, self.token(row.name))
+		question = next(q for s in page["sections"] for q in s["questions"] if q["key"] == key)
+		return {option["value"]: option["label"] for option in question["options"]}
 
 	def row(self, configuration):
 		row = engine.schedule_set(configuration, self.KEY)
@@ -1122,6 +1139,62 @@ class TestHardwareDevices(FollowupTestBase):
 		answers = {a.question_key: a.value_text for a in frappe.get_doc("Configurator Follow-up", row.name).answers}
 		self.assertEqual(answers.get("day_one_other"), "Glue dispenser")
 		self.assertNotIn("later_other", answers)
+
+	def test_the_page_lists_active_devices_in_order_then_other_and_none(self):
+		self.device("Forklift terminals", 15)
+		frappe.db.set_value("Configurator Device", "Cameras", "active", 0)
+		row = self.row(self.configuration(self.lead()))
+		for key in ("day_one", "later"):
+			self.assertEqual(list(self.options(row, key)), ["Handheld scanners", "Forklift terminals", "Label printers",
+				"RFID terminals", "Tablets on the shop floor", "Scales", "Machines", "Time clocks", "Other", "None"])
+
+	def test_german_page_shows_the_german_label_or_the_name(self):
+		self.device("Forklift terminals", 15)
+		row = self.row(self.configuration(self.lead()))
+		options = self.options(row, lang="de")
+		self.assertEqual(options["Handheld scanners"], "Handscanner")
+		self.assertEqual(options["Forklift terminals"], "Forklift terminals")
+		self.assertEqual(options["Other"], "Andere")
+
+	def test_a_device_switched_off_while_the_page_is_open_is_kept(self):
+		row = self.row(self.configuration(self.lead()))
+		self.assertIn("Cameras", self.options(row))
+		frappe.db.set_value("Configurator Device", "Cameras", "active", 0)
+		self.save(row, {"day_one": ["Cameras", "Glue robots", "Scales"]})
+		values = [a.value for a in frappe.get_doc("Configurator Follow-up", row.name).answers if a.question_key == "day_one"]
+		self.assertEqual(values, ["Cameras", "Scales"], "switched off kept, unknown dropped")
+
+	def test_the_digest_shows_the_label_of_a_switched_off_device(self):
+		from frappe.translate import print_language
+
+		from phamos.configurator.followups import digest
+
+		row = self.row(self.configuration(self.lead()))
+		self.save(row, {"day_one": ["Cameras"]})
+		frappe.db.set_value("Configurator Device", "Cameras", "active", 0)
+		with print_language("de"):
+			self.assertIn(": Kameras</li>", digest.render_row(row.name))
+
+	def test_the_seed_inserts_only_missing_devices(self):
+		from phamos.patches.v1_0.seed_configurator_devices import DEVICES, execute
+
+		self.assertEqual(frappe.get_all("Configurator Device", pluck="name", order_by="sort_order asc"), list(DEVICES))
+		frappe.db.set_value("Configurator Device", "Scales", "label_de", "Industriewaagen")
+		frappe.delete_doc("Configurator Device", "Machines")
+		execute()
+		execute()
+		self.assertEqual(frappe.db.count("Configurator Device"), 8)
+		self.assertEqual(frappe.db.get_value("Configurator Device", "Scales", "label_de"), "Industriewaagen")
+
+	def test_sales_manager_maintains_devices_and_only_system_manager_deletes(self):
+		perms = {p.role: p for p in frappe.get_meta("Configurator Device").permissions if not p.permlevel}
+		self.assertTrue(perms["Sales Manager"].create and perms["Sales Manager"].write)
+		self.assertFalse(perms["Sales Manager"].delete)
+		self.assertTrue(perms["System Manager"].delete)
+		for role in ("Sales User", "phamos Implementation"):
+			self.assertTrue(perms[role].read)
+			self.assertFalse(perms[role].write or perms[role].create or perms[role].delete)
+		self.assertFalse(frappe.get_meta("Configurator Device").allow_rename)
 
 	def test_the_digest_shows_both_lists(self):
 		from phamos.configurator.followups import digest

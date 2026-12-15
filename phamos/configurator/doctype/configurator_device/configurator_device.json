@@ -1,0 +1,114 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "field:device",
+ "creation": "2026-12-15 12:00:00.000000",
+ "description": "A device the question set \"Hardware and devices\" offers prospects (#2341). The name is the stored answer: switch a device off instead of renaming or deleting it.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "device",
+  "label_de",
+  "column_break_1",
+  "active",
+  "sort_order",
+  "section_break_1",
+  "description"
+ ],
+ "fields": [
+  {
+   "description": "English name, as prospects see it on an English page. It is also the value stored in their answers, so it can't be changed later.",
+   "fieldname": "device",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Device",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "description": "Shown on German pages and in German summaries. Empty: the English name is shown.",
+   "fieldname": "label_de",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "German Label"
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "1",
+   "description": "Untick to stop offering the device. Answers that already name it keep it, and summaries still show its label.",
+   "fieldname": "active",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Active"
+  },
+  {
+   "description": "Position in the list, smallest first. \"Other\" and \"None\" always come after the devices.",
+   "fieldname": "sort_order",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Sort Order"
+  },
+  {
+   "fieldname": "section_break_1",
+   "fieldtype": "Section Break"
+  },
+  {
+   "description": "Internal note for Sales, for example what the device is used for. Not shown to prospects.",
+   "fieldname": "description",
+   "fieldtype": "Small Text",
+   "label": "Description"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-15 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Configurator",
+ "name": "Configurator Device",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Sales Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Sales User"
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "phamos Implementation"
+  }
+ ],
+ "sort_field": "sort_order",
+ "sort_order": "ASC",
+ "states": [],
+ "title_field": "device",
+ "track_changes": 1
+}

@@ -26,6 +26,9 @@ Types: single, multi, scale (1–5), text, yesno, number, date, reference, table
   so, with {0} their sum and {1} this answer. The page shows the same check while the prospect types.
 - table: rows of the columns (date, text or number), at most MAX_TABLE_ROWS; a row lacking a required column is
   left out. Each row is one answer row: value = its first column, value_text = the row as JSON.
+- options_from (single, multi; not in blocks): the name of an option source (register_options). Its options come
+  first, the question's own "options" after them. The page gets the source's current options; saving and the
+  digest get all of them, so an option switched off while a page is open still counts (#2341).
 - write_to: fills an empty Opportunity or Lead field. A table writes the earliest value of its first column.
   ("Implementation Configuration", <one of CONFIGURATION_FIELDS>) replaces the prospect's own step-1 answer; the
   revision "Sent" (#2269) keeps the original.
@@ -79,6 +82,7 @@ SET_MODULES = [
 
 _registry = {}
 _loaded = False
+_option_sources = {}
 
 
 def register(definition):
@@ -99,6 +103,8 @@ def register(definition):
 		if question["type"] == "table" and (not question.get("columns")
 				or any(column.get("type") not in COLUMN_TYPES for column in question["columns"])):
 			raise ValueError(f"{key}: a table needs columns of type date, text or number")
+	if any(question.get("options_from") for question in (definition.get("blocks") or {}).get("questions") or []):
+		raise ValueError(f"{key}: options_from works only on set-level questions, not in blocks")
 	blocks = definition.get("blocks")
 	if blocks and blocks.get("items") not in ("modules", "integrations"):
 		raise ValueError(f"{key}: blocks need items 'modules' or 'integrations'")
@@ -115,6 +121,32 @@ def register(definition):
 
 def unregister(key):
 	_registry.pop(key, None)
+
+
+def register_options(name, source):
+	"""An option source for questions with options_from=name: source(row, all_options) -> [(value, label, {extra})].
+
+	all_options False: what a page opened now shows. True: every value an answer may hold, for saving and the digest.
+	"""
+	if not callable(source):
+		raise ValueError(f"option source {name!r} must be a function of (row, all_options)")
+	_option_sources[name] = source
+
+
+def with_options(definition, row, all_options=False):
+	"""The definition with the options of its options_from questions filled in for ``row``."""
+	if not any(question.get("options_from") for question in definition.get("questions") or []):
+		return definition
+	questions = []
+	for question in definition["questions"]:
+		name = question.get("options_from")
+		if name:
+			if name not in _option_sources:
+				raise KeyError(f"{definition.get('key')}: no option source {name!r}")
+			question = {**question,
+				"options": [*_option_sources[name](row, all_options), *(question.get("options") or [])]}
+		questions.append(question)
+	return {**definition, "questions": questions}
 
 
 DEMO_MODULE = "phamos.configurator.followups.demo"
