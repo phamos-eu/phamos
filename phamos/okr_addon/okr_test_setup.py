@@ -2,15 +2,22 @@
 # For license information, please see license.txt
 """Test set-up shared by the OKR tests, so they don't depend on the app's before_tests hook.
 
-develop's `phamos.install.before_tests` makes OKR Type and Specific OKR Type optional and creates
-Departments; version-15 has no such hook, and its CI site is bare. Both helpers work inside the
-test's transaction, so the test's rollback undoes them.
+develop's `phamos.install.before_tests` makes OKR Type and Specific OKR Type optional and loads a
+Company and Departments; version-15 has no such hook, and its CI site is bare. ensure_company runs
+once per test class; the other helpers work inside the test's transaction, so its rollback undoes them.
 """
 
 import frappe
 
 
 OKR_TYPE_FIELDS = ("okr_type", "specific_okr_type")
+
+
+def ensure_company():
+	"""A Company with its Departments, also on a bare CI site (the shared fixture of the Marketing tests)."""
+	from phamos.tests.marketing_fixtures import ensure_company as ensure
+
+	return ensure()
 
 
 def make_okr_type_fields_optional():
