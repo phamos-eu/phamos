@@ -187,45 +187,85 @@ function open_status_update_dialog(frm) {
 						});
 				},
 			});
-			dialog.fields_dict.rows_html.$wrapper.html(status_update_table(rows));
+			const $wrapper = dialog.fields_dict.rows_html.$wrapper;
+			$wrapper.html(status_update_table(rows));
+			const grow_notes = bind_status_update_table($wrapper, rows);
+			dialog.$wrapper.one("shown.bs.modal", grow_notes);
 			dialog.show();
 		});
 }
 
 function status_update_table(rows) {
-	const number = (value) => frappe.format(value, { fieldtype: "Float" });
-	const date = (value) => (value ? frappe.datetime.str_to_user(value) : "");
-	const calculated = __("Calculated from the child OKRs");
+	// Inline: the plain Float format wraps each number in a block of its own.
+	const number = (value) => frappe.format(value, { fieldtype: "Float" }, { inline: true });
+	const date = (value) => (value ? frappe.datetime.str_to_user(value) : "–");
+	const escape = (value) => frappe.utils.escape_html(value || "");
 	const body = rows
 		.map((row) => {
+			const percent = Math.round(row.percent_complete || 0);
 			const head = `
-				<td>${frappe.utils.escape_html(row.title || "")}</td>
-				<td class="text-nowrap">${number(row.baseline_value)} → ${number(row.committed_target)}</td>
-				<td class="text-nowrap">${date(row.target_date)}</td>
-				<td class="text-nowrap">${date(row.last_check_in)}</td>`;
+				<td class="okr-su-title">${escape(row.title)}</td>
+				<td><span class="text-nowrap">${number(row.baseline_value)}</span> →
+					<span class="text-nowrap">${number(row.committed_target)}</span></td>
+				<td class="text-nowrap">${date(row.target_date)}<br>
+					<span class="text-muted">${date(row.last_check_in)}</span></td>`;
 			if (row.fed) {
 				return `<tr class="text-muted">${head}
-					<td>${number(row.percent_complete)} %</td>
+					<td>${percent} %</td>
 					<td>${number(row.confidence)} %</td>
-					<td>${calculated}</td></tr>`;
+					<td><i>${__("Calculated from the child OKRs")}</i></td></tr>`;
 			}
-			return `<tr data-name="${frappe.utils.escape_html(row.name)}">${head}
-				<td><input type="number" step="any" min="0" class="form-control input-xs" data-field="current_value"
-					value="${row.current_value ?? ""}"></td>
+			return `<tr data-name="${escape(row.name)}">${head}
+				<td><input type="number" step="any" class="form-control input-xs" data-field="current_value"
+					value="${row.current_value ?? ""}">
+					<div class="okr-su-percent text-muted">${percent} %</div></td>
 				<td><input type="number" min="1" max="100" class="form-control input-xs" data-field="confidence"
 					value="${row.confidence || ""}"></td>
-				<td><textarea rows="1" class="form-control input-xs" data-field="notes">${frappe.utils.escape_html(
-					row.notes || ""
+				<td><textarea rows="2" class="form-control input-xs" data-field="notes">${escape(
+					row.notes
 				)}</textarea></td></tr>`;
 		})
 		.join("");
-	return `<table class="table table-bordered table-sm">
+	return `<style>
+			.okr-su { table-layout: fixed; }
+			.okr-su td { vertical-align: top; }
+			.okr-su .okr-su-title { font-weight: 600; }
+			.okr-su .okr-su-percent { font-size: var(--text-xs); margin-top: 2px; }
+			.okr-su textarea { resize: vertical; min-height: 48px; overflow: hidden; }
+		</style>
+		<table class="table table-bordered table-sm okr-su">
+		<colgroup><col style="width:20%"><col style="width:11%"><col style="width:13%">
+			<col style="width:10%"><col style="width:8%"><col style="width:38%"></colgroup>
 		<thead><tr>
-			<th>${__("Key Result")}</th><th>${__("Baseline → Target")}</th><th>${__("Target Date")}</th>
-			<th>${__("Last Check-in")}</th><th>${__("Current Value")}</th><th>${__("Confidence")} %</th>
-			<th>${__("Note")}</th>
+			<th>${__("Key Result")}</th><th>${__("Baseline → Target")}</th>
+			<th>${__("Target Date")}<br><span class="text-muted">${__("Last Check-in")}</span></th>
+			<th>${__("Current Value")}</th><th>${__("Confidence")} %</th><th>${__("Note")}</th>
 		</tr></thead>
 		<tbody>${body}</tbody></table>`;
+}
+
+// While the user types: the current value shows its % (the same rule as update_measurable_targets
+// in okr.py), and a note box grows with its text.
+function bind_status_update_table($wrapper, rows) {
+	const grow = (textarea) => {
+		textarea.style.height = "auto";
+		textarea.style.height = `${textarea.scrollHeight + 2}px`;
+	};
+	$wrapper.on("input", '[data-field="current_value"]', (e) => {
+		const $tr = $(e.target).closest("tr[data-name]");
+		const row = rows.find((r) => r.name === $tr.attr("data-name"));
+		$tr.find(".okr-su-percent").text(`${key_result_percent(row, e.target.value)} %`);
+	});
+	$wrapper.on("input", "textarea", (e) => grow(e.target));
+	return () => $wrapper.find("textarea").each((_, textarea) => grow(textarea));
+}
+
+function key_result_percent(row, value) {
+	if (value === "") return Math.round(row.percent_complete || 0);
+	const span = flt(row.committed_target) - flt(row.baseline_value);
+	if (!span) return flt(value) >= flt(row.committed_target) ? 100 : 0;
+	const percent = ((flt(value) - flt(row.baseline_value)) / span) * 100;
+	return Math.round(Math.min(Math.max(percent, 0), 100));
 }
 
 function read_status_update_rows(dialog) {
