@@ -96,8 +96,9 @@ frappe.ui.form.on("OKR", {
 			);
 			// Dark Create menu, as on Sales Order (#2309)
 			frm.page.set_inner_btn_group_as_primary(__("Create"));
-			if (frm.has_perm("write")) {
-				frm.add_custom_button(__("Check in"), () => open_check_in_dialog(frm));
+			// The responsible person may post a status update with read access only (#2365)
+			if (frm.has_perm("write") || frm.doc.responsible_person === frappe.session.user) {
+				frm.add_custom_button(__("Status Update"), () => open_status_update_dialog(frm));
 			}
 		}
 	},
@@ -149,42 +150,137 @@ function set_target_date_from_parent(frm) {
 		});
 }
 
-// A check-in is a comment on the OKR; it also sets Last Check-in, Confidence and Risk Status (#2309).
-function open_check_in_dialog(frm) {
-	const dialog = new frappe.ui.Dialog({
-		title: __("Check in"),
-		fields: [
-			{ fieldname: "update", fieldtype: "Small Text", label: __("Update"), reqd: 1 },
-			{
-				fieldname: "confidence_level",
-				fieldtype: "Percent",
-				label: __("Confidence"),
-				reqd: 1,
-				default: frm.doc.confidence_level,
-			},
-			{
-				fieldname: "risk_status",
-				fieldtype: "Select",
-				label: __("Risk Status"),
-				options: frappe.meta.get_docfield("OKR", "risk_status").options,
-				default: frm.doc.risk_status || "Green",
-			},
-		],
-		primary_action_label: __("Check in"),
-		primary_action(values) {
-			frappe
-				.call({
-					method: "phamos.okr_addon.doctype.okr.okr.check_in",
-					args: { okr: frm.doc.name, ...values },
-					freeze: true,
-				})
-				.then(() => {
-					dialog.hide();
-					frm.reload_doc();
-				});
-		},
+// Status Update (#2365): one row per key result with its current value, confidence and note.
+// The server writes one comment with a line per changed key result (check_in in okr.py).
+// A row fed by child OKRs shows its calculated % and confidence, read-only.
+function open_status_update_dialog(frm) {
+	if (!(frm.doc.measurables || []).length) {
+		frappe.msgprint(__("Add key results to this OKR before you post a status update."));
+		return;
+	}
+	if (frm.is_dirty()) {
+		frappe.msgprint(__("Save the OKR before you post a status update."));
+		return;
+	}
+	frappe
+		.call({
+			method: "phamos.okr_addon.doctype.okr.okr.get_status_update_rows",
+			args: { okr: frm.doc.name },
+			type: "GET",
+		})
+		.then(({ message: rows }) => {
+			const dialog = new frappe.ui.Dialog({
+				title: __("Status Update"),
+				size: "extra-large",
+				fields: [{ fieldname: "rows_html", fieldtype: "HTML" }],
+				primary_action_label: __("Save"),
+				primary_action() {
+					frappe
+						.call({
+							method: "phamos.okr_addon.doctype.okr.okr.check_in",
+							args: { okr: frm.doc.name, rows: read_status_update_rows(dialog) },
+							freeze: true,
+						})
+						.then(() => {
+							dialog.hide();
+							frm.reload_doc();
+						});
+				},
+			});
+			const $wrapper = dialog.fields_dict.rows_html.$wrapper;
+			$wrapper.html(status_update_table(rows));
+			const grow_notes = bind_status_update_table($wrapper, rows);
+			dialog.$wrapper.one("shown.bs.modal", grow_notes);
+			dialog.show();
+		});
+}
+
+function status_update_table(rows) {
+	// Inline: the plain Float format wraps each number in a block of its own.
+	const number = (value) => frappe.format(value, { fieldtype: "Float" }, { inline: true });
+	const date = (value) => (value ? frappe.datetime.str_to_user(value) : "–");
+	const escape = (value) => frappe.utils.escape_html(value || "");
+	const body = rows
+		.map((row) => {
+			const percent = Math.round(row.percent_complete || 0);
+			const head = `
+				<td class="okr-su-title">${escape(row.title)}</td>
+				<td><span class="text-nowrap">${number(row.baseline_value)}</span> →
+					<span class="text-nowrap">${number(row.committed_target)}</span></td>
+				<td class="text-nowrap">${date(row.target_date)}<br>
+					<span class="text-muted">${date(row.last_check_in)}</span></td>`;
+			if (row.fed) {
+				return `<tr class="text-muted">${head}
+					<td>${percent} %</td>
+					<td>${number(row.confidence)} %</td>
+					<td><i>${__("Calculated from the child OKRs")}</i></td></tr>`;
+			}
+			return `<tr data-name="${escape(row.name)}">${head}
+				<td><input type="number" step="any" class="form-control input-xs" data-field="current_value"
+					value="${row.current_value ?? ""}">
+					<div class="okr-su-percent text-muted">${percent} %</div></td>
+				<td><input type="number" min="1" max="100" class="form-control input-xs" data-field="confidence"
+					value="${row.confidence || ""}"></td>
+				<td><textarea rows="2" class="form-control input-xs" data-field="notes">${escape(
+					row.notes
+				)}</textarea></td></tr>`;
+		})
+		.join("");
+	return `<style>
+			.okr-su { table-layout: fixed; }
+			.okr-su td { vertical-align: top; }
+			.okr-su .okr-su-title { font-weight: 600; }
+			.okr-su .okr-su-percent { font-size: var(--text-xs); margin-top: 2px; }
+			.okr-su textarea { resize: vertical; min-height: 48px; overflow: hidden; }
+		</style>
+		<table class="table table-bordered table-sm okr-su">
+		<colgroup><col style="width:20%"><col style="width:11%"><col style="width:13%">
+			<col style="width:10%"><col style="width:8%"><col style="width:38%"></colgroup>
+		<thead><tr>
+			<th>${__("Key Result")}</th><th>${__("Baseline → Target")}</th>
+			<th>${__("Target Date")}<br><span class="text-muted">${__("Last Check-in")}</span></th>
+			<th>${__("Current Value")}</th><th>${__("Confidence")} %</th><th>${__("Note")}</th>
+		</tr></thead>
+		<tbody>${body}</tbody></table>`;
+}
+
+// While the user types: the current value shows its % (the same rule as update_measurable_targets
+// in okr.py), and a note box grows with its text.
+function bind_status_update_table($wrapper, rows) {
+	const grow = (textarea) => {
+		textarea.style.height = "auto";
+		textarea.style.height = `${textarea.scrollHeight + 2}px`;
+	};
+	$wrapper.on("input", '[data-field="current_value"]', (e) => {
+		const $tr = $(e.target).closest("tr[data-name]");
+		const row = rows.find((r) => r.name === $tr.attr("data-name"));
+		$tr.find(".okr-su-percent").text(`${key_result_percent(row, e.target.value)} %`);
 	});
-	dialog.show();
+	$wrapper.on("input", "textarea", (e) => grow(e.target));
+	return () => $wrapper.find("textarea").each((_, textarea) => grow(textarea));
+}
+
+function key_result_percent(row, value) {
+	if (value === "") return Math.round(row.percent_complete || 0);
+	const span = flt(row.committed_target) - flt(row.baseline_value);
+	if (!span) return flt(value) >= flt(row.committed_target) ? 100 : 0;
+	const percent = ((flt(value) - flt(row.baseline_value)) / span) * 100;
+	return Math.round(Math.min(Math.max(percent, 0), 100));
+}
+
+function read_status_update_rows(dialog) {
+	return dialog.fields_dict.rows_html.$wrapper
+		.find("tr[data-name]")
+		.toArray()
+		.map((tr) => {
+			const value = (field) => $(tr).find(`[data-field="${field}"]`).val();
+			return {
+				name: tr.dataset.name,
+				current_value: value("current_value"),
+				confidence: value("confidence"),
+				notes: value("notes"),
+			};
+		});
 }
 
 // Add form handler for Measurable child table to ensure progress section is visible
@@ -640,6 +736,15 @@ function getStoredParentKraForRow(measurables, rowIndex) {
 	return count > 1 ? metric_name + '||' + rowIndex : metric_name;
 }
 
+// A key result fed by child OKRs takes their confidence (#2365): read-only in its row form.
+// The df is copied, so only this row's control changes.
+function set_confidence_read_only(grid_row) {
+	const field = grid_row.grid_form && grid_row.grid_form.fields_dict.confidence;
+	if (!field) return;
+	field.df = { ...field.df, read_only: 1 };
+	field.refresh();
+}
+
 // Add child KRA progress to a specific measurable row
 function addChildKRAProgressToSpecificRow(frm, cdt, cdn) {
 	if (!frm.doc.name || frm.is_new()) {
@@ -755,6 +860,7 @@ function addChildKRAProgressToSpecificRow(frm, cdt, cdn) {
 								html_field.html(childProgressHtml);
 								console.log('✅ Child progress HTML successfully updated in field for:', metric_name);
 							}
+							set_confidence_read_only(grid_row);
 						}
 					}, 200);
 
