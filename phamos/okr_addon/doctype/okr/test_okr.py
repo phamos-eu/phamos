@@ -126,6 +126,7 @@ class TestOKR(FrappeTestCase):
 		)
 
 	def test_check_in_writes_one_comment_with_a_line_per_changed_key_result(self):
+		self._set_levels()
 		okr = self._okr(
 			"Sales",
 			okr_type="Company",
@@ -162,6 +163,7 @@ class TestOKR(FrappeTestCase):
 		self.assertEqual(str(okr.next_check_in), add_days(nowdate(), 7))
 
 	def test_a_form_edit_of_a_key_result_writes_the_same_comment(self):
+		self._set_levels()
 		okr = self._okr("Form", okr_type="Company", measurables=[self._row(kr_title="Revenue")])
 		self.assertIsNone(okr.last_check_in)
 		self.assertEqual(self._comments(okr), [])
@@ -187,6 +189,37 @@ class TestOKR(FrappeTestCase):
 
 		self.assertEqual(str(okr.last_check_in), add_days(nowdate(), -3))
 		self.assertEqual(str(okr.next_check_in), add_days(nowdate(), 11))
+
+	def test_okr_keeps_its_last_check_in_while_no_key_result_has_one(self):
+		okr = self._okr("Old", okr_type="Company", check_in_frequency="Weekly", measurables=[self._row()])
+		okr.db_set("last_check_in", add_days(nowdate(), -10))
+		okr.reload()
+
+		okr.title = "Old, renamed"
+		okr.save()
+
+		self.assertEqual(str(okr.last_check_in), add_days(nowdate(), -10))
+
+	def test_okr_without_check_in_frequency_has_no_next_check_in(self):
+		# A new OKR gets the first option, Weekly; older OKRs can have no frequency.
+		okr = self._okr("No rhythm", okr_type="Company", measurables=[self._row()])
+		okr.db_set("check_in_frequency", "")
+		frappe.db.set_value("Measurable", okr.measurables[0].name, "last_check_in", add_days(nowdate(), -3))
+		okr.reload()
+		okr.save()
+
+		self.assertEqual(str(okr.last_check_in), add_days(nowdate(), -3))
+		self.assertIsNone(okr.next_check_in)
+
+	def test_check_in_refuses_values_that_are_not_numbers(self):
+		okr = self._okr("Numbers", okr_type="Company", measurables=[self._row()])
+		name = okr.measurables[0].name
+		for row in (
+			{"name": name, "current_value": "abc", "confidence": 70, "notes": ""},
+			{"name": name, "current_value": 5, "confidence": "high", "notes": ""},
+		):
+			with self.assertRaisesRegex(frappe.ValidationError, "is not a number"):
+				check_in(okr.name, [row])
 
 	def _employee_user(self, email):
 		"""A user with only the Employee role; ERPNext keeps that role only on a user with an Employee record."""

@@ -522,14 +522,16 @@ class OKR(Document):
             self.add_comment("Comment", f"<b>{_('Status Update')}</b><br>" + "<br><br>".join(lines))
 
     def set_check_in_dates(self):
-        """Last Check-in: the newest of the key results; Next Check-in: that date plus the frequency (#2365)."""
+        """Last Check-in: the newest of the key results; Next Check-in: that date plus the frequency (#2365).
+
+        An OKR whose key results have no date yet keeps its Last Check-in (from before #2365).
+        Without a Check-in Frequency there is no Next Check-in.
+        """
         dates = [getdate(row.last_check_in) for row in self.measurables or [] if row.last_check_in]
-        self.last_check_in = max(dates) if dates else None
-        self.next_check_in = (
-            add_days(self.last_check_in, CHECK_IN_DAYS.get(self.check_in_frequency, 7))
-            if self.last_check_in
-            else None
-        )
+        if dates:
+            self.last_check_in = max(dates)
+        days = CHECK_IN_DAYS.get(self.check_in_frequency)
+        self.next_check_in = add_days(self.last_check_in, days) if self.last_check_in and days else None
 
     def update_parent_progress(self):
         """The parent's key result rows and progress follow this child (#2309).
@@ -1019,6 +1021,20 @@ def _check_in_line(old, row):
     return line
 
 
+def _check_in_number(value, row):
+    """value as a number; a clear error when it is not one (#2365). An empty value is 0."""
+    if value in (None, ""):
+        return 0.0
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        frappe.throw(
+            _("Key result {0}: {1} is not a number.").format(
+                frappe.bold(row.kr_title or row.idx), escape_html(str(value))
+            )
+        )
+
+
 def _number(value):
     return "–" if value is None else f"{round(flt(value), 2):g}"
 
@@ -1128,8 +1144,8 @@ def check_in(okr: str, rows: str | list) -> None:
                 )
             )
         value = update.get("current_value")
-        row.current_value = None if value in (None, "") else flt(value)
-        row.confidence = flt(update.get("confidence"))
+        row.current_value = None if value in (None, "") else _check_in_number(value, row)
+        row.confidence = _check_in_number(update.get("confidence"), row)
         row.notes = update.get("notes") or ""
     doc.flags.ignore_permissions = is_responsible
     doc.save()
