@@ -4,11 +4,14 @@
 import re
 import frappe
 from frappe import _
-from frappe.utils import nowdate, add_days, add_months, getdate, escape_html, get_fullname
+from frappe.utils import nowdate, add_days, add_months, getdate, escape_html, flt, get_fullname
 from frappe.model.document import Document
 
 # ID format: YYYY-Qx-#### (e.g. 2026-Q1-0001)
 OKR_ID_PATTERN = re.compile(r"^\d{4}-Q[1-4]-\d{4}$")
+
+# Days from the last check-in to the next one, by Check-in Frequency
+CHECK_IN_DAYS = {"Weekly": 7, "Bi-weekly": 14, "Monthly": 30}
 
 
 def get_next_okr_id(target_date=None):
@@ -53,6 +56,7 @@ class OKR(Document):
         self.set_key_result_dates()
         self.set_key_results()
         self.validate_measurables()
+        self.validate_confidence()
         self.validate_parent_links()
         self.validate_and_update_is_group()
 
@@ -171,16 +175,40 @@ class OKR(Document):
             filtered.append(item)
         return filtered, cancelled_links
 
+    def validate_confidence(self):
+        """A key result's confidence is 1 to 100 % (#2365).
+
+        Checked on new and changed rows only, so old rows without a confidence do not block a save.
+        A row fed by child OKRs is not checked: its confidence is calculated.
+        """
+        before = self.get_doc_before_save()
+        old_confidence = {row.name: row.confidence for row in (before.measurables if before else [])}
+        by_row, _unlinked = self.child_okrs_by_row()
+        for row, children in zip(self.measurables or [], by_row, strict=True):
+            if children or (
+                row.name in old_confidence and flt(old_confidence[row.name]) == flt(row.confidence)
+            ):
+                continue
+            if not 1 <= flt(row.confidence) <= 100:
+                frappe.throw(
+                    _("Confidence of key result {0} must be between 1 and 100 %.").format(
+                        frappe.bold(row.kr_title or row.idx)
+                    ),
+                    title=_("Confidence"),
+                )
+
     def before_save(self):
-        self.update_measurable_targets()
-        # Calculate and update progress based on measurables
-        self.progress = self.calculate_progress()
+        by_row, unlinked = self.child_okrs_by_row()
+        self.update_measurable_targets(by_row)
+        self.progress = self.calculate_progress(unlinked)
+        self.confidence_level = self.calculate_confidence(unlinked)
         # Calculate OKR score (0.0-1.0)
         self.okr_score = self.calculate_okr_score()
-        # Set next check-in date
-        self.set_next_check_in()
+        self.record_check_ins(by_row)
+        self.set_check_in_dates()
 
     def on_update(self):
+        self.post_check_in_comment()
         self.relink_child_okrs()
         self.update_parent_progress()
 
@@ -201,25 +229,60 @@ class OKR(Document):
         if self.parent_okr and frappe.db.exists("OKR", self.parent_okr):
             frappe.get_doc("OKR", self.parent_okr).refresh_progress(leaving_child=self.name)
 
-    def calculate_progress(self):
-        """Progress: the average of the key result rows and the direct child OKRs, each counted once (#2309).
+    def calculate_progress(self, unlinked=None):
+        """Progress: the average of the key result rows and of the child OKRs that feed no row (#2365).
 
-        A child OKR that feeds a key result row counts in that row and as itself.
+        A child OKR that feeds a key result row counts only through that row.
+        unlinked: the child OKRs that feed no row, as child_okrs_by_row gives them.
         """
-        values = self.key_result_percents() + self.child_okr_progress_values()
+        values = self.key_result_percents() + self.child_okr_progress_values(unlinked)
         return sum(values) / len(values) if values else 0
+
+    def calculate_confidence(self, unlinked=None):
+        """Confidence: the average over the same sources as Progress, of those that have one (#2365).
+
+        0 means no confidence: a key result has 1 to 100 %.
+        """
+        if unlinked is None:
+            unlinked = self.child_okrs_by_row()[1]
+        values = [row.confidence for row in self.measurables or []]
+        return _average_confidence(values + [child.confidence_level for child in unlinked])
 
     def key_result_percents(self):
         return [row.percent_complete for row in self.measurables or [] if row.percent_complete is not None]
 
-    def child_okr_progress_values(self):
-        """Progress of the direct child OKRs; a child being deleted (flags.leaving_child) is left out."""
-        if not self.name:
-            return []
+    def child_okr_progress_values(self, unlinked=None):
+        """Progress of the direct child OKRs that feed no key result row."""
+        if unlinked is None:
+            unlinked = self.child_okrs_by_row()[1]
+        return [child.progress or 0 for child in unlinked]
+
+    def child_okrs_by_row(self):
+        """The direct child OKRs, split by the key result row they feed (#2365).
+
+        Returns (by_row, unlinked): by_row has one list per row of self.measurables, with the
+        children whose Parent KR points at that row; unlinked has the children that feed no row.
+        A child being deleted (flags.leaving_child) is left out.
+        """
+        rows = self.measurables or []
+        if not self.name or self.is_new():
+            return [[] for _row in rows], []
         filters = {"parent_okr": self.name}
         if self.flags.leaving_child:
             filters["name"] = ["!=", self.flags.leaving_child]
-        return [progress or 0 for progress in frappe.get_all("OKR", filters=filters, pluck="progress")]
+        children = frappe.get_all(
+            "OKR", filters=filters, fields=["name", "parent_kra", "progress", "confidence_level"]
+        )
+        row_of = {
+            _stored_parent_kra_for_measurable(self, row, i): i
+            for i, row in enumerate(rows)
+            if row.metric_name
+        }
+        by_row, unlinked = [[] for _row in rows], []
+        for child in children:
+            i = row_of.get(child.parent_kra) if child.parent_kra else None
+            (unlinked if i is None else by_row[i]).append(child)
+        return by_row, unlinked
 
     def calculate_okr_score(self):
         """Calculate OKR score (0.0-1.0) based on KR achievement"""
@@ -370,18 +433,20 @@ class OKR(Document):
         if self.okr_type != "Company" and not self.parent_okr:
             frappe.msgprint("Consider linking this OKR to a Company OKR for better alignment")
 
-    def update_measurable_targets(self):
-        """Update measurable percent complete for all measurables"""
-        for i, measurable in enumerate(self.measurables or []):
+    def update_measurable_targets(self, by_row=None):
+        """Set % Complete of every key result row.
+
+        A row fed by child OKRs takes its % from their key results and its confidence from the
+        child OKRs (#2365). by_row: the child OKRs per row, as child_okrs_by_row gives them.
+        """
+        if by_row is None:
+            by_row = self.child_okrs_by_row()[0]
+        for measurable, child_okrs_with_kra in zip(self.measurables or [], by_row, strict=True):
             if not self.name or not measurable.metric_name:
                 continue
-            stored_kra = _stored_parent_kra_for_measurable(self, measurable, i)
-            filters = {"parent_okr": self.name, "parent_kra": stored_kra}
-            if self.flags.leaving_child:
-                filters["name"] = ["!=", self.flags.leaving_child]
-            child_okrs_with_kra = frappe.get_all("OKR", filters=filters, fields=["name"])
 
             if child_okrs_with_kra:
+                measurable.confidence = _average_confidence(c.confidence_level for c in child_okrs_with_kra)
                 total_measurable_progress = 0
                 valid_measurable_count = 0
                 for child_okr in child_okrs_with_kra:
@@ -430,22 +495,43 @@ class OKR(Document):
                 if measurable.percent_complete is None:
                     measurable.percent_complete = 0
 
-    def set_next_check_in(self):
-        """Set next check-in date based on frequency"""
-        if not self.check_in_frequency:
+    def record_check_ins(self, by_row):
+        """A key result row whose current value, confidence or note changed is checked in today (#2365).
+
+        Each such row gives one line in flags.check_in_lines; on_update posts them as one comment.
+        New rows and rows fed by child OKRs (their values are calculated) are not checked in.
+        by_row: the child OKRs per row, as child_okrs_by_row gives them.
+        """
+        self.flags.check_in_lines = []
+        before = self.get_doc_before_save()
+        if not before:
             return
+        old_rows = {row.name: row for row in before.measurables or []}
+        for row, children in zip(self.measurables or [], by_row, strict=True):
+            old = old_rows.get(row.name)
+            if not old or children or not _key_result_changed(old, row):
+                continue
+            row.last_check_in = nowdate()
+            self.flags.check_in_lines.append(_check_in_line(old, row))
 
-        if not self.last_check_in:
-            self.last_check_in = nowdate()
+    def post_check_in_comment(self):
+        """One comment for all key results checked in with this save (#2365)."""
+        lines = self.flags.check_in_lines
+        self.flags.check_in_lines = []
+        if lines:
+            self.add_comment("Comment", f"<b>{_('Status Update')}</b><br>" + "<br><br>".join(lines))
 
-        frequency_days = {
-            "Weekly": 7,
-            "Bi-weekly": 14,
-            "Monthly": 30
-        }
+    def set_check_in_dates(self):
+        """Last Check-in: the newest of the key results; Next Check-in: that date plus the frequency (#2365).
 
-        days_to_add = frequency_days.get(self.check_in_frequency, 7)
-        self.next_check_in = add_days(self.last_check_in, days_to_add)
+        An OKR whose key results have no date yet keeps its Last Check-in (from before #2365).
+        Without a Check-in Frequency there is no Next Check-in.
+        """
+        dates = [getdate(row.last_check_in) for row in self.measurables or [] if row.last_check_in]
+        if dates:
+            self.last_check_in = max(dates)
+        days = CHECK_IN_DAYS.get(self.check_in_frequency)
+        self.next_check_in = add_days(self.last_check_in, days) if self.last_check_in and days else None
 
     def update_parent_progress(self):
         """The parent's key result rows and progress follow this child (#2309).
@@ -461,7 +547,7 @@ class OKR(Document):
                 frappe.get_doc("OKR", name).refresh_progress()
 
     def refresh_progress(self, leaving_child=None, update_parents=True):
-        """Recalculate the key result rows, Progress and OKR Score; write only these values (#2309).
+        """Recalculate the key result rows, Progress, Confidence and OKR Score; write only these values (#2309).
 
         Runs for a parent when a child OKR is saved or deleted (leaving_child). No save: the
         parent's validation cannot block the child, and the parent keeps its `modified`, so a
@@ -469,13 +555,21 @@ class OKR(Document):
         unless update_parents is False (the patch recalculate_okr_progress does each OKR once).
         """
         self.flags.leaving_child = leaving_child
-        self.update_measurable_targets()
+        by_row, unlinked = self.child_okrs_by_row()
+        self.update_measurable_targets(by_row)
         for row in self.measurables or []:
             frappe.db.set_value(
-                "Measurable", row.name, "percent_complete", row.percent_complete, update_modified=False
+                "Measurable",
+                row.name,
+                {"percent_complete": row.percent_complete, "confidence": row.confidence},
+                update_modified=False,
             )
         self.db_set(
-            {"progress": self.calculate_progress(), "okr_score": self.calculate_okr_score()},
+            {
+                "progress": self.calculate_progress(unlinked),
+                "confidence_level": self.calculate_confidence(unlinked),
+                "okr_score": self.calculate_okr_score(),
+            },
             update_modified=False,
         )
         if update_parents and self.parent_okr and frappe.db.exists("OKR", self.parent_okr):
@@ -898,6 +992,53 @@ def _average(values):
     return sum(values) / len(values) if values else None
 
 
+def _average_confidence(values):
+    """The average of the confidences that are set, or 0 (no confidence) when none is (#2365)."""
+    return _average([flt(value) for value in values if flt(value) > 0]) or 0
+
+
+def _key_result_changed(old, row):
+    return (
+        flt(old.current_value) != flt(row.current_value)
+        or flt(old.confidence) != flt(row.confidence)
+        or (old.notes or "").strip() != (row.notes or "").strip()
+    )
+
+
+def _check_in_line(old, row):
+    """The comment line of a key result check-in, with its note when the note changed (#2365)."""
+    line = _("KR '{0}': value {1} → {2} ({3} %), confidence {4} → {5} %").format(
+        escape_html(row.kr_title or row.metric_name or ""),
+        _number(old.current_value),
+        _number(row.current_value),
+        _number(row.percent_complete),
+        _number(old.confidence),
+        _number(row.confidence),
+    )
+    note = (row.notes or "").strip()
+    if note and note != (old.notes or "").strip():
+        line += "<br>" + escape_html(note)
+    return line
+
+
+def _check_in_number(value, row):
+    """value as a number; a clear error when it is not one (#2365). An empty value is 0."""
+    if value in (None, ""):
+        return 0.0
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        frappe.throw(
+            _("Key result {0}: {1} is not a number.").format(
+                frappe.bold(row.kr_title or row.idx), escape_html(str(value))
+            )
+        )
+
+
+def _number(value):
+    return "–" if value is None else f"{round(flt(value), 2):g}"
+
+
 def okr_progress_status(percent, due_date, months=3, today=None) -> str:
     """done, overdue, behind or on track.
 
@@ -943,22 +1084,70 @@ def recalculate_measurable_progress(okr_name):
         return False
 
 
-@frappe.whitelist(methods=["POST"])
-def check_in(okr: str, update: str, confidence_level: float, risk_status: str):
-    """Record a check-in as a comment on the OKR and set its check-in date, confidence and risk.
+@frappe.whitelist(methods=["GET"])
+def get_status_update_rows(okr: str) -> list[dict]:
+    """The key result rows for the Status Update dialog (#2365).
 
-    Progress is not set here: it is calculated from the KR rows when the OKR is saved.
+    fed is True for a row fed by child OKRs: its % and confidence are calculated, so it is read-only.
     """
     doc = frappe.get_doc("OKR", okr)
-    doc.check_permission("write")
-    doc.add_comment(
-        "Comment",
-        frappe._("Check-in: confidence {0}%, risk {1}").format(f"{confidence_level:g}", frappe._(risk_status))
-        + f"<br>{escape_html(update)}",
-    )
-    doc.last_check_in = nowdate()
-    doc.confidence_level = confidence_level
-    doc.risk_status = risk_status
+    doc.check_permission("read")
+    by_row, _unlinked = doc.child_okrs_by_row()
+    return [
+        {
+            "name": row.name,
+            "title": row.kr_title or row.metric_name,
+            "baseline_value": row.baseline_value,
+            "committed_target": row.committed_target,
+            "target_date": row.time_bound or doc.target_date,
+            "last_check_in": row.last_check_in,
+            "current_value": row.current_value,
+            "percent_complete": row.percent_complete,
+            "confidence": row.confidence,
+            "notes": row.notes,
+            "fed": bool(children),
+        }
+        for row, children in zip(doc.measurables or [], by_row, strict=True)
+    ]
+
+
+@frappe.whitelist(methods=["POST"])
+def check_in(okr: str, rows: str | list) -> None:
+    """Status update (#2365): set the current value, confidence and note of key result rows, then save.
+
+    rows: [{"name", "current_value", "confidence", "notes"}], one per key result row to update.
+    The OKR's responsible person may do this with read access only (the Employee role); other users
+    need write access. Rows fed by child OKRs are refused: their values are calculated.
+    The save writes the history comment and the check-in dates (OKR.record_check_ins).
+    """
+    doc = frappe.get_doc("OKR", okr)
+    is_responsible = bool(doc.responsible_person) and doc.responsible_person == frappe.session.user
+    doc.check_permission("read" if is_responsible else "write")
+    by_row, _unlinked = doc.child_okrs_by_row()
+    rows_by_name = {
+        row.name: (row, children) for row, children in zip(doc.measurables or [], by_row, strict=True)
+    }
+    updates = frappe.parse_json(rows) or []
+    if not isinstance(updates, list):
+        updates = [updates]
+    for update in updates:
+        name = update.get("name") if isinstance(update, dict) else None
+        if not isinstance(name, str) or name not in rows_by_name:
+            frappe.throw(
+                _("Key result {0} is not part of OKR {1}.").format(escape_html(str(name)), escape_html(okr))
+            )
+        row, children = rows_by_name[name]
+        if children:
+            frappe.throw(
+                _("Key result {0} is calculated from its child OKRs. Update the child OKRs instead.").format(
+                    frappe.bold(row.kr_title or row.idx)
+                )
+            )
+        value = update.get("current_value")
+        row.current_value = None if value in (None, "") else _check_in_number(value, row)
+        row.confidence = _check_in_number(update.get("confidence"), row)
+        row.notes = update.get("notes") or ""
+    doc.flags.ignore_permissions = is_responsible
     doc.save()
 
 

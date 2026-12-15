@@ -7,6 +7,7 @@ from frappe.utils import nowdate, add_days, getdate
 from phamos.okr_addon.doctype.okr.okr import (
 	OKR_ID_PATTERN,
 	check_in,
+	get_status_update_rows,
 	get_next_okr_id,
 	get_parent_kr_options,
 	get_okr_progress,
@@ -117,33 +118,163 @@ class TestOKR(FrappeTestCase):
 		child_okr.delete()
 		parent_okr.delete()
 
-	def test_check_in_records_a_comment_and_updates_the_okr(self):
-		okr = frappe.get_doc({**self.test_okr_data, "check_in_frequency": "Weekly"}).insert()
-		progress_before = okr.progress
-
-		check_in(okr.name, "Two offers sent, one signed.", 60, "Yellow")
-
-		okr.reload()
-		self.assertEqual(str(okr.last_check_in), nowdate())
-		self.assertEqual(str(okr.next_check_in), add_days(nowdate(), 7))
-		self.assertEqual(okr.confidence_level, 60)
-		self.assertEqual(okr.risk_status, "Yellow")
-		self.assertEqual(okr.progress, progress_before)
-		comments = frappe.get_all(
+	def _comments(self, okr):
+		return frappe.get_all(
 			"Comment",
 			filters={"reference_doctype": "OKR", "reference_name": okr.name, "comment_type": "Comment"},
 			pluck="content",
 		)
-		self.assertEqual(len(comments), 1)
-		self.assertIn("Two offers sent, one signed.", comments[0])
-		self.assertIn("60", comments[0])
-		self.assertIn("Yellow", comments[0])
 
-	def test_check_in_needs_write_permission(self):
-		okr = frappe.get_doc(self.test_okr_data.copy()).insert()
-		frappe.set_user("Guest")
+	def test_check_in_writes_one_comment_with_a_line_per_changed_key_result(self):
+		self._set_levels()
+		okr = self._okr(
+			"Sales",
+			okr_type="Company",
+			check_in_frequency="Weekly",
+			measurables=[
+				self._row(kr_title="Win customers", current_value=2),
+				self._row(kr_title="Send offers", current_value=4),
+				self._row(kr_title="Unchanged", current_value=1),
+			],
+		)
+		won, offers, unchanged = okr.measurables
+
+		check_in(
+			okr.name,
+			[
+				{"name": won.name, "current_value": 3, "confidence": 80, "notes": "One more signed."},
+				{"name": offers.name, "current_value": 4, "confidence": 70, "notes": "No change this week."},
+				{"name": unchanged.name, "current_value": 1, "confidence": 70, "notes": ""},
+			],
+		)
+
+		okr.reload()
+		comments = self._comments(okr)
+		self.assertEqual(len(comments), 1)
+		self.assertIn("KR 'Win customers': value 2 → 3 (30 %), confidence 70 → 80 %", comments[0])
+		self.assertIn("One more signed.", comments[0])
+		self.assertIn("KR 'Send offers': value 4 → 4 (40 %), confidence 70 → 70 %", comments[0])
+		self.assertNotIn("Unchanged", comments[0])
+		won, offers, unchanged = okr.measurables
+		self.assertEqual([str(r.last_check_in) for r in (won, offers)], [nowdate()] * 2)
+		self.assertIsNone(unchanged.last_check_in)
+		self.assertEqual(okr.confidence_level, round((80 + 70 + 70) / 3, 9))
+		self.assertEqual(str(okr.last_check_in), nowdate())
+		self.assertEqual(str(okr.next_check_in), add_days(nowdate(), 7))
+
+	def test_a_form_edit_of_a_key_result_writes_the_same_comment(self):
+		self._set_levels()
+		okr = self._okr("Form", okr_type="Company", measurables=[self._row(kr_title="Revenue")])
+		self.assertIsNone(okr.last_check_in)
+		self.assertEqual(self._comments(okr), [])
+
+		okr.measurables[0].current_value = 5
+		okr.save()
+
+		comments = self._comments(okr)
+		self.assertEqual(len(comments), 1)
+		self.assertIn("KR 'Revenue': value 0 → 5 (50 %), confidence 70 → 70 %", comments[0])
+		self.assertEqual(str(okr.measurables[0].last_check_in), nowdate())
+
+	def test_okr_check_in_dates_come_from_its_key_results(self):
+		okr = self._okr(
+			"Dates", okr_type="Company", check_in_frequency="Bi-weekly", measurables=[self._row()]
+		)
+		self.assertIsNone(okr.last_check_in)
+		self.assertIsNone(okr.next_check_in)
+
+		frappe.db.set_value("Measurable", okr.measurables[0].name, "last_check_in", add_days(nowdate(), -3))
+		okr.reload()
+		okr.save()
+
+		self.assertEqual(str(okr.last_check_in), add_days(nowdate(), -3))
+		self.assertEqual(str(okr.next_check_in), add_days(nowdate(), 11))
+
+	def test_okr_keeps_its_last_check_in_while_no_key_result_has_one(self):
+		okr = self._okr("Old", okr_type="Company", check_in_frequency="Weekly", measurables=[self._row()])
+		okr.db_set("last_check_in", add_days(nowdate(), -10))
+		okr.reload()
+
+		okr.title = "Old, renamed"
+		okr.save()
+
+		self.assertEqual(str(okr.last_check_in), add_days(nowdate(), -10))
+
+	def test_okr_without_check_in_frequency_has_no_next_check_in(self):
+		# A new OKR gets the first option, Weekly; older OKRs can have no frequency.
+		okr = self._okr("No rhythm", okr_type="Company", measurables=[self._row()])
+		okr.db_set("check_in_frequency", "")
+		frappe.db.set_value("Measurable", okr.measurables[0].name, "last_check_in", add_days(nowdate(), -3))
+		okr.reload()
+		okr.save()
+
+		self.assertEqual(str(okr.last_check_in), add_days(nowdate(), -3))
+		self.assertIsNone(okr.next_check_in)
+
+	def test_check_in_refuses_values_that_are_not_numbers(self):
+		okr = self._okr("Numbers", okr_type="Company", measurables=[self._row()])
+		name = okr.measurables[0].name
+		for row in (
+			{"name": name, "current_value": "abc", "confidence": 70, "notes": ""},
+			{"name": name, "current_value": 5, "confidence": "high", "notes": ""},
+		):
+			with self.assertRaisesRegex(frappe.ValidationError, "is not a number"):
+				check_in(okr.name, [row])
+
+	def _employee_user(self, email):
+		"""A user with only the Employee role; ERPNext keeps that role only on a user with an Employee record."""
+		from erpnext.setup.doctype.employee.test_employee import make_employee
+
+		make_employee(email)
+		user = frappe.get_doc("User", email)
+		user.remove_roles(*[row.role for row in user.roles])
+		user.add_roles("Employee")
+		return email
+
+	def test_responsible_person_with_only_employee_can_check_in(self):
+		owner = self._employee_user("okr-owner@example.com")
+		other = self._employee_user("okr-other@example.com")
+		okr = self._okr("Mine", okr_type="Company", responsible_person=owner, measurables=[self._row()])
+		row = {"name": okr.measurables[0].name, "current_value": 6, "confidence": 60, "notes": ""}
+
+		frappe.set_user(other)
 		with self.assertRaises(frappe.PermissionError):
-			check_in(okr.name, "Update", 50, "Green")
+			check_in(okr.name, [row])
+
+		frappe.set_user(owner)
+		check_in(okr.name, [row])
+		frappe.set_user("Administrator")
+		self.assertEqual(frappe.db.get_value("Measurable", row["name"], "current_value"), 6)
+
+	def test_check_in_refuses_a_key_result_fed_by_child_okrs(self):
+		self._set_levels()
+		parent = self._okr("Parent", okr_type="Company", measurables=[self._row()])
+		self._okr("Child", okr_type="Company", parent_okr=parent.name, parent_kra="Company KR")
+		parent.reload()
+
+		with self.assertRaises(frappe.ValidationError):
+			check_in(
+				parent.name,
+				[{"name": parent.measurables[0].name, "current_value": 9, "confidence": 90, "notes": ""}],
+			)
+
+	def test_check_in_refuses_rows_that_are_not_key_results_of_the_okr(self):
+		okr = self._okr("Rows", okr_type="Company", measurables=[self._row()])
+		other = self._okr("Other", okr_type="Company", measurables=[self._row()])
+		for rows in (["not a row"], [{"name": ["a list"]}], [{"name": other.measurables[0].name}]):
+			with self.assertRaises(frappe.ValidationError):
+				check_in(okr.name, rows)
+
+	def test_status_update_rows_mark_rows_fed_by_child_okrs(self):
+		self._set_levels()
+		parent = self._okr(
+			"Parent", okr_type="Company", measurables=[self._row(kr_title="Fed"), self._row(kr_title="Own")]
+		)
+		self._okr("Child", okr_type="Company", parent_okr=parent.name, parent_kra="Company KR||0")
+
+		rows = get_status_update_rows(parent.name)
+
+		self.assertEqual([(r["title"], r["fed"]) for r in rows], [("Fed", True), ("Own", False)])
 
 	# Parent rules (#2309): a parent is due today or later, and of the same or a higher level.
 
@@ -327,19 +458,19 @@ class TestOKR(FrappeTestCase):
 		)
 		parent.reload()
 		self.assertEqual([round(r.percent_complete) for r in parent.measurables], [50, 20])
-		# Progress: the rows (50, 20) and the child (20), each counted once
-		self.assertEqual(round(parent.progress), 30)
+		# Progress: the rows (50, 20); the child counts only through the row it feeds (#2365)
+		self.assertEqual(round(parent.progress), 35)
 
 		child.measurables[0].current_value = 8
 		child.save()
 
 		parent.reload()
 		self.assertEqual(round(parent.measurables[1].percent_complete), 80)
-		self.assertEqual(round(parent.progress), 70)
+		self.assertEqual(round(parent.progress), 65)
 		progress = get_okr_progress(parent.name)
 		self.assertEqual(round(progress["kr_progress"]), 65)
-		self.assertEqual(round(progress["child_progress"]), 80)
-		self.assertEqual(round(progress["progress"]), 70)
+		self.assertIsNone(progress["child_progress"])
+		self.assertEqual(round(progress["progress"]), 65)
 
 		child.delete()
 
@@ -532,6 +663,105 @@ class TestOKR(FrappeTestCase):
 		self.assertEqual(frappe.db.get_value("OKR", broken.name, "progress"), 90)
 		self.assertEqual(round(frappe.db.get_value("OKR", fine.name, "progress")), 20)
 		self.assertTrue(frappe.db.exists("Error Log", {"method": f"recalculate_okr_progress: {broken.name}"}))
+
+	# Key results drive the OKR (#2365).
+
+	def test_progress_counts_own_key_results_and_unlinked_child_okrs_once(self):
+		self._set_levels()
+		parent = self._okr(
+			"Parent", okr_type="Company", measurables=[self._row(current_value=5), self._row()]
+		)
+		self._okr(
+			"Linked",
+			okr_type="Company",
+			parent_okr=parent.name,
+			parent_kra="Company KR||1",
+			measurables=[self._row(current_value=2)],
+		)
+		self._okr(
+			"Loose", okr_type="Company", parent_okr=parent.name, measurables=[self._row(current_value=8)]
+		)
+
+		parent.reload()
+		# Rows 50 and 20 (fed by Linked), and Loose (80); Linked is not counted a second time
+		self.assertEqual(round(parent.progress), 50)
+
+	def test_confidence_is_the_average_of_key_results_and_unlinked_child_okrs(self):
+		self._set_levels()
+		parent = self._okr(
+			"Parent", okr_type="Company", measurables=[self._row(confidence=60), self._row(confidence=80)]
+		)
+		self.assertEqual(parent.confidence_level, 70)
+
+		self._okr("Loose", okr_type="Company", parent_okr=parent.name, measurables=[self._row(confidence=40)])
+		parent.reload()
+		self.assertEqual(parent.confidence_level, 60)
+
+	def test_okr_without_key_results_or_children_has_no_confidence(self):
+		okr = self._okr("Empty", okr_type="Company")
+		self.assertFalse(okr.confidence_level)
+
+	def test_new_key_result_starts_with_70_percent_confidence(self):
+		okr = self._okr("Default", okr_type="Company", measurables=[self._row()])
+		self.assertEqual(okr.measurables[0].confidence, 70)
+
+	def test_key_result_confidence_is_1_to_100_percent(self):
+		with self.assertRaises(frappe.ValidationError):
+			self._okr("Zero", okr_type="Company", measurables=[self._row(confidence=0)])
+		self._okr("One", okr_type="Company", measurables=[self._row(confidence=1)])
+
+	def test_key_result_fed_by_child_okrs_takes_their_progress_and_confidence(self):
+		self._set_levels()
+		parent = self._okr("Parent", okr_type="Company", measurables=[self._row(confidence=90)])
+		for confidence in (40, 60):
+			self._okr(
+				f"Child {confidence}",
+				okr_type="Company",
+				parent_okr=parent.name,
+				parent_kra="Company KR",
+				measurables=[self._row(current_value=5, confidence=confidence)],
+			)
+
+		parent.reload()
+		self.assertEqual(round(parent.measurables[0].percent_complete), 50)
+		self.assertEqual(parent.measurables[0].confidence, 50)
+		self.assertEqual(parent.confidence_level, 50)
+
+	def test_okr_has_no_risk_status_and_calculated_confidence(self):
+		meta = frappe.get_meta("OKR")
+		self.assertFalse(meta.has_field("risk_status"))
+		self.assertTrue(meta.get_field("confidence_level").read_only)
+
+	def test_patch_gives_key_results_the_okr_confidence_and_drops_the_double_count(self):
+		from phamos.patches.v1_0.key_result_confidence import execute
+
+		self._set_levels()
+		parent = self._okr(
+			"Parent", okr_type="Company", measurables=[self._row(current_value=5), self._row()]
+		)
+		child = self._okr(
+			"Child",
+			okr_type="Company",
+			parent_okr=parent.name,
+			parent_kra="Company KR||1",
+			measurables=[self._row(current_value=2)],
+		)
+		# Data from before #2365: a typed OKR confidence, rows without one, progress with the double count
+		for name, confidence in ((parent.name, 60), (child.name, 40)):
+			frappe.db.set_value("OKR", name, "confidence_level", confidence, update_modified=False)
+			frappe.db.set_value("Measurable", {"parent": name}, "confidence", 0, update_modified=False)
+		frappe.db.set_value("OKR", parent.name, "progress", 30, update_modified=False)
+
+		execute()
+
+		parent.reload()
+		self.assertEqual(parent.measurables[0].confidence, 60)
+		# Row 2 is fed by Child, so it takes Child's confidence
+		self.assertEqual(parent.measurables[1].confidence, 40)
+		self.assertEqual(frappe.db.get_value("OKR", child.name, "confidence_level"), 40)
+		self.assertEqual(parent.confidence_level, 50)
+		# Rows 50 and 20; Child counts only through row 2
+		self.assertEqual(round(parent.progress), 35)
 
 	# Target dates are required (#2364).
 

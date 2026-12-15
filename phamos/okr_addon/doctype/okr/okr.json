@@ -25,7 +25,6 @@
   "progress",
   "confidence_level",
   "column_break_llwk",
-  "risk_status",
   "okr_score",
   "section_break_jrnw",
   "measurables",
@@ -105,20 +104,12 @@
    "read_only": 1
   },
   {
-   "default": "70",
-   "description": "How confident are you in achieving this OKR?",
+   "description": "Average confidence of the key results and of the child OKRs that feed no key result",
    "fieldname": "confidence_level",
    "fieldtype": "Percent",
    "in_list_view": 1,
-   "label": "Confidence Level (0 - 100 %)"
-  },
-  {
-   "default": "Green",
-   "fieldname": "risk_status",
-   "fieldtype": "Select",
-   "in_list_view": 1,
-   "label": "Risk Status",
-   "options": "Green\nYellow\nRed"
+   "label": "Confidence Level (0 - 100 %)",
+   "read_only": 1
   },
   {
    "description": "Score from 0.0 to 1.0 based on KR achievement",
@@ -227,7 +218,7 @@
    "link_fieldname": "parent_okr"
   }
  ],
- "modified": "2026-12-14 17:00:00.000000",
+ "modified": "2026-12-15 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "OKR Addon",
  "name": "OKR",
