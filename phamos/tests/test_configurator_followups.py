@@ -1185,6 +1185,10 @@ class TestHardwareDevices(FollowupTestBase):
 		self.assertEqual(frappe.db.count("Configurator Device"), 8)
 		self.assertEqual(frappe.db.get_value("Configurator Device", "Scales", "label_de"), "Industriewaagen")
 
+	def test_other_and_none_cannot_be_devices(self):
+		for name in ("Other", " none "):
+			self.assertRaises(frappe.ValidationError, self.device, name, 90)
+
 	def test_sales_manager_maintains_devices_and_only_system_manager_deletes(self):
 		perms = {p.role: p for p in frappe.get_meta("Configurator Device").permissions if not p.permlevel}
 		self.assertTrue(perms["Sales Manager"].create and perms["Sales Manager"].write)

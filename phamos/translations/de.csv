@@ -4611,3 +4611,4 @@ Key result {0}: {1} is not a number.,Key Result {0}: {1} ist keine Zahl.
 Configurator Device,Konfigurator-Gerät
 German Label,Deutsche Bezeichnung
 Device,Gerät
+"""Other"" and ""None"" are always offered after the devices; please choose another name.",„Andere“ und „Keine“ stehen immer nach den Geräten; bitte einen anderen Namen wählen.

@@ -30,7 +30,8 @@
    "fieldname": "label_de",
    "fieldtype": "Data",
    "in_list_view": 1,
-   "label": "German Label"
+   "label": "German Label",
+   "allow_in_quick_entry": 1
   },
   {
    "fieldname": "column_break_1",
@@ -50,7 +51,8 @@
    "fieldname": "sort_order",
    "fieldtype": "Int",
    "in_list_view": 1,
-   "label": "Sort Order"
+   "label": "Sort Order",
+   "allow_in_quick_entry": 1
   },
   {
    "fieldname": "section_break_1",
@@ -110,5 +112,6 @@
  "sort_order": "ASC",
  "states": [],
  "title_field": "device",
- "track_changes": 1
+ "track_changes": 1,
+ "quick_entry": 1
 }
