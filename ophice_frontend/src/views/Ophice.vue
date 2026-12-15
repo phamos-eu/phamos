@@ -3562,21 +3562,20 @@ function blocked(x, y) {
 	return others.value.some((o) => !o.offline && Math.hypot(o.x - x, o.y - y) < MIN_DISTANCE)
 }
 
-/**
- * A stop on top of someone: my chip slides on along the way it walked until it covers nobody, so
- * no chip hides another (#2356). Walking over them is fine; only where it comes to rest counts.
- */
 /** Where my chip comes to rest after a stop along `dir`: off other chips, inside the space it stopped in. */
 function restSpot(dir) {
 	const home = areaAt(me.value)?.name
 	const { x, y } = slideOff(me.value, dir, others.value, MIN_DISTANCE, {
-		cols: me.value.cols,
-		rows: me.value.rows,
+		...gridSize(),
 		keep: (spot) => areaAt(spot)?.name === home,
 	})
 	return [x, y]
 }
 
+/**
+ * A stop on top of someone: my chip slides on along the way it walked until it covers nobody, so
+ * no chip hides another (#2356). Walking over them is fine; only where it comes to rest counts.
+ */
 function restOffOthers(dir = lastDir) {
 	if (!me.value || !blocked(me.value.x, me.value.y)) return
 	moveTo(...restSpot(dir))
