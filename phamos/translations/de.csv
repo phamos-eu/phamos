@@ -3733,3 +3733,31 @@ Confirm,Bestätigen
 Required: the other side reads it before deciding.,"Pflichtfeld: Die andere Seite liest ihn, bevor sie entscheidet."
 The dates are proposed; the target level was not: {0},"Die Termine sind vorgeschlagen, das Ziel-Level nicht: {0}"
 "A dashed outline shows the dates someone proposed for a chapter, and “proposed” marks a chapter with an open proposal. Open the chapter to agree or reject it.","Ein gestrichelter Rahmen zeigt die für ein Kapitel vorgeschlagenen Termine, „vorgeschlagen“ markiert ein Kapitel mit offenem Vorschlag. Öffnen Sie das Kapitel, um zuzustimmen oder abzulehnen."
+OKR Review,OKR-Review
+Key Results,Key Results
+Key Result,Key Result
+on track,im Plan
+behind,im Verzug
+done,erledigt
+no date,ohne Datum
+On track,Im Plan
+Behind,Im Verzug
+Overdue key results,Überfällige Key Results
+No change in 14 days,Seit 14 Tagen unverändert
+Time used,Verstrichene Zeit
+Days left,Verbleibende Tage
+No OKRs match these filters.,Keine OKRs passen zu diesen Filtern.
+No key results,Keine Key Results
+Status Update,Status-Update
+Confidence,Zuversicht
+Last Check-in,Letzter Check-in
+Current Value,Aktueller Wert
+Baseline → Target,Ausgangswert → Ziel
+Calculated from the child OKRs,Aus den untergeordneten OKRs berechnet
+Add key results to this OKR before you post a status update.,"Füge diesem OKR Key Results hinzu, bevor du ein Status-Update erstellst."
+Save the OKR before you post a status update.,"Speichere das OKR, bevor du ein Status-Update erstellst."
+"KR '{0}': value {1} → {2} ({3} %), confidence {4} → {5} %","KR '{0}': Wert {1} → {2} ({3} %), Zuversicht {4} → {5} %"
+Confidence of key result {0} must be between 1 and 100 %.,Die Zuversicht von Key Result {0} muss zwischen 1 und 100 % liegen.
+Key result {0} is calculated from its child OKRs. Update the child OKRs instead.,Key Result {0} wird aus seinen untergeordneten OKRs berechnet. Aktualisiere stattdessen die untergeordneten OKRs.
+Key result {0} is not part of OKR {1}.,Key Result {0} gehört nicht zu OKR {1}.
+Key result {0}: {1} is not a number.,Key Result {0}: {1} ist keine Zahl.
