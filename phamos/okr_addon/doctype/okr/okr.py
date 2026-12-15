@@ -425,14 +425,6 @@ class OKR(Document):
         # Since is_group is read-only, users can't manually change it
 
 
-    def validate_okr_structure(self):
-        """Validate OKR structure and hierarchy"""
-        if self.okr_type == "Company" and self.parent_okr:
-            frappe.throw("Company OKRs cannot have parent OKRs")
-
-        if self.okr_type != "Company" and not self.parent_okr:
-            frappe.msgprint("Consider linking this OKR to a Company OKR for better alignment")
-
     def update_measurable_targets(self, by_row=None):
         """Set % Complete of every key result row.
 
@@ -1151,11 +1143,22 @@ def check_in(okr: str, rows: str | list) -> None:
     doc.save()
 
 
-@frappe.whitelist()
-def get_okr_type_options():
-    """Fetch okr_type options from OKR Setting's child table."""
+@frappe.whitelist(methods=["GET"])
+def get_okr_type_options(parent_okr: str | None = None):
+    """The OKR types of OKR Setting. With parent_okr: only types of its level or lower (#2366).
+
+    A parent or a type without a level is not checked.
+    """
     setting = frappe.get_single("OKR Setting")
-    return [row.okr_type for row in setting.okr_types]
+    parent_level = None
+    if parent_okr:
+        parent_type = frappe.db.get_value("OKR", parent_okr, "okr_type")
+        parent_level = _okr_type_levels().get(parent_type)
+    return [
+        row.okr_type
+        for row in setting.okr_types
+        if not (parent_level and row.level and row.level < parent_level)
+    ]
 
 
 # Parent rules (#2309): a parent is due today or later, and of the same or a higher level.

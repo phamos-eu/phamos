@@ -16,15 +16,7 @@ frappe.ui.form.on("OKR", {
 	},
 
 	onload: function(frm) {
-		// Populate OKR Type from backend's allowed doctypes (in setting)
-		frappe.call({
-			method: "phamos.okr_addon.doctype.okr.okr.get_okr_type_options",
-			callback: function(r) {
-				if(r.message) {
-					frm.set_df_property('okr_type', 'options', r.message ? r.message.join('\n') : '');
-				}
-			}
-		});
+		set_okr_type_options(frm);
 
 		// Create Child OKR opens a new OKR with Parent OKR set (#2309)
 		if (frm.is_new()) set_target_date_from_parent(frm);
@@ -36,6 +28,7 @@ frappe.ui.form.on("OKR", {
 		}
 		setTimeout(function() { render_parent_kr_dropdown(frm); }, 200);
 		set_target_date_from_parent(frm);
+		set_okr_type_options(frm, true);
 	},
 
 	parent_kra(frm) {
@@ -122,6 +115,23 @@ frappe.ui.form.on("OKR", {
 		});
 	},
 });
+
+// OKR Type lists the types of OKR Setting; under a Parent OKR only those of its level or lower (#2366).
+// clear_higher: a chosen type that is no longer listed is cleared (after a change of Parent OKR).
+function set_okr_type_options(frm, clear_higher) {
+	frappe.call({
+		method: "phamos.okr_addon.doctype.okr.okr.get_okr_type_options",
+		type: "GET",
+		args: { parent_okr: frm.doc.parent_okr || null },
+		callback: function (r) {
+			const options = r.message || [];
+			frm.set_df_property("okr_type", "options", options.join("\n"));
+			if (clear_higher && frm.doc.okr_type && !options.includes(frm.doc.okr_type)) {
+				frm.set_value("okr_type", "");
+			}
+		},
+	});
+}
 
 // Key result rows link to the KR of the OKR's type, such as "Company KR" (#2309).
 // Same name rule as ensure_type_kr in okr.py, which makes the KR and sets the rows again on save.

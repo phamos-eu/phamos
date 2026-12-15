@@ -12,6 +12,7 @@ from phamos.okr_addon.doctype.okr.okr import (
 	get_next_okr_id,
 	get_parent_kr_options,
 	get_okr_progress,
+	get_okr_type_options,
 	get_parent_target_date,
 	okr_progress_status,
 	parent_okr_query,
@@ -317,6 +318,23 @@ class TestOKR(FrappeTestCase):
 		company_okr = self._okr("Company parent", okr_type="Company")
 		self._okr("Department child", okr_type="Department", parent_okr=company_okr.name)
 		self._okr("Company child", okr_type="Company", parent_okr=company_okr.name)
+
+	def test_type_options_for_a_parent_leave_out_higher_levels(self):
+		self._set_levels()
+		department_okr = self._okr("Department parent", okr_type="Department")
+		self.assertEqual(get_okr_type_options(), ["Company", "Department", "User"])
+		self.assertEqual(get_okr_type_options(department_okr.name), ["Department", "User"])
+
+	def test_type_rules_follow_the_levels_not_the_type_names(self):
+		setting = frappe.get_single("OKR Setting")
+		setting.okr_types = []
+		for okr_type, level in (("Department", 1), ("Company", 2)):
+			setting.append("okr_types", {"okr_type": okr_type, "level": level})
+		setting.save()
+		company_okr = self._okr("Level 2 parent", okr_type="Company")
+		self.assertEqual(get_okr_type_options(company_okr.name), ["Company"])
+		with self.assertRaises(frappe.ValidationError):
+			self._okr("Level 1 child", okr_type="Department", parent_okr=company_okr.name)
 
 	def test_okr_below_in_the_tree_cannot_become_parent(self):
 		top = self._okr("Top")
