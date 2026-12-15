@@ -813,7 +813,7 @@ import { ringHue } from "../utils/ophiceColor.js"
 import { openFloatingWindow } from "../utils/pip.js"
 import { dropSpotOutside } from "../utils/ophiceDrop.js"
 import { areaUnder, isTyping, isWalkKey, walkedOut } from "../utils/ophiceWalkOut.js"
-import { stepBlocked } from "../utils/ophiceStep.js"
+import { slideOff } from "../utils/ophiceStep.js"
 import { clampSpot, keepsContextMenu, spotAt, walkGesture, walkStep } from "../utils/ophiceWalk.js"
 import { bellState, createEncounterAlert } from "../utils/encounterAlert.js"
 import {
@@ -895,7 +895,7 @@ const DIRECTIONS = {
 }
 const SPEED = 6.6 // tiles per second (10% up on 6, PM 2026-11-21)
 const SHIFT_SPEED = 16.5
-// Two chips can't overlap: centres stay at least this far apart (one chip is 0.8 tiles wide).
+// Chips walk over each other (#2356), but don't come to rest closer than this (one chip is 0.8 tiles wide).
 const MIN_DISTANCE = 0.8
 const SAVE_AFTER_MS = 400
 const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
@@ -1490,7 +1490,10 @@ function onKeyup(event) {
 	heldCount.value = held.size
 	// Every key let go next to someone: the chat opens and has the keyboard (PM, 2026-11-21).
 	// Whoever keeps a key held walks on, also when changing keys with overlap.
-	if (wasWalking && !held.size && !flying.value && !jump) chatOnStop()
+	if (wasWalking && !held.size && !flying.value && !jump) {
+		restOffOthers()
+		chatOnStop()
+	}
 }
 
 /** The nearest chip within the encounter distance, or null. */
@@ -3559,10 +3562,29 @@ function blocked(x, y) {
 	return others.value.some((o) => !o.offline && Math.hypot(o.x - x, o.y - y) < MIN_DISTANCE)
 }
 
-/** Walking from where my chip stands to x, y is blocked: only a step closer to someone, never away (#2160). */
-function stepBlockedTo(x, y) {
-	if (jump || flying.value) return false
-	return stepBlocked(others.value, me.value, { x, y }, MIN_DISTANCE)
+/**
+ * A stop on top of someone: my chip slides on along the way it walked until it covers nobody, so
+ * no chip hides another (#2356). Walking over them is fine; only where it comes to rest counts.
+ */
+/** Where my chip comes to rest after a stop along `dir`: off other chips, inside the space it stopped in. */
+function restSpot(dir) {
+	const home = areaAt(me.value)?.name
+	const { x, y } = slideOff(me.value, dir, others.value, MIN_DISTANCE, {
+		cols: me.value.cols,
+		rows: me.value.rows,
+		keep: (spot) => areaAt(spot)?.name === home,
+	})
+	return [x, y]
+}
+
+function restOffOthers(dir = lastDir) {
+	if (!me.value || !blocked(me.value.x, me.value.y)) return
+	moveTo(...restSpot(dir))
+	camera().followChip(me.value.x, me.value.y)
+	scheduleSave()
+	queueMove()
+	checkEncounters()
+	leaveMeetingIfOutside()
 }
 
 // --- Jump (Space): a short hop forward that passes over other chips.
@@ -3599,9 +3621,7 @@ function doubleJump() {
 function land(dir = lastDir) {
 	flying.value = false
 	// Landed on someone: a little further along, up to 3 tiles.
-	for (let extra = 0; extra <= 3 && blocked(me.value.x, me.value.y); extra += 0.1) {
-		moveTo(me.value.x + dir[0] * 0.1, me.value.y + dir[1] * 0.1)
-	}
+	moveTo(...restSpot(dir))
 	scheduleSave()
 	queueMove()
 	checkEncounters()
@@ -3671,10 +3691,9 @@ function tick(now) {
 		const x = rawX < 0 ? maxX : rawX > maxX ? 0 : rawX
 		const y = rawY < 0 ? maxY : rawY > maxY ? 0 : rawY
 		const wrapped = x !== rawX || y !== rawY
-		// Each axis on its own, so a chip slides along another one instead of sticking to it.
-		// Too close to someone already (e.g. both stepped at once): any step away is allowed (#2160).
-		if (!stepBlockedTo(x, me.value.y)) me.value.x = x
-		if (!stepBlockedTo(me.value.x, y)) me.value.y = y
+		// Other chips are no obstacle (#2356): walk over them.
+		me.value.x = x
+		me.value.y = y
 		// The view follows my chip near its edge (#2089); after a wrap it jumps to the other side.
 		if (wrapped) camera().place(me.value.x, me.value.y)
 		else camera().followChip(me.value.x, me.value.y)
@@ -3692,18 +3711,20 @@ function walkFrame(dt) {
 	const target = walkTarget.value
 	const distance = Math.hypot(target.x - me.value.x, target.y - me.value.y)
 	if (distance) lastDir = [(target.x - me.value.x) / distance, (target.y - me.value.y) / distance]
-	const result = walkStep(me.value, target, (walkRun ? SHIFT_SPEED : SPEED) * dt, (from, to) => !stepBlocked(others.value, from, to, MIN_DISTANCE))
-	moving.value = !result.arrived && !result.stuck
+	// Other chips are no obstacle (#2356): the walk goes over them.
+	const result = walkStep(me.value, target, (walkRun ? SHIFT_SPEED : SPEED) * dt)
+	moving.value = !result.arrived
 	moveTo(result.x, result.y)
 	camera().followChip(me.value.x, me.value.y)
 	scheduleSave()
 	queueMove()
 	checkEncounters()
 	leaveMeetingIfOutside()
-	if (!result.arrived && !result.stuck) return
-	// Arrived, or someone stands in the way: a stop, as when the keys are let go.
+	if (!result.arrived) return
+	// Arrived: a stop, as when the keys are let go.
 	walkTarget.value = null
 	moving.value = false
+	restOffOthers()
 	chatOnStop()
 }
 
