@@ -17,10 +17,15 @@ from phamos.okr_addon.doctype.okr.okr import (
 	okr_progress_status,
 	parent_okr_query,
 )
-from phamos.okr_addon.okr_test_setup import clear_okr_meta, make_okr_type_fields_optional
+from phamos.okr_addon.okr_test_setup import clear_okr_meta, ensure_company, make_okr_type_fields_optional
 
 
 class TestOKR(FrappeTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		ensure_company()
+
 	def setUp(self):
 		"""Set up test data before each test."""
 		frappe.set_user("Administrator")
