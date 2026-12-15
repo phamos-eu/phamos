@@ -4,6 +4,7 @@
 import frappe
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import nowdate, add_days, getdate
+from phamos.okr_addon.okr_test_setup import clear_okr_meta, make_okr_type_fields_optional
 from phamos.okr_addon.doctype.okr.okr import (
 	OKR_ID_PATTERN,
 	check_in,
@@ -22,6 +23,7 @@ class TestOKR(FrappeTestCase):
 	def setUp(self):
 		"""Set up test data before each test."""
 		frappe.set_user("Administrator")
+		make_okr_type_fields_optional()
 		self.test_okr_data = {
 			"doctype": "OKR",
 			"title": "Test OKR",
@@ -840,6 +842,7 @@ class TestOKR(FrappeTestCase):
 		"""Clean up test data after each test."""
 		frappe.set_user("Administrator")
 		frappe.db.rollback()
+		clear_okr_meta()
 
 
 class TestKeyResultRowLayout(FrappeTestCase):
