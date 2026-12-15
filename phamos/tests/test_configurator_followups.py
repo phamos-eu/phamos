@@ -1165,15 +1165,14 @@ class TestHardwareDevices(FollowupTestBase):
 		self.assertEqual(values, ["Cameras", "Scales"], "switched off kept, unknown dropped")
 
 	def test_the_digest_shows_the_label_of_a_switched_off_device(self):
-		from frappe.translate import print_language
-
 		from phamos.configurator.followups import digest
 
-		row = self.row(self.configuration(self.lead()))
+		configuration = self.configuration(self.lead())
+		row = self.row(configuration)
 		self.save(row, {"day_one": ["Cameras"]})
 		frappe.db.set_value("Configurator Device", "Cameras", "active", 0)
-		with print_language("de"):
-			self.assertIn(": Kameras</li>", digest.render_row(row.name))
+		frappe.db.set_value("Implementation Configuration", configuration.name, "language", "de")  # digest's language
+		self.assertIn(": Kameras</li>", digest.render_row(row.name))
 
 	def test_the_seed_inserts_only_missing_devices(self):
 		from phamos.patches.v1_0.seed_configurator_devices import DEVICES, execute
