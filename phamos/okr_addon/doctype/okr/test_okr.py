@@ -8,21 +8,23 @@ from frappe.utils import add_days, getdate, nowdate
 from phamos.okr_addon.doctype.okr.okr import (
 	OKR_ID_PATTERN,
 	check_in,
-	get_status_update_rows,
 	get_next_okr_id,
-	get_parent_kr_options,
 	get_okr_progress,
 	get_okr_type_options,
+	get_parent_kr_options,
 	get_parent_target_date,
+	get_status_update_rows,
 	okr_progress_status,
 	parent_okr_query,
 )
+from phamos.okr_addon.okr_test_setup import clear_okr_meta, make_okr_type_fields_optional
 
 
 class TestOKR(FrappeTestCase):
 	def setUp(self):
 		"""Set up test data before each test."""
 		frappe.set_user("Administrator")
+		make_okr_type_fields_optional()
 		self.test_okr_data = {
 			"doctype": "OKR",
 			"title": "Test OKR",
@@ -841,6 +843,7 @@ class TestOKR(FrappeTestCase):
 		"""Clean up test data after each test."""
 		frappe.set_user("Administrator")
 		frappe.db.rollback()
+		clear_okr_meta()
 
 
 class TestKeyResultRowLayout(FrappeTestCase):
