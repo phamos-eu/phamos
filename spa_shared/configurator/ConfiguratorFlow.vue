@@ -129,7 +129,7 @@
 					<!-- Apps the catalog doesn't list, typed by the visitor (#2377). -->
 					<section v-if="screen.other" class="flex flex-col gap-2">
 						<h2 class="text-base font-semibold text-ink-gray-8">{{ screen.other.question }}</h2>
-						<QuestionScreen :screen="screen.other" :value="valueOf(screen.other)" @update="(value) => setValue(screen.other, value)" />
+						<QuestionScreen :screen="screen.other" :value="valueOf(screen.other)" @update="updateOther" />
 					</section>
 					<!-- What the chosen modules usually need, in one place under the grid; never added by itself. -->
 					<section v-if="screenHints.length" class="flex flex-col gap-2" aria-live="polite">
@@ -377,8 +377,13 @@ function skip(unknown) {
 	// Module choices of a card grid stay; any other answer of a skipped question goes.
 	if (s.type !== "cards") setValue(s, unknown && s.unknownValue ? s.unknownValue : emptyValue(s))
 	if (s.type === "golive") for (const row of answers.modules) row.go_live_date = ""
-	if (s.other) setValue(s.other, [])
 	next()
+}
+
+/** Apps the catalog doesn't list (#2377): like a chosen card, they answer the screen and stay on Skip. */
+function updateOther(value) {
+	setValue(screen.value.other, value)
+	if (!isEmpty(value)) markAnswered(answers, screen.value.key)
 }
 
 function toggle(name) {
