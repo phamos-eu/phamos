@@ -129,7 +129,7 @@ export function buildScreens(__, available = { hosting: [], sla: [], apps: [] })
 			type: "operation",
 			key: "operation",
 			question: __("How should your system run?"),
-			why: __("Hosting decides who runs updates and backups; support how quickly we help once you are live."),
+			why: __("Both are optional: if you don't know yet, we advise you."),
 			blocks: [
 				{
 					key: "hosting",
