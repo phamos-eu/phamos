@@ -31,7 +31,8 @@ export function shortcut(event) {
 			return tag === "button" || tag === "a" ? null : { action: "next" }
 		}
 		case "ArrowLeft":
-			return { action: "back" }
+			// in a radio group the arrows move between the choices (#2376, #2378)
+			return target?.type === "radio" ? null : { action: "back" }
 		case "s":
 		case "S":
 			return { action: "skip" }
