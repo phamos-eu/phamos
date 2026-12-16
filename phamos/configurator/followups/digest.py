@@ -19,7 +19,7 @@ from frappe import _
 from frappe.translate import print_language
 from frappe.utils import escape_html, flt, format_datetime
 
-from phamos.configurator.followups import CONTEXT, KICKOFF, REFERENCE_SET, get_set, part_title
+from phamos.configurator.followups import CONTEXT, KICKOFF, REFERENCE_SET, get_set, part_title, with_options
 
 DOCTYPE = "Configurator Follow-up"
 PRIORITY_LABELS = {"time": "Time", "budget": "Budget", "scope": "Scope"}
@@ -137,14 +137,13 @@ def _value(answer, labels, order=None):
 
 
 def _option_labels(row):
-	"""{question_key: {value: label}} in the current language; the reading set's options from its reference."""
-	from phamos.configurator.followups.engine import _with_reference
+	"""{question_key: {value: label}} in the current language; options_from questions with all their options."""
+	import phamos.configurator.followups.engine  # noqa: F401 (registers the "reference" option source)
 
 	definition = get_set(row.question_set)
 	if not definition:
 		return {}
-	if row.question_set == REFERENCE_SET:
-		definition = _with_reference(definition, row)
+	definition = with_options(definition, row, all_options=True)
 	questions = [*definition.get("questions", []), *(definition.get("blocks") or {}).get("questions", [])]
 	return {q["key"]: {value: label for value, label, *_extra in q.get("options") or []} for q in questions}
 

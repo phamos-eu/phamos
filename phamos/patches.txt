@@ -86,3 +86,4 @@ phamos.patches.v1_0.backfill_chapter_review_date_snapshots
 phamos.patches.v1_0.seed_configurator_catalog #2244
 phamos.patches.v1_0.implementation_module_sources #2267
 phamos.patches.v1_0.followup_subjects_name_the_part #1791
+phamos.patches.v1_0.seed_configurator_devices #2341
