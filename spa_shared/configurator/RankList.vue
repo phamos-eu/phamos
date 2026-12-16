@@ -141,7 +141,7 @@ function onDrag(event) {
 }
 
 function endDrag(event) {
-	if (drag && event?.pointerId !== drag.pointer) return
+	if (drag && event && event.pointerId !== drag.pointer) return
 	window.removeEventListener("pointermove", onDrag)
 	window.removeEventListener("pointerup", endDrag)
 	window.removeEventListener("pointercancel", endDrag)
