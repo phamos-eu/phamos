@@ -103,8 +103,8 @@ export function buildScreens(__, available = { hosting: [], sla: [], apps: [] })
 			type: "cards",
 			key: "modules",
 			kinds: ["ERPNext module"],
-			question: __("Which modules do you need, and how far should each go?"),
-			why: __("The modules and how far each goes decide most of the effort."),
+			question: __("Which modules do you need?"),
+			why: __("The modules you choose decide most of the effort."),
 		},
 		{
 			id: "apps",
@@ -284,17 +284,6 @@ export function buildScreens(__, available = { hosting: [], sla: [], apps: [] })
 		if (screen.id === "apps") return (available.apps || []).length > 0
 		return true
 	})
-}
-
-/** The level names of "how far", for 2–6 (Implementation Item target levels). */
-export function levelLabels(__) {
-	return {
-		2: __("Try it out with power users"),
-		3: __("Adapted to our processes"),
-		4: __("Live with real data"),
-		5: __("Further development while live"),
-		6: __("Support only"),
-	}
 }
 
 /** Whether `screen` is the last of its stage, where "Download my answers" is offered. */

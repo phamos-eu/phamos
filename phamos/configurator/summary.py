@@ -19,16 +19,6 @@ from phamos.configurator.doctype.implementation_configuration.implementation_con
 
 LANGUAGES = ("en", "de")
 
-# Target levels in the visitor's words (the configurator page uses the same).
-LEVELS = {
-	1: "Getting to know it",
-	2: "Try it out with power users",
-	3: "Adapted to our processes",
-	4: "Live with real data",
-	5: "Further development while live",
-	6: "Support only",
-}
-
 # Free answers of the configurator page (Implementation Configuration.answers), by group. A group may also be
 # an object of its own ({"operation": {"migration": …}}); both shapes are read.
 OPERATION_ANSWERS = {
@@ -89,11 +79,9 @@ def configurator_summary(doc):
 	modules = []
 	for row in doc.modules:
 		title = frappe.db.get_value("Implementation Module", row.module, "module_name") or row.module
-		level = cint(row.target_level)
+		# No target level: step 1 doesn't ask it, the consultant sets it (#2375).
 		modules.append(frappe._dict(
 			title=t(title),
-			level=level,
-			level_label=t(LEVELS[level]) if level in LEVELS else "",
 			go_live=date(row.go_live_date),
 			comments=_text(row.comments),
 		))
@@ -135,7 +123,7 @@ def configurator_summary(doc):
 			if isinstance(key, str)],
 		labels=frappe._dict(
 			sent_on=t("Sent on"), reference=t("Reference"), contact=t("Contact"), needs=t("What you need"),
-			modules=t("Modules"), level=t("Target level"), live_by=t("Live by"), no_modules=t("No modules chosen yet."),
+			modules=t("Modules"), live_by=t("Live by"), no_modules=t("No modules chosen yet."),
 			operation=t("Hosting and operation"), time=t("Time and budget"), wishes=t("Your wishes"),
 			skipped=t("Questions you skipped"), next_steps=t("Next steps"),
 		),

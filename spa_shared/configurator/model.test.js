@@ -121,6 +121,17 @@ describe("download and re-upload", () => {
 	})
 })
 
+describe("choosing modules (#2375)", () => {
+	it("starts with nothing chosen and stores a chosen module at level 4", () => {
+		const answers = emptyAnswers()
+		expect(answers.modules).toEqual([])
+		toggleModule(answers, "Sales")
+		expect(answers.modules).toEqual([{ module: "Sales", target_level: 4, go_live_date: "", comments: "" }])
+		toggleModule(answers, "Sales")
+		expect(answers.modules).toEqual([])
+	})
+})
+
 describe("dependency hints", () => {
 	it("shows what Sales usually needs and adds nothing by itself", () => {
 		const answers = emptyAnswers()

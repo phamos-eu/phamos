@@ -4722,3 +4722,9 @@ Allow past dates,Vergangene Daten erlauben
 "Allow OKRs, key results and parents with dates before today, for example to record past periods.","OKRs, Key Results und übergeordnete Elemente mit Daten vor heute erlauben, zum Beispiel um vergangene Zeiträume zu erfassen."
 "Target Date {0} is in the past. Choose today or a later date, or turn on Allow past dates in OKR Setting.","Das Zieldatum {0} liegt in der Vergangenheit. Wählen Sie heute oder ein späteres Datum, oder aktivieren Sie Vergangene Daten erlauben in den OKR-Einstellungen."
 "Key result {0}: Target Date {1} is in the past. Choose today or a later date, or turn on Allow past dates in OKR Setting.","Key Result {0}: Das Zieldatum {1} liegt in der Vergangenheit. Wählen Sie heute oder ein späteres Datum, oder aktivieren Sie Vergangene Daten erlauben in den OKR-Einstellungen."
+Often needed as well,Oft zusätzlich gebraucht
+{0} usually needs {1} ({2}).,{0} braucht meist {1} ({2}).
+Which modules do you need?,Welche Module brauchen Sie?
+The modules you choose decide most of the effort.,Die gewählten Module bestimmen den größten Teil des Aufwands.
+"Choose the modules and apps you need, when you want to start and how you want to run it. It takes about 10 minutes.","Wählen Sie die Module und Apps, die Sie brauchen, wann Sie starten möchten und wie Sie das System betreiben wollen. Das dauert etwa 10 Minuten."
+"Choose the modules and apps you need, when you want to start and how you want to run it.","Wählen Sie die Module und Apps, die Sie brauchen, wann Sie starten möchten und wie Sie das System betreiben wollen."

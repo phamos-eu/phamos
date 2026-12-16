@@ -39,7 +39,6 @@ const props = defineProps({
 	catalog: { type: Object, required: true },
 	screens: { type: Array, required: true },
 	stages: { type: Array, required: true },
-	levelLabels: { type: Object, required: true },
 	lang: { type: String, default: "en" },
 })
 defineEmits(["edit", "goto"])
@@ -64,11 +63,13 @@ function itemName(source, name) {
 	return (props.catalog[source] || []).find((i) => i.name === name)?.item_name || name
 }
 
+/** The chosen modules (or apps) as one row, one per line; no level, it isn't asked (#2375). */
 function moduleRows(apps) {
 	const entries = Object.fromEntries((props.catalog.modules || []).map((m) => [m.name, m]))
-	return props.answers.modules
+	const names = props.answers.modules
 		.filter((row) => (entries[row.module]?.kind === "ERPNext module") !== apps)
-		.map((row) => ({ label: entries[row.module]?.title || row.module, value: props.levelLabels[row.target_level] || row.target_level }))
+		.map((row) => entries[row.module]?.title || row.module)
+	return names.length ? [{ label: apps ? __("Add-ons and apps") : __("Modules"), value: names.join("\n") }] : []
 }
 
 function moduleGoLive() {

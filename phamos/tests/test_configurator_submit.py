@@ -416,7 +416,9 @@ class TestConfiguratorSubmit(FrappeTestCase):
 		name = self.configuration_for("send-new@example.com").name
 		status, html = self.summary_page(name, make_token(name, "summary", 90))
 		self.assertEqual(status, 200)
-		self.assertIn("Live mit echten Daten", html)  # in the configuration's language
+		self.assertIn("Ihre Konfiguration", html)  # in the configuration's language
+		self.assertNotIn("Live mit echten Daten", html)  # no target level: step 1 doesn't ask it (#2375)
+		self.assertNotIn("Ziel-Level", html)
 		self.assertIn("Erika Muster", html)
 		self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", html)
 		self.assertNotIn("<script>alert(1)</script>", html)

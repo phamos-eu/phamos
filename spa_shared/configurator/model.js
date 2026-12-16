@@ -8,7 +8,8 @@ export const FILE_SCHEMA = 1
 export const ANSWERS_SCHEMA = 1
 export const STORAGE_KEY = "phamos-configurator"
 
-// "How far" a module should go; the numbers are Implementation Item target levels.
+// Implementation Item target levels. Not asked in step 1 (#2375): a chosen module is stored with 4 (live with
+// real data) and the consultant changes it; values from staff mode or a file are kept.
 export const LEVELS = [2, 3, 4, 5, 6]
 export const DEFAULT_LEVEL = 4
 
@@ -224,12 +225,6 @@ export function toggleModule(answers, module, targetLevel = DEFAULT_LEVEL) {
 /** Only ever called by the visitor's click on "Add": dependencies are never added by themselves. */
 export function addModule(answers, module) {
 	if (!isChosen(answers, module)) toggleModule(answers, module)
-	return answers
-}
-
-export function setLevel(answers, module, targetLevel) {
-	const row = answers.modules.find((r) => r.module === module)
-	if (row) row.target_level = level(targetLevel)
 	return answers
 }
 

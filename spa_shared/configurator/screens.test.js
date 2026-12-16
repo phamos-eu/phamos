@@ -1,3 +1,4 @@
+import { readFileSync } from "fs"
 import { describe, expect, it } from "vitest"
 import { buildScreens, buildStages } from "./screens.js"
 
@@ -17,5 +18,20 @@ describe("stage introductions", () => {
 		const screens = buildScreens(__)
 		const withExamples = screens.filter((s) => s.examples)
 		expect(withExamples.map((s) => s.id)).toEqual(["different", "challenge", "wish"])
+	})
+})
+
+describe("module cards (#2375)", () => {
+	it("no screen asks how far a module should go", () => {
+		const texts = buildScreens(__, { apps: [{ name: "a" }] }).map((s) => `${s.question || ""} ${s.why || ""}`)
+		expect(texts.join(" ")).not.toMatch(/how far/i)
+	})
+
+	it("a card has no control that appears when it is chosen, so its size stays", () => {
+		const card = readFileSync(new URL("./ModuleCard.vue", import.meta.url), "utf8")
+		const template = card.slice(0, card.indexOf("<script"))
+		expect(template).not.toMatch(/<select/)
+		expect(template).not.toMatch(/v-if="chosen"\s*class/)
+		expect(template).not.toMatch(/v-for="hint/)
 	})
 })
