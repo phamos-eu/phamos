@@ -380,7 +380,8 @@ function skip(unknown) {
 	if (!s.key) return
 	if (s.blocks) {
 		// hosting and support (#2378): each block is its own question for the skipped list and the server
-		for (const block of s.blocks) {
+		// only the blocks the visitor saw: a support table without Items was never asked
+		for (const block of s.type === "operation" ? operationBlocks.value : s.blocks) {
 			markSkipped(answers, block.key, unknown)
 			answers[block.field] = ""
 		}
