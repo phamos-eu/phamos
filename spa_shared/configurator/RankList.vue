@@ -72,7 +72,7 @@
 <script setup>
 import Button from "frappe-ui/src/components/Button/Button.vue"
 import FeatherIcon from "frappe-ui/src/components/FeatherIcon.vue"
-import { computed, nextTick, ref } from "vue"
+import { computed, nextTick, onBeforeUnmount, ref } from "vue"
 import { __ } from "../utils/i18n.js"
 import { moveItem, shownOrder } from "./model.js"
 
@@ -111,23 +111,23 @@ let drag = null
 function startDrag(event, key) {
 	if (event.button !== 0) return
 	event.preventDefault()
-	const target = event.currentTarget
-	target.setPointerCapture?.(event.pointerId)
 	const middles = [...(listEl.value?.children || [])].map((li) => {
 		const box = li.getBoundingClientRect()
 		return box.top + box.height / 2
 	})
 	const from = rows.value.indexOf(key)
-	drag = { target, startY: event.clientY, middles, from, order: rows.value, at: from }
+	drag = { pointer: event.pointerId, startY: event.clientY, middles, from, order: rows.value, at: from }
 	dragging.value = key
 	offset.value = 0
-	target.addEventListener("pointermove", onDrag)
-	target.addEventListener("pointerup", endDrag, { once: true })
-	target.addEventListener("pointercancel", endDrag, { once: true })
+	// On window, not the grip: Vue moves the row in the DOM while it is dragged, and a moved element loses
+	// its pointer capture, so the grip would stop getting the moves.
+	window.addEventListener("pointermove", onDrag)
+	window.addEventListener("pointerup", endDrag)
+	window.addEventListener("pointercancel", endDrag)
 }
 
 function onDrag(event) {
-	if (!drag) return
+	if (!drag || event.pointerId !== drag.pointer) return
 	const middle = drag.middles[drag.from] + event.clientY - drag.startY
 	let at = 0
 	drag.middles.forEach((slot, index) => {
@@ -140,10 +140,16 @@ function onDrag(event) {
 	offset.value = middle - drag.middles[at]
 }
 
-function endDrag() {
-	drag?.target.removeEventListener("pointermove", onDrag)
+function endDrag(event) {
+	if (drag && event?.pointerId !== drag.pointer) return
+	window.removeEventListener("pointermove", onDrag)
+	window.removeEventListener("pointerup", endDrag)
+	window.removeEventListener("pointercancel", endDrag)
 	drag = null
 	dragging.value = ""
 	offset.value = 0
 }
+
+// leaving the screen mid-drag (Esc, back) must not leave listeners behind
+onBeforeUnmount(() => endDrag())
 </script>
