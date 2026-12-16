@@ -483,6 +483,11 @@ class TestConfiguratorSubmit(FrappeTestCase):
 		data["answers"]["modules"][0]["felt_depth"] = {"x": 1}
 		self.send(json.dumps(data))
 		self.assertFalse(self.configuration_for("send-depth-junk@example.com").modules[0].felt_depth)
+		# a configuration without any depth (sent before #2381) shows no depth column, not "0/10"
+		html = frappe.get_print("Implementation Configuration", self.configuration_for("send-depth-junk@example.com").name,
+			print_format="Configuration Summary")
+		self.assertNotIn("0/10", html)
+		self.assertNotIn("Gefühlte Tiefe", html)
 
 	def test_print_format_renders_in_the_configuration_language(self):
 		self.send()
