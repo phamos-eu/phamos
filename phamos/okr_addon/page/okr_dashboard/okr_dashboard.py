@@ -462,7 +462,6 @@ def get_measurables_summary(okr_name):
             "on_track": 0,
             "ahead_of_schedule": 0,
             "average_progress": 0,
-            "average_confidence": 0
         }
 
 def calculate_health_score(okr):

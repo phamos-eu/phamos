@@ -117,10 +117,18 @@ def _why_skipped_no_timesheets(audit: dict) -> str:
 	return f"No summary: {code or 'no qualifying timesheets'}."
 
 
-def _implementation_timesheet_audit(implementation, mis_year_str, mis_month_name):
+def _period_is_current_or_future(year_str, month_name):
+	"""True when year/month is this calendar month or later: its MIS may start empty."""
+	from_date, _to = _get_month_date_range(year_str, month_name)
+	return bool(from_date) and getdate(from_date) >= get_first_day(getdate(today()))
+
+
+def _implementation_timesheet_audit(implementation, mis_year_str, mis_month_name, allow_empty=False):
 	"""
 	Returns (eligible: bool, detail: dict) for MIS creation.
 	detail explains date range, projects, matching timesheets, and reason if not eligible.
+	allow_empty: a running month's MIS is created without timesheets; they are added as
+	they come in (Timesheet hooks → refresh_mis_hours_on_timesheet_change).
 	"""
 	detail = {
 		"implementation": implementation,
@@ -164,6 +172,10 @@ def _implementation_timesheet_audit(implementation, mis_year_str, mis_month_name
 
 	names = sorted({r[0] for r in rows if r and r[0]})
 	detail["timesheets_in_period"] = names
+	if not names and allow_empty:
+		detail["eligible"] = True
+		detail["reason"] = "running_month_created_empty"
+		return True, detail
 	if not names:
 		detail["reason"] = (
 			"no_timesheets_non_cancelled_in_period_on_implementation_projects"
@@ -175,11 +187,12 @@ def _implementation_timesheet_audit(implementation, mis_year_str, mis_month_name
 	return True, detail
 
 
-def _run_mis_creation_for_period(sched_year_str, sched_month_name):
+def _run_mis_creation_for_period(sched_year_str, sched_month_name, allow_empty=False):
 	"""
 	Create Monthly Implementation Summary for each **active** Implementation
 	(any status except **Completed** or **Cancelled**) that has at least one
-	non-cancelled timesheet in the given calendar month.
+	non-cancelled timesheet in the given calendar month. With ``allow_empty``
+	(running month) a linked Project is enough; timesheets follow as they are saved.
 
 	The MIS ``year`` / ``month`` match that period; on insert, ``set_timesheets_table``
 	uses the same date range so all timesheets falling in that month (on the impl’s
@@ -214,7 +227,7 @@ def _run_mis_creation_for_period(sched_year_str, sched_month_name):
 	for impl in implementations:
 		try:
 			ok, audit = _implementation_timesheet_audit(
-				impl.name, str(sched_year_str), sched_month_name
+				impl.name, str(sched_year_str), sched_month_name, allow_empty=allow_empty
 			)
 			if not ok:
 				skipped_no_timesheets += 1
@@ -339,32 +352,31 @@ def _run_mis_creation_for_period(sched_year_str, sched_month_name):
 
 def create_monthly_implementation_summaries():
 	"""
-	Registered in ``hooks.scheduler_events`` under **daily**; this function no-ops
-	unless **today is the 1st** of the month (server ``today()``).
+	Registered in ``hooks.scheduler_events`` under **daily**.
 
-	**Period:** previous calendar month. Example: on **1 April** → create MIS for
-	**March** (same year); on **1 January** → **December** of the **previous**
-	year.
+	**Running month (every day):** each active Implementation with a linked Project
+	gets an MIS for the **current** month, empty at first. Example: on **1 December**
+	the December MIS is created; December timesheets are added as they are saved,
+	submitted or cancelled (``refresh_mis_hours_on_timesheet_change``). Running it
+	daily (not only on the 1st) also covers Implementations created mid-month;
+	existing MIS are skipped.
 
-	**Eligibility:** active Implementation = not Completed / Cancelled; at least
-	one non-cancelled Timesheet with ``start_date`` in that month on a Project
-	linked to the Implementation.
-
-	**MIS content:** ``year`` and ``month`` on the new MIS match that period;
-	``set_timesheets_table`` (on validate) uses the same month date range, so all
-	March timesheets load for a March MIS.
+	**Previous month (1st only, fallback):** as before, an MIS for last month is
+	created for Implementations that had timesheets but no MIS yet (e.g. the
+	switch-over month, or an Implementation linked to a Project late).
 	"""
 	today_date = getdate(today())
-
-	if today_date.day != 1:
-		return
-
 	first_this_month = get_first_day(today_date)
-	prev_month_anchor = add_months(first_this_month, -1)
-	sched_year = prev_month_anchor.year
-	sched_month_name = _MONTH_NAMES[prev_month_anchor.month - 1]
 
-	_run_mis_creation_for_period(str(sched_year), sched_month_name)
+	if today_date.day == 1:
+		prev_month_anchor = add_months(first_this_month, -1)
+		_run_mis_creation_for_period(
+			str(prev_month_anchor.year), _MONTH_NAMES[prev_month_anchor.month - 1]
+		)
+
+	_run_mis_creation_for_period(
+		str(first_this_month.year), _MONTH_NAMES[first_this_month.month - 1], allow_empty=True
+	)
 
 
 @frappe.whitelist()
@@ -385,4 +397,6 @@ def run_manual_mis_creation(month, year):
 	if month not in _MONTH_NAMES:
 		frappe.throw(_("Invalid month"))
 
-	return _run_mis_creation_for_period(year, month)
+	return _run_mis_creation_for_period(
+		year, month, allow_empty=_period_is_current_or_future(year, month)
+	)
