@@ -121,8 +121,10 @@
 								:module="entry.module"
 								:shortcut="entry.index < 9 ? entry.index + 1 : null"
 								:chosen="isChosen(answers, entry.module.name)"
+								:depth="depthOf(answers, entry.module.name)"
 								:titles="titles"
 								@toggle="toggle(entry.module.name)"
+								@depth="(value) => chooseDepth(entry.module.name, value)"
 							/>
 						</ul>
 					</section>
@@ -233,6 +235,8 @@ import {
 	readFile,
 	saveProgress,
 	setModuleGoLive,
+	depthOf,
+	setDepth,
 	toggleModule,
 } from "./model.js"
 import { buildScreens, buildStages, isStageEnd } from "./screens.js"
@@ -413,6 +417,12 @@ function skip(unknown) {
 function updateOther(value) {
 	setValue(screen.value.other, value)
 	if (!isEmpty(value)) markAnswered(answers, screen.value.key)
+}
+
+/** The slider of a card (#2381): above 0 chooses the module, 0 forgets it. */
+function chooseDepth(name, value) {
+	setDepth(answers, name, value)
+	if (answers.modules.length) markAnswered(answers, screen.value.key)
 }
 
 function toggle(name) {

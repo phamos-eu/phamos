@@ -37,11 +37,12 @@
 	<h2>{{ s.labels.modules | e }}</h2>
 	{%- if s.modules %}
 	<table>
-		<thead><tr><th scope="col">{{ s.labels.modules | e }}</th>{% if s.modules_go_live %}<th scope="col">{{ s.labels.live_by | e }}</th>{% endif %}</tr></thead>
+		<thead><tr><th scope="col">{{ s.labels.modules | e }}</th>{% if s.modules_depth %}<th scope="col">{{ s.labels.depth | e }}</th>{% endif %}{% if s.modules_go_live %}<th scope="col">{{ s.labels.live_by | e }}</th>{% endif %}</tr></thead>
 		<tbody>
 		{%- for m in s.modules %}
 		<tr>
 			<td>{{ m.title | e }}{% if m.comments %}<br><span class="cfg-summary-note">{{ m.comments | e }}</span>{% endif %}</td>
+			{%- if s.modules_depth %}<td class="cfg-summary-level">{{ (m.depth or "–") | e }}</td>{% endif %}
 			{%- if s.modules_go_live %}<td class="cfg-summary-level">{{ (m.go_live or "–") | e }}</td>{% endif %}
 		</tr>
 		{%- endfor %}

@@ -1,19 +1,13 @@
 <template>
 	<!-- A module or app in stages B and C (#2246). Catalog texts are shown as text, never as HTML.
-	     Choosing only changes border, background and the tick: nothing is added inside the card, so it keeps its
-	     size (#2375). Details open in a dialog; dependency hints sit in a strip under the grid. -->
+	     The slider is the choice (#2381): 0 is not chosen, 1–10 the customer's felt depth. It is always there, so a
+	     card keeps its size (#2375); choosing only changes border and background. A click on the card sets 5, or 0
+	     when it is chosen. Details open in a dialog; dependency hints sit in a strip under the grid. -->
 	<li
 		class="flex h-full flex-col gap-2 rounded-lg border p-4"
 		:class="chosen ? 'border-outline-gray-5 bg-surface-gray-2' : 'border-outline-gray-2 bg-surface-white'"
 	>
-		<button type="button" class="flex w-full flex-1 items-start gap-3 text-left" :aria-pressed="chosen" @click="$emit('toggle')">
-			<span
-				class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border"
-				:class="chosen ? 'border-outline-gray-5 bg-surface-gray-7 text-ink-white' : 'border-outline-gray-4'"
-				aria-hidden="true"
-			>
-				<FeatherIcon v-if="chosen" name="check" class="h-3.5 w-3.5" />
-			</span>
+		<button type="button" class="flex w-full flex-1 items-start text-left" :aria-pressed="chosen" @click="$emit('toggle')">
 			<span class="min-w-0 flex-1">
 				<span class="flex items-baseline justify-between gap-2">
 					<span class="text-base font-semibold text-ink-gray-9">{{ module.title }}</span>
@@ -25,7 +19,29 @@
 			</span>
 		</button>
 
-		<div v-if="module.popularity || hasMore" class="flex flex-wrap items-baseline gap-x-3 gap-y-1 pl-8 text-sm text-ink-gray-5">
+		<div class="flex flex-col gap-0.5">
+			<label :for="sliderId" class="flex items-baseline justify-between text-sm text-ink-gray-7">
+				<span>{{ __("Felt depth") }}</span>
+				<span class="font-medium tabular-nums text-ink-gray-9">{{ depth }}</span>
+			</label>
+			<input
+				:id="sliderId"
+				type="range"
+				min="0"
+				max="10"
+				step="1"
+				class="w-full accent-[var(--surface-gray-7,#383838)]"
+				:value="depth"
+				:aria-valuetext="depthText"
+				@input="$emit('depth', Number($event.target.value))"
+			/>
+			<span class="flex justify-between text-xs text-ink-gray-5" aria-hidden="true">
+				<span>{{ __("0 Not needed") }}</span>
+				<span>{{ __("10 Deeply in all processes") }}</span>
+			</span>
+		</div>
+
+		<div v-if="module.popularity || hasMore" class="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-ink-gray-5">
 			<span v-if="module.popularity">
 				{{ module.popularity }}<template v-if="module.popularity_count != null"> ({{ module.popularity_count }})</template>
 			</span>
@@ -78,20 +94,23 @@
 
 <script setup>
 import Button from "frappe-ui/src/components/Button/Button.vue"
-import FeatherIcon from "frappe-ui/src/components/FeatherIcon.vue"
 import { computed, ref } from "vue"
 import { __ } from "../utils/i18n.js"
 
 const props = defineProps({
 	module: { type: Object, required: true },
 	chosen: { type: Boolean, default: false },
+	// the felt depth, 0–10 (#2381); 0 when not chosen
+	depth: { type: Number, default: 0 },
 	// titles of all catalog entries by name, for "Works best together with"
 	titles: { type: Object, default: () => ({}) },
 	shortcut: { type: [Number, String], default: null },
 })
-defineEmits(["toggle"])
+defineEmits(["toggle", "depth"])
 
 const moreDialog = ref(null)
+const sliderId = computed(() => `module-depth-${String(props.module.name).replace(/[^A-Za-z0-9_-]/g, "-")}`)
+const depthText = computed(() => (props.depth ? __("{0} of 10", [props.depth]) : __("Not needed")))
 const moreId = computed(() => `module-more-${String(props.module.name).replace(/[^A-Za-z0-9_-]/g, "-")}`)
 
 function openMore() {

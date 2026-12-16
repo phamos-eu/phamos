@@ -36,4 +36,9 @@ describe("configurator keyboard", () => {
 		expect(key("ArrowLeft", { tagName: "INPUT", type: "radio" })).toBe(null)
 		expect(key("2", { tagName: "INPUT", type: "radio" })).toEqual({ action: "choose", index: 1 })
 	})
+
+	it("leaves the arrow keys to a depth slider (#2381)", () => {
+		expect(key("ArrowLeft", { tagName: "INPUT", type: "range" })).toBe(null)
+		expect(key("ArrowLeft", { tagName: "BUTTON" })).toEqual({ action: "back" })
+	})
 })

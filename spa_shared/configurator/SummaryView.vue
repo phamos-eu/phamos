@@ -70,12 +70,12 @@ function itemName(source, name) {
 	return (props.catalog[source] || []).find((i) => i.name === name)?.item_name || name
 }
 
-/** The chosen modules (or apps) as one row, one per line; no level, it isn't asked (#2375). */
+/** The chosen modules (or apps) as one row, one per line, each with its felt depth "7/10" (#2381). */
 function moduleRows(apps) {
 	const entries = Object.fromEntries((props.catalog.modules || []).map((m) => [m.name, m]))
 	const names = props.answers.modules
 		.filter((row) => (entries[row.module]?.kind === "ERPNext module") !== apps)
-		.map((row) => entries[row.module]?.title || row.module)
+		.map((row) => `${entries[row.module]?.title || row.module}: ${row.felt_depth}/10`)
 	return names.length ? [{ label: apps ? __("Add-ons and apps") : __("Modules"), value: names.join("\n") }] : []
 }
 

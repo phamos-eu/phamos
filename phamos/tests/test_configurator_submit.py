@@ -468,6 +468,22 @@ class TestConfiguratorSubmit(FrappeTestCase):
 		self.assertIn("Andere Apps", html)
 		self.assertIn("Frappe Insights, &lt;b&gt;Our own app&lt;/b&gt;", html)
 
+	def test_felt_depth_is_stored_cut_to_ten_and_shown_in_the_summary(self):
+		# #2381: the slider's 0–10 per module; out-of-range values are cut, junk is left empty
+		data = json.loads(payload(email="send-depth@example.com"))
+		data["answers"]["modules"][0]["felt_depth"] = 14
+		self.send(json.dumps(data))
+		configuration = self.configuration_for("send-depth@example.com")
+		self.assertEqual(configuration.modules[0].felt_depth, 10)
+		html = frappe.get_print("Implementation Configuration", configuration.name, print_format="Configuration Summary")
+		self.assertIn("Gefühlte Tiefe", html)
+		self.assertIn("10/10", html)
+
+		data = json.loads(payload(email="send-depth-junk@example.com"))
+		data["answers"]["modules"][0]["felt_depth"] = {"x": 1}
+		self.send(json.dumps(data))
+		self.assertFalse(self.configuration_for("send-depth-junk@example.com").modules[0].felt_depth)
+
 	def test_print_format_renders_in_the_configuration_language(self):
 		self.send()
 		configuration = self.configuration_for("send-new@example.com")

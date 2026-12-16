@@ -15,6 +15,8 @@ import {
 	setModuleGoLive,
 	specialDates,
 	toggleModule,
+	setDepth,
+	depthOf,
 } from "./model.js"
 
 const CATALOG = [
@@ -33,7 +35,7 @@ function filled() {
 	answers.main_interest = "ERPNext"
 	answers.used_erpnext_before = "No"
 	toggleModule(answers, "Sales")
-	toggleModule(answers, "Accounting", 5)
+	setDepth(answers, "Accounting", 8)
 	answers.modules[0].comments = "Quotes and orders"
 	answers.hosting = "Cloud"
 	answers.sla = "Gold"
@@ -104,7 +106,7 @@ describe("download and re-upload", () => {
 			schema: 1,
 			answers: {
 				main_interest: "<script>",
-				modules: [{ module: "Sales", target_level: 9 }, { module: "Sales", target_level: 2 }],
+				modules: [{ module: "Sales", target_level: 9, felt_depth: 42 }, { module: "Sales", target_level: 2 }, { module: "Accounting" }],
 				priority_order: "time,time",
 				planned_hours_per_week: "lots",
 				start_date: "tomorrow",
@@ -113,7 +115,11 @@ describe("download and re-upload", () => {
 		})
 		const { answers } = readFile(content, OFFERED)
 		expect(answers.main_interest).toBe("")
-		expect(answers.modules).toEqual([{ module: "Sales", target_level: 4, go_live_date: "", comments: "" }])
+		// a felt depth is cut to 10; a file from before #2381 has none and gets the click default 5
+		expect(answers.modules).toEqual([
+			{ module: "Sales", target_level: 4, felt_depth: 10, go_live_date: "", comments: "" },
+			{ module: "Accounting", target_level: 4, felt_depth: 5, go_live_date: "", comments: "" },
+		])
 		expect(answers.priority_order).toBe("")
 		expect(answers.planned_hours_per_week).toBe(null)
 		expect(answers.start_date).toBe("")
@@ -126,9 +132,48 @@ describe("choosing modules (#2375)", () => {
 		const answers = emptyAnswers()
 		expect(answers.modules).toEqual([])
 		toggleModule(answers, "Sales")
-		expect(answers.modules).toEqual([{ module: "Sales", target_level: 4, go_live_date: "", comments: "" }])
+		expect(answers.modules).toEqual([{ module: "Sales", target_level: 4, felt_depth: 5, go_live_date: "", comments: "" }])
 		toggleModule(answers, "Sales")
 		expect(answers.modules).toEqual([])
+	})
+})
+
+describe("felt depth (#2381)", () => {
+	it("the slider chooses: above 0 chooses the module, 0 forgets it", () => {
+		const answers = emptyAnswers()
+		expect(depthOf(answers, "Sales")).toBe(0)
+		setDepth(answers, "Sales", 7)
+		expect(answers.modules).toEqual([{ module: "Sales", target_level: 4, felt_depth: 7, go_live_date: "", comments: "" }])
+		answers.modules[0].comments = "kept"
+		setDepth(answers, "Sales", 3)
+		expect(answers.modules[0]).toMatchObject({ felt_depth: 3, comments: "kept" })
+		setDepth(answers, "Sales", 0)
+		expect(answers.modules).toEqual([])
+		expect(depthOf(answers, "Sales")).toBe(0)
+	})
+
+	it("keeps the depth to whole numbers from 0 to 10", () => {
+		const answers = emptyAnswers()
+		setDepth(answers, "Sales", 14)
+		expect(depthOf(answers, "Sales")).toBe(10)
+		setDepth(answers, "Sales", "6.6")
+		expect(depthOf(answers, "Sales")).toBe(7)
+		setDepth(answers, "Sales", "abc")
+		expect(answers.modules).toEqual([])
+	})
+
+	it("a click on a chosen card forgets it whatever its depth", () => {
+		const answers = emptyAnswers()
+		setDepth(answers, "Sales", 9)
+		toggleModule(answers, "Sales")
+		expect(answers.modules).toEqual([])
+	})
+
+	it("survives the download and re-upload", () => {
+		const answers = emptyAnswers()
+		setDepth(answers, "Sales", 8)
+		const { answers: back } = readFile(buildFile(answers, OFFERED.modules).content, OFFERED)
+		expect(depthOf(back, "Sales")).toBe(8)
 	})
 })
 
@@ -191,8 +236,8 @@ describe("dependency hints", () => {
 		toggleModule(answers, "Sales")
 		addModule(answers, "Accounting")
 		expect(answers.modules).toEqual([
-			{ module: "Sales", target_level: 4, go_live_date: "", comments: "" },
-			{ module: "Accounting", target_level: 4, go_live_date: "", comments: "" },
+			{ module: "Sales", target_level: 4, felt_depth: 5, go_live_date: "", comments: "" },
+			{ module: "Accounting", target_level: 4, felt_depth: 5, go_live_date: "", comments: "" },
 		])
 		expect(dependencyHints(answers, CATALOG)).toEqual([])
 	})

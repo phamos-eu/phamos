@@ -114,6 +114,8 @@ export function normalizeAnswers(raw) {
 		modules.push({
 			module: name,
 			target_level: level(row.target_level),
+			// files from before #2381 have no felt depth: a chosen module counts as the click default
+			felt_depth: depth(row.felt_depth, CLICK_DEPTH) || CLICK_DEPTH,
 			go_live_date: isoDate(row.go_live_date),
 			comments: text(row.comments),
 		})
@@ -221,14 +223,34 @@ export function isChosen(answers, module) {
 	return answers.modules.some((row) => row.module === module)
 }
 
-/** Choose `module` at `targetLevel` (default 4), or forget it when it is chosen. */
-export function toggleModule(answers, module, targetLevel = DEFAULT_LEVEL) {
-	if (isChosen(answers, module)) {
-		answers.modules = answers.modules.filter((row) => row.module !== module)
-	} else {
-		answers.modules.push({ module, target_level: level(targetLevel), go_live_date: "", comments: "" })
-	}
+// The customer's felt depth per module, 0–10 (#2381): 0 is "not chosen", a click on a card starts at 5.
+export const MAX_DEPTH = 10
+export const CLICK_DEPTH = 5
+
+/** A felt depth as a whole number from 0 to 10; `fallback` for anything that isn't a number. */
+export function depth(value, fallback = CLICK_DEPTH) {
+	const number = Math.round(Number(value))
+	return Number.isFinite(number) && value !== "" && value !== null ? Math.min(MAX_DEPTH, Math.max(0, number)) : fallback
+}
+
+/** The felt depth of `module`, 0 when it isn't chosen. */
+export function depthOf(answers, module) {
+	return answers.modules.find((row) => row.module === module)?.felt_depth ?? 0
+}
+
+/** Set the felt depth of `module`: above 0 chooses it, 0 forgets it (#2381). */
+export function setDepth(answers, module, value) {
+	const felt = depth(value, 0)
+	const row = answers.modules.find((r) => r.module === module)
+	if (!felt) answers.modules = answers.modules.filter((r) => r.module !== module)
+	else if (row) row.felt_depth = felt
+	else answers.modules.push({ module, target_level: DEFAULT_LEVEL, felt_depth: felt, go_live_date: "", comments: "" })
 	return answers
+}
+
+/** A click on a card: choose `module` at depth 5, or forget it when it is chosen. */
+export function toggleModule(answers, module) {
+	return setDepth(answers, module, isChosen(answers, module) ? 0 : CLICK_DEPTH)
 }
 
 /** Only ever called by the visitor's click on "Add": dependencies are never added by themselves. */

@@ -82,6 +82,8 @@ def configurator_summary(doc):
 		# No target level: step 1 doesn't ask it, the consultant sets it (#2375).
 		modules.append(frappe._dict(
 			title=t(title),
+			# the customer's felt depth (#2381), "7/10"; empty for rows from before it existed
+			depth=f"{cint(row.felt_depth)}/10" if row.get("felt_depth") is not None else "",
 			go_live=date(row.go_live_date),
 			comments=_text(row.comments),
 		))
@@ -116,6 +118,7 @@ def configurator_summary(doc):
 		needs=[row for row in needs if row[1]],
 		modules=modules,
 		modules_go_live=any(m.go_live for m in modules),
+		modules_depth=any(m.depth for m in modules),
 		# apps the catalog doesn't list, typed by the visitor (#2377)
 		other_apps=_answer(answers, "apps", "other_apps", t),
 		operation=[row for row in operation if row[1]],
@@ -125,7 +128,7 @@ def configurator_summary(doc):
 			if isinstance(key, str)],
 		labels=frappe._dict(
 			sent_on=t("Sent on"), reference=t("Reference"), contact=t("Contact"), needs=t("What you need"),
-			modules=t("Modules"), live_by=t("Live by"), other_apps=t("Other apps"), no_modules=t("No modules chosen yet."),
+			modules=t("Modules"), depth=t("Felt depth"), live_by=t("Live by"), other_apps=t("Other apps"), no_modules=t("No modules chosen yet."),
 			operation=t("Hosting and operation"), time=t("Time and budget"), wishes=t("Your wishes"),
 			skipped=t("Questions you skipped"), next_steps=t("Next steps"),
 		),
