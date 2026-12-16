@@ -458,6 +458,16 @@ class TestConfiguratorSubmit(FrappeTestCase):
 				self.assertNotIn("send-one@example.com", html)
 				self.assertNotIn("_Test Cfg GmbH", html)
 
+	def test_fit_is_stored_per_module_and_shown_in_the_summary(self):
+		data = json.loads(payload(email="send-fit@example.com"))
+		data["answers"]["modules"][0]["fit"] = "Adapted"
+		data["answers"]["modules"][1]["fit"] = "Not sure"  # the page's own value: stored empty
+		self.send(json.dumps(data))
+		configuration = self.configuration_for("send-fit@example.com")
+		self.assertEqual([r.fit or "" for r in configuration.modules], ["Adapted", ""])
+		html = frappe.get_print("Implementation Configuration", configuration.name, print_format="Configuration Summary")
+		self.assertIn("Angepasst", html)
+
 	def test_print_format_renders_in_the_configuration_language(self):
 		self.send()
 		configuration = self.configuration_for("send-new@example.com")

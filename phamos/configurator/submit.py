@@ -135,6 +135,11 @@ def _contact(contact):
 	return result
 
 
+# Configuration Module.fit (#2376): how well a module must fit the prospect's way of working. Anything else, the
+# page's "Not sure" included, is stored empty.
+FITS = ("Standard", "Adapted", "Custom")
+
+
 def _answers(answers, offered_only=True):
 	"""The fields of Implementation Configuration taken from the visitor's answers (and only those).
 
@@ -153,6 +158,7 @@ def _answers(answers, offered_only=True):
 		rows.append({
 			"module": row["module"].strip(),
 			"target_level": _level(row.get("target_level")),
+			"fit": row.get("fit") if row.get("fit") in FITS else None,
 			"go_live_date": _date(row.get("go_live_date")),
 			"comments": _str(row.get("comments"), MAX_COMMENT) or None,
 		})

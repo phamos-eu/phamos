@@ -7,6 +7,7 @@
  "field_order": [
   "module",
   "target_level",
+  "fit",
   "go_live_date",
   "comments"
  ],
@@ -31,6 +32,15 @@
    "description": "How far the module should go, from 1 (first look) to 6 (live with support). 4 is a good start."
   },
   {
+   "fieldname": "fit",
+   "fieldtype": "Select",
+   "label": "Fit",
+   "options": "\nStandard\nAdapted\nCustom",
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "How well the module must fit the prospect's way of working, as they answered in step 1: Standard (ERPNext as it comes), Adapted (own fields, print formats, approvals) or Custom (special processes, own developments or connections). Empty: not sure or not answered."
+  },
+  {
    "columns": 2,
    "fieldname": "go_live_date",
    "fieldtype": "Date",
@@ -49,7 +59,7 @@
  ],
  "istable": 1,
  "links": [],
- "modified": "2026-11-30 17:32:46.413550",
+ "modified": "2026-12-16 18:30:00.000000",
  "modified_by": "Administrator",
  "module": "Configurator",
  "name": "Configuration Module",

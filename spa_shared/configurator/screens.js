@@ -116,6 +116,15 @@ export function buildScreens(__, available = { hosting: [], sla: [], apps: [] })
 			why: __("Apps add what ERPNext does not cover, for example HR and payroll or a helpdesk."),
 		},
 		{
+			// after both card grids, so it lists the chosen modules and apps (#2376)
+			id: "fit",
+			stage: "C",
+			type: "fit",
+			key: "fit",
+			question: __("How well must it fit your way of working?"),
+			why: __("The more a module has to follow your own processes, the more work it is."),
+		},
+		{
 			id: "hosting",
 			stage: "D",
 			type: "items",

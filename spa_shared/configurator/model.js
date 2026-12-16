@@ -13,6 +13,11 @@ export const STORAGE_KEY = "phamos-configurator"
 export const LEVELS = [2, 3, 4, 5, 6]
 export const DEFAULT_LEVEL = 4
 
+// How well a chosen module must fit (#2376): Configuration Module.fit. "Not sure" stays on the page so the choice
+// shows; the server stores it as "".
+export const FITS = ["Standard", "Adapted", "Custom"]
+export const NOT_SURE = "Not sure"
+
 export const PRIORITY_KEYS = ["time", "budget", "scope"]
 export const MAIN_INTEREST = ["Frappe", "ERPNext", "Not sure"]
 export const USED_BEFORE = ["Yes", "No", "Unknown"]
@@ -107,6 +112,7 @@ export function normalizeAnswers(raw) {
 		modules.push({
 			module: name,
 			target_level: level(row.target_level),
+			fit: [...FITS, NOT_SURE].includes(row.fit) ? row.fit : "",
 			go_live_date: isoDate(row.go_live_date),
 			comments: text(row.comments),
 		})
@@ -217,7 +223,7 @@ export function toggleModule(answers, module, targetLevel = DEFAULT_LEVEL) {
 	if (isChosen(answers, module)) {
 		answers.modules = answers.modules.filter((row) => row.module !== module)
 	} else {
-		answers.modules.push({ module, target_level: level(targetLevel), go_live_date: "", comments: "" })
+		answers.modules.push({ module, target_level: level(targetLevel), fit: "", go_live_date: "", comments: "" })
 	}
 	return answers
 }
@@ -261,6 +267,13 @@ export function dependencyHints(answers, catalog) {
 		}
 	}
 	return hints
+}
+
+/** How well one chosen module must fit (#2376); anything else clears it. */
+export function setFit(answers, module, fit) {
+	const row = answers.modules.find((r) => r.module === module)
+	if (row) row.fit = [...FITS, NOT_SURE].includes(fit) ? fit : ""
+	return answers
 }
 
 /** The go-live date of one chosen module; "" means together with the whole system. */

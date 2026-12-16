@@ -4728,3 +4728,13 @@ Which modules do you need?,Welche Module brauchen Sie?
 The modules you choose decide most of the effort.,Die gewählten Module bestimmen den größten Teil des Aufwands.
 "Choose the modules and apps you need, when you want to start and how you want to run it. It takes about 10 minutes.","Wählen Sie die Module und Apps, die Sie brauchen, wann Sie starten möchten und wie Sie das System betreiben wollen. Das dauert etwa 10 Minuten."
 "Choose the modules and apps you need, when you want to start and how you want to run it.","Wählen Sie die Module und Apps, die Sie brauchen, wann Sie starten möchten und wie Sie das System betreiben wollen."
+How well must it fit your way of working?,Wie genau muss es zu Ihrer Arbeitsweise passen?
+"The more a module has to follow your own processes, the more work it is.","Je mehr ein Modul Ihren eigenen Abläufen folgen muss, desto mehr Arbeit ist es."
+Choose modules or apps first; then you can say how well each must fit.,"Wählen Sie zuerst Module oder Apps; dann können Sie angeben, wie genau jedes passen muss."
+Standard is fine,Standard reicht
+We work the way ERPNext works,"Wir arbeiten so, wie ERPNext arbeitet"
+Adapted,Angepasst
+"Our own fields, print formats, approvals","Eigene Felder, Druckformate, Freigaben"
+Built for us,Für uns gebaut
+"Special processes, own developments or connections","Besondere Abläufe, eigene Entwicklungen oder Anbindungen"
+How well it must fit,Passung

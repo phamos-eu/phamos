@@ -152,6 +152,7 @@
 						</ul>
 					</section>
 				</template>
+				<FitScreen v-else-if="screen.type === 'fit'" ref="question" :modules="fitModules" @fit="chooseFit" />
 				<form v-else @submit.prevent="next">
 					<QuestionScreen
 						ref="question"
@@ -190,6 +191,7 @@
 import Button from "frappe-ui/src/components/Button/Button.vue"
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue"
 import { __ } from "../utils/i18n.js"
+import FitScreen from "./FitScreen.vue"
 import ModuleCard from "./ModuleCard.vue"
 import QuestionScreen from "./QuestionScreen.vue"
 import StageHeader from "./StageHeader.vue"
@@ -212,6 +214,7 @@ import {
 	normalizeAnswers,
 	readFile,
 	saveProgress,
+	setFit,
 	setModuleGoLive,
 	toggleModule,
 } from "./model.js"
@@ -370,8 +373,10 @@ function skip(unknown) {
 	if (!s.key) return
 	markSkipped(answers, s.key, unknown)
 	// Module choices of a card grid stay; any other answer of a skipped question goes.
-	if (s.type !== "cards") setValue(s, unknown && s.unknownValue ? s.unknownValue : emptyValue(s))
+	// The fit lives on the module rows (#2376), not in an answer of its own.
+	if (s.type !== "cards" && s.type !== "fit") setValue(s, unknown && s.unknownValue ? s.unknownValue : emptyValue(s))
 	if (s.type === "golive") for (const row of answers.modules) row.go_live_date = ""
+	if (s.type === "fit") for (const row of answers.modules) row.fit = ""
 	next()
 }
 
@@ -387,6 +392,19 @@ const chosenModules = computed(() =>
 		.filter((entry) => entry.row)
 		.map((entry) => ({ module: entry.module, title: entry.title, go_live_date: entry.row.go_live_date || "" }))
 )
+
+/** The chosen modules and apps with their fit, for the fit screen (#2376). */
+const fitModules = computed(() =>
+	(props.catalog.modules || [])
+		.map((m) => ({ module: m.name, title: m.title, row: answers.modules.find((r) => r.module === m.name) }))
+		.filter((entry) => entry.row)
+		.map((entry) => ({ module: entry.module, title: entry.title, fit: entry.row.fit || "" }))
+)
+
+function chooseFit(name, fit) {
+	setFit(answers, name, fit)
+	markAnswered(answers, screen.value.key)
+}
 
 function moduleDate(name, date) {
 	setModuleGoLive(answers, name, date)

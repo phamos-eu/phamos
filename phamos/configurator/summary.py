@@ -19,6 +19,9 @@ from phamos.configurator.doctype.implementation_configuration.implementation_con
 
 LANGUAGES = ("en", "de")
 
+# Configuration Module.fit in the visitor's words (#2376); the page uses the same labels.
+FIT_LABELS = {"Standard": "Standard is fine", "Adapted": "Adapted", "Custom": "Built for us"}
+
 # Free answers of the configurator page (Implementation Configuration.answers), by group. A group may also be
 # an object of its own ({"operation": {"migration": …}}); both shapes are read.
 OPERATION_ANSWERS = {
@@ -37,6 +40,7 @@ QUESTION_LABELS = {
 	"main_interest": "Main interest",
 	"used_erpnext_before": "Used ERPNext before",
 	"modules": "Modules",
+	"fit": "How well it must fit",
 	"hosting": "Hosting",
 	"sla": "Support agreement (SLA)",
 	"start_date": "Start date",
@@ -79,9 +83,10 @@ def configurator_summary(doc):
 	modules = []
 	for row in doc.modules:
 		title = frappe.db.get_value("Implementation Module", row.module, "module_name") or row.module
-		# No target level: step 1 doesn't ask it, the consultant sets it (#2375).
+		# No target level: step 1 doesn't ask it, the consultant sets it (#2375). The fit is the visitor's (#2376).
 		modules.append(frappe._dict(
 			title=t(title),
+			fit=t(FIT_LABELS[row.fit]) if row.get("fit") in FIT_LABELS else "",
 			go_live=date(row.go_live_date),
 			comments=_text(row.comments),
 		))
@@ -116,6 +121,7 @@ def configurator_summary(doc):
 		needs=[row for row in needs if row[1]],
 		modules=modules,
 		modules_go_live=any(m.go_live for m in modules),
+		modules_fit=any(m.fit for m in modules),
 		operation=[row for row in operation if row[1]],
 		time=[row for row in time if row[1]],
 		wishes=[row for row in wishes if row[1]],
@@ -123,7 +129,7 @@ def configurator_summary(doc):
 			if isinstance(key, str)],
 		labels=frappe._dict(
 			sent_on=t("Sent on"), reference=t("Reference"), contact=t("Contact"), needs=t("What you need"),
-			modules=t("Modules"), live_by=t("Live by"), no_modules=t("No modules chosen yet."),
+			modules=t("Modules"), fit=t("How well it must fit"), live_by=t("Live by"), no_modules=t("No modules chosen yet."),
 			operation=t("Hosting and operation"), time=t("Time and budget"), wishes=t("Your wishes"),
 			skipped=t("Questions you skipped"), next_steps=t("Next steps"),
 		),

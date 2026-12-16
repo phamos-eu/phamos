@@ -12,6 +12,7 @@ import {
 	markSkipped,
 	readFile,
 	saveProgress,
+	setFit,
 	setModuleGoLive,
 	specialDates,
 	toggleModule,
@@ -113,7 +114,7 @@ describe("download and re-upload", () => {
 		})
 		const { answers } = readFile(content, OFFERED)
 		expect(answers.main_interest).toBe("")
-		expect(answers.modules).toEqual([{ module: "Sales", target_level: 4, go_live_date: "", comments: "" }])
+		expect(answers.modules).toEqual([{ module: "Sales", target_level: 4, fit: "", go_live_date: "", comments: "" }])
 		expect(answers.priority_order).toBe("")
 		expect(answers.planned_hours_per_week).toBe(null)
 		expect(answers.start_date).toBe("")
@@ -126,9 +127,34 @@ describe("choosing modules (#2375)", () => {
 		const answers = emptyAnswers()
 		expect(answers.modules).toEqual([])
 		toggleModule(answers, "Sales")
-		expect(answers.modules).toEqual([{ module: "Sales", target_level: 4, go_live_date: "", comments: "" }])
+		expect(answers.modules).toEqual([{ module: "Sales", target_level: 4, fit: "", go_live_date: "", comments: "" }])
 		toggleModule(answers, "Sales")
 		expect(answers.modules).toEqual([])
+	})
+})
+
+describe("fit (#2376)", () => {
+	it("starts empty, takes the four choices, drops anything else", () => {
+		const answers = emptyAnswers()
+		toggleModule(answers, "Sales")
+		expect(answers.modules[0].fit).toBe("")
+		setFit(answers, "Sales", "Adapted")
+		expect(answers.modules[0].fit).toBe("Adapted")
+		setFit(answers, "Sales", "Not sure")
+		expect(answers.modules[0].fit).toBe("Not sure")
+		setFit(answers, "Sales", "Everything")
+		expect(answers.modules[0].fit).toBe("")
+	})
+
+	it("survives the file round trip; older files without fit load as empty", () => {
+		const answers = emptyAnswers()
+		toggleModule(answers, "Sales")
+		setFit(answers, "Sales", "Custom")
+		const file = buildFile(answers, ["Sales"], new Date("2026-12-16"))
+		expect(readFile(file.content, { modules: ["Sales"] }).answers.modules[0].fit).toBe("Custom")
+		const old = JSON.parse(file.content)
+		delete old.answers.modules[0].fit
+		expect(readFile(JSON.stringify(old), { modules: ["Sales"] }).answers.modules[0].fit).toBe("")
 	})
 })
 
@@ -149,8 +175,8 @@ describe("dependency hints", () => {
 		toggleModule(answers, "Sales")
 		addModule(answers, "Accounting")
 		expect(answers.modules).toEqual([
-			{ module: "Sales", target_level: 4, go_live_date: "", comments: "" },
-			{ module: "Accounting", target_level: 4, go_live_date: "", comments: "" },
+			{ module: "Sales", target_level: 4, fit: "", go_live_date: "", comments: "" },
+			{ module: "Accounting", target_level: 4, fit: "", go_live_date: "", comments: "" },
 		])
 		expect(dependencyHints(answers, CATALOG)).toEqual([])
 	})
