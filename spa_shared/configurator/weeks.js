@@ -83,16 +83,19 @@ export function calendarMonths(today = new Date(), count = 19) {
 	return months
 }
 
+/** Which of the two a click sets when the visitor hasn't chosen: the start first, then the go-live. */
+export function nextTarget({ start = "" }) {
+	return start ? "goLive" : "start"
+}
+
 /**
- * The start and go-live weeks after a click on the week of `monday`.
- * No start yet: it becomes the start. A start and no go-live: a later week becomes the go-live, the start
- * itself takes the start back, an earlier week moves the start. Both set: an earlier week moves the start,
- * the start week itself takes the go-live back, any later week moves the go-live.
+ * The start and go-live weeks after a click on the week of `monday`; `target` is "start" or "goLive".
+ * Setting the start keeps a go-live that is still later, otherwise the go-live goes. Setting the go-live on or
+ * before the start (or with no start) moves the start there instead, since a go-live can't come first.
  */
-export function pickWeek({ start = "", goLive = "" }, monday) {
-	if (!start) return { start: monday, goLive: goLive && goLive > monday ? goLive : "" }
-	if (monday === start && !goLive) return { start: "", goLive: "" }
-	if (monday < start) return { start: monday, goLive }
-	if (monday === start) return { start, goLive: "" }
+export function pickWeek({ start = "", goLive = "" }, monday, target = nextTarget({ start })) {
+	if (target === "start" || !start || monday <= start) {
+		return { start: monday, goLive: goLive > monday ? goLive : "" }
+	}
 	return { start, goLive: monday }
 }

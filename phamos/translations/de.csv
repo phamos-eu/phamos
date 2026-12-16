@@ -4745,8 +4745,6 @@ We mean the first joint workshop. From then on your team and ours work together.
 As soon as possible,So bald wie möglich
 Don't know yet,Weiß ich noch nicht
 Choose the week {0} should be live.,"Wählen Sie die Woche, in der {0} live sein soll."
-Choose the week you want to start.,"Wählen Sie die Woche, in der Sie starten möchten."
-Now choose the week you want to be live.,"Wählen Sie jetzt die Woche, in der Sie live sein möchten."
 About {0} weeks from start to go-live.,Etwa {0} Wochen vom Start bis zum Go-Live.
 Should a module go live at another time?,Soll ein Modul zu einer anderen Zeit live gehen?
 Together with the system,Zusammen mit dem System
@@ -4756,3 +4754,9 @@ Earlier,Früher
 Wk,KW
 "Week {0}, {1}","Kalenderwoche {0}, {1}"
 Go-live,Go-Live
+What the next click sets,Was der nächste Klick festlegt
+Not chosen yet,Noch nicht gewählt
+Next click,Nächster Klick
+Click the week you want to start.,"Klicken Sie die Woche, in der Sie starten möchten."
+Now click the week you want to be live.,"Klicken Sie jetzt die Woche, in der Sie live sein möchten."
+"Click a week to move the go-live, or choose Project start above to move the start.","Klicken Sie eine Woche, um den Go-Live zu verschieben, oder wählen Sie oben Projektstart, um den Start zu verschieben."

@@ -39,17 +39,20 @@ describe("weeks (#2379)", () => {
 		expect(months.at(-1)).toMatchObject({ year: 2028, month: 5 })
 	})
 
-	it("first click sets the start, second the go-live; an earlier click moves the start", () => {
+	it("first click sets the start, then the go-live; both can be changed again (#2379)", () => {
 		let range = pickWeek({}, "2027-01-04")
 		expect(range).toEqual({ start: "2027-01-04", goLive: "" })
 		range = pickWeek(range, "2027-05-03")
 		expect(range).toEqual({ start: "2027-01-04", goLive: "2027-05-03" })
-		range = pickWeek(range, "2026-12-21")
-		expect(range).toEqual({ start: "2026-12-21", goLive: "2027-05-03" })
-		range = pickWeek(range, "2027-06-07")
-		expect(range).toEqual({ start: "2026-12-21", goLive: "2027-06-07" })
-		expect(pickWeek({ start: "2027-01-04", goLive: "" }, "2027-01-04")).toEqual({ start: "", goLive: "" })
-		expect(pickWeek({ start: "2027-01-04", goLive: "2027-05-03" }, "2027-01-04")).toEqual({ start: "2027-01-04", goLive: "" })
+		// the start moves later or earlier, the go-live stays
+		expect(pickWeek(range, "2027-02-01", "start")).toEqual({ start: "2027-02-01", goLive: "2027-05-03" })
+		expect(pickWeek(range, "2026-12-21", "start")).toEqual({ start: "2026-12-21", goLive: "2027-05-03" })
+		// a start on or after the go-live drops the go-live
+		expect(pickWeek(range, "2027-05-03", "start")).toEqual({ start: "2027-05-03", goLive: "" })
+		// the go-live moves earlier or later; on or before the start it moves the start instead
+		expect(pickWeek(range, "2027-03-01", "goLive")).toEqual({ start: "2027-01-04", goLive: "2027-03-01" })
+		expect(pickWeek(range, "2026-12-21", "goLive")).toEqual({ start: "2026-12-21", goLive: "2027-05-03" })
+		expect(pickWeek({}, "2027-03-01", "goLive")).toEqual({ start: "2027-03-01", goLive: "" })
 	})
 
 	it("a month later stays in the next month at month ends", () => {
