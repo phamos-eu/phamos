@@ -344,7 +344,9 @@ export async function open_float({ __, theme_from, in_page = null, max, on_captu
 	};
 	const cut = () => {
 		if (!selection) return picture;
-		const out = doc.createElement("canvas");
+		// made in the page, not in the floating window: when that window closes the browser frees
+		// its canvases, and the image would draw blank on the first stroke in the dialog
+		const out = document.createElement("canvas");
 		out.width = selection.w;
 		out.height = selection.h;
 		out.getContext("2d").drawImage(picture, selection.x, selection.y, selection.w, selection.h, 0, 0, selection.w, selection.h);
