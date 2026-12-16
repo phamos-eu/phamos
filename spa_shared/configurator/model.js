@@ -118,6 +118,9 @@ export function normalizeAnswers(raw) {
 			comments: text(row.comments),
 		})
 	}
+	// A go-live before the start can't be meant: the go-live goes, the start stays (#2379).
+	const start = isoDate(source.start_date)
+	const goLive = isoDate(source.go_live_target)
 	const hours = Number.parseInt(source.planned_hours_per_week, 10)
 	return {
 		main_interest: oneOf(source.main_interest, MAIN_INTEREST),
@@ -125,8 +128,8 @@ export function normalizeAnswers(raw) {
 		modules,
 		hosting: text(source.hosting, 140),
 		sla: text(source.sla, 140),
-		start_date: isoDate(source.start_date),
-		go_live_target: isoDate(source.go_live_target),
+		start_date: start,
+		go_live_target: start && goLive && goLive < start ? "" : goLive,
 		planned_hours_per_week: Number.isFinite(hours) && hours >= 0 && hours <= 168 ? hours : null,
 		priority_order: priorityOrder(source.priority_order),
 		skipped: keys(source.skipped),

@@ -53,3 +53,16 @@ describe("hosting and support (#2378)", () => {
 		expect(ids({ hosting: [], sla: [{ name: "s" }], apps: [] })).toContain("operation")
 	})
 })
+
+describe("timeline (#2379)", () => {
+	it("one screen asks start and go-live, with what start means", () => {
+		const screens = buildScreens(__, { apps: [] })
+		const ids = screens.map((s) => s.id)
+		expect(ids).toContain("timeline")
+		expect(ids).not.toContain("start_date")
+		expect(ids).not.toContain("go_live_target")
+		const timeline = screens.find((s) => s.id === "timeline")
+		expect(timeline.why).toMatch(/workshop/)
+		expect(timeline.blocks.map((b) => b.field)).toEqual(["start_date", "go_live_target"])
+	})
+})

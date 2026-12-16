@@ -132,6 +132,21 @@ describe("choosing modules (#2375)", () => {
 	})
 })
 
+describe("start and go-live (#2379)", () => {
+	it("a go-live before the start goes, the start stays; Mondays survive the file", () => {
+		const answers = emptyAnswers()
+		answers.start_date = "2027-03-01"
+		answers.go_live_target = "2027-01-04"
+		const file = buildFile(answers, [], new Date("2026-12-16"))
+		const back = readFile(file.content, { modules: [] }).answers
+		expect(back.start_date).toBe("2027-03-01")
+		expect(back.go_live_target).toBe("")
+		answers.go_live_target = "2027-06-07"
+		const again = readFile(buildFile(answers, [], new Date("2026-12-16")).content, { modules: [] }).answers
+		expect([again.start_date, again.go_live_target]).toEqual(["2027-03-01", "2027-06-07"])
+	})
+})
+
 describe("not decided yet (#2378)", () => {
 	it("stores nothing and counts as I don't know; choosing later clears that", () => {
 		const answers = emptyAnswers()

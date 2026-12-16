@@ -4740,3 +4740,19 @@ We advise you on it,Wir beraten Sie dazu
 Choice,Auswahl
 Option,Option
 What it means,Was es bedeutet
+"When should the project begin with us, and when should you be live?","Wann soll das Projekt mit uns beginnen, und wann möchten Sie live sein?"
+We mean the first joint workshop. From then on your team and ours work together. You go live later.,Gemeint ist der erste gemeinsame Workshop. Ab dann arbeiten Ihr Team und unseres zusammen. Live gehen Sie später.
+As soon as possible,So bald wie möglich
+Don't know yet,Weiß ich noch nicht
+Choose the week {0} should be live.,"Wählen Sie die Woche, in der {0} live sein soll."
+Choose the week you want to start.,"Wählen Sie die Woche, in der Sie starten möchten."
+Now choose the week you want to be live.,"Wählen Sie jetzt die Woche, in der Sie live sein möchten."
+About {0} weeks from start to go-live.,Etwa {0} Wochen vom Start bis zum Go-Live.
+Should a module go live at another time?,Soll ein Modul zu einer anderen Zeit live gehen?
+Together with the system,Zusammen mit dem System
+Pick in calendar,Im Kalender wählen
+Week {0} (from {1}),KW {0} (ab {1})
+Earlier,Früher
+Wk,KW
+"Week {0}, {1}","Kalenderwoche {0}, {1}"
+Go-live,Go-Live

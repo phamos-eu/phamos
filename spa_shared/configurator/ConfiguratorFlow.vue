@@ -157,6 +157,17 @@
 						</ul>
 					</section>
 				</template>
+				<TimelineScreen
+					v-else-if="screen.type === 'timeline'"
+					:start="answers.start_date"
+					:go-live="answers.go_live_target"
+					:modules="chosenModules"
+					:special-dates="answers.answers.special_dates"
+					@range="setRange"
+					@module="moduleDate"
+					@soon="startSoon"
+					@unknown="skip(true)"
+				/>
 				<OperationTables v-else-if="screen.type === 'operation'" ref="question" :blocks="operationBlocks" :answers="answers" @choose="chooseOperation" />
 				<form v-else @submit.prevent="next">
 					<QuestionScreen
@@ -197,6 +208,8 @@ import Button from "frappe-ui/src/components/Button/Button.vue"
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue"
 import { __ } from "../utils/i18n.js"
 import OperationTables from "./OperationTables.vue"
+import TimelineScreen from "./TimelineScreen.vue"
+import { addDays, mondayOf, toIso } from "./weeks.js"
 import ModuleCard from "./ModuleCard.vue"
 import QuestionScreen from "./QuestionScreen.vue"
 import StageHeader from "./StageHeader.vue"
@@ -334,7 +347,7 @@ function back() {
 }
 
 // Screens that were merged into another one; saved progress may still name them (#2378).
-const MERGED_SCREENS = { hosting: "operation", sla: "operation" }
+const MERGED_SCREENS = { hosting: "operation", sla: "operation", start_date: "timeline", go_live_target: "timeline" }
 
 function goto(id) {
 	const target = screens.value.findIndex((s) => s.id === (MERGED_SCREENS[id] || id))
@@ -385,6 +398,7 @@ function skip(unknown) {
 			markSkipped(answers, block.key, unknown)
 			answers[block.field] = ""
 		}
+		if (s.type === "timeline") for (const row of answers.modules) row.go_live_date = ""
 		next()
 		return
 	}
@@ -413,6 +427,21 @@ const chosenModules = computed(() =>
 		.filter((entry) => entry.row)
 		.map((entry) => ({ module: entry.module, title: entry.title, go_live_date: entry.row.go_live_date || "" }))
 )
+
+/** Start and go-live weeks from the calendar (#2379), as Mondays. */
+function setRange({ start, goLive }) {
+	answers.start_date = start
+	answers.go_live_target = goLive
+	for (const [key, value] of [["start_date", start], ["go_live_target", goLive]]) {
+		if (value) markAnswered(answers, key)
+	}
+}
+
+/** "As soon as possible": the start is next week; a go-live before it goes. */
+function startSoon() {
+	const start = toIso(addDays(mondayOf(new Date()), 7))
+	setRange({ start, goLive: answers.go_live_target > start ? answers.go_live_target : "" })
+}
 
 /** The hosting and support blocks that have Items to offer (#2378). */
 const operationBlocks = computed(() =>

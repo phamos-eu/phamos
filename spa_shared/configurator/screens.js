@@ -187,23 +187,17 @@ export function buildScreens(__, available = { hosting: [], sla: [], apps: [] })
 			],
 		},
 		{
-			id: "start_date",
+			// start and go-live as weeks in one calendar (#2379); per-module go-live weeks on the same screen
+			id: "timeline",
 			stage: "E",
-			type: "date",
-			key: "start_date",
-			field: "start_date",
-			question: __("When would you like to start?"),
-			why: __("So we can plan the people for your project."),
-		},
-		{
-			id: "go_live_target",
-			stage: "E",
-			// one date for the whole system, then one per chosen module (Configuration Module.go_live_date)
-			type: "golive",
-			key: "go_live_target",
-			field: "go_live_target",
-			question: __("When should the system be live?"),
-			why: __("Together with the modules it tells us how much needs to happen each week."),
+			type: "timeline",
+			key: "timeline",
+			question: __("When should the project begin with us, and when should you be live?"),
+			why: __("We mean the first joint workshop. From then on your team and ours work together. You go live later."),
+			blocks: [
+				{ key: "start_date", field: "start_date", title: __("Project start") },
+				{ key: "go_live_target", field: "go_live_target", title: __("Live by") },
+			],
 		},
 		{
 			id: "special_dates",
@@ -293,7 +287,7 @@ export function buildScreens(__, available = { hosting: [], sla: [], apps: [] })
 	]
 	return screens.filter((screen) => {
 		if (screen.type === "items") return (available[screen.source] || []).length > 0
-		if (screen.blocks) return screen.blocks.some((block) => (available[block.source] || []).length > 0)
+		if (screen.type === "operation") return screen.blocks.some((block) => (available[block.source] || []).length > 0)
 		if (screen.id === "apps") return (available.apps || []).length > 0
 		return true
 	})

@@ -33,6 +33,7 @@
 <script setup>
 import { computed } from "vue"
 import { __ } from "../utils/i18n.js"
+import { fromIso, isoWeek, mondayIso } from "./weeks.js"
 
 const props = defineProps({
 	answers: { type: Object, required: true },
@@ -59,6 +60,12 @@ function formatDate(value) {
 	}
 }
 
+/** A start or go-live as its week (#2379): "Week 3 (from 11 January 2027)". */
+function formatWeek(value) {
+	const monday = fromIso(mondayIso(value))
+	return monday ? __("Week {0} (from {1})", [isoWeek(monday).week, formatDate(mondayIso(value))]) : ""
+}
+
 function itemName(source, name) {
 	return (props.catalog[source] || []).find((i) => i.name === name)?.item_name || name
 }
@@ -76,7 +83,7 @@ function moduleGoLive() {
 	const titles = Object.fromEntries((props.catalog.modules || []).map((m) => [m.name, m.title]))
 	return props.answers.modules
 		.filter((r) => r.go_live_date)
-		.map((r) => `${titles[r.module] || r.module}: ${formatDate(r.go_live_date)}`)
+		.map((r) => `${titles[r.module] || r.module}: ${formatWeek(r.go_live_date)}`)
 		.join("\n")
 }
 
@@ -123,8 +130,8 @@ const parts = computed(() => {
 		{
 			stage: "E",
 			rows: [
-				row(__("Project start"), formatDate(a.start_date)),
-				row(__("Live by"), formatDate(a.go_live_target)),
+				row(__("Project start"), formatWeek(a.start_date)),
+				row(__("Live by"), formatWeek(a.go_live_target)),
 				row(__("Live by, per module"), moduleGoLive()),
 				row(__("Dates to know"), specialDates()),
 				row(__("Hours a week"), a.planned_hours_per_week),
