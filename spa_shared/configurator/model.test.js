@@ -15,6 +15,8 @@ import {
 	setModuleGoLive,
 	specialDates,
 	toggleModule,
+	shownOrder,
+	moveItem,
 	setDepth,
 	depthOf,
 } from "./model.js"
@@ -318,5 +320,26 @@ describe("cards grouped by kind", () => {
 			{ name: "Webshop", kind_label: "Community app" },
 		]
 		expect(groupedByKind(catalog).map((m) => m.name)).toEqual(["HR", "Helpdesk", "E-Invoice", "Webshop"])
+	})
+})
+
+describe("priority ranking by dragging (#2382)", () => {
+	const KEYS = ["time", "budget", "scope"]
+
+	it("shows the stored order, else the screen's order", () => {
+		expect(shownOrder("", KEYS)).toEqual(KEYS)
+		expect(shownOrder("scope,time,budget", KEYS)).toEqual(["scope", "time", "budget"])
+		// an older, partial ranking keeps its picks on top
+		expect(shownOrder("budget", KEYS)).toEqual(["budget", "time", "scope"])
+		expect(shownOrder("nope,scope", KEYS)).toEqual(["scope", "time", "budget"])
+	})
+
+	it("moves one entry up or down and leaves the list it was given alone", () => {
+		const list = ["time", "budget", "scope"]
+		expect(moveItem(list, 2, 0)).toEqual(["scope", "time", "budget"])
+		expect(moveItem(list, 0, 1)).toEqual(["budget", "time", "scope"])
+		expect(moveItem(list, 0, 9)).toEqual(["budget", "scope", "time"])
+		expect(moveItem(list, 5, 0)).toEqual(list)
+		expect(list).toEqual(["time", "budget", "scope"])
 	})
 })

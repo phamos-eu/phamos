@@ -350,3 +350,21 @@ export function clearProgress(storage) {
 		// private mode or blocked storage: nothing was saved either
 	}
 }
+
+/**
+ * The ranking as shown (#2382): the stored order, then any option it lacks in the screen's own order.
+ * `stored` is "budget,time,scope" or ""; `keys` are the screen's options.
+ */
+export function shownOrder(stored, keys) {
+	const order = (stored || "").split(",").filter((key) => keys.includes(key))
+	return [...new Set([...order, ...keys])]
+}
+
+/** `list` with the entry at `from` moved to `to` (both clamped); a new array, the old one stays. */
+export function moveItem(list, from, to) {
+	const next = [...list]
+	if (from < 0 || from >= next.length) return next
+	const [entry] = next.splice(from, 1)
+	next.splice(Math.max(0, Math.min(to, next.length)), 0, entry)
+	return next
+}

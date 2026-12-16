@@ -3959,7 +3959,6 @@ Open the module page,Modulseite öffnen
 Source code,Quellcode
 Why?,Warum?
 Add {0},{0} hinzufügen
-"Tap them in order, the most important first.","Tippen Sie sie der Reihe nach an, das Wichtigste zuerst."
 Nothing chosen yet,Noch nichts gewählt
 Skipped questions,Übersprungene Fragen
 Skipped,Übersprungen
@@ -4765,3 +4764,10 @@ Felt depth,Gefühlte Tiefe,
 10 Deeply in all processes,10 Tief in allen Abläufen,
 {0} of 10,{0} von 10,
 Not needed,Nicht nötig,
+"Drag them into order, the most important on top.","Ziehen Sie sie in eine Reihenfolge, das Wichtigste nach oben."
+"Move {0}: use the up and down arrow keys","{0} verschieben: mit den Pfeiltasten nach oben und unten"
+Move {0} up,{0} nach oben,
+Move {0} down,{0} nach unten,
+Your order: {0},Ihre Reihenfolge: {0},
+Not sorted yet.,Noch nicht sortiert.,
+This order is right,Diese Reihenfolge passt,
