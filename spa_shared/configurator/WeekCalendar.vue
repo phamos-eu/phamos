@@ -5,14 +5,8 @@
 	     Keyboard: ↑/↓ (and ←/→) one week, Page Up/Down one month, Enter chooses, Esc clears. -->
 	<div class="flex flex-col gap-3">
 		<div class="flex items-center justify-between gap-2">
-			<Button size="sm" :disabled="page === 0" @click="page--">
-				<FeatherIcon name="chevron-left" class="h-4 w-4" />
-				<span>{{ __("Earlier") }}</span>
-			</Button>
-			<Button size="sm" :disabled="page >= lastPage" @click="page++">
-				<span>{{ __("Later") }}</span>
-				<FeatherIcon name="chevron-right" class="h-4 w-4" />
-			</Button>
+			<Button size="sm" icon-left="chevron-left" :disabled="page === 0" @click="page--">{{ __("Earlier") }}</Button>
+			<Button size="sm" icon-right="chevron-right" :disabled="page >= lastPage" @click="page++">{{ __("Later") }}</Button>
 		</div>
 		<div class="grid gap-4" :style="{ gridTemplateColumns: `repeat(${perPage}, minmax(0, 1fr))` }">
 			<section v-for="month in visibleMonths" :key="`${month.year}-${month.month}`" class="flex flex-col gap-1">
@@ -49,7 +43,6 @@
 
 <script setup>
 import Button from "frappe-ui/src/components/Button/Button.vue"
-import FeatherIcon from "frappe-ui/src/components/FeatherIcon.vue"
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { __ } from "../utils/i18n.js"
 import { addDays, calendarMonths, fromIso, isoWeek, isPastWeek, mondayOf, toIso } from "./weeks.js"
@@ -119,7 +112,7 @@ function monthName(month) {
 function rowClass(week) {
 	if (isPastWeek(week.monday, props.today)) return "cursor-not-allowed text-ink-gray-4"
 	if (week.monday === props.start || week.monday === props.end) return "bg-surface-gray-7 text-ink-white"
-	if (props.start && props.end && week.monday > props.start && week.monday < props.end) return "bg-surface-gray-2 text-ink-gray-9"
+	if (props.start && props.end && week.monday > props.start && week.monday < props.end) return "bg-surface-gray-3 text-ink-gray-9"
 	return "text-ink-gray-8 hover:bg-surface-gray-2"
 }
 
