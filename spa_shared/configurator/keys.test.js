@@ -31,4 +31,9 @@ describe("configurator keyboard", () => {
 		const inDialog = { tagName: "BUTTON", closest: (selector) => (selector === "dialog[open]" ? {} : null) }
 		for (const name of ["1", "ArrowLeft", "s", "Enter", "Escape"]) expect(key(name, inDialog)).toBe(null)
 	})
+
+	it("leaves the arrow keys to radio groups (#2378)", () => {
+		expect(key("ArrowLeft", { tagName: "INPUT", type: "radio" })).toBe(null)
+		expect(key("2", { tagName: "INPUT", type: "radio" })).toEqual({ action: "choose", index: 1 })
+	})
 })
