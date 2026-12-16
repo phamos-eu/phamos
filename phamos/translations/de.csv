@@ -3959,7 +3959,6 @@ Open the module page,Modulseite öffnen
 Source code,Quellcode
 Why?,Warum?
 Add {0},{0} hinzufügen
-"Tap them in order, the most important first.","Tippen Sie sie der Reihe nach an, das Wichtigste zuerst."
 Nothing chosen yet,Noch nichts gewählt
 Skipped questions,Übersprungene Fragen
 Skipped,Übersprungen
@@ -4722,3 +4721,53 @@ Allow past dates,Vergangene Daten erlauben
 "Allow OKRs, key results and parents with dates before today, for example to record past periods.","OKRs, Key Results und übergeordnete Elemente mit Daten vor heute erlauben, zum Beispiel um vergangene Zeiträume zu erfassen."
 "Target Date {0} is in the past. Choose today or a later date, or turn on Allow past dates in OKR Setting.","Das Zieldatum {0} liegt in der Vergangenheit. Wählen Sie heute oder ein späteres Datum, oder aktivieren Sie Vergangene Daten erlauben in den OKR-Einstellungen."
 "Key result {0}: Target Date {1} is in the past. Choose today or a later date, or turn on Allow past dates in OKR Setting.","Key Result {0}: Das Zieldatum {1} liegt in der Vergangenheit. Wählen Sie heute oder ein späteres Datum, oder aktivieren Sie Vergangene Daten erlauben in den OKR-Einstellungen."
+Often needed as well,Oft zusätzlich gebraucht
+{0} usually needs {1} ({2}).,{0} braucht meist {1} ({2}).
+Which modules do you need?,Welche Module brauchen Sie?
+The modules you choose decide most of the effort.,Die gewählten Module bestimmen den größten Teil des Aufwands.
+"Choose the modules and apps you need, when you want to start and how you want to run it. It takes about 10 minutes.","Wählen Sie die Module und Apps, die Sie brauchen, wann Sie starten möchten und wie Sie das System betreiben wollen. Das dauert etwa 10 Minuten."
+"Choose the modules and apps you need, when you want to start and how you want to run it.","Wählen Sie die Module und Apps, die Sie brauchen, wann Sie starten möchten und wie Sie das System betreiben wollen."
+Other apps we don't list,"Andere Apps, die wir nicht aufführen"
+For example an app from the Frappe marketplace,Zum Beispiel eine App aus dem Frappe Marketplace
+Other apps,Andere Apps
+How should your system run?,Wie soll Ihr System betrieben werden?
+"Both are optional: if you don't know yet, we advise you.","Beides ist freiwillig: Wenn Sie es noch nicht wissen, beraten wir Sie."
+Hosting: where your system runs,Hosting: wo Ihr System läuft
+Hosting decides who runs updates and backups.,"Das Hosting entscheidet, wer Updates und Sicherungen übernimmt."
+Support: how quickly we help once you are live,"Support: wie schnell wir helfen, sobald Sie live sind"
+We advise you on it,Wir beraten Sie dazu
+Choice,Auswahl
+Option,Option
+What it means,Was es bedeutet
+"When should the project begin with us, and when should you be live?","Wann soll das Projekt mit uns beginnen, und wann möchten Sie live sein?"
+We mean the first joint workshop. From then on your team and ours work together. You go live later.,Gemeint ist der erste gemeinsame Workshop. Ab dann arbeiten Ihr Team und unseres zusammen. Live gehen Sie später.
+As soon as possible,So bald wie möglich
+Don't know yet,Weiß ich noch nicht
+Choose the week {0} should be live.,"Wählen Sie die Woche, in der {0} live sein soll."
+About {0} weeks from start to go-live.,Etwa {0} Wochen vom Start bis zum Go-Live.
+Should a module go live at another time?,Soll ein Modul zu einer anderen Zeit live gehen?
+Together with the system,Zusammen mit dem System
+Pick in calendar,Im Kalender wählen
+Week {0} (from {1}),KW {0} (ab {1})
+Earlier,Früher
+Wk,KW
+"Week {0}, {1}","Kalenderwoche {0}, {1}"
+Go-live,Go-Live
+What the next click sets,Was der nächste Klick festlegt
+Not chosen yet,Noch nicht gewählt
+Next click,Nächster Klick
+Click the week you want to start.,"Klicken Sie die Woche, in der Sie starten möchten."
+Now click the week you want to be live.,"Klicken Sie jetzt die Woche, in der Sie live sein möchten."
+"Click a week to move the go-live, or choose Project start above to move the start.","Klicken Sie eine Woche, um den Go-Live zu verschieben, oder wählen Sie oben Projektstart, um den Start zu verschieben."
+Felt depth,Gefühlte Tiefe,
+0 Not needed,0 Nicht nötig,
+10 Deeply in all processes,10 Tief in allen Abläufen,
+{0} of 10,{0} von 10,
+Not needed,Nicht nötig,
+"Drag them into order, the most important on top.","Ziehen Sie sie in eine Reihenfolge, das Wichtigste nach oben."
+"Move {0}: use the up and down arrow keys","{0} verschieben: mit den Pfeiltasten nach oben und unten"
+Move {0} up,{0} nach oben,
+Move {0} down,{0} nach unten,
+Your order: {0},Ihre Reihenfolge: {0},
+Not sorted yet.,Noch nicht sortiert.,
+This order is right,Diese Reihenfolge passt,

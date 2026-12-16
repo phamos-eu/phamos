@@ -135,6 +135,17 @@ def _contact(contact):
 	return result
 
 
+def _felt_depth(value):
+	"""The customer's felt depth of a module (#2381): a whole number cut to 0–10; anything else is None."""
+	if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+		return None
+	try:
+		number = round(float(value))
+	except (TypeError, ValueError, OverflowError):
+		return None
+	return min(10, max(0, number))
+
+
 def _answers(answers, offered_only=True):
 	"""The fields of Implementation Configuration taken from the visitor's answers (and only those).
 
@@ -153,6 +164,7 @@ def _answers(answers, offered_only=True):
 		rows.append({
 			"module": row["module"].strip(),
 			"target_level": _level(row.get("target_level")),
+			"felt_depth": _felt_depth(row.get("felt_depth")),
 			"go_live_date": _date(row.get("go_live_date")),
 			"comments": _str(row.get("comments"), MAX_COMMENT) or None,
 		})

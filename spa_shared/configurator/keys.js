@@ -18,8 +18,10 @@ export function isTextField(target) {
  */
 export function shortcut(event) {
 	if (event.altKey || event.ctrlKey || event.metaKey) return null
-	if (event.key === "Escape") return { action: "escape" }
 	const target = event.target
+	// An open dialog (a module's details, #2375) keeps its keys: Esc closes it natively, nothing acts behind it.
+	if (target?.closest?.("dialog[open]")) return null
+	if (event.key === "Escape") return { action: "escape" }
 	if (isTextField(target)) return null
 	if (/^[1-9]$/.test(event.key)) return { action: "choose", index: Number(event.key) - 1 }
 	switch (event.key) {
@@ -29,7 +31,8 @@ export function shortcut(event) {
 			return tag === "button" || tag === "a" ? null : { action: "next" }
 		}
 		case "ArrowLeft":
-			return { action: "back" }
+			// in a radio group the arrows move between the choices (#2378), on a slider they change it (#2381)
+			return target?.type === "radio" || target?.type === "range" ? null : { action: "back" }
 		case "s":
 		case "S":
 			return { action: "skip" }
