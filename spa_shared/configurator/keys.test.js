@@ -26,4 +26,9 @@ describe("configurator keyboard", () => {
 		expect(key("Enter", { tagName: "BUTTON" })).toBe(null)
 		expect(key("s", { tagName: "DIV" }, { metaKey: true })).toBe(null)
 	})
+
+	it("does nothing while a dialog is open (#2375)", () => {
+		const inDialog = { tagName: "BUTTON", closest: (selector) => (selector === "dialog[open]" ? {} : null) }
+		for (const name of ["1", "ArrowLeft", "s", "Enter", "Escape"]) expect(key(name, inDialog)).toBe(null)
+	})
 })
