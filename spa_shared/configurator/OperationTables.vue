@@ -6,7 +6,9 @@
 		<section v-for="(block, b) in blocks" :key="block.key" class="flex flex-col gap-2">
 			<h2 :id="`operation-${block.key}`" class="text-base font-semibold text-ink-gray-8">{{ block.title }}</h2>
 			<p class="text-sm text-ink-gray-6">{{ block.intro }}</p>
-			<table class="w-full border-separate border-spacing-0 overflow-hidden rounded-lg border border-outline-gray-2 bg-surface-white text-left" role="radiogroup" :aria-labelledby="`operation-${block.key}`">
+			<!-- the group role sits on a wrapper: on the <table> it would hide the rows and headers from screen readers -->
+			<div role="radiogroup" :aria-labelledby="`operation-${block.key}`">
+			<table class="w-full border-separate border-spacing-0 overflow-hidden rounded-lg border border-outline-gray-2 bg-surface-white text-left">
 				<thead class="hidden sm:table-header-group">
 					<tr class="text-xs text-ink-gray-5">
 						<th scope="col" class="w-10 border-b border-outline-gray-2 px-3 py-2 font-normal"><span class="sr-only">{{ __("Choice") }}</span></th>
@@ -41,23 +43,29 @@
 								<kbd v-if="r < 9" class="hidden shrink-0 rounded border border-outline-gray-2 px-1 text-xs text-ink-gray-5 sm:inline">{{ r + 1 }}</kbd>
 							</label>
 							<!-- on a phone the description sits under the name -->
-							<p v-if="row.help" class="mt-1 text-sm text-ink-gray-6 sm:hidden" :class="open === row.value ? '' : 'line-clamp-2'">{{ row.help }}</p>
+							<template v-if="row.help">
+								<p ref="clamped" :data-row="`${block.key}-${row.value}`" class="mt-1 text-sm text-ink-gray-6 sm:hidden" :class="open === row.value ? '' : 'line-clamp-2'">{{ row.help }}</p>
+								<button v-if="isLong(block, row)" type="button" class="text-sm text-ink-gray-5 underline sm:hidden" :aria-expanded="open === row.value" @click.stop="open = open === row.value ? '' : row.value">
+									{{ open === row.value ? __("Less") : __("More") }}
+								</button>
+							</template>
 						</td>
 						<td class="hidden px-3 py-2.5 text-sm text-ink-gray-6 sm:table-cell" :class="cellBorder(block, r)">
-							<p :class="open === row.value ? '' : 'line-clamp-2'">{{ row.help }}</p>
-							<button v-if="isLong(row.help)" type="button" class="text-ink-gray-5 underline" :aria-expanded="open === row.value" @click.stop="open = open === row.value ? '' : row.value">
+							<p ref="clamped" :data-row="`${block.key}-${row.value}`" :class="open === row.value ? '' : 'line-clamp-2'">{{ row.help }}</p>
+							<button v-if="isLong(block, row)" type="button" class="text-ink-gray-5 underline" :aria-expanded="open === row.value" @click.stop="open = open === row.value ? '' : row.value">
 								{{ open === row.value ? __("Less") : __("More") }}
 							</button>
 						</td>
 					</tr>
 				</tbody>
 			</table>
+			</div>
 		</section>
 	</div>
 </template>
 
 <script setup>
-import { ref } from "vue"
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { __ } from "../utils/i18n.js"
 
 const props = defineProps({
@@ -89,9 +97,33 @@ function cellBorder(block, r) {
 	return r < block.items.length ? "border-b border-outline-gray-2" : ""
 }
 
-/** Long enough to be cut at two lines: then "More" shows the rest in the row. */
-function isLong(text) {
-	return (text || "").length > 140
+// Which descriptions don't fit in two lines, measured on the clamped text (its width depends on the screen),
+// so "More" shows exactly when something is cut off. Measured after render and on resize.
+const clamped = ref([])
+const overflowing = ref(new Set())
+
+function measure() {
+	const cut = new Set(overflowing.value)
+	for (const el of clamped.value) {
+		// an opened description isn't clamped: keep what it measured while it was
+		if (!el.classList.contains("line-clamp-2") || !el.offsetParent) continue
+		if (el.scrollHeight > el.clientHeight + 1) cut.add(el.dataset.row)
+		else cut.delete(el.dataset.row)
+	}
+	overflowing.value = cut
+}
+
+onMounted(() => {
+	nextTick(measure)
+	window.addEventListener("resize", measure)
+})
+onBeforeUnmount(() => window.removeEventListener("resize", measure))
+// other Items (a language switch, a resumed configuration) mean other texts to measure
+watch(() => props.blocks, () => nextTick(measure), { deep: true })
+
+/** Whether the description of `row` is cut at two lines: then "More" shows the rest in the row. */
+function isLong(block, row) {
+	return overflowing.value.has(`${block.key}-${row.value}`)
 }
 
 /** Row `r` of block `b`; emits (block, value, undecided). */

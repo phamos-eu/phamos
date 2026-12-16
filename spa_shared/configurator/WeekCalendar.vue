@@ -138,7 +138,8 @@ const buttons = {}
 // The week with the focus if it is shown, otherwise the first week on this page that can be chosen.
 const tabStop = computed(() => {
 	const shown = visibleMonths.value.flatMap((m) => m.weeks.map((w) => w.monday))
-	if (shown.includes(focusMonday.value)) return focusMonday.value
+	// a disabled button can't take the focus: a saved start in a past week must not become the tab stop
+	if (shown.includes(focusMonday.value) && !isPastWeek(focusMonday.value, props.today)) return focusMonday.value
 	return shown.find((monday) => !isPastWeek(monday, props.today)) || ""
 })
 

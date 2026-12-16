@@ -288,7 +288,8 @@ export function buildScreens(__, available = { hosting: [], sla: [], apps: [] })
 	return screens.filter((screen) => {
 		if (screen.type === "items") return (available[screen.source] || []).length > 0
 		if (screen.type === "operation") return screen.blocks.some((block) => (available[block.source] || []).length > 0)
-		if (screen.id === "apps") return (available.apps || []).length > 0
+		// without catalog apps the screen stays for apps the visitor types in (#2377)
+		if (screen.id === "apps") return (available.apps || []).length > 0 || Boolean(screen.other)
 		return true
 	})
 }

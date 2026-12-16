@@ -54,6 +54,12 @@ describe("hosting and support (#2378)", () => {
 	})
 })
 
+describe("apps screen (#2377)", () => {
+	it("stays without catalog apps, for the apps a visitor types in", () => {
+		expect(buildScreens(__, { apps: [] }).map((s) => s.id)).toContain("apps")
+	})
+})
+
 describe("timeline (#2379)", () => {
 	it("one screen asks start and go-live, with what start means", () => {
 		const screens = buildScreens(__, { apps: [] })

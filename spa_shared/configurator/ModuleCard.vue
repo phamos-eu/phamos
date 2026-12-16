@@ -60,7 +60,7 @@
 		>
 			<div class="flex flex-col gap-3 p-5 text-sm">
 				<h2 :id="moreId" class="text-lg font-semibold text-ink-gray-9">{{ module.title }}</h2>
-				<p v-if="page.summary">{{ page.summary }}</p>
+				<p v-if="extraSummary">{{ extraSummary }}</p>
 				<p v-if="page.complexity || page.duration" class="text-ink-gray-6">
 					<template v-if="page.complexity">{{ __("Complexity: {0}", [page.complexity]) }}</template>
 					<template v-if="page.complexity && page.duration"> · </template>
@@ -128,9 +128,13 @@ const dependencies = computed(() =>
 )
 // Only http(s) links from the catalog are shown.
 const safeRepository = computed(() => (/^https?:\/\//i.test(props.module.repository_url || "") ? props.module.repository_url : ""))
+// the module page's summary, unless it only repeats the card's own description
+const extraSummary = computed(() =>
+	page.value.summary && page.value.summary !== props.module.short_description ? page.value.summary : ""
+)
 const hasMore = computed(() =>
 	Boolean(
-		page.value.summary ||
+		extraSummary.value ||
 			page.value.url ||
 			page.value.complexity ||
 			page.value.duration ||
