@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { calendarMonths, fromIso, isoWeek, isPastWeek, mondayIso, pickWeek, weeksBetween } from "./weeks.js"
+import { addMonths, calendarMonths, fromIso, toIso, isoWeek, isPastWeek, mondayIso, pickWeek, weeksBetween } from "./weeks.js"
 
 describe("weeks (#2379)", () => {
 	it("finds the Monday of a week, also across a month and a year", () => {
@@ -49,5 +49,12 @@ describe("weeks (#2379)", () => {
 		range = pickWeek(range, "2027-06-07")
 		expect(range).toEqual({ start: "2026-12-21", goLive: "2027-06-07" })
 		expect(pickWeek({ start: "2027-01-04", goLive: "" }, "2027-01-04")).toEqual({ start: "", goLive: "" })
+		expect(pickWeek({ start: "2027-01-04", goLive: "2027-05-03" }, "2027-01-04")).toEqual({ start: "2027-01-04", goLive: "" })
+	})
+
+	it("a month later stays in the next month at month ends", () => {
+		expect(toIso(addMonths(fromIso("2027-01-31"), 1))).toBe("2027-02-28")
+		expect(toIso(addMonths(fromIso("2027-03-31"), -1))).toBe("2027-02-28")
+		expect(toIso(addMonths(fromIso("2026-12-14"), 1))).toBe("2027-01-14")
 	})
 })

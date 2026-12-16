@@ -22,6 +22,12 @@ export function addDays(date, days) {
 	return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days)
 }
 
+/** The same day `months` months later, at most the last day of that month (31 Jan + 1 → 28 Feb). */
+export function addMonths(date, months) {
+	const last = new Date(date.getFullYear(), date.getMonth() + months + 1, 0).getDate()
+	return new Date(date.getFullYear(), date.getMonth() + months, Math.min(date.getDate(), last))
+}
+
 /** The Monday of the week `date` lies in. */
 export function mondayOf(date) {
 	return addDays(date, -((date.getDay() + 6) % 7))
@@ -81,7 +87,7 @@ export function calendarMonths(today = new Date(), count = 19) {
  * The start and go-live weeks after a click on the week of `monday`.
  * No start yet: it becomes the start. A start and no go-live: a later week becomes the go-live, the start
  * itself takes the start back, an earlier week moves the start. Both set: an earlier week moves the start,
- * any other week moves the go-live.
+ * the start week itself takes the go-live back, any later week moves the go-live.
  */
 export function pickWeek({ start = "", goLive = "" }, monday) {
 	if (!start) return { start: monday, goLive: goLive && goLive > monday ? goLive : "" }

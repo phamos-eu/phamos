@@ -45,7 +45,7 @@
 import Button from "frappe-ui/src/components/Button/Button.vue"
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { __ } from "../utils/i18n.js"
-import { addDays, calendarMonths, fromIso, isoWeek, isPastWeek, mondayOf, toIso } from "./weeks.js"
+import { addDays, addMonths, calendarMonths, fromIso, isoWeek, isPastWeek, mondayOf, toIso } from "./weeks.js"
 
 const props = defineProps({
 	// Mondays as "YYYY-MM-DD"; "" when not chosen
@@ -165,10 +165,10 @@ function onKey(event, monday) {
 			target = addDays(date, -7)
 			break
 		case "PageDown":
-			target = mondayOf(new Date(date.getFullYear(), date.getMonth() + 1, date.getDate()))
+			target = mondayOf(addMonths(date, 1))
 			break
 		case "PageUp":
-			target = mondayOf(new Date(date.getFullYear(), date.getMonth() - 1, date.getDate()))
+			target = mondayOf(addMonths(date, -1))
 			break
 		case "Enter":
 		case " ":
