@@ -123,24 +123,29 @@ export function buildScreens(__, available = { hosting: [], sla: [], apps: [] })
 			},
 		},
 		{
-			id: "hosting",
+			// hosting and support as two tables on one screen (#2378); a block without Items is left out
+			id: "operation",
 			stage: "D",
-			type: "items",
-			key: "hosting",
-			field: "hosting",
-			source: "hosting",
-			question: __("Where should your system run?"),
-			why: __("Hosting decides who runs updates and backups, and what it costs per month."),
-		},
-		{
-			id: "sla",
-			stage: "D",
-			type: "items",
-			key: "sla",
-			field: "sla",
-			source: "sla",
-			question: __("Which support do you want after go-live?"),
-			why: __("How quickly we answer once you work with the system every day."),
+			type: "operation",
+			key: "operation",
+			question: __("How should your system run?"),
+			why: __("Hosting decides who runs updates and backups; support how quickly we help once you are live."),
+			blocks: [
+				{
+					key: "hosting",
+					field: "hosting",
+					source: "hosting",
+					title: __("Hosting: where your system runs"),
+					intro: __("Hosting decides who runs updates and backups."),
+				},
+				{
+					key: "sla",
+					field: "sla",
+					source: "sla",
+					title: __("Support: how quickly we help once you are live"),
+					intro: __("How quickly we answer once you work with the system every day."),
+				},
+			],
 		},
 		{
 			id: "migration",
@@ -288,6 +293,7 @@ export function buildScreens(__, available = { hosting: [], sla: [], apps: [] })
 	]
 	return screens.filter((screen) => {
 		if (screen.type === "items") return (available[screen.source] || []).length > 0
+		if (screen.blocks) return screen.blocks.some((block) => (available[block.source] || []).length > 0)
 		if (screen.id === "apps") return (available.apps || []).length > 0
 		return true
 	})

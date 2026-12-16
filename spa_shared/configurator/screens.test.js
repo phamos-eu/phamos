@@ -35,3 +35,21 @@ describe("module cards (#2375)", () => {
 		expect(template).not.toMatch(/v-for="hint/)
 	})
 })
+
+describe("hosting and support (#2378)", () => {
+	const ids = (available) => buildScreens(__, available).map((s) => s.id)
+
+	it("are one screen with two blocks", () => {
+		const list = ids({ hosting: [{ name: "h" }], sla: [{ name: "s" }], apps: [] })
+		expect(list).toContain("operation")
+		expect(list).not.toContain("hosting")
+		expect(list).not.toContain("sla")
+		const screen = buildScreens(__, { hosting: [{ name: "h" }], sla: [] }).find((s) => s.id === "operation")
+		expect(screen.blocks.map((b) => b.field)).toEqual(["hosting", "sla"])
+	})
+
+	it("the screen is left out without Items, kept with Items in one block", () => {
+		expect(ids({ hosting: [], sla: [], apps: [] })).not.toContain("operation")
+		expect(ids({ hosting: [], sla: [{ name: "s" }], apps: [] })).toContain("operation")
+	})
+})

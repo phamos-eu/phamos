@@ -147,8 +147,10 @@ const parts = computed(() => {
 const skipped = computed(() =>
 	props.answers.skipped
 		.map((key) => {
-			const screen = props.screens.find((s) => s.key === key)
-			return screen && { key, screen: screen.id, question: screen.question, unknown: props.answers.answers.unknown.includes(key) }
+			const screen = props.screens.find((s) => s.key === key || (s.blocks || []).some((b) => b.key === key))
+			// a block of a screen (hosting, support: #2378) is listed with its own title
+			const block = screen && (screen.blocks || []).find((b) => b.key === key)
+			return screen && { key, screen: screen.id, question: block ? block.title : screen.question, unknown: props.answers.answers.unknown.includes(key) }
 		})
 		.filter(Boolean)
 )

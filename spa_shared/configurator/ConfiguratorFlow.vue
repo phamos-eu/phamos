@@ -157,6 +157,7 @@
 						</ul>
 					</section>
 				</template>
+				<OperationTables v-else-if="screen.type === 'operation'" ref="question" :blocks="operationBlocks" :answers="answers" @choose="chooseOperation" />
 				<form v-else @submit.prevent="next">
 					<QuestionScreen
 						ref="question"
@@ -195,6 +196,7 @@
 import Button from "frappe-ui/src/components/Button/Button.vue"
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue"
 import { __ } from "../utils/i18n.js"
+import OperationTables from "./OperationTables.vue"
 import ModuleCard from "./ModuleCard.vue"
 import QuestionScreen from "./QuestionScreen.vue"
 import StageHeader from "./StageHeader.vue"
@@ -331,8 +333,11 @@ function back() {
 	if (index.value > 0) index.value--
 }
 
+// Screens that were merged into another one; saved progress may still name them (#2378).
+const MERGED_SCREENS = { hosting: "operation", sla: "operation" }
+
 function goto(id) {
-	const target = screens.value.findIndex((s) => s.id === id)
+	const target = screens.value.findIndex((s) => s.id === (MERGED_SCREENS[id] || id))
 	if (target !== -1) index.value = target
 }
 
@@ -373,6 +378,15 @@ function emptyValue(s) {
 function skip(unknown) {
 	const s = screen.value
 	if (!s.key) return
+	if (s.blocks) {
+		// hosting and support (#2378): each block is its own question for the skipped list and the server
+		for (const block of s.blocks) {
+			markSkipped(answers, block.key, unknown)
+			answers[block.field] = ""
+		}
+		next()
+		return
+	}
 	markSkipped(answers, s.key, unknown)
 	// Module choices of a card grid stay; any other answer of a skipped question goes.
 	if (s.type !== "cards") setValue(s, unknown && s.unknownValue ? s.unknownValue : emptyValue(s))
@@ -398,6 +412,20 @@ const chosenModules = computed(() =>
 		.filter((entry) => entry.row)
 		.map((entry) => ({ module: entry.module, title: entry.title, go_live_date: entry.row.go_live_date || "" }))
 )
+
+/** The hosting and support blocks that have Items to offer (#2378). */
+const operationBlocks = computed(() =>
+	(screen.value.blocks || [])
+		.map((block) => ({ ...block, items: props.catalog[block.source] || [] }))
+		.filter((block) => block.items.length)
+)
+
+/** A row of a hosting or support table; "Not decided yet" stores "" and counts as "I don't know". */
+function chooseOperation(block, value, undecided) {
+	answers[block.field] = value
+	if (undecided) markSkipped(answers, block.key, true)
+	else markAnswered(answers, block.key)
+}
 
 function moduleDate(name, date) {
 	setModuleGoLive(answers, name, date)

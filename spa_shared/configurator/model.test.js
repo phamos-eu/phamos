@@ -132,6 +132,20 @@ describe("choosing modules (#2375)", () => {
 	})
 })
 
+describe("not decided yet (#2378)", () => {
+	it("stores nothing and counts as I don't know; choosing later clears that", () => {
+		const answers = emptyAnswers()
+		answers.hosting = ""
+		markSkipped(answers, "hosting", true)
+		expect(answers.skipped).toContain("hosting")
+		expect(answers.answers.unknown).toContain("hosting")
+		answers.hosting = "Cloud"
+		markAnswered(answers, "hosting")
+		expect(answers.skipped).not.toContain("hosting")
+		expect(answers.answers.unknown).not.toContain("hosting")
+	})
+})
+
 describe("other apps (#2377)", () => {
 	it("start empty, are trimmed and limited, and survive the file round trip", () => {
 		const answers = emptyAnswers()
