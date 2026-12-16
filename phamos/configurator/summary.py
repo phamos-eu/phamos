@@ -82,8 +82,9 @@ def configurator_summary(doc):
 		# No target level: step 1 doesn't ask it, the consultant sets it (#2375).
 		modules.append(frappe._dict(
 			title=t(title),
-			# the customer's felt depth (#2381), "7/10"; empty for rows from before it existed
-			depth=f"{cint(row.felt_depth)}/10" if row.get("felt_depth") is not None else "",
+			# the customer's felt depth (#2381), "7/10". An Int column reads 0 for rows from before it existed, and a
+			# chosen module never has depth 0, so 0 means "not given" and shows nothing.
+			depth=f"{cint(row.felt_depth)}/10" if cint(row.felt_depth) else "",
 			go_live=date(row.go_live_date),
 			comments=_text(row.comments),
 		))
