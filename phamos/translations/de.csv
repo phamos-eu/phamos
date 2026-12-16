@@ -3761,3 +3761,7 @@ Confidence of key result {0} must be between 1 and 100 %.,Die Zuversicht von Key
 Key result {0} is calculated from its child OKRs. Update the child OKRs instead.,Key Result {0} wird aus seinen untergeordneten OKRs berechnet. Aktualisiere stattdessen die untergeordneten OKRs.
 Key result {0} is not part of OKR {1}.,Key Result {0} gehört nicht zu OKR {1}.
 Key result {0}: {1} is not a number.,Key Result {0}: {1} ist keine Zahl.
+Allow past dates,Vergangene Daten erlauben
+"Allow OKRs, key results and parents with dates before today, for example to record past periods.","OKRs, Key Results und übergeordnete Elemente mit Daten vor heute erlauben, zum Beispiel um vergangene Zeiträume zu erfassen."
+"Target Date {0} is in the past. Choose today or a later date, or turn on Allow past dates in OKR Setting.","Das Zieldatum {0} liegt in der Vergangenheit. Wählen Sie heute oder ein späteres Datum, oder aktivieren Sie Vergangene Daten erlauben in den OKR-Einstellungen."
+"Key result {0}: Target Date {1} is in the past. Choose today or a later date, or turn on Allow past dates in OKR Setting.","Key Result {0}: Das Zieldatum {1} liegt in der Vergangenheit. Wählen Sie heute oder ein späteres Datum, oder aktivieren Sie Vergangene Daten erlauben in den OKR-Einstellungen."

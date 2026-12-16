@@ -54,6 +54,7 @@ class OKR(Document):
     def validate(self):
         self.validate_okr_id_format()
         self.set_key_result_dates()
+        self.validate_dates_not_past()
         self.set_key_results()
         self.validate_measurables()
         self.validate_confidence()
@@ -68,6 +69,29 @@ class OKR(Document):
         for row in self.measurables or []:
             if not row.time_bound:
                 row.time_bound = self.target_date
+
+    def validate_dates_not_past(self):
+        """A new OKR and its key results are due today or later, unless OKR Setting allows past dates (#2372).
+
+        An existing OKR can still be moved to a past date.
+        """
+        if not self.is_new() or past_dates_allowed():
+            return
+        if self.target_date and not _is_open(self.target_date):
+            frappe.throw(
+                _(
+                    "Target Date {0} is in the past. Choose today or a later date, or turn on Allow past dates in OKR Setting."
+                ).format(frappe.bold(frappe.format(self.target_date, "Date"))),
+                title=_("Target Date"),
+            )
+        for row in self.measurables or []:
+            if row.time_bound and not _is_open(row.time_bound):
+                frappe.throw(
+                    _(
+                        "Key result {0}: Target Date {1} is in the past. Choose today or a later date, or turn on Allow past dates in OKR Setting."
+                    ).format(row.idx, frappe.bold(frappe.format(row.time_bound, "Date"))),
+                    title=_("Target Date"),
+                )
 
     def set_key_results(self):
         """Every key result row links to the KR of the OKR's type, such as "Company KR" (#2309).
@@ -776,7 +800,7 @@ def _get_parent_kra_options_with_title(parent_okr, current=None):
             description = f"{metric_name} — {kr_title}" if kr_title else metric_name
             # Unique value when same KR has multiple titles so duplicates show as separate options
             value = f"{metric_name}||{idx}" if counts[metric_name] > 1 else metric_name
-            if value != current and not _is_open(measurable.time_bound or parent_doc.target_date):
+            if value != current and not _is_open_parent(measurable.time_bound or parent_doc.target_date):
                 continue
             out.append([value, description])
         return out
@@ -1224,8 +1248,18 @@ def parent_kra_values_by_row(okr_doc: Document) -> dict[str, str]:
     }
 
 
+def past_dates_allowed() -> bool:
+    """True when OKR Setting allows OKRs, key results and parents with dates before today (#2372)."""
+    return bool(frappe.db.get_single_value("OKR Setting", "allow_past_dates"))
+
+
 def _is_open(due_date):
     return bool(due_date) and getdate(due_date) >= getdate(nowdate())
+
+
+def _is_open_parent(due_date):
+    """A parent OKR or Parent KR can be chosen: it is due today or later, or OKR Setting allows past dates."""
+    return past_dates_allowed() or _is_open(due_date)
 
 
 def _ancestors(okr_name):
@@ -1260,7 +1294,7 @@ def parent_okr_problem(child, parent_name, check_dates=True, levels=None):
     parent = frappe.db.get_value("OKR", parent_name, ["target_date", "okr_type"], as_dict=True)
     if not parent:
         return _("Parent OKR {0} does not exist.").format(frappe.bold(parent_name))
-    if check_dates and not _is_open(parent.target_date):
+    if check_dates and not _is_open_parent(parent.target_date):
         return _(
             "Parent OKR {0} has no target date in the future. Choose an OKR that is due today or later."
         ).format(frappe.bold(parent_name))
@@ -1281,7 +1315,7 @@ def parent_kr_is_open(parent_okr, parent_kra):
     row = _parent_kr_row(parent, parent_kra)
     if not row:
         return True
-    return _is_open(row.time_bound or parent.target_date)
+    return _is_open_parent(row.time_bound or parent.target_date)
 
 
 def _parent_kr_row(parent, parent_kra):
@@ -1305,7 +1339,10 @@ def get_parent_target_date(parent_okr: str, parent_kra: str | None = None) -> st
 @frappe.whitelist()
 @frappe.validate_and_sanitize_search_inputs
 def parent_okr_query(doctype: str, txt: str, searchfield: str, start: int, page_len: int, filters: dict):
-    """Parent OKR dropdown: OKRs due today or later, of the same or a higher level, never the OKR itself or one below it."""
+    """Parent OKR dropdown: OKRs due today or later, of the same or a higher level, never the OKR itself or one below it.
+
+    With Allow past dates in OKR Setting, past OKRs are listed too (#2372).
+    """
     filters = frappe.parse_json(filters) or {}
     okr = filters.get("okr") or ""
     own_level = None
@@ -1315,7 +1352,7 @@ def parent_okr_query(doctype: str, txt: str, searchfield: str, start: int, page_
     below = _descendants(okr) if okr else set()
     candidates = frappe.get_list(
         "OKR",
-        filters={"target_date": [">=", nowdate()]},
+        filters={} if past_dates_allowed() else {"target_date": [">=", nowdate()]},
         or_filters={"name": ["like", f"%{txt}%"], "title": ["like", f"%{txt}%"]},
         fields=["name", "title", "okr_type", "target_date"],
         order_by="target_date asc, name asc",
