@@ -311,8 +311,14 @@ class TestOKR(FrappeTestCase):
 			.name
 		)
 
+	def _past_okr(self, title, **extra):
+		"""An OKR due yesterday: saved with a later date first, as a new OKR cannot be due in the past (#2372)."""
+		okr = self._okr(title, **extra)
+		frappe.db.set_value("OKR", okr.name, "target_date", add_days(nowdate(), -1))
+		return okr
+
 	def test_parent_okr_must_be_due_today_or_later(self):
-		parent = self._okr("Past parent", target_date=add_days(nowdate(), -1))
+		parent = self._past_okr("Past parent")
 		with self.assertRaises(frappe.ValidationError):
 			self._okr("Child", parent_okr=parent.name)
 
@@ -389,7 +395,7 @@ class TestOKR(FrappeTestCase):
 		self._set_levels()
 		child = self._okr("Department OKR", okr_type="Department")
 		open_company = self._okr("Open company", okr_type="Company")
-		past_company = self._okr("Past company", okr_type="Company", target_date=add_days(nowdate(), -1))
+		past_company = self._past_okr("Past company", okr_type="Company")
 		open_user = self._okr("Open user", okr_type="User")
 		below = self._okr("Below", okr_type="Department", parent_okr=child.name)
 
@@ -425,7 +431,7 @@ class TestOKR(FrappeTestCase):
 					"metric_name": past_kr,
 					"baseline_value": 0,
 					"committed_target": 10,
-					"time_bound": add_days(nowdate(), -1),
+					"time_bound": nowdate(),
 				},
 				{
 					"metric_name": open_kr,
@@ -437,6 +443,7 @@ class TestOKR(FrappeTestCase):
 			],
 		)
 
+		frappe.db.set_value("Measurable", parent.measurables[0].name, "time_bound", add_days(nowdate(), -1))
 		values = [o["value"] for o in get_parent_kr_options(parent.name)]
 		self.assertEqual(values, [open_kr, undated_kr])
 		values = [o["value"] for o in get_parent_kr_options(parent.name, current=past_kr)]
@@ -842,6 +849,55 @@ class TestOKR(FrappeTestCase):
 		self.assertEqual(getdate(row_date), top_date)
 		self.assertIsNone(frappe.db.get_value("OKR", alone.name, "target_date"))
 		self.assertEqual(frappe.db.get_value("OKR", bottom.name, "modified"), modified)
+
+	# Allow past dates switch in OKR Setting (#2372).
+
+	def _allow_past_dates(self, allow):
+		frappe.db.set_single_value("OKR Setting", "allow_past_dates", 1 if allow else 0)
+
+	def test_new_okr_cannot_be_due_in_the_past(self):
+		self._allow_past_dates(False)
+		with self.assertRaises(frappe.ValidationError):
+			self._okr("Past", target_date=add_days(nowdate(), -1))
+		self._okr("Today", target_date=nowdate())
+
+	def test_new_okr_cannot_have_a_key_result_due_in_the_past(self):
+		self._allow_past_dates(False)
+		with self.assertRaises(frappe.ValidationError):
+			self._okr("Past row", measurables=[self._row(time_bound=add_days(nowdate(), -1))])
+
+	def test_existing_okr_can_be_moved_to_a_past_date(self):
+		self._allow_past_dates(False)
+		okr = self._okr("Existing", measurables=[self._row()])
+		okr.target_date = add_days(nowdate(), -1)
+		okr.measurables[0].time_bound = add_days(nowdate(), -1)
+		okr.save()
+
+	def test_allow_past_dates_lets_a_past_okr_tree_be_created(self):
+		self._set_levels()
+		self._allow_past_dates(True)
+		past = add_days(nowdate(), -30)
+		parent = self._okr(
+			"Past parent", okr_type="Company", target_date=past, measurables=[self._row(time_bound=past)]
+		)
+		row_kr = parent.measurables[0].metric_name
+		child = self._okr(
+			"Past child", okr_type="Company", target_date=past, parent_okr=parent.name, parent_kra=row_kr
+		)
+		self.assertEqual(child.parent_okr, parent.name)
+
+		names = [row[0] for row in parent_okr_query("OKR", "", "name", 0, 500, {})]
+		self.assertIn(parent.name, names)
+		values = [o["value"] for o in get_parent_kr_options(parent.name)]
+		self.assertIn(row_kr, values)
+
+	def test_allow_past_dates_keeps_the_level_rule(self):
+		self._set_levels()
+		self._allow_past_dates(True)
+		past = add_days(nowdate(), -30)
+		user_okr = self._okr("User parent", okr_type="User", target_date=past)
+		with self.assertRaises(frappe.ValidationError):
+			self._okr("Company child", okr_type="Company", target_date=past, parent_okr=user_okr.name)
 
 	def tearDown(self):
 		"""Clean up test data after each test."""
