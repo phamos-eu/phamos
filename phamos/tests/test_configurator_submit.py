@@ -462,6 +462,7 @@ class TestConfiguratorSubmit(FrappeTestCase):
 		self.send()
 		configuration = self.configuration_for("send-new@example.com")
 		html = frappe.get_print("Implementation Configuration", configuration.name, print_format="Configuration Summary")
-		self.assertIn("Live mit echten Daten", html)
+		self.assertIn("Ihre Konfiguration", html)
+		self.assertNotIn("Live mit echten Daten", html)  # no target level (#2375)
 		self.assertIn("&lt;script&gt;", html)
 		self.assertNotIn("<script>alert(1)</script>", html)
