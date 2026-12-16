@@ -334,6 +334,7 @@ before_install = "phamos.install.before_install"
 after_install = [
 	"phamos.setup.ops_inbox.ensure_ops_inbox_setup",
 	"phamos.cockpits.setup.after_install",  # Cockpit Settings defaults: colours, glow (#1933)
+	"phamos.configurator.setup.after_install",  # the starting devices of "Hardware and devices" (#2341)
 ]
 
 after_migrate = [
