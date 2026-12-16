@@ -4580,6 +4580,112 @@ Not decided yet,Noch nicht entschieden
 If machines or other systems should send or receive data: which ones?,Falls Maschinen oder andere Systeme Daten senden oder empfangen sollen: welche?
 Anything else we should know about devices or the shop floor?,"Gibt es noch etwas, das wir über Geräte oder die Produktion wissen sollten?"
 Which other devices?,Welche anderen Geräte?
+Step {0} of {1}: {2},Schritt {0} von {1}: {2}
+A few questions,Ein paar Fragen
+Skip questions,Fragen überspringen
+Phriend is reading your report…,Phriend liest Ihre Meldung…
+Questions are not available right now. You can send your report without them.,Fragen sind gerade nicht verfügbar. Sie können Ihre Meldung auch so senden.
+Or in your own words,Oder in eigenen Worten
+Your answer,Ihre Antwort
+Anything else?,Sonst noch etwas?
+Confirm and send,Bestätigen und senden
+Where should it be?,Wo soll es sein?
+At the top of the page,Oben auf der Seite
+In the form,Im Formular
+In the list,In der Liste
+In a menu,In einem Menü
+What should it look like?,Wie soll es aussehen?
+Like the others on the page,Wie die anderen auf der Seite
+Highlighted in a colour,Farbig hervorgehoben
+What should happen when someone uses it?,"Was soll passieren, wenn jemand es benutzt?"
+What happens exactly?,Was passiert genau?
+Nothing happens,Nichts passiert
+An error message appears,Eine Fehlermeldung erscheint
+The result is wrong,Das Ergebnis ist falsch
+It keeps loading,Es lädt endlos
+Where does it happen?,Wo passiert es?
+Only on this record,Nur bei diesem Datensatz
+On all records,Bei allen Datensätzen
+What should happen instead?,Was soll stattdessen passieren?
+What do you want to get done?,Was möchten Sie erledigen?
+Who needs it?,Wer braucht es?
+Only me,Nur ich
+My team,Mein Team
+Everyone,Alle
+Validation: did we get this right?,Prüfpunkte: Haben wir das richtig verstanden?
+Change answers,Antworten ändern
+The work is checked against your answers. Remove a question with × if it doesn't fit.,Die Arbeit wird an Ihren Antworten geprüft. Entfernen Sie eine unpassende Frage mit ×.
+Not relevant: remove this question,Nicht relevant: Frage entfernen
+Not relevant: remove {0},Nicht relevant: {0} entfernen
+Other questions,Andere Fragen
+Not the right questions? Phriend thinks again.,Nicht die richtigen Fragen? Phriend denkt noch einmal nach.
+Phriend is thinking again…,Phriend denkt noch einmal nach…
+No other questions came up.,Es sind keine anderen Fragen aufgekommen.
+No questions left.,Keine Fragen mehr.
+Preparing the validation questions...,Die Prüffragen werden vorbereitet...
+Validation,Prüfpunkte
+Required: the answers become the Validation of the Issue and the GitLab issue.,Pflicht: Die Antworten werden die Prüfpunkte des Issues und des GitLab-Issues.
+For example: {0},Zum Beispiel: {0}
+Answer the validation questions first.,Beantworten Sie zuerst die Prüffragen.
+Validation missing,Prüfpunkte fehlen
+Open Questions,Offene Fragen
+After which field should it come?,Nach welchem Feld soll es kommen?,
+What kind of field should it be?,Was für ein Feld soll es sein?,
+Link to another record,Verknüpfung zu einem anderen Datensatz,
+Selection list,Auswahlliste,
+Checkbox,Kontrollkästchen,
+Must it always be filled?,Muss es immer ausgefüllt sein?,
+"Yes, required","Ja, Pflichtfeld",
+"No, optional","Nein, optional",
+Add screenshot,Screenshot hinzufügen,
+Go to another page or ERP tab and take a screenshot there. The report waits in a small box.,Gehen Sie zu einer anderen Seite oder einem ERP-Tab und nehmen Sie dort einen Screenshot auf. Die Meldung wartet in einem kleinen Fenster.,
+Upload image,Bild hochladen,
+Should it be removed completely or only hidden?,Soll es ganz entfernt oder nur ausgeblendet werden?,
+Removed completely,Ganz entfernt,
+Only hidden,Nur ausgeblendet,
+Hidden for some roles,Für einige Rollen ausgeblendet,
+What should happen to the values already saved in it?,Was soll mit den schon gespeicherten Werten passieren?,
+Keep them,Behalten,
+Delete them,Löschen,
+Is it used anywhere else?,Wird es noch woanders verwendet?,
+In reports,In Berichten,
+On the print,Im Druck,
+In other documents,In anderen Dokumenten,
+Not that I know,Nicht dass ich wüsste,
+Why should it go?,Warum soll es weg?,
+Nobody uses it,Niemand nutzt es,
+It confuses people,Es verwirrt die Leute,
+It is wrong,Es ist falsch,
+Which records does it concern?,Welche Datensätze betrifft es?,
+Only new ones,Nur neue,
+"All, also old ones","Alle, auch alte",
+Who may change it?,Wer darf es ändern?,
+Only some roles,Nur einige Rollen,
+"Nobody, it fills itself","Niemand, es füllt sich selbst",
+Where else should it show?,Wo soll es noch erscheinen?,
+Only in the form,Nur im Formular,
+Why is it needed?,Wofür wird es gebraucht?,
+Who will use it?,Wer wird es nutzen?,
+Did it work before?,Hat es vorher funktioniert?,
+"Yes, until recently","Ja, bis vor Kurzem",
+"No, never","Nein, nie",
+What did you do just before?,Was haben Sie direkt davor gemacht?,
+What have you tried so far?,Was haben Sie bisher versucht?,
+Where did you get stuck?,Wo kommen Sie nicht weiter?,
+Phriend Page Guide,Phriend-Seitenbeschreibung,
+Use for the questions,Für die Fragen verwenden,
+Checked by a person,Von einer Person geprüft,
+Set when you change the text. Then a new run doesn't overwrite it: it is only marked as out of date.,"Wird gesetzt, wenn Sie den Text ändern. Ein neuer Lauf überschreibt ihn dann nicht, er wird nur als veraltet markiert.",
+"The page's code changed since the text was written. Generate again, or check the text.","Der Code der Seite hat sich geändert, seit der Text geschrieben wurde. Neu erstellen oder den Text prüfen.",
+Written on,Geschrieben am,
+What the page is,Was die Seite ist,
+Sent to the AI model with every report from this page. Correct it if it is wrong.,"Wird mit jeder Meldung von dieser Seite an das KI-Modell gesendet. Korrigieren Sie ihn, wenn er falsch ist.",
+Generate again,Neu erstellen,
+Reading the page's code...,Der Code der Seite wird gelesen...,
+This replaces the checked text. Go on?,Das ersetzt den geprüften Text. Fortfahren?,
+No code found for the page {0}.,Kein Code für die Seite {0} gefunden.,
+The AI model wrote no guide for the page {0}.,Das KI-Modell hat keine Beschreibung für die Seite {0} geschrieben.,
+Phriend could not be reached. Try again.,Phriend ist gerade nicht erreichbar. Bitte erneut versuchen.,
 OKR Review,OKR-Review
 Key Results,Key Results
 Key Result,Key Result
@@ -4612,3 +4718,7 @@ Configurator Device,Konfigurator-Gerät
 German Label,Deutsche Bezeichnung
 Device,Gerät
 """Other"" and ""None"" are always offered after the devices; please choose another name.",„Andere“ und „Keine“ stehen immer nach den Geräten; bitte einen anderen Namen wählen.
+Allow past dates,Vergangene Daten erlauben
+"Allow OKRs, key results and parents with dates before today, for example to record past periods.","OKRs, Key Results und übergeordnete Elemente mit Daten vor heute erlauben, zum Beispiel um vergangene Zeiträume zu erfassen."
+"Target Date {0} is in the past. Choose today or a later date, or turn on Allow past dates in OKR Setting.","Das Zieldatum {0} liegt in der Vergangenheit. Wählen Sie heute oder ein späteres Datum, oder aktivieren Sie Vergangene Daten erlauben in den OKR-Einstellungen."
+"Key result {0}: Target Date {1} is in the past. Choose today or a later date, or turn on Allow past dates in OKR Setting.","Key Result {0}: Das Zieldatum {1} liegt in der Vergangenheit. Wählen Sie heute oder ein späteres Datum, oder aktivieren Sie Vergangene Daten erlauben in den OKR-Einstellungen."

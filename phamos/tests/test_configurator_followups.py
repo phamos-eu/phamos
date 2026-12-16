@@ -1185,6 +1185,13 @@ class TestHardwareDevices(FollowupTestBase):
 		self.assertEqual(frappe.db.count("Configurator Device"), 8)
 		self.assertEqual(frappe.db.get_value("Configurator Device", "Scales", "label_de"), "Industriewaagen")
 
+	def test_a_new_site_gets_the_starting_devices(self):
+		from phamos.configurator.setup import after_install
+
+		frappe.db.delete("Configurator Device")
+		after_install()
+		self.assertEqual(frappe.db.count("Configurator Device", {"active": 1}), 8)
+
 	def test_other_and_none_cannot_be_devices(self):
 		for name in ("Other", " none "):
 			self.assertRaises(frappe.ValidationError, self.device, name, 90)

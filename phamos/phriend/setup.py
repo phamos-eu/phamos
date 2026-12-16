@@ -201,6 +201,16 @@ _FIELDS = [
 		"read_only": 1,
 		"insert_after": "phriend_context_col",
 	},
+	{
+		# the questions of "A few questions" the reporter skipped: asked again in "Create GitLab Issue"
+		"fieldname": "phriend_questions",
+		"label": "Open Questions",
+		"fieldtype": "Long Text",
+		"hidden": 1,
+		"read_only": 1,
+		"no_copy": 1,
+		"insert_after": "phriend_context",
+	},
 ]
 ISSUE_FIELDS = [{**field, "module": MODULE} for field in _FIELDS]
 

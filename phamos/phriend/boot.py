@@ -30,6 +30,8 @@ def phriend_boot():
 		return None
 	settings = frappe.get_cached_doc("Phriend Settings")
 	on = features(settings)
+	# "A few questions" in the report flow: always, except when reports go to another system (clarify.enabled)
+	on["clarifying_questions"] = 0 if settings.target_url else 1
 	# the user's own shortcut ("" when switched off) and the site's, for "Back to the default";
 	# has_target: reports go to another system, so there are none here to count
 	return {
