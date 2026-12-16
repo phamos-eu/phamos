@@ -102,50 +102,47 @@ async function move(from, to, keepFocus = false) {
 	listEl.value?.querySelector(`li[data-key="${key}"] button`)?.focus()
 }
 
-// Dragging: the row follows the pointer; when its middle passes a neighbour's middle, it swaps places.
+// Dragging: the slots' middles are measured once at the start. The row's middle follows the pointer, it takes
+// the slot whose middle is nearest, and is drawn shifted from that slot, so a fast drag lands in one go.
 const dragging = ref("")
 const offset = ref(0)
-let startY = 0
+let drag = null
 
 function startDrag(event, key) {
 	if (event.button !== 0) return
 	event.preventDefault()
-	event.currentTarget.setPointerCapture?.(event.pointerId)
-	dragging.value = key
-	startY = event.clientY
-	offset.value = 0
 	const target = event.currentTarget
+	target.setPointerCapture?.(event.pointerId)
+	const middles = [...(listEl.value?.children || [])].map((li) => {
+		const box = li.getBoundingClientRect()
+		return box.top + box.height / 2
+	})
+	const from = rows.value.indexOf(key)
+	drag = { target, startY: event.clientY, middles, from, order: rows.value, at: from }
+	dragging.value = key
+	offset.value = 0
 	target.addEventListener("pointermove", onDrag)
 	target.addEventListener("pointerup", endDrag, { once: true })
 	target.addEventListener("pointercancel", endDrag, { once: true })
 }
 
 function onDrag(event) {
-	offset.value = event.clientY - startY
-	const items = [...(listEl.value?.children || [])]
-	const from = rows.value.indexOf(dragging.value)
-	const row = items[from]
-	if (!row) return
-	const box = row.getBoundingClientRect()
-	const middle = box.top + box.height / 2
-	const below = items[from + 1]?.getBoundingClientRect()
-	const above = items[from - 1]?.getBoundingClientRect()
-	if (below && middle > below.top + below.height / 2) {
-		swap(from, from + 1, below.height)
-	} else if (above && middle < above.top + above.height / 2) {
-		swap(from, from - 1, -above.height)
+	if (!drag) return
+	const middle = drag.middles[drag.from] + event.clientY - drag.startY
+	let at = 0
+	drag.middles.forEach((slot, index) => {
+		if (Math.abs(slot - middle) < Math.abs(drag.middles[at] - middle)) at = index
+	})
+	if (at !== drag.at) {
+		drag.at = at
+		emit("update", moveItem(drag.order, drag.from, at).join(","))
 	}
+	offset.value = middle - drag.middles[at]
 }
 
-function swap(from, to, distance) {
-	emit("update", moveItem(rows.value, from, to).join(","))
-	// the row now sits one place further: keep it under the pointer
-	startY += distance + 8 * Math.sign(distance)
-	offset.value -= distance + 8 * Math.sign(distance)
-}
-
-function endDrag(event) {
-	event.currentTarget.removeEventListener("pointermove", onDrag)
+function endDrag() {
+	drag?.target.removeEventListener("pointermove", onDrag)
+	drag = null
 	dragging.value = ""
 	offset.value = 0
 }
