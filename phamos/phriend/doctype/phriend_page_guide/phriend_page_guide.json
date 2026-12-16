@@ -1,0 +1,118 @@
+{
+ "actions": [],
+ "autoname": "field:page",
+ "creation": "2026-12-15 12:00:00.000000",
+ "description": "What a Desk page is, written once from its code by the AI model. Sent with every Phriend report from that page, so the questions fit the page.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "page",
+  "title",
+  "enabled",
+  "column_break_main",
+  "reviewed",
+  "out_of_date",
+  "generated_on",
+  "code_hash",
+  "guide_section",
+  "guide"
+ ],
+ "fields": [
+  {
+   "fieldname": "page",
+   "fieldtype": "Link",
+   "label": "Page",
+   "options": "Page",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1,
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "label": "Title",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "default": "1",
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Use for the questions",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "column_break_main",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "description": "Set when you change the text. Then a new run doesn't overwrite it: it is only marked as out of date.",
+   "fieldname": "reviewed",
+   "fieldtype": "Check",
+   "label": "Checked by a person",
+   "in_list_view": 1
+  },
+  {
+   "default": "0",
+   "description": "The page's code changed since the text was written. Generate again, or check the text.",
+   "fieldname": "out_of_date",
+   "fieldtype": "Check",
+   "label": "Out of date",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "generated_on",
+   "fieldtype": "Datetime",
+   "label": "Written on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "code_hash",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Code Hash",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "guide_section",
+   "fieldtype": "Section Break"
+  },
+  {
+   "description": "Sent to the AI model with every report from this page. Correct it if it is wrong.",
+   "fieldname": "guide",
+   "fieldtype": "Long Text",
+   "label": "What the page is"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-15 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Phriend",
+ "name": "Phriend Page Guide",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "title",
+ "track_changes": 1
+}

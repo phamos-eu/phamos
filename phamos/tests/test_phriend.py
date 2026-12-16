@@ -82,7 +82,9 @@ class TestPhriend(FrappeTestCase):
 		# User "Administrator" always exists; any document works
 		args = {"title": "Totals are wrong", "comment": "Line 2 shows 0", "report_type": "Bug",
 			"priority": "Urgent", "route": "Form/User/Administrator", "page_url": "http://site/app/user/Administrator",
-			"ref_doctype": "User", "ref_docname": "Administrator", "context": '{"recent_errors": []}'}
+			"ref_doctype": "User", "ref_docname": "Administrator", "context": '{"recent_errors": []}',
+			# answered "A few questions": a GitLab issue may be made from it
+			"validation": [{"q": "What should happen?", "a": "Line 2 shows the total"}]}
 		args.update(kwargs)
 		return frappe.get_doc("Issue", api.create_report(**args)["name"])
 
@@ -409,7 +411,7 @@ class TestPhriend(FrappeTestCase):
 			phriend_boot(),
 			{"enabled": 1, "shortcut": "Mod+Shift+K", "default_shortcut": "Mod+P", "has_target": 0, "implementation_cockpit": 1,
 				"features": {"reactions": 1, "quiet_mode": 0, "one_voice": 0, "events": 0, "easter_eggs": 0,
-				"rate_fixes": 0}, "quiet": None, "can_configure": 1,
+				"rate_fixes": 0, "clarifying_questions": 1}, "quiet": None, "can_configure": 1,
 				"voice": None},
 		)
 
@@ -729,6 +731,7 @@ class TestPhriend(FrappeTestCase):
 		self.assertEqual(payload["labels"], "phriend,bug")
 		self.assertIn("![shot](/uploads/x/shot.png)", payload["description"])
 		self.assertIn("- Reported by:", payload["description"])
+		self.assertIn("## Validation\n\n- [ ] What should happen? → Line 2 shows the total\n", payload["description"])
 		self.assertIn("**User** `Administrator`", payload["description"])
 		self.assertEqual(frappe.db.get_value("Issue", issue.name, "gitlab_issue_url"),
 			"https://git.example.com/phamos/phamos/-/issues/7")
