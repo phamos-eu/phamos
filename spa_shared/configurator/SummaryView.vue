@@ -109,7 +109,7 @@ const parts = computed(() => {
 			],
 		},
 		{ stage: "B", rows: moduleRows(false) },
-		{ stage: "C", rows: moduleRows(true) },
+		{ stage: "C", rows: [...moduleRows(true), row(__("Other apps"), inner.other_apps.join("\n"))] },
 		{
 			stage: "D",
 			rows: [

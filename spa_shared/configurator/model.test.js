@@ -132,6 +132,19 @@ describe("choosing modules (#2375)", () => {
 	})
 })
 
+describe("other apps (#2377)", () => {
+	it("start empty, are trimmed and limited, and survive the file round trip", () => {
+		const answers = emptyAnswers()
+		expect(answers.answers.other_apps).toEqual([])
+		answers.answers.other_apps = ["  Insights ", "", "x".repeat(200), ...Array(40).fill("App")]
+		const file = buildFile(answers, [], new Date("2026-12-16"))
+		const back = readFile(file.content, { modules: [] }).answers.answers.other_apps
+		expect(back[0]).toBe("Insights")
+		expect(back[1]).toHaveLength(140)
+		expect(back.length).toBeLessThanOrEqual(30)
+	})
+})
+
 describe("dependency hints", () => {
 	it("shows what Sales usually needs and adds nothing by itself", () => {
 		const answers = emptyAnswers()

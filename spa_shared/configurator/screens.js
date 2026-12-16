@@ -114,6 +114,13 @@ export function buildScreens(__, available = { hosting: [], sla: [], apps: [] })
 			kinds: "other",
 			question: __("Which add-ons and apps would help you?"),
 			why: __("Apps add what ERPNext does not cover, for example HR and payroll or a helpdesk."),
+			// under the cards: apps the catalog doesn't list (#2377)
+			other: {
+				type: "list",
+				answer: "other_apps",
+				question: __("Other apps we don't list"),
+				placeholder: __("For example an app from the Frappe marketplace"),
+			},
 		},
 		{
 			id: "hosting",

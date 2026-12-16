@@ -40,6 +40,8 @@ export function emptyAnswers() {
 			schema: ANSWERS_SCHEMA,
 			migration: "",
 			integrations: [],
+			// apps the visitor needs that the catalog doesn't list (#2377)
+			other_apps: [],
 			training: "",
 			// [{date, label}]: dates the project should know about
 			special_dates: [],
@@ -76,6 +78,11 @@ function priorityOrder(value) {
 		.filter(Boolean)
 	const valid = order.every((key) => PRIORITY_KEYS.includes(key)) && new Set(order).size === order.length
 	return valid ? order.join(",") : ""
+}
+
+/** A list of names as typed: trimmed, at most 140 characters each, no empty ones, at most MAX_LIST. */
+function names(value) {
+	return Array.isArray(value) ? value.map((name) => text(name, 140).trim()).filter(Boolean).slice(0, MAX_LIST) : []
 }
 
 function level(value) {
@@ -126,9 +133,8 @@ export function normalizeAnswers(raw) {
 		answers: {
 			schema: ANSWERS_SCHEMA,
 			migration: oneOf(inner.migration, MIGRATION),
-			integrations: Array.isArray(inner.integrations)
-				? inner.integrations.map((name) => text(name, 140).trim()).filter(Boolean).slice(0, MAX_LIST)
-				: [],
+			integrations: names(inner.integrations),
+			other_apps: names(inner.other_apps),
 			training: oneOf(inner.training, TRAINING),
 			special_dates: specialDates(inner.special_dates),
 			different: text(inner.different),

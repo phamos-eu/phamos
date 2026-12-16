@@ -50,6 +50,9 @@
 	{%- else %}
 	<p>{{ s.labels.no_modules | e }}</p>
 	{%- endif %}
+	{%- if s.other_apps %}
+	<p><strong>{{ s.labels.other_apps | e }}:</strong> {{ s.other_apps | e }}</p>
+	{%- endif %}
 
 	{%- if s.operation %}
 	<h2>{{ s.labels.operation | e }}</h2>

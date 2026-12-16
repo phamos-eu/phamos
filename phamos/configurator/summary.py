@@ -116,6 +116,8 @@ def configurator_summary(doc):
 		needs=[row for row in needs if row[1]],
 		modules=modules,
 		modules_go_live=any(m.go_live for m in modules),
+		# apps the catalog doesn't list, typed by the visitor (#2377)
+		other_apps=_answer(answers, "apps", "other_apps", t),
 		operation=[row for row in operation if row[1]],
 		time=[row for row in time if row[1]],
 		wishes=[row for row in wishes if row[1]],
@@ -123,7 +125,7 @@ def configurator_summary(doc):
 			if isinstance(key, str)],
 		labels=frappe._dict(
 			sent_on=t("Sent on"), reference=t("Reference"), contact=t("Contact"), needs=t("What you need"),
-			modules=t("Modules"), live_by=t("Live by"), no_modules=t("No modules chosen yet."),
+			modules=t("Modules"), live_by=t("Live by"), other_apps=t("Other apps"), no_modules=t("No modules chosen yet."),
 			operation=t("Hosting and operation"), time=t("Time and budget"), wishes=t("Your wishes"),
 			skipped=t("Questions you skipped"), next_steps=t("Next steps"),
 		),

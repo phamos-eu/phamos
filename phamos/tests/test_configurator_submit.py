@@ -458,6 +458,16 @@ class TestConfiguratorSubmit(FrappeTestCase):
 				self.assertNotIn("send-one@example.com", html)
 				self.assertNotIn("_Test Cfg GmbH", html)
 
+	def test_other_apps_are_kept_and_shown_in_the_summary(self):
+		data = json.loads(payload(email="send-other-apps@example.com"))
+		data["answers"]["answers"]["other_apps"] = ["Frappe Insights", "<b>Our own app</b>"]
+		self.send(json.dumps(data))
+		configuration = self.configuration_for("send-other-apps@example.com")
+		self.assertEqual(json.loads(configuration.answers)["other_apps"], ["Frappe Insights", "<b>Our own app</b>"])
+		html = frappe.get_print("Implementation Configuration", configuration.name, print_format="Configuration Summary")
+		self.assertIn("Andere Apps", html)
+		self.assertIn("Frappe Insights, &lt;b&gt;Our own app&lt;/b&gt;", html)
+
 	def test_print_format_renders_in_the_configuration_language(self):
 		self.send()
 		configuration = self.configuration_for("send-new@example.com")
