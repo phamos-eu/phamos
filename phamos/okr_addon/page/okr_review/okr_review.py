@@ -35,12 +35,22 @@ class OkrReview:
 
 	def data(self):
 		rows = self._key_result_rows()
+		self.fed_rows = self._fed_rows(rows)
 		return {
 			"today": self.today,
 			"levels": sorted(self.levels.items(), key=lambda item: item[1]),
 			"okrs": [self._okr(okr, rows.get(okr.name, [])) for okr in self.okrs.values()],
 			"krs": [self._key_result(row) for okr_rows in rows.values() for row in okr_rows],
 		}
+
+	def _fed_rows(self, rows):
+		"""PROTOTYPE #2363: the key result rows whose values come from child OKRs."""
+		fed = set()
+		for name in rows:
+			doc = frappe.get_doc("OKR", name)
+			by_row, _unlinked = doc.child_okrs_by_row()
+			fed.update(row.name for row, children in zip(doc.measurables, by_row, strict=True) if children)
+		return fed
 
 	def department(self, okr):
 		"""A Department OKR's own department, else the one of the nearest Department OKR above it."""
@@ -69,12 +79,20 @@ class OkrReview:
 			"status": status(okr.progress, okr.target_date, months, self.today),
 			"kr_count": len(rows),
 			"stale": date_diff(self.today, okr.modified) > STALE_DAYS,
+			"confidence": okr.confidence_level,
 		}
 
 	def _key_result(self, row):
 		okr = self.okrs[row.parent]
 		due = row.time_bound or okr.target_date
 		return {
+			# PROTOTYPE #2363: id, baseline, confidence, notes, last_check_in and fed
+			"id": row.name,
+			"baseline": row.baseline_value,
+			"confidence": row.confidence,
+			"notes": row.notes,
+			"last_check_in": row.last_check_in,
+			"fed": row.name in self.fed_rows,
 			"okr": okr.name,
 			"title": row.kr_title or row.metric_name,
 			"percent": row.percent_complete or 0,
@@ -98,6 +116,7 @@ class OkrReview:
 				"target_date",
 				"okr_cadence",
 				"progress",
+				"confidence_level",
 				"modified",
 			],
 			order_by="lft asc",
@@ -112,7 +131,12 @@ class OkrReview:
 			"Measurable",
 			filters={"parenttype": "OKR", "parent": ["in", list(self.okrs)]},
 			fields=[
+				"name",
 				"parent",
+				"baseline_value",
+				"confidence",
+				"notes",
+				"last_check_in",
 				"metric_name",
 				"kr_title",
 				"percent_complete",

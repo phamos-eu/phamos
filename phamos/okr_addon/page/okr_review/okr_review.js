@@ -11,7 +11,19 @@ const OKR_REVIEW_STATUS = {
 	"no date": { color: "var(--gray-500)", pill: "gray", order: 3 },
 	done: { color: "var(--green-500)", pill: "green", order: 4 },
 };
-const OKR_REVIEW_FILTERS = ["show", "level", "department", "person", "tab", "krs"];
+// PROTOTYPE #2363: "variant" and "data" belong to okr_review_prototype.js
+const OKR_REVIEW_FILTERS = [
+	"show",
+	"level",
+	"department",
+	"person",
+	"tab",
+	"krs",
+	"variant",
+	"data",
+];
+// The first line of the included file is a comment, so this line can be one too
+// {% include "phamos/okr_addon/page/okr_review/okr_review_prototype.js" %}
 // Allowed values of the URL parameters with a fixed set; the first one is the default
 const OKR_REVIEW_CHOICES = {
 	show: ["open", "overdue", "all"],
@@ -52,6 +64,7 @@ class OkrReview {
 			this.set_state({ tab: "krs", krs: "overdue" })
 		);
 		page.set_secondary_action(__("Refresh"), () => this.load());
+		this.prototype = new OkrReviewPrototype(this);
 	}
 
 	// Each visit: a URL with filters (a shared link) sets them, a bare URL gets the current ones.
@@ -169,6 +182,7 @@ class OkrReview {
 
 	render() {
 		if (!this.data) return;
+		if (this.prototype.render()) return;
 		const { okrs, matches } = this.visible();
 		const names = new Set(matches.map((okr) => okr.name));
 		const krs = this.data.krs.filter((kr) => names.has(kr.okr));
