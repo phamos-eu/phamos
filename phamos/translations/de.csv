@@ -4615,6 +4615,7 @@ Validation: did we get this right?,Prüfpunkte: Haben wir das richtig verstanden
 Change answers,Antworten ändern
 The work is checked against your answers. Remove a question with × or Not relevant if it doesn't fit.,Die Arbeit wird an Ihren Antworten geprüft. Entfernen Sie eine unpassende Frage mit × oder Nicht relevant.
 Not relevant,Nicht relevant
+"Answer each question, remove it with ×, or press Skip questions.","Beantworten Sie jede Frage, entfernen Sie sie mit × oder klicken Sie auf Fragen überspringen."
 Not relevant: remove this question,Nicht relevant: Frage entfernen
 Not relevant: remove {0},Nicht relevant: {0} entfernen
 Other questions,Andere Fragen

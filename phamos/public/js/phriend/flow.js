@@ -67,7 +67,7 @@ const MINI_SVG = SVG.replace("<svg ", '<svg class="mini" ').replace(/phriend-gra
 
 // the state of "A few questions" for one report text
 function new_ask(key) {
-	return { key, loading: Boolean(key), refreshing: false, questions: [], rejected: [], removed: [], more: "", skipped: false, none_left: false, failed: false };
+	return { key, loading: Boolean(key), refreshing: false, questions: [], rejected: [], removed: [], more: "", skipped: false, none_left: false, failed: false, missing: false };
 }
 
 // a cross, for "Not relevant" on a question
@@ -591,6 +591,11 @@ class Flow {
 		if (step === STEP.check && steps.includes(STEP.ask) && (this.ask.key !== this.ask_key() || this.ask.loading || this.ask.refreshing)) {
 			step = STEP.ask;
 		}
+		// every question needs an answer, unless it was removed or the questions were skipped
+		if (step === STEP.check && steps.includes(STEP.ask) && this.unanswered().length) {
+			step = STEP.ask;
+			this.ask.missing = true;
+		}
 		this.step = step;
 		this.layer.querySelectorAll(".pane").forEach((pane) => (pane.hidden = pane.dataset.pane !== String(step)));
 		this.layer.querySelectorAll(".dot").forEach((dot) => {
@@ -614,6 +619,7 @@ class Flow {
 		const focus = {
 			[STEP.kind]: this.layer.querySelector(".chip.on"),
 			[STEP.text]: this.el.in_title,
+			[STEP.ask]: this.ask.missing && this.el.ask.querySelector(".ask-q.missing [data-ask-own]"),
 		}[step];
 		setTimeout(() => (focus || this.el.next).focus({ preventScroll: true }), 0);
 	}
@@ -1235,6 +1241,7 @@ class Flow {
 		const keep = ask.questions.filter((q) => q.pick || q.own.trim());
 		ask.rejected.push(...ask.questions.filter((q) => !keep.includes(q)).map((q) => q.text));
 		ask.questions = keep;
+		ask.missing = false; // the new questions aren't marked before the next Next
 		ask.refreshing = true;
 		ask.none_left = false;
 		ask.failed = false;
@@ -1289,12 +1296,13 @@ class Flow {
 		}
 		this.el.ask.innerHTML = `
 			<p class="ask-intro">${escape_html(__("The work is checked against your answers. Remove a question with × or Not relevant if it doesn't fit."))}</p>
+			<p class="ask-missing" data-ask-missing role="alert" hidden>${escape_html(__("Answer each question, remove it with ×, or press Skip questions."))}</p>
 			${a.questions
 				.map(
 					(q, i) => `
 				<div class="ask-q">
 					<div class="ask-head">
-						<label class="field" id="ph-ask-${i}" for="ph-in-own-${i}">${escape_html(q.text)}</label>
+						<label class="field" id="ph-ask-${i}" for="ph-in-own-${i}">${escape_html(q.text)}<span class="ask-required" aria-hidden="true"> *</span></label>
 						<button type="button" class="ask-remove" data-ask-remove="${i}" title="${escape_html(__("Not relevant: remove this question"))}" aria-label="${escape_html(__("Not relevant: remove {0}", [q.text]))}">${ICON_REMOVE}</button>
 					</div>
 					<div class="chips" role="group" aria-labelledby="ph-ask-${i}">${q.options
@@ -1303,7 +1311,7 @@ class Flow {
 								`<button type="button" class="chip slim" data-ask-question="${i}" data-ask-option="${j + 1}">${escape_html(o)}</button>`
 						)
 						.join("")}<button type="button" class="chip slim ask-not-relevant" data-ask-remove="${i}" title="${escape_html(__("Not relevant: remove this question"))}">${escape_html(__("Not relevant"))}</button></div>
-					<input class="input" id="ph-in-own-${i}" data-ask-own="${i}" maxlength="500" autocomplete="off" placeholder="${escape_html(q.options.length ? __("Or in your own words") : __("Your answer"))}">
+					<input class="input" id="ph-in-own-${i}" data-ask-own="${i}" maxlength="500" autocomplete="off" aria-required="true" placeholder="${escape_html(q.options.length ? __("Or in your own words") : __("Your answer"))}">
 				</div>`
 				)
 				.join("")}
@@ -1314,7 +1322,10 @@ class Flow {
 		this.el.ask.querySelectorAll("[data-ask-own]").forEach((input) => {
 			const q = a.questions[Number(input.dataset.askOwn)];
 			input.value = q.own || "";
-			input.addEventListener("input", (e) => (q.own = e.target.value));
+			input.addEventListener("input", (e) => {
+				q.own = e.target.value;
+				this.sync_answers();
+			});
 		});
 		const more = this.el.ask.querySelector("#ph-in-more");
 		more.value = a.more;
@@ -1332,12 +1343,24 @@ class Flow {
 	}
 
 	sync_answers() {
+		// after a Next with questions left open: those are marked until they have an answer
+		const open = this.ask.missing ? this.unanswered() : [];
+		this.el.ask.querySelectorAll(".ask-q").forEach((box, i) => box.classList.toggle("missing", open.includes(this.ask.questions[i])));
+		const note = this.el.ask.querySelector("[data-ask-missing]");
+		if (note) note.hidden = !open.length;
 		this.el.ask.querySelectorAll("[data-ask-option]").forEach((b) => {
 			const q = this.ask.questions[Number(b.dataset.askQuestion)];
 			const on = Boolean(q) && q.pick === Number(b.dataset.askOption);
 			b.classList.toggle("on", on);
 			b.setAttribute("aria-pressed", on ? "true" : "false");
 		});
+	}
+
+	// the questions without an option picked or an own answer; none once the questions were skipped
+	unanswered() {
+		const a = this.ask;
+		if (a.skipped || a.loading || a.refreshing) return [];
+		return a.questions.filter((q) => !q.pick && !(q.own || "").trim());
 	}
 
 	skip_questions() {
