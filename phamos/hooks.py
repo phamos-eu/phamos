@@ -755,8 +755,12 @@ scheduler_events = {
         "0 7 * * 1": [
             "phamos.gitlab_integration.generate_weekly_report.send_weekly_reports_for_all_implementations",
         ],
-        # Keep GitLab projects/milestones/issues fresh, including already synced issues.
+        # GitLab: issues changed since the last sync, every 2 hours; webhooks cover the rest.
         "30 */2 * * *": [
+            "phamos.gitlab_integration.gitlab_utils.sync_gitlab_data_incremental_background",
+        ],
+        # GitLab: full sync at night (deleted issues, parents, milestones, releases, merge requests).
+        "0 2 * * *": [
             "phamos.gitlab_integration.gitlab_utils.sync_gitlab_data_background",
         ],
         # Team Cockpit: morning summary of what needs attention, weekdays (#2235).
