@@ -1,12 +1,13 @@
 from frappe.auth import get_decrypted_password
 import requests
 import frappe
-from frappe.utils import now_datetime
+from frappe.utils import cint, cstr, flt, get_datetime, get_system_timezone, getdate, now_datetime
 import json
 import hashlib
 import hmac
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 
 def _set_gitlab_issue_value_with_retry(name, data, max_retries=3):
@@ -164,7 +165,7 @@ def get_all_projects(page=1, per_page=100):
     while True:
         url = f"{settings.gitlab_url}/api/v4/projects?page={current_page}&per_page={per_page}&order_by=id&sort=asc"
         
-        response = requests.request("GET", url, headers=get_gitlab_headers())
+        response = requests.request("GET", url, headers=get_gitlab_headers(), timeout=60)
         response.raise_for_status()
         data = response.json()
         if not data:
@@ -183,7 +184,7 @@ def get_all_groups(page=1, per_page=100):
     settings = frappe.get_single("GitLab Settings")
     url = f"{settings.gitlab_url}/api/v4/groups?all_available=true&page={page}&per_page={per_page}"
     
-    response = requests.request("GET", url, headers=get_gitlab_headers())
+    response = requests.request("GET", url, headers=get_gitlab_headers(), timeout=60)
 
     response.raise_for_status()
     return response.json()
@@ -211,7 +212,7 @@ def sync_gitlab_labels():
             while True:
                 url = f"{settings.gitlab_url}/api/v4/projects/{project.project_id}/labels?page={page}&per_page=100"
 
-                resp = requests.get(url, headers=headers)
+                resp = requests.get(url, headers=headers, timeout=60)
 
                 if resp.status_code != 200:
                     frappe.log_error(resp.text, "GitLab Label Sync Error")
@@ -318,7 +319,7 @@ def get_issues_for_project(project_id, updated_after=None, state="all"):
         if updated_after:
             params["updated_after"] = updated_after
 
-        response = requests.get(base_url, headers=get_gitlab_headers(), params=params)
+        response = requests.get(base_url, headers=get_gitlab_headers(), params=params, timeout=60)
         response.raise_for_status()
 
         issues = response.json()
@@ -456,7 +457,7 @@ def get_issue_parent(project_path, issue_iid):
     }
     
     try:
-        response = requests.post(graphql_url, json=payload, headers=headers)
+        response = requests.post(graphql_url, json=payload, headers=headers, timeout=30)
         response.raise_for_status()
         data = response.json()
         
@@ -617,7 +618,7 @@ def get_milestones_for_project(project_id):
     while True:
         url = f"{base_url}/api/v4/projects/{project_id}/milestones"
         params = {"per_page": 100, "page": page}
-        response = requests.get(url, headers=headers, params=params)
+        response = requests.get(url, headers=headers, params=params, timeout=60)
 
         if response.status_code != 200:
             break
@@ -637,328 +638,252 @@ def sync_projects_only():
     projects = get_all_projects()
 
     for project in projects:
-        # 1. Create / Update GitLab Project
+        namespace = project.get("namespace", {})
+        group = None
+        if namespace.get("kind") == "group":
+            group = frappe.db.get_value("GitLab Group", {"group_id": namespace["id"]}, "name") or None
+        values = {
+            "title": project["name"],
+            "namespace": project.get("path_with_namespace"),
+            "web_url": project["web_url"],
+            "group": group,
+        }
+
         existing = frappe.db.exists("GitLab Project", {"project_id": project["id"]})
         if existing:
             doc = frappe.get_doc("GitLab Project", existing)
+            # an unchanged project is not saved: runs every 2 hours
+            if all(cstr(doc.get(key)) == cstr(value) for key, value in values.items()):
+                continue
         else:
             doc = frappe.new_doc("GitLab Project")
             doc.project_id = project["id"]
 
-        doc.title = project["name"]
-        doc.namespace = project.get("path_with_namespace")
-        doc.web_url = project["web_url"]
-        namespace = project.get("namespace", {})
-        if namespace.get("kind") == "group":
-            group_name = frappe.db.get_value("GitLab Group", {"group_id": namespace["id"]}, "name")
-            doc.group = group_name or None
-        else:
-            doc.group = None
+        doc.update(values)
         doc.save(ignore_permissions=True)
 
     frappe.db.commit()
     return "Projects synced successfully"
 
-@frappe.whitelist()
-def sync_all_issues():
-    projects = frappe.get_all(
-        "GitLab Project",
-        fields=["name", "project_id", "last_synced", "title", "namespace"]
-    )
+# Each run reads back a little further than the last one, so an issue saved in GitLab while the
+# previous run was fetching is not missed
+_INCREMENTAL_OVERLAP = timedelta(minutes=30)
+
+_ISSUE_SYNC_TIMEOUT = 30 * 60
+
+
+def _system_to_utc(value):
+    """A naive datetime in the system time zone (how Frappe stores it) as naive UTC, the way
+    _parse_gitlab_datetime returns GitLab's timestamps."""
+    local = get_datetime(value).replace(tzinfo=ZoneInfo(get_system_timezone()))
+    return local.astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def _same_value(fieldtype, old, new):
+    """Compare a stored value with the one from GitLab the way the database would store it."""
+    if fieldtype == "Date":
+        return (getdate(old) if old else None) == (getdate(new) if new else None)
+    if fieldtype == "Datetime":
+        return (get_datetime(old) if old else None) == (get_datetime(new) if new else None)
+    if fieldtype in ("Int", "Check", "Float", "Currency", "Percent", "Duration"):
+        return flt(old) == flt(new)
+    return cstr(old) == cstr(new)
+
+
+def _issue_changed(row, fields):
+    meta = frappe.get_meta("GitLab Issue")
+    for key, value in fields.items():
+        df = meta.get_field(key)
+        if not _same_value(df.fieldtype if df else "Data", row.get(key), value):
+            return True
+    return False
+
+
+def _issue_fields_from_gitlab(issue, project_name, milestone_cache):
+    milestone_id = (issue.get("milestone") or {}).get("id")
+    milestone_name = None
+    if milestone_id:
+        if milestone_id not in milestone_cache:
+            name = frappe.db.get_value(
+                "GitLab Milestones", {"milestone_id": milestone_id, "gitlab_project": project_name}, "name"
+            )
+            if not name:
+                # the milestone sync fills in the rest at night
+                milestone_doc = frappe.new_doc("GitLab Milestones")
+                milestone_doc.milestone_id = milestone_id
+                milestone_doc.gitlab_project = project_name
+                milestone_doc.save(ignore_permissions=True)
+                name = milestone_doc.name
+            milestone_cache[milestone_id] = name
+        milestone_name = milestone_cache[milestone_id]
+
+    assignee = issue.get("assignee") or {}
+    fields = {
+        "title": _normalize_issue_text(issue.get("title", "")),
+        "description": _normalize_issue_text(issue.get("description", "")),
+        "state": issue["state"],
+        "due_date": issue.get("due_date") or None,
+        "assignee": assignee.get("name", ""),
+        "assignee_email": (get_user_email(assignee["id"]) if assignee.get("id") else "") or "",
+        "gitlab_username": assignee.get("username", ""),
+        "issue_url": issue["web_url"],
+        "labels": ", ".join(issue.get("labels", [])),
+    }
+    fields.update(_get_issue_timestamp_fields(issue))
+    fields.update(_get_issue_time_fields(issue))
+    if milestone_name:
+        fields["gitlab_milestone"] = milestone_name
+    return fields
+
+
+def _sync_project_issues(project, full=False):
+    """Sync the issues of one GitLab Project and commit.
+
+    Incremental (full=False, the 2-hourly run): only issues GitLab changed since the last sync.
+    Full (the nightly run and the sync buttons): every issue, which also finds issues deleted in
+    GitLab and parents that changed. Either way only issues that changed are saved, and the
+    label history and parent are fetched only for issues that changed, so a run makes a few calls
+    per changed issue instead of a few per issue."""
+    started_at = now_datetime()
+    since = _system_to_utc(project.last_synced) - _INCREMENTAL_OVERLAP if project.last_synced else None
+    updated_after = since.strftime("%Y-%m-%dT%H:%M:%SZ") if since and not full else None
+
+    issues = get_issues_for_project(project.project_id, updated_after=updated_after)
     trigger_label = frappe.db.get_single_value("GitLab Settings", "cycle_time_trigger_label")
+    compared = ["name", "issue_id", "parent_issue", "cycle_start_label_set_at", *_ISSUE_COMPARED_FIELDS]
+    stored = {
+        row.issue_id: row
+        for row in frappe.get_all("GitLab Issue", filters={"gitlab_project": project.name}, fields=compared)
+    }
+    issue_names = {iid: row.name for iid, row in stored.items()}
+    changed_iids = set()
+    milestone_cache = {}
 
-    for project in projects:
+    for issue in issues:
+        iid = str(issue["iid"])
         try:
-            # ── Full fetch (no last_synced)
-            issues = get_issues_for_project(project["project_id"])
-            project_path = project.get("namespace") or None
-            issue_map = {}
+            fields = _issue_fields_from_gitlab(issue, project.name, milestone_cache)
+            row = stored.get(iid)
+            if not row:
+                doc = frappe.new_doc("GitLab Issue")
+                doc.update(fields)
+                doc.update({"issue_id": iid, "gitlab_project": project.name})
+                doc.save(ignore_permissions=True)
+                issue_names[iid] = doc.name
+            elif _issue_changed(row, fields):
+                doc = frappe.get_doc("GitLab Issue", row.name)
+                doc.update(fields)
+                doc.save(ignore_permissions=True)
 
-            # ── Step 1: Fetched issues iids (include assigned + unassigned issues)
-            fetched_iids = {str(issue["iid"]) for issue in issues}
+            updated_at = _parse_gitlab_datetime(issue.get("updated_at"))
+            if not row or not since or not updated_at or updated_at >= since:
+                changed_iids.add(iid)
+
+            if trigger_label and iid in changed_iids and not (row and row.cycle_start_label_set_at):
+                # Don't gate on the label still being in the issue's current labels: it's often been
+                # replaced by a later-stage label (e.g. "Ready for Production") by the time we
+                # re-sync, but GitLab's label event history still has the original add.
+                sync_cycle_start_label_from_gitlab(issue_names[iid])
+
+            _sync_label_ledger_safely(issue_names[iid], issue)
+
+        except Exception:
+            frappe.log_error(
+                title="GitLab Issue Sync Error",
+                message=f"Project: {project.title}, Issue IID: {iid}\n{frappe.get_traceback()}",
+            )
+
+    # Parent linking: one GraphQL call per issue, so only for issues that changed, and for every
+    # issue in a full sync (a new parent doesn't always change the child's updated_at)
+    if project.namespace:
+        for issue in issues:
+            iid = str(issue["iid"])
+            if iid not in issue_names or not (full or iid in changed_iids):
+                continue
+            try:
+                parent_info = get_issue_parent(project.namespace, issue["iid"])
+                parent_name = issue_names.get(str((parent_info or {}).get("iid")))
+                current = stored[iid].parent_issue if iid in stored else None
+                if parent_name and parent_name != current:
+                    frappe.db.set_value("GitLab Issue", issue_names[iid], "parent_issue", parent_name)
+            except Exception:
+                frappe.log_error(
+                    title="GitLab Parent Link Error",
+                    message=f"Project: {project.title}, Issue IID: {iid}\n{frappe.get_traceback()}",
+                )
+
+    if full:
+        mark_issues_deleted_in_gitlab(project.name, {str(issue["iid"]) for issue in issues})
+
+    # set_value without touching modified: the projects keep their order and nothing else changes
+    frappe.db.set_value("GitLab Project", project.name, "last_synced", started_at, update_modified=False)
+    frappe.db.commit()
+    return len(issues)
 
 
-            # ── Step 3: Upsert all fetched (opened) issues ──
-            for issue in issues:
-                try:
-                    milestone_id = (
-                        issue.get("milestone", {}).get("id")
-                        if issue.get("milestone") else None
-                    )
-                    milestone_name = None
-                    if milestone_id and project["name"]:
-                        milestone_name = frappe.db.get_value(
-                            "GitLab Milestones",
-                            {"milestone_id": milestone_id, "gitlab_project": project["name"]},
-                            "name"
-                        )
-                        if not milestone_name:
-                            milestone_doc = frappe.new_doc("GitLab Milestones")
-                            milestone_doc.milestone_id = milestone_id
-                            milestone_doc.gitlab_project = project["name"]
-                            milestone_doc.save(ignore_permissions=True)
-                            milestone_name = milestone_doc.name
+_ISSUE_COMPARED_FIELDS = [
+    "title", "description", "state", "due_date", "assignee", "assignee_email", "gitlab_username",
+    "issue_url", "labels", "created_at", "closed_at", "aging_days", "time_estimate_hours",
+    "time_spent_hours", "gitlab_milestone",
+]
+_PROJECT_SYNC_FIELDS = ["name", "project_id", "title", "namespace", "last_synced"]
 
-                    existing_issue = frappe.db.exists(
-                        "GitLab Issue",
-                        {"issue_id": str(issue["iid"]), "gitlab_project": project["name"]}
-                    )
 
-                    assignee_data = issue.get("assignee") or {}
-                    assignee_name = assignee_data.get("name", "")
-                    assignee_username = assignee_data.get("username", "")
-                    assignee_id = assignee_data.get("id")
-                    assignee_email = get_user_email(assignee_id) if assignee_id else ""
-
-                    fields = {
-                        "title": _normalize_issue_text(issue.get("title", "")),
-                        "description": _normalize_issue_text(issue.get("description", "")),
-                        "state": issue["state"],
-                        "due_date": issue.get("due_date") or None,
-                        "assignee": assignee_name,
-                        "assignee_email": assignee_email or "",
-                        "gitlab_username": assignee_username,
-                        "issue_url": issue["web_url"],
-                        "labels": ", ".join(issue.get("labels", [])),
-                    }
-                    fields.update(_get_issue_timestamp_fields(issue))
-                    fields.update(_get_issue_time_fields(issue))
-                    if milestone_name:
-                        fields["gitlab_milestone"] = milestone_name
-
-                    if existing_issue:
-                        gitlab_issue_doc = frappe.get_doc("GitLab Issue", existing_issue)
-                        gitlab_issue_doc.update(fields)
-                        gitlab_issue_doc.save(ignore_permissions=True)
-                        issue_map[str(issue["iid"])] = existing_issue
-                    else:
-                        gitlab_issue_doc = frappe.new_doc("GitLab Issue")
-                        gitlab_issue_doc.update(fields)
-                        gitlab_issue_doc.update({
-                            "issue_id": str(issue["iid"]),
-                            "gitlab_project": project["name"],
-                        })
-                        gitlab_issue_doc.save(ignore_permissions=True)
-                        issue_map[str(issue["iid"])] = gitlab_issue_doc.name
-
-                    if trigger_label and not gitlab_issue_doc.cycle_start_label_set_at:
-                        # Don't gate on the label still being in the issue's current
-                        # labels — it's often been replaced by a later-stage label
-                        # (e.g. "Ready for Production") by the time we re-sync, but
-                        # GitLab's label event history still has the original add.
-                        sync_cycle_start_label_from_gitlab(gitlab_issue_doc.name)
-
-                    _sync_label_ledger_safely(gitlab_issue_doc.name, issue)
-
-                except Exception as ex:
-                    frappe.log_error(
-                        title="GitLab Issue Sync Error",
-                        message=(
-                            f"Project: {project.get('title')}, "
-                            f"Issue IID: {issue.get('iid')}, "
-                            f"Error: {str(ex)}"
-                        )
-                    )
-
-            # ── Step 4: Parent linking ──
-            for issue in issues:
-                try:
-                    issue_doc_name = issue_map.get(str(issue["iid"]))
-                    if not issue_doc_name or not project_path:
-                        continue
-
-                    parent_info = get_issue_parent(project_path, issue["iid"])
-                    if parent_info and parent_info.get("iid"):
-                        parent_iid = str(parent_info["iid"])
-                        parent_doc_name = issue_map.get(parent_iid)
-                        if parent_doc_name:
-                            gitlab_issue_doc = frappe.get_doc("GitLab Issue", issue_doc_name)
-                            gitlab_issue_doc.parent_issue = parent_doc_name
-                            gitlab_issue_doc.save(ignore_permissions=True)
-
-                except Exception as ex:
-                    frappe.log_error(
-                        title="GitLab Parent Link Error",
-                        message=(
-                            f"Project: {project.get('title')}, "
-                            f"Issue IID: {issue.get('iid')}, "
-                            f"Error: {str(ex)}"
-                        )
-                    )
-
-            mark_issues_deleted_in_gitlab(project["name"], fetched_iids)
-
-            # ── Step 5: Update last_synced ──
-            project_doc = frappe.get_doc("GitLab Project", project["name"])
-            project_doc.last_synced = now_datetime()
-            project_doc.save(ignore_permissions=True)
-            frappe.db.commit()
-
-        except Exception as ex:
+@frappe.whitelist()
+def sync_all_issues(full=True):
+    """Issues of every GitLab Project, one project after the other. The 2-hourly run passes
+    full=False; the "Sync All Issues" button in GitLab Settings keeps the full sync."""
+    full = cint(full)
+    for project in frappe.get_all("GitLab Project", fields=_PROJECT_SYNC_FIELDS):
+        try:
+            _sync_project_issues(project, full=full)
+        except Exception:
             frappe.db.rollback()
             frappe.log_error(
                 title="GitLab Project Sync Error",
-                message=f"Project: {project.get('title')}, Error: {str(ex)}"
+                message=f"Project: {project.title}\n{frappe.get_traceback()}",
             )
-
     return "Issues synced successfully"
+
+
+def sync_project_issues_job(project_name, full=True):
+    """One project's issues as a job of its own, queued by the nightly full sync."""
+    project = frappe.db.get_value("GitLab Project", project_name, _PROJECT_SYNC_FIELDS, as_dict=True)
+    if not project:
+        return
+    try:
+        _sync_project_issues(project, full=full)
+    except Exception:
+        frappe.db.rollback()
+        frappe.log_error(
+            title="GitLab Project Sync Error",
+            message=f"Project: {project.title}\n{frappe.get_traceback()}",
+        )
+
 
 @frappe.whitelist()
 def sync_issues_for_project(project_name):
-    project = frappe.get_value(
-        "GitLab Project",
-        project_name,
-        ["name", "project_id", "title", "namespace"],
-        as_dict=True
-    )
-
+    project = frappe.db.get_value("GitLab Project", project_name, _PROJECT_SYNC_FIELDS, as_dict=True)
     if not project:
         frappe.throw("Project not found")
 
     try:
-        issues = get_issues_for_project(project.project_id)
-        project_path = project.namespace or None
-        issue_map = {}
-        trigger_label = frappe.db.get_single_value("GitLab Settings", "cycle_time_trigger_label")
-
-        # Include assigned + unassigned issues to keep all GitLab issues in sync.
-        fetched_iids = {str(issue["iid"]) for issue in issues}
-
-
-        # Create / Update issues
-        for issue in issues:
-            try:
-                milestone_id = (
-                    issue.get("milestone", {}).get("id")
-                    if issue.get("milestone") else None
-                )
-
-                milestone_name = None
-
-                if milestone_id:
-                    milestone_name = frappe.db.get_value(
-                        "GitLab Milestones",
-                        {
-                            "milestone_id": milestone_id,
-                            "gitlab_project": project.name
-                        },
-                        "name"
-                    )
-
-                existing_issue = frappe.db.exists(
-                    "GitLab Issue",
-                    {
-                        "issue_id": str(issue["iid"]),
-                        "gitlab_project": project.name
-                    }
-                )
-
-                assignee_data = issue.get("assignee") or {}
-                assignee_id = assignee_data.get("id")
-
-                fields = {
-                    "title": _normalize_issue_text(issue.get("title", "")),
-                    "description": _normalize_issue_text(issue.get("description", "")),
-                    "state": issue["state"],
-                    "due_date": issue.get("due_date") or None,
-                    "assignee": assignee_data.get("name", ""),
-                    "assignee_email": get_user_email(assignee_id) if assignee_id else "",
-                    "gitlab_username": assignee_data.get("username", ""),
-                    "issue_url": issue["web_url"],
-                    "labels": ", ".join(issue.get("labels", [])),
-                }
-                fields.update(_get_issue_timestamp_fields(issue))
-                fields.update(_get_issue_time_fields(issue))
-
-                if milestone_name:
-                    fields["gitlab_milestone"] = milestone_name
-
-                if existing_issue:
-                    doc = frappe.get_doc("GitLab Issue", existing_issue)
-                    doc.update(fields)
-                    doc.save(ignore_permissions=True)
-                    issue_map[str(issue["iid"])] = doc.name
-                else:
-                    doc = frappe.new_doc("GitLab Issue")
-                    doc.update(fields)
-                    doc.issue_id = str(issue["iid"])
-                    doc.gitlab_project = project.name
-                    doc.save(ignore_permissions=True)
-                    issue_map[str(issue["iid"])] = doc.name
-
-                if trigger_label and not doc.cycle_start_label_set_at:
-                    # Don't gate on the label still being in the issue's current
-                    # labels — it's often been replaced by a later-stage label
-                    # (e.g. "Ready for Production") by the time we re-sync, but
-                    # GitLab's label event history still has the original add.
-                    sync_cycle_start_label_from_gitlab(doc.name)
-
-                _sync_label_ledger_safely(doc.name, issue)
-
-            except Exception:
-                frappe.log_error(
-                    frappe.get_traceback(),
-                    f"GitLab Issue Sync Error - {project.title}"
-                )
-
-        # Parent linking
-        for issue in issues:
-            try:
-                issue_doc_name = issue_map.get(str(issue["iid"]))
-
-                if not issue_doc_name or not project_path:
-                    continue
-
-                parent_info = get_issue_parent(project_path, issue["iid"])
-
-                if parent_info and parent_info.get("iid"):
-                    parent_doc_name = issue_map.get(str(parent_info["iid"]))
-
-                    if parent_doc_name:
-                        doc = frappe.get_doc("GitLab Issue", issue_doc_name)
-                        doc.parent_issue = parent_doc_name
-                        doc.save(ignore_permissions=True)
-
-            except Exception:
-                frappe.log_error(
-                    frappe.get_traceback(),
-                    f"GitLab Parent Link Error - {project.title}"
-                )
-
-        mark_issues_deleted_in_gitlab(project.name, fetched_iids)
-
-        frappe.db.set_value(
-            "GitLab Project",
-            project.name,
-            "last_synced",
-            now_datetime()
-        )
-
-        frappe.db.commit()
-
-        return f"Issues synced successfully for {project.title}"
-
+        _sync_project_issues(project, full=True)
     except Exception:
         frappe.db.rollback()
-        frappe.log_error(
-            frappe.get_traceback(),
-            f"GitLab Project Sync Error - {project.title}"
-        )
+        frappe.log_error(frappe.get_traceback(), f"GitLab Project Sync Error - {project.title}")
         frappe.throw("Failed to sync issues")
+
+    return f"Issues synced successfully for {project.title}"
+
 
 @frappe.whitelist()
 def sync_gitlab_milestones():
-    projects = get_all_projects()
+    projects = frappe.get_all("GitLab Project", fields=["name", "project_id"])
 
     for project in projects:
-        existing_project = frappe.db.exists(
-            "GitLab Project",
-            {"project_id": project["id"]}
-        )
-        if not existing_project:
-            continue
-
-        milestones = get_milestones_for_project(project["id"])
+        existing_project = project["name"]
+        milestones = get_milestones_for_project(project["project_id"])
 
         for milestone in milestones:
             try:
@@ -1085,43 +1010,85 @@ def register_webhooks_for_all_projects():
 
     return "\n".join(results)
 
+def _warn_sync_failed():
+    # a warning on the Phriend of the warning role (#2012); the job still fails as before
+    from phamos.phriend import events as phriend_events
+
+    phriend_events.gitlab_sync_failed()
+
+
 @frappe.whitelist()
 def sync_gitlab_data():
     """
-    Full sync in order: projects → milestones → issues.
-    This is what the Dev Action Panel sync button calls.
+    Full sync: projects and milestones here, then each project's issues, the releases and the
+    merge requests as jobs of their own, so no job runs long enough to hit its time limit or to
+    hold up a deploy. Runs every night and after a deploy.
     """
     try:
         sync_projects_only()
         sync_gitlab_milestones()
-        sync_all_issues()
-        sync_gitlab_releases()
+        for project_name in frappe.get_all("GitLab Project", pluck="name"):
+            frappe.enqueue(
+                "phamos.gitlab_integration.gitlab_utils.sync_project_issues_job",
+                queue="long",
+                timeout=_ISSUE_SYNC_TIMEOUT,
+                job_id=f"gitlab_issue_sync_{project_name}",
+                deduplicate=True,
+                project_name=project_name,
+                full=True,
+            )
+        frappe.enqueue(
+            "phamos.gitlab_integration.gitlab_utils.sync_gitlab_releases",
+            queue="long",
+            timeout=_ISSUE_SYNC_TIMEOUT,
+            job_id="gitlab_release_sync",
+            deduplicate=True,
+        )
         # merge requests for the Team Cockpit (#1977), in a job of their own
         from phamos.gitlab_integration.merge_requests import sync_all_merge_requests_background
 
         sync_all_merge_requests_background()
     except Exception:
-        # a warning on the Phriend of the warning role (#2012); the job still fails as before
-        from phamos.phriend import events as phriend_events
+        _warn_sync_failed()
+        raise
+    return "Sync complete"
 
-        phriend_events.gitlab_sync_failed()
+
+def sync_gitlab_data_incremental():
+    """Every 2 hours: projects, and the issues GitLab changed since the last sync."""
+    try:
+        sync_projects_only()
+        sync_all_issues(full=False)
+    except Exception:
+        _warn_sync_failed()
         raise
     return "Sync complete"
 
 
 @frappe.whitelist()
 def sync_gitlab_data_background():
+    """The nightly full sync, and the sync button."""
     frappe.enqueue(
         method="phamos.gitlab_integration.gitlab_utils.sync_gitlab_data",
         queue="long",
-        timeout=60 * 60,
-        is_async=True
+        timeout=_ISSUE_SYNC_TIMEOUT,
+        job_id="gitlab_full_sync",
+        deduplicate=True,
     )
     return {
         "status": "queued",
         "message": "GitLab sync queued as background job",
     }
 
+
+def sync_gitlab_data_incremental_background():
+    frappe.enqueue(
+        method="phamos.gitlab_integration.gitlab_utils.sync_gitlab_data_incremental",
+        queue="long",
+        timeout=_ISSUE_SYNC_TIMEOUT,
+        job_id="gitlab_incremental_sync",
+        deduplicate=True,
+    )
 
 
 @frappe.whitelist(allow_guest=True)
