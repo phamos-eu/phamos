@@ -4613,7 +4613,8 @@ My team,Mein Team
 Everyone,Alle
 Validation: did we get this right?,Prüfpunkte: Haben wir das richtig verstanden?
 Change answers,Antworten ändern
-The work is checked against your answers. Remove a question with × if it doesn't fit.,Die Arbeit wird an Ihren Antworten geprüft. Entfernen Sie eine unpassende Frage mit ×.
+The work is checked against your answers. Remove a question with × or Not relevant if it doesn't fit.,Die Arbeit wird an Ihren Antworten geprüft. Entfernen Sie eine unpassende Frage mit × oder Nicht relevant.
+Not relevant,Nicht relevant
 Not relevant: remove this question,Nicht relevant: Frage entfernen
 Not relevant: remove {0},Nicht relevant: {0} entfernen
 Other questions,Andere Fragen
