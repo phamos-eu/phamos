@@ -67,7 +67,7 @@ const MINI_SVG = SVG.replace("<svg ", '<svg class="mini" ').replace(/phriend-gra
 
 // the state of "A few questions" for one report text
 function new_ask(key) {
-	return { key, loading: Boolean(key), refreshing: false, questions: [], rejected: [], more: "", skipped: false, none_left: false, failed: false };
+	return { key, loading: Boolean(key), refreshing: false, questions: [], rejected: [], removed: [], more: "", skipped: false, none_left: false, failed: false };
 }
 
 // a cross, for "Not relevant" on a question
@@ -1164,6 +1164,7 @@ class Flow {
 			validation: this.answers(),
 			// skipped or left unanswered: asked again when someone creates the GitLab issue
 			questions: this.answers().length ? [] : this.ask.questions.map(({ text, options }) => ({ text, options })),
+			question_feedback: this.question_feedback(),
 		};
 	}
 
@@ -1255,7 +1256,10 @@ class Flow {
 	remove_question(i) {
 		const ask = this.ask;
 		const [q] = ask.questions.splice(i, 1);
-		if (q) ask.rejected.push(q.text);
+		if (q) {
+			ask.rejected.push(q.text);
+			ask.removed.push(q.text); // kept with the report, so Phriend asks it less (question_feedback)
+		}
 		this.render_ask();
 		this.update_footer();
 		const next = this.el.ask.querySelector(`[data-ask-remove="${Math.min(i, ask.questions.length - 1)}"]`);
@@ -1353,6 +1357,14 @@ class Flow {
 			.filter((row) => row.a);
 		if (a.more.trim()) out.push({ q: this.__("Anything else?"), a: a.more.trim() });
 		return out;
+	}
+
+	// The questions removed with × and the ones answered, for the next reports from this page; null when none
+	question_feedback() {
+		const a = this.ask;
+		if (a.loading || a.refreshing || a.key !== this.ask_key() || !this.active_steps().includes(STEP.ask)) return null;
+		const answered = a.skipped ? [] : a.questions.filter((q) => q.pick || (q.own || "").trim()).map((q) => q.text);
+		return answered.length || a.removed.length ? { answered, removed: a.removed } : null;
 	}
 
 	answers_html(answers) {

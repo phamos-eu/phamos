@@ -13,6 +13,9 @@
 Skipped: the questions are kept on the Issue (phriend_questions). "Create GitLab Issue" asks them then, and a
 Phriend Issue gets no GitLab issue without a Validation (questions_for_issue, add_validation).
 
+Past reports teach it: the questions removed with × and the ones answered on the same page, with the same
+type, go with the report to the model (phamos.phriend.question_feedback).
+
 Never for test results, nor when reports go to another system. The model is used only when the Issue
 Assistant's AI gate allows the report (sensitive page, Customer without AI processing allowed: no). Without
 the model, or when it fails, the questions are the built-in ones.
@@ -29,6 +32,7 @@ from frappe.utils import cstr, escape_html
 from phamos.ai_agents import llm
 from phamos.ai_agents.agents.issue import UNKNOWN_SENDER, is_desk_user, model_allowed
 from phamos.phriend.page_guide import guide_for
+from phamos.phriend.question_feedback import for_prompt as feedback_for
 
 TEST_TYPE = "Test"
 MIN_QUESTIONS = 2
@@ -328,6 +332,8 @@ def _ask_model(settings, route, ref_doctype, ref_docname, prompt, screenshot, te
 def _prompt(title, comment, report_type, route, ref_doctype):
 	# a Desk page (Developer Action Panel, ...): what it is, from its Phriend Page Guide
 	guide = "" if ref_doctype else guide_for(route)
+	# the questions reporters removed or answered on this page before (phamos.phriend.question_feedback)
+	feedback = feedback_for(route, ref_doctype, report_type)
 	return "\n".join(
 		[
 			f"Language: {_language_name()}",
@@ -335,6 +341,7 @@ def _prompt(title, comment, report_type, route, ref_doctype):
 			*([f"Kind: {TYPE_KINDS[report_type]} (the reporter chose it; keep it)"] if report_type in TYPE_KINDS else []),
 			f"Page: {cstr(ref_doctype or route)[:200]}",
 			*([f"About this page: {guide}"] if guide else []),
+			*([feedback] if feedback else []),
 			f"Title: {cstr(title).strip()[:300]}",
 			"Description:",
 			cstr(comment).strip()[:MAX_TEXT] or "(none)",

@@ -9,7 +9,7 @@ from unittest.mock import patch
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from phamos.phriend import api, clarify
+from phamos.phriend import api, clarify, question_feedback
 
 DESK_USER = "phriend-clarify-desk@example.com"
 CUSTOMER = "Phriend Clarify Test Customer"
@@ -290,3 +290,53 @@ class TestPhriendClarify(FrappeTestCase):
 		issue = self.report()
 		self.assertNotIn("Validation", issue.description)
 		self.assertNotIn("## Validation", api._issue_markdown(issue, ""))
+
+	# --------------------------------------------- learning from removed and answered questions
+
+	def feedback_rows(self, issue):
+		return frappe.get_all(question_feedback.DOCTYPE, filters={"issue": issue},
+			fields=["question", "result", "page", "report_type"], order_by="question")
+
+	def test_a_sent_report_keeps_its_question_feedback(self):
+		frappe.set_user("Administrator")
+		feedback = {"answered": ["Which colour?", "Which colour?"], "removed": ["Where should it be?", " "]}
+		name = api.create_report(title="Add a button", route="app/todo", ref_doctype="ToDo", report_type="Improvement",
+			question_feedback=feedback)["name"]
+		self.assertEqual(self.feedback_rows(name), [
+			{"question": "Where should it be?", "result": "Removed", "page": "ToDo", "report_type": "Improvement"},
+			{"question": "Which colour?", "result": "Answered", "page": "ToDo", "report_type": "Improvement"},
+		])
+		# without questions, or with junk, nothing is kept and the report still goes through
+		for junk in (None, "not json", {"removed": "nope"}):
+			name = api.create_report(title="Add a button", route="app/todo", question_feedback=junk)["name"]
+			self.assertEqual(self.feedback_rows(name), [])
+
+	def test_a_desk_page_is_named_by_its_route(self):
+		self.assertEqual(question_feedback.page_of("/app/developer-action-panel", None), "developer-action-panel")
+		self.assertEqual(question_feedback.page_of("app/sales-invoice/SINV-1", "Sales Invoice"), "Sales Invoice")
+
+	def test_the_model_is_told_the_feedback_of_the_same_page_and_type(self):
+		frappe.set_user("Administrator")
+		api.create_report(title="Broken", route="app/sales-invoice", ref_doctype="Sales Invoice", report_type="Bug",
+			question_feedback={"answered": ["Which invoices are affected?"], "removed": ["Did it work before?"]})
+		api.create_report(title="Wish", route="app/sales-invoice", ref_doctype="Sales Invoice", report_type="Improvement",
+			question_feedback={"removed": ["What should it look like?"]})
+		frappe.set_user(DESK_USER)
+		with patch(CHAT, return_value=({"questions": []}, "mistral-test")) as chat:
+			self.ask(ref_doctype="Sales Invoice")
+		prompt = chat.call_args.args[0]
+		self.assertIn("removed these questions as not helpful", prompt)
+		self.assertIn("- Did it work before?", prompt)
+		self.assertIn("good examples", prompt)
+		self.assertIn("- Which invoices are affected?", prompt)
+		self.assertNotIn("What should it look like?", prompt)  # another type
+		with patch(CHAT, return_value=({"questions": []}, "mistral-test")) as chat:
+			self.ask(route="app/todo", ref_doctype="ToDo")
+		self.assertNotIn("not helpful", chat.call_args.args[0])  # another page
+
+	def test_feedback_stays_when_its_issue_is_deleted(self):
+		frappe.set_user("Administrator")
+		name = api.create_report(title="Add a button", route="app/todo", question_feedback={"removed": ["Colour?"]})["name"]
+		frappe.delete_doc("Issue", name, ignore_permissions=True, force=True)
+		row = frappe.get_all(question_feedback.DOCTYPE, filters={"question": "Colour?"}, fields=["issue", "result"])
+		self.assertEqual(row, [{"issue": None, "result": "Removed"}])

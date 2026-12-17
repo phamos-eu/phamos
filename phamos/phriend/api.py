@@ -91,6 +91,7 @@ def create_report(
 	images=None,
 	validation=None,
 	questions=None,
+	question_feedback=None,
 ):
 	"""Every step of the report flow can be skipped, so only the page is required (#1899).
 
@@ -99,6 +100,8 @@ def create_report(
 	page screenshot (a list, or its JSON). `validation`: the answers of the step
 	"A few questions", [{"q", "a"}] or its JSON; `questions`: its questions when they were skipped, asked
 	again in "Create GitLab Issue" (phamos.phriend.clarify).
+	`question_feedback`: {"answered", "removed"}, the question texts of that step, kept for the next
+	reports (phamos.phriend.question_feedback).
 
 	On a system with a target system (Phriend Settings), the report becomes an Issue there and
 	nothing is created here: returns {"name", "url"} of that Issue (phamos.phriend.remote).
@@ -126,13 +129,19 @@ def create_report(
 		return forward_report(settings, fields)
 
 	reporter = frappe.session.user
-	return make_report(
+	result = make_report(
 		settings,
 		fields,
 		reporter=reporter,
 		reporter_name=_full_name(reporter),
 		reporter_email=frappe.db.get_value("User", reporter, "email") or reporter,
 	)
+	if question_feedback:
+		from phamos.phriend import question_feedback as feedback
+
+		issue = frappe.db.get_value(REPORT_DOCTYPE, result["name"], ["phriend_route", "phriend_ref_doctype", "phriend_type"], as_dict=True)
+		feedback.save(result["name"], issue.phriend_route, issue.phriend_ref_doctype, issue.phriend_type, question_feedback)
+	return result
 
 
 @frappe.whitelist(methods=["POST"])
