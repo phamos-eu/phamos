@@ -89,6 +89,24 @@
 #   the issue and posts the comment. GITLAB_AI_DEVELOPER pushes the branch and
 #   opens the merge request.
 #   Set AI_ISSUE_IMPLEMENT_ENABLED=false to turn the job off.
+#
+# deploy_site
+#   Updates the Frappe Cloud site of the MR's target branch. Started by hand
+#   from a merged MR:
+#     1. Merge the MR.
+#     2. Add the label "FC_DEPLOY" to it. Not before the merge: with the label,
+#        no other job runs, so the MR would not be tested. The job fails then.
+#     3. In the MR, open "Pipelines" and press "Run pipeline".
+#   A deploy contains everything merged to the branch up to that MR. The job log
+#   lists the merge requests that go live, and each gets a comment when it is
+#   live, when the deploy failed or when it takes longer than 45 minutes. Only
+#   phamos is updated; the other apps on the bench keep their version.
+#   Needs the CI/CD variables FC_API_KEY, FC_API_SECRET, FC_TEAM,
+#   FC_BENCH_GROUP, FC_SITE_NAME and GITLAB_API_TOKEN. For a second branch, add
+#   FC_BENCH_GROUP and FC_SITE_NAME again with the branch name as environment
+#   scope. The job stops if the bench uses another branch than the MR, or if
+#   the site is not on that bench. The variables must not be protected: MR
+#   pipelines do not get protected variables.
 
 workflow:
   rules:
@@ -105,6 +123,7 @@ workflow:
 stages:
   - test
   - ai-review
+  - deploy
 
 variables:
   # A new tag per build: the runner pulls "if-not-present", so a reused tag
@@ -120,6 +139,9 @@ variables:
   # redundant pipelines"), so the runner is not kept busy with outdated code.
   interruptible: true
   rules:
+    # "Run pipeline" on a merged MR with this label only deploys (deploy_site).
+    - if: '$CI_MERGE_REQUEST_TARGET_BRANCH_NAME =~ /^(develop|version-15|release\/.+)$/ && $CI_MERGE_REQUEST_LABELS =~ /(^|,) *FC_DEPLOY *(,|$)/'
+      when: never
     # The issue-analysis schedule must not run the test suite.
     - if: '$AI_ISSUE_POLL == "true"'
       when: never
@@ -309,6 +331,9 @@ tests_required:
     # The diff needs the MR's base commit.
     GIT_DEPTH: "0"
   rules:
+    # "Run pipeline" on a merged MR with this label only deploys (deploy_site).
+    - if: '$CI_MERGE_REQUEST_TARGET_BRANCH_NAME =~ /^(develop|version-15|release\/.+)$/ && $CI_MERGE_REQUEST_LABELS =~ /(^|,) *FC_DEPLOY *(,|$)/'
+      when: never
     - if: '$TESTS_REQUIRED_ENABLED == "false"'
       when: never
     - if: '$CI_MERGE_REQUEST_LABELS =~ /(^|,)no-tests-needed(,|$)/'
@@ -355,6 +380,9 @@ ai_code_review:
     # The diff needs the MR's merge base and the last reviewed commit.
     GIT_DEPTH: "0"
   rules:
+    # "Run pipeline" on a merged MR with this label only deploys (deploy_site).
+    - if: '$CI_MERGE_REQUEST_TARGET_BRANCH_NAME =~ /^(develop|version-15|release\/.+)$/ && $CI_MERGE_REQUEST_LABELS =~ /(^|,) *FC_DEPLOY *(,|$)/'
+      when: never
     - if: '$AI_REVIEW_ENABLED == "false"'
       when: never
     - if: '$CI_MERGE_REQUEST_LABELS =~ /(^|,)skip-ai-code-review(,|$)/'
@@ -421,3 +449,29 @@ ai_issue_implement:
   script:
     - /home/frappe/frappe-bench/env/bin/pip install --quiet --disable-pip-version-check --target "$CI_PROJECT_DIR/.vendor" "anthropic==2.8.0"
     - PYTHONPATH="$CI_PROJECT_DIR/.vendor" /home/frappe/frappe-bench/env/bin/python .gitlab/ai_issue_implement.py
+
+deploy_site:
+  stage: deploy
+  # Already on the runner for the unit tests, and it has git.
+  image: $CI_REGISTRY_IMAGE/ci-bench:$CI_BENCH_TAG
+  tags: [hetzner]
+  needs: []
+  # The script stops by itself: 30 minutes for another deploy, 45 for this one.
+  timeout: 90 minutes
+  # A newer pipeline must not stop a deploy halfway.
+  interruptible: false
+  # One deploy at a time.
+  resource_group: frappe-cloud-$CI_MERGE_REQUEST_TARGET_BRANCH_NAME
+  # GitLab gives the job the variables with this environment scope, so each
+  # branch can have its own bench and site.
+  environment:
+    name: $CI_MERGE_REQUEST_TARGET_BRANCH_NAME
+  variables:
+    # Lists the merge requests between the live commit and the new one.
+    GIT_DEPTH: "0"
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME =~ /^(develop|version-15|release\/.+)$/ && $CI_MERGE_REQUEST_LABELS =~ /(^|,) *FC_DEPLOY *(,|$)/'
+  script:
+    - git config --global --add safe.directory "$CI_PROJECT_DIR"
+    # -I: Python ignores PYTHON* variables and modules in the checkout.
+    - /home/frappe/frappe-bench/env/bin/python -I .gitlab/fc_deploy.py --app phamos
