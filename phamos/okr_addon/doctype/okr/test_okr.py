@@ -874,6 +874,13 @@ class TestOKR(FrappeTestCase):
 		okr.measurables[0].time_bound = add_days(nowdate(), -1)
 		okr.save()
 
+	def test_new_key_result_on_an_existing_okr_cannot_be_due_in_the_past(self):
+		self._allow_past_dates(False)
+		okr = self._okr("Existing", measurables=[self._row()])
+		okr.append("measurables", self._row(time_bound=add_days(nowdate(), -1)))
+		with self.assertRaises(frappe.ValidationError):
+			okr.save()
+
 	def test_allow_past_dates_lets_a_past_okr_tree_be_created(self):
 		self._set_levels()
 		self._allow_past_dates(True)
