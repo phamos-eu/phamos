@@ -447,7 +447,11 @@ def main():
     # Until the full list is known, a failure is reported on this merge request only.
     changes = [(number, f"!{number}")] if number else list_changes(f"{commit}~1", commit) or []
     try:
-        deploy(commit, changes)
+        try:
+            deploy(commit, changes)
+        except (LookupError, TypeError, AttributeError) as e:
+            # Report it on the merge requests too, instead of ending with a traceback.
+            raise DeployError(f"Unexpected answer from Frappe Cloud: {e!r}") from e
     except DeployError as e:
         comment_result(changes, still_running=isinstance(e, StillRunningError))
         raise
