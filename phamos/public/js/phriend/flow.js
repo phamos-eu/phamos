@@ -1288,7 +1288,7 @@ class Flow {
 			return;
 		}
 		this.el.ask.innerHTML = `
-			<p class="ask-intro">${escape_html(__("The work is checked against your answers. Remove a question with × if it doesn't fit."))}</p>
+			<p class="ask-intro">${escape_html(__("The work is checked against your answers. Remove a question with × or Not relevant if it doesn't fit."))}</p>
 			${a.questions
 				.map(
 					(q, i) => `
@@ -1302,7 +1302,7 @@ class Flow {
 							(o, j) =>
 								`<button type="button" class="chip slim" data-ask-question="${i}" data-ask-option="${j + 1}">${escape_html(o)}</button>`
 						)
-						.join("")}</div>
+						.join("")}<button type="button" class="chip slim ask-not-relevant" data-ask-remove="${i}" title="${escape_html(__("Not relevant: remove this question"))}">${escape_html(__("Not relevant"))}</button></div>
 					<input class="input" id="ph-in-own-${i}" data-ask-own="${i}" maxlength="500" autocomplete="off" placeholder="${escape_html(q.options.length ? __("Or in your own words") : __("Your answer"))}">
 				</div>`
 				)

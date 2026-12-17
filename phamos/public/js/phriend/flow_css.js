@@ -116,6 +116,7 @@ button.btn.red:hover { background: #c41a22; border-color: #c41a22; }
 .ask-head .field { flex: 1; font-size: 15px; font-weight: 600; color: var(--ph-text); margin-bottom: 8px; }
 .ask-remove { flex: none; width: 30px; height: 30px; margin: -5px 0 0; padding: 0; border: 1px solid var(--ph-border-strong); border-radius: 8px; background: var(--ph-bg); color: var(--ph-text); cursor: pointer; display: grid; place-items: center; }
 .ask-remove:hover { background: var(--ph-surface); border-color: var(--ph-text); }
+.chip.ask-not-relevant { border-style: dashed; color: var(--ph-muted); }
 .ask-q { padding: 14px; border: 1px solid var(--ph-border); border-radius: 10px; }
 button.btn.ask-other-btn { border: 1px solid var(--ph-chip-border); background: var(--ph-chip); color: var(--ph-chip-text); font-weight: 600; }
 button.btn.ask-other-btn:hover { border-color: var(--ph-chip-text); }
