@@ -4491,3 +4491,10 @@ no working hours left after leave,nach Abzug des Urlaubs bleiben keine Arbeitsst
 no monthly amount,kein Monatsbetrag
 no fallback activity type,keine Standard-Aktivitätsart
 error, see Error Log,"Fehler, siehe Error Log"
+Measurable Result,Messbares Ergebnis
+The result in words,Das Ergebnis in Worten
+Fed by Child OKRs,Von untergeordneten OKRs gespeist
+Override progress update from Child OKR,Fortschritt aus untergeordnetem OKR überschreiben
+Ref Link,Referenzlink
+Open link,Link öffnen
+On: Current Value and Confidence are entered here. Off: progress and confidence come from the child OKRs,An: Aktueller Wert und Zuversicht werden hier eingetragen. Aus: Fortschritt und Zuversicht kommen aus den untergeordneten OKRs
