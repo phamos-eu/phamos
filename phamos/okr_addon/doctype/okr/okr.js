@@ -177,8 +177,9 @@ function set_title_from_parent_kr(frm) {
 	const doc = frm.doc;
 	if (!frm.is_new() || (doc.title && doc.title !== doc.__parent_kr_title)) return;
 	const { parent_okr, options } = frm._parent_krs || {};
-	// The key results of this Parent OKR are not loaded yet: render_parent_kr_dropdown calls this again
-	if (doc.parent_kra && parent_okr !== doc.parent_okr) return;
+	// The key results of this Parent OKR are not loaded yet: render_parent_kr_dropdown calls this again.
+	// Create OKR on a KR sets a Parent KR with no Parent OKR: nothing is loaded then either.
+	if (doc.parent_kra && (!options || parent_okr !== doc.parent_okr)) return;
 	const parent_kr = doc.parent_kra && options.find((option) => option.value === doc.parent_kra);
 	const title = (parent_kr && parent_kr.title) || "";
 	doc.__parent_kr_title = title;
