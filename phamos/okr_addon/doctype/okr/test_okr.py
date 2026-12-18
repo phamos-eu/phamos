@@ -4,11 +4,17 @@
 import frappe
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import nowdate, add_days, getdate
-from phamos.okr_addon.okr_test_setup import clear_okr_meta, ensure_company, make_okr_type_fields_optional
+from phamos.okr_addon.okr_test_setup import (
+	any_department,
+	clear_okr_meta,
+	ensure_company,
+	make_okr_type_fields_optional,
+)
 from phamos.okr_addon.doctype.okr.okr import (
 	OKR_ID_PATTERN,
 	check_in,
 	get_status_update_rows,
+	get_child_okr_options,
 	get_next_okr_id,
 	get_parent_kr_options,
 	get_okr_progress,
@@ -905,6 +911,63 @@ class TestOKR(FrappeTestCase):
 		user_okr = self._okr("User parent", okr_type="User", target_date=past)
 		with self.assertRaises(frappe.ValidationError):
 			self._okr("Company child", okr_type="Company", target_date=past, parent_okr=user_okr.name)
+
+	# Create Child OKR: Parent KR first, title and responsible person (#2390).
+
+	def test_parent_kr_options_include_the_title_of_the_key_result(self):
+		self._set_levels()
+		parent = self._okr(
+			"Parent", okr_type="Company", measurables=[self._row(kr_title="Win customers"), self._row()]
+		)
+		self.assertEqual(
+			get_parent_kr_options(parent.name),
+			[
+				{"value": "Company KR||0", "label": "Company KR — Win customers", "title": "Win customers"},
+				{"value": "Company KR||1", "label": "Company KR", "title": ""},
+			],
+		)
+
+	def test_child_okr_options_list_the_open_key_results(self):
+		self._set_levels()
+		self._allow_past_dates(False)
+		parent = self._okr(
+			"Parent", okr_type="Company", measurables=[self._row(kr_title="Past"), self._row(kr_title="Open")]
+		)
+		frappe.db.set_value("Measurable", parent.measurables[0].name, "time_bound", add_days(nowdate(), -1))
+
+		options = get_child_okr_options(parent.name)
+
+		self.assertIsNone(options["problem"])
+		self.assertEqual([o["title"] for o in options["parent_krs"]], ["Open"])
+
+	def test_child_okr_options_give_the_reason_for_a_past_due_parent(self):
+		self._allow_past_dates(False)
+		parent = self._past_okr("Past parent")
+		due = frappe.format(add_days(nowdate(), -1), "Date")
+		self.assertEqual(
+			get_child_okr_options(parent.name)["problem"],
+			f"This OKR was due on <strong>{due}</strong>. A child OKR needs a parent that is due today or later.",
+		)
+
+		self._allow_past_dates(True)
+		self.assertIsNone(get_child_okr_options(parent.name)["problem"])
+
+	def test_child_okr_options_need_read_access_on_the_okr(self):
+		parent = self._okr("Parent")
+		frappe.set_user("Guest")
+		with self.assertRaises(frappe.PermissionError):
+			get_child_okr_options(parent.name)
+
+	def test_only_an_okr_of_a_person_gets_an_empty_responsible_person_filled(self):
+		okr = self._okr("Mine", okr_type="User", specific_okr_type="Guest")
+		self.assertEqual(okr.responsible_person, "Guest")
+
+		okr.responsible_person = "Administrator"
+		okr.save()
+		self.assertEqual(okr.responsible_person, "Administrator")
+
+		department_okr = self._okr("Ours", okr_type="Department", specific_okr_type=any_department())
+		self.assertFalse(department_okr.responsible_person)
 
 	# Own Current Value or child OKRs, chosen per key result (#2391).
 
