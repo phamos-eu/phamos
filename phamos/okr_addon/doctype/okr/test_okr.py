@@ -8,6 +8,7 @@ from frappe.utils import add_days, getdate, nowdate
 from phamos.okr_addon.doctype.okr.okr import (
 	OKR_ID_PATTERN,
 	check_in,
+	get_child_okr_options,
 	get_next_okr_id,
 	get_okr_progress,
 	get_okr_type_options,
@@ -17,7 +18,12 @@ from phamos.okr_addon.doctype.okr.okr import (
 	okr_progress_status,
 	parent_okr_query,
 )
-from phamos.okr_addon.okr_test_setup import clear_okr_meta, ensure_company, make_okr_type_fields_optional
+from phamos.okr_addon.okr_test_setup import (
+	any_department,
+	clear_okr_meta,
+	ensure_company,
+	make_okr_type_fields_optional,
+)
 
 
 class TestOKR(FrappeTestCase):
@@ -34,7 +40,7 @@ class TestOKR(FrappeTestCase):
 			"doctype": "OKR",
 			"title": "Test OKR",
 			"target_date": nowdate(),
-			"owner": "Administrator",
+			"owner": "Administrator"
 		}
 
 	def test_okr_id_generation(self):
@@ -42,87 +48,87 @@ class TestOKR(FrappeTestCase):
 		okr_id = get_next_okr_id()
 		self.assertIsNotNone(okr_id)
 		self.assertRegex(okr_id, r"^\d{4}-Q[1-4]-\d{4}$")
-
+		
 	def test_okr_id_pattern_validation(self):
 		"""Test OKR ID pattern regex."""
 		valid_ids = ["2026-Q1-0001", "2025-Q4-9999", "2024-Q2-0123"]
 		invalid_ids = ["2026-Q5-0001", "2026-Q1-001", "Q1-0001", "2026-0001"]
-
+		
 		for okr_id in valid_ids:
 			self.assertTrue(OKR_ID_PATTERN.match(okr_id), f"Expected {okr_id} to be valid")
-
+		
 		for okr_id in invalid_ids:
 			self.assertFalse(OKR_ID_PATTERN.match(okr_id), f"Expected {okr_id} to be invalid")
-
+	
 	def test_okr_id_increments_correctly(self):
 		"""Test that OKR IDs increment sequentially within same quarter."""
 		# Create first OKR
 		okr1 = frappe.get_doc(self.test_okr_data.copy())
 		okr1.insert()
 		first_id = okr1.name
-
+		
 		# Create second OKR - should increment
 		okr2 = frappe.get_doc(self.test_okr_data.copy())
 		okr2.title = "Test OKR 2"
 		okr2.insert()
 		second_id = okr2.name
-
+		
 		# Extract numbers from IDs
 		first_num = int(first_id.split("-")[-1])
 		second_num = int(second_id.split("-")[-1])
-
+		
 		self.assertEqual(second_num, first_num + 1)
-
+		
 		# Cleanup
 		okr1.delete()
 		okr2.delete()
-
+	
 	def test_okr_id_with_specific_quarter(self):
 		"""Test OKR ID generation for specific quarters."""
 		# Q1 (January)
 		q1_id = get_next_okr_id("2026-01-15")
 		self.assertIn("-Q1-", q1_id)
-
+		
 		# Q2 (April)
 		q2_id = get_next_okr_id("2026-04-15")
 		self.assertIn("-Q2-", q2_id)
-
+		
 		# Q3 (July)
 		q3_id = get_next_okr_id("2026-07-15")
 		self.assertIn("-Q3-", q3_id)
-
+		
 		# Q4 (October)
 		q4_id = get_next_okr_id("2026-10-15")
 		self.assertIn("-Q4-", q4_id)
-
+	
 	def test_create_okr_with_valid_data(self):
 		"""Test creating OKR with valid data."""
 		okr = frappe.get_doc(self.test_okr_data.copy())
 		okr.insert()
-
+		
 		self.assertIsNotNone(okr.name)
 		self.assertEqual(okr.title, "Test OKR")
 		self.assertTrue(OKR_ID_PATTERN.match(okr.name))
-
+		
 		okr.delete()
-
+	
 	def test_okr_is_group_validation(self):
 		"""Test that parent OKR is marked as is_group when child is linked."""
 		# Create parent OKR
 		parent_okr = frappe.get_doc(self.test_okr_data.copy())
 		parent_okr.title = "Parent OKR"
 		parent_okr.insert()
-
+		
 		# Create child OKR
 		child_okr = frappe.get_doc(self.test_okr_data.copy())
 		child_okr.title = "Child OKR"
 		child_okr.parent_okr = parent_okr.name
 		child_okr.insert()
-
+		
 		# Reload parent and check is_group flag
 		parent_okr.reload()
 		self.assertEqual(parent_okr.is_group, 1)
-
+		
 		# Cleanup
 		child_okr.delete()
 		parent_okr.delete()
@@ -906,6 +912,63 @@ class TestOKR(FrappeTestCase):
 		user_okr = self._okr("User parent", okr_type="User", target_date=past)
 		with self.assertRaises(frappe.ValidationError):
 			self._okr("Company child", okr_type="Company", target_date=past, parent_okr=user_okr.name)
+
+	# Create Child OKR: Parent KR first, title and responsible person (#2390).
+
+	def test_parent_kr_options_include_the_title_of_the_key_result(self):
+		self._set_levels()
+		parent = self._okr(
+			"Parent", okr_type="Company", measurables=[self._row(kr_title="Win customers"), self._row()]
+		)
+		self.assertEqual(
+			get_parent_kr_options(parent.name),
+			[
+				{"value": "Company KR||0", "label": "Company KR — Win customers", "title": "Win customers"},
+				{"value": "Company KR||1", "label": "Company KR", "title": ""},
+			],
+		)
+
+	def test_child_okr_options_list_the_open_key_results(self):
+		self._set_levels()
+		self._allow_past_dates(False)
+		parent = self._okr(
+			"Parent", okr_type="Company", measurables=[self._row(kr_title="Past"), self._row(kr_title="Open")]
+		)
+		frappe.db.set_value("Measurable", parent.measurables[0].name, "time_bound", add_days(nowdate(), -1))
+
+		options = get_child_okr_options(parent.name)
+
+		self.assertIsNone(options["problem"])
+		self.assertEqual([o["title"] for o in options["parent_krs"]], ["Open"])
+
+	def test_child_okr_options_give_the_reason_for_a_past_due_parent(self):
+		self._allow_past_dates(False)
+		parent = self._past_okr("Past parent")
+		due = frappe.format(add_days(nowdate(), -1), "Date")
+		self.assertEqual(
+			get_child_okr_options(parent.name)["problem"],
+			f"This OKR was due on <strong>{due}</strong>. A child OKR needs a parent that is due today or later.",
+		)
+
+		self._allow_past_dates(True)
+		self.assertIsNone(get_child_okr_options(parent.name)["problem"])
+
+	def test_child_okr_options_need_read_access_on_the_okr(self):
+		parent = self._okr("Parent")
+		frappe.set_user("Guest")
+		with self.assertRaises(frappe.PermissionError):
+			get_child_okr_options(parent.name)
+
+	def test_only_an_okr_of_a_person_gets_an_empty_responsible_person_filled(self):
+		okr = self._okr("Mine", okr_type="User", specific_okr_type="Guest")
+		self.assertEqual(okr.responsible_person, "Guest")
+
+		okr.responsible_person = "Administrator"
+		okr.save()
+		self.assertEqual(okr.responsible_person, "Administrator")
+
+		department_okr = self._okr("Ours", okr_type="Department", specific_okr_type=any_department())
+		self.assertFalse(department_okr.responsible_person)
 
 	# Own Current Value or child OKRs, chosen per key result (#2391).
 

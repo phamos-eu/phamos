@@ -4498,3 +4498,9 @@ Override progress update from Child OKR,Fortschritt aus untergeordnetem OKR übe
 Ref Link,Referenzlink
 Open link,Link öffnen
 On: Current Value and Confidence are entered here. Off: progress and confidence come from the child OKRs,An: Aktueller Wert und Zuversicht werden hier eingetragen. Aus: Fortschritt und Zuversicht kommen aus den untergeordneten OKRs
+Create Child OKR,Untergeordnetes OKR erstellen
+Parent OKR,Übergeordnetes OKR
+Parent KR,Übergeordnetes KR
+No Parent KR,Kein übergeordnetes KR
+This OKR was due on {0}. A child OKR needs a parent that is due today or later.,"Dieses OKR war am {0} fällig. Ein untergeordnetes OKR braucht ein übergeordnetes, das heute oder später fällig ist."
+Parent OKR {0} has no target date in the future. Choose an OKR that is due today or later.,"Das übergeordnete OKR {0} hat kein Zieldatum in der Zukunft. Wählen Sie ein OKR, das heute oder später fällig ist."

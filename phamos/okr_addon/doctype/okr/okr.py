@@ -56,6 +56,7 @@ class OKR(Document):
 
     def validate(self):
         self.validate_okr_id_format()
+        self.set_responsible_person()
         self.set_key_result_dates()
         self.validate_dates_not_past()
         self.set_key_results()
@@ -63,6 +64,14 @@ class OKR(Document):
         self.validate_confidence()
         self.validate_parent_links()
         self.validate_and_update_is_group()
+
+    def set_responsible_person(self):
+        """An OKR of a person belongs to that person, unless another one is chosen (#2390).
+
+        OKR Type holds a DocType name, so the type of a person is the DocType behind Responsible Person.
+        """
+        if not self.responsible_person and self.okr_type == self.meta.get_options("responsible_person"):
+            self.responsible_person = self.specific_okr_type
 
     def set_key_result_dates(self):
         """A key result row without a Target Date takes the OKR's, as the form does (#2364).
@@ -812,7 +821,7 @@ def _stored_parent_kra_for_measurable(parent_doc, measurable, row_idx):
 
 def _get_parent_kra_options_with_title(parent_okr, current=None):
     """
-    Return the open measurables of the parent OKR. Each option: [value, description].
+    Return the open measurables of the parent OKR. Each option: [value, description, KR title].
     When same KR appears multiple times (different titles), value = "metric_name||idx" so each is visible.
     A row is open when its due date (time_bound), or else the parent's target date, is today or later.
     The current value always stays, so an existing link is not cleared when its date passes.
@@ -835,7 +844,7 @@ def _get_parent_kra_options_with_title(parent_okr, current=None):
             value = f"{metric_name}||{idx}" if counts[metric_name] > 1 else metric_name
             if value != current and not _is_open_parent(measurable.time_bound or parent_doc.target_date):
                 continue
-            out.append([value, description])
+            out.append([value, description, kr_title])
         return out
     except frappe.DoesNotExistError:
         return []
@@ -867,7 +876,24 @@ def get_parent_kr_options(parent_okr: str, current: str | None = None):
     if parent_okr:
         frappe.get_doc("OKR", parent_okr).check_permission("read")
     options = _get_parent_kra_options_with_title(parent_okr, current)
-    return [{"value": o[0], "label": o[1]} for o in options]
+    return [{"value": o[0], "label": o[1], "title": o[2]} for o in options]
+
+
+@frappe.whitelist(methods=["GET"])
+def get_child_okr_options(okr: str) -> dict:
+    """For the Create Child OKR pop-up: the Parent KR options, and the reason when okr cannot be a parent (#2390).
+
+    The child has no type yet, so only the date rule applies: _is_open_parent, as in parent_okr_problem.
+    Only the wording differs.
+    """
+    parent = frappe.get_doc("OKR", okr)
+    parent.check_permission("read")
+    problem = None
+    if not _is_open_parent(parent.target_date):
+        problem = _("This OKR was due on {0}. A child OKR needs a parent that is due today or later.").format(
+            frappe.bold(frappe.format(parent.target_date, "Date"))
+        )
+    return {"problem": problem, "parent_krs": get_parent_kr_options(okr)}
 
 
 @frappe.whitelist()
@@ -884,7 +910,7 @@ def parent_kra_link_query(doctype, txt, searchfield, start, page_len, filters):
     txt = (txt or "").strip().lower()
     if txt:
         options = [o for o in options if txt in (o[0] + " " + (o[1] or "")).lower()]
-    return options[start : start + page_len]
+    return [o[:2] for o in options[start : start + page_len]]
 
 @frappe.whitelist()
 def get_child_kra_progress(okr_name):
