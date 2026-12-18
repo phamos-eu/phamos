@@ -1,27 +1,31 @@
 # Copyright (c) 2025, Phamos and Contributors
 # See license.txt
 
+import re
+from pathlib import Path
+
 import frappe
 from frappe.tests.utils import FrappeTestCase
-from frappe.utils import nowdate, add_days, getdate
+from frappe.utils import add_days, getdate, nowdate
+
+from phamos.okr_addon.doctype.okr.okr import (
+	OKR_ID_PATTERN,
+	check_in,
+	get_child_okr_options,
+	get_next_okr_id,
+	get_okr_progress,
+	get_okr_type_options,
+	get_parent_kr_options,
+	get_parent_target_date,
+	get_status_update_rows,
+	okr_progress_status,
+	parent_okr_query,
+)
 from phamos.okr_addon.okr_test_setup import (
 	any_department,
 	clear_okr_meta,
 	ensure_company,
 	make_okr_type_fields_optional,
-)
-from phamos.okr_addon.doctype.okr.okr import (
-	OKR_ID_PATTERN,
-	check_in,
-	get_status_update_rows,
-	get_child_okr_options,
-	get_next_okr_id,
-	get_parent_kr_options,
-	get_okr_progress,
-	get_okr_type_options,
-	get_parent_target_date,
-	okr_progress_status,
-	parent_okr_query,
 )
 
 
@@ -1332,3 +1336,34 @@ class TestKeyResultRowLayout(FrappeTestCase):
 			}
 		).insert()
 		self.assertEqual(okr.measurables[0].baseline_value, 0)
+
+
+class TestOKRFormScript(FrappeTestCase):
+	"""okr.js holds no dead code: each function once, no unused helpers, no debug logs (#2393)."""
+
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		cls.script = (Path(__file__).parent / "okr.js").read_text(encoding="utf-8")
+
+	def test_each_function_is_defined_once(self):
+		names = re.findall(r"^function (\w+)\(", self.script, re.MULTILINE)
+		duplicates = sorted({name for name in names if names.count(name) > 1})
+		self.assertEqual(duplicates, [])
+
+	def test_unused_helpers_are_gone(self):
+		for name in (
+			"addMarketStandardFeatures",
+			"addRiskIndicators",
+			"addPerformanceMetrics",
+			"addCollaborationFeatures",
+			"addComment",
+		):
+			self.assertIsNone(re.search(rf"\b{name}\b", self.script), name)
+
+	def test_achievement_badge_stays(self):
+		# The badge shows in read mode, for users without write access
+		self.assertIn("addAchievementBadges(frm);", self.script)
+
+	def test_no_debug_logs(self):
+		self.assertNotIn("console.log", self.script)
