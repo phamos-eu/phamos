@@ -943,7 +943,11 @@ class TestOKR(FrappeTestCase):
 	def test_child_okr_options_give_the_reason_for_a_past_due_parent(self):
 		self._allow_past_dates(False)
 		parent = self._past_okr("Past parent")
-		self.assertIn("due today or later", get_child_okr_options(parent.name)["problem"])
+		due = frappe.format(add_days(nowdate(), -1), "Date")
+		self.assertEqual(
+			get_child_okr_options(parent.name)["problem"],
+			f"This OKR was due on <strong>{due}</strong>. A child OKR needs a parent that is due today or later.",
+		)
 
 		self._allow_past_dates(True)
 		self.assertIsNone(get_child_okr_options(parent.name)["problem"])
