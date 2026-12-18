@@ -47,8 +47,8 @@ frappe.ui.form.on("OKR", {
 	refresh(frm) {
 		render_okr_progress(frm);
 
-		// Add market-standard features
-		addMarketStandardFeatures(frm);
+		// Achievement badge next to the title; shows in read mode
+		addAchievementBadges(frm);
 
 		open_requested_kr_row(frm);
 
@@ -428,22 +428,6 @@ function okr_date(date) {
 	return date ? frappe.datetime.str_to_user(date) : "";
 }
 
-// Market-standard features for enhanced UX
-function addMarketStandardFeatures(frm) {
-	// Add achievement badges
-	addAchievementBadges(frm);
-
-	// Add risk indicators
-	addRiskIndicators(frm);
-
-	// Add performance metrics
-	addPerformanceMetrics(frm);
-
-	// Add collaboration features
-	addCollaborationFeatures(frm);
-}
-
-// Add achievement badges
 function addAchievementBadges(frm) {
 	let measurables = frm.doc.measurables || [];
 	let completedCount = measurables.filter(m => m.percent_complete === 100).length;
@@ -469,110 +453,6 @@ function addAchievementBadges(frm) {
 			}
 		}
 	}
-}
-
-// Add risk indicators
-function addRiskIndicators(frm) {
-	let measurables = frm.doc.measurables || [];
-	let atRiskCount = 0;
-	let overdueCount = 0;
-
-	measurables.forEach(measurable => {
-		if (measurable.percent_complete < 40 && measurable.percent_complete > 0) {
-			atRiskCount++;
-		} else if (measurable.percent_complete === 0) {
-			overdueCount++;
-		}
-	});
-
-	let riskIndicator = '';
-	if (atRiskCount > 0) {
-		riskIndicator += `<div class="alert alert-warning" style="margin: 10px 0;">
-			⚠️ ${atRiskCount} measurable(s) at risk
-		</div>`;
-	}
-	if (overdueCount > 0) {
-		riskIndicator += `<div class="alert alert-danger" style="margin: 10px 0;">
-			🚨 ${overdueCount} measurable(s) overdue
-		</div>`;
-	}
-
-	if (riskIndicator) {
-		// Add risk indicators to the form
-		let riskContainer = $(frm.wrapper).find('.risk-indicators');
-		if (riskContainer.length === 0) {
-			riskContainer = $('<div class="risk-indicators"></div>');
-		}
-		riskContainer.html(riskIndicator);
-	}
-}
-
-// Add performance metrics
-function addPerformanceMetrics(frm) {
-	let measurables = frm.doc.measurables || [];
-	let totalProgress = 0;
-	let avgProgress = 0;
-
-	if (measurables.length > 0) {
-		totalProgress = measurables.reduce((sum, m) => sum + (m.percent_complete || 0), 0);
-		avgProgress = totalProgress / measurables.length;
-	}
-
-	let metricsHtml = `
-		<div class="performance-metrics" style="background: #f8f9fa; padding: 15px; border-radius: 8px; margin: 10px 0;">
-			<div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px;">
-				<div style="text-align: center;">
-					<div style="font-size: 1.5em; font-weight: 700; color: #2c3e50;">${measurables.length}</div>
-					<div style="font-size: 0.8em; color: #7f8c8d;">Total Measurables</div>
-				</div>
-				<div style="text-align: center;">
-					<div style="font-size: 1.5em; font-weight: 700; color: #27ae60;">${avgProgress.toFixed(1)}%</div>
-					<div style="font-size: 0.8em; color: #7f8c8d;">Average Progress</div>
-				</div>
-				<div style="text-align: center;">
-					<div style="font-size: 1.5em; font-weight: 700; color: #3498db;">${frm.doc.progress || 0}%</div>
-					<div style="font-size: 0.8em; color: #7f8c8d;">Overall Progress</div>
-				</div>
-			</div>
-		</div>
-	`;
-
-	// Add metrics to the form
-	let metricsContainer = $(frm.wrapper).find('.performance-metrics-container');
-	if (metricsContainer.length === 0) {
-		metricsContainer = $('<div class="performance-metrics-container"></div>');
-	}
-	metricsContainer.html(metricsHtml);
-}
-
-// Add collaboration features
-function addCollaborationFeatures(frm) {
-	// Add comment section
-	let commentHtml = `
-		<div class="collaboration-section" style="margin: 15px 0;">
-			<h6 style="margin-bottom: 10px;">💬 Comments & Updates</h6>
-			<div class="comment-input" style="margin-bottom: 10px;">
-				<textarea class="form-control" placeholder="Add a comment or update..." rows="3"></textarea>
-			</div>
-			<button class="btn btn-sm btn-primary" onclick="addComment()">Add Comment</button>
-		</div>
-	`;
-
-	// Add collaboration section
-	let collabContainer = $(frm.wrapper).find('.collaboration-container');
-	if (collabContainer.length === 0) {
-		collabContainer = $('<div class="collaboration-container"></div>');
-	}
-	collabContainer.html(commentHtml);
-}
-
-// Add comment function
-function addComment() {
-	frappe.msgprint({
-		title: __('Comment Added'),
-		message: __('Comment functionality will be implemented here.'),
-		indicator: 'green'
-	});
 }
 
 // Parent KR: dropdown with the open measurables (KR + title); duplicate KRs get unique value so each shows
@@ -798,17 +678,10 @@ function addChildKRAProgressToSpecificRow(frm, cdt, cdn) {
 							const html_field = grid_row.wrapper.find('[data-fieldname="child_progress_html"]');
 							if (html_field && html_field.length > 0) {
 								html_field.html(childProgressHtml);
-								console.log('✅ Child progress HTML successfully updated in field for:', metric_name);
 							}
 						}
 					}, 200);
-
-					console.log('✅ Child progress info successfully set for:', metric_name);
-				} else {
-					console.log('❌ No KRA data found for metric:', metric_name);
 				}
-			} else {
-				console.log('❌ No child KRA progress data returned');
 			}
 		},
 		error: function(r) {
@@ -817,7 +690,7 @@ function addChildKRAProgressToSpecificRow(frm, cdt, cdn) {
 	});
 }
 
-// Add child KRA progress to measurable rows (in child table) - legacy function
+// Add child KRA progress to measurable rows (in child table)
 function addChildKRAProgressToMeasurables(frm) {
 	if (!frm.doc.name || frm.is_new()) {
 		return;
@@ -1071,7 +944,6 @@ function addChildKRAProgressToMeasurables(frm) {
 									if (show) {
 										// Row is being opened - wait for form to render
 										setTimeout(() => {
-											console.log('✅ Row opened, adding progress for:', this.doc?.metric_name);
 											addProgressToRow(this);
 										}, 1000);
 									}
@@ -1102,7 +974,6 @@ function addChildKRAProgressToMeasurables(frm) {
 									if ($rowEl && $rowEl.length && $rowEl.hasClass('grid-row-open')) {
 										// Check if progress info already exists
 										if (!$rowEl.find('.child-kra-progress-info').length) {
-											console.log('Found open row without progress, adding:', row.doc.metric_name);
 											addProgressToRow(row);
 										}
 									}
@@ -1175,381 +1046,8 @@ function addChildKRAProgressToMeasurables(frm) {
 								return result;
 							};
 						}
-					} else {
-						console.log('Grid not found');
 					}
 				}, 800);
-			} else {
-				console.log('No child KRA progress data returned');
-			}
-		}
-	});
-}
-
-// Add child KRA progress to measurable rows (in child table) - legacy function
-function addChildKRAProgressToMeasurables(frm) {
-	if (!frm.doc.name || frm.is_new()) {
-		return;
-	}
-
-	// Get child KRA progress data
-	frappe.call({
-		method: 'phamos.okr_addon.doctype.okr.okr.get_child_kra_progress',
-		args: {
-			okr_name: frm.doc.name
-		},
-		callback: function(r) {
-			if (r.message && r.message.length > 0) {
-				// Map by stored_parent_kra so duplicate KRs (same name, different title) get correct progress
-				const kraProgressMap = {};
-				r.message.forEach(kraData => {
-					const key = kraData.stored_parent_kra != null ? kraData.stored_parent_kra : kraData.parent_kr_name;
-					kraProgressMap[key] = kraData;
-				});
-
-				// Wait for grid to be ready, then add progress info to each row
-				setTimeout(() => {
-					if (frm.fields_dict.measurables && frm.fields_dict.measurables.grid) {
-						const grid = frm.fields_dict.measurables.grid;
-						const measurables = frm.doc.measurables || [];
-
-						// Function to add progress to a specific row
-						const addProgressToRow = (row) => {
-							// Get the row wrapper - try different properties
-							let rowWrapper = null;
-							if (row.$wrapper) {
-								rowWrapper = $(row.$wrapper);
-							} else if (row.wrapper) {
-								rowWrapper = $(row.wrapper);
-							} else if (row.row) {
-								rowWrapper = $(row.row);
-							} else if (row.$row) {
-								rowWrapper = $(row.$row);
-							} else {
-								// Try to find the row element by data-idx
-								const rowDoc = row.doc;
-								if (rowDoc && rowDoc.idx) {
-									rowWrapper = grid.wrapper.find(`[data-idx="${rowDoc.idx}"]`);
-								}
-							}
-
-							if (!rowWrapper || rowWrapper.length === 0) {
-								return;
-							}
-
-							const rowDoc = row.doc;
-							// Use stored progress data if available, otherwise use current map
-							const progressMap = grid._childKRAProgressData || kraProgressMap;
-							const rowIndex = grid.grid_rows ? grid.grid_rows.indexOf(row) : -1;
-							const storedKey = rowIndex >= 0 ? getStoredParentKraForRow(measurables, rowIndex) : (rowDoc && rowDoc.metric_name);
-
-							if (rowDoc && storedKey && progressMap[storedKey]) {
-								const progressData = progressMap[storedKey];
-
-								// Find the percent_complete field control - try multiple methods
-								let formGroup = null;
-
-								// Method 1: Find by data-fieldname
-								let percentCompleteControl = rowWrapper.find('[data-fieldname="percent_complete"]');
-								if (percentCompleteControl && percentCompleteControl.length) {
-									formGroup = percentCompleteControl.closest('.form-group');
-								}
-
-								// Method 2: Find by control class
-								if (!formGroup || formGroup.length === 0) {
-									percentCompleteControl = rowWrapper.find('.control[data-fieldname="percent_complete"]');
-									if (percentCompleteControl && percentCompleteControl.length) {
-										formGroup = percentCompleteControl.closest('.form-group');
-									}
-								}
-
-								// Method 3: Find by input field
-								if (!formGroup || formGroup.length === 0) {
-									percentCompleteControl = rowWrapper.find('input[data-fieldname="percent_complete"]');
-									if (percentCompleteControl && percentCompleteControl.length) {
-										formGroup = percentCompleteControl.closest('.form-group');
-									}
-								}
-
-								// Method 4: Find by label text
-								if (!formGroup || formGroup.length === 0) {
-									const labels = rowWrapper.find('label');
-									if (labels && labels.length > 0) {
-										labels.each(function() {
-											const $label = $(this);
-											const labelText = $label.text();
-											if (labelText.includes('% Complete') || labelText.includes('Complete')) {
-												formGroup = $label.closest('.form-group');
-												return false; // break
-											}
-										});
-									}
-								}
-
-								// Method 5: Find all form-groups and check for percent_complete
-								if (!formGroup || formGroup.length === 0) {
-									const formGroups = rowWrapper.find('.form-group');
-									if (formGroups && formGroups.length > 0) {
-										formGroups.each(function() {
-											const $formGroup = $(this);
-											const labelText = $formGroup.find('label').text();
-											if (labelText.includes('% Complete') || labelText.includes('Complete') ||
-											    $formGroup.find('[data-fieldname="percent_complete"]').length > 0) {
-												formGroup = $formGroup;
-												return false; // break
-											}
-										});
-									}
-								}
-
-								// Check if row is actually open by looking at the DOM element
-								let isRowOpen = false;
-								let $rowEl = null;
-
-								if (row.row) {
-									$rowEl = $(row.row);
-									isRowOpen = $rowEl.hasClass('grid-row-open');
-								} else if (row.$row) {
-									$rowEl = row.$row;
-									isRowOpen = $rowEl.hasClass('grid-row-open');
-								} else if (rowDoc && rowDoc.idx) {
-									$rowEl = grid.wrapper.find(`[data-idx="${rowDoc.idx}"]`);
-									isRowOpen = $rowEl.hasClass('grid-row-open');
-								} else {
-									// Try to find row element from wrapper
-									$rowEl = rowWrapper.closest('.grid-row');
-									if ($rowEl && $rowEl.length) {
-										isRowOpen = $rowEl.hasClass('grid-row-open');
-									}
-								}
-
-								// If still not found, check if rowWrapper itself contains the open class
-								if (!isRowOpen && rowWrapper) {
-									$rowEl = rowWrapper.closest('.grid-row');
-									if ($rowEl && $rowEl.length) {
-										isRowOpen = $rowEl.hasClass('grid-row-open');
-									}
-								}
-
-								if (!isRowOpen) {
-									return;
-								}
-
-								if (formGroup && formGroup.length) {
-									insertProgressInfo(formGroup, progressData, rowDoc.metric_name);
-								} else {
-									// Try to find any form-group in the open row
-									const allFormGroups = rowWrapper.find('.form-group');
-									if (allFormGroups && allFormGroups.length > 0) {
-										// Find the one with percent_complete or use the last one
-										let targetFormGroup = null;
-										allFormGroups.each(function() {
-											const $formGroup = $(this);
-											const labelText = $formGroup.find('label').text();
-											if ($formGroup.find('[data-fieldname="percent_complete"]').length > 0 ||
-											    labelText.includes('Complete') || labelText.includes('%')) {
-												targetFormGroup = $formGroup;
-												return false;
-											}
-										});
-										if (!targetFormGroup) {
-											targetFormGroup = allFormGroups.last();
-										}
-										if (targetFormGroup) {
-											insertProgressInfo(targetFormGroup, progressData, rowDoc.metric_name);
-										}
-									}
-								}
-
-								// Helper function to insert progress info
-								function insertProgressInfo(targetElement, progressData, metricName, isRowWrapper = false) {
-									// Remove existing child progress info if any
-									targetElement.next('.child-kra-progress-info').remove();
-									targetElement.find('.child-kra-progress-info').remove();
-
-									// Create child progress info HTML
-									const childProgressHtml = $(`
-										<div class="child-kra-progress-info" style="
-											margin-top: 6px;
-											padding: 6px 8px;
-											background: #f0f7ff;
-											border-left: 3px solid ${getProgressColor(progressData.average_progress)};
-											border-radius: 2px;
-											font-size: 10px;
-											${isRowWrapper ? 'margin-left: 15px;' : ''}
-										">
-											<div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
-												<i class="fa fa-sitemap" style="font-size: 9px; color: #8d99a6;"></i>
-												<span style="font-weight: 500; color: #36414c;">Child Progress:</span>
-												<span style="font-weight: 600; color: ${getProgressColor(progressData.average_progress)};">
-													${progressData.average_progress.toFixed(1)}%
-												</span>
-											</div>
-											<div style="display: flex; align-items: center; gap: 6px;">
-												<div style="flex: 1; height: 3px; background: #e9ecef; border-radius: 2px; overflow: hidden;">
-													<div style="width: ${Math.min(progressData.average_progress, 100)}%; height: 100%; background: ${getProgressColor(progressData.average_progress)}; transition: width 0.3s;"></div>
-												</div>
-												<span style="color: #8d99a6; font-size: 9px; white-space: nowrap;">
-													${progressData.child_okr_count} OKR${progressData.child_okr_count !== 1 ? 's' : ''}, ${progressData.child_measurable_count} Measurable${progressData.child_measurable_count !== 1 ? 's' : ''}
-												</span>
-											</div>
-										</div>
-									`);
-
-									// Insert after the target element
-									targetElement.after(childProgressHtml);
-								}
-							}
-						};
-
-						// Store progress data for later use
-						grid._childKRAProgressData = kraProgressMap;
-
-						// Function to add progress to a specific row (only if open)
-						const tryAddProgressToRow = (row) => {
-							// Find the row element in DOM
-							let $rowEl = null;
-							if (row.row) {
-								$rowEl = $(row.row);
-							} else if (row.$row) {
-								$rowEl = row.$row;
-							} else if (row.doc && row.doc.idx) {
-								$rowEl = grid.wrapper.find(`[data-idx="${row.doc.idx}"]`);
-							}
-
-							if ($rowEl && $rowEl.length) {
-								const isOpen = $rowEl.hasClass('grid-row-open');
-								if (isOpen) {
-									addProgressToRow(row);
-								}
-							}
-						};
-
-						// Process initially open rows
-						grid.grid_rows.forEach((row) => {
-							tryAddProgressToRow(row);
-						});
-
-						// Function to hook into a row's toggle_view
-						const hookRowToggle = (row) => {
-							if (row.toggle_view && !row._kraProgressHooked) {
-								row._kraProgressHooked = true;
-								const originalToggle = row.toggle_view;
-								row.toggle_view = function(show, callback) {
-									const result = originalToggle.apply(this, arguments);
-									if (show) {
-										// Row is being opened - wait for form to render
-										setTimeout(() => {
-											console.log('✅ Row opened, adding progress for:', this.doc?.metric_name);
-											addProgressToRow(this);
-										}, 1000);
-									}
-									return result;
-								};
-							}
-						};
-
-						// Hook into all existing rows
-						grid.grid_rows.forEach((row) => {
-							hookRowToggle(row);
-						});
-
-						// Function to check and add progress to open rows
-						const checkAndAddProgressToOpenRows = () => {
-							grid.grid_rows.forEach((row) => {
-								const rowIndex = grid.grid_rows ? grid.grid_rows.indexOf(row) : -1;
-								const storedKey = rowIndex >= 0 ? getStoredParentKraForRow(measurables, rowIndex) : (row.doc && row.doc.metric_name);
-								if (row.doc && storedKey && kraProgressMap[storedKey]) {
-									// Find row element
-									let $rowEl = null;
-									if (row.row) {
-										$rowEl = $(row.row);
-									} else if (row.doc && row.doc.idx) {
-										$rowEl = grid.wrapper.find(`[data-idx="${row.doc.idx}"]`);
-									}
-
-									if ($rowEl && $rowEl.length && $rowEl.hasClass('grid-row-open')) {
-										// Check if progress info already exists
-										if (!$rowEl.find('.child-kra-progress-info').length) {
-											console.log('Found open row without progress, adding:', row.doc.metric_name);
-											addProgressToRow(row);
-										}
-									}
-								}
-							});
-						};
-
-						// Use MutationObserver to watch for when rows open (with throttling)
-						let checkTimeout = null;
-						const throttledCheck = () => {
-							clearTimeout(checkTimeout);
-							checkTimeout = setTimeout(() => {
-								checkAndAddProgressToOpenRows();
-							}, 500);
-						};
-
-						if (grid.wrapper && grid.wrapper.length) {
-							const observer = new MutationObserver((mutations) => {
-								let shouldCheck = false;
-								mutations.forEach((mutation) => {
-									if (mutation.type === 'attributes' && mutation.attributeName === 'class') {
-										const target = $(mutation.target);
-										if (target.hasClass('grid-row-open')) {
-											shouldCheck = true;
-										}
-									} else if (mutation.type === 'childList') {
-										shouldCheck = true;
-									}
-								});
-								if (shouldCheck) {
-									throttledCheck();
-								}
-							});
-
-							observer.observe(grid.wrapper[0], {
-								childList: true,
-								subtree: true,
-								attributes: true,
-								attributeFilter: ['class']
-							});
-						}
-
-						// Also check periodically as backup
-						setInterval(checkAndAddProgressToOpenRows, 2000);
-
-						// Also listen for new rows that might be added later
-						const originalAddNewRow = grid.add_new_row;
-						if (originalAddNewRow) {
-							grid.add_new_row = function(idx, callback, show, copy_doc, go_to_last_page, go_to_first_page) {
-								const result = originalAddNewRow.apply(this, arguments);
-								// After new row is added, hook into its toggle_view if it opens
-								setTimeout(() => {
-									if (this.grid_rows && this.grid_rows.length > 0) {
-										const lastRow = this.grid_rows[this.grid_rows.length - 1];
-										if (lastRow && lastRow.toggle_view && !lastRow._kraProgressHooked) {
-											lastRow._kraProgressHooked = true;
-											const originalToggle = lastRow.toggle_view;
-											lastRow.toggle_view = function(show, callback) {
-												const toggleResult = originalToggle.apply(this, arguments);
-												if (show) {
-													setTimeout(() => {
-														addProgressToRow(this);
-													}, 800);
-												}
-												return toggleResult;
-											};
-										}
-									}
-								}, 100);
-								return result;
-							};
-						}
-					} else {
-						console.log('Grid not found');
-					}
-				}, 800);
-			} else {
-				console.log('No child KRA progress data returned');
 			}
 		}
 	});
