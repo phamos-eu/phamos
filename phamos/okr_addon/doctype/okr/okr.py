@@ -13,6 +13,9 @@ OKR_ID_PATTERN = re.compile(r"^\d{4}-Q[1-4]-\d{4}$")
 # Days from the last check-in to the next one, by Check-in Frequency
 CHECK_IN_DAYS = {"Weekly": 7, "Bi-weekly": 14, "Monthly": 30}
 
+# A Ref Link that can be opened; same rule as ref_link_html in okr.js (#2391)
+WEB_ADDRESS = re.compile(r"""https?://[^\s"'<>]+""", re.IGNORECASE)
+
 
 def get_next_okr_id(target_date=None):
 	"""
@@ -218,13 +221,13 @@ class OKR(Document):
         """A key result's confidence is 1 to 100 % (#2365).
 
         Checked on new and changed rows only, so old rows without a confidence do not block a save.
-        A row fed by child OKRs is not checked: its confidence is calculated.
+        A calculated row is not checked: its confidence comes from the child OKRs.
         """
         before = self.get_doc_before_save()
         old_confidence = {row.name: row.confidence for row in (before.measurables if before else [])}
         by_row, _unlinked = self.child_okrs_by_row()
         for row, children in zip(self.measurables or [], by_row, strict=True):
-            if children or (
+            if is_calculated(row, children) or (
                 row.name in old_confidence and flt(old_confidence[row.name]) == flt(row.confidence)
             ):
                 continue
@@ -238,6 +241,7 @@ class OKR(Document):
 
     def before_save(self):
         by_row, unlinked = self.child_okrs_by_row()
+        self.set_fed_by_child_okrs(by_row)
         self.update_measurable_targets(by_row)
         self.progress = self.calculate_progress(unlinked)
         self.confidence_level = self.calculate_confidence(unlinked)
@@ -302,6 +306,9 @@ class OKR(Document):
         Returns (by_row, unlinked): by_row has one list per row of self.measurables, with the
         children whose Parent KR points at that row; unlinked has the children that feed no row.
         A child being deleted (flags.leaving_child) is left out.
+
+        Parent KR holds a row position, and during a save the children still hold the old one
+        (relink_child_okrs runs after it). So it is matched with the rows as stored (#2391).
         """
         rows = self.measurables or []
         if not self.name or self.is_new():
@@ -312,11 +319,14 @@ class OKR(Document):
         children = frappe.get_all(
             "OKR", filters=filters, fields=["name", "parent_kra", "progress", "confidence_level"]
         )
-        row_of = {
-            _stored_parent_kra_for_measurable(self, row, i): i
-            for i, row in enumerate(rows)
-            if row.metric_name
-        }
+        stored_rows = frappe.get_all(
+            "Measurable",
+            filters={"parenttype": "OKR", "parent": self.name},
+            fields=["name", "metric_name"],
+            order_by="idx asc",
+        )
+        values = parent_kra_values_by_row(frappe._dict(measurables=stored_rows))
+        row_of = {values[row.name]: i for i, row in enumerate(rows) if row.name in values}
         by_row, unlinked = [[] for _row in rows], []
         for child in children:
             i = row_of.get(child.parent_kra) if child.parent_kra else None
@@ -464,11 +474,22 @@ class OKR(Document):
         # Since is_group is read-only, users can't manually change it
 
 
+    def set_fed_by_child_okrs(self, by_row):
+        """The stored flag shows the override and hides Current Value in the form (#2391).
+
+        A row without child OKRs loses its override, so a child OKR linked later feeds it again.
+        """
+        for row, children in zip(self.measurables or [], by_row, strict=True):
+            row.fed_by_child_okrs = int(bool(children))
+            if not children:
+                row.override_child_progress = 0
+
     def update_measurable_targets(self, by_row=None):
         """Set % Complete of every key result row.
 
-        A row fed by child OKRs takes its % from their key results and its confidence from the
-        child OKRs (#2365). by_row: the child OKRs per row, as child_okrs_by_row gives them.
+        A calculated row takes its % from the key results of its child OKRs and its confidence from
+        the child OKRs (#2365); any other row takes its % from Current Value (#2391).
+        by_row: the child OKRs per row, as child_okrs_by_row gives them.
         """
         if by_row is None:
             by_row = self.child_okrs_by_row()[0]
@@ -476,7 +497,7 @@ class OKR(Document):
             if not self.name or not measurable.metric_name:
                 continue
 
-            if child_okrs_with_kra:
+            if is_calculated(measurable, child_okrs_with_kra):
                 measurable.confidence = _average_confidence(c.confidence_level for c in child_okrs_with_kra)
                 total_measurable_progress = 0
                 valid_measurable_count = 0
@@ -509,7 +530,7 @@ class OKR(Document):
                     measurable.percent_complete = 0
                 continue
 
-            # No child OKRs linked (or OKR not saved yet), calculate from current_value as before
+            # No child OKRs linked (or OKR not saved yet), or overridden: calculate from current_value
             if measurable.current_value is not None:
                 if measurable.committed_target is not None and measurable.baseline_value is not None:
                     baseline_to_target = measurable.committed_target - measurable.baseline_value
@@ -522,15 +543,15 @@ class OKR(Document):
                 else:
                     measurable.percent_complete = 0
             else:
-                # If no current_value and no child OKRs, keep existing percent_complete or set to 0
+                # If no current_value, keep existing percent_complete or set to 0
                 if measurable.percent_complete is None:
                     measurable.percent_complete = 0
 
     def record_check_ins(self, by_row):
-        """A key result row whose current value, confidence or note changed is checked in today (#2365).
+        """A key result row whose value, confidence, ref link or note changed is checked in today (#2365).
 
         Each such row gives one line in flags.check_in_lines; on_update posts them as one comment.
-        New rows and rows fed by child OKRs (their values are calculated) are not checked in.
+        New rows and calculated rows are not checked in.
         by_row: the child OKRs per row, as child_okrs_by_row gives them.
         """
         self.flags.check_in_lines = []
@@ -540,7 +561,7 @@ class OKR(Document):
         old_rows = {row.name: row for row in before.measurables or []}
         for row, children in zip(self.measurables or [], by_row, strict=True):
             old = old_rows.get(row.name)
-            if not old or children or not _key_result_changed(old, row):
+            if not old or is_calculated(row, children) or not _key_result_changed(old, row):
                 continue
             row.last_check_in = nowdate()
             self.flags.check_in_lines.append(_check_in_line(old, row))
@@ -587,12 +608,18 @@ class OKR(Document):
         """
         self.flags.leaving_child = leaving_child
         by_row, unlinked = self.child_okrs_by_row()
+        self.set_fed_by_child_okrs(by_row)
         self.update_measurable_targets(by_row)
         for row in self.measurables or []:
             frappe.db.set_value(
                 "Measurable",
                 row.name,
-                {"percent_complete": row.percent_complete, "confidence": row.confidence},
+                {
+                    "fed_by_child_okrs": row.fed_by_child_okrs,
+                    "override_child_progress": row.override_child_progress,
+                    "percent_complete": row.percent_complete,
+                    "confidence": row.confidence,
+                },
                 update_modified=False,
             )
         self.db_set(
@@ -947,6 +974,7 @@ def get_child_kra_progress(okr_name):
                 if valid_count > 0:
                     avg_progress = round(total_progress / valid_count, 2)
                     result.append({
+                        "row": measurable.name,
                         "parent_kr_name": measurable.metric_name,
                         "parent_kr_title": getattr(measurable, 'kr_title', None) or measurable.metric_name,
                         "stored_parent_kra": stored_kra,
@@ -1044,16 +1072,39 @@ def _average_confidence(values):
     return _average([flt(value) for value in values if flt(value) > 0]) or 0
 
 
+def is_calculated(row, child_okrs):
+    """True when the child OKRs set the % and confidence of a key result row (#2391).
+
+    They do when they feed the row and its override is off. Else Current Value sets the %, and
+    the user enters the confidence. child_okrs: the row's children, as child_okrs_by_row gives them.
+    """
+    return bool(child_okrs) and not row.override_child_progress
+
+
 def _key_result_changed(old, row):
     return (
         flt(old.current_value) != flt(row.current_value)
         or flt(old.confidence) != flt(row.confidence)
+        or _ref_link_changed(old, row)
         or (old.notes or "").strip() != (row.notes or "").strip()
     )
 
 
+def _ref_link_changed(old, row):
+    return (old.ref_link or "").strip() != (row.ref_link or "").strip()
+
+
+def _ref_link_html(ref_link):
+    """The ref link for a comment: a link when it is a web address, else escaped text (#2391)."""
+    ref_link = (ref_link or "").strip()
+    text = escape_html(ref_link)
+    if not WEB_ADDRESS.fullmatch(ref_link):
+        return text or "–"
+    return f'<a href="{text}" target="_blank" rel="noopener noreferrer">{text}</a>'
+
+
 def _check_in_line(old, row):
-    """The comment line of a key result check-in, with its note when the note changed (#2365)."""
+    """The comment line of a key result check-in, with its ref link and note when they changed (#2365)."""
     line = _("KR '{0}': value {1} → {2} ({3} %), confidence {4} → {5} %").format(
         escape_html(row.kr_title or row.metric_name or ""),
         _number(old.current_value),
@@ -1062,6 +1113,8 @@ def _check_in_line(old, row):
         _number(old.confidence),
         _number(row.confidence),
     )
+    if _ref_link_changed(old, row):
+        line += f"<br>{_('Ref Link')}: {_ref_link_html(row.ref_link)}"
     note = (row.notes or "").strip()
     if note and note != (old.notes or "").strip():
         line += "<br>" + escape_html(note)
@@ -1135,7 +1188,7 @@ def recalculate_measurable_progress(okr_name):
 def get_status_update_rows(okr: str) -> list[dict]:
     """The key result rows for the Status Update dialog (#2365).
 
-    fed is True for a row fed by child OKRs: its % and confidence are calculated, so it is read-only.
+    calculated is True when the child OKRs set the row's % and confidence, so it is read-only.
     """
     doc = frappe.get_doc("OKR", okr)
     doc.check_permission("read")
@@ -1151,8 +1204,9 @@ def get_status_update_rows(okr: str) -> list[dict]:
             "current_value": row.current_value,
             "percent_complete": row.percent_complete,
             "confidence": row.confidence,
+            "ref_link": row.ref_link,
             "notes": row.notes,
-            "fed": bool(children),
+            "calculated": is_calculated(row, children),
         }
         for row, children in zip(doc.measurables or [], by_row, strict=True)
     ]
@@ -1160,11 +1214,13 @@ def get_status_update_rows(okr: str) -> list[dict]:
 
 @frappe.whitelist(methods=["POST"])
 def check_in(okr: str, rows: str | list) -> None:
-    """Status update (#2365): set the current value, confidence and note of key result rows, then save.
+    """Status update (#2365): set the value, confidence, ref link and note of key result rows, then save.
 
-    rows: [{"name", "current_value", "confidence", "notes"}], one per key result row to update.
+    rows: [{"name", "current_value", "confidence", "notes", "ref_link"}], one per key result row to
+    update. Without "ref_link" the row keeps its ref link. No other field can be set here, so the
+    override stays with the users who have write access (#2391).
     The OKR's responsible person may do this with read access only (the Employee role); other users
-    need write access. Rows fed by child OKRs are refused: their values are calculated.
+    need write access. Calculated rows are refused: their values come from the child OKRs.
     The save writes the history comment and the check-in dates (OKR.record_check_ins).
     """
     doc = frappe.get_doc("OKR", okr)
@@ -1184,7 +1240,7 @@ def check_in(okr: str, rows: str | list) -> None:
                 _("Key result {0} is not part of OKR {1}.").format(escape_html(str(name)), escape_html(okr))
             )
         row, children = rows_by_name[name]
-        if children:
+        if is_calculated(row, children):
             frappe.throw(
                 _("Key result {0} is calculated from its child OKRs. Update the child OKRs instead.").format(
                     frappe.bold(row.kr_title or row.idx)
@@ -1194,6 +1250,8 @@ def check_in(okr: str, rows: str | list) -> None:
         row.current_value = None if value in (None, "") else _check_in_number(value, row)
         row.confidence = _check_in_number(update.get("confidence"), row)
         row.notes = update.get("notes") or ""
+        if "ref_link" in update:
+            row.ref_link = str(update["ref_link"] or "").strip()
     doc.flags.ignore_permissions = is_responsible
     doc.save()
 
