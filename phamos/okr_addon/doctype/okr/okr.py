@@ -468,7 +468,8 @@ class OKR(Document):
         """Set % Complete of every key result row.
 
         A calculated row takes its % from the key results of its child OKRs and its confidence from
-        the child OKRs (#2365); any other row takes its % from Current Value. by_row: the child OKRs per row, as child_okrs_by_row gives them.
+        the child OKRs (#2365); any other row takes its % from Current Value (#2391).
+        by_row: the child OKRs per row, as child_okrs_by_row gives them.
         """
         if by_row is None:
             by_row = self.child_okrs_by_row()[0]
@@ -527,7 +528,7 @@ class OKR(Document):
                     measurable.percent_complete = 0
 
     def record_check_ins(self, by_row):
-        """A key result row whose current value, confidence, ref link or note changed is checked in today (#2365).
+        """A key result row whose value, confidence, ref link or note changed is checked in today (#2365).
 
         Each such row gives one line in flags.check_in_lines; on_update posts them as one comment.
         New rows and calculated rows are not checked in.
@@ -1181,7 +1182,7 @@ def get_status_update_rows(okr: str) -> list[dict]:
 
 @frappe.whitelist(methods=["POST"])
 def check_in(okr: str, rows: str | list) -> None:
-    """Status update (#2365): set the current value, confidence, ref link and note of key result rows, then save.
+    """Status update (#2365): set the value, confidence, ref link and note of key result rows, then save.
 
     rows: [{"name", "current_value", "confidence", "notes", "ref_link"}], one per key result row to
     update. Without "ref_link" the row keeps its ref link. No other field can be set here, so the

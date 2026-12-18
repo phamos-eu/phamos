@@ -1075,6 +1075,7 @@ class TestOKR(FrappeTestCase):
 			"Report in the drive",
 			"https://a.example.com x",
 			'https://a.example.com/"onmouseover="alert(1)',
+			"<img src=x onerror=alert(1)>",
 		):
 			with self.subTest(ref_link=ref_link):
 				okr = self._okr("Links", okr_type="Company", measurables=[self._row()])
@@ -1083,6 +1084,7 @@ class TestOKR(FrappeTestCase):
 				comment = self._comments(okr)[0]
 				self.assertIn("Ref Link: ", comment)
 				self.assertNotIn("<a ", comment)
+				self.assertNotIn("<img", comment)
 
 	def test_responsible_person_changes_the_ref_link_but_not_the_override(self):
 		owner = self._employee_user("okr-owner@example.com")
