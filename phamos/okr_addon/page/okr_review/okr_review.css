@@ -73,6 +73,24 @@
 	font-size: var(--text-xs);
 	margin-bottom: 4px;
 }
+.okr-review-title-row {
+	display: flex;
+	align-items: flex-start;
+	gap: 4px;
+}
+.okr-review-title-row .okr-review-title {
+	flex: 1;
+	min-width: 0;
+}
+.okr-review-card-tools {
+	display: flex;
+	flex-shrink: 0;
+	gap: 2px;
+}
+.okr-review-action {
+	padding: 0 4px;
+	line-height: 1;
+}
 .okr-review-level {
 	text-transform: uppercase;
 	letter-spacing: 0.04em;
@@ -93,6 +111,7 @@
 .okr-review-table th {
 	vertical-align: middle;
 }
+.okr-review-card .indicator-pill,
 .okr-review-table .indicator-pill {
 	white-space: nowrap;
 }
@@ -109,8 +128,12 @@
 	margin: 0;
 	padding: 18px 0 0;
 }
+/* The map is as wide as its content, so a wide row starts at the left edge and every card
+   can be scrolled into view; a map narrower than the page stays centred (#2392). */
 .okr-review-org > ul {
 	padding-top: 0;
+	width: max-content;
+	min-width: 100%;
 }
 .okr-review-org li {
 	list-style: none;

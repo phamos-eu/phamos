@@ -3,6 +3,7 @@
 
 // OKR Review (#2360): filters, a status strip, the OKRs as an org chart ("Map") and their
 // key results as a list ("Key Results"). The data comes from okr_review.get_review_data.
+// A card's icon buttons open the pop-ups of okr_dialogs.bundle.js (#2392).
 
 const OKR_REVIEW_STATUS = {
 	overdue: { color: "var(--red-500)", pill: "red", order: 0 },
@@ -51,6 +52,13 @@ class OkrReview {
 		this.$body.on("click", "[data-overdue-krs]", () =>
 			this.set_state({ tab: "krs", krs: "overdue" })
 		);
+		this.$body.on("click", "[data-okr-action]", (e) => {
+			const { okrAction, okr } = e.currentTarget.dataset;
+			frappe.require("okr_dialogs.bundle.js", () => {
+				if (okrAction === "child") phamos.okr.create_child_okr(okr);
+				else phamos.okr.open_status_update(okr, () => this.load());
+			});
+		});
 		page.set_secondary_action(__("Refresh"), () => this.load());
 	}
 
@@ -127,6 +135,7 @@ class OkrReview {
 		};
 	}
 
+	// Keeps the filters and the scroll position, so a reload after a status update stays in place
 	load() {
 		frappe
 			.call({
@@ -139,7 +148,11 @@ class OkrReview {
 				this.fields.level.df.options = ["", ...levels];
 				this.fields.level.refresh();
 				this.fields.level.set_input(this.state.level || "");
+				const left = this.$body.find(".okr-review-org").scrollLeft();
+				const top = window.scrollY;
 				this.render();
+				this.$body.find(".okr-review-org").scrollLeft(left || 0);
+				window.scrollTo(window.scrollX, top);
 			});
 	}
 
@@ -271,13 +284,29 @@ class OkrReview {
 					<span class="okr-review-level">${esc(okr.okr_type || "")}</span>
 					${this.pill(okr.status)}
 				</div>
-				<a class="okr-review-title" href="/app/okr/${encodeURIComponent(okr.name)}">${esc(okr.title)}</a>
+				<div class="okr-review-title-row">
+					<a class="okr-review-title" href="/app/okr/${encodeURIComponent(okr.name)}">${esc(okr.title)}</a>
+					${this.card_buttons(okr)}
+				</div>
 				<div class="okr-review-meta">${meta}</div>
 				${this.bar(okr.progress, status.color, okr.time_used)}
 				<div class="okr-review-meta">
 					${format_number(okr.progress, null, 1)}% · ${okr.kr_count} ${__("KR")} · ${date}
 				</div>
 			</div>`;
+	}
+
+	// Rights from the server: create on OKR for a child, write on this OKR for a status update
+	card_buttons(okr) {
+		const button = (action, icon, label) => `
+			<button class="btn btn-xs btn-default okr-review-action" data-okr-action="${action}"
+				data-okr="${frappe.utils.escape_html(okr.name)}" title="${label}" aria-label="${label}">
+				${frappe.utils.icon(icon, "xs")}
+			</button>`;
+		const buttons =
+			(this.data.can_create ? button("child", "add", __("Create Child OKR")) : "") +
+			(okr.can_write ? button("status", "edit", __("Status Update")) : "");
+		return buttons ? `<span class="okr-review-card-tools">${buttons}</span>` : "";
 	}
 
 	key_results(krs) {
