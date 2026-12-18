@@ -186,9 +186,9 @@ function set_title_from_parent_kr(frm) {
 	if ((doc.title || "") !== title) frm.set_value("title", title);
 }
 
-// Status Update (#2365): one row per key result with its current value, confidence and note.
+// Status Update (#2365): one row per key result with its current value, confidence, ref link and note.
 // The server writes one comment with a line per changed key result (check_in in okr.py).
-// A row fed by child OKRs shows its calculated % and confidence, read-only.
+// A calculated row shows the % and confidence of its child OKRs, read-only.
 function open_status_update_dialog(frm) {
 	if (!(frm.doc.measurables || []).length) {
 		frappe.msgprint(__("Add key results to this OKR before you post a status update."));
@@ -245,10 +245,11 @@ function status_update_table(rows) {
 					<span class="text-nowrap">${number(row.committed_target)}</span></td>
 				<td class="text-nowrap">${date(row.target_date)}<br>
 					<span class="text-muted">${date(row.last_check_in)}</span></td>`;
-			if (row.fed) {
+			if (row.calculated) {
 				return `<tr class="text-muted">${head}
 					<td>${percent} %</td>
 					<td>${number(row.confidence)} %</td>
+					<td class="okr-su-link">${ref_link_html(row.ref_link) || escape(row.ref_link)}</td>
 					<td><i>${__("Calculated from the child OKRs")}</i></td></tr>`;
 			}
 			return `<tr data-name="${escape(row.name)}">${head}
@@ -257,6 +258,9 @@ function status_update_table(rows) {
 					<div class="okr-su-percent text-muted">${percent} %</div></td>
 				<td><input type="number" min="1" max="100" class="form-control input-xs" data-field="confidence"
 					value="${row.confidence || ""}"></td>
+				<td><input type="text" maxlength="1000" class="form-control input-xs" data-field="ref_link"
+					value="${escape(row.ref_link)}">
+					<div class="okr-su-link">${ref_link_html(row.ref_link, __("Open link"))}</div></td>
 				<td><textarea rows="2" class="form-control input-xs" data-field="notes">${escape(
 					row.notes
 				)}</textarea></td></tr>`;
@@ -267,21 +271,33 @@ function status_update_table(rows) {
 			.okr-su td { vertical-align: top; }
 			.okr-su .okr-su-title { font-weight: 600; }
 			.okr-su .okr-su-percent { font-size: var(--text-xs); margin-top: 2px; }
+			.okr-su .okr-su-link { font-size: var(--text-xs); margin-top: 2px; overflow-wrap: anywhere; }
+			.okr-su .okr-su-link a { text-decoration: underline; }
 			.okr-su textarea { resize: vertical; min-height: 48px; overflow: hidden; }
 		</style>
 		<table class="table table-bordered table-sm okr-su">
-		<colgroup><col style="width:20%"><col style="width:11%"><col style="width:13%">
-			<col style="width:10%"><col style="width:8%"><col style="width:38%"></colgroup>
+		<colgroup><col style="width:18%"><col style="width:11%"><col style="width:12%">
+			<col style="width:10%"><col style="width:10%"><col style="width:17%"><col style="width:22%"></colgroup>
 		<thead><tr>
 			<th>${__("Key Result")}</th><th>${__("Baseline → Target")}</th>
 			<th>${__("Target Date")}<br><span class="text-muted">${__("Last Check-in")}</span></th>
-			<th>${__("Current Value")}</th><th>${__("Confidence")} %</th><th>${__("Note")}</th>
+			<th>${__("Current Value")}</th><th>${__("Confidence")} %</th>
+			<th>${__("Ref Link")}</th><th>${__("Note")}</th>
 		</tr></thead>
 		<tbody>${body}</tbody></table>`;
 }
 
+// A ref link is free text: only a web address becomes a link; else "". Same rule as WEB_ADDRESS in okr.py (#2391).
+function ref_link_html(ref_link, label) {
+	const address = (ref_link || "").trim();
+	if (!/^https?:\/\/[^\s"'<>]+$/i.test(address)) return "";
+	const href = frappe.utils.escape_html(address);
+	return `<a href="${href}" target="_blank" rel="noopener noreferrer">${label || href}</a>`;
+}
+
+// The first click into Current Value selects the number, so typing replaces it (#2391).
 // While the user types: the current value shows its % (the same rule as update_measurable_targets
-// in okr.py), and a note box grows with its text.
+// in okr.py), the ref link can be opened, and a note box grows with its text.
 function bind_status_update_table($wrapper, rows) {
 	const grow = (textarea) => {
 		textarea.style.height = "auto";
@@ -292,6 +308,19 @@ function bind_status_update_table($wrapper, rows) {
 		const row = rows.find((r) => r.name === $tr.attr("data-name"));
 		$tr.find(".okr-su-percent").text(`${key_result_percent(row, e.target.value)} %`);
 	});
+	// Only the click that focuses it selects, so a second click places the cursor
+	$wrapper.on("mousedown", '[data-field="current_value"]', (e) => {
+		e.target.dataset.selectOnClick = document.activeElement !== e.target ? "1" : "";
+	});
+	$wrapper.on("click", '[data-field="current_value"]', (e) => {
+		if (e.target.dataset.selectOnClick) e.target.select();
+		e.target.dataset.selectOnClick = "";
+	});
+	$wrapper.on("input", '[data-field="ref_link"]', (e) =>
+		$(e.target)
+			.next(".okr-su-link")
+			.html(ref_link_html(e.target.value, __("Open link")))
+	);
 	$wrapper.on("input", "textarea", (e) => grow(e.target));
 	return () => $wrapper.find("textarea").each((_, textarea) => grow(textarea));
 }
@@ -314,6 +343,7 @@ function read_status_update_rows(dialog) {
 				name: tr.dataset.name,
 				current_value: value("current_value"),
 				confidence: value("confidence"),
+				ref_link: value("ref_link"),
 				notes: value("notes"),
 			};
 		});
@@ -338,15 +368,10 @@ frappe.ui.form.on('Measurable', {
 					progress_section.show();
 				}
 
-				// Ensure all fields in progress section are visible
-				const current_value_field = grid_row.wrapper.find('[data-fieldname="current_value"]');
+				// Ensure the fields in progress section are visible; Current Value has a display rule (#2391)
 				const percent_complete_field = grid_row.wrapper.find('[data-fieldname="percent_complete"]');
 				const ref_link_field = grid_row.wrapper.find('[data-fieldname="ref_link"]');
 
-				if (current_value_field && current_value_field.length > 0) {
-					current_value_field.closest('.frappe-control').removeClass('hide-control');
-					current_value_field.closest('.frappe-control').show();
-				}
 				if (percent_complete_field && percent_complete_field.length > 0) {
 					percent_complete_field.closest('.frappe-control').removeClass('hide-control');
 					percent_complete_field.closest('.frappe-control').show();
@@ -377,12 +402,50 @@ frappe.ui.form.on('Measurable', {
 	current_value: set_percent_complete,
 	baseline_value: set_percent_complete,
 	committed_target: set_percent_complete,
+
+	override_child_progress(frm, cdt, cdn) {
+		if (is_calculated(locals[cdt][cdn])) show_child_progress(frm, cdt, cdn);
+		else set_percent_complete(frm, cdt, cdn);
+	},
 });
+
+// The child OKRs set the % and confidence of this row. Same rule as is_calculated in okr.py (#2391).
+function is_calculated(row) {
+	return cint(row.fed_by_child_okrs) && !cint(row.override_child_progress);
+}
+
+// The grid ignores the display rule of a column: Current Value of a calculated row shows "–" (#2391).
+// Not an empty text: the grid would then format the value again, without the row.
+frappe.ui.form.on("OKR", {
+	setup(frm) {
+		const float = frappe.form.get_formatter("Float");
+		const formatter = (value, df, options, doc) =>
+			doc && is_calculated(doc) ? "–" : float(value, df, options, doc);
+		// The grid of the first OKR already has its own copy of the fields; later ones copy the DocType's
+		frappe.meta.get_docfield("Measurable", "current_value").formatter = formatter;
+		frm.get_docfield("measurables", "current_value").formatter = formatter;
+	},
+});
+
+// Override turned off: show the % of the child OKRs; the save sets it, with the confidence (#2391).
+function show_child_progress(frm, cdt, cdn) {
+	frappe
+		.call("phamos.okr_addon.doctype.okr.okr.get_child_kra_progress", {
+			okr_name: frm.doc.name,
+		})
+		.then(({ message }) => {
+			const progress = (message || []).find((p) => p.row === cdn);
+			if (progress && is_calculated(locals[cdt][cdn]))
+				frappe.model.set_value(cdt, cdn, "percent_complete", progress.average_progress);
+		});
+}
 
 // % Complete is read only: show it while the user types (#2309).
 // Same formula as Measurable.auto_calculate_percent_complete; the server sets it again on save.
+// A calculated row keeps the % of its child OKRs (#2391).
 function set_percent_complete(frm, cdt, cdn) {
 	const row = locals[cdt][cdn];
+	if (is_calculated(row)) return;
 	const current = flt(row.current_value);
 	const baseline = flt(row.baseline_value);
 	const target = flt(row.committed_target);
@@ -774,15 +837,6 @@ function getStoredParentKraForRow(measurables, rowIndex) {
 	return count > 1 ? metric_name + '||' + rowIndex : metric_name;
 }
 
-// A key result fed by child OKRs takes their confidence (#2365): read-only in its row form.
-// The df is copied, so only this row's control changes.
-function set_confidence_read_only(grid_row) {
-	const field = grid_row.grid_form && grid_row.grid_form.fields_dict.confidence;
-	if (!field) return;
-	field.df = { ...field.df, read_only: 1 };
-	field.refresh();
-}
-
 // Add child KRA progress to a specific measurable row
 function addChildKRAProgressToSpecificRow(frm, cdt, cdn) {
 	if (!frm.doc.name || frm.is_new()) {
@@ -898,7 +952,6 @@ function addChildKRAProgressToSpecificRow(frm, cdt, cdn) {
 								html_field.html(childProgressHtml);
 								console.log('✅ Child progress HTML successfully updated in field for:', metric_name);
 							}
-							set_confidence_read_only(grid_row);
 						}
 					}, 200);
 
