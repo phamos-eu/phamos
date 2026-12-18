@@ -298,9 +298,10 @@ class OkrReview {
 
 	// Rights from the server: create on OKR for a child, write on this OKR for a status update
 	card_buttons(okr) {
+		const esc = frappe.utils.escape_html;
 		const button = (action, icon, label) => `
 			<button class="btn btn-xs btn-default okr-review-action" data-okr-action="${action}"
-				data-okr="${frappe.utils.escape_html(okr.name)}" title="${label}" aria-label="${label}">
+				data-okr="${esc(okr.name)}" title="${esc(label)}" aria-label="${esc(label)}">
 				${frappe.utils.icon(icon, "xs")}
 			</button>`;
 		const buttons =
