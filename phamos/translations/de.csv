@@ -4690,6 +4690,11 @@ Phriend could not be reached. Try again.,Phriend ist gerade nicht erreichbar. Bi
 OKR Review,OKR-Review
 Key Results,Key Results
 Key Result,Key Result
+Create Child OKR,Untergeordnetes OKR erstellen
+Parent OKR,Übergeordnetes OKR
+Parent KR,Übergeordnetes KR
+No Parent KR,Kein übergeordnetes KR
+Parent OKR {0} has no target date in the future. Choose an OKR that is due today or later.,"Das übergeordnete OKR {0} hat kein Zieldatum in der Zukunft. Wählen Sie ein OKR, das heute oder später fällig ist."
 on track,im Plan
 behind,im Verzug
 done,erledigt

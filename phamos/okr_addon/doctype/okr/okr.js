@@ -33,7 +33,17 @@ frappe.ui.form.on("OKR", {
 
 	parent_kra(frm) {
 		set_target_date_from_parent(frm);
+		set_title_from_parent_kr(frm);
 	},
+
+	// OKR Type holds a DocType name: for the one behind Responsible Person, the OKR belongs to that person (#2390)
+	specific_okr_type(frm) {
+		const person_type = frappe.meta.get_docfield("OKR", "responsible_person").options;
+		if (frm.doc.specific_okr_type && frm.doc.okr_type === person_type) {
+			frm.set_value("responsible_person", frm.doc.specific_okr_type);
+		}
+	},
+
 	refresh(frm) {
 		render_okr_progress(frm);
 
@@ -82,9 +92,10 @@ frappe.ui.form.on("OKR", {
 		if (!frm.is_new() && frm.doc.name) {
 			frm.add_custom_button(
 				__("Create Child OKR"),
-				function () {
-					frappe.new_doc("OKR", { parent_okr: frm.doc.name }).run();
-				},
+				() =>
+					frappe.require("okr_dialogs.bundle.js", () =>
+						phamos.okr.create_child_okr(frm.doc.name)
+					),
 				__("Create")
 			);
 			// Dark Create menu, as on Sales Order (#2309)
@@ -158,6 +169,21 @@ function set_target_date_from_parent(frm) {
 		.then(({ message: date }) => {
 			if (date && date !== frm.doc.target_date) frm.set_value("target_date", date);
 		});
+}
+
+// A new OKR takes the title of its Parent KR (#2390). Only an empty title, or one set here, is changed.
+// __parent_kr_title on the doc is the title set here; it is gone once the OKR is saved.
+function set_title_from_parent_kr(frm) {
+	const doc = frm.doc;
+	if (!frm.is_new() || (doc.title && doc.title !== doc.__parent_kr_title)) return;
+	const { parent_okr, options } = frm._parent_krs || {};
+	// The key results of this Parent OKR are not loaded yet: render_parent_kr_dropdown calls this again.
+	// Create OKR on a KR sets a Parent KR with no Parent OKR: nothing is loaded then either.
+	if (doc.parent_kra && (!options || parent_okr !== doc.parent_okr)) return;
+	const parent_kr = doc.parent_kra && options.find((option) => option.value === doc.parent_kra);
+	const title = (parent_kr && parent_kr.title) || "";
+	doc.__parent_kr_title = title;
+	if ((doc.title || "") !== title) frm.set_value("title", title);
 }
 
 // Status Update (#2365): one row per key result with its current value, confidence and note.
@@ -661,6 +687,8 @@ function render_parent_kr_dropdown(frm) {
 		args: { parent_okr: frm.doc.parent_okr, current: frm.doc.parent_kra || "" },
 		callback: function(r) {
 			if (request !== frm._parent_kr_request) return;
+			frm._parent_krs = { parent_okr: frm.doc.parent_okr, options: r.message || [] };
+			set_title_from_parent_kr(frm);
 			field.$wrapper.find(".parent-kr-select-wrap").remove();
 			if (!r.message || !r.message.length) {
 				show_empty_parent_kr(field, __("The Parent OKR has no open key results"));
