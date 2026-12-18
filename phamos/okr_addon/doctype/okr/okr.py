@@ -80,20 +80,20 @@ class OKR(Document):
                 row.time_bound = self.target_date
 
     def validate_dates_not_past(self):
-        """A new OKR and its key results are due today or later, unless OKR Setting allows past dates (#2372).
+        """A new OKR and new key result rows are due today or later, unless OKR Setting allows past dates (#2372).
 
-        An existing OKR can still be moved to a past date.
+        An existing OKR and its saved rows can still be moved to a past date.
         """
-        if not self.is_new() or past_dates_allowed():
+        if past_dates_allowed():
             return
-        if self.target_date and not _is_open(self.target_date):
+        if self.is_new() and self.target_date and not _is_open(self.target_date):
             frappe.throw(
                 _(
                     "Target Date {0} is in the past. Choose today or a later date, or turn on Allow past dates in OKR Setting."
                 ).format(frappe.bold(frappe.format(self.target_date, "Date"))),
                 title=_("Target Date"),
             )
-        for row in self.measurables or []:
+        for row in self._new_key_result_rows():
             if row.time_bound and not _is_open(row.time_bound):
                 frappe.throw(
                     _(
@@ -101,6 +101,12 @@ class OKR(Document):
                     ).format(row.idx, frappe.bold(frappe.format(row.time_bound, "Date"))),
                     title=_("Target Date"),
                 )
+
+    def _new_key_result_rows(self):
+        """Key result rows that are not in the saved OKR yet."""
+        before = self.get_doc_before_save()
+        saved = {row.name for row in before.measurables} if before else set()
+        return [row for row in self.measurables or [] if row.name not in saved]
 
     def set_key_results(self):
         """Every key result row links to the KR of the OKR's type, such as "Company KR" (#2309).
