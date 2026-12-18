@@ -848,13 +848,19 @@ def get_parent_kr_options(parent_okr: str, current: str | None = None):
 
 @frappe.whitelist(methods=["GET"])
 def get_child_okr_options(okr: str) -> dict:
-    """For the Create Child OKR pop-up: the Parent KR options, and the reason when okr cannot be a parent (#2390)."""
-    frappe.get_doc("OKR", okr).check_permission("read")
-    # The child has no name or type yet, so only the rules about the parent itself apply.
-    return {
-        "problem": parent_okr_problem(frappe._dict(), okr),
-        "parent_krs": get_parent_kr_options(okr),
-    }
+    """For the Create Child OKR pop-up: the Parent KR options, and the reason when okr cannot be a parent (#2390).
+
+    The child has no type yet, so only the date rule applies: _is_open_parent, as in parent_okr_problem.
+    Only the wording differs.
+    """
+    parent = frappe.get_doc("OKR", okr)
+    parent.check_permission("read")
+    problem = None
+    if not _is_open_parent(parent.target_date):
+        problem = _("This OKR was due on {0}. A child OKR needs a parent that is due today or later.").format(
+            frappe.bold(frappe.format(parent.target_date, "Date"))
+        )
+    return {"problem": problem, "parent_krs": get_parent_kr_options(okr)}
 
 
 @frappe.whitelist()
