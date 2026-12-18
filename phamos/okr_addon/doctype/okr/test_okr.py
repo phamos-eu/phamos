@@ -282,7 +282,7 @@ class TestOKR(FrappeTestCase):
 
 		rows = get_status_update_rows(parent.name)
 
-		self.assertEqual([(r["title"], r["fed"]) for r in rows], [("Fed", True), ("Own", False)])
+		self.assertEqual([(r["title"], r["calculated"]) for r in rows], [("Fed", True), ("Own", False)])
 
 	# Parent rules (#2309): a parent is due today or later, and of the same or a higher level.
 
@@ -906,6 +906,280 @@ class TestOKR(FrappeTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			self._okr("Company child", okr_type="Company", target_date=past, parent_okr=user_okr.name)
 
+	# Own Current Value or child OKRs, chosen per key result (#2391).
+
+	def _fed_parent(self, parent_row=None, child_row=None):
+		"""A parent whose only key result is fed by one child: the child is at 20 % with confidence 40."""
+		self._set_levels()
+		parent = self._okr(
+			"Parent",
+			okr_type="Company",
+			measurables=[self._row(current_value=9, confidence=90, **(parent_row or {}))],
+		)
+		child = self._okr(
+			"Child",
+			okr_type="Company",
+			parent_okr=parent.name,
+			parent_kra="Company KR",
+			measurables=[self._row(current_value=2, confidence=40, **(child_row or {}))],
+		)
+		parent.reload()
+		return parent, child
+
+	def _override(self, okr, on=1):
+		okr.measurables[0].override_child_progress = on
+		okr.save()
+		okr.reload()
+
+	def _values(self, okr):
+		"""(%, Confidence) of the first key result, then (Progress, Confidence) of the OKR, as stored."""
+		okr.reload()
+		row = okr.measurables[0]
+		values = (row.percent_complete, row.confidence, okr.progress, okr.confidence_level)
+		return tuple(round(value) for value in values)
+
+	def _fed(self, okr):
+		return frappe.get_all(
+			"Measurable", filters={"parent": okr.name}, pluck="fed_by_child_okrs", order_by="idx asc"
+		)
+
+	def test_override_lets_the_current_value_set_the_progress(self):
+		parent, _child = self._fed_parent()
+		self.assertEqual(self._values(parent), (20, 40, 20, 40))
+
+		parent.measurables[0].confidence = 80
+		self._override(parent)
+		# The child still feeds this key result, so it does not count a second time
+		self.assertEqual(self._values(parent), (90, 80, 90, 80))
+
+		self._override(parent, on=0)
+		self.assertEqual(self._values(parent), (20, 40, 20, 40))
+		self.assertEqual(parent.measurables[0].current_value, 9)
+
+	def test_saving_or_deleting_a_child_leaves_an_overridden_key_result_unchanged(self):
+		parent, child = self._fed_parent()
+		parent.measurables[0].confidence = 80
+		self._override(parent)
+
+		child.measurables[0].current_value = 5
+		child.measurables[0].confidence = 10
+		child.save()
+		self.assertEqual(self._values(parent), (90, 80, 90, 80))
+
+		child.delete()
+		self.assertEqual(self._values(parent), (90, 80, 90, 80))
+
+	def test_a_key_result_that_loses_its_last_child_loses_its_override(self):
+		parent, child = self._fed_parent()
+		parent.measurables[0].confidence = 80
+		self._override(parent)
+
+		child.parent_kra = ""
+		child.save()
+		parent.reload()
+		self.assertEqual((self._fed(parent), parent.measurables[0].override_child_progress), ([0], 0))
+
+		# Linked again, the child feeds the key result
+		child.parent_kra = "Company KR"
+		child.save()
+		self.assertEqual(self._values(parent), (20, 40, 20, 40))
+
+	def test_overridden_key_result_needs_a_confidence_of_1_to_100_percent(self):
+		parent, _child = self._fed_parent()
+		self._override(parent)
+		parent.measurables[0].confidence = 101
+		with self.assertRaises(frappe.ValidationError):
+			parent.save()
+
+	def test_fed_flag_follows_a_child_that_is_linked_moved_and_deleted(self):
+		self._set_levels()
+		parent = self._okr("Parent", okr_type="Company", measurables=[self._row(), self._row()])
+		other = self._okr("Other", okr_type="Company", measurables=[self._row()])
+		self.assertEqual(self._fed(parent), [0, 0])
+
+		child = self._okr("Child", okr_type="Company", parent_okr=parent.name)
+		self.assertEqual(self._fed(parent), [0, 0])
+		child.parent_kra = "Company KR||0"
+		child.save()
+		self.assertEqual(self._fed(parent), [1, 0])
+		child.parent_kra = "Company KR||1"
+		child.save()
+		self.assertEqual(self._fed(parent), [0, 1])
+
+		child.parent_okr, child.parent_kra = other.name, "Company KR"
+		child.save()
+		self.assertEqual((self._fed(parent), self._fed(other)), ([0, 0], [1]))
+
+		child.delete()
+		self.assertEqual(self._fed(other), [0])
+
+	def test_a_child_without_key_results_feeds_its_parent_key_result(self):
+		self._set_levels()
+		parent = self._okr("Parent", okr_type="Company", measurables=[self._row()])
+		self._okr("Empty child", okr_type="Company", parent_okr=parent.name, parent_kra="Company KR")
+		self.assertEqual(self._fed(parent), [1])
+
+	def test_fed_flag_and_progress_stay_on_the_row_when_rows_are_added_moved_or_removed(self):
+		parent, child = self._fed_parent(parent_row={"kr_title": "Revenue"})
+
+		def state():
+			parent.reload()
+			return [(r.kr_title, r.fed_by_child_okrs, round(r.percent_complete)) for r in parent.measurables]
+
+		parent.append("measurables", self._row(kr_title="Margin", current_value=7))
+		parent.save()
+		self.assertEqual(state(), [("Revenue", 1, 20), ("Margin", 0, 70)])
+
+		parent.measurables = [parent.measurables[1], parent.measurables[0]]
+		for idx, row in enumerate(parent.measurables, 1):
+			row.idx = idx
+		parent.save()
+		self.assertEqual(state(), [("Margin", 0, 70), ("Revenue", 1, 20)])
+		self.assertEqual(round(parent.progress), 45)
+
+		parent.remove(parent.measurables[0])
+		parent.save()
+		self.assertEqual(state(), [("Revenue", 1, 20)])
+
+		parent.append("measurables", self._row(kr_title="New", current_value=3))
+		parent.remove(parent.measurables[0])
+		parent.save()
+		# The child lost its key result: it counts on its own
+		self.assertEqual(state(), [("New", 0, 30)])
+		self.assertEqual(round(parent.progress), 25)
+		self.assertFalse(frappe.db.get_value("OKR", child.name, "parent_kra"))
+
+	def test_fed_flag_cannot_be_set_by_the_user(self):
+		okr = self._okr("Own", okr_type="Company", measurables=[self._row(fed_by_child_okrs=1)])
+		self.assertEqual(self._fed(okr), [0])
+
+	def test_check_in_accepts_an_overridden_key_result_and_refuses_a_calculated_one(self):
+		parent, _child = self._fed_parent()
+		row = {"name": parent.measurables[0].name, "current_value": 6, "confidence": 60, "notes": ""}
+		with self.assertRaisesRegex(frappe.ValidationError, "is calculated from its child OKRs"):
+			check_in(parent.name, [row])
+		self.assertEqual(self._comments(parent), [])
+
+		self._override(parent)
+		check_in(parent.name, [row])
+
+		self.assertEqual(self._values(parent), (60, 60, 60, 60))
+		self.assertEqual(str(parent.measurables[0].last_check_in), nowdate())
+		self.assertIn("value 9 → 6 (60 %), confidence 40 → 60 %", self._comments(parent)[0])
+		self.assertFalse(get_status_update_rows(parent.name)[0]["calculated"])
+
+	def test_check_in_saves_a_changed_ref_link_and_writes_it_to_the_comment(self):
+		okr = self._okr(
+			"Links", okr_type="Company", measurables=[self._row(ref_link="https://old.example.com")]
+		)
+		name = okr.measurables[0].name
+		row = {"name": name, "current_value": 0, "confidence": 70, "notes": ""}
+
+		# Without a ref link in the update, the stored one stays
+		check_in(okr.name, [row])
+		self.assertEqual(self._comments(okr), [])
+		self.assertEqual(get_status_update_rows(okr.name)[0]["ref_link"], "https://old.example.com")
+
+		check_in(okr.name, [{**row, "ref_link": " https://new.example.com/r?a=1&b=2 "}])
+
+		okr.reload()
+		self.assertEqual(okr.measurables[0].ref_link, "https://new.example.com/r?a=1&b=2")
+		self.assertEqual(str(okr.measurables[0].last_check_in), nowdate())
+		comments = self._comments(okr)
+		self.assertEqual(len(comments), 1)
+		self.assertIn('href="https://new.example.com/r?a=1&amp;b=2"', comments[0])
+		self.assertIn('rel="noopener noreferrer"', comments[0])
+
+	def test_the_comment_links_only_web_addresses(self):
+		for ref_link in (
+			"javascript:alert(1)",
+			"data:text/html,x",
+			"Report in the drive",
+			"https://a.example.com x",
+			'https://a.example.com/"onmouseover="alert(1)',
+			"<img src=x onerror=alert(1)>",
+		):
+			with self.subTest(ref_link=ref_link):
+				okr = self._okr("Links", okr_type="Company", measurables=[self._row()])
+				row = {"name": okr.measurables[0].name, "current_value": 0, "confidence": 70, "notes": ""}
+				check_in(okr.name, [{**row, "ref_link": ref_link}])
+				comment = self._comments(okr)[0]
+				self.assertIn("Ref Link: ", comment)
+				self.assertNotIn("<a ", comment)
+				self.assertNotIn("<img", comment)
+
+	def test_responsible_person_changes_the_ref_link_but_not_the_override(self):
+		owner = self._employee_user("okr-owner@example.com")
+		parent, _child = self._fed_parent()
+		parent.db_set("responsible_person", owner)
+		name = parent.measurables[0].name
+		update = {
+			"name": name,
+			"current_value": 6,
+			"confidence": 60,
+			"notes": "",
+			"ref_link": "https://example.com",
+			"override_child_progress": 1,
+		}
+
+		frappe.set_user(owner)
+		with self.assertRaisesRegex(frappe.ValidationError, "is calculated from its child OKRs"):
+			check_in(parent.name, [update])
+		frappe.set_user("Administrator")
+		self._override(parent)
+		frappe.set_user(owner)
+		check_in(parent.name, [{**update, "override_child_progress": 0}])
+		frappe.set_user("Administrator")
+
+		parent.reload()
+		self.assertEqual(parent.measurables[0].ref_link, "https://example.com")
+		self.assertEqual(parent.measurables[0].override_child_progress, 1)
+
+	def test_patch_sets_the_fed_flag_and_changes_no_progress(self):
+		from phamos.patches.v1_0.mark_key_results_fed_by_child_okrs import execute
+
+		parent, child = self._fed_parent()
+		# Data from before #2391: no flags. Progress is stale, and the patch leaves it alone
+		frappe.db.set_value(
+			"Measurable", parent.measurables[0].name, "fed_by_child_okrs", 0, update_modified=False
+		)
+		frappe.db.set_value("OKR", parent.name, "progress", 33, update_modified=False)
+		modified = frappe.db.get_value("OKR", parent.name, "modified")
+
+		for _run in range(2):
+			execute()
+			self.assertEqual((self._fed(parent), self._fed(child)), ([1], [0]))
+
+		parent.reload()
+		self.assertEqual(parent.progress, 33)
+		self.assertEqual(parent.modified, modified)
+		self.assertEqual(parent.measurables[0].override_child_progress, 0)
+
+	def test_fed_flag_patch_skips_an_okr_that_fails_and_logs_it(self):
+		from unittest.mock import patch
+
+		from phamos.okr_addon.doctype.okr.okr import OKR
+		from phamos.patches.v1_0.mark_key_results_fed_by_child_okrs import execute
+
+		broken, _child = self._fed_parent()
+		fine, _child = self._fed_parent()
+		for okr in (broken, fine):
+			frappe.db.set_value("Measurable", {"parent": okr.name}, "fed_by_child_okrs", 0)
+		original = OKR.child_okrs_by_row
+
+		def split_or_fail(doc):
+			if doc.name == broken.name:
+				raise frappe.ValidationError("broken data")
+			return original(doc)
+
+		with patch.object(OKR, "child_okrs_by_row", split_or_fail):
+			execute()
+
+		self.assertEqual((self._fed(broken), self._fed(fine)), ([0], [1]))
+		self.assertTrue(
+			frappe.db.exists("Error Log", {"method": f"mark_key_results_fed_by_child_okrs: {broken.name}"})
+		)
+
 	def tearDown(self):
 		"""Clean up test data after each test."""
 		frappe.set_user("Administrator")
@@ -956,6 +1230,18 @@ class TestKeyResultRowLayout(FrappeTestCase):
 		ref_link = self.meta.get_field("ref_link")
 		self.assertEqual(ref_link.fieldtype, "Data")
 		self.assertEqual(ref_link.length, 1000)
+
+	def test_measurable_result_is_a_text_below_the_kr_title(self):
+		field = self.meta.get_field("measurable_result")
+		self.assertEqual((field.label, field.fieldtype, field.reqd), ("Measurable Result", "Text", 0))
+		order = [f.fieldname for f in self.meta.fields]
+		self.assertEqual(order[order.index("kr_title") + 1], "measurable_result")
+
+	def test_override_is_off_by_default(self):
+		override = self.meta.get_field("override_child_progress")
+		self.assertEqual(override.label, "Override progress update from Child OKR")
+		self.assertEqual(override.default, "0")
+		self.assertTrue(self.meta.get_field("fed_by_child_okrs").hidden)
 
 	def test_grid_columns(self):
 		grid = [f.fieldname for f in self.meta.fields if f.in_list_view]

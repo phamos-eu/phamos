@@ -4715,6 +4715,13 @@ Confidence of key result {0} must be between 1 and 100 %.,Die Zuversicht von Key
 Key result {0} is calculated from its child OKRs. Update the child OKRs instead.,Key Result {0} wird aus seinen untergeordneten OKRs berechnet. Aktualisiere stattdessen die untergeordneten OKRs.
 Key result {0} is not part of OKR {1}.,Key Result {0} gehört nicht zu OKR {1}.
 Key result {0}: {1} is not a number.,Key Result {0}: {1} ist keine Zahl.
+Measurable Result,Messbares Ergebnis
+The result in words,Das Ergebnis in Worten
+Fed by Child OKRs,Von untergeordneten OKRs gespeist
+Override progress update from Child OKR,Fortschritt aus untergeordnetem OKR überschreiben
+Ref Link,Referenzlink
+Open link,Link öffnen
+On: Current Value and Confidence are entered here. Off: progress and confidence come from the child OKRs,An: Aktueller Wert und Zuversicht werden hier eingetragen. Aus: Fortschritt und Zuversicht kommen aus den untergeordneten OKRs
 Configurator Device,Konfigurator-Gerät
 German Label,Deutsche Bezeichnung
 Device,Gerät
