@@ -962,6 +962,21 @@ class TestOKR(FrappeTestCase):
 		child.delete()
 		self.assertEqual(self._values(parent), (90, 80, 90, 80))
 
+	def test_a_key_result_that_loses_its_last_child_loses_its_override(self):
+		parent, child = self._fed_parent()
+		parent.measurables[0].confidence = 80
+		self._override(parent)
+
+		child.parent_kra = ""
+		child.save()
+		parent.reload()
+		self.assertEqual((self._fed(parent), parent.measurables[0].override_child_progress), ([0], 0))
+
+		# Linked again, the child feeds the key result
+		child.parent_kra = "Company KR"
+		child.save()
+		self.assertEqual(self._values(parent), (20, 40, 20, 40))
+
 	def test_overridden_key_result_needs_a_confidence_of_1_to_100_percent(self):
 		parent, _child = self._fed_parent()
 		self._override(parent)

@@ -460,9 +460,14 @@ class OKR(Document):
 
 
     def set_fed_by_child_okrs(self, by_row):
-        """The stored flag shows the override and hides Current Value in the form (#2391)."""
+        """The stored flag shows the override and hides Current Value in the form (#2391).
+
+        A row without child OKRs loses its override, so a child OKR linked later feeds it again.
+        """
         for row, children in zip(self.measurables or [], by_row, strict=True):
             row.fed_by_child_okrs = int(bool(children))
+            if not children:
+                row.override_child_progress = 0
 
     def update_measurable_targets(self, by_row=None):
         """Set % Complete of every key result row.
@@ -596,6 +601,7 @@ class OKR(Document):
                 row.name,
                 {
                     "fed_by_child_okrs": row.fed_by_child_okrs,
+                    "override_child_progress": row.override_child_progress,
                     "percent_complete": row.percent_complete,
                     "confidence": row.confidence,
                 },

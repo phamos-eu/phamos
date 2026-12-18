@@ -269,7 +269,7 @@ function ref_link_html(ref_link, label) {
 	return `<a href="${href}" target="_blank" rel="noopener noreferrer">${label || href}</a>`;
 }
 
-// A click into Current Value selects the number, so typing replaces it (#2391).
+// The first click into Current Value selects the number, so typing replaces it (#2391).
 // While the user types: the current value shows its % (the same rule as update_measurable_targets
 // in okr.py), the ref link can be opened, and a note box grows with its text.
 function bind_status_update_table($wrapper, rows) {
@@ -282,7 +282,14 @@ function bind_status_update_table($wrapper, rows) {
 		const row = rows.find((r) => r.name === $tr.attr("data-name"));
 		$tr.find(".okr-su-percent").text(`${key_result_percent(row, e.target.value)} %`);
 	});
-	$wrapper.on("click", '[data-field="current_value"]', (e) => e.target.select());
+	// Only the click that focuses it selects, so a second click places the cursor
+	$wrapper.on("mousedown", '[data-field="current_value"]', (e) => {
+		e.target.dataset.selectOnClick = document.activeElement !== e.target ? "1" : "";
+	});
+	$wrapper.on("click", '[data-field="current_value"]', (e) => {
+		if (e.target.dataset.selectOnClick) e.target.select();
+		e.target.dataset.selectOnClick = "";
+	});
 	$wrapper.on("input", '[data-field="ref_link"]', (e) =>
 		$(e.target)
 			.next(".okr-su-link")
