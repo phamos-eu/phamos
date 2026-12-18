@@ -3,6 +3,7 @@
 
 import frappe
 from erpnext.setup.doctype.employee.test_employee import make_employee
+from frappe.permissions import add_permission, update_permission_property
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import add_days, add_months, getdate, nowdate
 
@@ -141,6 +142,61 @@ class TestOkrReview(FrappeTestCase):
 		frappe.set_user(user)
 		with self.assertRaises(frappe.PermissionError):
 			get_review_data()
+
+	# Card buttons follow the user's rights on OKR (#2392): create for Create Child OKR,
+	# write on that OKR for Status Update.
+
+	def _buttons(self, okr_name):
+		data = get_review_data()
+		okr = next(okr for okr in data["okrs"] if okr["name"] == okr_name)
+		return data["can_create"], okr["can_write"]
+
+	def test_a_user_whose_role_has_create_and_write_gets_both_buttons(self):
+		# As OKR Manager on production: the rights come from a Custom DocPerm, not from the code
+		role = "_Test OKR Review Editor"
+		if not frappe.db.exists("Role", role):
+			frappe.get_doc({"doctype": "Role", "role_name": role}).insert(ignore_permissions=True)
+		add_permission("OKR", role)
+		for right in ("write", "create"):
+			update_permission_property("OKR", role, 0, right, 1)
+		user = self._user("okr-review-editor@example.com", [role])
+		okr = self._okr("Editable", "Company")
+
+		frappe.set_user(user)
+		self.assertEqual(self._buttons(okr.name), (True, True))
+
+	def test_a_system_manager_gets_both_buttons(self):
+		user = self._user("okr-review-admin@example.com", ["System Manager"])
+		okr = self._okr("Editable", "Company")
+
+		frappe.set_user(user)
+		self.assertEqual(self._buttons(okr.name), (True, True))
+
+	def test_an_employee_gets_no_buttons_even_as_the_responsible_person(self):
+		employee = "okr-review-owner@example.com"
+		make_employee(employee)
+		self._user(employee, ["Employee"])
+		okr = self._okr("Mine", "Company", responsible_person=employee)
+
+		frappe.set_user(employee)
+		self.assertEqual(self._buttons(okr.name), (False, False))
+
+	def test_current_is_empty_on_a_calculated_key_result_and_shown_on_an_overridden_one(self):
+		rows = [
+			{"kr_title": "Calculated", "baseline_value": 0, "committed_target": 10, "current_value": 9},
+			{"kr_title": "Overridden", "baseline_value": 0, "committed_target": 10, "current_value": 7},
+		]
+		parent = self._okr("Parent", "Company", measurables=rows)
+		for parent_kra in ("Company KR||0", "Company KR||1"):
+			self._okr("Child", "Company", parent_okr=parent.name, parent_kra=parent_kra)
+		parent.reload()
+		parent.measurables[1].override_child_progress = 1
+		parent.save()
+
+		_, data = self._data({parent.name})
+		current = {kr["title"]: kr["current"] for kr in data["krs"] if kr["okr"] == parent.name}
+
+		self.assertEqual(current, {"Calculated": None, "Overridden": 7})
 
 	def _user(self, email, roles):
 		user = (

@@ -3,8 +3,9 @@
 
 """OKR Review page (#2360): the OKRs as an org chart and their key results as a list.
 
-The page only reads. Progress is the stored OKR progress (#2309), and the status of an OKR or
-a key result is okr_progress_status, the same as in the OKR form.
+Progress is the stored OKR progress (#2309), and the status of an OKR or a key result is
+okr_progress_status, the same as in the OKR form. The page writes only through the pop-ups of
+okr_dialogs.bundle.js; can_create and can_write say which of them a card offers (#2392).
 """
 
 import frappe
@@ -32,11 +33,14 @@ class OkrReview:
 		self.today = today
 		self.okrs = {okr.name: okr for okr in self._read_okrs()}
 		self.levels = _okr_type_levels()
+		# Without write on the DocType, no OKR is writable: skip the check per OKR
+		self.may_write = frappe.has_permission("OKR", "write")
 
 	def data(self):
 		rows = self._key_result_rows()
 		return {
 			"today": self.today,
+			"can_create": bool(frappe.has_permission("OKR", "create")),
 			"levels": sorted(self.levels.items(), key=lambda item: item[1]),
 			"okrs": [self._okr(okr, rows.get(okr.name, [])) for okr in self.okrs.values()],
 			"krs": [self._key_result(row) for okr_rows in rows.values() for row in okr_rows],
@@ -69,16 +73,19 @@ class OkrReview:
 			"status": status(okr.progress, okr.target_date, months, self.today),
 			"kr_count": len(rows),
 			"stale": date_diff(self.today, okr.modified) > STALE_DAYS,
+			"can_write": bool(self.may_write and frappe.has_permission("OKR", "write", doc=okr.name)),
 		}
 
 	def _key_result(self, row):
 		okr = self.okrs[row.parent]
 		due = row.time_bound or okr.target_date
+		# The child OKRs set the % of a calculated row: its Current Value says nothing (#2391)
+		calculated = row.fed_by_child_okrs and not row.override_child_progress
 		return {
 			"okr": okr.name,
 			"title": row.kr_title or row.metric_name,
 			"percent": row.percent_complete or 0,
-			"current": row.current_value,
+			"current": None if calculated else row.current_value,
 			"target": row.committed_target,
 			"target_date": due,
 			"days_left": date_diff(due, self.today) if due else None,
@@ -119,6 +126,8 @@ class OkrReview:
 				"current_value",
 				"committed_target",
 				"time_bound",
+				"fed_by_child_okrs",
+				"override_child_progress",
 			],
 			order_by="parent asc, idx asc",
 		):
