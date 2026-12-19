@@ -1,7 +1,7 @@
 # Copyright (c) 2026, phamos.eu and contributors
 # For license information, please see license.txt
 
-"""The implementation plan label starts a draft that begins with the summary."""
+"""The implementation plan label starts a draft that begins with the user story."""
 
 import importlib.util
 import os
@@ -40,6 +40,19 @@ def _issue(**kwargs):
     }
     data.update(kwargs)
     return data
+
+
+PLAN = (
+    "## 1. User story and acceptance criteria\n\n"
+    "As a user, I want save to work, so that I can keep my changes.\n\n"
+    "Acceptance criteria:\n- Save keeps the form.\n\n"
+    "## 2. Summary\n\nWe make Save keep the form.\n\n"
+    "## 3. Which files we change\n\n"
+    "- `phamos/form.js` — save the form.\n\n"
+    "Files to change:\n- phamos/form.js\n\n"
+    "## 4. Decisions to make\n\n"
+    "No decision is waiting. Reply approved to accept this."
+)
 
 
 class TestIssuePlan(FrappeTestCase):
@@ -210,25 +223,25 @@ class TestIssuePlan(FrappeTestCase):
         calls = []
         gitlab = FakeGitLab()
 
-        def planner(title, description, thread, images, code, previous_kind, questions):
+        def planner(title, description, thread, images, code, has_story=False):
             calls.append(1)
             if len(calls) == 1:
                 self.assertFalse(script.plan_issue(gitlab, _issue()))
-            return "summary", "## 1. Summary\n\nOne plan."
+            return PLAN
 
         with (
             tempfile.TemporaryDirectory() as root,
             patch.object(script, "call_planner", side_effect=planner),
             patch.dict(os.environ, {"AI_ISSUE_REPO": root}),
         ):
-            script.analysis()._SOURCE_CACHE = None
+            script._SOURCE_CACHE = {}
             posted = script.plan_issue(gitlab, _issue())
 
         self.assertTrue(posted)
         self.assertEqual(calls, [1])
         self.assertEqual(len(notes), 1)
-        self.assertIn("## 1. Summary", notes[0]["body"])
-        self.assertIn("One plan.", updates[0])
+        self.assertIn("## 1. User story and acceptance criteria", notes[0]["body"])
+        self.assertIn("We make Save keep the form.", updates[0])
         self.assertNotIn("kind=writing", notes[0]["body"])
 
     def test_the_first_comment_is_the_plan_and_keeps_the_label(self):
@@ -251,25 +264,24 @@ class TestIssuePlan(FrappeTestCase):
             def put(self, path, payload):
                 label_updates.append(payload)
 
-        def planner(title, description, thread, images, code, previous_kind, questions):
-            self.assertIsNone(previous_kind)
-            return "plan", "What the code already shows\n\n## 1. Summary\n\nShip the whole feature."
+        def planner(title, description, thread, images, code, has_story=False):
+            self.assertFalse(has_story)
+            return PLAN.replace("We make Save keep the form.", "Ship the whole feature.")
 
         with (
             tempfile.TemporaryDirectory() as root,
             patch.object(script, "call_planner", side_effect=planner),
             patch.dict(os.environ, {"AI_ISSUE_REPO": root}),
         ):
-            script.analysis()._SOURCE_CACHE = None
+            script._SOURCE_CACHE = {}
             posted = script.plan_issue(FakeGitLab(), _issue())
 
         self.assertTrue(posted)
         self.assertEqual(label_updates, [])
         self.assertIn("kind=summary", posts[-1])
         self.assertIn("reply=0", posts[-1])
-        self.assertIn("## 1. Summary", posts[-1])
+        self.assertIn("## 1. User story and acceptance criteria", posts[-1])
         self.assertIn("Ship the whole feature.", posts[-1])
-        self.assertNotIn("What the code already shows", posts[-1])
         self.assertNotIn("kind=plan", posts[-1])
 
     def test_a_run_with_no_reply_does_not_ask_again(self):
@@ -299,7 +311,7 @@ class TestIssuePlan(FrappeTestCase):
 
     def test_a_reply_updates_the_plan(self):
         script = _ci_script()
-        summary = script.comment_body(1, "summary", "0", "## 1. Summary\n\nWhich doctype? I recommend Sales Invoice.")
+        summary = script.comment_body(1, "summary", "0", PLAN)
         notes = [
             {"id": 3, "body": summary, "system": False},
             {"id": 4, "body": "Sales Invoice.", "system": False, "author": {"username": "sonali"}},
@@ -321,17 +333,16 @@ class TestIssuePlan(FrappeTestCase):
             def put(self, path, payload):
                 raise AssertionError("labels changed before approval")
 
-        def planner(title, description, thread, images, code, previous_kind, questions):
-            self.assertEqual(previous_kind, "summary")
+        def planner(title, description, thread, images, code, has_story=False):
             self.assertIn("Sales Invoice.", thread)
-            return "summary", "## 1. Summary\n\nShould it run on submit? I recommend yes."
+            return PLAN.replace("We make Save keep the form.", "Should it run on submit? I recommend yes.")
 
         with (
             tempfile.TemporaryDirectory() as root,
             patch.object(script, "call_planner", side_effect=planner),
             patch.dict(os.environ, {"AI_ISSUE_REPO": root}),
         ):
-            script.analysis()._SOURCE_CACHE = None
+            script._SOURCE_CACHE = {}
             posted = script.plan_issue(FakeGitLab(), _issue())
         self.assertTrue(posted)
         self.assertIn("kind=summary", posts[-1])
@@ -340,7 +351,7 @@ class TestIssuePlan(FrappeTestCase):
 
     def test_a_reply_in_the_plan_thread_updates_the_plan(self):
         script = _ci_script()
-        summary = script.comment_body(1, "summary", "0", "## 1. Summary\n\nPick a bucket.")
+        summary = script.comment_body(1, "summary", "0", PLAN)
         reply = "Recommendation: A. Charts from different periods stay comparable."
         posts = []
 
@@ -378,17 +389,17 @@ class TestIssuePlan(FrappeTestCase):
             def put(self, path, payload):
                 raise AssertionError("labels changed before approval")
 
-        def planner(title, description, thread, images, code, previous_kind, questions):
+        def planner(title, description, thread, images, code, has_story=False):
             self.assertIn("Recommendation: A", thread)
             self.assertIn("drop that decision from Decisions to make", thread)
-            return "summary", "## 1. Summary\n\nFixed buckets, as replied."
+            return PLAN.replace("We make Save keep the form.", "Fixed buckets, as replied.")
 
         with (
             tempfile.TemporaryDirectory() as root,
             patch.object(script, "call_planner", side_effect=planner),
             patch.dict(os.environ, {"AI_ISSUE_REPO": root}),
         ):
-            script.analysis()._SOURCE_CACHE = None
+            script._SOURCE_CACHE = {}
             posted = script.plan_issue(FakeGitLab(), _issue())
         self.assertTrue(posted)
         self.assertEqual(posts[-1][0], "/issues/7/discussions/thread-1/notes")
@@ -437,7 +448,7 @@ class TestIssuePlan(FrappeTestCase):
 
     def test_messages_after_approval_rewrite_the_plan_on_the_same_thread(self):
         script = _ci_script()
-        summary = script.comment_body(2, "summary", "0", "## 1. Summary\n\nShow hours per ticket.")
+        summary = script.comment_body(2, "summary", "0", PLAN)
         failed = (
             "<!-- phamos-ai-issue-implement kind=failed mr= -->\n"
             "The Touch time function was not in the excerpts.\n"
@@ -492,18 +503,18 @@ class TestIssuePlan(FrappeTestCase):
             def put(self, path, payload):
                 raise AssertionError("label changed before the rewritten plan")
 
-        def planner(title, description, thread, images, code, previous_kind, questions):
+        def planner(title, description, thread, images, code, has_story=False):
             self.assertIn("Keep the first requirement about closed tickets.", thread)
             self.assertIn("The Touch time function was not in the excerpts.", thread)
             self.assertIn("Implement:", thread)
-            return "summary", "## 1. Summary\n\nReuse the Touch time query."
+            return PLAN.replace("We make Save keep the form.", "Reuse the Touch time query.")
 
         with (
             tempfile.TemporaryDirectory() as root,
             patch.object(script, "call_planner", side_effect=planner),
             patch.dict(os.environ, {"AI_ISSUE_REPO": root}),
         ):
-            script.analysis()._SOURCE_CACHE = None
+            script._SOURCE_CACHE = {}
             posted = script.plan_issue(FakeGitLab(), _issue())
 
         self.assertTrue(posted)
@@ -536,14 +547,14 @@ class TestIssuePlan(FrappeTestCase):
                 raise AssertionError("labels changed before a summary")
 
         def planner(*args):
-            return "summary", "## Requirements\n\n- R1: Save.\n\n## Implementation plan\n\n- One change."
+            return PLAN
 
         with (
             tempfile.TemporaryDirectory() as root,
             patch.object(script, "call_planner", side_effect=planner),
             patch.dict(os.environ, {"AI_ISSUE_REPO": root}),
         ):
-            script.analysis()._SOURCE_CACHE = None
+            script._SOURCE_CACHE = {}
             script.plan_issue(FakeGitLab(), _issue())
         self.assertIn("kind=summary", posts[-1])
         self.assertNotIn("kind=plan", posts[-1])
@@ -580,10 +591,10 @@ class TestIssuePlan(FrappeTestCase):
 
         with (
             tempfile.TemporaryDirectory() as root,
-            patch.object(script, "call_planner", return_value=("summary", "## 1. Summary\n\nOne plan.")),
+            patch.object(script, "call_planner", return_value=PLAN),
             patch.dict(os.environ, {"AI_ISSUE_REPO": root, "AI_ISSUE_POLL_LIMIT": "1"}),
         ):
-            script.analysis()._SOURCE_CACHE = None
+            script._SOURCE_CACHE = {}
             script.poll(FakeGitLab())
         self.assertEqual(seen["labels"], "implementation plan,phriend,ready for bot")
         self.assertEqual(posts[-1], "/issues/9/notes")
@@ -592,9 +603,9 @@ class TestIssuePlan(FrappeTestCase):
         script = _ci_script()
         seen = {}
 
-        def planner(title, description, thread, images, code, previous_kind, questions):
+        def planner(title, description, thread, images, code, has_story=False):
             seen["code"] = code
-            return "question", "Created from the action panel?"
+            return PLAN
 
         class FakeGitLab:
             server = GITLAB
@@ -615,7 +626,7 @@ class TestIssuePlan(FrappeTestCase):
             os.makedirs(os.path.join(root, "phamos"))
             with open(os.path.join(root, "phamos", "timesheet_record.py"), "w", encoding="utf-8") as handle:
                 handle.write("def create_timesheet_record_from_action_panel():\n    return 'created'\n")
-            script.analysis()._SOURCE_CACHE = None
+            script._SOURCE_CACHE = {}
             with (
                 patch.object(script, "call_planner", side_effect=planner),
                 patch.dict(os.environ, {"AI_ISSUE_REPO": root}),
@@ -627,95 +638,77 @@ class TestIssuePlan(FrappeTestCase):
         self.assertIn("phamos/timesheet_record.py", seen["code"])
         self.assertIn("create_timesheet_record_from_action_panel", seen["code"])
 
-    def test_a_later_function_definition_is_sent_with_the_plan(self):
+    def test_search_finds_a_file_in_another_bench_app(self):
         script = _ci_script()
-        filler = "touch_time_days = 1\n" * 30
-        source = filler + "def _build_touch_time_kpis(from_date, to_date, projects, issue_scope='both'):\n    return {'filtered': 1}\n"
-        with tempfile.TemporaryDirectory() as root:
-            os.makedirs(os.path.join(root, "phamos"))
-            with open(os.path.join(root, "phamos", "dashboard.py"), "w", encoding="utf-8") as handle:
-                handle.write(source)
-            script.analysis()._SOURCE_CACHE = None
-            text, count = script.analysis().definition_snippets(
-                ["touch", "time"], root, file_limit=4, char_limit=4000,
-            )
-        self.assertEqual(count, 1)
-        self.assertIn("def _build_touch_time_kpis", text)
-        self.assertIn("phamos/dashboard.py", text)
+        with tempfile.TemporaryDirectory() as bench:
+            custom = os.path.join(bench, "phamos")
+            other = os.path.join(bench, "erpnext", "erpnext")
+            os.makedirs(custom)
+            os.makedirs(other)
+            with open(os.path.join(other, "timesheet.py"), "w", encoding="utf-8") as handle:
+                handle.write("def last_changed_by():\n    return 'editor'\n")
+            script._SOURCE_CACHE = {}
+            with patch.dict(os.environ, {"AI_ISSUE_REPO": custom, "AI_ISSUE_STD_APPS": bench}):
+                text, count = script.search_bench(
+                    "Timesheet last changed",
+                    "Who last changed the timesheet?",
+                    "",
+                )
+        self.assertGreaterEqual(count, 1)
+        self.assertIn("erpnext/erpnext/timesheet.py", text)
+        self.assertIn("last_changed_by", text)
 
-    def test_parse_and_approval(self):
+    def test_approval_must_be_the_whole_reply(self):
         script = _ci_script()
-        self.assertEqual(
-            script.parse_turn('Sure\n{"kind":"summary","body":"## Requirements\\n\\n- R1"}'),
-            ("summary", "## Requirements\n\n- R1"),
-        )
-        self.assertEqual(
-            script.parse_turn("kind: summary\n\n## Requirements\n\n- R1"),
-            ("summary", "## Requirements\n\n- R1"),
-        )
-        self.assertEqual(
-            script.parse_turn("## 1. Summary\n\nWe add a chart."),
-            ("summary", "## 1. Summary\n\nWe add a chart."),
-        )
-        earlier = (
-            "What the code already shows\n\nThe dashboard has cards.\n\n"
-            "Reply on this task. Your answer is the decision.\n\n"
-            "1. Summary\nWe want to add a chart.\n"
-        )
-        self.assertEqual(
-            script.parse_turn(earlier),
-            ("summary", "1. Summary\nWe want to add a chart."),
-        )
-        self.assertEqual(
-            script.parse_turn(
-                "kind: summary\n\nWhat the code already shows\n\n## 1. Summary\nWe add a chart.\n"
-            ),
-            ("summary", "## 1. Summary\nWe add a chart."),
-        )
-        self.assertEqual(script.parse_turn("Which doctype? I recommend Sales Invoice."), (
-            "question",
-            "Which doctype? I recommend Sales Invoice.",
-        ))
-        self.assertIsNone(script.parse_turn("   "))
-        self.assertTrue(script.accepts_summary("Approved."))
-        self.assertFalse(script.accepts_summary("approved, but change the permission"))
-        self.assertEqual(script.gate_kind("plan", None, 0), "summary")
-        self.assertEqual(script.gate_kind("question", "question", 0), "summary")
+        summary = script.comment_body(1, "summary", "0", PLAN)
+        notes = [
+            {"id": 3, "body": summary, "system": False},
+            {"id": 4, "body": "approved, but change the permission", "system": False},
+        ]
+        posts = []
 
-    def test_the_plan_prompt_uses_the_consultant_and_developer(self):
+        class FakeGitLab:
+            server = GITLAB
+
+            def get(self, path, **params):
+                return list(notes)
+
+            def download(self, url):
+                return None
+
+            def post(self, path, payload):
+                posts.append(payload["body"])
+
+            def put(self, path, payload):
+                raise AssertionError("labels changed on a correction")
+
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch.object(script, "call_planner", return_value=PLAN),
+            patch.dict(os.environ, {"AI_ISSUE_REPO": root}),
+        ):
+            script._SOURCE_CACHE = {}
+            posted = script.plan_issue(FakeGitLab(), _issue())
+        self.assertTrue(posted)
+        self.assertIn("kind=summary", posts[-1])
+
+    def test_the_plan_prompt_does_not_load_skills(self):
         script = _ci_script()
         text = script.system_prompt()
-        self.assertIn("# Senior Functional Consultant", text)
-        self.assertNotIn("# Functional Manager", text)
-        self.assertIn("# Senior Developer", text)
-        self.assertIn("kind: summary", text)
-        self.assertIn("Do not write a comment that is only a question", text)
-        self.assertIn("## 1. Summary", text)
-        self.assertIn("## 2. What we will do", text)
+        self.assertNotIn("# Senior Functional Consultant", text)
+        self.assertNotIn("# Senior Developer", text)
+        self.assertIn("## 1. User story and acceptance criteria", text)
+        self.assertIn("## 2. Summary", text)
         self.assertIn("## 3. Which files we change", text)
         self.assertIn("## 4. Decisions to make", text)
-        self.assertNotIn("kind: question —", text)
-        self.assertIn("### What it will look like", text)
-        self.assertIn("person on this task", text)
-        self.assertIn("decides these by replying here", text)
+        self.assertIn("The person reading the task is not a developer", text)
         self.assertIn("everyday words", text)
-        self.assertIn("Do not write a finding, an earlier comment, or a question before it", text)
         self.assertIn("Files to change:", text)
-        self.assertIn("a screen change", text)
-        self.assertIn("Do not invent columns or a path", text)
-        self.assertIn("Do not write that a later job must find the file", text)
-        self.assertIn("A missing page file for a screen change is still waiting", text)
-        self.assertIn("section 4 asks which file it is", text)
-        self.assertIn("smallest change that still delivers section 2", text)
-        self.assertIn("one new implementation file", text)
-        self.assertIn("one new test file", text)
-        self.assertIn("one short insertion", text)
-        self.assertIn("detailed enough to build without guessing", text)
-        self.assertIn("what it returns", text)
-        self.assertIn("Reuse:", text)
-        self.assertNotIn("disable-model-invocation", text)
-        shared = script.analysis()
-        roles = ("senior-functional-consultant", "senior-developer")
-        self.assertLess(len(shared.role_brief(*roles)), len(shared.role_preamble(*roles)) // 2)
+        self.assertIn("Do not invent a path", text)
+        self.assertIn("standard and custom", text)
+        self.assertIn("If a gap remains, add that gap in this custom app only", text)
+        self.assertIn("If any app already has a feature that fulfills the request", text)
+        self.assertIn("No code change", text)
+        self.assertIn("Do not list a file from frappe, erpnext, hrms, or any other app", text)
         self.assertEqual(script.MAX_TOKENS, 8000)
-        self.assertEqual(script.CODE_CHARS, 8000)
+        self.assertEqual(script.CODE_CHARS, 12000)

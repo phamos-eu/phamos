@@ -19,6 +19,11 @@ RUN bench init --frappe-branch "$FRAPPE_BRANCH" --python "$BENCH_PYTHON" \
  && ./env/bin/python --version | grep -F "Python $BENCH_PYTHON." \
  && bench get-app --branch "$FRAPPE_BRANCH" --skip-assets erpnext \
  && bench get-app --branch "$FRAPPE_BRANCH" --skip-assets hrms \
+ && bench get-app --branch develop --skip-assets payments https://github.com/frappe/payments.git \
+ && bench get-app --branch develop --skip-assets ecommerce_integrations https://github.com/frappe/ecommerce_integrations.git \
+ && bench get-app --branch main --skip-assets raven https://github.com/The-Commit-Company/raven.git \
+ && bench get-app --branch version-15 --skip-assets hr_addon https://github.com/phamos-eu/HR-Addon.git \
+ && bench get-app --branch develop --skip-assets phamos_permission_manager https://github.com/sonalimandarnarkar/phamos-permission-manager.git \
  && mkdir -p sites/assets && echo '{}' > sites/assets/assets.json \
  && bench set-config -g db_host mariadb \
  && bench set-config -g db_port 3306 \
