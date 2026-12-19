@@ -104,3 +104,4 @@ phamos.patches.v1_0.seed_configurator_devices #2341
 phamos.patches.v1_0.mark_key_results_fed_by_child_okrs #2391
 phamos.patches.v1_0.create_working_modes #2408
 phamos.patches.v1_0.seed_timesheet_percent_steps #2407
+phamos.patches.v1_0.set_fallback_activity_type #2409

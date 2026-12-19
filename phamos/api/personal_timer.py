@@ -67,7 +67,7 @@ def _my_employee():
 	return frappe.db.get_value(
 		"Employee",
 		{"user_id": frappe.session.user, "status": "Active"},
-		["name", "employee_name", "activity_type"],
+		["name", "employee_name"],
 		as_dict=True,
 	)
 
@@ -128,7 +128,6 @@ def _session():
 		"goal": doc.goal,
 		"result": doc.result,
 		"expected_time": cint(doc.expected_time),
-		"activity_type": doc.activity_type,
 		"working_mode": doc.working_mode,
 		"gitlab_issue": doc.gitlab_issue,
 		"gitlab_issue_title": frappe.db.get_value("GitLab Issue", doc.gitlab_issue, "title") if doc.gitlab_issue else None,
@@ -171,7 +170,6 @@ def get_timer_state():
 	return {
 		"available": True,
 		"employee": employee.name,
-		"default_activity_type": employee.activity_type,
 		"session": session,
 		"blocking_drafts": blocking,
 		"can_start": not session and not blocking,
@@ -212,8 +210,6 @@ def get_timer_options():
 	return {
 		"my_projects": _project_rows(mine),
 		"recent_projects": _project_rows(recent),
-		"activity_types": frappe.get_all("Activity Type", filters={"disabled": 0}, pluck="name", order_by="name asc"),
-		"default_activity_type": employee.activity_type,
 		"working_modes": get_working_modes(),
 	}
 
@@ -304,7 +300,8 @@ def pause_timer(name, break_goal=None, break_expected_seconds=None):
 
 def resume_timer(name, track_break=0, break_project=None, break_goal=None, break_result=None, break_activity_type=None, break_percent_billable=0, break_value_add=100, break_working_mode=None):
 	"""Resume. With `track_break` the break becomes its own submitted record (goal and estimate
-	from the pause, unless given again); without it the break's goal and estimate are dropped."""
+	from the pause, unless given again); without it the break's goal and estimate are dropped.
+	`break_activity_type` is ignored: records get the fallback from Phamos Settings (#2409)."""
 	doc = _own_record(name)
 	plan = _break_plan(name) or {}
 	if cint(track_break):
@@ -325,7 +322,6 @@ def resume_timer(name, track_break=0, break_project=None, break_goal=None, break
 			result=break_result.strip(),
 			percent_billable=break_percent_billable,
 			value_add=break_value_add,
-			activity_type=break_activity_type or None,
 			working_mode=break_working_mode,
 		)
 		if cint(plan.get("expected_seconds")):
@@ -336,6 +332,8 @@ def resume_timer(name, track_break=0, break_project=None, break_goal=None, break
 
 
 def stop_timer(name, result, percent_billable=None, activity_type=None, manual_end_time=None, value_add=100, gitlab_issue_ref=None, working_mode=None):
+	"""`activity_type` is ignored: records get the fallback from Phamos Settings (#2409); the
+	parameter stays for clients opened before the update."""
 	doc = _own_record(name)
 	percent_billable = percent_billable_or_preset(percent_billable, doc.project)
 	result = (result or "").strip()
@@ -343,8 +341,6 @@ def stop_timer(name, result, percent_billable=None, activity_type=None, manual_e
 		frappe.throw(_("Please describe what you accomplished."))
 	if not working_mode:
 		frappe.throw(_("Please pick a Working Mode."))
-	if not activity_type:
-		frappe.throw(_("Please pick an activity type."))
 	if parse_percent(percent_billable) is None:
 		frappe.throw(_("Percent Billable must be a whole number from 0 to 100 %."))
 	if parse_percent(value_add) is None:
@@ -358,7 +354,6 @@ def stop_timer(name, result, percent_billable=None, activity_type=None, manual_e
 		result,
 		percent_billable=percent_billable,
 		value_add=value_add,
-		activity_type=activity_type,
 		working_mode=working_mode,
 		manual_end_time=manual_end_time or None,
 		gitlab_issue_ref=gitlab_issue_ref or None,

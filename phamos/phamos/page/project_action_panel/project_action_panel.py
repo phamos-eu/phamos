@@ -36,7 +36,6 @@ def _resolve_gitlab_parent(child_issue_name):
 def create_timesheet_record(project_name, customer, from_time, expected_time, goal, task=None):
     try:
         employee_name = frappe.db.get_value("Employee", {"user_id": frappe.session.user}, "name")
-        activity_type = frappe.db.get_value("Employee", {"user_id": frappe.session.user}, "activity_type")
         customer = frappe.db.get_value("Customer", {"customer_name": customer}, "name")
         project = frappe.db.get_value("Project", {"project_name": project_name}, "name")
 
@@ -51,7 +50,6 @@ def create_timesheet_record(project_name, customer, from_time, expected_time, go
             timesheet_record.expected_time = expected_time
             timesheet_record.goal = goal
             timesheet_record.employee = employee_name
-            timesheet_record.activity_type = activity_type
             timesheet_record.append("item", {
                 "from_time": from_time
             })
@@ -196,14 +194,18 @@ def create_and_submit_timesheet(
     to_time,
     expected_time,
     percent_billable,
-    activity_type,
-    result,
+    activity_type=None,
+    result=None,
     value_add=100,
     working_mode=None,
 ):
+    # `activity_type` is ignored: the record gets the fallback from Phamos Settings (#2409). It stays
+    # so tabs opened before the update still work.
     # Checked before anything is written, so a missing Working Mode never needs the rollback below (#2408).
     if not working_mode:
         return {"status": "error", "message": _("Please pick a Working Mode.")}
+    if not cstr(result).strip():
+        return {"status": "error", "message": _("Please describe what you accomplished.")}
     try:
         # Basic time validation
         if from_time and to_time:
@@ -224,7 +226,6 @@ def create_and_submit_timesheet(
         ts = frappe.new_doc("Timesheet Record")
 
         ts.project = project_name
-        ts.activity_type = activity_type
         ts.working_mode = working_mode
         ts.percent_billable = normalize_percent_billable(percent_billable)
         ts.value_add = cstr(value_add)
@@ -521,7 +522,11 @@ def get_team_holidays():
 
 
 @frappe.whitelist()
-def update_and_submit_timesheet_record(name, to_time, percent_billable, activity_type, result, task=None, value_add=100, working_mode=None):
+def update_and_submit_timesheet_record(name, to_time, percent_billable, activity_type=None, result=None, task=None, value_add=100, working_mode=None):
+    # `activity_type` is ignored: the record keeps the fallback from Phamos Settings, and an empty or
+    # disabled one is replaced on submit (#2409). It stays so tabs opened before the update still work.
+    if not cstr(result).strip():
+        frappe.throw(_("Please describe what you accomplished."))
     # Errors raise so the request rolls back and the panel shows them (#1636).
     # Retrieve the Timesheet Record document
     doc = frappe.get_doc("Timesheet Record", name)
@@ -551,7 +556,6 @@ def update_and_submit_timesheet_record(name, to_time, percent_billable, activity
         doc.actual_time = first_row.duration or 0
 
     doc.task = task
-    doc.activity_type = activity_type
     if working_mode:  # keep a mode already on the record, e.g. from the Mark Complete prompt (#2408)
         doc.working_mode = working_mode
     doc.result = result

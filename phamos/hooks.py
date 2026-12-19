@@ -335,6 +335,7 @@ after_install = [
 	"phamos.setup.ops_inbox.ensure_ops_inbox_setup",
 	"phamos.cockpits.setup.after_install",  # Cockpit Settings defaults: colours, glow (#1933)
 	"phamos.configurator.setup.after_install",  # the starting devices of "Hardware and devices" (#2341)
+	"phamos.setup.timesheet_activity_type.after_install",  # Fallback Activity Type "Execution" (#2409)
 ]
 
 after_migrate = [

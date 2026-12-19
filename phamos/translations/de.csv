@@ -4812,3 +4812,9 @@ Who you worked with. Required to submit.,"Mit wem Sie gearbeitet haben. Zum Einr
 "Partners, suppliers, authorities or anyone else outside phamos who is not the customer.","Partner, Lieferanten, Behörden oder andere Externe außerhalb von phamos, die nicht der Kunde sind."
 Not permitted to read Working Modes.,Keine Berechtigung zum Lesen der Arbeitsweisen.
 No Working Mode is enabled. Please ask a Projects Manager to enable one.,Keine Arbeitsweise ist aktiviert. Bitte wenden Sie sich an einen Projektmanager.
+Fallback Activity Type,Standard-Aktivitätsart
+"Every new timesheet record gets this Activity Type; nobody is asked for one. ERPNext takes the costing rate from it. A record without an Activity Type, or with a disabled one, gets it on submit. It must be enabled, or timesheet records cannot be submitted.","Jeder neue Zeiterfassungs-Datensatz bekommt diese Aktivitätsart; niemand wird danach gefragt. ERPNext nimmt den Kostensatz von ihr. Ein Datensatz ohne Aktivitätsart oder mit einer deaktivierten bekommt sie beim Buchen. Sie muss aktiviert sein, sonst können keine Zeiterfassungs-Datensätze gebucht werden."
+"The Fallback Activity Type {0} is disabled. Please enable it, or pick another one in Phamos Settings → Timesheet Settings.","Die Standard-Aktivitätsart {0} ist deaktiviert. Bitte aktivieren Sie sie oder wählen Sie eine andere in Phamos Settings → Timesheet Settings."
+No Fallback Activity Type is set. Please pick one in Phamos Settings → Timesheet Settings.,Es ist keine Standard-Aktivitätsart eingestellt. Bitte wählen Sie eine in Phamos Settings → Timesheet Settings.
+Working Mode {0} is disabled. Please pick another one.,Die Arbeitsweise {0} ist deaktiviert. Bitte wählen Sie eine andere.
+The Fallback Activity Type {0} does not exist. Please pick another one in Phamos Settings → Timesheet Settings.,Die Standard-Aktivitätsart {0} existiert nicht. Bitte wählen Sie eine andere in Phamos Settings → Timesheet Settings.
