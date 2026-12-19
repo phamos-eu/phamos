@@ -183,6 +183,7 @@ class TestPapCreateAndSubmitTimesheet(FrappeTestCase):
 				percent_billable=100,
 				activity_type="Development",
 				result="Done",
+				working_mode="Working Alone",
 			)
 
 		new_doc.assert_called_once_with("Timesheet Record")
@@ -194,6 +195,7 @@ class TestPapCreateAndSubmitTimesheet(FrappeTestCase):
 		self.assertEqual(fake.employee, "EMP-001")
 		self.assertEqual(fake.percent_billable, 100)
 		self.assertEqual(fake.status, "Complete")
+		self.assertEqual(fake.working_mode, "Working Alone")
 		self.assertEqual(len(fake.item), 1)
 		self.assertEqual(fake.item[0].from_time, from_time)
 		self.assertEqual(fake.item[0].to_time, to_time)
