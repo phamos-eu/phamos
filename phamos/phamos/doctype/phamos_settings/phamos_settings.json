@@ -36,6 +36,9 @@
   "value_add_in_billing",
   "allowed_additional_work_time",
   "fallback_activity_type",
+  "sync_activity_cost_from_contract",
+  "employer_cost_surcharge",
+  "update_activity_costs",
   "monthly_implementation_summary_tab",
   "year",
   "month",
@@ -167,6 +170,27 @@
    "fieldtype": "Link",
    "label": "Fallback Activity Type",
    "options": "Activity Type"
+  },
+  {
+   "fieldname": "sync_activity_cost_from_contract",
+   "fieldtype": "Check",
+   "default": "0",
+   "label": "Update Activity Cost from Employment Contract",
+   "description": "On: whenever an Employment Contract is submitted, changed after submit or cancelled, and once a day as contracts start and end, each employee's Activity Cost for the Fallback Activity Type gets the hourly cost from the contract that applies today. Only the costing rate changes; billing rates stay. Off: nothing happens automatically, the button below still works."
+  },
+  {
+   "fieldname": "employer_cost_surcharge",
+   "fieldtype": "Percent",
+   "default": "0",
+   "non_negative": 1,
+   "label": "Employer Cost Surcharge",
+   "description": "Added to the gross salary of employed contracts for the employer's own costs (social security and the like). Not added to External contracts, whose agreed amount is already the full cost."
+  },
+  {
+   "fieldname": "update_activity_costs",
+   "fieldtype": "Button",
+   "label": "Update Activity Costs",
+   "description": "Recalculate the Activity Cost of every employee with an Employment Contract now: yearly cost ÷ yearly working hours (52 weeks minus leave). Works whether the switch is on or off. HR Manager and System Manager only."
   },
   {
    "fieldname": "section_break_boza",
@@ -420,7 +444,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-19 21:30:00.000000",
+ "modified": "2026-12-19 22:32:38.639845",
  "modified_by": "Administrator",
  "module": "Phamos",
  "name": "phamos Settings",

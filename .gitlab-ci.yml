@@ -218,6 +218,7 @@ unit_tests_1:
       phamos.okr_addon.page.okr_review.test_okr_review
       phamos.tests.test_web_profile_events
       phamos.tests.test_gitlab_issue_dashboard
+      phamos.tests.test_activity_cost
 
 unit_tests_2:
   extends: .unit_tests
