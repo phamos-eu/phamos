@@ -46,6 +46,7 @@ RECORD_ACTIVITY = ("Timesheet Record", "activity_type → fallback")
 ROW_ACTIVITY = ("Timesheet Detail", "activity_type → fallback (draft Timesheets only, also empty or missing)")
 STEPS = (RECORD_MODE, ROW_MODE, ROW_MODE_FROM_RECORD, RECORD_ACTIVITY, ROW_ACTIVITY)
 
+LISTED = 10  # Timesheet names per error in the printed report; the returned dict has all
 CHUNK = 500  # Timesheet names per IN list
 DRY_RUN_SAVEPOINT = "timesheet_migration_dry_run"
 DRAFT_SAVEPOINT = "timesheet_migration_draft"
@@ -332,7 +333,7 @@ def _check_drafts(names=None):
 		except _CommitDuringDryRun:
 			raise
 		except Exception as e:
-			failing.append({"timesheet": row.name, "employee": row.employee, "error": _error_text(e)})
+			failing.append({"timesheet": row.name, "employee": row.employee, "error": _error_text(e, row.name)})
 		finally:
 			frappe.db.rollback(save_point=DRAFT_SAVEPOINT)
 			frappe.clear_messages()
@@ -346,9 +347,12 @@ def _amounts(doc):
 	}
 
 
-def _error_text(e):
-	text = strip_html(str(e)).strip() or e.__class__.__name__
-	return " ".join(text.split())
+def _error_text(e, name):
+	text = " ".join((strip_html(str(e)).strip() or e.__class__.__name__).split())
+	if isinstance(e, frappe.MandatoryError):
+		# Frappe's text is "[Timesheet, <name>]: field1, field2"
+		text = "Missing mandatory fields: " + text.split("]:", 1)[-1].strip()
+	return text.replace(name, "this Timesheet")  # so equal errors group together
 
 
 def _draft_records_without_mode(migration):
@@ -409,8 +413,13 @@ def format_report(report):
 	lines.append(
 		f"Draft Timesheets checked as for submit: {report['draft_timesheets_checked']}, still failing: {len(failing)}"
 	)
+	by_error = {}
 	for row in failing:
-		lines.append(f"  {row['timesheet']} ({row['employee'] or 'no employee'}): {row['error']}")
+		by_error.setdefault(row["error"], []).append(row["timesheet"])
+	for error, names in sorted(by_error.items(), key=lambda item: -len(item[1])):
+		shown = ", ".join(names[:LISTED]) + (f" and {len(names) - LISTED} more" if len(names) > LISTED else "")
+		lines.append(f"  {len(names)} × {error}")
+		lines.append(f"      {shown}")
 	changed = report["draft_timesheets_with_changed_amounts"]
 	lines.append(f"Draft Timesheets whose costing or billing amount would change on submit: {len(changed)}")
 	for row in changed:

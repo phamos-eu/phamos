@@ -343,6 +343,28 @@ class TestDryRun(_MigrationTestCase):
 		self.assertEqual(report["draft_timesheets_failing"], [], report["draft_timesheets_failing"])
 		self.assertEqual(self._rows(draft)[0].activity_type, OTHER_DISABLED)
 
+	def test_errors_read_well_and_group_in_the_report(self):
+		missing = migration._error_text(frappe.MandatoryError("[Timesheet, TS-1]: naming_series"), "TS-1")
+		self.assertEqual(missing, "Missing mandatory fields: naming_series")
+		overlap = migration._error_text(frappe.ValidationError("Row 1: <b>TS-2</b> overlaps"), "TS-2")
+		self.assertEqual(overlap, "Row 1: this Timesheet overlaps")
+		report = {
+			"fallback_activity_type": "Execution",
+			"fallback_problem": None,
+			"changes": {},
+			"skipped": {},
+			"activity_types_to_disable": [],
+			"draft_records_without_working_mode": 0,
+			"draft_timesheets_checked": 12,
+			"draft_timesheets_failing": [
+				{"timesheet": f"TS-{i:02d}", "employee": None, "error": missing} for i in range(12)
+			],
+			"draft_timesheets_with_changed_amounts": [],
+		}
+		text = migration.format_report(report)
+		self.assertIn("12 × Missing mandatory fields: naming_series", text)
+		self.assertIn("TS-09 and 2 more", text)
+
 	def test_a_commit_during_the_dry_run_is_refused_and_rolled_back(self):
 		record = self._record("Working alone", docstatus=1)
 
