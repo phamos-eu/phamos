@@ -4432,3 +4432,4 @@ Thank you. We have sent you a summary by email and will get in touch with you ab
 Phone,Telefon
 Put your implementation together (10 min.),Implementierung zusammenstellen (10 Min.)
 Rough figures for an implementation are on our pricing page.,Erste Richtwerte für eine Implementierung finden Sie auf unserer Preisseite.
+Row {0}: the felt depth must be between 0 and 10.,Zeile {0}: Die gefühlte Tiefe muss zwischen 0 und 10 liegen.
