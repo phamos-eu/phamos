@@ -100,7 +100,6 @@
 		<StopTimerDialog
 			v-model="showStop"
 			:session="session"
-			:default-activity-type="state.default_activity_type || ''"
 			@stopped="onStopped"
 			@limit="onLimit"
 		/>

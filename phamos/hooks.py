@@ -318,6 +318,7 @@ after_install = [
 	"phamos.setup.ops_inbox.ensure_ops_inbox_setup",
 	"phamos.cockpits.setup.after_install",  # Cockpit Settings defaults: colours, glow (#1933)
 	"phamos.configurator.setup.after_install",  # the starting devices of "Hardware and devices" (#2341)
+	"phamos.setup.timesheet_activity_type.after_install",  # Fallback Activity Type "Execution" (#2409)
 ]
 
 after_migrate = [
@@ -333,6 +334,8 @@ after_migrate = [
 	"phamos.setup.general_management.after_migrate",  # General Management Cockpit role and rights (#1946)
 	"phamos.setup.implementation_cockpit.after_migrate",  # Implementation Cockpit role (#1671)
 	"phamos.configurator.setup.after_migrate",  # follow-up consent on Lead, Lead Source "Configurator" (#2247)
+	"phamos.setup.timesheet_working_mode.after_migrate",  # Working Mode on the Timesheet row (#2408)
+	"phamos.setup.activity_cost_privacy.after_migrate",  # costing rates: permlevel 1, Activity Cost for HR/Accounts (#2411)
 ]
 
 # Uninstallation
@@ -555,6 +558,12 @@ doc_events = {
         "on_update": "phamos.phamos.doctype.implementation_change.implementation_change.record_direct_edits",
         "after_insert": "phamos.phamos.doctype.implementation_change.implementation_change.record_feature_added",
     },
+    # Activity Cost from the contract that applies today, while the switch is on (#2411)
+    "Employment Contract": {
+        "on_submit": "phamos.phamos.activity_cost.on_contract_change",
+        "on_cancel": "phamos.phamos.activity_cost.on_contract_change",
+        "on_update_after_submit": "phamos.phamos.activity_cost.on_contract_change",
+    },
     # Mirror facts onto the Web Profiles (phamos/phamos#1492).
     "Employee": {
         "on_update": [
@@ -666,6 +675,8 @@ scheduler_events = {
         "phamos.phamos.doctype.employment_contract.employment_contract.update_contract_statuses",
         # Implementation time limit: the monthly summary starts fresh with each month (#798)
         "phamos.phamos.doctype.timesheet_record.timesheet_record.refresh_monthly_time_limit_summaries",
+        # Activity Cost follows contracts that start or end, while the switch is on (#2411)
+        "phamos.phamos.activity_cost.daily_sync",
     ],
     "weekly": [
         # Personal Cockpit: checklists left behind by ToDos deleted without hooks (#1554)
@@ -720,6 +731,12 @@ scheduler_events = {
 # override_whitelisted_methods = {
 #	"frappe.desk.doctype.event.event.get_events": "phamos.event.get_events"
 # }
+
+override_whitelisted_methods = {
+	# ERPNext's version reads Activity Cost without a permission check; the costing rate comes from
+	# salary, so users who may not read Activity Cost get 0 (#2411)
+	"erpnext.projects.doctype.timesheet.timesheet.get_activity_cost": "phamos.phamos.activity_cost.get_activity_cost",
+}
 #
 # each overriding function accepts a `data` argument;
 # generated from the base implementation of the doctype dashboard,

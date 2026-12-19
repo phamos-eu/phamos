@@ -17,10 +17,12 @@
 					:label="__('What did you accomplish?') + ' *'"
 					:placeholder="__('Sent to the customer the next day.')"
 				/>
-				<div class="grid grid-cols-2 gap-3">
-					<FormControl v-model="activityType" type="select" size="sm" :label="__('Activity type') + ' *'" :options="activityOptions" />
-					<FormControl v-model="billable" type="select" size="sm" :label="__('Billable')" :options="billableOptions" />
+				<WorkingModePicker v-model="workingMode" :modes="workingModes" :loaded="workingModesLoaded" />
+				<div class="space-y-3">
+					<PercentInput v-model="valueAdd" :label="__('Value Add (%)')" />
+					<PercentInput v-model="billable" :label="__('Percent Billable')" />
 				</div>
+				<p class="text-xs text-ink-gray-5">{{ __(VALUE_ADD_HELP) }}</p>
 				<FormControl v-model="endTime" type="datetime-local" size="sm" :label="__('End')" @input="endEdited = true" />
 				<ErrorMessage :message="error" />
 				<div class="flex items-center justify-between gap-2">
@@ -36,42 +38,34 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from "vue"
+import { onBeforeUnmount, ref, watch } from "vue"
 import { call } from "frappe-ui"
 import { formatForApi, parseDatetimeLocalValue, parseSystemDatetimeToUserDate, toDatetimeLocalValue } from "@spa/utils/datetime.js"
 import { __ } from "@spa/utils/i18n.js"
+import { billablePreset, invalidRating, VALUE_ADD_DEFAULT, VALUE_ADD_HELP } from "@spa/utils/timesheetRating.js"
+import PercentInput from "./PercentInput.vue"
+import { presetWorkingMode } from "@spa/utils/workingMode.js"
 import spaConfig from "@/config"
+import WorkingModePicker from "./WorkingModePicker.vue"
 
 const props = defineProps({
 	modelValue: { type: Boolean, default: false },
 	session: { type: Object, default: null },
-	defaultActivityType: { type: String, default: "" },
 })
 const emit = defineEmits(["update:modelValue", "stopped", "limit"])
 
 const API = spaConfig.api
-const BILLABLE = [
-	{ label: "100 %", value: "100" },
-	{ label: "75 %", value: "75" },
-	{ label: "50 %", value: "50" },
-	{ label: "25 %", value: "25" },
-	{ label: "0 % (internal)", value: "0" },
-]
 const result = ref("")
-const activityType = ref("")
-const activityTypes = ref([])
-const billable = ref("100")
+const workingMode = ref("")
+const workingModes = ref([])
+const workingModesLoaded = ref(false)
+const billable = ref(100)
+const valueAdd = ref(VALUE_ADD_DEFAULT)
 const endTime = ref("")
 const endEdited = ref(false)
 const error = ref("")
 const saving = ref(false)
 let liveTimer = null
-
-const billableOptions = computed(() => BILLABLE.map((row) => ({ ...row, label: __(row.label) })))
-const activityOptions = computed(() => [
-	{ label: __("Pick an activity type"), value: "" },
-	...activityTypes.value.map((name) => ({ label: name, value: name })),
-])
 
 function errorText(e, fallback) {
 	return e?.messages?.[0] || e?.message || fallback
@@ -80,8 +74,10 @@ function errorText(e, fallback) {
 async function open() {
 	error.value = ""
 	result.value = props.session?.result || ""
-	activityType.value = props.session?.activity_type || props.defaultActivityType || ""
-	billable.value = String(props.session?.project_percent_billable || "100")
+	workingMode.value = ""
+	workingModesLoaded.value = false
+	billable.value = billablePreset(props.session?.project_percent_billable)
+	valueAdd.value = VALUE_ADD_DEFAULT
 	endEdited.value = false
 	endTime.value = toDatetimeLocalValue(new Date())
 	liveTimer = setInterval(() => {
@@ -89,22 +85,27 @@ async function open() {
 	}, 15000)
 	try {
 		const options = await call(`${API}.get_timer_options`)
-		activityTypes.value = options.activity_types || []
-		if (!activityType.value) activityType.value = options.default_activity_type || ""
+		workingModes.value = options.working_modes || []
+		workingMode.value = presetWorkingMode(props.session?.working_mode, workingModes.value)
 	} catch {
-		activityTypes.value = activityType.value ? [activityType.value] : []
+		// The picker says that no Working Mode could be loaded.
+	} finally {
+		workingModesLoaded.value = true
 	}
 }
 
 async function submit() {
 	error.value = ""
 	if (!result.value.trim()) return (error.value = __("Please describe what you accomplished."))
-	if (!activityType.value) return (error.value = __("Please pick an activity type."))
+	if (!workingMode.value) return (error.value = __("Please pick a Working Mode."))
+	const ratingError = invalidRating(valueAdd.value, billable.value)
+	if (ratingError) return (error.value = __(ratingError))
 	const args = {
 		name: props.session.name,
 		result: result.value.trim(),
-		activity_type: activityType.value,
+		working_mode: workingMode.value,
 		percent_billable: billable.value,
+		value_add: valueAdd.value,
 	}
 	if (endEdited.value) {
 		const end = parseDatetimeLocalValue(endTime.value)

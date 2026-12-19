@@ -1,7 +1,9 @@
 <script setup>
 import { ref, computed } from "vue";
 import FrappeDatetime from "./FrappeDatetime.vue";
-import { PERCENT_BILLABLE_DEFAULT, percentBillablePreset } from "../timesheetRating.js";
+import WorkingModePicker from "./WorkingModePicker.vue";
+import PercentField from "./PercentField.vue";
+import { VALUE_ADD_DEFAULT, VALUE_ADD_HELP, PERCENT_BILLABLE_DEFAULT, percentBillablePreset, invalidRating } from "../timesheetRating.js";
 
 function labelNames(labels) {
   if (!labels) return [];
@@ -39,10 +41,15 @@ const startTimeModified = ref(false);
 // Stop form
 const stopResult = ref("");
 const stopBillable = ref(PERCENT_BILLABLE_DEFAULT);
-const stopActivityType = ref("");
+const stopValueAdd = ref(VALUE_ADD_DEFAULT);
+const labels = {
+  valueAdd: __("Value Add (%)"),
+  valueAddHelp: __(VALUE_ADD_HELP),
+  percentBillable: __("Percent Billable"),
+};
+const stopWorkingMode = ref("");
 const stopEndTime = ref("");
 const stopEndTimeModified = ref(false);
-const activityTypes = ["Working Alone", "Working with Customer", "Working With Team"];
 
 const dateFormat = frappe.boot?.sysdefaults?.date_format || "dd.mm.yyyy";
 const timeFormat = frappe.boot?.sysdefaults?.time_format || "HH:mm:ss";
@@ -141,6 +148,7 @@ function openStart() {
 }
 function openStop() {
   panel.value = panel.value === "stop" ? null : "stop";
+  stopValueAdd.value = VALUE_ADD_DEFAULT;
   // The project's preset: 100 for a customer project, 0 for phamos' own (#1896).
   stopBillable.value = percentBillablePreset(props.activeSession?.project_percent_billable);
   const now = new Date();
@@ -166,11 +174,18 @@ function confirmStart() {
 }
 function confirmStop() {
   if (!stopResult.value.trim()) { frappe.msgprint(__("Please describe what you accomplished.")); return; }
-  if (!stopActivityType.value) { frappe.msgprint(__("Please select an Activity Type.")); return; }
-  const payload = { result: stopResult.value.trim(), percentBillable: stopBillable.value, activityType: stopActivityType.value };
+  if (!stopWorkingMode.value) { frappe.msgprint(__("Please pick a Working Mode.")); return; }
+  const ratingError = invalidRating(stopValueAdd.value, stopBillable.value);
+  if (ratingError) { frappe.msgprint(__(ratingError)); return; }
+  const payload = {
+    result: stopResult.value.trim(),
+    valueAdd: stopValueAdd.value,
+    percentBillable: stopBillable.value,
+    workingMode: stopWorkingMode.value,
+  };
   if (stopEndTimeModified.value && stopEndTime.value) payload.manualEndTime = stopEndTime.value;
   emit("stop", payload);
-  panel.value = null; stopResult.value = ""; stopActivityType.value = "";
+  panel.value = null; stopResult.value = ""; stopWorkingMode.value = "";
 }
 
 async function toggleSessions() {
@@ -366,23 +381,18 @@ function onStopKey(e)  { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) conf
               autofocus
             ></textarea>
           </div>
+          <div class="ic__panel-field ic__panel-field--full">
+            <WorkingModePicker v-model="stopWorkingMode" />
+          </div>
+          <p class="ic__panel-hint">{{ labels.valueAdd }}: {{ labels.valueAddHelp }}</p>
           <div class="ic__panel-row">
             <div class="ic__panel-field">
-              <label class="ic__panel-label">Activity Type <span class="ic__panel-required">*</span></label>
-              <select v-model="stopActivityType" class="ic__panel-select ic__panel-select--full">
-                <option value="">— Select —</option>
-                <option v-for="at in activityTypes" :key="at" :value="at">{{ at }}</option>
-              </select>
+              <label class="ic__panel-label" :title="labels.valueAddHelp">{{ labels.valueAdd }}</label>
+              <PercentField v-model="stopValueAdd" :label="labels.valueAdd" :title="labels.valueAddHelp" />
             </div>
             <div class="ic__panel-field">
-              <label class="ic__panel-label">Billable %</label>
-              <select v-model.number="stopBillable" class="ic__panel-select">
-                <option :value="100">100%</option>
-                <option :value="75">75%</option>
-                <option :value="50">50%</option>
-                <option :value="25">25%</option>
-                <option :value="0">0% — Internal</option>
-              </select>
+              <label class="ic__panel-label">{{ labels.percentBillable }}</label>
+              <PercentField v-model="stopBillable" :label="labels.percentBillable" />
             </div>
             <div class="ic__panel-field ic__panel-field--grow">
               <label class="ic__panel-label">End time <span class="ic__panel-optional">{{ userTz }}</span></label>
@@ -570,6 +580,7 @@ function onStopKey(e)  { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) conf
 .ic__panel-unit { font-size: 12.5px; color: var(--text-muted); font-weight: 500; }
 .ic__panel-hint { font-size: 12px; color: var(--text-muted); }
 .ic__panel-optional { font-size: 10px; font-weight: 400; color: var(--text-muted); text-transform: none; letter-spacing: 0; }
+.ic__panel-hint { margin: 0; font-size: 11px; color: var(--text-muted); }
 .ic__panel-required { color: var(--red-600, #dc2626); }
 
 .ic__panel-textarea {
@@ -587,7 +598,7 @@ function onStopKey(e)  { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) conf
 }
 .ic__panel-select--full { width: 100%; box-sizing: border-box; }
 
-.ic__panel-row { display: flex; align-items: flex-end; gap: 10px; }
+.ic__panel-row { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; } /* the percent steps need room (#2407) */
 .ic__panel-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .ic__panel-actions--end { margin-left: auto; }
 

@@ -18,6 +18,9 @@ from frappe.utils import add_to_date, now_datetime
 from phamos.api import personal_cockpit as pc
 from phamos.api import personal_timer as timer
 from phamos.phamos.page.dev_action_panel import dev_action_panel as dap_module
+from phamos.phamos.doctype.stakeholder_meeting.test_stakeholder_meeting import make_implementation
+from phamos.phamos.doctype.working_mode.test_working_mode import WORKING_MODE, ensure_working_mode
+from phamos.setup.timesheet_activity_type import ensure_fallback_activity_type
 from phamos.tests.test_personal_checkin import _ensure_employee, _ensure_user
 
 USER = "tm-a@example.com"
@@ -37,8 +40,12 @@ class TestPersonalTimer(FrappeTestCase):
 			_ensure_user(user)
 		self.employee = _ensure_employee(USER)
 		self.other_employee = _ensure_employee(OTHER)
+		# The Employee's own default is no longer read (#2409): every record gets the fallback.
 		frappe.db.set_value("Employee", self.employee, "activity_type", self._activity_type())
-		self.project = self._project("TM Timer project")
+		self.fallback = ensure_fallback_activity_type()
+		ensure_working_mode()
+		# Billable (linked to an Implementation), so the Percent Billable picked on stop is kept (#1031).
+		self.project = self._project("TM Timer project", implementation=make_implementation().name)
 		self.other_project = self._project("TM Other project")
 
 	def tearDown(self):
@@ -51,7 +58,7 @@ class TestPersonalTimer(FrappeTestCase):
 			frappe.get_doc({"doctype": "Activity Type", "activity_type": name}).insert(ignore_permissions=True)
 		return name
 
-	def _project(self, project_name, task_rule="Task is optional"):
+	def _project(self, project_name, task_rule="Task is optional", implementation=None):
 		return (
 			frappe.get_doc(
 				{
@@ -61,6 +68,7 @@ class TestPersonalTimer(FrappeTestCase):
 					"task_in_timesheet_record": task_rule,
 					"percent_billable": "75",
 					"project_owner": "Administrator",
+					"custom_implementation": implementation,
 				}
 			)
 			.insert(ignore_permissions=True)
@@ -90,7 +98,7 @@ class TestPersonalTimer(FrappeTestCase):
 		self.assertEqual((session["state"], session["kind"], session["task"]), ("running", "project", task))
 		doc = frappe.get_doc("Timesheet Record", session["name"])
 		self.assertEqual((doc.employee, doc.project, doc.goal, doc.expected_time), (self.employee, self.project, "Write the report", 3600))
-		self.assertEqual(doc.activity_type, "TM Development")
+		self.assertEqual(doc.activity_type, self.fallback)
 		self.assertEqual(len(doc.item), 1)
 		self.assertFalse(doc.item[0].to_time)
 		self.assertFalse(state["can_start"])
@@ -144,12 +152,14 @@ class TestPersonalTimer(FrappeTestCase):
 		self._pause(name, goal="Customer call", minutes=20)
 		with self.assertRaises(frappe.ValidationError):
 			pc.resume_timer(name, track_break=1, break_project=self.other_project)  # result missing
+		with self.assertRaisesRegex(frappe.ValidationError, "Working Mode"):
+			pc.resume_timer(name, track_break=1, break_project=self.other_project, break_result="Agreed on the scope")
 		pc.resume_timer(
 			name,
 			track_break=1,
 			break_project=self.other_project,
 			break_result="Agreed on the scope",
-			break_activity_type="TM Development",
+			break_activity_type="TM Development", break_working_mode=WORKING_MODE,
 		)
 		breaks = frappe.get_all(
 			"Timesheet Record",
@@ -158,7 +168,7 @@ class TestPersonalTimer(FrappeTestCase):
 		)
 		self.assertEqual(
 			[(b.goal, b.result, b.percent_billable, b.expected_time) for b in breaks],
-			[("Customer call", "Agreed on the scope", "0", 1200)],
+			[("Customer call", "Agreed on the scope", 0, 1200)],
 		)
 		self.assertIsNone(timer._break_plan(name))
 
@@ -167,24 +177,98 @@ class TestPersonalTimer(FrappeTestCase):
 		start = frappe.db.get_value("Timesheet Record", name, "from_time")
 		frappe.db.set_value("Timesheet Record Item", {"parent": name}, "from_time", add_to_date(start, minutes=-30))
 		frappe.db.set_value("Timesheet Record", name, "from_time", add_to_date(start, minutes=-30))
-		result = pc.stop_timer(name, "Report written", percent_billable="50", activity_type="TM Development")
+		result = pc.stop_timer(name, "Report written", percent_billable="50", activity_type="TM Development", working_mode=WORKING_MODE)
 		self.assertEqual(result["outcome"]["session_state"], "submitted")
 		self.assertIsNone(result["state"]["session"])
 		doc = frappe.get_doc("Timesheet Record", name)
-		self.assertEqual((doc.docstatus, doc.result, doc.percent_billable), (1, "Report written", "50"))
+		self.assertEqual((doc.docstatus, doc.result, doc.percent_billable), (1, "Report written", 50))
+		self.assertEqual(doc.working_mode, WORKING_MODE)
 		self.assertTrue(doc.timesheet)
+		self.assertEqual(
+			frappe.get_all("Timesheet Detail", filters={"parent": doc.timesheet}, pluck="custom_working_mode"), [WORKING_MODE]
+		)
 		self.assertEqual(frappe.db.get_value("Timesheet", doc.timesheet, "employee"), self.employee)
 
-	def test_stop_needs_result_and_activity_type(self):
+	def test_stop_stores_value_add_next_to_percent_billable(self):
+		name = self._start()["session"]["name"]
+		pc.stop_timer(name, "Report written", percent_billable="50", value_add="25", activity_type="TM Development", working_mode=WORKING_MODE)
+		values = frappe.db.get_value("Timesheet Record", name, ["percent_billable", "value_add"])
+		self.assertEqual(tuple(values), (50, 25))
+
+	def test_stop_takes_a_typed_value_add_between_the_steps(self):
+		name = self._start()["session"]["name"]
+		pc.stop_timer(name, "Done", percent_billable="35", value_add="33", activity_type="TM Development", working_mode=WORKING_MODE)
+		values = frappe.db.get_value("Timesheet Record", name, ["percent_billable", "value_add"])
+		self.assertEqual(tuple(values), (35, 33))
+
+	def test_stop_rejects_a_value_add_outside_0_to_100(self):
+		name = self._start()["session"]["name"]
+		for value in ("101", "12.5", "-1"):
+			with self.subTest(value=value), self.assertRaises(frappe.ValidationError):
+				pc.stop_timer(name, "Done", value_add=value, activity_type="TM Development", working_mode=WORKING_MODE)
+
+	def test_a_tracked_break_stores_its_value_add(self):
+		name = self._start()["session"]["name"]
+		self._pause(name, goal="Customer call", minutes=20)
+		pc.resume_timer(
+			name,
+			track_break=1,
+			break_project=self.other_project,
+			break_result="Agreed on the scope",
+			break_activity_type="TM Development", break_working_mode=WORKING_MODE,
+			break_percent_billable="75",
+			break_value_add="50",
+		)
+		values = frappe.db.get_value(
+			"Timesheet Record", {"employee": self.employee, "project": self.other_project, "docstatus": 1}, ["percent_billable", "value_add"]
+		)
+		self.assertEqual(tuple(values), (75, 50))
+
+	def test_stop_ignores_the_activity_type_sent_and_books_the_fallback(self):
+		# Tabs opened before #2409 still send an activity type; the record keeps the fallback.
+		name = self._start()["session"]["name"]
+		pc.stop_timer(name, "Done", activity_type="TM Development", working_mode=WORKING_MODE)
+		doc = frappe.get_doc("Timesheet Record", name)
+		self.assertEqual((doc.docstatus, doc.activity_type), (1, self.fallback))
+		self.assertEqual(
+			frappe.get_all("Timesheet Detail", filters={"parent": doc.timesheet}, pluck="activity_type"), [self.fallback]
+		)
+
+	def test_stop_without_an_activity_type_submits(self):
+		name = self._start()["session"]["name"]
+		pc.stop_timer(name, "Done", working_mode=WORKING_MODE)
+		self.assertEqual(
+			tuple(frappe.db.get_value("Timesheet Record", name, ["docstatus", "activity_type"])), (1, self.fallback)
+		)
+
+	def test_a_tracked_break_gets_the_fallback_activity_type(self):
+		name = self._start()["session"]["name"]
+		self._pause(name, goal="Customer call", minutes=20)
+		pc.resume_timer(
+			name,
+			track_break=1,
+			break_project=self.other_project,
+			break_result="Agreed on the scope",
+			break_activity_type="TM Development",
+			break_working_mode=WORKING_MODE,
+		)
+		self.assertEqual(
+			frappe.db.get_value(
+				"Timesheet Record", {"employee": self.employee, "project": self.other_project, "docstatus": 1}, "activity_type"
+			),
+			self.fallback,
+		)
+
+	def test_stop_needs_result_and_working_mode(self):
 		name = self._start()["session"]["name"]
 		with self.assertRaises(frappe.ValidationError):
-			pc.stop_timer(name, " ", activity_type="TM Development")
+			pc.stop_timer(name, " ", working_mode=WORKING_MODE)
+		with self.assertRaisesRegex(frappe.ValidationError, "Working Mode"):
+			pc.stop_timer(name, "Done", activity_type="TM Development")
 		with self.assertRaises(frappe.ValidationError):
-			pc.stop_timer(name, "Done", activity_type=None)
+			pc.stop_timer(name, "Done", percent_billable="150", activity_type="TM Development", working_mode=WORKING_MODE)
 		with self.assertRaises(frappe.ValidationError):
-			pc.stop_timer(name, "Done", percent_billable="33", activity_type="TM Development")
-		with self.assertRaises(frappe.ValidationError):
-			pc.stop_timer(name, "Done", activity_type="TM Development", manual_end_time=str(now_datetime() - timedelta(days=1)))
+			pc.stop_timer(name, "Done", activity_type="TM Development", working_mode=WORKING_MODE, manual_end_time=str(now_datetime() - timedelta(days=1)))
 
 	def _stop_after_one_break(self, track_break):
 		"""Work 60 min, break 20 min, work 40 min, Stop; returns the record and the four times."""
@@ -198,11 +282,11 @@ class TestPersonalTimer(FrappeTestCase):
 			self._pause(name)
 			clock["now"] = resume
 			if track_break:
-				pc.resume_timer(name, track_break=1, break_project=self.other_project, break_result="Call held", break_activity_type="TM Development")
+				pc.resume_timer(name, track_break=1, break_project=self.other_project, break_result="Call held", break_activity_type="TM Development", break_working_mode=WORKING_MODE)
 			else:
 				pc.resume_timer(name)
 			clock["now"] = stop
-			outcome = pc.stop_timer(name, "Report written", activity_type="TM Development")["outcome"]
+			outcome = pc.stop_timer(name, "Report written", activity_type="TM Development", working_mode=WORKING_MODE)["outcome"]
 		self.assertEqual(outcome["session_state"], "submitted")
 		return frappe.get_doc("Timesheet Record", name), outcome, (start, pause, resume, stop)
 
@@ -225,6 +309,11 @@ class TestPersonalTimer(FrappeTestCase):
 		self.assertEqual((doc.from_time, doc.to_time), (start, pause))
 		self.assertEqual(self._timesheet_span(doc.name), (start, pause))
 		self.assertEqual([self._timesheet_span(r) for r in outcome["extra_timesheets"]], [(resume, stop)])
+		# The record for the work after the break keeps the Working Mode, also on its Timesheet row (#2408).
+		extra = outcome["extra_timesheets"][0]
+		self.assertEqual(frappe.db.get_value("Timesheet Record", extra, "working_mode"), WORKING_MODE)
+		timesheet = frappe.db.get_value("Timesheet Record", extra, "timesheet")
+		self.assertEqual(frappe.db.get_value("Timesheet Detail", {"parent": timesheet}, "custom_working_mode"), WORKING_MODE)
 
 	def test_someone_elses_record_cannot_be_touched(self):
 		name = self._start(user=OTHER)["session"]["name"]
@@ -232,7 +321,7 @@ class TestPersonalTimer(FrappeTestCase):
 		for call in (
 			lambda: self._pause(name),
 			lambda: pc.resume_timer(name),
-			lambda: pc.stop_timer(name, "Hijacked", activity_type="TM Development"),
+			lambda: pc.stop_timer(name, "Hijacked", activity_type="TM Development", working_mode=WORKING_MODE),
 			lambda: pc.continue_timer_with_available_hours(name),
 			lambda: pc.notify_timer_account_manager(name),
 			lambda: pc.discard_timer_draft(name),
@@ -274,7 +363,7 @@ class TestPersonalTimer(FrappeTestCase):
 		with patch(f"{DAP}.compute_time_limit_status", return_value=dict(exceeds)), patch.object(
 			timer, "compute_time_limit_status", return_value=dict(exceeds)
 		):
-			result = pc.stop_timer(name, "Report written", activity_type="TM Development")
+			result = pc.stop_timer(name, "Report written", activity_type="TM Development", working_mode=WORKING_MODE)
 			self.assertTrue(result["outcome"]["exceeds"])
 			session = result["state"]["session"]
 			self.assertEqual(session["state"], "limit_exceeded")
@@ -299,11 +388,15 @@ class TestPersonalTimer(FrappeTestCase):
 			{"doctype": "ToDo", "allocated_to": USER, "reference_type": "Project", "reference_name": self.other_project, "description": "Assigned"}
 		).insert(ignore_permissions=True)
 		name = self._start()["session"]["name"]
-		pc.stop_timer(name, "Done", activity_type="TM Development")
+		pc.stop_timer(name, "Done", activity_type="TM Development", working_mode=WORKING_MODE)
 		options = pc.get_timer_options()
 		self.assertIn(self.other_project, [p.name for p in options["my_projects"]])
 		self.assertEqual([p.name for p in options["recent_projects"]], [self.project])
-		self.assertEqual(options["default_activity_type"], "TM Development")
+		# No dialog asks for an activity type any more (#2409).
+		self.assertNotIn("activity_types", options)
+		self.assertNotIn("default_activity_type", options)
+		self.assertNotIn("default_activity_type", pc.get_timer_state())
+		self.assertIn(WORKING_MODE, [mode.name for mode in options["working_modes"]])
 		self.assertIn(self.project, [p.name for p in pc.search_timer_projects("TM Timer")])
 		info = pc.get_timer_project_info(self.project)
 		self.assertEqual((info["task_rule"], info["percent_billable"]), ("Task is optional", "75"))
