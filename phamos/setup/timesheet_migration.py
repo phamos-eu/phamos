@@ -32,8 +32,12 @@ from frappe.utils import cint, flt, strip_html
 from pypika.terms import Case
 
 from phamos.phamos.doctype.working_mode.working_mode import LEGACY_ACTIVITY_TYPES
-from phamos.phamos.timesheet_utils import get_fallback_activity_type
-from phamos.setup.timesheet_activity_type import ensure_fallback_activity_type
+from phamos.phamos.timesheet_utils import FALLBACK_ACTIVITY_TYPE_FIELD, get_fallback_activity_type
+from phamos.setup.timesheet_activity_type import (
+	DEFAULT_FALLBACK_ACTIVITY_TYPE,
+	SETTINGS,
+	ensure_fallback_activity_type,
+)
 from phamos.setup.timesheet_working_mode import WORKING_MODE_FIELD
 
 DOCSTATUS = {0: "draft", 1: "submitted", 2: "cancelled", None: "no Timesheet"}
@@ -228,6 +232,11 @@ class _Migration:
 
 def _fallback():
 	"""The enabled Fallback Activity Type, set to "Execution" first if none is set; else None with a reason."""
+	if not frappe.get_meta(SETTINGS).has_field(FALLBACK_ACTIVITY_TYPE_FIELD):
+		# Only a dry run on new code before the migrate gets here: the setting doesn't exist yet. The
+		# patch set_fallback_activity_type will enable (or create) "Execution" and set it, so count with
+		# that; the dry run's savepoint undoes the enabling.
+		return _fallback_before_migrate()
 	ensure_fallback_activity_type()
 	fallback = get_fallback_activity_type()
 	if not fallback:
@@ -235,6 +244,15 @@ def _fallback():
 	if fallback.lower() in LEGACY_NAMES:
 		return None, f"the Fallback Activity Type {fallback} is one of the old working-mode types"
 	return fallback, None
+
+
+def _fallback_before_migrate():
+	name = DEFAULT_FALLBACK_ACTIVITY_TYPE
+	if frappe.db.exists("Activity Type", name):
+		frappe.db.set_value("Activity Type", name, "disabled", 0, update_modified=False)
+	else:
+		frappe.get_doc({"doctype": "Activity Type", "activity_type": name}).insert(ignore_permissions=True)
+	return name, None
 
 
 def migrate():
