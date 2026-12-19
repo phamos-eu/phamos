@@ -35,7 +35,7 @@ from phamos.phamos.timesheet_utils import get_fallback_activity_type
 from phamos.setup.timesheet_activity_type import ensure_fallback_activity_type
 from phamos.setup.timesheet_working_mode import WORKING_MODE_FIELD
 
-DOCSTATUS = {0: "draft", 1: "submitted", 2: "cancelled"}
+DOCSTATUS = {0: "draft", 1: "submitted", 2: "cancelled", None: "no Timesheet"}
 LEGACY_NAMES = list(LEGACY_ACTIVITY_TYPES)  # lower-case
 
 # Labels of the counted changes, in report order.
@@ -68,11 +68,14 @@ class _Migration:
 		self.AT = frappe.qb.DocType("Activity Type")
 		self.record_has_mode = frappe.db.has_column("Timesheet Record", "working_mode")
 		self.row_has_mode = frappe.db.has_column("Timesheet Detail", WORKING_MODE_FIELD)
-		working_modes = (
-			set(frappe.get_all("Working Mode", pluck="name")) if frappe.db.table_exists("Working Mode") else set()
-		)
-		# Map only to Working Modes that exist, so no row links to a missing one.
-		self.mapping = {old: new for old, new in LEGACY_ACTIVITY_TYPES.items() if new in working_modes}
+		if frappe.db.table_exists("Working Mode"):
+			# Map only to Working Modes that exist, so no row links to a missing one.
+			working_modes = set(frappe.get_all("Working Mode", pluck="name"))
+			self.mapping = {old: new for old, new in LEGACY_ACTIVITY_TYPES.items() if new in working_modes}
+		else:
+			# Dry run on new code before migrate: nothing can be written; count with the full mapping.
+			self.mapping = dict(LEGACY_ACTIVITY_TYPES)
+			self.record_has_mode = self.row_has_mode = False
 
 	def run(self):
 		self.record_working_mode()
@@ -103,17 +106,17 @@ class _Migration:
 		self.counts[step] = {DOCSTATUS.get(cint(d), str(d)): cint(n) for d, n in rows}
 
 	def _count_rows(self, step, criterion):
-		"""Rows counted by the docstatus of their Timesheet."""
+		"""Rows counted by the docstatus of their Timesheet ("no Timesheet" for orphaned rows)."""
 		rows = (
 			frappe.qb.from_(self.TD)
-			.join(self.TS)
+			.left_join(self.TS)
 			.on(self.TD.parent == self.TS.name)
 			.select(self.TS.docstatus, Count("*"))
 			.where(criterion)
 			.groupby(self.TS.docstatus)
 			.run()
 		)
-		self.counts[step] = {DOCSTATUS.get(cint(d), str(d)): cint(n) for d, n in rows}
+		self.counts[step] = {DOCSTATUS.get(d if d is None else cint(d), str(d)): cint(n) for d, n in rows}
 
 	def _timesheets(self, docstatus):
 		return frappe.qb.from_(self.TS).select(self.TS.name).where(self.TS.docstatus == docstatus)
@@ -274,6 +277,10 @@ def dry_run(timesheets=None, verbose=True):
 	db.savepoint(DRY_RUN_SAVEPOINT)
 	db.commit = _refuse_commit
 	try:
+		if frappe.db.table_exists("Working Mode"):
+			from phamos.patches.v1_0 import create_working_modes
+
+			create_working_modes.execute()  # as the patch does; plain inserts, rolled back
 		fallback, problem = _fallback()
 		migration = _Migration(fallback).run()
 		failing, changed_amounts, checked = _check_drafts(timesheets)

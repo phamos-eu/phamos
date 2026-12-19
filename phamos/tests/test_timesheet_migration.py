@@ -323,6 +323,19 @@ class TestDryRun(_MigrationTestCase):
 		self.assertIn("DRY RUN", text)
 		self.assertIn(broken, text)
 
+	def test_counts_what_the_patch_then_changes(self):
+		self._timesheet(["Working alone", OTHER_DISABLED, None], docstatus=0)
+		self._timesheet(["Working with Team"], docstatus=1)
+		timesheet = self._timesheet([self.fallback], docstatus=1)
+		self._record(self.fallback, docstatus=1, working_mode="Working in the Team", timesheet=timesheet)
+		self._record("Working with Customer", docstatus=2)
+
+		report = migration.dry_run(timesheets=[], verbose=False)
+		done = migration.migrate()
+
+		self.assertEqual(report["changes"], {f"{t}: {label}": done.counts[(t, label)] for t, label in migration.STEPS})
+		self.assertEqual(report["activity_types_to_disable"], done.disabled)
+
 	def test_a_draft_that_passes_after_the_migration_is_not_listed(self):
 		# A draft the migration fixes (a disabled Activity Type gets the fallback) is not listed.
 		draft = self._timesheet([OTHER_DISABLED], docstatus=0)
