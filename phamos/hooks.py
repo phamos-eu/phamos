@@ -535,6 +535,8 @@ doc_events = {
 			"phamos.events.raven_bot.handle_lead_option_reply",
 			# staff address the Issue Assistant in an Issue chat (#2116)
 			"phamos.ai_agents.agents.issue_chat_answer.on_raven_message",
+			# channel spaces on the Ophice map: a channel's messages to the map
+			"phamos.api.ophice_channel.on_raven_message",
 		],
 	},
     "Account": {"on_update": "phamos.accounting.expense_accounts.clear_account_cache"},

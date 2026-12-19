@@ -1838,7 +1838,7 @@ def _areas():
 		AREA_DOCTYPE,
 		fields=[
 			"name", "title", "x", "y", "width", "height", "meeting_url", "jitsi_domain", "jitsi_room",
-			"color_hue", "chat_mode", "kind", "cockpit", "shape", "points",
+			"color_hue", "chat_mode", "kind", "cockpit", "shape", "points", "raven_channel",
 		],
 		order_by="creation asc",
 		limit=MAX_AREAS,
@@ -1913,6 +1913,7 @@ def save_area(
 	cockpit="",
 	shape="Rectangle",
 	points=None,
+	raven_channel="",
 ):
 	"""Create or change a space, for everyone (map editors only, #2071). A meeting space has a
 	Jitsi meeting and a chat; the start space (#2072, only one) has neither; a cockpit space
@@ -1937,8 +1938,9 @@ def save_area(
 	cockpit = (cockpit or "").strip() if kind == "Cockpit" else ""
 	if kind == "Cockpit" and cockpit not in _cockpit_tiles():
 		frappe.throw(_("Pick the cockpit this space belongs to."))
-	# No meeting: the start space, Phriend's place (#2053), a cockpit space without a link.
-	if kind in ("Start", "Phriend") or (kind == "Cockpit" and not (meeting_url or "").strip()):
+	# No meeting: the start space, Phriend's place (#2053), a cockpit or meeting space without a
+	# link (a meeting space may just hold a Raven channel's chat).
+	if kind in ("Start", "Phriend") or (kind in ("Cockpit", "Meeting") and not (meeting_url or "").strip()):
 		domain = room = ""
 	else:
 		domain, room = _parse_meeting_url(meeting_url)
@@ -1968,6 +1970,7 @@ def save_area(
 		"points": json.dumps(corners, separators=(",", ":")) if corners else None,
 		"chat_mode": chat_mode,
 		"cockpit": cockpit,
+		"raven_channel": _clean_channel(raven_channel),
 	}
 	if name:
 		if not frappe.db.exists(AREA_DOCTYPE, name):
@@ -2041,6 +2044,17 @@ def _people_in(area, exclude=None):
 	]
 
 
+def _clean_channel(channel):
+	"""A Raven channel for a space: an existing channel, not a DM, a thread or archived."""
+	channel = (channel or "").strip()
+	if not channel:
+		return ""
+	row = frappe.db.get_value("Raven Channel", channel, ["is_direct_message", "is_thread", "is_archived"], as_dict=True)
+	if not row or row.is_direct_message or row.is_thread or row.is_archived:
+		frappe.throw(_("Pick a Raven channel."))
+	return channel
+
+
 def _area(name):
 	if not name or not frappe.db.exists(AREA_DOCTYPE, name):
 		frappe.throw(_("This area no longer exists."))
@@ -2052,7 +2066,12 @@ def _area(name):
 def _require_inside(name):
 	"""The area, if I stand in it: being there is the permission to read and write its chat."""
 	area = _area(name)
-	if (area.kind or "Meeting") not in AREA_CHAT_KINDS or not area.jitsi_room and area.kind == "Cockpit":
+	# A space with a Raven channel chats there (phamos.api.ophice_channel), not in meeting batches.
+	if (
+		(area.kind or "Meeting") not in AREA_CHAT_KINDS
+		or not area.jitsi_room and area.kind in ("Cockpit", "Meeting")
+		or area.get("raven_channel")
+	):
 		frappe.throw(_("This space has no chat."))
 	if not _inside_area(area, frappe.session.user):
 		frappe.throw(_("Step into the area to use its chat."), frappe.PermissionError)
