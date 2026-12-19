@@ -1,20 +1,63 @@
 import frappe
 from frappe.utils import cint, cstr, flt
 
-RATING_OPTIONS = ("0", "25", "50", "75", "100")
+# Value Add and Percent Billable are whole numbers from 0 to 100 (#2407). The steps in Phamos Settings
+# only suggest values; when the table is empty the dialogs offer these.
+DEFAULT_PERCENT_STEPS = (0, 25, 50, 75, 100)
+
+
+def parse_percent(value):
+	"""A typed percentage as a whole number, or None when it is not a whole number from 0 to 100.
+
+	Accepts 50, "50", " 50 " and 50.0; refuses "", None, "abc", 12.5, -1 and 101.
+	"""
+	if value is None or isinstance(value, bool):
+		return None
+	text = cstr(value).strip()
+	if not text:
+		return None
+	try:
+		number = float(text)
+	except ValueError:
+		return None
+	if number != int(number) or not 0 <= number <= 100:
+		return None
+	return int(number)
 
 
 def normalize_percent_billable(value):
-    """Return percent billable as canonical Select value (e.g. "0")."""
-    try:
-        percent = float(value or 0)
-    except (TypeError, ValueError):
-        percent = 0.0
+	"""Percent Billable as a whole number; empty or not a number counts as 0, as it always did.
 
-    if percent <= 0:
-        return "0"
+	Anything else (12.5, 150, -5) is returned unchanged so validation can refuse it.
+	"""
+	try:
+		float(cstr(value).strip())
+	except ValueError:
+		return 0
+	parsed = parse_percent(value)
+	return value if parsed is None else parsed
 
-    return cstr(value).strip()
+
+def get_percent_steps_list():
+	"""The step buttons from Phamos Settings, ascending, each 0–100 once; the default steps when none are set."""
+	rows = frappe.get_all(
+		"Timesheet Percent Step",
+		filters={"parentfield": "timesheet_percent_steps"},
+		pluck="percent",
+		order_by="idx asc",
+	)
+	steps = sorted({p for p in (parse_percent(row) for row in rows) if p is not None})
+	return steps or list(DEFAULT_PERCENT_STEPS)
+
+
+@frappe.whitelist()
+def get_percent_steps():
+	"""Step buttons for Value Add and Percent Billable in every timesheet dialog (#2407).
+
+	Only numbers, nothing confidential, so every logged-in user may read them; Guest is refused by
+	frappe.whitelist's default.
+	"""
+	return get_percent_steps_list()
 
 
 # Presets when the Project has no Percent Billable of its own (#1896): phamos' own projects bill

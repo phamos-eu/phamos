@@ -104,7 +104,7 @@ class TestDevActionPanelBilling(_DapTestCase):
 	def test_new_project_leaves_percent_billable_to_the_rule(self):
 		# Empty on a new project, so the customer / internal rule decides (#1896).
 		self.assertFalse(frappe.new_doc("Project").percent_billable)
-		self.assertEqual(frappe.new_doc("Timesheet Record").percent_billable, "0")
+		self.assertEqual(frappe.new_doc("Timesheet Record").percent_billable, 0)
 
 	def _customer(self):
 		name = "DAP Billing Customer"
@@ -149,7 +149,7 @@ class TestDevActionPanelBilling(_DapTestCase):
 	def test_customer_project_timer_starts_at_100(self):
 		project = self._project("DAP Customer", percent_billable="", customer=self._customer())
 		started = self._as_user(dap.start_project_timer, project, 3600, "Customer work")
-		self.assertEqual(frappe.db.get_value("Timesheet Record", started["name"], "percent_billable"), "100")
+		self.assertEqual(frappe.db.get_value("Timesheet Record", started["name"], "percent_billable"), 100)
 
 	def test_project_without_percent_billable_presets_zero_everywhere(self):
 		from phamos.api import personal_timer
@@ -470,10 +470,10 @@ class TestDevActionPanelStopPreset(_DapTestCase):
 
 	def test_project_timer_draft_carries_the_project_preset(self):
 		empty = self._as_user(dap.start_project_timer, self._project(percent_billable=""), 3600, "No preset")
-		self.assertEqual(frappe.db.get_value("Timesheet Record", empty["name"], "percent_billable"), "0")
+		self.assertEqual(frappe.db.get_value("Timesheet Record", empty["name"], "percent_billable"), 0)
 		frappe.db.delete("Timesheet Record", empty["name"])  # one draft per employee
 		half = self._as_user(dap.start_project_timer, self._project(percent_billable="50"), 3600, "Half")
-		self.assertEqual(frappe.db.get_value("Timesheet Record", half["name"], "percent_billable"), "50")
+		self.assertEqual(frappe.db.get_value("Timesheet Record", half["name"], "percent_billable"), 50)
 
 	def test_break_without_percent_billable_uses_the_project_preset(self):
 		args = {"goal": "g", "result": "r", "activity_type": self._activity_type()}
@@ -485,8 +485,8 @@ class TestDevActionPanelStopPreset(_DapTestCase):
 			dap.create_break_timesheet, "2026-05-10 10:00:00", "2026-05-10 10:30:00",
 			project=self._project(percent_billable="50"), **args,
 		)
-		self.assertEqual(frappe.db.get_value("Timesheet Record", none["name"], "percent_billable"), "0")
-		self.assertEqual(frappe.db.get_value("Timesheet Record", half["name"], "percent_billable"), "50")
+		self.assertEqual(frappe.db.get_value("Timesheet Record", none["name"], "percent_billable"), 0)
+		self.assertEqual(frappe.db.get_value("Timesheet Record", half["name"], "percent_billable"), 50)
 
 
 class TestDevActionPanelStatsBar(FrappeTestCase):

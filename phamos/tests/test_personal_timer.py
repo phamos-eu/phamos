@@ -158,7 +158,7 @@ class TestPersonalTimer(FrappeTestCase):
 		)
 		self.assertEqual(
 			[(b.goal, b.result, b.percent_billable, b.expected_time) for b in breaks],
-			[("Customer call", "Agreed on the scope", "0", 1200)],
+			[("Customer call", "Agreed on the scope", 0, 1200)],
 		)
 		self.assertIsNone(timer._break_plan(name))
 
@@ -171,7 +171,7 @@ class TestPersonalTimer(FrappeTestCase):
 		self.assertEqual(result["outcome"]["session_state"], "submitted")
 		self.assertIsNone(result["state"]["session"])
 		doc = frappe.get_doc("Timesheet Record", name)
-		self.assertEqual((doc.docstatus, doc.result, doc.percent_billable), (1, "Report written", "50"))
+		self.assertEqual((doc.docstatus, doc.result, doc.percent_billable), (1, "Report written", 50))
 		self.assertTrue(doc.timesheet)
 		self.assertEqual(frappe.db.get_value("Timesheet", doc.timesheet, "employee"), self.employee)
 
@@ -179,12 +179,19 @@ class TestPersonalTimer(FrappeTestCase):
 		name = self._start()["session"]["name"]
 		pc.stop_timer(name, "Report written", percent_billable="50", value_add="25", activity_type="TM Development")
 		values = frappe.db.get_value("Timesheet Record", name, ["percent_billable", "value_add"])
-		self.assertEqual(tuple(values), ("50", "25"))
+		self.assertEqual(tuple(values), (50, 25))
 
-	def test_stop_rejects_a_value_add_outside_the_options(self):
+	def test_stop_takes_a_typed_value_add_between_the_steps(self):
 		name = self._start()["session"]["name"]
-		with self.assertRaises(frappe.ValidationError):
-			pc.stop_timer(name, "Done", value_add="33", activity_type="TM Development")
+		pc.stop_timer(name, "Done", percent_billable="35", value_add="33", activity_type="TM Development")
+		values = frappe.db.get_value("Timesheet Record", name, ["percent_billable", "value_add"])
+		self.assertEqual(tuple(values), (35, 33))
+
+	def test_stop_rejects_a_value_add_outside_0_to_100(self):
+		name = self._start()["session"]["name"]
+		for value in ("101", "12.5", "-1"):
+			with self.subTest(value=value), self.assertRaises(frappe.ValidationError):
+				pc.stop_timer(name, "Done", value_add=value, activity_type="TM Development")
 
 	def test_a_tracked_break_stores_its_value_add(self):
 		name = self._start()["session"]["name"]
@@ -201,7 +208,7 @@ class TestPersonalTimer(FrappeTestCase):
 		values = frappe.db.get_value(
 			"Timesheet Record", {"employee": self.employee, "project": self.other_project, "docstatus": 1}, ["percent_billable", "value_add"]
 		)
-		self.assertEqual(tuple(values), ("75", "50"))
+		self.assertEqual(tuple(values), (75, 50))
 
 	def test_stop_needs_result_and_activity_type(self):
 		name = self._start()["session"]["name"]
@@ -210,7 +217,7 @@ class TestPersonalTimer(FrappeTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			pc.stop_timer(name, "Done", activity_type=None)
 		with self.assertRaises(frappe.ValidationError):
-			pc.stop_timer(name, "Done", percent_billable="33", activity_type="TM Development")
+			pc.stop_timer(name, "Done", percent_billable="150", activity_type="TM Development")
 		with self.assertRaises(frappe.ValidationError):
 			pc.stop_timer(name, "Done", activity_type="TM Development", manual_end_time=str(now_datetime() - timedelta(days=1)))
 
