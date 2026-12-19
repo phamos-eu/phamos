@@ -178,6 +178,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { keepTypingFocus } from "../utils/keepTypingFocus.js"
 import { areaTint } from "../utils/ophiceColor.js"
+import { BUBBLE_SIZE_KEY, fitBubbleSize, readBubbleSize } from "../utils/bubbleSize.js"
 import UserAvatar from "@spa/components/UserAvatar.vue"
 import VideoCall from "./VideoCall.vue"
 import MeetingHuddle from "./MeetingHuddle.vue"
@@ -214,7 +215,7 @@ const props = defineProps({
 	/** The colour of the space where we met (#2414), or null: the bubble is tinted in it. */
 	hue: { type: Number, default: null },
 })
-const emit = defineEmits(["send", "close", "call", "move-start", "resize-start", "split-by"])
+const emit = defineEmits(["send", "close", "call", "move-start", "resize-start", "split-by", "resized"])
 // One arrow key press on the line between chat and video, in px.
 const SPLIT_STEP = 24
 
@@ -245,20 +246,8 @@ const input = ref(null)
 const inCall = computed(() => !!props.video && !props.inWindow)
 const firstName = computed(() => (props.peer.full_name || "").split(" ")[0] || props.peer.full_name)
 
-// Size without the call (#2414): one for every 1:1 chat, remembered in this browser; null is the
-// default (18rem wide, as high as the messages).
-const SIZE_KEY = "phamos_ophice_bubble_size"
-const MIN_SIZE = { width: 220, height: 140 }
-const MAX_SIZE = { width: 720, height: 720 }
-function readSize() {
-	try {
-		const s = JSON.parse(localStorage.getItem(SIZE_KEY) || "null")
-		return s && Number.isFinite(s.width) && Number.isFinite(s.height) ? s : null
-	} catch {
-		return null
-	}
-}
-const size = ref(readSize())
+// Size without the call (#2414): one for every 1:1 chat (utils/bubbleSize.js); null is the default.
+const size = ref(readBubbleSize())
 let resizeFrom = null
 function startResize(event) {
 	if (event.button !== 0) return
@@ -268,15 +257,15 @@ function startResize(event) {
 	window.addEventListener("pointerup", endResize, { once: true })
 }
 function onResize(event) {
-	const fit = (value, key) => Math.round(Math.max(MIN_SIZE[key], Math.min(MAX_SIZE[key], value)))
-	size.value = {
-		width: fit(resizeFrom.width + event.clientX - resizeFrom.x, "width"),
-		height: fit(resizeFrom.height + event.clientY - resizeFrom.y, "height"),
-	}
+	size.value = fitBubbleSize({
+		width: resizeFrom.width + event.clientX - resizeFrom.x,
+		height: resizeFrom.height + event.clientY - resizeFrom.y,
+	})
+	emit("resized", size.value)
 }
 function endResize() {
 	window.removeEventListener("pointermove", onResize)
-	if (size.value) localStorage.setItem(SIZE_KEY, JSON.stringify(size.value))
+	if (size.value) localStorage.setItem(BUBBLE_SIZE_KEY, JSON.stringify(size.value))
 }
 
 // The chat keeps the cursor until I leave it myself (#2414): Jitsi taking it on join gives it back.

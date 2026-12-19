@@ -489,6 +489,7 @@
 						data-no-pan
 						@pointerdown.capture="raise(`chat:${bubble.user}`)"
 						:hue="bubble.hue"
+						@resized="(size) => (bubbleSize = size)"
 						@send="(text, done) => sendMessage(bubble, text, done)"
 						@close="closeBubble(bubble.user)"
 						@call="openEncounterCall(bubble)"
@@ -825,6 +826,7 @@ import { ringHue } from "../utils/ophiceColor.js"
 import { openFloatingWindow } from "../utils/pip.js"
 import { dropSpotOutside } from "../utils/ophiceDrop.js"
 import { areaUnder, isTyping, isWalkKey, walkedOut } from "../utils/ophiceWalkOut.js"
+import { readBubbleSize } from "../utils/bubbleSize.js"
 import { slideOff } from "../utils/ophiceStep.js"
 import { clampSpot, keepsContextMenu, spotAt, walkGesture, walkStep } from "../utils/ophiceWalk.js"
 import { bellState, createEncounterAlert } from "../utils/encounterAlert.js"
@@ -932,6 +934,8 @@ const ENCOUNTER_DISTANCE = 2
 const PART_DISTANCE = 2.4
 const PERIMETER_RADIUS = ENCOUNTER_DISTANCE / 2
 const BUBBLE_WIDTH = 288
+// The 1:1 chat's size once resized (#2414); the bubble reports every change.
+const bubbleSize = ref(readBubbleSize())
 
 // The cockpit's realtime socket (as in useUserRealtime); without it Ophice still works alone.
 const instance = getCurrentInstance()
@@ -1939,11 +1943,12 @@ function bubbleStyle(bubble) {
 	const gridWidth = t * me.value.cols
 	const centreX = ((me.value.x + other.x) / 2 + 0.5) * t
 	// Only the chat sits here; with the call the bubble is on the stage (callBubbleStyle, #2108).
-	const width = BUBBLE_WIDTH
+	// Resized (#2414): its own size, the same for every 1:1 chat.
+	const width = bubbleSize.value?.width ?? BUBBLE_WIDTH
 	const left = Math.max(width / 2 + 4, Math.min(gridWidth - width / 2 - 4, centreX))
 	const top = Math.min(me.value.y, other.y)
 	// Near the top edge the bubble hangs below the chips instead (their legs need ~0.5 tile).
-	if (top * t < 270) {
+	if (top * t < (bubbleSize.value?.height ?? 270)) {
 		return { left: `${left}px`, top: `${(Math.max(me.value.y, other.y) + 1.6) * t}px`, transform: "translateX(-50%)" }
 	}
 	return { left: `${left}px`, top: `${(top - 0.1) * t}px`, transform: "translate(-50%, -100%)" }
