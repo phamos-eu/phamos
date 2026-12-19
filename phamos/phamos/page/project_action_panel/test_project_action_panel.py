@@ -66,7 +66,7 @@ class TestProjectActionPanelValueAdd(FrappeTestCase):
 			value_add="25",
 		)
 		self.assertEqual(created["status"], "success", created)
-		self.assertEqual(self._values(created["name"]), ("100", "25"))
+		self.assertEqual(self._values(created["name"]), (100, 25))
 
 	def test_update_and_submit_stores_value_add(self):
 		record = frappe.get_doc(
@@ -92,7 +92,7 @@ class TestProjectActionPanelValueAdd(FrappeTestCase):
 				value_add="75",
 			)
 		self.assertEqual(outcome, {"timesheet_name": record.name})
-		self.assertEqual(self._values(record.name), ("50", "75"))
+		self.assertEqual(self._values(record.name), (50, 75))
 
 	def test_update_and_submit_raises_errors_instead_of_reporting_success(self):
 		# #1636: the panel showed "Updated Successfully" for any reply, also for an error text.

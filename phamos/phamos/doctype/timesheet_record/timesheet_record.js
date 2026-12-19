@@ -73,6 +73,14 @@ frappe.ui.form.on('Timesheet Record', {
 				frm.trigger("mark_complete");
 			});
 		}
+		// One-click steps from Phamos Settings under Value Add and Percent Billable (#2407).
+		frappe.require("timesheet_percent_steps.bundle.js").then(() => {
+			["value_add", "percent_billable"].forEach((fieldname) => {
+				phamos.percent_steps
+					.attach(frm.fields_dict[fieldname], (step) => frm.set_value(fieldname, step))
+					.then((steps) => steps && steps.$group.toggle(frm.doc.docstatus === 0));
+			});
+		});
 	},
 	project: function(frm) {
 		// Preset Percent Billable from the Project (100 when it has none, #1031).

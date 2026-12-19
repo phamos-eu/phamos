@@ -35,6 +35,41 @@ function parse_duration_to_seconds(input) {
   return Math.min(seconds, MAX_SECONDS);
 }
 
+// Top level, so show_break_task_dialog (outside on_page_load) can use them too (#2407).
+// Value Add next to Percent Billable (#1745, parent #1031): Value Add is the person's own rating,
+// preset 100; Percent Billable shows on every project, preset from the project (100 when empty).
+var VALUE_ADD_HELP = "How much of this time added value? Was I working the whole time? Would I pay for this work myself? Did I take breaks I didn't track? Was I distracted? Was I at my best?";
+var BILLABLE_HELP = "Share of this time the customer is billed for. Preset from the project.";
+
+// Value Add and Percent Billable are whole numbers 0–100, typed or picked from the steps in
+// Phamos Settings (#2407). The message when one is not, before anything is sent.
+function invalid_percent_message(values) {
+  const valid = (v) => v !== null && v !== undefined && v !== "" && Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 100;
+  if (!valid(values.value_add)) return __("Value Add must be a whole number from 0 to 100 %.");
+  if (!valid(values.percent_billable)) return __("Percent Billable must be a whole number from 0 to 100 %.");
+  return null;
+}
+
+// One-click step buttons under both fields of a dialog.
+function attach_percent_steps(dialog) {
+  frappe.require("timesheet_percent_steps.bundle.js").then(() => {
+    ["value_add", "percent_billable"].forEach((fieldname) => {
+      phamos.percent_steps.attach(dialog.fields_dict[fieldname], (step) => dialog.set_value(fieldname, step));
+    });
+  });
+}
+
+function preset_percent_billable(dialog, project) {
+  if (!project) return;
+  frappe.call({
+    method: "phamos.phamos.timesheet_utils.get_billing_context",
+    args: { project: project },
+    callback: function (r) {
+      if (r.message) dialog.set_value("percent_billable", r.message.percent_billable);
+    },
+  });
+}
+
 frappe.pages["project-action-panel"].on_page_load = function (wrapper) {
   // Ensure wrapper is defined
   if (!wrapper) {
@@ -100,22 +135,6 @@ frappe.pages["project-action-panel"].on_page_load = function (wrapper) {
       },
     });
   }
-
-// Value Add next to Percent Billable (#1745, parent #1031): Value Add is the person's own rating,
-// preset 100; Percent Billable shows on every project, preset from the project (100 when empty).
-var VALUE_ADD_HELP = "How much of this time added value? Was I working the whole time? Would I pay for this work myself? Did I take breaks I didn't track? Was I distracted? Was I at my best?";
-var BILLABLE_HELP = "Share of this time the customer is billed for. Preset from the project.";
-
-function preset_percent_billable(dialog, project) {
-  if (!project) return;
-  frappe.call({
-    method: "phamos.phamos.timesheet_utils.get_billing_context",
-    args: { project: project },
-    callback: function (r) {
-      if (r.message) dialog.set_value("percent_billable", r.message.percent_billable);
-    },
-  });
-}
 
 function update_and_submit_timesheet_record(
   timesheet_record,
@@ -481,26 +500,29 @@ function openStopProjectDialog(timesheet_record, percent_billable, project, task
             description: "Time updates live. Edit manually to stop auto-update.",
           },
           {
-            fieldtype: "Select",
-            options: "100\n75\n50\n25\n0",
+            fieldtype: "Int",
             label: __("Value Add (%)"),
             fieldname: "value_add",
             reqd: 1,
-            default: "100",
+            default: 100,
             description: __(VALUE_ADD_HELP),
           },
           {
-            fieldtype: "Select",
-            options: "100\n75\n50\n25\n0",
+            fieldtype: "Int",
             label: __("Percent Billable"),
             fieldname: "percent_billable",
             reqd: 1,
-            default: "100",
+            default: 100,
             description: __(BILLABLE_HELP),
           },
         ],
         primary_action_label: __("Update Timesheet Record."),
         primary_action(values) {
+          const percent_error = invalid_percent_message(values);
+          if (percent_error) {
+            frappe.msgprint(percent_error);
+            return;
+          }
           // Use actual_to_time if available (from auto-updater), otherwise use form value
           // This prevents the datetime field from stripping seconds
           let final_to_time = actual_to_time || values.to_time;
@@ -530,6 +552,7 @@ function openStopProjectDialog(timesheet_record, percent_billable, project, task
 
       dialog.$wrapper.find(".modal-dialog").css("max-width", "1000px");
       dialog.show();
+      attach_percent_steps(dialog);
       preset_percent_billable(dialog, record_project);
 
       // Implement live time update for to_time field
@@ -1969,21 +1992,19 @@ function show_break_task_dialog(new_row_name, previous_from_time, previous_to_ti
                   default: previous_to_time
                 },
                 {
-                  fieldtype: "Select",
-                  options: "100\n75\n50\n25\n0",
+                  fieldtype: "Int",
                   label: __("Value Add (%)"),
                   fieldname: "value_add",
                   reqd: 1,
-                  default: "100",
+                  default: 100,
                   description: __(VALUE_ADD_HELP),
                 },
                 {
-                  fieldtype: "Select",
-                  options: "100\n75\n50\n25\n0",
+                  fieldtype: "Int",
                   label: __("Percent Billable"),
                   fieldname: "percent_billable",
                   reqd: 1,
-                  default: "100",
+                  default: 100,
                   description: __(BILLABLE_HELP),
                 },
                 {
@@ -1998,6 +2019,11 @@ function show_break_task_dialog(new_row_name, previous_from_time, previous_to_ti
               ],
               primary_action_label: __("Create Timesheet Record."),
               primary_action(values) {
+                const percent_error = invalid_percent_message(values);
+                if (percent_error) {
+                  frappe.msgprint(percent_error);
+                  return;
+                }
                 frappe.call({
                 method: "phamos.phamos.page.project_action_panel.project_action_panel.create_and_submit_timesheet",
                 args: {
@@ -2025,6 +2051,7 @@ function show_break_task_dialog(new_row_name, previous_from_time, previous_to_ti
             // Set the width using CSS
     dialog.$wrapper.find(".modal-dialog").css("max-width", "800px");
     dialog.show();
+    attach_percent_steps(dialog);
 
     setTimeout(function () {
       const $quick = dialog.$wrapper.find('[data-fieldname="expected_time_quick"]').find("input");
