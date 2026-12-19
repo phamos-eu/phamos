@@ -988,3 +988,121 @@ class TestMisHoursByUnit(FrappeTestCase):
 		# open days stay in days; 60 h fill line 1 (56 h open) and 4 h of line 2
 		self.assertEqual(got, [(7, 56, 56), (6, 48, 4), (1.5, 12, 0), (5.5, 44, 0)])
 		self.assertEqual(rows[0]["so_remaining_hrs"], 160)
+
+
+# SO-00457: who each line is for is only in its description (#2413)
+SO_00457_PEOPLE = [  # (description, employee, employee name, November billable hours)
+	("ERPNext Services from Abhishek", "_T-EMP-A", "Abhishek Balam", 12.38),
+	("ERPNext Services from Raffael", "_T-EMP-R", "Raffael Meyer", 22.75),
+	("ERPNext Services from Gunther Schmidt", "_T-EMP-G", "Gunther Schmidt", 11.70),
+	("<p>ERPNext Services from <b>Wolfram Schmidt</b></p>", "_T-EMP-W", "Wolfram Schmidt", 4.49),
+]
+
+
+def _mis_with_people(people):
+	"""An unsaved MIS with one timesheet row per (employee, employee name, hours) on PROJECT."""
+	rows = [frappe._dict(project=PROJECT, employee=e, employee_name=n, billable_hours=h) for e, n, h in people]
+	return frappe._dict(
+		timesheets_table=rows,
+		project_hours=[frappe._dict(project=PROJECT, billable_hours=sum(r.billable_hours for r in rows))],
+	)
+
+
+class TestMisHoursPerPerson(FrappeTestCase):
+	"""#2413: the DN dialog pre-fills each person's billable hours on the Sales Order line whose
+	description has their name, without any new field."""
+
+	def _rows(self, mis, lines, pool):
+		from phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary import (
+			_build_dn_allocation_rows,
+		)
+
+		with (
+			patch(f"{MOD}._eligible_so_allocation_rows", return_value=[frappe._dict(sales_order="_T-SO-2413")]),
+			patch("frappe.get_all", return_value=lines),
+			patch(f"{MOD}._existing_draft_dn_hours", return_value={}),
+			patch(f"{MOD}._get_hour_uom", return_value="Hour"),
+		):
+			return _build_dn_allocation_rows(mis, pool, project=PROJECT)
+
+	def _so_00457(self, descriptions=None):
+		descriptions = descriptions or [d for d, *_ in SO_00457_PEOPLE]
+		return [_day_line(i, *l, description=d) for i, (l, d) in enumerate(zip(SO_00457, descriptions), start=1)]
+
+	def test_each_persons_hours_go_to_the_line_with_their_name(self):
+		mis = _mis_with_people([p[1:] for p in SO_00457_PEOPLE])
+		rows = self._rows(mis, self._so_00457(), 51.32)
+		got = [(i["employee_name"], i["allocated_hours"]) for i in rows[0]["items"]]
+		self.assertEqual(got, [
+			("Abhishek Balam", 12.38), ("Raffael Meyer", 22.75), ("Gunther Schmidt", 11.7), ("Wolfram Schmidt", 4.49),
+		])
+
+	def test_dialog_lists_hours_per_person_with_their_line(self):
+		from phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary import (
+			_dn_allocation_people,
+			_person_billable_hours,
+		)
+
+		mis = _mis_with_people([p[1:] for p in SO_00457_PEOPLE] + [("_T-EMP-X", "Max Muster", 2)])
+		rows = self._rows(mis, self._so_00457(), 53.32)
+		people = _dn_allocation_people(rows, _person_billable_hours(mis, PROJECT))
+		self.assertEqual(
+			[(p["employee_name"], p["hours"], p.get("so_detail")) for p in people],
+			[("Abhishek Balam", 12.38, "_T-SOI-2412-1"), ("Raffael Meyer", 22.75, "_T-SOI-2412-2"),
+				("Gunther Schmidt", 11.7, "_T-SOI-2412-3"), ("Wolfram Schmidt", 4.49, "_T-SOI-2412-4"),
+				("Max Muster", 2, None)],
+		)
+
+	def test_a_shared_first_name_needs_the_full_name(self):
+		lines = self._so_00457([
+			"ERPNext Services from Wolfram", "ERPNext Services from Wolfram Schmidt", "Consulting", "Consulting",
+		])
+		mis = _mis_with_people([("_T-EMP-W", "Wolfram Schmidt", 5), ("_T-EMP-M", "Wolfram Meyer", 3)])
+		rows = self._rows(mis, lines, 8)
+		got = [(i["employee_name"], i["allocated_hours"]) for i in rows[0]["items"]]
+		# line 2 has the full name; "Wolfram" alone on line 1 is no one's, so it gets the rest top to bottom
+		self.assertEqual(got, [("", 3), ("Wolfram Schmidt", 5), ("", 0), ("", 0)])
+
+	def test_a_name_matches_whole_words_only(self):
+		lines = self._so_00457(["Services from Raffaela", "Services from Raffael", "Consulting", "Consulting"])
+		mis = _mis_with_people([("_T-EMP-R", "Raffael Meyer", 4)])
+		rows = self._rows(mis, lines, 4)
+		self.assertEqual([i["employee"] for i in rows[0]["items"]], ["", "_T-EMP-R", "", ""])
+
+	def test_a_person_without_a_line_goes_top_to_bottom_on_unmatched_lines(self):
+		lines = self._so_00457([
+			"ERPNext Services from Abhishek", "Consulting", "ERPNext Services from Gunther Schmidt", "Consulting",
+		])
+		mis = _mis_with_people([("_T-EMP-A", "Abhishek Balam", 10), ("_T-EMP-X", "Max Muster", 60)])
+		rows = self._rows(mis, lines, 70)
+		got = [(i["employee_name"], i["allocated_hours"]) for i in rows[0]["items"]]
+		# Gunther has no hours on this MIS, so line 3 is no one's: Max's 60 h fill line 2 (48 h open), then line 3
+		self.assertEqual(got, [("Abhishek Balam", 10), ("", 48), ("", 12), ("", 0)])
+
+	def test_a_persons_hours_are_capped_at_their_lines_open_hours(self):
+		mis = _mis_with_people([("_T-EMP-G", "Gunther Schmidt", 20)])
+		rows = self._rows(mis, self._so_00457(), 20)
+		got = [(i["employee_name"], i["allocated_hours"]) for i in rows[0]["items"]]
+		# line 3 has 1.5 days (12 h) open; the other 8 h go top to bottom on the lines of no one
+		self.assertEqual(got, [("", 8), ("", 0), ("Gunther Schmidt", 12), ("", 0)])
+
+	def test_a_sales_order_without_names_fills_top_to_bottom_as_before(self):
+		lines = self._so_00457(["Consulting"] * 4)
+		mis = _mis_with_people([p[1:] for p in SO_00457_PEOPLE])
+		rows = self._rows(mis, lines, 60)
+		self.assertEqual([i["allocated_hours"] for i in rows[0]["items"]], [56, 4, 0, 0])
+
+	def test_a_first_name_shared_with_someone_on_another_project_of_the_mis_does_not_match(self):
+		lines = self._so_00457(["ERPNext Services from Wolfram", "Consulting", "Consulting", "Consulting"])
+		mis = _mis_with_people([("_T-EMP-W", "Wolfram Schmidt", 5)])
+		mis.timesheets_table.append(frappe._dict(project="_T-OTHER-PROJ", employee="_T-EMP-M",
+			employee_name="Wolfram Meyer", billable_hours=3))
+		rows = self._rows(mis, lines, 5)
+		self.assertEqual([i["employee"] for i in rows[0]["items"]], ["", "", "", ""])
+
+	def test_a_name_with_html_spaces_in_the_description_matches(self):
+		lines = self._so_00457(["Consulting", "Consulting", "<p>from&nbsp;Gunther&nbsp;Schmidt</p>", "Consulting"])
+		# a second Gunther on the MIS: only the full name, across the &nbsp;, can match
+		mis = _mis_with_people([("_T-EMP-G", "Gunther Schmidt", 4), ("_T-EMP-H", "Gunther Meyer", 1)])
+		rows = self._rows(mis, lines, 4)
+		self.assertEqual([i["allocated_hours"] for i in rows[0]["items"]], [0, 0, 4, 0])

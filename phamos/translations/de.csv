@@ -4796,3 +4796,5 @@ On Delivery Note,Auf Lieferschein
 Hours to Deliver,Zu liefernde Stunden
 not hours,keine Stunden
 "Every line of the Sales Orders, also delivered ones. Lines with 0 are left out. A line can get more than it has open. Enter hours: a line sold in days gets them as days on the Delivery Note. Only lines in hours or days count against the billable hours to deliver.","Alle Positionen der Aufträge, auch gelieferte. Positionen mit 0 werden weggelassen. Eine Position kann mehr bekommen, als offen ist. Stunden eingeben: eine in Tagen verkaufte Position bekommt sie auf dem Lieferschein als Tage. Nur Positionen in Stunden oder Tagen zählen gegen die zu liefernden abrechenbaren Stunden."
+Billable hours per person,Abrechenbare Stunden pro Person
+No line with their name: {0}. Their hours are pre-filled on the other open lines.,Keine Position mit ihrem Namen: {0}. Ihre Stunden sind auf den anderen offenen Positionen vorausgefüllt.

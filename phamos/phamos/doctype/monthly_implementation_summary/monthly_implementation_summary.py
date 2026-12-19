@@ -60,7 +60,7 @@ def _so_all_items(sales_order):
 	items = frappe.get_all(
 		"Sales Order Item",
 		filters={"parent": sales_order},
-		fields=["name", "item_code", "item_name", "qty", "delivered_qty", "uom", "stock_uom",
+		fields=["name", "item_code", "item_name", "description", "qty", "delivered_qty", "uom", "stock_uom",
 			"conversion_factor"],
 		order_by="idx asc",
 	)
@@ -875,22 +875,111 @@ def _existing_draft_dn_hours(doc):
 	return totals
 
 
+def _person_billable_hours(doc, project):
+	"""Billable hours per person on `project` in this MIS (#2413), from the timesheet rows, in the order
+	of the timesheet table. When Billable Hours was typed (#2290), they are scaled like the project's."""
+	people = {}
+	for r in doc.get("timesheets_table") or []:
+		if r.project != project or not r.employee:
+			continue
+		person = people.setdefault(r.employee, frappe._dict(
+			employee=r.employee, employee_name=(r.employee_name or r.employee).strip(), hours=0.0))
+		person.hours += flt(r.billable_hours)
+	total = sum(p.hours for p in people.values())
+	project_total = flt(_project_billable_hours(doc).get(project, 0))
+	scale = project_total / total if total > 0.0001 and abs(project_total - total) > 0.0001 else 1
+	out = []
+	for p in people.values():
+		p.hours = flt(p.hours * scale, 2)
+		if p.hours > 0.0001:
+			out.append(p)
+	return out
+
+
+def _name_pattern(name):
+	"""A name as whole words, any whitespace between them, case-insensitive: "Raffael" does not match "Raffaela"."""
+	import re
+
+	words = [re.escape(w) for w in (name or "").split()]
+	return re.compile(r"(?<!\w)" + r"\s+".join(words) + r"(?!\w)", re.IGNORECASE) if words else None
+
+
+def _first_name(name):
+	return ((name or "").split() or [""])[0].lower()
+
+
+def _match_line_to_employee(lines, people, taken_lines=None, matched_people=None, mis_names=None):
+	"""Match people to Sales Order lines by the name in the line's description (#2413), no new field.
+	Only lines in time units take part. The full employee name wins; a first name is enough only when no one
+	else on the MIS has the same first name. A line matches one person and a person one line: when a name
+	is on several lines, the first line with open hours wins, else the first line.
+	`taken_lines` / `matched_people` (sets) carry matches across Sales Orders. `mis_names`: {employee: name} of
+	everyone on the MIS, any project, for the first-name check (default: `people`). Returns {so_detail: employee}."""
+	from html import unescape
+
+	from frappe.utils import strip_html
+
+	taken_lines = set() if taken_lines is None else taken_lines
+	matched_people = set() if matched_people is None else matched_people
+	texts = {
+		line.name: " ".join(unescape(strip_html(line.get("description") or "")).split())
+		for line in lines if line.get("hours_factor")
+	}
+	if mis_names is None:
+		mis_names = {p.employee: p.employee_name for p in people}
+	first_names = {}
+	for name in mis_names.values():
+		first_names[_first_name(name)] = first_names.get(_first_name(name), 0) + 1
+
+	def by_name(p, full):
+		if full:
+			return p.employee_name
+		parts = p.employee_name.split()
+		# a one-word name is already its full name; a shared first name never matches alone
+		return parts[0] if len(parts) > 1 and first_names.get(_first_name(parts[0])) == 1 else None
+
+	matches = {}
+	for full in (True, False):
+		for p in people:
+			if p.employee in matched_people:
+				continue
+			pattern = _name_pattern(by_name(p, full))
+			if not pattern:
+				continue
+			candidates = [l for l in lines if l.name in texts and l.name not in taken_lines and pattern.search(texts[l.name])]
+			if not candidates:
+				continue
+			line = next((l for l in candidates if flt(l.qty) - flt(l.delivered_qty) > 0.0001), candidates[0])
+			matches[line.name] = p.employee
+			taken_lines.add(line.name)
+			matched_people.add(p.employee)
+	return matches
+
+
 def _build_dn_allocation_rows(doc, pool, wanted=None, project=None):
+	"""One row per Sales Order with all its lines (#2290). Hours are pre-filled in two passes over all Sales
+	Orders (#2413): first each person's billable hours on the line with their name, then the rest of the
+	pool top to bottom on the open time lines that matched no one. Every pre-fill is capped by the line's
+	open hours and the pool; the user can change all of it in the dialog."""
 	existing_draft_hours = _existing_draft_dn_hours(doc)
+	people = _person_billable_hours(doc, project) if project else []
+	person_by_id = {p.employee: p for p in people}
+	mis_names = {
+		r.employee: (r.employee_name or r.employee).strip()
+		for r in doc.get("timesheets_table") or [] if r.employee
+	}
+	taken_lines, matched_people = set(), set()
 	rows = []
 	for r in _eligible_so_allocation_rows(doc, project):
 		if wanted is not None and r.sales_order not in wanted:
 			continue
+		lines = _so_all_items(r.sales_order)
+		matches = _match_line_to_employee(lines, people, taken_lines, matched_people, mis_names)
 		item_rows = []
-		# Every line of the Sales Order is shown (#2290); hours are pre-filled top to bottom on the
-		# open lines in time units only, every other line starts at 0. The open quantity is in the line's
-		# unit, the open hours are that times the line's hours per unit (#2412).
-		for i in _so_all_items(r.sales_order):
+		for i in lines:
+			# open quantity in the line's unit, open hours = that times the line's hours per unit (#2412)
 			remaining = max(flt(flt(i.qty) - flt(i.delivered_qty), 3), 0)
-			remaining_hours = flt(remaining * (i.hours_factor or 0), 2)
-			prefill = remaining_hours > 0.0001
-			alloc = flt(min(remaining_hours, pool), 2) if prefill and pool > 0 else 0
-			pool = flt(pool - alloc, 2)
+			person = person_by_id.get(matches.get(i.name))
 			item_rows.append({
 				"so_detail": i.name,
 				"item_code": i.item_code,
@@ -899,8 +988,11 @@ def _build_dn_allocation_rows(doc, pool, wanted=None, project=None):
 				"counts_as_hours": 1 if i.counts_as_hours else 0,
 				"hours_factor": flt(i.hours_factor),
 				"remaining_qty": remaining,
-				"remaining_hours": remaining_hours,
-				"allocated_hours": alloc,
+				"remaining_hours": flt(remaining * (i.hours_factor or 0), 2),
+				"allocated_hours": 0,
+				"employee": person.employee if person else "",
+				"employee_name": person.employee_name if person else "",
+				"person_hours": person.hours if person else 0,
 			})
 		if not item_rows:
 			continue
@@ -911,7 +1003,33 @@ def _build_dn_allocation_rows(doc, pool, wanted=None, project=None):
 			"so_remaining_hrs": flt(sum(it["remaining_hours"] for it in item_rows), 2),
 			"existing_draft_hours": flt(existing_draft_hours.get(r.sales_order, 0)),
 		})
+
+	def fill(item, hours):
+		nonlocal pool
+		alloc = flt(min(hours, item["remaining_hours"], pool), 2) if item["remaining_hours"] > 0.0001 and pool > 0 else 0
+		item["allocated_hours"] = max(alloc, 0)
+		pool = flt(pool - item["allocated_hours"], 2)
+
+	items = [it for row in rows for it in row["items"]]
+	for it in items:
+		if it["employee"]:
+			fill(it, it["person_hours"])
+	for it in items:
+		if not it["employee"]:
+			fill(it, it["remaining_hours"])
 	return rows
+
+
+def _dn_allocation_people(rows, people):
+	"""Billable hours per person for the dialog (#2413), with the line their hours went to, if any."""
+	line_of = {
+		it["employee"]: {"sales_order": row["sales_order"], "so_detail": it["so_detail"]}
+		for row in rows for it in row["items"] if it.get("employee")
+	}
+	return [
+		{"employee": p.employee, "employee_name": p.employee_name, "hours": p.hours, **(line_of.get(p.employee) or {})}
+		for p in people
+	]
 
 
 def _project_hours_row(doc, project):
@@ -979,10 +1097,13 @@ def get_dn_allocation_project_summary(docname: str, timesheets=None):
 def get_dn_allocation_preview(docname: str, project: str, sales_orders=None):
 	_require_docname(docname)
 	doc = frappe.get_doc("Monthly Implementation Summary", docname)
+	# the answer holds each person's billable hours (#2413)
+	doc.check_permission("read")
 	pool = _project_remaining_hours(doc, project)
 	wanted = set(_parse_timesheet_names(sales_orders)) if sales_orders else None
 	rows = _build_dn_allocation_rows(doc, pool, wanted, project)
-	return {"rows": rows, "remaining_hours": pool}
+	people = _dn_allocation_people(rows, _person_billable_hours(doc, project))
+	return {"rows": rows, "remaining_hours": pool, "people": people}
 
 
 def _create_dns_for_allocations(doc, allocations, pool, project, stamp_fn=None):

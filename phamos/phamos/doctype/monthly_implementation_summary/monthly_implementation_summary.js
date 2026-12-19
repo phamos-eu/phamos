@@ -178,6 +178,10 @@ function _mis_line_allocation_rows(so_rows) {
 				remaining_qty: flt(item.remaining_qty, 3),
 				remaining_hours: flt(item.remaining_hours, 2),
 				hours: flt(item.allocated_hours || 0, 2),
+				// #2413: the person whose name is in the line's description, and their billable hours
+				person_text: item.employee_name
+					? `${_mis_escape(item.employee_name)} · ${__("{0} h", [format_number(flt(item.person_hours), null, 2)])}`
+					: "",
 			};
 			row.open_text = _mis_open_text(row);
 			row.dn_qty_text = _mis_dn_qty_text(row);
@@ -235,6 +239,7 @@ function _mis_load_dn_allocation_rows(frm, dialog, project, state) {
 			const data = r.message || {};
 			const rows = data.rows || [];
 			const pool = flt(data.remaining_hours);
+			const people = data.people || [];
 
 			state.draft_hours_by_so = {};
 			rows.forEach(row => { state.draft_hours_by_so[row.sales_order] = flt(row.existing_draft_hours); });
@@ -250,10 +255,25 @@ function _mis_load_dn_allocation_rows(frm, dialog, project, state) {
 				.reduce((s, row) => s + Math.max(flt(row.remaining_hours), 0), 0);
 			dialog.get_field("pool_html").$wrapper.html(
 				`<div class="small text-muted">${__("Billable hours to deliver (this MIS)")}: <strong>${_mis_number(pool)}</strong></div>
-				<div class="small text-muted">${__("Open hours on Sales Orders (total)")}: <strong>${_mis_number(so_open)}</strong></div>`
+				<div class="small text-muted">${__("Open hours on Sales Orders (total)")}: <strong>${_mis_number(so_open)}</strong></div>
+				${_mis_people_html(people)}`
 			);
 		}
 	});
+}
+
+// Billable hours per person on the project (#2413), and who has no line with their name:
+// their hours are part of what was pre-filled on the other open lines.
+function _mis_people_html(people) {
+	if (!people.length) return "";
+	const list = people
+		.map(p => `${_mis_escape(p.employee_name)} <strong>${__("{0} h", [format_number(flt(p.hours), null, 2)])}</strong>`)
+		.join(" · ");
+	const without_line = people.filter(p => !p.so_detail).map(p => _mis_escape(p.employee_name));
+	const hint = without_line.length
+		? `<div class="small text-warning">${__("No line with their name: {0}. Their hours are pre-filled on the other open lines.", [without_line.join(", ")])}</div>`
+		: "";
+	return `<div class="small text-muted">${__("Billable hours per person")}: ${list}</div>${hint}`;
 }
 
 function _mis_show_create_dn_dialog(frm) {
@@ -303,6 +323,7 @@ function _mis_show_create_dn_dialog(frm) {
 							{ fieldname: "sales_order", fieldtype: "Link", options: "Sales Order", label: __("Sales Order"), in_list_view: 1, read_only: 1, columns: 2 },
 							{ fieldname: "so_detail", fieldtype: "Data", label: __("Sales Order Item"), hidden: 1 },
 							{ fieldname: "item_name", fieldtype: "Data", label: __("Item"), in_list_view: 1, read_only: 1, columns: 2 },
+							{ fieldname: "person_text", fieldtype: "Data", label: __("Person"), in_list_view: 1, read_only: 1, columns: 2 },
 							{ fieldname: "open_text", fieldtype: "Data", label: __("Open on SO"), in_list_view: 1, read_only: 1, columns: 2 },
 							{
 								fieldname: "hours", fieldtype: "Float", label: __("Hours to Deliver"), in_list_view: 1, precision: 2, columns: 2,
