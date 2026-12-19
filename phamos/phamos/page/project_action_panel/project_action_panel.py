@@ -221,7 +221,11 @@ def create_and_submit_timesheet(
     activity_type,
     result,
     value_add=100,
+    working_mode=None,
 ):
+    # Checked before anything is written, so a missing Working Mode never needs the rollback below (#2408).
+    if not working_mode:
+        return {"status": "error", "message": _("Please pick a Working Mode.")}
     try:
         # Basic time validation
         if from_time and to_time:
@@ -243,6 +247,7 @@ def create_and_submit_timesheet(
 
         ts.project = project_name
         ts.activity_type = activity_type
+        ts.working_mode = working_mode
         ts.percent_billable = normalize_percent_billable(percent_billable)
         ts.value_add = cstr(value_add)
         ts.goal = goal
@@ -293,6 +298,9 @@ def create_and_submit_timesheet(
         }
 
     except Exception as e:
+        # Undo the inserted draft when submit fails, or it would block the next timer. This whitelisted
+        # call writes nothing else, so the rollback only drops this record.
+        frappe.db.rollback()
         frappe.log_error(
             frappe.get_traceback(),
             "Create & Submit Timesheet Record ERROR"
@@ -537,7 +545,11 @@ def create_and_submit_timesheet( project_name=None,
     expected_time=None, 
     goal=None, 
     to_time=None,
-    value_add=100):
+    value_add=100,
+    working_mode=None):
+    # Checked before anything is written, so a missing Working Mode never needs the rollback below (#2408).
+    if not working_mode:
+        return {"status": "error", "message": _("Please pick a Working Mode.")}
     try:
         # Validate before creating record
         if from_time and to_time and get_datetime(to_time) < get_datetime(from_time):
@@ -546,6 +558,7 @@ def create_and_submit_timesheet( project_name=None,
         ts = frappe.new_doc("Timesheet Record")
         ts.project = project_name
         ts.activity_type = activity_type
+        ts.working_mode = working_mode
         ts.percent_billable = percent_billable
         ts.value_add = cstr(value_add)
         ts.goal = goal
@@ -595,6 +608,9 @@ def create_and_submit_timesheet( project_name=None,
         }
 
     except Exception as e:
+        # Undo the inserted draft when submit fails, or it would block the next timer. This whitelisted
+        # call writes nothing else, so the rollback only drops this record.
+        frappe.db.rollback()
         frappe.log_error(frappe.get_traceback(), "Create Timesheet Record Error")
         return {
             "status": "error",
@@ -602,7 +618,7 @@ def create_and_submit_timesheet( project_name=None,
         }
 
 @frappe.whitelist()
-def update_and_submit_timesheet_record(name, to_time, percent_billable, activity_type, result, task=None, value_add=100):
+def update_and_submit_timesheet_record(name, to_time, percent_billable, activity_type, result, task=None, value_add=100, working_mode=None):
     # Retrieve the Timesheet Record document
     doc = frappe.get_doc("Timesheet Record", name)
 
@@ -632,6 +648,8 @@ def update_and_submit_timesheet_record(name, to_time, percent_billable, activity
 
     doc.task = task
     doc.activity_type = activity_type
+    if working_mode:  # keep a mode already on the record, e.g. from the Mark Complete prompt (#2408)
+        doc.working_mode = working_mode
     doc.result = result
 
     if not doc.gitlab_issue:
@@ -671,7 +689,7 @@ def update_and_submit_timesheet_record(name, to_time, percent_billable, activity
         new_doc.employee = doc.employee
 
         # Copy parent fields from original
-        for field in ["project", "customer", "task", "goal", "gitlab_issue", "gitlab_parent_issue", "expected_time", "activity_type", "result", "percent_billable", "value_add"]:
+        for field in ["project", "customer", "task", "goal", "gitlab_issue", "gitlab_parent_issue", "expected_time", "activity_type", "working_mode", "result", "percent_billable", "value_add"]:
             new_doc.set(field, doc.get(field))
 
         # Parent times from selected row

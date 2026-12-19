@@ -252,9 +252,9 @@ function showTimeLimitDialog(status, onSubmitted) {
   });
 }
 
-async function onStopProjectTimer({ result, valueAdd, percentBillable, activityType, manualEndTime }) {
+async function onStopProjectTimer({ result, valueAdd, percentBillable, workingMode, manualEndTime }) {
   if (!activeProjectSession.value) return;
-  const args = { name: activeProjectSession.value.name, result, activity_type: activityType, ...ratingArgs(valueAdd, percentBillable) };
+  const args = { name: activeProjectSession.value.name, result, working_mode: workingMode, ...ratingArgs(valueAdd, percentBillable) };
   if (manualEndTime) args.manual_end_time = manualEndTime;
   const r = await frappe.call({
     method: "phamos.phamos.page.dev_action_panel.dev_action_panel.stop_timer",
@@ -353,7 +353,7 @@ async function doResume() {
   await loadIssues();
 }
 
-async function onBreakSubmit({ project, activityType, goal, result, valueAdd, percentBillable }) {
+async function onBreakSubmit({ project, workingMode, goal, result, valueAdd, percentBillable }) {
   showBreakModal.value = false;
   await frappe.call({
     method: "phamos.phamos.page.dev_action_panel.dev_action_panel.create_break_timesheet",
@@ -362,7 +362,7 @@ async function onBreakSubmit({ project, activityType, goal, result, valueAdd, pe
       project,
       goal,
       result,
-      activity_type: activityType || null,
+      working_mode: workingMode,
       ...ratingArgs(valueAdd, percentBillable),
     },
   });
@@ -385,9 +385,10 @@ async function onBreakSkip() {
   }
 }
 
-// Inline stop (emitted from card with { result, valueAdd, percentBillable, activityType, manualEndTime? })
-async function onStop({ result, valueAdd, percentBillable, activityType, manualEndTime }) {
-  const args = { name: activeSession.value.name, result, activity_type: activityType, ...ratingArgs(valueAdd, percentBillable) };
+// Inline stop (emitted from card with { result, valueAdd, percentBillable, workingMode, manualEndTime? }).
+// Activity Type is not sent: the record keeps the one it started with (#2408).
+async function onStop({ result, valueAdd, percentBillable, workingMode, manualEndTime }) {
+  const args = { name: activeSession.value.name, result, working_mode: workingMode, ...ratingArgs(valueAdd, percentBillable) };
   if (manualEndTime) args.manual_end_time = manualEndTime;
   const r = await frappe.call({
     method: "phamos.phamos.page.dev_action_panel.dev_action_panel.stop_timer",

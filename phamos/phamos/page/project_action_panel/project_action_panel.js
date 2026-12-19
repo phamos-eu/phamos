@@ -70,6 +70,42 @@ function preset_percent_billable(dialog, project) {
   });
 }
 
+// Working Mode (#2408, parent #2406): who someone worked with, required in the stop and break
+// dialogs. The enabled Working Mode records in their sort order, loaded once per page.
+var working_modes_cache = null;
+
+function with_working_modes(callback) {
+  if (working_modes_cache) return callback(working_modes_cache);
+  frappe.call({
+    method: "phamos.phamos.doctype.working_mode.working_mode.get_working_modes",
+    callback: function (r) {
+      let modes = r.message || [];
+      if (!modes.length) {
+        frappe.msgprint(__("No Working Mode is enabled. Please ask a Projects Manager to enable one."));
+        return;
+      }
+      working_modes_cache = modes;
+      callback(modes);
+    },
+    error: function () {
+      frappe.msgprint(__("Could not load the working modes. Please reload the page."));
+    },
+  });
+}
+
+function working_mode_field(working_modes) {
+  return {
+    fieldtype: "Select",
+    label: __("Working Mode"),
+    fieldname: "working_mode",
+    reqd: 1,
+    options: [{ label: "", value: "" }].concat(
+      working_modes.map(function (mode) { return { label: __(mode.name), value: mode.name }; })
+    ),
+    description: __("Who did you work with?"),
+  };
+}
+
 frappe.pages["project-action-panel"].on_page_load = function (wrapper) {
   // Ensure wrapper is defined
   if (!wrapper) {
@@ -144,6 +180,7 @@ function update_and_submit_timesheet_record(
   activity_type,
   result,
   value_add,
+  working_mode,
 ) {
   frappe.call({
     method: "frappe.client.get",
@@ -181,6 +218,7 @@ function update_and_submit_timesheet_record(
           activity_type: activity_type,
           result: result,
           value_add: value_add,
+          working_mode: working_mode,
         },
         freeze: true,
         freeze_message: __("Updating Timesheet Record......"),
@@ -405,6 +443,12 @@ function update_and_submit_timesheet_record(
 
 // Separate function for dialog
 function openStopProjectDialog(timesheet_record, percent_billable, project, task, task_in_timesheet_record, min_to_time) {
+  with_working_modes(function (working_modes) {
+    build_stop_project_dialog(working_modes, timesheet_record, percent_billable, project, task, task_in_timesheet_record, min_to_time);
+  });
+}
+
+function build_stop_project_dialog(working_modes, timesheet_record, percent_billable, project, task, task_in_timesheet_record, min_to_time) {
   let from_time = '';
   let expected_time = '';
   let timesheet_record_info = " Info from timesheet record";
@@ -472,6 +516,7 @@ function openStopProjectDialog(timesheet_record, percent_billable, project, task
                     "⚠️ This information is sent to the customer next day. Please make sure to wright meaningful text. Adding Issues ID's and or URL is helpful.",
 
           },
+          working_mode_field(working_modes),
           { fieldtype: "Column Break" },
           {
             fieldtype: "Link",
@@ -546,6 +591,7 @@ function openStopProjectDialog(timesheet_record, percent_billable, project, task
             values.activity_type,
             values.result,
             values.value_add,
+            values.working_mode,
           );
           dialog.hide();
         }
@@ -1945,6 +1991,12 @@ frappe.after_ajax(() => {
 };
 
 function show_break_task_dialog(new_row_name, previous_from_time, previous_to_time) {
+  with_working_modes(function (working_modes) {
+    build_break_task_dialog(working_modes, new_row_name, previous_from_time, previous_to_time);
+  });
+}
+
+function build_break_task_dialog(working_modes, new_row_name, previous_from_time, previous_to_time) {
     let task_field_properties = {
         fieldtype: "Link",
         options: "Task",
@@ -2017,6 +2069,7 @@ function show_break_task_dialog(new_row_name, previous_from_time, previous_to_ti
                   description:
                     "⚠️ User need to manifest on what you are working and going to do. This will be shared with the customer next day.",
                 },
+                working_mode_field(working_modes),
                 {
                   fieldtype: "Column Break",
                 },
@@ -2074,6 +2127,7 @@ function show_break_task_dialog(new_row_name, previous_from_time, previous_to_ti
                     activity_type: values.activity_type,        
                     result: values.result,                      
                     value_add: values.value_add,
+                    working_mode: values.working_mode,
                 },
                 callback: function(r) {
                     if (r.message && r.message.status === "success") {

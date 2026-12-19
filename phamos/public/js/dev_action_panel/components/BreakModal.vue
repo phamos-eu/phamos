@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from "vue";
+import WorkingModePicker from "./WorkingModePicker.vue";
 import PercentField from "./PercentField.vue";
 import { VALUE_ADD_DEFAULT, VALUE_ADD_HELP, PERCENT_BILLABLE_DEFAULT, invalidRating, percentBillablePreset } from "../timesheetRating.js";
 
@@ -20,14 +21,14 @@ const labels = {
   valueAdd: __("Value Add (%)"),
   valueAddHelp: __(VALUE_ADD_HELP),
   percentBillable: __("Percent Billable"),
+  workingModeHint: __("Who did you spend the break with?"),
 };
-const activityType = ref("");
+const workingMode = ref("");
 const goalRef = ref(null);
 const liveNow = ref(new Date());
 
 let liveInterval = null;
 
-const ACTIVITY_TYPES = ["Working Alone", "Working with Customer", "Working With Team"];
 
 onMounted(() => {
   goalRef.value?.focus();
@@ -96,14 +97,14 @@ function fmtTime(str) {
 
 function submit() {
   if (!project.value)        { frappe.msgprint(__("Please select a project.")); return; }
-  if (!activityType.value)   { frappe.msgprint(__("Please select an Activity Type.")); return; }
+  if (!workingMode.value)    { frappe.msgprint(__("Please pick a Working Mode.")); return; }
   if (!goal.value.trim())    { frappe.msgprint(__("Please enter a goal.")); return; }
   if (!result.value.trim())  { frappe.msgprint(__("Please describe what you did during the break.")); return; }
   const ratingError = invalidRating(valueAdd.value, percentBillable.value);
   if (ratingError) { frappe.msgprint(__(ratingError)); return; }
   emit("confirm", {
     project: project.value,
-    activityType: activityType.value,
+    workingMode: workingMode.value,
     goal: goal.value.trim(),
     result: result.value.trim(),
     valueAdd: valueAdd.value,
@@ -143,7 +144,7 @@ function onKey(e) {
 
       <!-- Body -->
       <div class="mo__body">
-        <!-- Row 1: Project + Activity Type -->
+        <!-- Project, then Working Mode -->
         <div class="mo__row">
           <div class="mo__field mo__field--half">
             <label class="mo__label">Project <span class="mo__req">*</span></label>
@@ -174,15 +175,9 @@ function onKey(e) {
             </div>
           </div>
 
-          <div class="mo__field mo__field--half">
-            <label class="mo__label">Activity Type <span class="mo__req">*</span></label>
-            <p class="mo__hint">Type of work done</p>
-            <select v-model="activityType" class="mo__select">
-              <option value="">— Select type —</option>
-              <option v-for="t in ACTIVITY_TYPES" :key="t" :value="t">{{ t }}</option>
-            </select>
-          </div>
         </div>
+
+        <WorkingModePicker v-model="workingMode" :hint="labels.workingModeHint" />
 
         <!-- Goal: full width -->
         <div class="mo__field">

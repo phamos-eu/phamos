@@ -33,6 +33,13 @@ erpnext.phamos.MakeTimeSheetDialog = class MakeTimeSheetDialog {
 				reqd: 1,
 			},
 			{
+				// Who the time is worked with (#2408); only enabled modes.
+				fieldname: "working_mode", fieldtype: "Link",
+				label: __("Working Mode"), options: "Working Mode",
+				reqd: 1,
+				get_query: () => ({ filters: { disabled: 0 } }),
+			},
+			{
 				fieldname: "task", fieldtype: "Link",
 				label: "Task", options: "Task",
 				// reqd: 1,

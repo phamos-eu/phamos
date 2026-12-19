@@ -13,6 +13,7 @@ def make_timesheet(doc):
 	timesheet.project = doc.project
 	timesheet.customer =  doc.customer
 	timesheet.activity_type =  doc.activity_type
+	timesheet.working_mode = doc.get("working_mode")
 	timesheet.task =  doc.task
 	timesheet.from_time =  doc.from_time
 	timesheet.expected_time =  doc.expected_time

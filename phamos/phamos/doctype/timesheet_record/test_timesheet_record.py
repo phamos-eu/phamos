@@ -10,10 +10,13 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import now_datetime
 
+from phamos.phamos.doctype.working_mode.test_working_mode import ensure_working_mode
 from phamos.phamos.page.dev_action_panel import dev_action_panel as dap
 from phamos.phamos.page.project_action_panel import project_action_panel as pap
 from phamos.phamos.timesheet_utils import normalize_percent_billable
 from phamos.tests.test_personal_checkin import _ensure_employee, _ensure_user
+
+TR_MODULE = "phamos.phamos.doctype.timesheet_record.timesheet_record"
 
 # A user with the Employee role only. Timesheet Record create is limited to System Manager.
 NO_ACCESS = "tr-no-access@example.com"
@@ -184,6 +187,7 @@ class TestPapCreateAndSubmitTimesheet(FrappeTestCase):
 				percent_billable=100,
 				activity_type="Development",
 				result="Done",
+				working_mode="Working Alone",
 			)
 
 		new_doc.assert_called_once_with("Timesheet Record")
@@ -195,6 +199,7 @@ class TestPapCreateAndSubmitTimesheet(FrappeTestCase):
 		self.assertEqual(fake.employee, "EMP-001")
 		self.assertEqual(fake.percent_billable, 100)
 		self.assertEqual(fake.status, "Complete")
+		self.assertEqual(fake.working_mode, "Working Alone")
 		self.assertEqual(len(fake.item), 1)
 		self.assertEqual(fake.item[0].from_time, from_time)
 		self.assertEqual(fake.item[0].to_time, to_time)
@@ -333,6 +338,7 @@ class TestValueAddAndBillingRules(FrappeTestCase):
 			"expected_time": 3600,
 			"from_time": "2026-05-10 09:00:00",
 			"activity_type": self.activity_type,
+			"working_mode": ensure_working_mode(),
 			"percent_billable": "75",
 		}
 		values.update(overrides)
@@ -418,9 +424,27 @@ class TestValueAddAndBillingRules(FrappeTestCase):
 		with patch.object(dap, "compute_time_limit_status", return_value={}), patch(
 			"phamos.phamos.doctype.timesheet_record.timesheet_record.TimesheetRecord.create_timesheet"
 		):
-			dap.stop_timer(name, "Done", percent_billable="50", value_add="25", activity_type=self.activity_type)
+			dap.stop_timer(
+				name, "Done", percent_billable="50", value_add="25", activity_type=self.activity_type,
+				working_mode=ensure_working_mode(),
+			)
 		values = frappe.db.get_value("Timesheet Record", name, ["percent_billable", "value_add"])
 		self.assertEqual(tuple(values), (50, 25))
+
+	def test_stop_timer_without_working_mode_saves_nothing(self):
+		# Checked before the time-limit branch, which only saves the record (#2408).
+		name = self._start(self.billable)["name"]
+		with self.assertRaisesRegex(frappe.ValidationError, "Working Mode"):
+			dap.stop_timer(name, "Done", activity_type=self.activity_type)
+		self.assertEqual(frappe.db.get_value("Timesheet Record", name, ["docstatus", "result"]), (0, None))
+
+	def test_break_timesheet_needs_a_working_mode(self):
+		frappe.set_user(self.USER)
+		with self.assertRaisesRegex(frappe.ValidationError, "Working Mode"):
+			dap.create_break_timesheet(
+				"2026-05-10 09:00:00", "2026-05-10 09:30:00", project=self.internal, goal="Call", result="Agreed",
+				activity_type=self.activity_type,
+			)
 
 	def test_break_timesheet_stores_value_add(self):
 		frappe.set_user(self.USER)
@@ -428,6 +452,7 @@ class TestValueAddAndBillingRules(FrappeTestCase):
 			created = dap.create_break_timesheet(
 				"2026-05-10 09:00:00", "2026-05-10 09:30:00", project=self.internal, goal="Call", result="Agreed",
 				percent_billable=100, value_add=50, activity_type=self.activity_type,
+				working_mode=ensure_working_mode(),
 			)
 		values = frappe.db.get_value("Timesheet Record", created["name"], ["percent_billable", "value_add"])
 		self.assertEqual(tuple(values), (100, 50))
@@ -534,6 +559,7 @@ class TestBillableHoursWithValueAdd(FrappeTestCase):
 				"to_time": f"2026-05-10 {9 + hours:02d}:00:00",
 				"actual_time": hours * 3600,
 				"activity_type": self.activity_type,
+				"working_mode": ensure_working_mode(),
 				"percent_billable": percent_billable,
 				"value_add": value_add,
 			}
@@ -554,6 +580,14 @@ class TestBillableHoursWithValueAdd(FrappeTestCase):
 		self._switch(0)
 		doc.reload()
 		self.assertEqual((doc.billable_hours, doc.get_billable_hours()), (1.0, 1.0))
+
+	def test_erpnext_timesheet_row_gets_the_working_mode(self):
+		# #2408: the Timesheet row carries who the time was worked with, next to the Activity Type.
+		doc = self._record()
+		row = frappe.get_all(
+			"Timesheet Detail", filters={"parent": doc.timesheet}, fields=["custom_working_mode", "activity_type"]
+		)
+		self.assertEqual([(r.custom_working_mode, r.activity_type) for r in row], [("Working Alone", self.activity_type)])
 
 	def test_erpnext_timesheet_bills_the_stored_hours(self):
 		doc = self._record(percent_billable="50", value_add="50", hours=4)

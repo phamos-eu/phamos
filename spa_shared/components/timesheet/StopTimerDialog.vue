@@ -17,6 +17,7 @@
 					:label="__('What did you accomplish?') + ' *'"
 					:placeholder="__('Sent to the customer the next day.')"
 				/>
+				<WorkingModePicker v-model="workingMode" :modes="workingModes" :loaded="workingModesLoaded" />
 				<FormControl v-model="activityType" type="select" size="sm" :label="__('Activity type') + ' *'" :options="activityOptions" />
 				<div class="space-y-3">
 					<PercentInput v-model="valueAdd" :label="__('Value Add (%)')" />
@@ -44,7 +45,9 @@ import { formatForApi, parseDatetimeLocalValue, parseSystemDatetimeToUserDate, t
 import { __ } from "@spa/utils/i18n.js"
 import { billablePreset, invalidRating, VALUE_ADD_DEFAULT, VALUE_ADD_HELP } from "@spa/utils/timesheetRating.js"
 import PercentInput from "./PercentInput.vue"
+import { presetWorkingMode } from "@spa/utils/workingMode.js"
 import spaConfig from "@/config"
+import WorkingModePicker from "./WorkingModePicker.vue"
 
 const props = defineProps({
 	modelValue: { type: Boolean, default: false },
@@ -57,6 +60,9 @@ const API = spaConfig.api
 const result = ref("")
 const activityType = ref("")
 const activityTypes = ref([])
+const workingMode = ref("")
+const workingModes = ref([])
+const workingModesLoaded = ref(false)
 const billable = ref(100)
 const valueAdd = ref(VALUE_ADD_DEFAULT)
 const endTime = ref("")
@@ -78,6 +84,8 @@ async function open() {
 	error.value = ""
 	result.value = props.session?.result || ""
 	activityType.value = props.session?.activity_type || props.defaultActivityType || ""
+	workingMode.value = ""
+	workingModesLoaded.value = false
 	billable.value = billablePreset(props.session?.project_percent_billable)
 	valueAdd.value = VALUE_ADD_DEFAULT
 	endEdited.value = false
@@ -89,14 +97,19 @@ async function open() {
 		const options = await call(`${API}.get_timer_options`)
 		activityTypes.value = options.activity_types || []
 		if (!activityType.value) activityType.value = options.default_activity_type || ""
+		workingModes.value = options.working_modes || []
+		workingMode.value = presetWorkingMode(props.session?.working_mode, workingModes.value)
 	} catch {
 		activityTypes.value = activityType.value ? [activityType.value] : []
+	} finally {
+		workingModesLoaded.value = true
 	}
 }
 
 async function submit() {
 	error.value = ""
 	if (!result.value.trim()) return (error.value = __("Please describe what you accomplished."))
+	if (!workingMode.value) return (error.value = __("Please pick a Working Mode."))
 	if (!activityType.value) return (error.value = __("Please pick an activity type."))
 	const ratingError = invalidRating(valueAdd.value, billable.value)
 	if (ratingError) return (error.value = __(ratingError))
@@ -104,6 +117,7 @@ async function submit() {
 		name: props.session.name,
 		result: result.value.trim(),
 		activity_type: activityType.value,
+		working_mode: workingMode.value,
 		percent_billable: billable.value,
 		value_add: valueAdd.value,
 	}

@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed } from "vue";
 import FrappeDatetime from "./FrappeDatetime.vue";
+import WorkingModePicker from "./WorkingModePicker.vue";
 import PercentField from "./PercentField.vue";
 import { VALUE_ADD_DEFAULT, VALUE_ADD_HELP, PERCENT_BILLABLE_DEFAULT, percentBillablePreset, invalidRating } from "../timesheetRating.js";
 
@@ -46,10 +47,9 @@ const labels = {
   valueAddHelp: __(VALUE_ADD_HELP),
   percentBillable: __("Percent Billable"),
 };
-const stopActivityType = ref("");
+const stopWorkingMode = ref("");
 const stopEndTime = ref("");
 const stopEndTimeModified = ref(false);
-const activityTypes = ["Working Alone", "Working with Customer", "Working With Team"];
 
 const dateFormat = frappe.boot?.sysdefaults?.date_format || "dd.mm.yyyy";
 const timeFormat = frappe.boot?.sysdefaults?.time_format || "HH:mm:ss";
@@ -174,18 +174,18 @@ function confirmStart() {
 }
 function confirmStop() {
   if (!stopResult.value.trim()) { frappe.msgprint(__("Please describe what you accomplished.")); return; }
-  if (!stopActivityType.value) { frappe.msgprint(__("Please select an Activity Type.")); return; }
+  if (!stopWorkingMode.value) { frappe.msgprint(__("Please pick a Working Mode.")); return; }
   const ratingError = invalidRating(stopValueAdd.value, stopBillable.value);
   if (ratingError) { frappe.msgprint(__(ratingError)); return; }
   const payload = {
     result: stopResult.value.trim(),
     valueAdd: stopValueAdd.value,
     percentBillable: stopBillable.value,
-    activityType: stopActivityType.value,
+    workingMode: stopWorkingMode.value,
   };
   if (stopEndTimeModified.value && stopEndTime.value) payload.manualEndTime = stopEndTime.value;
   emit("stop", payload);
-  panel.value = null; stopResult.value = ""; stopActivityType.value = "";
+  panel.value = null; stopResult.value = ""; stopWorkingMode.value = "";
 }
 
 async function toggleSessions() {
@@ -381,15 +381,11 @@ function onStopKey(e)  { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) conf
               autofocus
             ></textarea>
           </div>
+          <div class="ic__panel-field ic__panel-field--full">
+            <WorkingModePicker v-model="stopWorkingMode" />
+          </div>
           <p class="ic__panel-hint">{{ labels.valueAdd }}: {{ labels.valueAddHelp }}</p>
           <div class="ic__panel-row">
-            <div class="ic__panel-field">
-              <label class="ic__panel-label">Activity Type <span class="ic__panel-required">*</span></label>
-              <select v-model="stopActivityType" class="ic__panel-select ic__panel-select--full">
-                <option value="">— Select —</option>
-                <option v-for="at in activityTypes" :key="at" :value="at">{{ at }}</option>
-              </select>
-            </div>
             <div class="ic__panel-field">
               <label class="ic__panel-label" :title="labels.valueAddHelp">{{ labels.valueAdd }}</label>
               <PercentField v-model="stopValueAdd" :label="labels.valueAdd" :title="labels.valueAddHelp" />
