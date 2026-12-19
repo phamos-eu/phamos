@@ -14,7 +14,13 @@ from frappe.tests.utils import FrappeTestCase
 from frappe.utils import add_days, flt, nowdate
 
 from phamos.phamos import activity_cost
-from phamos.setup.activity_cost_privacy import ACTIVITY_COST_ROLES, COSTING_FIELDS, after_migrate
+from phamos.setup.activity_cost_privacy import (
+	ACTIVITY_COST_ROLES,
+	COST_READER_DOCTYPES,
+	COST_READERS,
+	COSTING_FIELDS,
+	after_migrate,
+)
 
 SETTINGS = "phamos Settings"
 ACTIVITY_TYPE = "_Test Activity Cost Type"
@@ -222,12 +228,30 @@ class TestCostingPrivacy(FrappeTestCase):
 		for doctype in (*COSTING_FIELDS, "Activity Cost"):
 			frappe.clear_cache(doctype=doctype)
 
-	def test_costing_fields_on_permlevel_1(self):
-		for doctype, fieldnames in COSTING_FIELDS.items():
+	def test_costing_fields_on_their_permlevel(self):
+		for doctype, (permlevel, fieldnames) in COSTING_FIELDS.items():
 			meta = frappe.get_meta(doctype)
 			for fieldname in fieldnames:
 				with self.subTest(doctype=doctype, fieldname=fieldname):
-					self.assertEqual(meta.get_field(fieldname).permlevel, 1)
+					self.assertEqual(meta.get_field(fieldname).permlevel, permlevel)
+
+	def test_projects_user_cannot_read_task_and_project_costs(self):
+		make_projects_user()
+		frappe.set_user(PROJECTS_USER)
+		for doctype in COST_READER_DOCTYPES:
+			permlevel = COSTING_FIELDS[doctype][0]
+			with self.subTest(doctype=doctype):
+				self.assertNotIn(permlevel, frappe.new_doc(doctype).get_permlevel_access("read"))
+		frappe.set_user("Administrator")
+		for doctype in COST_READER_DOCTYPES:
+			readers = set(
+				frappe.get_all(
+					"Custom DocPerm",
+					filters={"parent": doctype, "permlevel": COSTING_FIELDS[doctype][0], "read": 1},
+					pluck="role",
+				)
+			)
+			self.assertTrue(set(COST_READERS) <= readers)
 
 	def test_activity_cost_only_for_hr_accounts_and_system_managers(self):
 		roles = set(frappe.get_all("Custom DocPerm", filters={"parent": "Activity Cost", "read": 1}, pluck="role"))
