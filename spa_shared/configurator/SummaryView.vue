@@ -95,6 +95,14 @@ function specialDates() {
 		.join("\n")
 }
 
+/** A hosting or support answer: the Item, or "Not decided yet" when the visitor chose that row (#2378). */
+function operationValue(field, source) {
+	const a = props.answers
+	if (a[field]) return itemName(source, a[field])
+	const undecided = a.answers.unknown.includes(field) && !a.skipped.includes(field)
+	return undecided ? __("Not decided yet") : ""
+}
+
 function row(label, value) {
 	return value === "" || value == null || (Array.isArray(value) && !value.length) ? null : { label, value }
 }
@@ -120,8 +128,8 @@ const parts = computed(() => {
 		{
 			stage: "D",
 			rows: [
-				row(__("Hosting"), a.hosting && itemName("hosting", a.hosting)),
-				row(__("Support"), a.sla && itemName("sla", a.sla)),
+				row(__("Hosting"), operationValue("hosting", "hosting")),
+				row(__("Support"), operationValue("sla", "sla")),
 				row(__("Data to take over"), inner.migration && optionLabel("migration", inner.migration)),
 				row(__("Other systems"), inner.integrations.join(", ")),
 				row(__("Training"), inner.training && optionLabel("training", inner.training)),

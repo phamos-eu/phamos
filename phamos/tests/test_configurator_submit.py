@@ -489,6 +489,16 @@ class TestConfiguratorSubmit(FrappeTestCase):
 		self.assertNotIn("0/10", html)
 		self.assertNotIn("Gefühlte Tiefe", html)
 
+	def test_not_decided_yet_shows_as_an_answer_not_as_skipped(self):
+		# user test 2026-12-19: "Not decided yet" is unknown but not skipped; "I don't know" is both
+		data = json.loads(payload(email="send-undecided@example.com"))
+		data["answers"]["skipped"] = ["sla"]
+		data["answers"]["answers"]["unknown"] = ["hosting", "sla"]
+		self.send(json.dumps(data))
+		configuration = self.configuration_for("send-undecided@example.com")
+		html = frappe.get_print("Implementation Configuration", configuration.name, print_format="Configuration Summary")
+		self.assertEqual(html.count("Noch nicht entschieden"), 1)  # hosting only; support is listed as skipped
+
 	def test_print_format_renders_in_the_configuration_language(self):
 		self.send()
 		configuration = self.configuration_for("send-new@example.com")
