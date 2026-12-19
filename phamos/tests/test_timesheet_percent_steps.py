@@ -21,7 +21,7 @@ class TestParsePercent(FrappeTestCase):
 			self.assertEqual(parse_percent(value), expected)
 
 	def test_everything_else_is_refused(self):
-		for value in (None, "", "  ", "abc", "12.5", 12.5, -1, "101", True, "Internal"):
+		for value in (None, "", "  ", "abc", "12.5", 12.5, -1, "101", True, "Internal", "nan", "inf", float("inf")):
 			self.assertIsNone(parse_percent(value), value)
 
 

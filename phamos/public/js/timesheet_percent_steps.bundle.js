@@ -30,13 +30,18 @@ function add_style() {
 
 // `field`: a Frappe control (frm.fields_dict.x or dialog.fields_dict.x); `set_value(step)` sets it.
 // Safe to call again on every form refresh: the buttons are built once per control.
-async function attach(field, set_value) {
-	if (!field || !field.$wrapper) return;
-	const steps = await get_steps();
-	if (field.__percent_steps) {
-		field.__percent_steps.mark(field.get_value());
-		return field.__percent_steps;
+function attach(field, set_value) {
+	if (!field || !field.$wrapper) return Promise.resolve();
+	// Kept on the control before the steps arrive, so two refreshes in a row build one group.
+	if (!field.__percent_steps_promise) {
+		field.__percent_steps_promise = get_steps().then((steps) => build(field, set_value, steps));
+	} else {
+		field.__percent_steps_promise.then((built) => built.mark(field.get_value()));
 	}
+	return field.__percent_steps_promise;
+}
+
+function build(field, set_value, steps) {
 	add_style();
 
 	const $group = $('<div class="percent-steps" role="group"></div>').attr("aria-label", __(field.df.label));
@@ -74,8 +79,7 @@ async function attach(field, set_value) {
 	};
 	mark(field.get_value());
 
-	field.__percent_steps = { mark, $group };
-	return field.__percent_steps;
+	return { mark, $group };
 }
 
 frappe.provide("phamos.percent_steps");

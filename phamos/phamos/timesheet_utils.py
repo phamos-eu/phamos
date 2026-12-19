@@ -1,3 +1,5 @@
+import math
+
 import frappe
 from frappe.utils import cint, cstr, flt
 
@@ -9,7 +11,7 @@ DEFAULT_PERCENT_STEPS = (0, 25, 50, 75, 100)
 def parse_percent(value):
 	"""A typed percentage as a whole number, or None when it is not a whole number from 0 to 100.
 
-	Accepts 50, "50", " 50 " and 50.0; refuses "", None, "abc", 12.5, -1 and 101.
+	Accepts 50, "50", " 50 " and 50.0; refuses "", None, "abc", "nan", "inf", 12.5, -1 and 101.
 	"""
 	if value is None or isinstance(value, bool):
 		return None
@@ -20,7 +22,8 @@ def parse_percent(value):
 		number = float(text)
 	except ValueError:
 		return None
-	if number != int(number) or not 0 <= number <= 100:
+	# float() also reads "nan" and "inf", which int() can't convert.
+	if not math.isfinite(number) or number != int(number) or not 0 <= number <= 100:
 		return None
 	return int(number)
 
