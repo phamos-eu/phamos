@@ -142,6 +142,12 @@ class TestFallbackOnTheRecord(_FallbackTestCase):
 			doc.submit()
 		self.assertEqual(frappe.db.get_value("Timesheet Record", doc.name, "docstatus"), 0)
 
+	def test_a_fallback_that_no_longer_exists_is_named_in_the_error(self):
+		frappe.db.set_single_value(SETTINGS, FIELD, "FAT Deleted Type")
+		self.assertIsNone(get_fallback_activity_type())
+		with self.assertRaisesRegex(frappe.ValidationError, "FAT Deleted Type does not exist.*Phamos Settings → Timesheet Settings"):
+			get_fallback_activity_type(throw=True)
+
 	def test_a_new_record_without_a_fallback_is_still_saved_as_draft(self):
 		# Starting a timer must not fail; only submitting needs the fallback.
 		frappe.db.set_single_value(SETTINGS, FIELD, None)

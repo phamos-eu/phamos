@@ -169,7 +169,7 @@ def get_fallback_activity_type(throw=False):
 	"""The Activity Type for Timesheet Records: the fallback in Phamos Settings, if it is enabled.
 
 	Without one (not set, deleted or disabled) it returns None, or with `throw` raises an error that
-	says where to fix it.
+	says which of the three it is and where to fix it.
 	"""
 	# Not cached, so a fallback changed earlier in the same request counts.
 	activity_type = frappe.db.get_single_value("phamos Settings", FALLBACK_ACTIVITY_TYPE_FIELD, cache=False)
@@ -181,6 +181,14 @@ def get_fallback_activity_type(throw=False):
 		frappe.throw(
 			_(
 				"The Fallback Activity Type {0} is disabled. Please enable it, or pick another one in Phamos Settings → Timesheet Settings."
+			).format(activity_type),
+			title=_("Fallback Activity Type"),
+		)
+	if activity_type:
+		# Set, but the Activity Type is gone (e.g. renamed or deleted past the link check).
+		frappe.throw(
+			_(
+				"The Fallback Activity Type {0} does not exist. Please pick another one in Phamos Settings → Timesheet Settings."
 			).format(activity_type),
 			title=_("Fallback Activity Type"),
 		)

@@ -4817,3 +4817,4 @@ Fallback Activity Type,Standard-Aktivitätsart
 "The Fallback Activity Type {0} is disabled. Please enable it, or pick another one in Phamos Settings → Timesheet Settings.","Die Standard-Aktivitätsart {0} ist deaktiviert. Bitte aktivieren Sie sie oder wählen Sie eine andere in Phamos Settings → Timesheet Settings."
 No Fallback Activity Type is set. Please pick one in Phamos Settings → Timesheet Settings.,Es ist keine Standard-Aktivitätsart eingestellt. Bitte wählen Sie eine in Phamos Settings → Timesheet Settings.
 Working Mode {0} is disabled. Please pick another one.,Die Arbeitsweise {0} ist deaktiviert. Bitte wählen Sie eine andere.
+The Fallback Activity Type {0} does not exist. Please pick another one in Phamos Settings → Timesheet Settings.,Die Standard-Aktivitätsart {0} existiert nicht. Bitte wählen Sie eine andere in Phamos Settings → Timesheet Settings.
