@@ -244,6 +244,10 @@ SUBSCRIPTION_CONFIRMED_ROUTES = {"de": "de/anmeldung-bestaetigt", "en": "en/subs
 for _lang, _route in SUBSCRIPTION_CONFIRMED_ROUTES.items():
     website_route_rules.append({"from_route": f"/{_route}", "to_route": "web_profile/subscribed",
         "defaults": {"section": "events", "lang": _lang}})
+# Configurator (phamos/phamos#2246): a guest SPA, the language comes from the path.
+CONFIGURATOR_ROUTES = {"de": "de/konfigurator", "en": "en/configurator"}
+for _lang, _route in CONFIGURATOR_ROUTES.items():
+    website_route_rules.append({"from_route": f"/{_route}", "to_route": "configurator", "defaults": {"lang": _lang}})
 # Old URLs of the sections are redirected with Website Route Redirect records (Website Settings)
 # when a section goes live, not in code (phamos/phamos#1492).
 
@@ -298,6 +302,14 @@ update_website_context = [
 #	"methods": "phamos.utils.jinja_methods",
 #	"filters": "phamos.utils.jinja_filters"
 # }
+jinja = {
+	# print format "Configuration Summary" (#2247)
+	"methods": [
+		"phamos.configurator.summary.configurator_summary",
+		# print format "Configuration Revision Summary" (#2269)
+		"phamos.configurator.revisions.revision_summary",
+	],
+}
 
 # Installation
 # ------------
@@ -305,6 +317,7 @@ update_website_context = [
 after_install = [
 	"phamos.setup.ops_inbox.ensure_ops_inbox_setup",
 	"phamos.cockpits.setup.after_install",  # Cockpit Settings defaults: colours, glow (#1933)
+	"phamos.configurator.setup.after_install",  # the starting devices of "Hardware and devices" (#2341)
 ]
 
 after_migrate = [
@@ -319,6 +332,7 @@ after_migrate = [
 	"phamos.setup.item_grid.after_migrate",  # description column in item tables (#1858)
 	"phamos.setup.general_management.after_migrate",  # General Management Cockpit role and rights (#1946)
 	"phamos.setup.implementation_cockpit.after_migrate",  # Implementation Cockpit role (#1671)
+	"phamos.configurator.setup.after_migrate",  # follow-up consent on Lead, Lead Source "Configurator" (#2247)
 ]
 
 # Uninstallation
@@ -391,6 +405,10 @@ has_permission = {
 raven_document_link_override = "phamos.api.issue_chat.document_link"
 
 doc_events = {
+	# Configurator follow-ups (#1787): Sent may start the chain, Won / Lost / Cancelled end it.
+	"Implementation Configuration": {
+		"on_update": "phamos.configurator.followups.engine.on_configuration_update",
+	},
 	# Personal Cockpit: closed-on stamp, reschedule count, per-user refresh (#1553).
 	# Closing or rescheduling a checklist item's ToDo updates the item (#1625).
 	"ToDo": {
@@ -652,11 +670,17 @@ scheduler_events = {
     "weekly": [
         # Personal Cockpit: checklists left behind by ToDos deleted without hooks (#1554)
         "phamos.cockpits.maintenance.cleanup_orphan_todo_checklists",
+        # Implementation Doctype library: doctypes of every module from its repository (#2267)
+        "phamos.implementation.doctype_fetch.fetch_all",
     ],
     "monthly": [
         "phamos.api.send_monthly_comment_summary"
     ],
     "cron": {
+        # Configurator follow-ups (#1787): send what is due, remind, pause. Working days at 08:00, never at night.
+        "0 8 * * 1-5": [
+            "phamos.configurator.followups.engine.send_due_followups",
+        ],
         # Weekly customer report — every Monday at 07:00 server time.
         "0 7 * * 1": [
             "phamos.gitlab_integration.generate_weekly_report.send_weekly_reports_for_all_implementations",
@@ -773,6 +797,8 @@ user_data_fields = [
 	{"doctype": "Idea Vote", "filter_by": "user"},
 	# Phriend's rating questions and answers (#2014)
 	{"doctype": "Phriend Feedback", "filter_by": "user", "redact_fields": ["comment"]},
+	# Configurator follow-ups and their answers, by the prospect's address (#1787)
+	{"doctype": "Configurator Follow-up", "filter_by": "contact_email"},
 ]
 
 # Authentication and authorization

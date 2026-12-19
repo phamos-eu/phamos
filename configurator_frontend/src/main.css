@@ -1,0 +1,19 @@
+/* frappe-ui's tokens and Tailwind; not @spa/main.css, which brings the cockpits' Gantt styles. */
+@import "frappe-ui/src/style.css";
+
+html,
+body,
+#app {
+	min-height: 100%;
+}
+
+body {
+	margin: 0;
+	/* frappe-ui tokens are hex; use var(--token) — never rgb(var(--token)) */
+	background: var(--surface-gray-1);
+	color: var(--ink-gray-9);
+}
+
+html[data-theme="dark"] {
+	color-scheme: dark;
+}

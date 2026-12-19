@@ -268,7 +268,8 @@
 .wp-person-name { font-size: 16px; font-weight: 600; color: var(--wp-ink); }
 
 .wp-person-contact { margin-top: 12px; align-self: flex-start; }
-.wp-aside-cta { width: 100%; }
+/* Longer labels (German) wrap instead of overflowing the fixed button height (#931). */
+.wp-aside-cta { width: 100%; height: auto; min-height: 32px; padding-block: 8px; line-height: 1.3; text-align: center; }
 /* Stats in the sidebar: label above value, one per row. */
 .wp-stats { margin: 0; padding: 0; }
 .wp-stat { padding: 0; margin-top: 16px; }

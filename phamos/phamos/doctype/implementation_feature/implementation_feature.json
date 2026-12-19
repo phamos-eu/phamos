@@ -33,6 +33,7 @@
   "progress",
   "doctypes_section",
   "doctypes",
+  "modules_touched_html",
   "description_section",
   "description"
  ],
@@ -227,6 +228,11 @@
    "description": "The doctypes, reports, print formats and scripts built or changed for this feature (Implementation Doctype library)."
   },
   {
+   "fieldname": "modules_touched_html",
+   "fieldtype": "HTML",
+   "label": "Modules Touched"
+  },
+  {
    "fieldname": "description_section",
    "fieldtype": "Section Break",
    "label": "Description"
@@ -239,7 +245,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-18 20:00:00.000000",
+ "modified": "2026-11-30 19:32:56.892181",
  "modified_by": "Administrator",
  "module": "Phamos",
  "name": "Implementation Feature",

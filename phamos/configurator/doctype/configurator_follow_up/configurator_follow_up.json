@@ -1,0 +1,302 @@
+{
+ "actions": [],
+ "autoname": "format:CFU-{#####}",
+ "creation": "2026-12-01 20:00:00.000000",
+ "description": "One mail with a short set of questions, sent after a configuration was sent to phamos and the prospect agreed (#1787).",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "configuration",
+  "question_set",
+  "set_version",
+  "column_break_set",
+  "status",
+  "skip_reason",
+  "sequence",
+  "part",
+  "part_count",
+  "dates_section",
+  "scheduled_on",
+  "sent_on",
+  "opened_on",
+  "column_break_dates",
+  "started_on",
+  "completed_on",
+  "response_hours",
+  "reminder_count",
+  "last_reminder_on",
+  "answers_section",
+  "answers",
+  "ai_used",
+  "column_break_ai",
+  "ai_tool",
+  "links_section",
+  "reference",
+  "communication",
+  "todo",
+  "column_break_links",
+  "contact_email",
+  "language"
+ ],
+ "fields": [
+  {
+   "fieldname": "configuration",
+   "fieldtype": "Link",
+   "label": "Configuration",
+   "options": "Implementation Configuration",
+   "reqd": 1,
+   "search_index": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "read_only": 1,
+   "description": "The configuration these questions follow up on."
+  },
+  {
+   "fieldname": "question_set",
+   "fieldtype": "Data",
+   "label": "Question Set",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "read_only": 1,
+   "description": "Key of the question set, e.g. prior_erp_experience; kickoff for the first mail."
+  },
+  {
+   "fieldname": "set_version",
+   "fieldtype": "Int",
+   "label": "Set Version",
+   "read_only": 1,
+   "description": "Version of the set's definition that was asked."
+  },
+  {
+   "fieldname": "column_break_set",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Planned\nSent\nOpened\nStarted\nCompleted\nSkipped\nPaused\nExpired\nOpted out",
+   "default": "Planned",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "search_index": 1,
+   "description": "Planned: not sent yet. Sent, Opened, Started: waiting for answers. Paused: on hold. Completed: answered. Skipped, Expired, Opted out: no longer asked."
+  },
+  {
+   "fieldname": "skip_reason",
+   "fieldtype": "Data",
+   "label": "Skip Reason",
+   "read_only": 1,
+   "description": "Why the set was skipped: no_consent, no_matching_reference, superseded, won or by_sales."
+  },
+  {
+   "fieldname": "sequence",
+   "fieldtype": "Int",
+   "label": "Sequence",
+   "read_only": 1,
+   "description": "Position in the chain, in the order the prospect chose."
+  },
+  {
+   "fieldname": "part",
+   "fieldtype": "Int",
+   "label": "Part",
+   "default": "1",
+   "read_only": 1,
+   "description": "Which part of the set this mail is."
+  },
+  {
+   "fieldname": "part_count",
+   "fieldtype": "Int",
+   "label": "Parts",
+   "default": "1",
+   "read_only": 1,
+   "description": "How many parts the set has. Sets with many modules come in parts of four."
+  },
+  {
+   "fieldname": "dates_section",
+   "fieldtype": "Section Break",
+   "label": "Dates"
+  },
+  {
+   "fieldname": "scheduled_on",
+   "fieldtype": "Datetime",
+   "label": "Scheduled On",
+   "description": "When the mail goes out (Planned) or comes back after a pause (Paused)."
+  },
+  {
+   "fieldname": "sent_on",
+   "fieldtype": "Datetime",
+   "label": "Sent On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "opened_on",
+   "fieldtype": "Datetime",
+   "label": "Opened On",
+   "read_only": 1,
+   "description": "When the prospect first opened the link."
+  },
+  {
+   "fieldname": "column_break_dates",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "started_on",
+   "fieldtype": "Datetime",
+   "label": "Started On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "completed_on",
+   "fieldtype": "Datetime",
+   "label": "Completed On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "response_hours",
+   "fieldtype": "Float",
+   "label": "Response Hours",
+   "precision": "1",
+   "read_only": 1,
+   "description": "Hours from sending to completion."
+  },
+  {
+   "fieldname": "reminder_count",
+   "fieldtype": "Int",
+   "label": "Reminders",
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_reminder_on",
+   "fieldtype": "Datetime",
+   "label": "Last Reminder On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "answers_section",
+   "fieldtype": "Section Break",
+   "label": "Answers"
+  },
+  {
+   "fieldname": "answers",
+   "fieldtype": "Table",
+   "label": "Answers",
+   "options": "Configurator Follow-up Answer",
+   "read_only": 1
+  },
+  {
+   "fieldname": "ai_used",
+   "fieldtype": "Select",
+   "label": "AI Used",
+   "options": "\nNo\nPartly\nMostly",
+   "read_only": 1,
+   "description": "Whether the prospect used an AI assistant for the answers."
+  },
+  {
+   "fieldname": "column_break_ai",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "ai_tool",
+   "fieldtype": "Data",
+   "label": "AI Tool",
+   "read_only": 1
+  },
+  {
+   "fieldname": "links_section",
+   "fieldtype": "Section Break",
+   "label": "Links"
+  },
+  {
+   "fieldname": "reference",
+   "fieldtype": "Link",
+   "label": "Reference",
+   "options": "Implementation Web Profile",
+   "description": "The customer reference offered to read (reference set only)."
+  },
+  {
+   "fieldname": "communication",
+   "fieldtype": "Link",
+   "label": "Invite",
+   "options": "Communication",
+   "read_only": 1,
+   "description": "The mail with the link to the questions."
+  },
+  {
+   "fieldname": "todo",
+   "fieldtype": "Link",
+   "label": "Open ToDo",
+   "options": "ToDo",
+   "read_only": 1,
+   "description": "The open assignment for the sales contact, if this needs attention."
+  },
+  {
+   "fieldname": "column_break_links",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "contact_email",
+   "fieldtype": "Data",
+   "label": "Contact Email",
+   "options": "Email",
+   "search_index": 1,
+   "read_only": 1,
+   "description": "The prospect's address, copied from the configuration. Used for data protection requests."
+  },
+  {
+   "fieldname": "language",
+   "fieldtype": "Select",
+   "label": "Language",
+   "options": "de\nen",
+   "default": "de",
+   "read_only": 1
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-01 20:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Configurator",
+ "name": "Configurator Follow-up",
+ "naming_rule": "Expression",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "report": 1,
+   "print": 1,
+   "export": 1,
+   "write": 1,
+   "delete": 1,
+   "create": 1
+  },
+  {
+   "role": "Sales Manager",
+   "read": 1,
+   "report": 1,
+   "print": 1,
+   "export": 1,
+   "write": 1
+  },
+  {
+   "role": "Sales User",
+   "read": 1,
+   "report": 1,
+   "print": 1,
+   "export": 1
+  },
+  {
+   "role": "phamos Implementation",
+   "read": 1,
+   "report": 1,
+   "print": 1,
+   "export": 1
+  }
+ ],
+ "show_title_field_in_link": 0,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "question_set",
+ "track_changes": 1
+}

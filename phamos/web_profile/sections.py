@@ -571,7 +571,8 @@ def load_modules(lang):
 		item["search"] = item["title"].lower()
 		item["summary"] = localized(r, "summary", lang)
 		item["body"] = localized(r, "content", lang)
-		item["data"] = {"complexity": r.complexity, "duration": _duration(r.typical_duration), "key_person": r.key_person}
+		item["data"] = {"complexity": r.complexity, "duration": _duration(r.typical_duration), "key_person": r.key_person,
+			"module": r.module}  # Implementation Module: dependencies and popularity (#2244)
 		items.append(item)
 	return items
 
@@ -997,8 +998,18 @@ def build_profile(item, lang):
 			facts.append({"label": _("Complexity"), "value": _(item.data["complexity"])})
 		if item.data.get("duration"):
 			facts.append({"label": _("Typical duration"), "value": item.data["duration"]})
-		overview = [_("{0} is an ERPNext module that phamos introduces step by step, together with the people who will use it.").format(item.title)]
+		module = item.data.get("module") or frappe.db.get_value("Module Web Profile", item.name, "module")
+		popularity = module_popularity_label(module)
+		if popularity:  # a relative label only, never a number (#2244)
+			facts.append({"label": _("Popularity"), "value": popularity})
+		is_app = module and (frappe.db.get_value("Implementation Module", module, "kind") or "ERPNext module") != "ERPNext module"
+		overview = [(_("{0} is an app for ERPNext that phamos introduces step by step, together with the people who will use it.") if is_app
+			else _("{0} is an ERPNext module that phamos introduces step by step, together with the people who will use it.")).format(item.title)]
 		# Content first (projects, industries), the people afterwards; the sidebar keeps the key person.
+		together = works_best_together_tiles(module, lang)
+		if together:
+			sections.append({"title": _("Works best together with"), "tiles": together, "count": len(together), "see_all": None,
+				"intro": _("Modules and apps that {0} works best with, and why.").format(item.title)})
 		add_related(_("Implementations"), _("Projects in which {0} was introduced.").format(item.title),
 			"implementations", facet="module", values=[item.slug])
 		add_related(_("Industries"), _("Industries where {0} plays a central role.").format(item.title),
@@ -1091,6 +1102,9 @@ def build_profile(item, lang):
 			"customers", facet="industry", values=[item.slug])
 		schema = {"@type": "Thing", "name": item.title}
 
+	if section in ("modules", "industries") and not cta:
+		cta = configurator_cta(lang)
+
 	facts = [f for f in facts if f.get("value") or f.get("links")]
 	profile = {"facts": facts, "overview": " ".join(o for o in overview if o), "related": sections, "cta": cta,
 		"schema": schema, "key_people": key_people(item, lang), "faqs": faqs(item, lang),
@@ -1100,6 +1114,50 @@ def build_profile(item, lang):
 	if section == "events":
 		profile.update(extra)
 	return _dedupe(item, profile)
+
+
+def configurator_cta(lang):
+	"""The sidebar link to the configurator (#931), only while guests may use it."""
+	# Local imports: phamos.configurator.web imports this module (module cards).
+	from phamos.configurator.web import guests_enabled
+	from phamos.hooks import CONFIGURATOR_ROUTES
+
+	if not guests_enabled():
+		return None
+	route = CONFIGURATOR_ROUTES.get(lang, CONFIGURATOR_ROUTES["en"])
+	return {"label": _("Put your implementation together (10 min.)"), "url": f"/{route}"}
+
+
+# How strongly a module depends on another, as shown on the module page (#2244).
+DEPENDENCY_STRENGTH = {"High": "Strong dependency", "Medium": "Medium dependency", "Low": "Light dependency"}
+
+
+def works_best_together_tiles(module, lang):
+	"""Tiles for the modules ``module`` works best together with (Implementation Module > Works Best
+	Together With): the module's card with the reason as subtitle and the strength as chip. A module
+	without a published page gets a card without a link (phamos/phamos#2244)."""
+	from phamos.configurator.catalog import dependencies
+
+	if not module:
+		return []
+	pages = {m.data.get("module") or m.name: m for m in get_items("modules", lang)}
+	tiles = []
+	for dep in dependencies(module, lang):
+		page = pages.get(dep.module)
+		tile = dict(page) if page else _item("modules", frappe._dict(name=dep.module), lang, _(dep.module), None)
+		if not page:
+			tile["url"] = None
+		tile.update(subtitle=dep.reason, chips=[_(DEPENDENCY_STRENGTH.get(dep.strength, dep.strength))])
+		tiles.append(frappe._dict(tile))
+	return tiles
+
+
+def module_popularity_label(module):
+	"""The translated public popularity label of a module, or None (no numbers on the website)."""
+	from phamos.configurator.catalog import popularity, popularity_label
+
+	label = popularity_label(popularity(module).share) if module else None
+	return _(label) if label else None
 
 
 def faqs(item, lang):

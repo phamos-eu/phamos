@@ -28,6 +28,23 @@ class ImplementationFeature(Document):
 			return None
 		return round(100 * sum(1 for state in states if state == "closed") / len(states))
 
+	def onload(self):
+		self.set_onload("modules_touched", self.modules_touched())
+
+	def modules_touched(self):
+		"""Modules this feature's doctypes belong to (#2267): its own module first, every other module as
+		partially needed, each with the doctypes that pull it in. Rendered on the form, not stored."""
+		names = [row.implementation_doctype for row in self.doctypes if row.implementation_doctype]
+		if not names:
+			return []
+		by_module = {}
+		for entry in frappe.get_all("Implementation Doctype", filters={"name": ["in", names]},
+				fields=["name", "doctype_name", "module"]):
+			by_module.setdefault(entry.module or "", []).append(entry.doctype_name)
+		order = sorted(by_module, key=lambda module: (module != (self.module or ""), module == "", module))
+		return [{"module": module, "own": module == (self.module or "") and bool(module),
+			"doctypes": sorted(by_module[module])} for module in order]
+
 	def validate(self):
 		self.validate_origin()
 		self.set_customer()

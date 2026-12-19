@@ -9,12 +9,18 @@
   "kind",
   "column_break_head",
   "module",
+  "description_source",
+  "retired",
+  "last_seen",
   "reusable",
   "showcase",
   "showcase_reviewed_by",
   "description_section",
   "description",
   "screenshots",
+  "links_section",
+  "links_to_html",
+  "links_to",
   "used_in_section",
   "used_in_implementations"
  ],
@@ -43,7 +49,7 @@
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Kind",
-   "options": "New DocType\nCustomization\nReport\nPrint Format\nWorkflow\nScript\nIntegration",
+   "options": "New DocType\nCustomization\nReport\nPrint Format\nWorkflow\nScript\nIntegration\nStandard DocType",
    "default": "New DocType"
   },
   {
@@ -56,6 +62,30 @@
    "in_standard_filter": 1,
    "label": "Module",
    "options": "Implementation Module"
+  },
+  {
+   "fieldname": "description_source",
+   "fieldtype": "Select",
+   "label": "Description Source",
+   "options": "\nDoctype\nAI\nphamos",
+   "read_only": 1,
+   "in_standard_filter": 1,
+   "description": "Who wrote the description: the doctype's own definition, Claude (AI) or someone at phamos. Editing the description makes it phamos."
+  },
+  {
+   "fieldname": "retired",
+   "fieldtype": "Check",
+   "label": "Retired",
+   "read_only": 1,
+   "in_standard_filter": 1,
+   "description": "Set by Fetch doctypes when the doctype is no longer in its app. Retired entries stay so features keep their link, but are not offered for new ones."
+  },
+  {
+   "fieldname": "last_seen",
+   "fieldtype": "Datetime",
+   "label": "Last Seen",
+   "read_only": 1,
+   "description": "When Fetch doctypes last found this doctype in its app."
   },
   {
    "fieldname": "reusable",
@@ -98,6 +128,25 @@
    "options": "Implementation Doctype Screenshot"
   },
   {
+   "fieldname": "links_section",
+   "fieldtype": "Section Break",
+   "label": "Links To",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "links_to_html",
+   "fieldtype": "HTML",
+   "label": "Links To"
+  },
+  {
+   "fieldname": "links_to",
+   "fieldtype": "JSON",
+   "label": "Links To (data)",
+   "hidden": 1,
+   "read_only": 1,
+   "description": "Doctypes this one links to, from its Link fields and those of its child tables. Set by Fetch doctypes."
+  },
+  {
    "fieldname": "used_in_section",
    "fieldtype": "Section Break",
    "label": "Used In"
@@ -121,7 +170,7 @@
    "is_child_table": 1
   }
  ],
- "modified": "2026-11-18 20:00:00.000000",
+ "modified": "2026-11-30 19:32:56.892181",
  "modified_by": "Administrator",
  "module": "Phamos",
  "name": "Implementation Doctype",
