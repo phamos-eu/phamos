@@ -62,6 +62,7 @@
 					:screens="screens"
 					:stages="stages"
 					:lang="lang"
+					:home-url="homeUrl"
 					@edit="editStage"
 					@goto="goto"
 				/>

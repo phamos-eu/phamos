@@ -1,6 +1,10 @@
 <template>
 	<!-- Stage H (#2246): everything on one page, each part with a way back to change it. -->
 	<div class="flex flex-col gap-6">
+		<!-- Website only (#931): until stage G the rough figures on /pricing are the only numbers. -->
+		<p v-if="homeUrl" class="text-base text-ink-gray-7">
+			<a href="/pricing" class="underline">{{ __("Rough figures for an implementation are on our pricing page.") }}</a>
+		</p>
 		<section v-for="part in parts" :key="part.stage" class="flex flex-col gap-2">
 			<div class="flex items-baseline justify-between gap-2 border-b border-outline-gray-2 pb-1">
 				<h2 class="text-lg font-semibold text-ink-gray-9">{{ part.title }}</h2>
@@ -41,6 +45,8 @@ const props = defineProps({
 	screens: { type: Array, required: true },
 	stages: { type: Array, required: true },
 	lang: { type: String, default: "en" },
+	// Set on the website, empty in the cockpit.
+	homeUrl: { type: String, default: "" },
 })
 defineEmits(["edit", "goto"])
 
