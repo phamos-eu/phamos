@@ -487,10 +487,13 @@ def resume_timer(name):
 
 
 @frappe.whitelist()
-def stop_timer(name, result, percent_billable=None, activity_type=None, manual_end_time=None, value_add=100, gitlab_issue_ref=None):
+def stop_timer(name, result, percent_billable=None, activity_type=None, manual_end_time=None, value_add=100, gitlab_issue_ref=None, working_mode=None):
     """Stop and submit. `gitlab_issue_ref`: GitLab ticket picked or pasted on Stop; without it,
     URLs in Goal / Result are used. Either way child and parent issue are worked out."""
     doc = frappe.get_doc("Timesheet Record", name)
+    # Checked first: a stop over the time limit is only saved, and submitted later without asking (#2408).
+    if not (working_mode or doc.working_mode):
+        frappe.throw(_("Please pick a Working Mode."))
     end_time = get_datetime(manual_end_time) if manual_end_time else now_datetime()
 
     # Close any open row (work or break)
@@ -522,6 +525,8 @@ def stop_timer(name, result, percent_billable=None, activity_type=None, manual_e
     doc.value_add = cstr(value_add)
     if activity_type:
         doc.activity_type = activity_type
+    if working_mode:
+        doc.working_mode = working_mode
 
     time_limit_status = compute_time_limit_status(doc)
     if time_limit_status.get("exceeds"):
@@ -546,7 +551,7 @@ def stop_timer(name, result, percent_billable=None, activity_type=None, manual_e
             continue
 
         extra = frappe.new_doc("Timesheet Record")
-        for field in ["project", "customer", "employee", "activity_type", "goal",
+        for field in ["project", "customer", "employee", "activity_type", "working_mode", "goal",
                       "gitlab_issue", "gitlab_parent_issue", "expected_time", "result",
                       "percent_billable", "value_add"]:
             extra.set(field, doc.get(field))
@@ -577,11 +582,13 @@ def get_gitlab_labels():
 
 
 @frappe.whitelist()
-def create_break_timesheet(from_time, to_time=None, project=None, goal=None, result=None, percent_billable=None, activity_type=None, value_add=100, gitlab_issue_ref=None):
+def create_break_timesheet(from_time, to_time=None, project=None, goal=None, result=None, percent_billable=None, activity_type=None, value_add=100, gitlab_issue_ref=None, working_mode=None):
     user = frappe.session.user
     employee = frappe.db.get_value("Employee", {"user_id": user}, ["name", "activity_type"], as_dict=True)
     if not employee:
         frappe.throw(_("No Employee record linked to your user account."))
+    if not working_mode:
+        frappe.throw(_("Please pick a Working Mode."))
 
     from_dt = get_datetime(from_time)
     to_dt = get_datetime(to_time) if to_time else now_datetime()
@@ -593,6 +600,7 @@ def create_break_timesheet(from_time, to_time=None, project=None, goal=None, res
     ts.customer = customer
     ts.employee = employee.name
     ts.activity_type = activity_type or employee.activity_type
+    ts.working_mode = working_mode
     ts.goal = goal
     ts.result = result
     link_gitlab_issues(ts, reference=gitlab_issue_ref, texts=(goal, result))

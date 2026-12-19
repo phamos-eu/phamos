@@ -9,6 +9,7 @@
   "project",
   "employee",
   "customer",
+  "working_mode",
   "activity_type",
   "task",
   "timesheet_record_color",
@@ -200,6 +201,15 @@
    "no_copy": 1,
    "options": "GitLab Issue",
    "read_only": 1
+  },
+  {
+   "description": "Who you worked with. Required to submit.",
+   "fieldname": "working_mode",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Working Mode",
+   "options": "Working Mode"
   }
  ],
  "grid_page_length": 50,

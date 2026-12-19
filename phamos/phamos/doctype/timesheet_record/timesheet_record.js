@@ -67,6 +67,10 @@ frappe.ui.form.on('Timesheet Record', {
 			});
 		});
 	},
+	setup: function(frm) {
+		// Only the working modes still offered (#2408).
+		frm.set_query("working_mode", () => ({ filters: { disabled: 0 } }));
+	},
 	refresh: function(frm) {
 		if(!frm.is_new() && frm.doc.docstatus==0) {
 			frm.add_custom_button(__('Mark Complete'), function() {
@@ -123,9 +127,16 @@ frappe.ui.form.on('Timesheet Record', {
 				label: 'What I did ', fieldname: 'result',
 				fieldtype: 'Small Text', reqd: 1
 			},
+			{
+				label: __('Working Mode'), fieldname: 'working_mode',
+				fieldtype: 'Link', options: 'Working Mode', reqd: 1,
+				default: frm.doc.working_mode,
+				get_query: () => ({ filters: { disabled: 0 } }),
+			},
 		], (values) => {
 			if (values.to_time > frm.doc.from_time) {
 				frm.set_value("result", values.result);
+				frm.set_value("working_mode", values.working_mode);
 				frm.set_value("to_time", values.to_time);
 				frappe.call({
 							method:"phamos.phamos.doctype.timesheet_record.timesheet_record.set_actual_time",

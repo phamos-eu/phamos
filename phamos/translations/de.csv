@@ -4795,3 +4795,20 @@ Phone,Telefon
 Put your implementation together (10 min.),Implementierung zusammenstellen (10 Min.)
 Rough figures for an implementation are on our pricing page.,Erste Richtwerte für eine Implementierung finden Sie auf unserer Preisseite.
 Row {0}: the felt depth must be between 0 and 10.,Zeile {0}: Die gefühlte Tiefe muss zwischen 0 und 10 liegen.
+Working Mode,Arbeitsweise
+Working Alone,Alleine arbeiten
+Working in the Team,Im Team arbeiten
+Working with Customer,Mit Kunden arbeiten
+Working with other External Party,Mit anderen Externen arbeiten
+Who did you work with?,Mit wem haben Sie gearbeitet?
+Who did you spend the break with?,Mit wem haben Sie die Pause verbracht?
+Please pick a Working Mode.,Bitte wählen Sie eine Arbeitsweise.
+Please pick a Working Mode to submit the timesheet record.,"Bitte wählen Sie eine Arbeitsweise, um den Zeiterfassungseintrag einzureichen."
+Could not load the working modes. Please reload the page.,Die Arbeitsweisen konnten nicht geladen werden. Bitte laden Sie die Seite neu.
+Who you worked with. Required to submit.,"Mit wem Sie gearbeitet haben. Zum Einreichen erforderlich."
+"Software development, working on issues, documentation, internal activities (HR, sales, accounting, ...).","Softwareentwicklung, Arbeit an Tickets, Dokumentation, interne Tätigkeiten (Personal, Vertrieb, Buchhaltung, …)."
+"Aligning on tasks, internal meetings on and off tasks.","Abstimmung zu Aufgaben, interne Besprechungen zu Aufgaben und darüber hinaus."
+"Consulting in weekly meetings, sales calls, on-site meetings of all kinds, discussing requirements.","Beratung in Wochenterminen, Vertriebsgespräche, Vor-Ort-Termine aller Art, Besprechen von Anforderungen."
+"Partners, suppliers, authorities or anyone else outside phamos who is not the customer.","Partner, Lieferanten, Behörden oder andere Externe außerhalb von phamos, die nicht der Kunde sind."
+Not permitted to read Working Modes.,Keine Berechtigung zum Lesen der Arbeitsweisen.
+No Working Mode is enabled. Please ask a Projects Manager to enable one.,Keine Arbeitsweise ist aktiviert. Bitte wenden Sie sich an einen Projektmanager.

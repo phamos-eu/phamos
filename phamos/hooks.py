@@ -354,6 +354,7 @@ after_migrate = [
 	"phamos.setup.implementation_cockpit.after_migrate",  # Implementation Cockpit role (#1671)
 	"phamos.setup.issue_chat_card.after_migrate",  # fields on the Issue chat's card (#2234)
 	"phamos.configurator.setup.after_migrate",  # follow-up consent on Lead, Lead Source "Configurator" (#2247)
+	"phamos.setup.timesheet_working_mode.after_migrate",  # Working Mode on the Timesheet row (#2408)
 ]
 
 # Uninstallation
