@@ -173,6 +173,17 @@
 				}"
 				data-testid="meeting-column"
 			>
+				<!-- Resize (#2414): the chat's column, by its right edge; the map and the call follow. -->
+				<div
+					v-if="inTiles"
+					class="meeting-column-resize absolute -right-2 bottom-3 top-3 z-10 w-3 cursor-ew-resize"
+					role="separator"
+					aria-orientation="vertical"
+					:title="__('Drag to make the chat wider or narrower')"
+					data-no-pan
+					data-testid="meeting-column-resize"
+					@pointerdown.stop.prevent="startColumnResize"
+				/>
 				<!-- In the mini map the map shows who is there; the chat gets the room. -->
 				<MeetingHuddle
 					v-if="!(cockpitOpen && dockRects?.chat)"
@@ -477,6 +488,7 @@
 						}"
 						data-no-pan
 						@pointerdown.capture="raise(`chat:${bubble.user}`)"
+						:hue="bubble.hue"
 						@send="(text, done) => sendMessage(bubble, text, done)"
 						@close="closeBubble(bubble.user)"
 						@call="openEncounterCall(bubble)"
@@ -939,7 +951,36 @@ const MINI_SHARE = 0.3
 const MINI_MIN = 260
 const MINI_MAX = 440
 const STAGE_PAD = 16
-const miniWidth = computed(() => Math.max(MINI_MIN, Math.min(MINI_MAX, view.width * MINI_SHARE)))
+// The chat's column in a meeting can be made wider or narrower (#2414), remembered in this browser;
+// it keeps room for the call.
+const COLUMN_KEY = "phamos_ophice_meeting_column"
+const COLUMN_MAX_SHARE = 0.6
+function readColumnWidth() {
+	const value = Number(localStorage.getItem(COLUMN_KEY))
+	return Number.isFinite(value) && value > 0 ? value : null
+}
+const columnWidth = ref(readColumnWidth())
+const miniWidth = computed(() =>
+	columnWidth.value
+		? Math.round(Math.max(MINI_MIN, Math.min(view.width * COLUMN_MAX_SHARE, columnWidth.value)))
+		: Math.max(MINI_MIN, Math.min(MINI_MAX, view.width * MINI_SHARE))
+)
+let columnFrom = null
+function startColumnResize(event) {
+	if (event.button !== 0) return
+	columnFrom = { x: event.clientX, width: miniWidth.value }
+	window.addEventListener("pointermove", onColumnResize)
+	window.addEventListener("pointerup", endColumnResize, { once: true })
+}
+function onColumnResize(event) {
+	columnWidth.value = columnFrom.width + event.clientX - columnFrom.x
+}
+function endColumnResize() {
+	window.removeEventListener("pointermove", onColumnResize)
+	columnWidth.value = miniWidth.value
+	localStorage.setItem(COLUMN_KEY, String(columnWidth.value))
+}
+onBeforeUnmount(() => window.removeEventListener("pointermove", onColumnResize))
 // `tile` and the cameras are set up below, once the background settings exist (#2089).
 
 // Where the meeting window sits, as shares of the stage (they follow the window size); the
@@ -1947,6 +1988,8 @@ async function openBubble(other, { focus = false, fromPeer = false, answer = fal
 		sending: false,
 		// The other person walked up (#2165): my call joins at once, with mic and camera off.
 		callOff: opening.callOff,
+		// The colour of the space where we met (#2414), or null outside every space.
+		hue: spaceHueAt(me.value),
 	})
 	bubbles[other.user] = bubble
 	try {
@@ -2111,6 +2154,13 @@ watch(
 )
 // Left with Esc or "Leave": no rejoining until walking out of that area.
 let meetingLeftHere = null
+
+/** The colour of the space (of any kind) this chip stands in, or null (#2414). */
+function spaceHueAt(chip) {
+	if (!chip) return null
+	const space = areas.value.find((a) => contains(a, chip.x + 0.5, chip.y + 0.5))
+	return space?.color_hue ?? null
+}
 
 function areaAt(chip) {
 	if (!chip) return null
@@ -3873,6 +3923,13 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+/* The chat column's resize edge (#2414): shows on hover. */
+.meeting-column-resize {
+	border-radius: 9999px;
+}
+.meeting-column-resize:hover {
+	background: rgba(148, 163, 184, 0.45);
+}
 /* Grid lines from the theme's outline token, so they follow light and dark mode. Only while
    areas are edited (#2067), in half tiles: the step areas snap to. */
 .ophice-grid {

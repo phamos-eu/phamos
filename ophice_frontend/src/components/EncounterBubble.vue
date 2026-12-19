@@ -5,7 +5,8 @@
 		class="encounter-bubble absolute z-20 flex flex-col rounded-xl border border-outline-gray-2 bg-surface-white text-ink-gray-9 shadow-xl"
 		role="dialog"
 		:aria-label="__('Chat with {0}', [peer.full_name])"
-		:class="inCall ? (movable ? 'cursor-move select-none' : 'w-[67rem]') : 'w-72'"
+		:class="inCall ? (movable ? 'cursor-move select-none' : 'w-[67rem]') : size ? '' : 'w-72'"
+		:style="{ ...areaTint(hue), ...(!inCall && size ? { width: `${size.width}px`, height: `${size.height}px` } : {}) }"
 		data-testid="encounter-bubble"
 		@keydown.stop
 		@keydown.escape.prevent="emit('close')"
@@ -43,8 +44,8 @@
 
 		<!-- With the call (#2108): the chat on the left (it takes what the video leaves), the video on
 		     the right in the width the parent works out. -->
-		<div class="flex min-h-0" :class="inCall ? 'flex-1 flex-row' : 'flex-col'">
-			<div class="relative flex min-h-0 flex-col" :class="inCall ? 'min-w-0 flex-1 border-r border-outline-gray-2' : ''">
+		<div class="flex min-h-0" :class="inCall ? 'flex-1 flex-row' : size ? 'flex-1 flex-col' : 'flex-col'">
+			<div class="relative flex min-h-0 flex-col" :class="inCall ? 'min-w-0 flex-1 border-r border-outline-gray-2' : size ? 'flex-1' : ''">
 				<!-- The line between chat and video (#2135): drag it, or arrow keys when focused. The
 				     video gets no narrower than 1:1; the parent keeps the width. -->
 				<div
@@ -73,7 +74,7 @@
 				<div
 					ref="list"
 					class="min-h-[3rem] space-y-1.5 overflow-y-auto px-3 py-2 text-sm"
-					:class="inCall ? 'flex-1' : 'max-h-48'"
+					:class="inCall || size ? 'flex-1' : 'max-h-48'"
 				>
 					<p v-if="loading" class="text-ink-gray-5">
 						{{ __("Opening the chat…") }}
@@ -134,6 +135,23 @@
 			</div>
 
 		</div>
+		<!-- Without the call (#2414): resize by the corner bottom right; remembered for every chat. -->
+		<template v-if="!inCall">
+			<div
+				class="absolute -bottom-1 -right-1 z-10 h-4 w-4 cursor-nwse-resize"
+				:title="__('Drag to resize')"
+				data-no-drag
+				data-testid="bubble-resize"
+				@pointerdown.stop.prevent="startResize"
+			/>
+			<svg
+				viewBox="0 0 16 16"
+				class="pointer-events-none absolute bottom-0.5 right-0.5 z-10 h-3.5 w-3.5 text-ink-gray-5"
+				aria-hidden="true"
+			>
+				<path d="M14 6 6 14M14 10l-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none" />
+			</svg>
+		</template>
 		<!-- Resize by every edge and corner (#2108); the parent keeps the size. -->
 		<template v-if="movable">
 			<div
@@ -157,7 +175,9 @@
 </template>
 
 <script setup>
-import { computed, nextTick, ref, watch } from "vue"
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
+import { keepTypingFocus } from "../utils/keepTypingFocus.js"
+import { areaTint } from "../utils/ophiceColor.js"
 import UserAvatar from "@spa/components/UserAvatar.vue"
 import VideoCall from "./VideoCall.vue"
 import MeetingHuddle from "./MeetingHuddle.vue"
@@ -191,6 +211,8 @@ const props = defineProps({
 	videoWidth: { type: Number, default: 0 },
 	/** I was approached: the call joins with mic and camera off (#2165). */
 	callStartsOff: { type: Boolean, default: false },
+	/** The colour of the space where we met (#2414), or null: the bubble is tinted in it. */
+	hue: { type: Number, default: null },
 })
 const emit = defineEmits(["send", "close", "call", "move-start", "resize-start", "split-by"])
 // One arrow key press on the line between chat and video, in px.
@@ -222,6 +244,48 @@ const input = ref(null)
 // The call shows here unless it moved into its own window.
 const inCall = computed(() => !!props.video && !props.inWindow)
 const firstName = computed(() => (props.peer.full_name || "").split(" ")[0] || props.peer.full_name)
+
+// Size without the call (#2414): one for every 1:1 chat, remembered in this browser; null is the
+// default (18rem wide, as high as the messages).
+const SIZE_KEY = "phamos_ophice_bubble_size"
+const MIN_SIZE = { width: 220, height: 140 }
+const MAX_SIZE = { width: 720, height: 720 }
+function readSize() {
+	try {
+		const s = JSON.parse(localStorage.getItem(SIZE_KEY) || "null")
+		return s && Number.isFinite(s.width) && Number.isFinite(s.height) ? s : null
+	} catch {
+		return null
+	}
+}
+const size = ref(readSize())
+let resizeFrom = null
+function startResize(event) {
+	if (event.button !== 0) return
+	const box = event.currentTarget.parentElement
+	resizeFrom = { x: event.clientX, y: event.clientY, width: box.offsetWidth, height: box.offsetHeight }
+	window.addEventListener("pointermove", onResize)
+	window.addEventListener("pointerup", endResize, { once: true })
+}
+function onResize(event) {
+	const fit = (value, key) => Math.round(Math.max(MIN_SIZE[key], Math.min(MAX_SIZE[key], value)))
+	size.value = {
+		width: fit(resizeFrom.width + event.clientX - resizeFrom.x, "width"),
+		height: fit(resizeFrom.height + event.clientY - resizeFrom.y, "height"),
+	}
+}
+function endResize() {
+	window.removeEventListener("pointermove", onResize)
+	if (size.value) localStorage.setItem(SIZE_KEY, JSON.stringify(size.value))
+}
+
+// The chat keeps the cursor until I leave it myself (#2414): Jitsi taking it on join gives it back.
+let stopKeeping = null
+onMounted(() => (stopKeeping = keepTypingFocus(() => input.value)))
+onBeforeUnmount(() => {
+	stopKeeping?.()
+	window.removeEventListener("pointermove", onResize)
+})
 
 // Never disabled while sending: a disabled field drops the focus, and the next message should
 // follow with just Enter again. send() ignores Enter until the last message went out.
