@@ -305,6 +305,9 @@ class TestConfiguratorFollowups(FollowupTestBase):
 		self.assertIsNone(followups._clean_value(question, "nan"))
 		self.assertIsNone(followups._clean_value(question, "inf"))
 		self.assertEqual(followups._clean_value(question, "12"), "12")
+		self.assertIsNone(followups._clean_value(question, "1e30"), "too large for an Int field")
+		self.assertIsNone(followups._clean_value(question, "-1e30"))
+		self.assertEqual(followups._clean_value(question, str(10**9)), str(10**9))
 		self.assertIsNone(followups._clean_value({"key": "d", "type": "date"}, "2030-02-31"))
 
 	# --- kick-off and the order ----------------------------------------------------------------------------------
