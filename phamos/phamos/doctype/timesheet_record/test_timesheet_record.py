@@ -540,6 +540,21 @@ class TestValueAddAndBillingRules(FrappeTestCase):
 		values = frappe.db.get_value("Timesheet Record", name, ["percent_billable", "value_add"])
 		self.assertEqual(tuple(values), ("50", "25"))
 
+	def test_stop_timer_without_working_mode_saves_nothing(self):
+		# Checked before the time-limit branch, which only saves the record (#2408).
+		name = self._start(self.billable)["name"]
+		with self.assertRaisesRegex(frappe.ValidationError, "Working Mode"):
+			dap.stop_timer(name, "Done", activity_type=self.activity_type)
+		self.assertEqual(frappe.db.get_value("Timesheet Record", name, ["docstatus", "result"]), (0, None))
+
+	def test_break_timesheet_needs_a_working_mode(self):
+		frappe.set_user(self.USER)
+		with self.assertRaisesRegex(frappe.ValidationError, "Working Mode"):
+			dap.create_break_timesheet(
+				"2026-05-10 09:00:00", "2026-05-10 09:30:00", project=self.internal, goal="Call", result="Agreed",
+				activity_type=self.activity_type,
+			)
+
 	def test_break_timesheet_stores_value_add(self):
 		frappe.set_user(self.USER)
 		with patch("phamos.phamos.doctype.timesheet_record.timesheet_record.TimesheetRecord.create_timesheet"):

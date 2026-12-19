@@ -24,6 +24,9 @@
 				{{ option.label }}
 			</label>
 		</div>
+		<p v-if="loaded && !options.length" class="text-xs text-ink-red-4">
+			{{ __("Could not load the working modes. Please reload the page.") }}
+		</p>
 	</div>
 </template>
 
@@ -37,6 +40,8 @@ import { workingModeOptions } from "@spa/utils/workingMode.js"
 const props = defineProps({
 	modelValue: { type: String, default: "" },
 	modes: { type: Array, default: () => [] },
+	// Set once the dialog's options call has answered, so no error shows while it loads.
+	loaded: { type: Boolean, default: false },
 })
 const emit = defineEmits(["update:modelValue"])
 

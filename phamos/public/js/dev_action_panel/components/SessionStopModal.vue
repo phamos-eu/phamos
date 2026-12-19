@@ -28,7 +28,7 @@ const labels = {
 };
 
 const result = ref("");
-const workingMode = ref(props.session?.working_mode || "");
+const workingMode = ref("");
 const valueAdd = ref(VALUE_ADD_DEFAULT);
 // The project's preset: 100 for a customer project, 0 for phamos' own (#1896).
 const percentBillable = ref(percentBillablePreset(props.session?.project_percent_billable));

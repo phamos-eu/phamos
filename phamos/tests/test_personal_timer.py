@@ -263,6 +263,11 @@ class TestPersonalTimer(FrappeTestCase):
 		self.assertEqual((doc.from_time, doc.to_time), (start, pause))
 		self.assertEqual(self._timesheet_span(doc.name), (start, pause))
 		self.assertEqual([self._timesheet_span(r) for r in outcome["extra_timesheets"]], [(resume, stop)])
+		# The record for the work after the break keeps the Working Mode, also on its Timesheet row (#2408).
+		extra = outcome["extra_timesheets"][0]
+		self.assertEqual(frappe.db.get_value("Timesheet Record", extra, "working_mode"), WORKING_MODE)
+		timesheet = frappe.db.get_value("Timesheet Record", extra, "timesheet")
+		self.assertEqual(frappe.db.get_value("Timesheet Detail", {"parent": timesheet}, "custom_working_mode"), WORKING_MODE)
 
 	def test_someone_elses_record_cannot_be_touched(self):
 		name = self._start(user=OTHER)["session"]["name"]

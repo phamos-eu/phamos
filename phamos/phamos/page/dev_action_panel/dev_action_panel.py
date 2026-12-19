@@ -491,6 +491,9 @@ def stop_timer(name, result, percent_billable=None, activity_type=None, manual_e
     """Stop and submit. `gitlab_issue_ref`: GitLab ticket picked or pasted on Stop; without it,
     URLs in Goal / Result are used. Either way child and parent issue are worked out."""
     doc = frappe.get_doc("Timesheet Record", name)
+    # Checked first: a stop over the time limit is only saved, and submitted later without asking (#2408).
+    if not (working_mode or doc.working_mode):
+        frappe.throw(_("Please pick a Working Mode."))
     end_time = get_datetime(manual_end_time) if manual_end_time else now_datetime()
 
     # Close any open row (work or break)
@@ -584,6 +587,8 @@ def create_break_timesheet(from_time, to_time=None, project=None, goal=None, res
     employee = frappe.db.get_value("Employee", {"user_id": user}, ["name", "activity_type"], as_dict=True)
     if not employee:
         frappe.throw(_("No Employee record linked to your user account."))
+    if not working_mode:
+        frappe.throw(_("Please pick a Working Mode."))
 
     from_dt = get_datetime(from_time)
     to_dt = get_datetime(to_time) if to_time else now_datetime()

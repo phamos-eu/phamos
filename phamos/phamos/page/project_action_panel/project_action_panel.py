@@ -273,6 +273,8 @@ def create_and_submit_timesheet(
         }
 
     except Exception as e:
+        # Undo the inserted draft when submit fails (e.g. no Working Mode), or it would block the next timer.
+        frappe.db.rollback()
         frappe.log_error(
             frappe.get_traceback(),
             "Create & Submit Timesheet Record ERROR"

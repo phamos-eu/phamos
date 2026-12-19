@@ -23,11 +23,15 @@ export function presetWorkingMode(current, options) {
 
 let pending = null
 
-// One request per page load, shared by every dialog; a failed request is tried again next time.
+// One request per page load, shared by every dialog; a failed or empty answer is asked again next time.
 export function loadWorkingModes(call = (args) => frappe.call(args)) {
 	if (!pending) {
 		pending = Promise.resolve(call({ method: WORKING_MODES_METHOD }))
-			.then((response) => response?.message || [])
+			.then((response) => {
+				const rows = response?.message || []
+				if (!rows.length) pending = null
+				return rows
+			})
 			.catch((error) => {
 				pending = null
 				throw error

@@ -1,6 +1,6 @@
 {
  "actions": [],
- "allow_rename": 1,
+ "allow_rename": 0,
  "autoname": "field:working_mode",
  "creation": "2026-12-19 20:00:00.000000",
  "description": "Who someone worked with during a Timesheet Record: alone, in the team, with the customer or with another external party (phamos/phamos#2408).",

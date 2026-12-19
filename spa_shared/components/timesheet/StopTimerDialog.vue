@@ -17,7 +17,7 @@
 					:label="__('What did you accomplish?') + ' *'"
 					:placeholder="__('Sent to the customer the next day.')"
 				/>
-				<WorkingModePicker v-model="workingMode" :modes="workingModes" />
+				<WorkingModePicker v-model="workingMode" :modes="workingModes" :loaded="workingModesLoaded" />
 				<FormControl v-model="activityType" type="select" size="sm" :label="__('Activity type') + ' *'" :options="activityOptions" />
 				<div class="grid grid-cols-2 gap-3">
 					<FormControl v-model="valueAdd" type="select" size="sm" :label="__('Value Add (%)')" :options="ratingOptions()" />
@@ -61,6 +61,7 @@ const activityType = ref("")
 const activityTypes = ref([])
 const workingMode = ref("")
 const workingModes = ref([])
+const workingModesLoaded = ref(false)
 const billable = ref("100")
 const valueAdd = ref(VALUE_ADD_DEFAULT)
 const endTime = ref("")
@@ -83,6 +84,7 @@ async function open() {
 	result.value = props.session?.result || ""
 	activityType.value = props.session?.activity_type || props.defaultActivityType || ""
 	workingMode.value = ""
+	workingModesLoaded.value = false
 	billable.value = billablePreset(props.session?.project_percent_billable)
 	valueAdd.value = VALUE_ADD_DEFAULT
 	endEdited.value = false
@@ -98,6 +100,8 @@ async function open() {
 		workingMode.value = presetWorkingMode(props.session?.working_mode, workingModes.value)
 	} catch {
 		activityTypes.value = activityType.value ? [activityType.value] : []
+	} finally {
+		workingModesLoaded.value = true
 	}
 }
 

@@ -41,6 +41,14 @@ describe("workingModes", () => {
 		expect(call).toHaveBeenCalledWith({ method: WORKING_MODES_METHOD })
 	})
 
+	it("asks again when no mode was enabled", async () => {
+		resetWorkingModesCache()
+		const call = vi.fn().mockResolvedValueOnce({ message: [] }).mockResolvedValueOnce({ message: rows })
+		expect(await loadWorkingModes(call)).toEqual([])
+		expect(await loadWorkingModes(call)).toEqual(rows)
+		expect(call).toHaveBeenCalledTimes(2)
+	})
+
 	it("is not hard-coded in the dialogs any more", async () => {
 		const fs = await import("fs")
 		const path = await import("path")

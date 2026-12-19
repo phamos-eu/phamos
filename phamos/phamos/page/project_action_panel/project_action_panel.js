@@ -126,8 +126,16 @@ function with_working_modes(callback) {
   frappe.call({
     method: "phamos.phamos.doctype.working_mode.working_mode.get_working_modes",
     callback: function (r) {
-      working_modes_cache = r.message || [];
-      callback(working_modes_cache);
+      let modes = r.message || [];
+      if (!modes.length) {
+        frappe.msgprint(__("No Working Mode is enabled. Please ask a Projects Manager to enable one."));
+        return;
+      }
+      working_modes_cache = modes;
+      callback(modes);
+    },
+    error: function () {
+      frappe.msgprint(__("Could not load the working modes. Please reload the page."));
     },
   });
 }

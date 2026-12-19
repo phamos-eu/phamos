@@ -22,6 +22,7 @@ const labels = {
 onMounted(async () => {
   try {
     options.value = workingModeOptions(await loadWorkingModes(), __);
+    if (!options.value.length) loadError.value = __("No Working Mode is enabled. Please ask a Projects Manager to enable one.");
     const preset = presetWorkingMode(props.modelValue, options.value);
     if (preset !== props.modelValue) emit("update:modelValue", preset);
   } catch (e) {

@@ -17,7 +17,7 @@
 			</div>
 			<form v-else class="space-y-4" @submit.prevent="resume(true)" @keydown.enter.ctrl.prevent="resume(true)" @keydown.enter.meta.prevent="resume(true)">
 				<FormControl v-model="project" type="select" size="sm" :label="__('Project') + ' *'" :options="projectOptions" />
-				<WorkingModePicker v-model="workingMode" :modes="workingModes" />
+				<WorkingModePicker v-model="workingMode" :modes="workingModes" :loaded="workingModesLoaded" />
 				<FormControl v-model="activityType" type="select" size="sm" :label="__('Activity type')" :options="activityOptions" />
 				<div class="grid grid-cols-2 gap-3">
 					<FormControl v-model="valueAdd" type="select" size="sm" :label="__('Value Add (%)')" :options="ratingOptions()" />
@@ -60,6 +60,7 @@ const project = ref("")
 const activityType = ref("")
 const workingMode = ref("")
 const workingModes = ref([])
+const workingModesLoaded = ref(false)
 const billable = ref("100")
 const valueAdd = ref(VALUE_ADD_DEFAULT)
 const goal = ref("")
@@ -88,6 +89,7 @@ async function open() {
 	result.value = ""
 	valueAdd.value = VALUE_ADD_DEFAULT
 	workingMode.value = ""
+	workingModesLoaded.value = false
 	project.value = props.session?.project || ""
 	billable.value = billablePreset(props.session?.project_percent_billable)
 	try {
@@ -103,6 +105,8 @@ async function open() {
 		workingModes.value = options.working_modes || []
 	} catch {
 		projects.value = [{ name: props.session.project, project_name: props.session.project_name }]
+	} finally {
+		workingModesLoaded.value = true
 	}
 }
 
