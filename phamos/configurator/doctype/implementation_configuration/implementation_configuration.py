@@ -18,6 +18,8 @@ from frappe.utils.nestedset import get_descendants_of
 
 
 MIN_LEVEL, MAX_LEVEL = 1, 6
+# Felt depth from the slider (#2381): 0 is "not given", 10 the deepest.
+MAX_FELT_DEPTH = 10
 SCHEMA_VERSIONS = {1}
 PRIORITY_KEYS = {"time": "Go-Live Date", "budget": "Budget", "scope": "Scope"}
 
@@ -42,6 +44,8 @@ class ImplementationConfiguration(Document):
 		for row in self.modules:
 			if not MIN_LEVEL <= cint(row.target_level) <= MAX_LEVEL:
 				frappe.throw(_("Row {0}: the target level must be between 1 and 6.").format(row.idx))
+			if not 0 <= cint(row.felt_depth) <= MAX_FELT_DEPTH:
+				frappe.throw(_("Row {0}: the felt depth must be between 0 and 10.").format(row.idx))
 			if row.module in seen:
 				frappe.throw(_("Module {0} is listed more than once.").format(row.module))
 			seen.add(row.module)
