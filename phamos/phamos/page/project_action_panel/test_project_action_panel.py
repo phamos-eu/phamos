@@ -123,7 +123,7 @@ class TestProjectActionPanelValueAdd(FrappeTestCase):
 			value_add="25",
 		)
 		self.assertEqual(created["status"], "success", created)
-		self.assertEqual(self._values(created["name"]), ("100", "25"))
+		self.assertEqual(self._values(created["name"]), (100, 25))
 
 	def test_update_and_submit_stores_value_add(self):
 		record = frappe.get_doc(
@@ -149,4 +149,4 @@ class TestProjectActionPanelValueAdd(FrappeTestCase):
 				value_add="75",
 			)
 		self.assertEqual(outcome, {"timesheet_name": record.name})
-		self.assertEqual(self._values(record.name), ("50", "75"))
+		self.assertEqual(self._values(record.name), (50, 75))

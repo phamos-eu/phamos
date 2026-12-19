@@ -13,6 +13,8 @@ phamos.patches.v1_0.fix_implementation_null_hrs
 execute:from phamos.patches.v1_0.fix_mis_status_for_existing_records_v2 import capture_legacy_links; capture_legacy_links()
 phamos.patches.v1_0.rename_marketing_event_registration_to_attendee
 
+phamos.patches.v1_0.timesheet_record_percent_to_int #2407
+
 [post_model_sync]
 phamos.patches.v1_0.migrate_person_web_profile_from_employee_profile
 phamos.patches.v1_0.move_web_profile_texts_to_content_rows
@@ -89,3 +91,4 @@ phamos.patches.v1_0.followup_subjects_name_the_part #1791
 phamos.patches.v1_0.seed_configurator_devices #2341
 phamos.patches.v1_0.copy_percent_billable_to_value_add
 phamos.patches.v1_0.set_timesheet_record_billable_hours
+phamos.patches.v1_0.seed_timesheet_percent_steps #2407

@@ -1,7 +1,8 @@
 <script setup>
 import { ref, computed } from "vue";
 import FrappeDatetime from "./FrappeDatetime.vue";
-import { RATING_OPTIONS, VALUE_ADD_DEFAULT, VALUE_ADD_HELP, PERCENT_BILLABLE_DEFAULT, percentBillablePreset } from "../timesheetRating.js";
+import PercentField from "./PercentField.vue";
+import { VALUE_ADD_DEFAULT, VALUE_ADD_HELP, PERCENT_BILLABLE_DEFAULT, percentBillablePreset, invalidRating } from "../timesheetRating.js";
 
 function labelNames(labels) {
   if (!labels) return [];
@@ -174,6 +175,8 @@ function confirmStart() {
 function confirmStop() {
   if (!stopResult.value.trim()) { frappe.msgprint(__("Please describe what you accomplished.")); return; }
   if (!stopActivityType.value) { frappe.msgprint(__("Please select an Activity Type.")); return; }
+  const ratingError = invalidRating(stopValueAdd.value, stopBillable.value);
+  if (ratingError) { frappe.msgprint(__(ratingError)); return; }
   const payload = {
     result: stopResult.value.trim(),
     valueAdd: stopValueAdd.value,
@@ -389,15 +392,11 @@ function onStopKey(e)  { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) conf
             </div>
             <div class="ic__panel-field">
               <label class="ic__panel-label" :title="labels.valueAddHelp">{{ labels.valueAdd }}</label>
-              <select v-model.number="stopValueAdd" class="ic__panel-select" :title="labels.valueAddHelp">
-                <option v-for="v in RATING_OPTIONS" :key="v" :value="v">{{ v }}%</option>
-              </select>
+              <PercentField v-model="stopValueAdd" :label="labels.valueAdd" :title="labels.valueAddHelp" />
             </div>
             <div class="ic__panel-field">
               <label class="ic__panel-label">{{ labels.percentBillable }}</label>
-              <select v-model.number="stopBillable" class="ic__panel-select">
-                <option v-for="v in RATING_OPTIONS" :key="v" :value="v">{{ v }}%</option>
-              </select>
+              <PercentField v-model="stopBillable" :label="labels.percentBillable" />
             </div>
             <div class="ic__panel-field ic__panel-field--grow">
               <label class="ic__panel-label">End time <span class="ic__panel-optional">{{ userTz }}</span></label>
@@ -603,7 +602,7 @@ function onStopKey(e)  { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) conf
 }
 .ic__panel-select--full { width: 100%; box-sizing: border-box; }
 
-.ic__panel-row { display: flex; align-items: flex-end; gap: 10px; }
+.ic__panel-row { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; } /* the percent steps need room (#2407) */
 .ic__panel-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .ic__panel-actions--end { margin-left: auto; }
 

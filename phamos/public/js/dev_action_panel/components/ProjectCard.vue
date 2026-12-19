@@ -1,7 +1,8 @@
 <script setup>
 import { ref, computed } from "vue";
 import FrappeDatetime from "./FrappeDatetime.vue";
-import { RATING_OPTIONS, VALUE_ADD_DEFAULT, VALUE_ADD_HELP, PERCENT_BILLABLE_DEFAULT, percentBillablePreset } from "../timesheetRating.js";
+import PercentField from "./PercentField.vue";
+import { VALUE_ADD_DEFAULT, VALUE_ADD_HELP, PERCENT_BILLABLE_DEFAULT, percentBillablePreset, invalidRating } from "../timesheetRating.js";
 
 const props = defineProps({
   project: Object,
@@ -110,6 +111,8 @@ function confirmStart() {
 function confirmStop() {
   if (!stopResult.value.trim()) { frappe.msgprint(__("Please describe what you accomplished.")); return; }
   if (!stopActivityType.value) { frappe.msgprint(__("Please select an Activity Type.")); return; }
+  const ratingError = invalidRating(stopValueAdd.value, stopBillable.value);
+  if (ratingError) { frappe.msgprint(__(ratingError)); return; }
   const payload = {
     result: stopResult.value.trim(),
     valueAdd: stopValueAdd.value,
@@ -279,15 +282,11 @@ function onStopKey(e)  { if (e.key === "Escape") closePanel(); if (e.key === "En
             </div>
             <div class="pc__panel-field">
               <label class="pc__panel-label" :title="labels.valueAddHelp">{{ labels.valueAdd }}</label>
-              <select v-model.number="stopValueAdd" class="pc__panel-select" :title="labels.valueAddHelp">
-                <option v-for="v in RATING_OPTIONS" :key="v" :value="v">{{ v }}%</option>
-              </select>
+              <PercentField v-model="stopValueAdd" :label="labels.valueAdd" :title="labels.valueAddHelp" />
             </div>
             <div class="pc__panel-field">
               <label class="pc__panel-label">{{ labels.percentBillable }}</label>
-              <select v-model.number="stopBillable" class="pc__panel-select">
-                <option v-for="v in RATING_OPTIONS" :key="v" :value="v">{{ v }}%</option>
-              </select>
+              <PercentField v-model="stopBillable" :label="labels.percentBillable" />
             </div>
             <div class="pc__panel-field pc__panel-field--grow">
               <label class="pc__panel-label">End time <span class="pc__panel-optional">{{ userTz }}</span></label>
@@ -466,7 +465,7 @@ function onStopKey(e)  { if (e.key === "Escape") closePanel(); if (e.key === "En
 .pc__panel--stop  { background: var(--red-50, #fef2f2); border-top-color: var(--red-200, #fecaca); }
 
 .pc__panel-inner { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
-.pc__panel-row { display: flex; align-items: flex-end; gap: 10px; }
+.pc__panel-row { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; } /* the percent steps need room (#2407) */
 .pc__panel-row--top { align-items: flex-start; }
 .pc__panel-field { display: flex; flex-direction: column; gap: 4px; }
 .pc__panel-field--full { flex: 1; }
