@@ -19,11 +19,16 @@ RUN bench init --frappe-branch "$FRAPPE_BRANCH" --python "$BENCH_PYTHON" \
  && ./env/bin/python --version | grep -F "Python $BENCH_PYTHON." \
  && bench get-app --branch "$FRAPPE_BRANCH" --skip-assets erpnext \
  && bench get-app --branch "$FRAPPE_BRANCH" --skip-assets hrms \
- && bench get-app --branch develop --skip-assets payments https://github.com/frappe/payments.git \
- && bench get-app --branch develop --skip-assets ecommerce_integrations https://github.com/frappe/ecommerce_integrations.git \
- && bench get-app --branch main --skip-assets raven https://github.com/The-Commit-Company/raven.git \
- && bench get-app --branch version-15 --skip-assets hr_addon https://github.com/phamos-eu/HR-Addon.git \
- && bench get-app --branch develop --skip-assets phamos_permission_manager https://github.com/sonalimandarnarkar/phamos-permission-manager.git \
+ && git clone --filter=blob:none https://github.com/frappe/payments.git apps/payments \
+ && git -C apps/payments checkout --detach aa3516827fe51d5557975b74e574e3bca9a3070d \
+ && git clone --filter=blob:none https://github.com/frappe/ecommerce_integrations.git apps/ecommerce_integrations \
+ && git -C apps/ecommerce_integrations checkout --detach ba8ac5055fd68a095c6861d72faaa7b24a90a939 \
+ && git clone --filter=blob:none https://github.com/The-Commit-Company/raven.git apps/raven \
+ && git -C apps/raven checkout --detach 658b938d1363bb0f6f2a8c26b69c111e4f100f0f \
+ && git clone --filter=blob:none https://github.com/phamos-eu/HR-Addon.git apps/hr_addon \
+ && git -C apps/hr_addon checkout --detach 209694d8bc27577e9de204a6a661c52be0f0cf82 \
+ && git clone --filter=blob:none https://github.com/sonalimandarnarkar/phamos-permission-manager.git apps/phamos_permission_manager \
+ && git -C apps/phamos_permission_manager checkout --detach 7d30a0c8fe6874458eeafc8a2c745b3eadb55543 \
  && mkdir -p sites/assets && echo '{}' > sites/assets/assets.json \
  && bench set-config -g db_host mariadb \
  && bench set-config -g db_port 3306 \
