@@ -46,6 +46,13 @@ def _module(name):
 		frappe.get_doc({"doctype": "Implementation Module", "name": name, "module_name": name}).db_insert()
 
 
+def send_due_on_a_working_day():
+	"""The daily scheduler run as on a working day. It sends nothing on weekends and holidays, so tests that expect
+	a mail must not depend on the day they run."""
+	with patch.object(calendar, "is_working_day", return_value=True), patch.object(frappe.db, "commit"):
+		engine.send_due_followups()
+
+
 class FollowupTestBase(FrappeTestCase):
 	"""Settings, test sets and helpers of the engine tests; no tests of its own."""
 
@@ -266,8 +273,7 @@ class TestConfiguratorFollowups(FollowupTestBase):
 		with patch.object(calendar, "is_working_day", return_value=False), patch.object(frappe.db, "commit"):
 			engine.send_due_followups()
 		self.assertEqual(frappe.db.get_value("Configurator Follow-up", row, "status"), "Planned")
-		with patch.object(frappe.db, "commit"):
-			engine.send_due_followups()
+		send_due_on_a_working_day()
 		self.assertEqual(frappe.db.get_value("Configurator Follow-up", row, "status"), "Sent")
 
 	def test_no_thanks_while_a_set_is_paused(self):
@@ -428,15 +434,13 @@ class TestConfiguratorFollowups(FollowupTestBase):
 		configuration = self.configuration(self.lead())
 		row = self.sent_kickoff(configuration)
 		row.db_set("sent_on", add_days(now_datetime(), -10))
-		with patch.object(frappe.db, "commit"):
-			engine.send_due_followups()
+		send_due_on_a_working_day()
 		row.reload()
 		self.assertEqual((row.status, row.reminder_count), ("Sent", 1))
 		self.assertTrue(frappe.db.exists("Communication", {"reference_name": configuration.opportunity,
 			"email_template": "Configurator Follow-up Reminder (EN)"}))
 		row.db_set("last_reminder_on", add_days(now_datetime(), -10))
-		with patch.object(frappe.db, "commit"):
-			engine.send_due_followups()
+		send_due_on_a_working_day()
 		row.reload()
 		self.assertEqual(row.status, "Paused")
 		self.assertEqual(frappe.db.get_value("ToDo", row.todo, ["allocated_to", "status"]), (SALES, "Open"))
@@ -534,8 +538,7 @@ class TestConfiguratorFollowups(FollowupTestBase):
 		self.assertGreaterEqual(getdate(row.scheduled_on), getdate(add_days(now_datetime(), 14)))
 		# back from the pause: sent again, reminders start afresh
 		row.db_set({"scheduled_on": add_days(now_datetime(), -1), "reminder_count": 1})
-		with patch.object(frappe.db, "commit"):
-			engine.send_due_followups()
+		send_due_on_a_working_day()
 		row.reload()
 		self.assertEqual((row.status, row.reminder_count), ("Sent", 0))
 
@@ -1453,12 +1456,10 @@ class TestSalesView(FollowupTestBase):
 		[row] = self.rows(configuration.name)
 		frappe.db.set_value("Configurator Follow-up", row.name, "scheduled_on", add_days(now_datetime(), -1))
 		self.sales.set_paused(configuration.name, 1)
-		with patch.object(frappe.db, "commit"):
-			engine.send_due_followups()
+		send_due_on_a_working_day()
 		self.assertEqual(frappe.db.get_value("Configurator Follow-up", row.name, "status"), "Planned")
 		self.sales.set_paused(configuration.name, 0)
-		with patch.object(frappe.db, "commit"):
-			engine.send_due_followups()
+		send_due_on_a_working_day()
 		self.assertEqual(frappe.db.get_value("Configurator Follow-up", row.name, "status"), "Sent")
 
 	def test_the_band_lists_only_this_leads_rows_in_order_with_the_ranking(self):
