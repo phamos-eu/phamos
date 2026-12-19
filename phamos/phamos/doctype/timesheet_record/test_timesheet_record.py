@@ -478,7 +478,7 @@ class TestCopyPercentBillableToValueAddPatch(FrappeTestCase):
 	def tearDown(self):
 		frappe.db.rollback()
 
-	def _record(self, percent_billable):
+	def _record(self, percent_billable, docstatus=1, creation="2026-05-10 18:00:00"):
 		doc = frappe.get_doc(
 			{
 				"doctype": "Timesheet Record",
@@ -490,7 +490,12 @@ class TestCopyPercentBillableToValueAddPatch(FrappeTestCase):
 			}
 		).insert(ignore_permissions=True)
 		# Old data: the column was just added with its default, and the billing value differs.
-		frappe.db.set_value("Timesheet Record", doc.name, {"percent_billable": percent_billable, "value_add": "100"}, update_modified=False)
+		frappe.db.set_value(
+			"Timesheet Record",
+			doc.name,
+			{"percent_billable": percent_billable, "value_add": "100", "docstatus": docstatus, "creation": creation},
+			update_modified=False,
+		)
 		return doc
 
 	def test_copies_percent_billable_and_restores_the_value_before_the_time_limit(self):
@@ -505,6 +510,24 @@ class TestCopyPercentBillableToValueAddPatch(FrappeTestCase):
 		# The columns are whole numbers since #2407; this patch runs after them on sites that lack it.
 		self.assertEqual(frappe.db.get_value("Timesheet Record", plain.name, ["percent_billable", "value_add"]), (50, 50))
 		self.assertEqual(frappe.db.get_value("Timesheet Record", lowered.name, ["percent_billable", "value_add"]), (25, 75))
+
+	def test_drafts_and_records_after_the_preset_get_100(self):
+		# A draft would otherwise be billed at Percent Billable twice once Value Add counts in billing,
+		# and from #1896 on Percent Billable is a project preset, not the person's rating (#2406).
+		from phamos.patches.v1_0 import copy_percent_billable_to_value_add
+
+		draft = self._record("75", docstatus=0)
+		draft_lowered = self._record("25", docstatus=0)
+		draft_lowered.add_comment("Info", "Percent billable reduced from 75% to 25% to fit the 10h time limit for 2026-05-01 to 2026-05-31. From/To Time were kept exactly as logged.")
+		after_preset = self._record("0", creation="2026-12-01 09:00:00")
+		cancelled_before = self._record("50", docstatus=2)
+
+		copy_percent_billable_to_value_add.execute()
+
+		self.assertEqual(frappe.db.get_value("Timesheet Record", draft.name, ["percent_billable", "value_add"]), (75, 100))
+		self.assertEqual(frappe.db.get_value("Timesheet Record", draft_lowered.name, ["percent_billable", "value_add"]), (25, 100))
+		self.assertEqual(frappe.db.get_value("Timesheet Record", after_preset.name, ["percent_billable", "value_add"]), (0, 100))
+		self.assertEqual(frappe.db.get_value("Timesheet Record", cancelled_before.name, "value_add"), 50)
 
 
 class TestBillableHoursWithValueAdd(FrappeTestCase):
