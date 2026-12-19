@@ -313,6 +313,16 @@ export function markSkipped(answers, key, unknown = false) {
 	return answers
 }
 
+/**
+ * "Not decided yet" (hosting, support, #2378): an answer the visitor chose, so the question is not listed as
+ * skipped, but it stays in `unknown` so phamos sees it still has to be advised on.
+ */
+export function markUndecided(answers, key) {
+	answers.skipped = answers.skipped.filter((k) => k !== key)
+	if (!answers.answers.unknown.includes(key)) answers.answers.unknown.push(key)
+	return answers
+}
+
 /** An answer was given: the question is no longer skipped. */
 export function markAnswered(answers, key) {
 	answers.skipped = answers.skipped.filter((k) => k !== key)
