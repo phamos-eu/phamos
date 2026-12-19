@@ -336,6 +336,25 @@ class TestDryRun(_MigrationTestCase):
 		self.assertEqual(report["changes"], {f"{t}: {label}": done.counts[(t, label)] for t, label in migration.STEPS})
 		self.assertEqual(report["activity_types_to_disable"], done.disabled)
 
+	def test_before_the_migrate_it_counts_with_execution_and_changes_nothing(self):
+		# On new code before the migrate, phamos Settings has no Fallback Activity Type field yet. The
+		# dry run counts with "Execution", as the patch set_fallback_activity_type will set it.
+		record = self._record("Working alone", docstatus=1)
+		frappe.db.set_value("Activity Type", setup.DEFAULT_FALLBACK_ACTIVITY_TYPE, "disabled", 1)
+		before = self._record_values(record)
+		meta = frappe.get_meta(SETTINGS)
+		real_has_field = meta.has_field
+		with patch.object(meta, "has_field", side_effect=lambda f: f != "fallback_activity_type" and real_has_field(f)):
+			report = migration.dry_run(timesheets=[], verbose=False)
+		self.assertEqual(report["fallback_activity_type"], setup.DEFAULT_FALLBACK_ACTIVITY_TYPE)
+		self.assertIsNone(report["fallback_problem"])
+		self.assertGreaterEqual(
+			report["changes"]["Timesheet Record: activity_type → fallback"].get("submitted", 0), 1
+		)
+		self.assertEqual(self._record_values(record), before)
+		self.assertEqual(frappe.db.get_value("Activity Type", setup.DEFAULT_FALLBACK_ACTIVITY_TYPE, "disabled"), 1)
+		self.commit.assert_not_called()
+
 	def test_a_draft_that_passes_after_the_migration_is_not_listed(self):
 		# A draft the migration fixes (a disabled Activity Type gets the fallback) is not listed.
 		draft = self._timesheet([OTHER_DISABLED], docstatus=0)
