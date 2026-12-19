@@ -26,6 +26,7 @@ is always rolled back and reports what would change:
 """
 
 import frappe
+from frappe.model.document import Document
 from frappe.query_builder.functions import Count, Lower, Max
 from frappe.utils import cint, flt, strip_html
 from pypika.terms import Case
@@ -324,7 +325,8 @@ def _check_drafts(names=None):
 			doc.flags.ignore_permissions = True
 			doc._doc_before_save = frappe.get_doc("Timesheet", row.name)  # as save() has it, without the row lock
 			doc._validate_links()
-			doc.run_before_save_methods()
+			for method in ("before_validate", "validate", "before_submit"):
+				_run_controller_and_hooks(doc, method)
 			doc._validate()
 			doc.validate_mandatory_fields()  # ERPNext checks these in on_submit
 			after = _amounts(doc)
@@ -338,6 +340,24 @@ def _check_drafts(names=None):
 			frappe.db.rollback(save_point=DRAFT_SAVEPOINT)
 			frappe.clear_messages()
 	return failing, changed, len(drafts)
+
+
+def _run_controller_and_hooks(doc, method):
+	"""What ``doc.run_method(method)`` runs, minus Notifications, Webhooks and Server Scripts.
+
+	The controller and every app's doc_events for Timesheet only read (hrms checks the Employee is
+	active; ERPNext checks SLAs, accounting periods and deletion jobs). Notifications, Webhooks and
+	Server Scripts can send mail or call out, which a savepoint rollback cannot undo, so the dry run
+	leaves them out; a Server Script that validates Timesheets is therefore not checked.
+	"""
+
+	def fn(self, *args, **kwargs):
+		controller_method = getattr(self, method, None)
+		if callable(controller_method):
+			return controller_method(*args, **kwargs)
+
+	fn.__name__ = method
+	Document.hook(fn)(doc)
 
 
 def _amounts(doc):

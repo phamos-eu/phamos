@@ -343,6 +343,20 @@ class TestDryRun(_MigrationTestCase):
 		self.assertEqual(report["draft_timesheets_failing"], [], report["draft_timesheets_failing"])
 		self.assertEqual(self._rows(draft)[0].activity_type, OTHER_DISABLED)
 
+	def test_the_draft_check_runs_hooks_but_no_notifications_webhooks_or_server_scripts(self):
+		draft = self._timesheet(["Working alone"], docstatus=0)
+		with (
+			patch("frappe.model.document.Document.run_notifications") as notifications,
+			patch("frappe.model.document.run_webhooks") as webhooks,
+			patch("frappe.model.document.run_server_script_for_doc_event") as server_scripts,
+			patch("hrms.hr.utils.validate_active_employee") as active_employee,
+		):
+			migration.dry_run(timesheets=[draft], verbose=False)
+		notifications.assert_not_called()
+		webhooks.assert_not_called()
+		server_scripts.assert_not_called()
+		self.assertTrue(active_employee.called)  # doc_events of other apps still run
+
 	def test_errors_read_well_and_group_in_the_report(self):
 		missing = migration._error_text(frappe.MandatoryError("[Timesheet, TS-1]: naming_series"), "TS-1")
 		self.assertEqual(missing, "Missing mandatory fields: naming_series")
