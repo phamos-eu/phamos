@@ -201,6 +201,9 @@ def create_and_submit_timesheet(
     value_add=100,
     working_mode=None,
 ):
+    # Checked before anything is written, so a missing Working Mode never needs the rollback below (#2408).
+    if not working_mode:
+        return {"status": "error", "message": _("Please pick a Working Mode.")}
     try:
         # Basic time validation
         if from_time and to_time:
@@ -273,7 +276,8 @@ def create_and_submit_timesheet(
         }
 
     except Exception as e:
-        # Undo the inserted draft when submit fails (e.g. no Working Mode), or it would block the next timer.
+        # Undo the inserted draft when submit fails, or it would block the next timer. This whitelisted
+        # call writes nothing else, so the rollback only drops this record.
         frappe.db.rollback()
         frappe.log_error(
             frappe.get_traceback(),
@@ -548,7 +552,8 @@ def update_and_submit_timesheet_record(name, to_time, percent_billable, activity
 
     doc.task = task
     doc.activity_type = activity_type
-    doc.working_mode = working_mode
+    if working_mode:  # keep a mode already on the record, e.g. from the Mark Complete prompt (#2408)
+        doc.working_mode = working_mode
     doc.result = result
 
     # Resolve GitLab issue references if not already set by dev_action_panel
