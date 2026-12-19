@@ -39,7 +39,8 @@ def set_costing_permlevel():
 				COSTING_PERMLEVEL,
 				"Int",
 				validate_fields_for_doctype=False,
-				is_system_generated=False,
+				# System-generated, so Customize Form → Reset to Defaults doesn't drop them.
+				is_system_generated=True,
 			)
 		frappe.clear_cache(doctype=doctype)
 

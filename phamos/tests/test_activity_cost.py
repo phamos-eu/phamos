@@ -7,6 +7,7 @@ Uses its own test employee, Activity Type and user; everything is rolled back.
 """
 
 import unittest
+from unittest.mock import patch
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
@@ -169,7 +170,8 @@ class TestActivityCostSync(FrappeTestCase):
 	def test_without_fallback_nothing_happens(self):
 		frappe.db.set_single_value(SETTINGS, "fallback_activity_type", None)
 		self.contract()
-		summary = activity_cost.update_activity_costs()
+		with patch.object(activity_cost, "employees_with_contracts", return_value=[self.employee]):
+			summary = activity_cost.update_activity_costs()
 		self.assertIn("error", summary)
 		self.assertFalse(frappe.db.exists("Activity Cost", {"employee": self.employee}))
 
@@ -182,9 +184,11 @@ class TestActivityCostSync(FrappeTestCase):
 		name = self.contract(broken).name
 		frappe.db.set_value("Employment Contract", name, "weekly_hours", 0)
 
-		summary = activity_cost.update_activity_costs()
+		# Only the test employees: the site's real contracts stay out of the test.
+		with patch.object(activity_cost, "employees_with_contracts", return_value=[self.employee, external, broken]):
+			summary = activity_cost.update_activity_costs()
 		self.assertEqual(summary["activity_type"], ACTIVITY_TYPE)
-		self.assertGreaterEqual(summary["created"], 2)
+		self.assertEqual((summary["created"], summary["updated"], summary["cleared"]), (2, 0, 0))
 		self.assertIn(
 			{"employee": broken, "employee_name": "Cost Broken", "reason": activity_cost.REASON_NO_HOURS},
 			summary["skipped"],
@@ -201,13 +205,10 @@ class TestActivityCostSync(FrappeTestCase):
 
 
 class TestCostingPrivacy(FrappeTestCase):
-	@classmethod
-	def setUpClass(cls):
-		super().setUpClass()
-		after_migrate()
-
 	def setUp(self):
 		frappe.set_user("Administrator")
+		# Inside the test's transaction, so it also holds on a fresh CI site; idempotent here.
+		after_migrate()
 		self.company = frappe.db.get_value("Company", {}, "name")
 		if not self.company:
 			raise unittest.SkipTest("needs a company")
@@ -217,6 +218,9 @@ class TestCostingPrivacy(FrappeTestCase):
 	def tearDown(self):
 		frappe.set_user("Administrator")
 		frappe.db.rollback()
+		# The rollback may undo what after_migrate wrote; drop meta cached from it.
+		for doctype in (*COSTING_FIELDS, "Activity Cost"):
+			frappe.clear_cache(doctype=doctype)
 
 	def test_costing_fields_on_permlevel_1(self):
 		for doctype, fieldnames in COSTING_FIELDS.items():

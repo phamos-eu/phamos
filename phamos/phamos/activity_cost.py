@@ -27,6 +27,7 @@ SETTINGS = "phamos Settings"  # the DocType's real name
 SYNC_SWITCH_FIELD = "sync_activity_cost_from_contract"
 SURCHARGE_FIELD = "employer_cost_surcharge"
 WEEKS_PER_YEAR = 52
+SAVEPOINT = "activity_cost_sync"
 MANAGER_ROLES = ("System Manager", "HR Manager")
 
 # Reasons a rate cannot be worked out; the summary shows them next to the employee.
@@ -34,6 +35,7 @@ REASON_NO_HOURS = "no weekly hours"
 REASON_NO_WORKING_DAYS = "no working days per week"
 REASON_NO_WORKING_TIME = "no working hours left after leave"
 REASON_NO_AMOUNT = "no monthly amount"
+REASON_ERROR = "error, see Error Log"
 
 # Only the fields the formula needs; never passed on, never logged.
 CONTRACT_FIELDS = (
@@ -196,7 +198,16 @@ def sync_all(on_date=None):
 		return summary
 	surcharge = get_surcharge()
 	for employee in employees_with_contracts():
-		outcome, reason = sync_employee(employee, activity_type, surcharge, on_date)
+		frappe.db.savepoint(SAVEPOINT)
+		try:
+			outcome, reason = sync_employee(employee, activity_type, surcharge, on_date)
+			frappe.db.release_savepoint(SAVEPOINT)
+		except Exception:
+			# One broken record must not stop everyone else: undo just this employee. The traceback
+			# names the employee and the error, never a rate (it holds no local variables).
+			frappe.db.rollback(save_point=SAVEPOINT)
+			frappe.log_error(title=f"Activity Cost sync failed for {employee}")
+			outcome, reason = "skipped", REASON_ERROR
 		if outcome == "skipped":
 			summary["skipped"].append(
 				{
