@@ -160,23 +160,52 @@ function _mis_run_create_si(frm, delivery_notes, submit_after_create) {
 
 // One dialog row per open Sales Order line (#2290): hours come pre-filled top to bottom,
 // the user can move them between lines and go above a line's open qty.
+// A line sold in another time unit (days, #2412) shows its open hours and open quantity side by side,
+// and what the typed hours become on the Delivery Note in the line's own unit.
 function _mis_line_allocation_rows(so_rows) {
 	const out = [];
 	so_rows.forEach(so => {
 		(so.items || []).forEach(item => {
-			out.push({
+			const row = {
 				sales_order: so.sales_order,
 				so_detail: item.so_detail,
 				item_code: item.item_code,
-				item_name: `${item.item_name || item.item_code}${item.uom ? ` (${item.uom})` : ""}`
+				item_name: (item.item_name || item.item_code)
 					+ (item.counts_as_hours ? "" : ` · ${__("not hours")}`),
+				uom: item.uom || "",
 				counts_as_hours: cint(item.counts_as_hours),
-				remaining_qty: flt(item.remaining_qty, 2),
+				hours_factor: flt(item.hours_factor),
+				remaining_qty: flt(item.remaining_qty, 3),
+				remaining_hours: flt(item.remaining_hours, 2),
 				hours: flt(item.allocated_hours || 0, 2),
-			});
+			};
+			row.open_text = _mis_open_text(row);
+			row.dn_qty_text = _mis_dn_qty_text(row);
+			out.push(row);
 		});
 	});
 	return out;
+}
+
+// Up to `precision` decimals, without trailing zeros: "1.55 Arbeitstag", not "1.550 Arbeitstag"
+function _mis_qty_text(qty, uom, precision) {
+	const value = flt(qty, precision);
+	const decimals = (String(value).split(".")[1] || "").length;
+	return `${format_number(value, null, decimals)} ${_mis_escape(__(uom || ""))}`.trim();
+}
+
+// "56 h · 7 Arbeitstag" on a day line, "4 h" on an hour line, "3 Nos" on a line that is no time
+function _mis_open_text(row) {
+	if (!row.counts_as_hours) return _mis_qty_text(row.remaining_qty, row.uom, 3);
+	const hours = __("{0} h", [format_number(row.remaining_hours, null, 2)]);
+	return row.hours_factor === 1 ? hours : `${hours} · ${_mis_qty_text(row.remaining_qty, row.uom, 3)}`;
+}
+
+// The quantity the Delivery Note line gets, in the line's unit: hours ÷ hours per unit (#2412)
+function _mis_dn_qty_text(row) {
+	const hours = flt(row.hours);
+	const qty = row.counts_as_hours && row.hours_factor ? flt(hours / row.hours_factor, 3) : hours;
+	return qty > 0 ? _mis_qty_text(qty, row.uom, 3) : "";
 }
 
 function _mis_allocations_from_line_rows(rows) {
@@ -218,7 +247,7 @@ function _mis_load_dn_allocation_rows(frm, dialog, project, state) {
 			// Two different figures (#1639): this MIS's billable hours not yet delivered vs. hours still open on the Sales Orders
 			const so_open = state.rows_data
 				.filter(row => row.counts_as_hours)
-				.reduce((s, row) => s + Math.max(flt(row.remaining_qty), 0), 0);
+				.reduce((s, row) => s + Math.max(flt(row.remaining_hours), 0), 0);
 			dialog.get_field("pool_html").$wrapper.html(
 				`<div class="small text-muted">${__("Billable hours to deliver (this MIS)")}: <strong>${_mis_number(pool)}</strong></div>
 				<div class="small text-muted">${__("Open hours on Sales Orders (total)")}: <strong>${_mis_number(so_open)}</strong></div>`
@@ -264,18 +293,28 @@ function _mis_show_create_dn_dialog(frm) {
 						fieldname: "allocations",
 						fieldtype: "Table",
 						label: __("Sales Order Lines"),
-						description: __("Every line of the Sales Orders, also delivered ones. Lines with 0 are left out. A line can get more than it has open. Only lines in hours count against the billable hours to deliver."),
+						description: __("Every line of the Sales Orders, also delivered ones. Lines with 0 are left out. A line can get more than it has open. Enter hours: a line sold in days gets them as days on the Delivery Note. Only lines in hours or days count against the billable hours to deliver."),
 						cannot_add_rows: true,
 						cannot_delete_rows: true,
 						in_place_edit: true,
 						data: state.rows_data,
 						get_data: () => state.rows_data,
 						fields: [
-							{ fieldname: "sales_order", fieldtype: "Link", options: "Sales Order", label: __("Sales Order"), in_list_view: 1, read_only: 1, columns: 3 },
+							{ fieldname: "sales_order", fieldtype: "Link", options: "Sales Order", label: __("Sales Order"), in_list_view: 1, read_only: 1, columns: 2 },
 							{ fieldname: "so_detail", fieldtype: "Data", label: __("Sales Order Item"), hidden: 1 },
-							{ fieldname: "item_name", fieldtype: "Data", label: __("Item"), in_list_view: 1, read_only: 1, columns: 3 },
-							{ fieldname: "remaining_qty", fieldtype: "Float", label: __("SO Open Hrs"), in_list_view: 1, read_only: 1, precision: 2, columns: 2 },
-							{ fieldname: "hours", fieldtype: "Float", label: __("Hours to Deliver"), in_list_view: 1, precision: 2, columns: 2 },
+							{ fieldname: "item_name", fieldtype: "Data", label: __("Item"), in_list_view: 1, read_only: 1, columns: 2 },
+							{ fieldname: "open_text", fieldtype: "Data", label: __("Open on SO"), in_list_view: 1, read_only: 1, columns: 2 },
+							{
+								fieldname: "hours", fieldtype: "Float", label: __("Hours to Deliver"), in_list_view: 1, precision: 2, columns: 2,
+								// Show at once what the hours become on the Delivery Note (#2412)
+								onchange: function() {
+									if (!this.doc) return;
+									this.doc.hours = flt(this.get_value(), 2);
+									this.doc.dn_qty_text = _mis_dn_qty_text(this.doc);
+									this.grid_row && this.grid_row.refresh_field("dn_qty_text");
+								},
+							},
+							{ fieldname: "dn_qty_text", fieldtype: "Data", label: __("On Delivery Note"), in_list_view: 1, read_only: 1, columns: 2 },
 						],
 					},
 					{

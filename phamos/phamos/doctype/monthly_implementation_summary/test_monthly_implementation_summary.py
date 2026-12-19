@@ -475,6 +475,7 @@ class TestDeliveryNoteMonthlyImplementationSummary(FrappeTestCase):
 			patch.object(type(dn), "insert"),
 			patch.object(type(dn), "run_method"),
 			patch(f"{mod}._mirror_dn_items_into_mis"),
+			patch(f"{mod}._so_all_items", return_value=[]),
 			patch("frappe.db.get_value", return_value="_T-PROJ"),
 		):
 			mis._create_dn_for_so_hours("_T-SO-1", [{"so_detail": "_T-SOI-1", "hours": 2}], "_T-PROJ",
@@ -845,3 +846,145 @@ class TestSalesOrderHoursAlert(FrappeTestCase):
 
 		mis = self._mis_with_so_rows(status="Closed")
 		self.assertEqual(get_so_hours_alert(mis.name), {"rows": [], "total": None})
+
+
+# SO-00457 (ICRC / Amaris): one line per consultant, sold in days of 8 hours (#2412)
+SO_00457 = [  # (rate per day, qty in days, delivered days)
+	(800, 12, 5),
+	(1400, 12, 6),
+	(900, 6, 4.5),
+	(900, 6, 0.5),
+]
+
+
+def _day_line(i, rate, qty, delivered, **kw):
+	return frappe._dict(name=f"_T-SOI-2412-{i}", item_code="_T-DAY", item_name="Consulting", qty=qty,
+		delivered_qty=delivered, rate=rate, uom="Arbeitstag", stock_uom="Hour", conversion_factor=8, **kw)
+
+
+class TestMisHoursByUnit(FrappeTestCase):
+	"""#2412: a Sales Order line's hours are its quantity times its hours per unit (ERPNext's
+	conversion_factor when the stock unit is the hour), and a Delivery Note keeps the line's unit."""
+
+	def tearDown(self):
+		frappe.db.rollback()
+
+	def _insert_so(self, name, lines, customer="_T-CUST-2412", implementation="_T-IMPL-2412"):
+		frappe.get_doc({"doctype": "Sales Order", "name": name, "docstatus": 1, "customer": customer,
+			"customer_name": "Amaris", "custom_implementation": implementation, "status": "To Deliver and Bill",
+			"transaction_date": "2026-10-01"}).db_insert()
+		for idx, line in enumerate(lines, start=1):
+			frappe.get_doc({"doctype": "Sales Order Item", "parent": name, "parenttype": "Sales Order",
+				"parentfield": "items", "idx": idx, **line}).db_insert()
+
+	def test_day_line_counts_eight_hours_a_day(self):
+		self._insert_so("_T-SO-2412", [_day_line(i, *l) for i, l in enumerate(SO_00457, start=1)])
+		frappe.get_doc({"doctype": "Implementation", "name": "_T-IMPL-2412", "customer": "_T-CUST-2412"}).db_insert()
+		mis = frappe.new_doc("Monthly Implementation Summary")
+		mis.implementation = "_T-IMPL-2412"
+		with patch(f"{MOD}._get_hour_uom", return_value="Hour"):
+			mis._set_sales_order_status_information()
+		row = mis.sales_order_status_information[0]
+		# 36 days, 16 delivered, 20 open: 288 h, 128 h, 160 h
+		self.assertEqual((row.total_hrs, row.delivered_total_hrs, row.remaining_hrs), ("288", "128", "160"))
+
+	def test_hour_line_counts_its_quantity(self):
+		from phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary import (
+			_so_hour_items,
+		)
+
+		lines = [
+			frappe._dict(name="H", qty=10, uom="Hour", stock_uom="Hour", conversion_factor=1),
+			frappe._dict(name="LIC", qty=3, uom="Nos", stock_uom="Nos", conversion_factor=1),
+		]
+		with patch("frappe.get_all", return_value=lines), patch(f"{MOD}._get_hour_uom", return_value="Hour"):
+			items = _so_hour_items("_T-SO-H")
+		self.assertEqual([(i.name, i.hours_factor) for i in items], [("H", 1)])
+
+	def test_nos_line_counts_no_hours_and_a_one_line_sales_order_keeps_factor_1(self):
+		from phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary import (
+			_so_all_items,
+		)
+
+		lic = frappe._dict(name="LIC", qty=3, uom="Nos", stock_uom="Nos", conversion_factor=1)
+		day = _day_line(1, 800, 12, 0)
+		with patch(f"{MOD}._get_hour_uom", return_value="Hour"):
+			with patch("frappe.get_all", return_value=[lic, day]):
+				two = _so_all_items("_T-SO-2")
+			with patch("frappe.get_all", return_value=[frappe._dict(lic)]):
+				one = _so_all_items("_T-SO-1")
+		self.assertEqual([(i.hours_factor, i.counts_as_hours) for i in two], [(None, False), (8, True)])
+		self.assertEqual([(i.hours_factor, i.counts_as_hours) for i in one], [(1, True)])
+
+	def _dn_with_lines(self, name, lines, mis_lines=True):
+		frappe.get_doc({"doctype": "Delivery Note", "name": name,
+			"custom_monthly_implementation_summary": "_T-MIS-2412"}).db_insert()
+		for idx, (qty, uom, stock_uom, cf, so) in enumerate(lines, start=1):
+			frappe.get_doc({"doctype": "Delivery Note Item", "parent": name, "parenttype": "Delivery Note",
+				"parentfield": "items", "idx": idx, "qty": qty, "uom": uom, "stock_uom": stock_uom,
+				"conversion_factor": cf, "against_sales_order": so,
+				"custom_against_monthly_implementation_summary": "_T-MIS-2412" if mis_lines else None,
+			}).db_insert()
+
+	def test_hand_made_day_dn_counts_days_times_eight(self):
+		from phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary import (
+			_delivery_notes_of_mis,
+		)
+
+		# DN-00570: 1 + 3 + 2 + 0.5 days, made by hand (no line points at the MIS)
+		self._dn_with_lines("_T-DN-2412", [(q, "Arbeitstag", "Hour", 8, "_T-SO-2412") for q in (1, 3, 2, 0.5)],
+			mis_lines=False)
+		with patch(f"{MOD}._get_hour_uom", return_value="Hour"):
+			self.assertEqual([d.hours for d in _delivery_notes_of_mis("_T-MIS-2412")], [52])
+
+	def test_mis_dn_counts_days_times_eight_and_no_hours_for_nos(self):
+		from phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary import (
+			_delivery_notes_of_mis,
+		)
+
+		self._dn_with_lines("_T-DN-2412", [
+			(1.55, "Arbeitstag", "Hour", 8, "_T-SO-2412"),
+			(2, "Hour", "Hour", 1, "_T-SO-2412"),
+			(5, "Nos", "Nos", 1, "_T-SO-2412"),
+		])
+		with patch(f"{MOD}._get_hour_uom", return_value="Hour"):
+			self.assertEqual([d.hours for d in _delivery_notes_of_mis("_T-MIS-2412")], [14.4])
+
+	def test_dn_from_hours_on_a_day_line_is_in_days(self):
+		mis = frappe.get_doc({"doctype": "Monthly Implementation Summary", "name": "_T-MIS-2412"})
+		dn = frappe.new_doc("Delivery Note")
+		# what ERPNext maps from the Sales Order line
+		dn.append("items", {"so_detail": "_T-SOI-2412-1", "item_code": "_T-DAY", "uom": "Arbeitstag",
+			"stock_uom": "Hour", "conversion_factor": 8, "rate": 800})
+		with (
+			patch("erpnext.selling.doctype.sales_order.sales_order.make_delivery_note", return_value=dn),
+			patch(f"{MOD}._so_all_items", return_value=[frappe._dict(name="_T-SOI-2412-1", hours_factor=8)]),
+			patch.object(type(dn), "insert"),
+			patch.object(type(dn), "run_method"),
+			patch(f"{MOD}._mirror_dn_items_into_mis"),
+			patch("frappe.db.get_value", return_value="_T-PROJ"),
+		):
+			mis._create_dn_for_so_hours("_T-SO-2412", [{"so_detail": "_T-SOI-2412-1", "hours": 12.4}], "_T-PROJ",
+				skip_default_stamp=True)
+		item = dn.items[0]
+		dn.set_qty_as_per_stock_uom()
+		self.assertEqual((item.qty, item.uom, item.rate), (1.55, "Arbeitstag", 800))
+		self.assertEqual(item.stock_qty, 12.4)
+
+	def test_dialog_prefills_hours_up_to_the_open_hours_of_a_day_line(self):
+		from phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary import (
+			_build_dn_allocation_rows,
+		)
+
+		lines = [_day_line(i, *l) for i, l in enumerate(SO_00457, start=1)]
+		with (
+			patch(f"{MOD}._eligible_so_allocation_rows", return_value=[frappe._dict(sales_order="_T-SO-2412")]),
+			patch("frappe.get_all", return_value=lines),
+			patch(f"{MOD}._existing_draft_dn_hours", return_value={}),
+			patch(f"{MOD}._get_hour_uom", return_value="Hour"),
+		):
+			rows = _build_dn_allocation_rows(frappe._dict(), 60, project=PROJECT)
+		got = [(i["remaining_qty"], i["remaining_hours"], i["allocated_hours"]) for i in rows[0]["items"]]
+		# open days stay in days; 60 h fill line 1 (56 h open) and 4 h of line 2
+		self.assertEqual(got, [(7, 56, 56), (6, 48, 4), (1.5, 12, 0), (5.5, 44, 0)])
+		self.assertEqual(rows[0]["so_remaining_hrs"], 160)

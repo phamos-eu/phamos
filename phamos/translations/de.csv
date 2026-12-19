@@ -4791,3 +4791,8 @@ Phone,Telefon
 Put your implementation together (10 min.),Implementierung zusammenstellen (10 Min.)
 Rough figures for an implementation are on our pricing page.,Erste Richtwerte für eine Implementierung finden Sie auf unserer Preisseite.
 Row {0}: the felt depth must be between 0 and 10.,Zeile {0}: Die gefühlte Tiefe muss zwischen 0 und 10 liegen.
+Open on SO,Offen im Auftrag
+On Delivery Note,Auf Lieferschein
+Hours to Deliver,Zu liefernde Stunden
+not hours,keine Stunden
+"Every line of the Sales Orders, also delivered ones. Lines with 0 are left out. A line can get more than it has open. Enter hours: a line sold in days gets them as days on the Delivery Note. Only lines in hours or days count against the billable hours to deliver.","Alle Positionen der Aufträge, auch gelieferte. Positionen mit 0 werden weggelassen. Eine Position kann mehr bekommen, als offen ist. Stunden eingeben: eine in Tagen verkaufte Position bekommt sie auf dem Lieferschein als Tage. Nur Positionen in Stunden oder Tagen zählen gegen die zu liefernden abrechenbaren Stunden."

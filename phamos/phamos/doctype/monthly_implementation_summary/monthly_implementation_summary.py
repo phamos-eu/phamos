@@ -38,14 +38,11 @@ def _so_hour_items(sales_order):
 	if not items:
 		frappe.throw(frappe._("Sales Order {0} has no items.").format(sales_order))
 	hour_uom = _get_hour_uom()
-	hour_items = [
-		i for i in items
-		if (i.uom or "").strip() == hour_uom or (i.stock_uom or "").strip() == hour_uom
-	]
+	for i in items:
+		i.hours_factor = _line_hours_factor(i, hour_uom, only_line=len(items) == 1)
+	hour_items = [i for i in items if i.hours_factor]
 	if hour_items:
 		return hour_items
-	if len(items) == 1:
-		return items
 	frappe.msgprint(
 		frappe._("Sales Order {0} has no items with UOM {1}; its hours are counted as 0.").format(
 			sales_order, frappe.bold(hour_uom)
@@ -58,22 +55,32 @@ def _so_hour_items(sales_order):
 
 def _so_all_items(sales_order):
 	"""Every line of the Sales Order, any unit, delivered or not (#2290): the DN dialog shows them all.
-	`counts_as_hours`: the line's quantity is hours (hour unit, or the Sales Order's only line, as in
-	_so_hour_items). Only those use up billable hours and count as delivered hours."""
+	`hours_factor`: hours per unit of the line (#2412, see _line_hours_factor); `counts_as_hours`: the
+	line has one. Only those lines use up billable hours and count as delivered hours."""
 	items = frappe.get_all(
 		"Sales Order Item",
 		filters={"parent": sales_order},
-		fields=["name", "item_code", "item_name", "qty", "delivered_qty", "uom", "stock_uom"],
+		fields=["name", "item_code", "item_name", "qty", "delivered_qty", "uom", "stock_uom",
+			"conversion_factor"],
 		order_by="idx asc",
 	)
 	hour_uom = _get_hour_uom()
 	for i in items:
-		i.counts_as_hours = len(items) == 1 or _is_hour_line(i, hour_uom)
+		i.hours_factor = _line_hours_factor(i, hour_uom, only_line=len(items) == 1)
+		i.counts_as_hours = bool(i.hours_factor)
 	return items
 
 
-def _is_hour_line(line, hour_uom):
-	return (line.get("uom") or "").strip() == hour_uom or (line.get("stock_uom") or "").strip() == hour_uom
+def _line_hours_factor(line, hour_uom, only_line=False):
+	"""How many hours one unit of a Sales Order or Delivery Note line is (#2412), from ERPNext's own
+	unit conversion on the line: 1 in the hour unit; `conversion_factor` when the stock unit is the hour
+	unit (8 for a day of 8 hours); None for a line that is no time (Nos, licences, travel). The only line
+	of a one-line Sales Order counts its quantity as hours (factor 1), as before."""
+	if (line.get("uom") or "").strip() == hour_uom:
+		return 1.0
+	if (line.get("stock_uom") or "").strip() == hour_uom:
+		return flt(line.get("conversion_factor")) or 1.0
+	return 1.0 if only_line else None
 
 
 def _add_unmapped_so_lines(dn, sales_order, hours_by_detail):
@@ -139,8 +146,8 @@ def _counts_as_delivered(dn):
 
 def _delivery_notes_of_mis(mis_name):
 	"""The Delivery Notes that point at this MIS (header field, or a line the MIS created), any
-	docstatus, oldest first. Hours: the lines the MIS created; without such lines, the lines in the
-	hour UOM."""
+	docstatus, oldest first. Hours: the lines the MIS created; without such lines, the lines in time
+	units. A line's hours are its qty times its hours per unit (#2412: a day line counts 8 hours a day)."""
 	if not mis_name:
 		return []
 	names = set(frappe.get_all("Delivery Note", filters={MIS_LINK_FIELD: mis_name}, pluck="name"))
@@ -157,7 +164,8 @@ def _delivery_notes_of_mis(mis_name):
 	for line in frappe.get_all(
 		"Delivery Note Item",
 		filters={"parenttype": "Delivery Note", "parent": ["in", names]},
-		fields=["parent", "qty", "uom", "stock_uom", "against_sales_order", DN_LINE_MIS_FIELD],
+		fields=["parent", "qty", "uom", "stock_uom", "conversion_factor", "against_sales_order",
+			DN_LINE_MIS_FIELD],
 		order_by="idx asc",
 	):
 		lines_by_dn.setdefault(line.parent, []).append(line)
@@ -180,12 +188,14 @@ def _delivery_notes_of_mis(mis_name):
 	):
 		lines = lines_by_dn.get(dn.name, [])
 		mis_lines = [l for l in lines if l.get(DN_LINE_MIS_FIELD) == mis_name]
-		# The MIS's own lines that are hours (#2290: a DN can also hold lines in other units, they are no
-		# hours): hour unit, or the only line of a one-line Sales Order. Without such lines, the hour lines.
-		counted = [
-			l for l in mis_lines
-			if _is_hour_line(l, hour_uom) or one_line_so.get(l.against_sales_order)
-		] if mis_lines else [l for l in lines if _is_hour_line(l, hour_uom)]
+		# The MIS's own lines in time units (#2290: a DN can also hold lines in other units, they are no
+		# hours), or the only line of a one-line Sales Order. Without such lines, every line in time units.
+		hours = sum(
+			flt(l.qty) * (_line_hours_factor(
+				l, hour_uom, only_line=bool(mis_lines and one_line_so.get(l.against_sales_order))
+			) or 0)
+			for l in (mis_lines or lines)
+		)
 		out.append(frappe._dict(
 			delivery_note=dn.name,
 			docstatus=cint(dn.docstatus),
@@ -194,7 +204,7 @@ def _delivery_notes_of_mis(mis_name):
 			posting_date=dn.posting_date,
 			project=dn.project or "",
 			sales_order=next((l.against_sales_order for l in lines if l.against_sales_order), ""),
-			hours=flt(sum(flt(l.qty) for l in counted), 2),
+			hours=flt(hours, 2),
 		))
 	return out
 
@@ -538,8 +548,9 @@ class MonthlyImplementationSummary(Document):
 			order_by="transaction_date desc",
 		):
 			hour_items = _so_hour_items(o.name)
-			tot = flt(sum(flt(i.qty) for i in hour_items))
-			deliv = flt(sum(flt(i.delivered_qty) for i in hour_items))
+			# qty and delivered_qty are in the line's unit; times its hours per unit (#2412)
+			tot = flt(sum(flt(i.qty) * i.hours_factor for i in hour_items), 2)
+			deliv = flt(sum(flt(i.delivered_qty) * i.hours_factor for i in hour_items), 2)
 			rem = flt(tot - deliv, 2)
 			target[o.name] = {
 				"sales_order": o.name,
@@ -585,13 +596,18 @@ class MonthlyImplementationSummary(Document):
 		from erpnext.selling.doctype.sales_order.sales_order import make_delivery_note
 
 		hours_by_detail = {a["so_detail"]: flt(a["hours"]) for a in item_allocations}
+		factors = {i.name: i.hours_factor for i in _so_all_items(sales_order)}
 		dn = make_delivery_note(sales_order, kwargs={"filtered_children": list(hours_by_detail)})
 		dn.items = [item for item in dn.items if item.so_detail in hours_by_detail]
 		_add_unmapped_so_lines(dn, sales_order, hours_by_detail)
 		if not dn.items:
 			frappe.throw(frappe._("Could not map any items for Sales Order {0}.").format(sales_order))
 		for item in dn.items:
-			item.qty = hours_by_detail[item.so_detail]
+			# The line keeps the Sales Order's unit and rate (#2412): hours become days on a day line.
+			# A line that is no time gets the typed quantity as it is.
+			factor = factors.get(item.so_detail)
+			hours = hours_by_detail[item.so_detail]
+			item.qty = flt(hours / factor, 3) if factor else hours
 			item.allow_zero_valuation_rate = 1
 			item.custom_against_monthly_implementation_summary = self.name
 		if not frappe.db.get_value("Sales Order", sales_order, "project"):
@@ -867,11 +883,13 @@ def _build_dn_allocation_rows(doc, pool, wanted=None, project=None):
 			continue
 		item_rows = []
 		# Every line of the Sales Order is shown (#2290); hours are pre-filled top to bottom on the
-		# open lines in hours only, every other line starts at 0.
+		# open lines in time units only, every other line starts at 0. The open quantity is in the line's
+		# unit, the open hours are that times the line's hours per unit (#2412).
 		for i in _so_all_items(r.sales_order):
-			remaining = max(flt(flt(i.qty) - flt(i.delivered_qty), 2), 0)
-			prefill = remaining > 0.0001 and i.counts_as_hours
-			alloc = flt(min(remaining, pool), 2) if prefill and pool > 0 else 0
+			remaining = max(flt(flt(i.qty) - flt(i.delivered_qty), 3), 0)
+			remaining_hours = flt(remaining * (i.hours_factor or 0), 2)
+			prefill = remaining_hours > 0.0001
+			alloc = flt(min(remaining_hours, pool), 2) if prefill and pool > 0 else 0
 			pool = flt(pool - alloc, 2)
 			item_rows.append({
 				"so_detail": i.name,
@@ -879,7 +897,9 @@ def _build_dn_allocation_rows(doc, pool, wanted=None, project=None):
 				"item_name": i.item_name,
 				"uom": i.uom,
 				"counts_as_hours": 1 if i.counts_as_hours else 0,
+				"hours_factor": flt(i.hours_factor),
 				"remaining_qty": remaining,
+				"remaining_hours": remaining_hours,
 				"allocated_hours": alloc,
 			})
 		if not item_rows:
@@ -888,7 +908,7 @@ def _build_dn_allocation_rows(doc, pool, wanted=None, project=None):
 			"sales_order": r.sales_order,
 			"project": r.project or "",
 			"items": item_rows,
-			"so_remaining_hrs": flt(sum(it["remaining_qty"] for it in item_rows), 2),
+			"so_remaining_hrs": flt(sum(it["remaining_hours"] for it in item_rows), 2),
 			"existing_draft_hours": flt(existing_draft_hours.get(r.sales_order, 0)),
 		})
 	return rows
