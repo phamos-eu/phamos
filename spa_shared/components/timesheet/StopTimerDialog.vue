@@ -18,7 +18,6 @@
 					:placeholder="__('Sent to the customer the next day.')"
 				/>
 				<WorkingModePicker v-model="workingMode" :modes="workingModes" :loaded="workingModesLoaded" />
-				<FormControl v-model="activityType" type="select" size="sm" :label="__('Activity type') + ' *'" :options="activityOptions" />
 				<div class="space-y-3">
 					<PercentInput v-model="valueAdd" :label="__('Value Add (%)')" />
 					<PercentInput v-model="billable" :label="__('Percent Billable')" />
@@ -39,7 +38,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from "vue"
+import { onBeforeUnmount, ref, watch } from "vue"
 import { call } from "frappe-ui"
 import { formatForApi, parseDatetimeLocalValue, parseSystemDatetimeToUserDate, toDatetimeLocalValue } from "@spa/utils/datetime.js"
 import { __ } from "@spa/utils/i18n.js"
@@ -52,14 +51,11 @@ import WorkingModePicker from "./WorkingModePicker.vue"
 const props = defineProps({
 	modelValue: { type: Boolean, default: false },
 	session: { type: Object, default: null },
-	defaultActivityType: { type: String, default: "" },
 })
 const emit = defineEmits(["update:modelValue", "stopped", "limit"])
 
 const API = spaConfig.api
 const result = ref("")
-const activityType = ref("")
-const activityTypes = ref([])
 const workingMode = ref("")
 const workingModes = ref([])
 const workingModesLoaded = ref(false)
@@ -71,11 +67,6 @@ const error = ref("")
 const saving = ref(false)
 let liveTimer = null
 
-const activityOptions = computed(() => [
-	{ label: __("Pick an activity type"), value: "" },
-	...activityTypes.value.map((name) => ({ label: name, value: name })),
-])
-
 function errorText(e, fallback) {
 	return e?.messages?.[0] || e?.message || fallback
 }
@@ -83,7 +74,6 @@ function errorText(e, fallback) {
 async function open() {
 	error.value = ""
 	result.value = props.session?.result || ""
-	activityType.value = props.session?.activity_type || props.defaultActivityType || ""
 	workingMode.value = ""
 	workingModesLoaded.value = false
 	billable.value = billablePreset(props.session?.project_percent_billable)
@@ -95,12 +85,10 @@ async function open() {
 	}, 15000)
 	try {
 		const options = await call(`${API}.get_timer_options`)
-		activityTypes.value = options.activity_types || []
-		if (!activityType.value) activityType.value = options.default_activity_type || ""
 		workingModes.value = options.working_modes || []
 		workingMode.value = presetWorkingMode(props.session?.working_mode, workingModes.value)
 	} catch {
-		activityTypes.value = activityType.value ? [activityType.value] : []
+		// The picker says that no Working Mode could be loaded.
 	} finally {
 		workingModesLoaded.value = true
 	}
@@ -110,13 +98,11 @@ async function submit() {
 	error.value = ""
 	if (!result.value.trim()) return (error.value = __("Please describe what you accomplished."))
 	if (!workingMode.value) return (error.value = __("Please pick a Working Mode."))
-	if (!activityType.value) return (error.value = __("Please pick an activity type."))
 	const ratingError = invalidRating(valueAdd.value, billable.value)
 	if (ratingError) return (error.value = __(ratingError))
 	const args = {
 		name: props.session.name,
 		result: result.value.trim(),
-		activity_type: activityType.value,
 		working_mode: workingMode.value,
 		percent_billable: billable.value,
 		value_add: valueAdd.value,

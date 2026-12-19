@@ -11,6 +11,7 @@ from frappe.tests.utils import FrappeTestCase
 from phamos.phamos.doctype.stakeholder_meeting.test_stakeholder_meeting import make_implementation
 from phamos.phamos.doctype.working_mode.test_working_mode import ensure_working_mode
 from phamos.phamos.page.dev_action_panel import dev_action_panel as dap
+from phamos.setup.timesheet_activity_type import ensure_fallback_activity_type
 from phamos.tests.test_personal_checkin import _ensure_employee, _ensure_user
 
 USER = "dap-value-add@example.com"
@@ -464,6 +465,10 @@ class TestDevActionPanelIssueList(_DapTestCase):
 
 		started = self._as_user(dap.start_issue_timer, issue, 3600)
 		self.assertEqual(frappe.db.get_value("Timesheet Record", started["name"], "gitlab_issue"), issue)
+		# The Employee has no default; the record still gets the fallback from Phamos Settings (#2409).
+		self.assertEqual(
+			frappe.db.get_value("Timesheet Record", started["name"], "activity_type"), ensure_fallback_activity_type()
+		)
 
 
 class TestDevActionPanelStopPreset(_DapTestCase):
@@ -488,6 +493,10 @@ class TestDevActionPanelStopPreset(_DapTestCase):
 		)
 		self.assertEqual(frappe.db.get_value("Timesheet Record", none["name"], "percent_billable"), 0)
 		self.assertEqual(frappe.db.get_value("Timesheet Record", half["name"], "percent_billable"), 50)
+		# The activity type sent is ignored; the break gets the fallback (#2409).
+		self.assertEqual(
+			frappe.db.get_value("Timesheet Record", half["name"], "activity_type"), ensure_fallback_activity_type()
+		)
 
 
 class TestDevActionPanelStatsBar(FrappeTestCase):

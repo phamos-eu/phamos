@@ -18,6 +18,7 @@ from phamos.api import personal_cockpit as pc
 from phamos.api import personal_timer as timer
 from phamos.phamos.doctype.stakeholder_meeting.test_stakeholder_meeting import make_implementation
 from phamos.phamos.doctype.working_mode.test_working_mode import WORKING_MODE, ensure_working_mode
+from phamos.setup.timesheet_activity_type import ensure_fallback_activity_type
 from phamos.tests.test_personal_checkin import _ensure_employee, _ensure_user
 
 USER = "tm-a@example.com"
@@ -37,7 +38,9 @@ class TestPersonalTimer(FrappeTestCase):
 			_ensure_user(user)
 		self.employee = _ensure_employee(USER)
 		self.other_employee = _ensure_employee(OTHER)
+		# The Employee's own default is no longer read (#2409): every record gets the fallback.
 		frappe.db.set_value("Employee", self.employee, "activity_type", self._activity_type())
+		self.fallback = ensure_fallback_activity_type()
 		ensure_working_mode()
 		# Billable (linked to an Implementation), so the Percent Billable picked on stop is kept (#1031).
 		self.project = self._project("TM Timer project", implementation=make_implementation().name)
@@ -92,7 +95,7 @@ class TestPersonalTimer(FrappeTestCase):
 		self.assertEqual((session["state"], session["kind"], session["task"]), ("running", "project", task))
 		doc = frappe.get_doc("Timesheet Record", session["name"])
 		self.assertEqual((doc.employee, doc.project, doc.goal, doc.expected_time), (self.employee, self.project, "Write the report", 3600))
-		self.assertEqual(doc.activity_type, "TM Development")
+		self.assertEqual(doc.activity_type, self.fallback)
 		self.assertEqual(len(doc.item), 1)
 		self.assertFalse(doc.item[0].to_time)
 		self.assertFalse(state["can_start"])
@@ -218,12 +221,45 @@ class TestPersonalTimer(FrappeTestCase):
 		)
 		self.assertEqual(tuple(values), (75, 50))
 
-	def test_stop_needs_result_and_activity_type(self):
+	def test_stop_ignores_the_activity_type_sent_and_books_the_fallback(self):
+		# Tabs opened before #2409 still send an activity type; the record keeps the fallback.
+		name = self._start()["session"]["name"]
+		pc.stop_timer(name, "Done", activity_type="TM Development", working_mode=WORKING_MODE)
+		doc = frappe.get_doc("Timesheet Record", name)
+		self.assertEqual((doc.docstatus, doc.activity_type), (1, self.fallback))
+		self.assertEqual(
+			frappe.get_all("Timesheet Detail", filters={"parent": doc.timesheet}, pluck="activity_type"), [self.fallback]
+		)
+
+	def test_stop_without_an_activity_type_submits(self):
+		name = self._start()["session"]["name"]
+		pc.stop_timer(name, "Done", working_mode=WORKING_MODE)
+		self.assertEqual(
+			tuple(frappe.db.get_value("Timesheet Record", name, ["docstatus", "activity_type"])), (1, self.fallback)
+		)
+
+	def test_a_tracked_break_gets_the_fallback_activity_type(self):
+		name = self._start()["session"]["name"]
+		self._pause(name, goal="Customer call", minutes=20)
+		pc.resume_timer(
+			name,
+			track_break=1,
+			break_project=self.other_project,
+			break_result="Agreed on the scope",
+			break_activity_type="TM Development",
+			break_working_mode=WORKING_MODE,
+		)
+		self.assertEqual(
+			frappe.db.get_value(
+				"Timesheet Record", {"employee": self.employee, "project": self.other_project, "docstatus": 1}, "activity_type"
+			),
+			self.fallback,
+		)
+
+	def test_stop_needs_result_and_working_mode(self):
 		name = self._start()["session"]["name"]
 		with self.assertRaises(frappe.ValidationError):
-			pc.stop_timer(name, " ", activity_type="TM Development", working_mode=WORKING_MODE)
-		with self.assertRaises(frappe.ValidationError):
-			pc.stop_timer(name, "Done", activity_type=None, working_mode=WORKING_MODE)
+			pc.stop_timer(name, " ", working_mode=WORKING_MODE)
 		with self.assertRaisesRegex(frappe.ValidationError, "Working Mode"):
 			pc.stop_timer(name, "Done", activity_type="TM Development")
 		with self.assertRaises(frappe.ValidationError):
@@ -338,7 +374,10 @@ class TestPersonalTimer(FrappeTestCase):
 		options = pc.get_timer_options()
 		self.assertIn(self.other_project, [p.name for p in options["my_projects"]])
 		self.assertEqual([p.name for p in options["recent_projects"]], [self.project])
-		self.assertEqual(options["default_activity_type"], "TM Development")
+		# No dialog asks for an activity type any more (#2409).
+		self.assertNotIn("activity_types", options)
+		self.assertNotIn("default_activity_type", options)
+		self.assertNotIn("default_activity_type", pc.get_timer_state())
 		self.assertIn(WORKING_MODE, [mode.name for mode in options["working_modes"]])
 		self.assertIn(self.project, [p.name for p in pc.search_timer_projects("TM Timer")])
 		info = pc.get_timer_project_info(self.project)

@@ -13,7 +13,8 @@ from frappe.utils import now_datetime
 from phamos.phamos.doctype.working_mode.test_working_mode import ensure_working_mode
 from phamos.phamos.page.dev_action_panel import dev_action_panel as dap
 from phamos.phamos.page.project_action_panel import project_action_panel as pap
-from phamos.phamos.timesheet_utils import normalize_percent_billable
+from phamos.phamos.timesheet_utils import get_fallback_activity_type, normalize_percent_billable
+from phamos.setup.timesheet_activity_type import ensure_fallback_activity_type
 from phamos.tests.test_personal_checkin import _ensure_employee, _ensure_user
 
 TR_MODULE = "phamos.phamos.doctype.timesheet_record.timesheet_record"
@@ -92,8 +93,6 @@ class TestPapCreateTimesheetRecord(FrappeTestCase):
 		def get_value(doctype, filters, fieldname=None, **kwargs):
 			if doctype == "Employee" and fieldname == "name":
 				return "EMP-001"
-			if doctype == "Employee" and fieldname == "activity_type":
-				return "Development"
 			if doctype == "Customer":
 				return "CUST-001"
 			if doctype == "Project":
@@ -126,7 +125,8 @@ class TestPapCreateTimesheetRecord(FrappeTestCase):
 		self.assertEqual(fake.project, "PROJ-001")
 		self.assertEqual(fake.customer, "CUST-001")
 		self.assertEqual(fake.employee, "EMP-001")
-		self.assertEqual(fake.activity_type, "Development")
+		# The panel no longer picks one: TimesheetRecord.before_insert sets the fallback (#2409).
+		self.assertIsNone(fake.activity_type)
 		self.assertEqual(fake.task, "TASK-001")
 		self.assertEqual(fake.goal, "Implement feature")
 		self.assertEqual(fake.expected_time, 3600)
@@ -196,6 +196,7 @@ class TestPapCreateAndSubmitTimesheet(FrappeTestCase):
 		self.assertEqual(fake.percent_billable, 100)
 		self.assertEqual(fake.status, "Complete")
 		self.assertEqual(fake.working_mode, "Working Alone")
+		self.assertIsNone(fake.activity_type)  # the activity_type sent is ignored (#2409)
 		self.assertEqual(len(fake.item), 1)
 		self.assertEqual(fake.item[0].from_time, from_time)
 		self.assertEqual(fake.item[0].to_time, to_time)
@@ -248,7 +249,8 @@ class TestDapStartProjectTimer(FrappeTestCase):
 		self.assertEqual(fake.project, "PROJ-001")
 		self.assertEqual(fake.customer, "CUST-001")
 		self.assertEqual(fake.employee, "EMP-001")
-		self.assertEqual(fake.activity_type, "Development")
+		# The panel no longer picks one: TimesheetRecord.before_insert sets the fallback (#2409).
+		self.assertIsNone(fake.activity_type)
 		self.assertEqual(fake.expected_time, 1800)
 		self.assertEqual(fake.percent_billable, "75")
 		self.assertFalse(getattr(fake, "gitlab_issue", None))
@@ -286,7 +288,7 @@ class TestTimesheetRecordRules(FrappeTestCase):
 
 	1. A record with project, employee, goal, expected time and from time is saved as a draft.
 	2. Submit without an end time is rejected, because the record is not marked complete.
-	3. Submit with an end time but no activity type is rejected.
+	3. Submit with an end time but no activity type gets the fallback from Phamos Settings (#2409).
 	4. One hour at 50% billable counts as 0.5 hours; 0% counts as 0.
 	5. A user who is not a System Manager cannot create a record.
 	"""
@@ -357,26 +359,18 @@ class TestTimesheetRecordRules(FrappeTestCase):
 
 		self.assertEqual(frappe.db.get_value("Timesheet Record", doc.name, "docstatus"), 0)
 
-	def test_submit_without_activity_type_is_rejected(self):
+	def test_submit_without_activity_type_gets_the_fallback(self):
+		ensure_fallback_activity_type()
 		doc = self._record(activity_type=None, to_time="2026-05-10 10:00:00").insert(ignore_permissions=True)
-
-		with patch(f"{TR_MODULE}.bridge_activity_type", return_value=None), self.assertRaises(frappe.ValidationError):
-			doc.submit()
-
-		self.assertEqual(frappe.db.get_value("Timesheet Record", doc.name, "docstatus"), 0)
-
-	def test_empty_activity_type_comes_from_the_working_mode_until_2409(self):
-		if not frappe.db.exists("Activity Type", "Working with Team"):
-			frappe.get_doc({"doctype": "Activity Type", "activity_type": "Working with Team"}).insert(ignore_permissions=True)
-		frappe.db.set_value("Activity Type", "Working with Team", "disabled", 0)
-		doc = self._record(
-			activity_type=None, working_mode=ensure_working_mode("Working in the Team"), to_time="2026-05-10 10:00:00"
-		).insert(ignore_permissions=True)
+		frappe.db.set_value("Timesheet Record", doc.name, "activity_type", None)
+		doc.reload()
 
 		with patch(f"{TR_MODULE}.TimesheetRecord.create_timesheet"):
 			doc.submit()
 
-		self.assertEqual(frappe.db.get_value("Timesheet Record", doc.name, "activity_type"), "Working with Team")
+		self.assertEqual(
+			frappe.db.get_value("Timesheet Record", doc.name, "activity_type"), get_fallback_activity_type()
+		)
 
 	def test_submit_without_working_mode_is_rejected(self):
 		doc = self._record(working_mode=None, to_time="2026-05-10 10:00:00").insert(ignore_permissions=True)

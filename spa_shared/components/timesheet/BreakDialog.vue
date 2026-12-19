@@ -17,15 +17,15 @@
 			</div>
 			<form v-else class="space-y-4" @submit.prevent="resume(true)" @keydown.enter.ctrl.prevent="resume(true)" @keydown.enter.meta.prevent="resume(true)">
 				<FormControl v-model="project" type="select" size="sm" :label="__('Project') + ' *'" :options="projectOptions" />
+				<!-- Same order as the Stop dialog: what was done first, then how it is booked (#2409). -->
+				<FormControl v-model="goal" type="text" size="sm" :label="__('Goal') + ' *'" />
+				<FormControl v-model="result" type="textarea" size="sm" :label="__('What happened?') + ' *'" />
 				<WorkingModePicker v-model="workingMode" :modes="workingModes" :loaded="workingModesLoaded" />
-				<FormControl v-model="activityType" type="select" size="sm" :label="__('Activity type')" :options="activityOptions" />
 				<div class="space-y-3">
 					<PercentInput v-model="valueAdd" :label="__('Value Add (%)')" />
 					<PercentInput v-model="billable" :label="__('Percent Billable')" />
 				</div>
 				<p class="text-xs text-ink-gray-5">{{ __(VALUE_ADD_HELP) }}</p>
-				<FormControl v-model="goal" type="text" size="sm" :label="__('Goal') + ' *'" />
-				<FormControl v-model="result" type="textarea" size="sm" :label="__('What happened?') + ' *'" />
 				<ErrorMessage :message="error" />
 				<div class="flex justify-end gap-2">
 					<Button variant="ghost" @click="logging = false">{{ __("Back") }}</Button>
@@ -56,9 +56,7 @@ const emit = defineEmits(["update:modelValue", "resumed"])
 const API = spaConfig.api
 const logging = ref(false)
 const projects = ref([])
-const activityTypes = ref([])
 const project = ref("")
-const activityType = ref("")
 const workingMode = ref("")
 const workingModes = ref([])
 const workingModesLoaded = ref(false)
@@ -81,7 +79,6 @@ const projectOptions = computed(() => [
 	{ label: __("Pick a project"), value: "" },
 	...projects.value.map((row) => ({ label: row.project_name || row.name, value: row.name })),
 ])
-const activityOptions = computed(() => activityTypes.value.map((name) => ({ label: name, value: name })))
 
 async function open() {
 	logging.value = false
@@ -101,8 +98,6 @@ async function open() {
 			...(options.my_projects || []),
 			...(options.recent_projects || []),
 		].filter((row) => row.name && !seen.has(row.name) && seen.add(row.name))
-		activityTypes.value = options.activity_types || []
-		activityType.value = options.default_activity_type || activityTypes.value[0] || ""
 		workingModes.value = options.working_modes || []
 	} catch {
 		projects.value = [{ name: props.session.project, project_name: props.session.project_name }]
@@ -125,7 +120,6 @@ async function resume(withBreak) {
 			break_project: project.value,
 			break_goal: goal.value.trim(),
 			break_result: result.value.trim(),
-			break_activity_type: activityType.value || null,
 			break_working_mode: workingMode.value,
 			break_percent_billable: billable.value,
 			break_value_add: valueAdd.value,
