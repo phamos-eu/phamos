@@ -490,6 +490,8 @@
 						@pointerdown.capture="raise(`chat:${bubble.user}`)"
 						:hue="bubble.hue"
 						@resized="(size) => (bubbleSize = size)"
+						@chat-resize-start="(at) => (pinnedBubble = { user: bubble.user, ...at })"
+						@chat-resize-end="pinnedBubble = null"
 						@send="(text, done) => sendMessage(bubble, text, done)"
 						@close="closeBubble(bubble.user)"
 						@call="openEncounterCall(bubble)"
@@ -1936,9 +1938,15 @@ function setBubbleRef(user, el) {
 	else delete bubbleRefs[user]
 }
 
+// A 1:1 chat being resized (#2414): its top left stays where it was, so the corner follows the
+// pointer; afterwards it is placed between the chips again.
+const pinnedBubble = ref(null)
+
 function bubbleStyle(bubble) {
 	const other = others.value.find((o) => o.user === bubble.user)
 	if (!other || !me.value) return { display: "none" }
+	const pin = pinnedBubble.value
+	if (pin?.user === bubble.user) return { left: `${pin.left}px`, top: `${pin.top}px`, transform: "none" }
 	const t = tile.value
 	const gridWidth = t * me.value.cols
 	const centreX = ((me.value.x + other.x) / 2 + 0.5) * t

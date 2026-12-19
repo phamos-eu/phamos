@@ -215,7 +215,7 @@ const props = defineProps({
 	/** The colour of the space where we met (#2414), or null: the bubble is tinted in it. */
 	hue: { type: Number, default: null },
 })
-const emit = defineEmits(["send", "close", "call", "move-start", "resize-start", "split-by", "resized"])
+const emit = defineEmits(["send", "close", "call", "move-start", "resize-start", "split-by", "resized", "chat-resize-start", "chat-resize-end"])
 // One arrow key press on the line between chat and video, in px.
 const SPLIT_STEP = 24
 
@@ -253,6 +253,15 @@ function startResize(event) {
 	if (event.button !== 0) return
 	const box = event.currentTarget.parentElement
 	resizeFrom = { x: event.clientX, y: event.clientY, width: box.offsetWidth, height: box.offsetHeight }
+	// Where it is drawn now, inside the map: the page pins its top left there while I drag, so
+	// the corner follows the pointer (it is otherwise centred between the two chips).
+	const parent = box.offsetParent
+	const rect = box.getBoundingClientRect()
+	const parentRect = parent?.getBoundingClientRect() || { left: 0, top: 0 }
+	emit("chat-resize-start", {
+		left: rect.left - parentRect.left + (parent?.scrollLeft || 0),
+		top: rect.top - parentRect.top + (parent?.scrollTop || 0),
+	})
 	window.addEventListener("pointermove", onResize)
 	window.addEventListener("pointerup", endResize, { once: true })
 }
@@ -266,6 +275,7 @@ function onResize(event) {
 function endResize() {
 	window.removeEventListener("pointermove", onResize)
 	if (size.value) localStorage.setItem(BUBBLE_SIZE_KEY, JSON.stringify(size.value))
+	emit("chat-resize-end")
 }
 
 // The chat keeps the cursor until I leave it myself (#2414): Jitsi taking it on join gives it back.
