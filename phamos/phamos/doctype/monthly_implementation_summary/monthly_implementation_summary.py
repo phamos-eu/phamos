@@ -1251,14 +1251,9 @@ def refresh_mis_timesheet_hours(mis_name, exclude_timesheet=None):
 	# validate keeps the old totals when the last timesheet is gone (deleted or cancelled).
 	rows = doc.timesheets_table or []
 	doc.total_hours = flt(sum(flt(r.total_hours) for r in rows), 2)
-	if cint(doc.billable_hours_manual):
-		# A typed Billable Hours stays (#2290). On a Draft, validate keeps it within Total Hours
-		# and logs that; a submitted MIS skips validate, so cap it here.
-		if cint(doc.docstatus) == 1 and flt(doc.billable_hours, 2) > doc.total_hours:
-			doc.billable_hours = doc.total_hours
-	else:
-		doc.billable_hours = flt(sum(flt(r.billable_hours) for r in rows), 2)
-		doc.flags.billable_from_timesheets = True
+	# version-15 has no typed Billable Hours (#2290 is on develop only): always the timesheets' sum.
+	doc.billable_hours = flt(sum(flt(r.billable_hours) for r in rows), 2)
+	doc.flags.billable_from_timesheets = True
 	doc.flags.ignore_permissions = True
 	doc.flags.ignore_validate_update_after_submit = True
 	doc.flags.timesheet_refresh = True
