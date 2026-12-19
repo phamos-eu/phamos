@@ -26,11 +26,28 @@ EVENT_MESSAGE = "ophice_channel_message"
 MESSAGES_SHOWN = 40
 THREAD_SHOWN = 100
 MAX_MESSAGE_LENGTH = 2000
+# The channels some space shows: the Raven hook runs on every message of the site, so it asks
+# this small cached set first. Cleared when a space is saved or deleted; short-lived anyway.
+CHANNELS_CACHE_KEY = "phamos:ophice:space_channels"
+CHANNELS_CACHE_SECONDS = 300
 
 
 def _channels():
 	"""[(area, channel)] for every space with a Raven channel, oldest space first."""
 	return [(a, a.raven_channel) for a in ophice._areas() if a.get("raven_channel")]
+
+
+def _space_channels():
+	"""{channel} of every space with one (cached)."""
+	cached = frappe.cache().get_value(CHANNELS_CACHE_KEY)
+	if cached is None:
+		cached = sorted(set(frappe.get_all(ophice.AREA_DOCTYPE, filters={"raven_channel": ("is", "set")}, pluck="raven_channel")))
+		frappe.cache().set_value(CHANNELS_CACHE_KEY, cached, expires_in_sec=CHANNELS_CACHE_SECONDS)
+	return set(cached)
+
+
+def clear_space_channels():
+	frappe.cache().delete_value(CHANNELS_CACHE_KEY)
 
 
 def _can_read(channel, user=None):
@@ -41,16 +58,19 @@ def _can_read(channel, user=None):
 
 
 @frappe.whitelist()
-def channel_choices():
-	"""Raven channels a map editor can give a space: not DMs, threads or archived ones."""
+def channel_choices(area=None):
+	"""Raven channels a map editor can give a space (not DMs, threads or archived ones), and the
+	channel the space has now (the map itself only knows that it has one)."""
 	ophice._require_map_editor()
-	return frappe.get_all(
+	channels = frappe.get_all(
 		"Raven Channel",
 		filters={"is_direct_message": 0, "is_thread": 0, "is_archived": 0},
 		fields=["name", "channel_name", "type"],
 		order_by="channel_name asc",
 		limit=500,
 	)
+	current = frappe.db.get_value(ophice.AREA_DOCTYPE, area, "raven_channel") if area else None
+	return {"channels": channels, "current": current or ""}
 
 
 def _row(message, replies=0):
@@ -140,7 +160,7 @@ def get_thread(message):
 	root = _thread_root(message)
 	thread = frappe.db.exists("Raven Channel", {"name": root.name, "is_thread": 1})
 	replies = _messages(root.name, THREAD_SHOWN) if thread else []
-	return {"root": _row(root, len(replies)), "messages": replies}
+	return {"root": _row(root, _reply_counts([root.name]).get(root.name, 0)), "messages": replies}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -191,17 +211,30 @@ def _readers(channel):
 
 def on_raven_message(doc, method=None):
 	"""Raven Message after_insert: a message in a space's channel, or in a thread of one, from the
-	map or from Raven, to the maps of the people who may read that channel."""
+	map or from Raven, to the maps of the people who may read that channel.
+
+	It runs inside every Raven message of the site: it must never stop one from being sent."""
 	if doc.message_type == "System":
 		return
-	spaces = _channels()
-	if not spaces:
+	try:
+		_publish_message(doc)
+	except Exception:
+		frappe.log_error(title="Ophice: channel message not sent to the map")
+
+
+def _publish_message(doc):
+	channels = _space_channels()
+	if not channels:
 		return
 	channel, thread = doc.channel_id, None
-	if frappe.db.get_value("Raven Channel", doc.channel_id, "is_thread"):
-		# A thread is named after the message it hangs on.
-		thread, channel = doc.channel_id, frappe.db.get_value("Raven Message", doc.channel_id, "channel_id")
-	areas = [a for a, ch in spaces if ch == channel]
+	if channel not in channels:
+		# Maybe a reply in a thread of such a channel: a thread is named after its message.
+		if not frappe.get_cached_value("Raven Channel", channel, "is_thread"):
+			return
+		thread, channel = channel, frappe.db.get_value("Raven Message", channel, "channel_id")
+		if channel not in channels:
+			return
+	areas = [a for a, ch in _channels() if ch == channel]
 	if not areas:
 		return
 	readers = _readers(channel)

@@ -204,7 +204,7 @@
 				/>
 				<!-- A meeting space with a Raven channel chats there. -->
 				<ChannelChat
-					v-else-if="meetingArea.raven_channel"
+					v-else-if="meetingArea.has_channel && channelChats.spaces.value[meetingArea.name]"
 					:key="`channel-${meetingArea.name}`"
 					class="min-h-0 flex-1"
 					docked
@@ -220,6 +220,9 @@
 					@open-thread="(m) => channelChats.openThread(meetingArea.name, m)"
 					@close-thread="channelChats.closeThread"
 				/>
+				<p v-else-if="meetingArea.has_channel" class="px-3 py-2 text-xs text-ink-gray-5" data-testid="channel-chat-no-access">
+					{{ __("This space's chat is a Raven channel you cannot read.") }}
+				</p>
 				<AreaChat
 					v-else
 					:key="meetingArea.name"
@@ -1517,7 +1520,7 @@ function onKeydown(event) {
 	}
 	// Esc closes the channel's chat until I walk out (also from the map, when it is open
 	// without the cursor in it).
-	if (event.key === "Escape" && channelOpen.value && !event.repeat) {
+	if (event.key === "Escape" && channelOpen.value && !meetingArea.value && !event.repeat) {
 		event.preventDefault()
 		closeChannelChat()
 		return
@@ -3218,7 +3221,8 @@ async function saveArea(values) {
 			chat_mode: values.chat_mode || "Saved",
 			kind: values.kind || "Meeting",
 			cockpit: values.cockpit || "",
-			raven_channel: values.raven_channel || "",
+			// Only from the dialog: moving or resizing a space keeps its channel.
+			...("raven_channel" in values ? { raven_channel: values.raven_channel || "" } : {}),
 		})
 	} catch (e) {
 		throw new Error(errorText(e) || __("The area could not be saved."))
@@ -3296,7 +3300,8 @@ function tagStyle(chip) {
 
 const channelChats = useChannelSpaces(socket)
 // Spaces with a Raven channel, of any kind.
-const channelAreas = computed(() => areas.value.filter((a) => a.raven_channel))
+// Only those whose channel I may read (the server lists those): no empty box for the others.
+const channelAreas = computed(() => areas.value.filter((a) => a.has_channel && channelChats.spaces.value[a.name]))
 /** The channel space a chip stands in, or null. */
 function channelSpaceOf(chip) {
 	if (!chip) return null

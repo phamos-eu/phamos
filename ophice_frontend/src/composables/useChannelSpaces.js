@@ -31,6 +31,7 @@ export function useChannelSpaces(socket) {
 			open.root = { ...open.root, replies: open.messages.length }
 		}
 		if (counted.has(message.name)) return
+		if (counted.size > 2000) counted.clear()
 		counted.add(message.name)
 		const space = spaces.value[area]
 		const at = space?.messages.findIndex((m) => m.name === root) ?? -1
@@ -47,8 +48,11 @@ export function useChannelSpaces(socket) {
 			for (const s of list) {
 				const known = spaces.value[s.area]?.messages || []
 				const names = new Set(s.messages.map((m) => m.name))
-				// Keep what arrived live meanwhile; the server's list is the newest few.
-				next[s.area] = { ...s, messages: [...s.messages, ...known.filter((m) => !names.has(m.name))].slice(-KEPT) }
+				// Keep only what arrived live after the server's newest; older ones it left out are
+				// just past its few, and would land at the bottom.
+				const last = s.messages.length ? messageTime(s.messages[s.messages.length - 1]) : -Infinity
+				const newer = known.filter((m) => !names.has(m.name) && messageTime(m) > last)
+				next[s.area] = { ...s, messages: [...s.messages, ...newer].slice(-KEPT) }
 			}
 			spaces.value = next
 		} catch {
@@ -82,7 +86,10 @@ export function useChannelSpaces(socket) {
 			// Still the thread asked for (not closed or switched meanwhile).
 			if (thread.value?.root.name !== message.name) return
 			for (const m of data.messages) counted.add(m.name)
-			thread.value = { area, root: data.root, messages: data.messages, loading: false }
+			// Replies that came live while it loaded stay.
+			const names = new Set(data.messages.map((m) => m.name))
+			const live = thread.value.messages.filter((m) => !names.has(m.name))
+			thread.value = { area, root: data.root, messages: [...data.messages, ...live], loading: false }
 		} catch (e) {
 			if (thread.value?.root.name === message.name) thread.value = null
 			failed(e)

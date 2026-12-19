@@ -491,7 +491,7 @@ def get_space():
 		"background": _background().get("url") or "",
 		"background_layout": _background_layout(_background()),
 		"background_ratio": _background_ratio(_background()),
-		"areas": _areas(),
+		"areas": _public_areas(),
 		# Everyone's flags (#2130), and how mine looks while it waits in the sidebar.
 		"flags": _flags(),
 		"flag_look": _my_flag_look(user),
@@ -1913,7 +1913,7 @@ def save_area(
 	cockpit="",
 	shape="Rectangle",
 	points=None,
-	raven_channel="",
+	raven_channel=None,
 ):
 	"""Create or change a space, for everyone (map editors only, #2071). A meeting space has a
 	Jitsi meeting and a chat; the start space (#2072, only one) has neither; a cockpit space
@@ -1970,8 +1970,10 @@ def save_area(
 		"points": json.dumps(corners, separators=(",", ":")) if corners else None,
 		"chat_mode": chat_mode,
 		"cockpit": cockpit,
-		"raven_channel": _clean_channel(raven_channel),
 	}
+	# Not sent (moving or resizing a space): the channel stays; "" removes it.
+	if raven_channel is not None:
+		values["raven_channel"] = _clean_channel(raven_channel)
 	if name:
 		if not frappe.db.exists(AREA_DOCTYPE, name):
 			frappe.throw(_("This area no longer exists."))
@@ -1983,7 +1985,8 @@ def save_area(
 			frappe.throw(_("Ophice has room for at most {0} meeting areas.").format(MAX_AREAS))
 		values["color_hue"] = _random_hue([a.color_hue for a in _areas()])
 		doc = frappe.get_doc({"doctype": AREA_DOCTYPE, **values}).insert(ignore_permissions=True)
-	_publish(EVENT_AREAS, {"areas": _areas()})
+	_clear_space_channels()
+	_publish(EVENT_AREAS, {"areas": _public_areas()})
 	return doc.name
 
 
@@ -1996,7 +1999,8 @@ def delete_area(name):
 		for batch in frappe.get_all(BATCH_DOCTYPE, filters={"area": name}, pluck="name"):
 			_burn_batch(frappe.get_doc(BATCH_DOCTYPE, batch))
 		frappe.delete_doc(AREA_DOCTYPE, name, ignore_permissions=True)
-	_publish(EVENT_AREAS, {"areas": _areas()})
+	_clear_space_channels()
+	_publish(EVENT_AREAS, {"areas": _public_areas()})
 
 
 # --- Area chat (#2062, #2066): every meeting area has a chat, for whoever stands in it.
@@ -2044,6 +2048,21 @@ def _people_in(area, exclude=None):
 	]
 
 
+def _clear_space_channels():
+	from phamos.api.ophice_channel import clear_space_channels
+
+	clear_space_channels()
+
+
+def _public_areas():
+	"""The spaces as every map gets them: whether a space has a Raven channel, not which one
+	(a private channel's name is not everyone's business; the chat comes from ophice_channel)."""
+	areas = _areas()
+	for a in areas:
+		a["has_channel"] = 1 if a.pop("raven_channel", None) else 0
+	return areas
+
+
 def _clean_channel(channel):
 	"""A Raven channel for a space: an existing channel, not a DM, a thread or archived."""
 	channel = (channel or "").strip()
@@ -2069,7 +2088,7 @@ def _require_inside(name):
 	# A space with a Raven channel chats there (phamos.api.ophice_channel), not in meeting batches.
 	if (
 		(area.kind or "Meeting") not in AREA_CHAT_KINDS
-		or not area.jitsi_room and area.kind in ("Cockpit", "Meeting")
+		or not area.jitsi_room and (area.kind or "Meeting") in ("Cockpit", "Meeting")
 		or area.get("raven_channel")
 	):
 		frappe.throw(_("This space has no chat."))

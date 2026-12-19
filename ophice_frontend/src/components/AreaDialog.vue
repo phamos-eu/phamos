@@ -183,10 +183,18 @@ watch(kind, (value) => value === "Cockpit" && loadCockpits(), { immediate: true 
 const title = ref("")
 const channel = ref("")
 const channelOptions = ref([])
+// Saving before the space's channel is known must not remove it.
+const channelLoaded = ref(false)
 async function loadChannels() {
+	channelLoaded.value = false
 	try {
-		const rows = await call("phamos.api.ophice_channel.channel_choices")
-		channelOptions.value = (rows || []).map((c) => ({ label: `#${c.channel_name}`, value: c.name }))
+		const asked = props.area
+		const data = await call("phamos.api.ophice_channel.channel_choices", { area: asked?.name || null })
+		channelOptions.value = (data?.channels || []).map((c) => ({ label: `#${c.channel_name}`, value: c.name }))
+		// The map only knows that a space has a channel; which one comes from here.
+		if (props.area !== asked) return
+		if (asked?.name) channel.value = data?.current || ""
+		channelLoaded.value = true
 	} catch {
 		channelOptions.value = []
 	}
@@ -219,7 +227,7 @@ watch(
 		kind.value = area?.kind || "Meeting"
 		shape.value = shapeOf(area)
 		cockpit.value = area?.cockpit || ""
-		channel.value = area?.raven_channel || ""
+		channel.value = ""
 		if (area) loadChannels()
 		title.value = area?.title || ""
 		url.value = area?.meeting_url || ""
@@ -255,7 +263,7 @@ async function save() {
 			meeting_url: kind.value === "Start" || kind.value === "Phriend" ? "" : url.value,
 			chat_mode: chatMode.value,
 			cockpit: kind.value === "Cockpit" ? cockpit.value : "",
-			raven_channel: channel.value,
+			...(channelLoaded.value ? { raven_channel: channel.value } : {}),
 			shape: shape.value,
 			// A polygon keeps its corners; a rectangle or ellipse turned into one starts with its box's.
 			points: shape.value === "Polygon" ? (shapeOf(props.area) === "Polygon" ? pointsOf(props.area) : boxCorners(props.area)) : [],

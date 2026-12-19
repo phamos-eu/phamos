@@ -57,7 +57,7 @@
 			</span>
 			<img v-else-if="area.kind === 'Cockpit' && area.cockpit_logo" :src="area.cockpit_logo" alt="" class="area__cockpit-img" />
 			<!-- No meeting (a meeting space may just hold a channel): the chat bubble, or nothing. -->
-			<FeatherIcon v-else-if="!area.jitsi_domain && area.raven_channel" name="message-circle" class="area__start-icon" />
+			<FeatherIcon v-else-if="!area.jitsi_domain && area.has_channel" name="message-circle" class="area__start-icon" />
 			<span v-else-if="!area.jitsi_domain" />
 			<img
 				v-else-if="!failedLogos[area.jitsi_domain]"

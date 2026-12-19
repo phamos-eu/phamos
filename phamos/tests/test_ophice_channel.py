@@ -46,12 +46,14 @@ class OphiceChannelTestCase(FrappeTestCase):
 		self.channel = self._channel("ophice-channel-test", "Open")
 		# Independent of the site's map (rolled back).
 		frappe.db.delete(ophice.AREA_DOCTYPE)
+		channels.clear_space_channels()
 		self.area = self._space("Kitchen", self.channel)
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
 		frappe.db.rollback()
 		frappe.cache().delete_value(f"raven:workspace_members:{WORKSPACE}")
+		channels.clear_space_channels()
 
 	def _channel(self, name, type_):
 		channel = frappe.get_doc(
@@ -115,6 +117,7 @@ class OphiceChannelTestCase(FrappeTestCase):
 			ignore_permissions=True
 		)
 		area = self._space("Board", private)
+		channels.clear_space_channels()
 		frappe.set_user(self.A)
 		self.assertIn(area, [s["area"] for s in channels.get_channel_spaces()])
 		frappe.set_user(self.B)
@@ -148,6 +151,7 @@ class OphiceChannelTestCase(FrappeTestCase):
 		frappe.set_user("Administrator")
 		other = self._channel("ophice-channel-elsewhere", "Open")
 		frappe.db.set_value(ophice.AREA_DOCTYPE, self.area, "raven_channel", other)
+		channels.clear_space_channels()
 		frappe.set_user(self.A)
 		with self.assertRaises(frappe.PermissionError):
 			channels.get_thread(root["name"])
@@ -166,3 +170,30 @@ class OphiceChannelTestCase(FrappeTestCase):
 	def test_a_channel_space_has_no_meeting_batch_chat(self):
 		with self.assertRaises(frappe.ValidationError):
 			ophice._require_inside(self.area)
+
+	def test_a_broken_map_never_stops_a_raven_message(self):
+		with patch.object(channels, "_readers", side_effect=RuntimeError("map broken")), patch.object(channels.frappe, "log_error") as logged:
+			message = self._say(self.A, "Still sent")
+		self.assertTrue(frappe.db.exists("Raven Message", message["name"]))
+		logged.assert_called_once()
+
+	def test_moving_a_space_keeps_its_channel(self):
+		with patch.object(ophice, "_require_map_editor"):
+			ophice.save_area(title="Kitchen", x=3, y=2, width=6, height=4, kind="Meeting", name=self.area)
+		self.assertEqual(frappe.db.get_value(ophice.AREA_DOCTYPE, self.area, "raven_channel"), self.channel)
+		with patch.object(ophice, "_require_map_editor"):
+			ophice.save_area(title="Kitchen", x=3, y=2, width=6, height=4, kind="Meeting", name=self.area, raven_channel="")
+		self.assertFalse(frappe.db.get_value(ophice.AREA_DOCTYPE, self.area, "raven_channel"))
+
+	def test_the_map_says_that_a_space_has_a_channel_not_which(self):
+		[area] = ophice._public_areas()
+		self.assertEqual(area["has_channel"], 1)
+		self.assertNotIn("raven_channel", area)
+		self.assertNotIn(self.channel, frappe.as_json(area))
+
+	def test_messages_in_other_channels_are_not_looked_at(self):
+		frappe.set_user("Administrator")
+		other = self._channel("ophice-channel-elsewhere", "Open")
+		with patch.object(channels, "_channels") as spaces:
+			frappe.get_doc({"doctype": "Raven Message", "channel_id": other, "message_type": "Text", "text": "<p>Hi</p>"}).insert()
+		spaces.assert_not_called()

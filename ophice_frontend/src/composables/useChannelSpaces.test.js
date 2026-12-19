@@ -53,3 +53,23 @@ describe("channel spaces: threads", () => {
 		chats.stop()
 	})
 })
+
+describe("channel spaces: polling", () => {
+	it("a poll keeps live messages after the server's newest, and drops older ones it left out", async () => {
+		const at = (name, time) => ({ name, owner: "a@x", text: name, creation: `2026-12-20 10:00:${time}` })
+		let list = [at("m1", "01"), at("m2", "02")]
+		call.mockReset()
+		call.mockImplementation(async () => [{ area: "kitchen", title: "Kitchen", messages: list }])
+		const handlers = {}
+		const chats = useChannelSpaces({ on: (e, fn) => (handlers[e] = fn), off: vi.fn() })
+		chats.start()
+		await vi.waitFor(() => expect(chats.spaces.value.kitchen).toBeTruthy())
+		handlers.ophice_channel_message({ area: "kitchen", message: at("m3", "03") })
+		// The server now shows its newest two: m1 fell out, m3 is in; m4 came live meanwhile.
+		handlers.ophice_channel_message({ area: "kitchen", message: at("m4", "04") })
+		list = [at("m2", "02"), at("m3", "03")]
+		await chats.reload()
+		expect(chats.spaces.value.kitchen.messages.map((m) => m.name)).toEqual(["m2", "m3", "m4"])
+		chats.stop()
+	})
+})
