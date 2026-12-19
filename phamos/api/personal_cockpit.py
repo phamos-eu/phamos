@@ -635,7 +635,7 @@ def pause_timer(name, break_goal=None, break_expected_seconds=None):
 
 
 @frappe.whitelist(methods=["POST"])
-def resume_timer(name, track_break=0, break_project=None, break_goal=None, break_result=None, break_activity_type=None, break_percent_billable=0, break_value_add=100):
+def resume_timer(name, track_break=0, break_project=None, break_goal=None, break_result=None, break_activity_type=None, break_percent_billable=0, break_value_add=100, break_working_mode=None):
 	"""Resume; track_break logs the break as its own record, otherwise it is dropped."""
 	return personal_timer.resume_timer(
 		name,
@@ -646,16 +646,18 @@ def resume_timer(name, track_break=0, break_project=None, break_goal=None, break
 		break_activity_type=break_activity_type,
 		break_percent_billable=break_percent_billable,
 		break_value_add=break_value_add,
+		break_working_mode=break_working_mode,
 	)
 
 
 @frappe.whitelist(methods=["POST"])
-def stop_timer(name, result, percent_billable=100, activity_type=None, manual_end_time=None, value_add=100):
+def stop_timer(name, result, percent_billable=100, activity_type=None, manual_end_time=None, value_add=100, working_mode=None):
 	return personal_timer.stop_timer(
 		name,
 		result,
 		percent_billable=percent_billable,
 		activity_type=activity_type,
+		working_mode=working_mode,
 		manual_end_time=manual_end_time,
 		value_add=value_add,
 	)

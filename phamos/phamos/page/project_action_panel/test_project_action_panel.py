@@ -12,6 +12,7 @@ from unittest.mock import patch
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
+from phamos.phamos.doctype.working_mode.test_working_mode import ensure_working_mode
 from phamos.phamos.page.project_action_panel import project_action_panel as pap
 from phamos.tests.test_personal_checkin import _ensure_employee, _ensure_user
 
@@ -64,9 +65,11 @@ class TestProjectActionPanelValueAdd(FrappeTestCase):
 			activity_type=self.activity_type,
 			result="Docs written",
 			value_add="25",
+			working_mode=ensure_working_mode(),
 		)
 		self.assertEqual(created["status"], "success", created)
 		self.assertEqual(self._values(created["name"]), ("100", "25"))
+		self.assertEqual(frappe.db.get_value("Timesheet Record", created["name"], "working_mode"), "Working Alone")
 
 	def test_update_and_submit_stores_value_add(self):
 		record = frappe.get_doc(
@@ -90,9 +93,11 @@ class TestProjectActionPanelValueAdd(FrappeTestCase):
 				self.activity_type,
 				"Report fixed",
 				value_add="75",
+				working_mode=ensure_working_mode(),
 			)
 		self.assertEqual(outcome, {"timesheet_name": record.name})
 		self.assertEqual(self._values(record.name), ("50", "75"))
+		self.assertEqual(frappe.db.get_value("Timesheet Record", record.name, "working_mode"), "Working Alone")
 
 	def test_update_and_submit_raises_errors_instead_of_reporting_success(self):
 		# #1636: the panel showed "Updated Successfully" for any reply, also for an error text.

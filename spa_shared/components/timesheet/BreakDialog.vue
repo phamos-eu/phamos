@@ -17,6 +17,7 @@
 			</div>
 			<form v-else class="space-y-4" @submit.prevent="resume(true)" @keydown.enter.ctrl.prevent="resume(true)" @keydown.enter.meta.prevent="resume(true)">
 				<FormControl v-model="project" type="select" size="sm" :label="__('Project') + ' *'" :options="projectOptions" />
+				<WorkingModePicker v-model="workingMode" :modes="workingModes" />
 				<FormControl v-model="activityType" type="select" size="sm" :label="__('Activity type')" :options="activityOptions" />
 				<div class="grid grid-cols-2 gap-3">
 					<FormControl v-model="valueAdd" type="select" size="sm" :label="__('Value Add (%)')" :options="ratingOptions()" />
@@ -42,6 +43,7 @@ import { __ } from "@spa/utils/i18n.js"
 import { formatMinutes } from "@spa/utils/timerClock.js"
 import { billablePreset, ratingOptions, VALUE_ADD_DEFAULT, VALUE_ADD_HELP } from "@spa/utils/timesheetRating.js"
 import spaConfig from "@/config"
+import WorkingModePicker from "./WorkingModePicker.vue"
 
 const props = defineProps({
 	modelValue: { type: Boolean, default: false },
@@ -56,6 +58,8 @@ const projects = ref([])
 const activityTypes = ref([])
 const project = ref("")
 const activityType = ref("")
+const workingMode = ref("")
+const workingModes = ref([])
 const billable = ref("100")
 const valueAdd = ref(VALUE_ADD_DEFAULT)
 const goal = ref("")
@@ -83,6 +87,7 @@ async function open() {
 	goal.value = props.session?.break_goal || ""
 	result.value = ""
 	valueAdd.value = VALUE_ADD_DEFAULT
+	workingMode.value = ""
 	project.value = props.session?.project || ""
 	billable.value = billablePreset(props.session?.project_percent_billable)
 	try {
@@ -95,6 +100,7 @@ async function open() {
 		].filter((row) => row.name && !seen.has(row.name) && seen.add(row.name))
 		activityTypes.value = options.activity_types || []
 		activityType.value = options.default_activity_type || activityTypes.value[0] || ""
+		workingModes.value = options.working_modes || []
 	} catch {
 		projects.value = [{ name: props.session.project, project_name: props.session.project_name }]
 	}
@@ -105,6 +111,7 @@ async function resume(withBreak) {
 	const args = { name: props.session.name }
 	if (withBreak) {
 		if (!project.value) return (error.value = __("Please pick a project."))
+		if (!workingMode.value) return (error.value = __("Please pick a Working Mode."))
 		if (!goal.value.trim() || !result.value.trim()) return (error.value = __("Please fill in the goal and what happened."))
 		Object.assign(args, {
 			track_break: 1,
@@ -112,6 +119,7 @@ async function resume(withBreak) {
 			break_goal: goal.value.trim(),
 			break_result: result.value.trim(),
 			break_activity_type: activityType.value || null,
+			break_working_mode: workingMode.value,
 			break_percent_billable: billable.value,
 			break_value_add: valueAdd.value,
 		})

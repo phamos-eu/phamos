@@ -9,6 +9,7 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 
 from phamos.phamos.doctype.stakeholder_meeting.test_stakeholder_meeting import make_implementation
+from phamos.phamos.doctype.working_mode.test_working_mode import ensure_working_mode
 from phamos.phamos.page.dev_action_panel import dev_action_panel as dap
 from phamos.tests.test_personal_checkin import _ensure_employee, _ensure_user
 
@@ -476,7 +477,7 @@ class TestDevActionPanelStopPreset(_DapTestCase):
 		self.assertEqual(frappe.db.get_value("Timesheet Record", half["name"], "percent_billable"), "50")
 
 	def test_break_without_percent_billable_uses_the_project_preset(self):
-		args = {"goal": "g", "result": "r", "activity_type": self._activity_type()}
+		args = {"goal": "g", "result": "r", "activity_type": self._activity_type(), "working_mode": ensure_working_mode()}
 		none = self._as_user(
 			dap.create_break_timesheet, "2026-05-10 09:00:00", "2026-05-10 09:30:00",
 			project=self._project(percent_billable=""), **args,

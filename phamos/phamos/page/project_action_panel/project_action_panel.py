@@ -199,6 +199,7 @@ def create_and_submit_timesheet(
     activity_type,
     result,
     value_add=100,
+    working_mode=None,
 ):
     try:
         # Basic time validation
@@ -221,6 +222,7 @@ def create_and_submit_timesheet(
 
         ts.project = project_name
         ts.activity_type = activity_type
+        ts.working_mode = working_mode
         ts.percent_billable = normalize_percent_billable(percent_billable)
         ts.value_add = cstr(value_add)
         ts.goal = goal
@@ -513,7 +515,7 @@ def get_team_holidays():
 
 
 @frappe.whitelist()
-def update_and_submit_timesheet_record(name, to_time, percent_billable, activity_type, result, task=None, value_add=100):
+def update_and_submit_timesheet_record(name, to_time, percent_billable, activity_type, result, task=None, value_add=100, working_mode=None):
     # Errors raise so the request rolls back and the panel shows them (#1636).
     # Retrieve the Timesheet Record document
     doc = frappe.get_doc("Timesheet Record", name)
@@ -544,6 +546,7 @@ def update_and_submit_timesheet_record(name, to_time, percent_billable, activity
 
     doc.task = task
     doc.activity_type = activity_type
+    doc.working_mode = working_mode
     doc.result = result
 
     # Resolve GitLab issue references if not already set by dev_action_panel
@@ -584,7 +587,7 @@ def update_and_submit_timesheet_record(name, to_time, percent_billable, activity
         new_doc.employee = doc.employee
 
         # Copy parent fields from original
-        for field in ["project", "customer", "task", "goal", "gitlab_issue", "gitlab_parent_issue", "expected_time", "activity_type", "result", "percent_billable", "value_add"]:
+        for field in ["project", "customer", "task", "goal", "gitlab_issue", "gitlab_parent_issue", "expected_time", "activity_type", "working_mode", "result", "percent_billable", "value_add"]:
             new_doc.set(field, doc.get(field))
 
         # Parent times from selected row

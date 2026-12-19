@@ -17,6 +17,7 @@
 					:label="__('What did you accomplish?') + ' *'"
 					:placeholder="__('Sent to the customer the next day.')"
 				/>
+				<WorkingModePicker v-model="workingMode" :modes="workingModes" />
 				<FormControl v-model="activityType" type="select" size="sm" :label="__('Activity type') + ' *'" :options="activityOptions" />
 				<div class="grid grid-cols-2 gap-3">
 					<FormControl v-model="valueAdd" type="select" size="sm" :label="__('Value Add (%)')" :options="ratingOptions()" />
@@ -43,7 +44,9 @@ import { call } from "frappe-ui"
 import { formatForApi, parseDatetimeLocalValue, parseSystemDatetimeToUserDate, toDatetimeLocalValue } from "@spa/utils/datetime.js"
 import { __ } from "@spa/utils/i18n.js"
 import { billablePreset, ratingOptions, VALUE_ADD_DEFAULT, VALUE_ADD_HELP } from "@spa/utils/timesheetRating.js"
+import { presetWorkingMode } from "@spa/utils/workingMode.js"
 import spaConfig from "@/config"
+import WorkingModePicker from "./WorkingModePicker.vue"
 
 const props = defineProps({
 	modelValue: { type: Boolean, default: false },
@@ -56,6 +59,8 @@ const API = spaConfig.api
 const result = ref("")
 const activityType = ref("")
 const activityTypes = ref([])
+const workingMode = ref("")
+const workingModes = ref([])
 const billable = ref("100")
 const valueAdd = ref(VALUE_ADD_DEFAULT)
 const endTime = ref("")
@@ -77,6 +82,7 @@ async function open() {
 	error.value = ""
 	result.value = props.session?.result || ""
 	activityType.value = props.session?.activity_type || props.defaultActivityType || ""
+	workingMode.value = ""
 	billable.value = billablePreset(props.session?.project_percent_billable)
 	valueAdd.value = VALUE_ADD_DEFAULT
 	endEdited.value = false
@@ -88,6 +94,8 @@ async function open() {
 		const options = await call(`${API}.get_timer_options`)
 		activityTypes.value = options.activity_types || []
 		if (!activityType.value) activityType.value = options.default_activity_type || ""
+		workingModes.value = options.working_modes || []
+		workingMode.value = presetWorkingMode(props.session?.working_mode, workingModes.value)
 	} catch {
 		activityTypes.value = activityType.value ? [activityType.value] : []
 	}
@@ -96,11 +104,13 @@ async function open() {
 async function submit() {
 	error.value = ""
 	if (!result.value.trim()) return (error.value = __("Please describe what you accomplished."))
+	if (!workingMode.value) return (error.value = __("Please pick a Working Mode."))
 	if (!activityType.value) return (error.value = __("Please pick an activity type."))
 	const args = {
 		name: props.session.name,
 		result: result.value.trim(),
 		activity_type: activityType.value,
+		working_mode: workingMode.value,
 		percent_billable: billable.value,
 		value_add: valueAdd.value,
 	}
