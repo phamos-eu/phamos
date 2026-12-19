@@ -274,6 +274,7 @@ unit_tests_1:
       phamos.tests.test_ai_playbook_prompt
       phamos.tests.test_party_account_settings
       phamos.tests.test_gitlab_issue_dashboard
+      phamos.tests.test_activity_cost
 
 unit_tests_2:
   extends: .unit_tests

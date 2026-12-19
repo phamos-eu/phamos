@@ -4818,3 +4818,26 @@ Fallback Activity Type,Standard-Aktivitätsart
 No Fallback Activity Type is set. Please pick one in Phamos Settings → Timesheet Settings.,Es ist keine Standard-Aktivitätsart eingestellt. Bitte wählen Sie eine in Phamos Settings → Timesheet Settings.
 Working Mode {0} is disabled. Please pick another one.,Die Arbeitsweise {0} ist deaktiviert. Bitte wählen Sie eine andere.
 The Fallback Activity Type {0} does not exist. Please pick another one in Phamos Settings → Timesheet Settings.,Die Standard-Aktivitätsart {0} existiert nicht. Bitte wählen Sie eine andere in Phamos Settings → Timesheet Settings.
+Update Activity Cost from Employment Contract,Leistungskosten aus dem Arbeitsvertrag aktualisieren
+"On: whenever an Employment Contract is submitted, changed after submit or cancelled, and once a day as contracts start and end, each employee's Activity Cost for the Fallback Activity Type gets the hourly cost from the contract that applies today. Only the costing rate changes; billing rates stay. Off: nothing happens automatically, the button below still works.","An: Sobald ein Arbeitsvertrag gebucht, nach dem Buchen geändert oder storniert wird, und einmal täglich, wenn Verträge beginnen oder enden, erhalten die Leistungskosten jedes Mitarbeitenden für die Standard-Aktivitätsart den Stundensatz aus dem heute geltenden Vertrag. Nur der Kostensatz ändert sich, Abrechnungssätze bleiben. Aus: Nichts passiert automatisch, die Schaltfläche unten funktioniert weiterhin."
+Employer Cost Surcharge,Arbeitgeber-Kostenaufschlag
+"Added to the gross salary of employed contracts for the employer's own costs (social security and the like). Not added to External contracts, whose agreed amount is already the full cost.","Wird bei angestellten Verträgen auf das Bruttogehalt aufgeschlagen, für die eigenen Kosten des Arbeitgebers (Sozialversicherung u. Ä.). Nicht bei externen Verträgen, deren vereinbarter Betrag bereits die vollen Kosten sind."
+Update Activity Costs,Leistungskosten aktualisieren
+Recalculate the Activity Cost of every employee with an Employment Contract now: yearly cost ÷ yearly working hours (52 weeks minus leave). Works whether the switch is on or off. HR Manager and System Manager only.,Berechnet jetzt die Leistungskosten aller Mitarbeitenden mit Arbeitsvertrag neu: Jahreskosten ÷ Jahresarbeitsstunden (52 Wochen abzüglich Urlaub). Funktioniert mit und ohne Schalter. Nur für HR Manager und System Manager.
+Activity Costs,Leistungskosten
+Updating Activity Costs...,Leistungskosten werden aktualisiert...
+Please save the settings first.,Bitte speichern Sie zuerst die Einstellungen.
+Activity Type: {0},Aktivitätsart: {0}
+Updated: {0},Aktualisiert: {0}
+Unchanged: {0},Unverändert: {0}
+Set to 0 (no contract applies today): {0},Auf 0 gesetzt (heute gilt kein Vertrag): {0}
+Skipped: {0},Übersprungen: {0}
+No enabled Fallback Activity Type is set in Phamos Settings → Timesheet Settings. No Activity Cost was changed.,In Phamos Settings → Timesheet Settings ist keine aktive Standard-Aktivitätsart eingestellt. Keine Leistungskosten wurden geändert.
+Only an HR Manager or System Manager can update Activity Costs.,Nur ein HR Manager oder System Manager kann Leistungskosten aktualisieren.
+Activity Cost for {0} was not updated: {1}.,Die Leistungskosten für {0} wurden nicht aktualisiert: {1}.
+no weekly hours,keine Wochenstunden
+no working days per week,keine Arbeitstage pro Woche
+no working hours left after leave,nach Abzug des Urlaubs bleiben keine Arbeitsstunden
+no monthly amount,kein Monatsbetrag
+no fallback activity type,keine Standard-Aktivitätsart
+error, see Error Log,"Fehler, siehe Error Log"

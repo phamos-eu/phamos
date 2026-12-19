@@ -356,6 +356,7 @@ after_migrate = [
 	"phamos.setup.issue_chat_card.after_migrate",  # fields on the Issue chat's card (#2234)
 	"phamos.configurator.setup.after_migrate",  # follow-up consent on Lead, Lead Source "Configurator" (#2247)
 	"phamos.setup.timesheet_working_mode.after_migrate",  # Working Mode on the Timesheet row (#2408)
+	"phamos.setup.activity_cost_privacy.after_migrate",  # costing rates: permlevel 1, Activity Cost for HR/Accounts (#2411)
 ]
 
 # Uninstallation
@@ -620,6 +621,12 @@ doc_events = {
         "on_update": "phamos.phamos.doctype.implementation_change.implementation_change.record_direct_edits",
         "after_insert": "phamos.phamos.doctype.implementation_change.implementation_change.record_feature_added",
     },
+    # Activity Cost from the contract that applies today, while the switch is on (#2411)
+    "Employment Contract": {
+        "on_submit": "phamos.phamos.activity_cost.on_contract_change",
+        "on_cancel": "phamos.phamos.activity_cost.on_contract_change",
+        "on_update_after_submit": "phamos.phamos.activity_cost.on_contract_change",
+    },
     # Mirror facts onto the Web Profiles (phamos/phamos#1492).
     "Employee": {
         "on_update": [
@@ -740,6 +747,8 @@ scheduler_events = {
         "phamos.marketing.billing.sync_payment_status",
         # Employment Contract: Upcoming -> Active -> Expired as dates pass (#1596)
         "phamos.phamos.doctype.employment_contract.employment_contract.update_contract_statuses",
+        # Activity Cost follows contracts that start or end, while the switch is on (#2411)
+        "phamos.phamos.activity_cost.daily_sync",
         # Issue Assistant: runs nobody corrected become Accepted (#2225)
         "phamos.ai_agents.agents.issue_feedback.mark_accepted_daily",
     ],
@@ -800,6 +809,12 @@ before_tests = "phamos.install.before_tests"
 # override_whitelisted_methods = {
 #	"frappe.desk.doctype.event.event.get_events": "phamos.event.get_events"
 # }
+
+override_whitelisted_methods = {
+	# ERPNext's version reads Activity Cost without a permission check; the costing rate comes from
+	# salary, so users who may not read Activity Cost get 0 (#2411)
+	"erpnext.projects.doctype.timesheet.timesheet.get_activity_cost": "phamos.phamos.activity_cost.get_activity_cost",
+}
 #
 # each overriding function accepts a `data` argument;
 # generated from the base implementation of the doctype dashboard,
