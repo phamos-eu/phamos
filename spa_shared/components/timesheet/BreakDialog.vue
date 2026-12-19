@@ -19,9 +19,9 @@
 				<FormControl v-model="project" type="select" size="sm" :label="__('Project') + ' *'" :options="projectOptions" />
 				<WorkingModePicker v-model="workingMode" :modes="workingModes" :loaded="workingModesLoaded" />
 				<FormControl v-model="activityType" type="select" size="sm" :label="__('Activity type')" :options="activityOptions" />
-				<div class="grid grid-cols-2 gap-3">
-					<FormControl v-model="valueAdd" type="select" size="sm" :label="__('Value Add (%)')" :options="ratingOptions()" />
-					<FormControl v-model="billable" type="select" size="sm" :label="__('Percent Billable')" :options="ratingOptions()" />
+				<div class="space-y-3">
+					<PercentInput v-model="valueAdd" :label="__('Value Add (%)')" />
+					<PercentInput v-model="billable" :label="__('Percent Billable')" />
 				</div>
 				<p class="text-xs text-ink-gray-5">{{ __(VALUE_ADD_HELP) }}</p>
 				<FormControl v-model="goal" type="text" size="sm" :label="__('Goal') + ' *'" />
@@ -41,7 +41,8 @@ import { computed, ref, watch } from "vue"
 import { call } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
 import { formatMinutes } from "@spa/utils/timerClock.js"
-import { billablePreset, ratingOptions, VALUE_ADD_DEFAULT, VALUE_ADD_HELP } from "@spa/utils/timesheetRating.js"
+import { billablePreset, invalidRating, VALUE_ADD_DEFAULT, VALUE_ADD_HELP } from "@spa/utils/timesheetRating.js"
+import PercentInput from "./PercentInput.vue"
 import spaConfig from "@/config"
 import WorkingModePicker from "./WorkingModePicker.vue"
 
@@ -61,7 +62,7 @@ const activityType = ref("")
 const workingMode = ref("")
 const workingModes = ref([])
 const workingModesLoaded = ref(false)
-const billable = ref("100")
+const billable = ref(100)
 const valueAdd = ref(VALUE_ADD_DEFAULT)
 const goal = ref("")
 const result = ref("")
@@ -117,6 +118,8 @@ async function resume(withBreak) {
 		if (!project.value) return (error.value = __("Please pick a project."))
 		if (!workingMode.value) return (error.value = __("Please pick a Working Mode."))
 		if (!goal.value.trim() || !result.value.trim()) return (error.value = __("Please fill in the goal and what happened."))
+		const ratingError = invalidRating(valueAdd.value, billable.value)
+		if (ratingError) return (error.value = __(ratingError))
 		Object.assign(args, {
 			track_break: 1,
 			break_project: project.value,

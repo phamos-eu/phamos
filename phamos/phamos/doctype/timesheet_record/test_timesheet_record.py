@@ -67,15 +67,18 @@ class _FakeTimesheetRecord:
 
 
 class TestNormalizePercentBillableForActionPanels(FrappeTestCase):
-	"""PAP submits percent_billable through the shared helper — keep Select-safe."""
+	"""PAP submits percent_billable through the shared helper: whole numbers 0–100 (#2407)."""
 
-	def test_zero_and_empty_become_zero(self):
-		self.assertEqual(normalize_percent_billable(0), "0")
-		self.assertEqual(normalize_percent_billable(None), "0")
-		self.assertEqual(normalize_percent_billable(""), "0")
+	def test_zero_empty_and_text_become_zero(self):
+		for value in (0, "0", None, "", "  ", "abc"):
+			self.assertEqual(normalize_percent_billable(value), 0)
 
-	def test_allowed_select_values_pass_through(self):
-		for value in ("25", "50", "75", "100"):
+	def test_whole_percentages_become_numbers(self):
+		for value, expected in (("25", 25), (" 35 ", 35), (50, 50), (75.0, 75), ("100", 100)):
+			self.assertEqual(normalize_percent_billable(value), expected)
+
+	def test_other_numbers_are_left_for_validation_to_refuse(self):
+		for value in ("12.5", 150, -5):
 			self.assertEqual(normalize_percent_billable(value), value)
 
 
@@ -189,7 +192,7 @@ class TestPapCreateAndSubmitTimesheet(FrappeTestCase):
 		self.assertTrue(fake._submitted)
 		self.assertEqual(fake.project, "PROJ-001")
 		self.assertEqual(fake.employee, "EMP-001")
-		self.assertEqual(fake.percent_billable, "100")
+		self.assertEqual(fake.percent_billable, 100)
 		self.assertEqual(fake.status, "Complete")
 		self.assertEqual(len(fake.item), 1)
 		self.assertEqual(fake.item[0].from_time, from_time)
@@ -484,25 +487,39 @@ class TestValueAddAndBillingRules(FrappeTestCase):
 			get_billing_context(self.billable)
 
 	def test_empty_percent_billable_on_a_billable_project_becomes_zero(self):
-		self.assertEqual(self._record(self.billable, percent_billable="").percent_billable, "0")
+		self.assertEqual(self._record(self.billable, percent_billable="").percent_billable, 0)
 
 	def test_percent_billable_is_kept_on_a_billable_project(self):
-		self.assertEqual(self._record(self.billable, percent_billable="50").percent_billable, "50")
+		self.assertEqual(self._record(self.billable, percent_billable="50").percent_billable, 50)
 
 	def test_percent_billable_is_kept_on_an_internal_project(self):
-		self.assertEqual(self._record(self.internal, percent_billable="100").percent_billable, "100")
+		self.assertEqual(self._record(self.internal, percent_billable="100").percent_billable, 100)
 
 	def test_percent_billable_is_kept_without_an_implementation(self):
-		self.assertEqual(self._record(self.no_implementation, percent_billable="25").percent_billable, "25")
+		self.assertEqual(self._record(self.no_implementation, percent_billable="25").percent_billable, 25)
 
 	def test_value_add_defaults_to_100_and_is_kept(self):
-		self.assertEqual(self._record(self.billable).value_add, "100")
-		self.assertEqual(self._record(self.internal, value_add="25").value_add, "25")
-		self.assertEqual(self._record(self.billable, value_add="").value_add, "100")
+		self.assertEqual(self._record(self.billable).value_add, 100)
+		self.assertEqual(self._record(self.internal, value_add="25").value_add, 25)
+		self.assertEqual(self._record(self.billable, value_add="").value_add, 100)
 
-	def test_value_add_outside_the_options_is_rejected(self):
-		with self.assertRaises(frappe.ValidationError):
-			self._record(self.billable, value_add="33")
+	def test_any_whole_percentage_is_kept(self):
+		# Typed values between the steps are allowed (#2407).
+		doc = self._record(self.billable, value_add="35", percent_billable=" 65 ")
+		self.assertEqual((doc.value_add, doc.percent_billable), (35, 65))
+		self.assertEqual(
+			tuple(frappe.db.get_value("Timesheet Record", doc.name, ["value_add", "percent_billable"])), (35, 65)
+		)
+
+	def test_value_add_outside_0_to_100_is_rejected(self):
+		for value in ("101", "-1", "12.5", "abc"):
+			with self.subTest(value=value), self.assertRaises(frappe.ValidationError):
+				self._record(self.billable, value_add=value)
+
+	def test_percent_billable_outside_0_to_100_is_rejected(self):
+		for value in ("101", "-1", "12.5"):
+			with self.subTest(value=value), self.assertRaises(frappe.ValidationError):
+				self._record(self.billable, percent_billable=value)
 
 	def test_time_limit_lowers_only_percent_billable(self):
 		from phamos.phamos.doctype.timesheet_record import timesheet_record as tr
@@ -516,7 +533,8 @@ class TestValueAddAndBillingRules(FrappeTestCase):
 		):
 			tr.submit_at_available_hours(doc.name)
 		values = frappe.db.get_value("Timesheet Record", doc.name, ["percent_billable", "value_add"])
-		self.assertEqual(tuple(values), ("50", "75"))
+		# Largest whole percentage that fits (#2407): 2 h × 66 % × 75 % = 0.99 h ≤ 1 h; 67 % would be 1.005 h.
+		self.assertEqual(tuple(values), (66, 75))
 
 	def _start(self, project):
 		frappe.set_user(self.USER)
@@ -538,7 +556,7 @@ class TestValueAddAndBillingRules(FrappeTestCase):
 				working_mode=ensure_working_mode(),
 			)
 		values = frappe.db.get_value("Timesheet Record", name, ["percent_billable", "value_add"])
-		self.assertEqual(tuple(values), ("50", "25"))
+		self.assertEqual(tuple(values), (50, 25))
 
 	def test_stop_timer_without_working_mode_saves_nothing(self):
 		# Checked before the time-limit branch, which only saves the record (#2408).
@@ -564,7 +582,7 @@ class TestValueAddAndBillingRules(FrappeTestCase):
 				working_mode=ensure_working_mode(),
 			)
 		values = frappe.db.get_value("Timesheet Record", created["name"], ["percent_billable", "value_add"])
-		self.assertEqual(tuple(values), ("100", "50"))
+		self.assertEqual(tuple(values), (100, 50))
 
 
 class TestCopyPercentBillableToValueAddPatch(FrappeTestCase):
@@ -608,8 +626,9 @@ class TestCopyPercentBillableToValueAddPatch(FrappeTestCase):
 
 		copy_percent_billable_to_value_add.execute()
 
-		self.assertEqual(frappe.db.get_value("Timesheet Record", plain.name, ["percent_billable", "value_add"]), ("50", "50"))
-		self.assertEqual(frappe.db.get_value("Timesheet Record", lowered.name, ["percent_billable", "value_add"]), ("25", "75"))
+		# The columns are whole numbers since #2407; this patch runs after them on sites that lack it.
+		self.assertEqual(frappe.db.get_value("Timesheet Record", plain.name, ["percent_billable", "value_add"]), (50, 50))
+		self.assertEqual(frappe.db.get_value("Timesheet Record", lowered.name, ["percent_billable", "value_add"]), (25, 75))
 
 
 class TestBillableHoursWithValueAdd(FrappeTestCase):
@@ -719,7 +738,7 @@ class TestBillableHoursWithValueAdd(FrappeTestCase):
 		), patch.object(tr.TimesheetRecord, "check_implementation_time_limit"):
 			tr.submit_at_available_hours(doc.name)
 		# 2 h × 50 % × 50 % = 0.5 h fits; without Value Add only 25 % would.
-		self.assertEqual(frappe.db.get_value("Timesheet Record", doc.name, ["percent_billable", "billable_hours"]), ("50", 0.5))
+		self.assertEqual(frappe.db.get_value("Timesheet Record", doc.name, ["percent_billable", "billable_hours"]), (50, 0.5))
 
 	def test_dev_action_panel_stats_use_the_stored_hours(self):
 		self._record(hours=2)

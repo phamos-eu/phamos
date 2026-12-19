@@ -5,7 +5,8 @@
 import { ref, onMounted } from "vue";
 import FrappeDatetime from "./FrappeDatetime.vue";
 import WorkingModePicker from "./WorkingModePicker.vue";
-import { RATING_OPTIONS, VALUE_ADD_DEFAULT, VALUE_ADD_HELP, percentBillablePreset } from "../timesheetRating.js";
+import PercentField from "./PercentField.vue";
+import { VALUE_ADD_DEFAULT, VALUE_ADD_HELP, invalidRating, percentBillablePreset } from "../timesheetRating.js";
 
 const props = defineProps({
   session: Object,
@@ -43,6 +44,8 @@ function onEndTimeChange(value) { endTime.value = value; endTimeModified.value =
 function submit() {
   if (!result.value.trim()) { frappe.msgprint(__("Please describe what you accomplished.")); return; }
   if (!workingMode.value) { frappe.msgprint(__("Please pick a Working Mode.")); return; }
+  const ratingError = invalidRating(valueAdd.value, percentBillable.value);
+  if (ratingError) { frappe.msgprint(__(ratingError)); return; }
   const payload = {
     result: result.value.trim(),
     valueAdd: valueAdd.value,
@@ -89,15 +92,11 @@ function onKey(e) {
         <div class="ssm__row">
           <div class="ssm__field">
             <label class="ssm__label" :title="labels.valueAddHelp">{{ labels.valueAdd }}</label>
-            <select v-model.number="valueAdd" class="ssm__input" :title="labels.valueAddHelp">
-              <option v-for="v in RATING_OPTIONS" :key="v" :value="v">{{ v }}%</option>
-            </select>
+            <PercentField v-model="valueAdd" :label="labels.valueAdd" :title="labels.valueAddHelp" />
           </div>
           <div class="ssm__field">
             <label class="ssm__label">{{ labels.percentBillable }}</label>
-            <select v-model.number="percentBillable" class="ssm__input">
-              <option v-for="v in RATING_OPTIONS" :key="v" :value="v">{{ v }}%</option>
-            </select>
+            <PercentField v-model="percentBillable" :label="labels.percentBillable" />
           </div>
         </div>
         <p class="ssm__hint">{{ labels.valueAdd }}: {{ labels.valueAddHelp }}</p>

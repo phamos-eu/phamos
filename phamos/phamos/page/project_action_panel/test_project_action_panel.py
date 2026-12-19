@@ -68,7 +68,7 @@ class TestProjectActionPanelValueAdd(FrappeTestCase):
 			working_mode=ensure_working_mode(),
 		)
 		self.assertEqual(created["status"], "success", created)
-		self.assertEqual(self._values(created["name"]), ("100", "25"))
+		self.assertEqual(self._values(created["name"]), (100, 25))
 		self.assertEqual(frappe.db.get_value("Timesheet Record", created["name"], "working_mode"), "Working Alone")
 
 	def test_update_and_submit_stores_value_add(self):
@@ -96,7 +96,7 @@ class TestProjectActionPanelValueAdd(FrappeTestCase):
 				working_mode=ensure_working_mode(),
 			)
 		self.assertEqual(outcome, {"timesheet_name": record.name})
-		self.assertEqual(self._values(record.name), ("50", "75"))
+		self.assertEqual(self._values(record.name), (50, 75))
 		self.assertEqual(frappe.db.get_value("Timesheet Record", record.name, "working_mode"), "Working Alone")
 
 	def test_update_and_submit_raises_errors_instead_of_reporting_success(self):

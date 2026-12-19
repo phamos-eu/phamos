@@ -19,9 +19,9 @@
 				/>
 				<WorkingModePicker v-model="workingMode" :modes="workingModes" :loaded="workingModesLoaded" />
 				<FormControl v-model="activityType" type="select" size="sm" :label="__('Activity type') + ' *'" :options="activityOptions" />
-				<div class="grid grid-cols-2 gap-3">
-					<FormControl v-model="valueAdd" type="select" size="sm" :label="__('Value Add (%)')" :options="ratingOptions()" />
-					<FormControl v-model="billable" type="select" size="sm" :label="__('Percent Billable')" :options="ratingOptions()" />
+				<div class="space-y-3">
+					<PercentInput v-model="valueAdd" :label="__('Value Add (%)')" />
+					<PercentInput v-model="billable" :label="__('Percent Billable')" />
 				</div>
 				<p class="text-xs text-ink-gray-5">{{ __(VALUE_ADD_HELP) }}</p>
 				<FormControl v-model="endTime" type="datetime-local" size="sm" :label="__('End')" @input="endEdited = true" />
@@ -43,7 +43,8 @@ import { computed, onBeforeUnmount, ref, watch } from "vue"
 import { call } from "frappe-ui"
 import { formatForApi, parseDatetimeLocalValue, parseSystemDatetimeToUserDate, toDatetimeLocalValue } from "@spa/utils/datetime.js"
 import { __ } from "@spa/utils/i18n.js"
-import { billablePreset, ratingOptions, VALUE_ADD_DEFAULT, VALUE_ADD_HELP } from "@spa/utils/timesheetRating.js"
+import { billablePreset, invalidRating, VALUE_ADD_DEFAULT, VALUE_ADD_HELP } from "@spa/utils/timesheetRating.js"
+import PercentInput from "./PercentInput.vue"
 import { presetWorkingMode } from "@spa/utils/workingMode.js"
 import spaConfig from "@/config"
 import WorkingModePicker from "./WorkingModePicker.vue"
@@ -62,7 +63,7 @@ const activityTypes = ref([])
 const workingMode = ref("")
 const workingModes = ref([])
 const workingModesLoaded = ref(false)
-const billable = ref("100")
+const billable = ref(100)
 const valueAdd = ref(VALUE_ADD_DEFAULT)
 const endTime = ref("")
 const endEdited = ref(false)
@@ -110,6 +111,8 @@ async function submit() {
 	if (!result.value.trim()) return (error.value = __("Please describe what you accomplished."))
 	if (!workingMode.value) return (error.value = __("Please pick a Working Mode."))
 	if (!activityType.value) return (error.value = __("Please pick an activity type."))
+	const ratingError = invalidRating(valueAdd.value, billable.value)
+	if (ratingError) return (error.value = __(ratingError))
 	const args = {
 		name: props.session.name,
 		result: result.value.trim(),

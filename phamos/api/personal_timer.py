@@ -29,14 +29,13 @@ from phamos.phamos.doctype.timesheet_record.timesheet_record import (
 )
 from phamos.phamos.doctype.working_mode.working_mode import get_working_modes
 from phamos.phamos.page.dev_action_panel import dev_action_panel as dap
-from phamos.phamos.timesheet_utils import billing_context, percent_billable_or_preset
+from phamos.phamos.timesheet_utils import billing_context, parse_percent, percent_billable_or_preset
 
 DOCTYPE = "Timesheet Record"
 MIN_EXPECTED_SECONDS = 15 * 60
 RECENT_PROJECTS = 5
 TASK_RULE_FIELD = "task_in_timesheet_record"
 TASK_HIDDEN, TASK_OPTIONAL, TASK_MANDATORY = "Task is hidden", "Task is optional", "Task is mandatory"
-BILLABLE_OPTIONS = ("0", "25", "50", "75", "100")
 MIN_BREAK_SECONDS = 60
 # The goal and estimate of a running break are kept as a private user default per record until
 # the break ends; the Timesheet Record has no place for them before it is decided to track it.
@@ -346,10 +345,10 @@ def stop_timer(name, result, percent_billable=None, activity_type=None, manual_e
 		frappe.throw(_("Please pick a Working Mode."))
 	if not activity_type:
 		frappe.throw(_("Please pick an activity type."))
-	if str(percent_billable) not in BILLABLE_OPTIONS:
-		frappe.throw(_("Billable share must be 0, 25, 50, 75 or 100 %."))
-	if str(value_add) not in BILLABLE_OPTIONS:
-		frappe.throw(_("Value Add must be 0, 25, 50, 75 or 100 %."))
+	if parse_percent(percent_billable) is None:
+		frappe.throw(_("Percent Billable must be a whole number from 0 to 100 %."))
+	if parse_percent(value_add) is None:
+		frappe.throw(_("Value Add must be a whole number from 0 to 100 %."))
 	open_from = next((row.from_time for row in reversed(doc.item) if not row.to_time), None)
 	if manual_end_time and open_from and get_datetime(manual_end_time) < get_datetime(open_from):
 		frappe.throw(_("The end time cannot be before the start of the current segment."))

@@ -7,7 +7,7 @@ from frappe.model.document import Document
 from frappe.utils import (cstr, now_datetime, time_diff_in_seconds, get_datetime, flt, nowdate, get_first_day, get_last_day, get_url_to_form,)
 
 from phamos.phamos.doctype.working_mode.working_mode import bridge_activity_type
-from phamos.phamos.timesheet_utils import RATING_OPTIONS, compute_billable_hours, normalize_percent_billable
+from phamos.phamos.timesheet_utils import compute_billable_hours, normalize_percent_billable, parse_percent
 
 class TimesheetRecord(Document):
 
@@ -15,13 +15,16 @@ class TimesheetRecord(Document):
 		self.validate_ratings()
 
 	def validate_ratings(self):
-		"""Value Add is the person's own rating; Percent Billable is what the customer is billed (#1031)."""
-		self.value_add = cstr(self.value_add).strip() or "100"
-		if self.value_add not in RATING_OPTIONS:
-			frappe.throw(_("Value Add must be 0, 25, 50, 75 or 100 %."))
-		self.percent_billable = normalize_percent_billable(self.percent_billable)
-		if self.percent_billable not in RATING_OPTIONS:
-			frappe.throw(_("Percent Billable must be 0, 25, 50, 75 or 100 %."))
+		"""Value Add is the person's own rating; Percent Billable is what the customer is billed (#1031).
+		Both are whole numbers from 0 to 100, typed or picked from the steps in Phamos Settings (#2407)."""
+		value_add = 100 if cstr(self.value_add).strip() == "" else parse_percent(self.value_add)
+		if value_add is None:
+			frappe.throw(_("Value Add must be a whole number from 0 to 100 %."))
+		self.value_add = value_add
+		percent_billable = parse_percent(normalize_percent_billable(self.percent_billable))
+		if percent_billable is None:
+			frappe.throw(_("Percent Billable must be a whole number from 0 to 100 %."))
+		self.percent_billable = percent_billable
 
 	def before_insert(self):
 		self.check_implementation_time_limit_fully_used()
@@ -403,9 +406,9 @@ def notify_pm_of_time_limit(name):
 
 @frappe.whitelist()
 def submit_at_available_hours(name):
-	"""Keeps the employee's logged from/to time exactly as entered, and only lowers the billable
-	percentage (to the highest of the standard 0/25/50/75/100 tiers that still fits) so the
-	billable hours don't exceed what's available under the implementation's time limit."""
+	"""Keeps the employee's logged from/to time exactly as entered, and only lowers Percent Billable
+	to the largest whole percentage (not the largest step, #2407) whose billable hours still fit what
+	is available under the implementation's time limit."""
 	doc = frappe.get_doc("Timesheet Record", name)
 	implementation_name = doc.get_implementation()
 	if not implementation_name:
@@ -424,12 +427,9 @@ def submit_at_available_hours(name):
 	)
 	remaining_hours = max(details.limit_hours - used_hours, 0)
 	original_percent_billable = doc.percent_billable
-
-	new_percent_billable = 0
-	for option in (0, 25, 50, 75, 100):
-		# Same formula as the stored Billable Hours, so Value Add counts when the switch is on (#1746).
-		if compute_billable_hours(doc.actual_time, option, doc.value_add) <= remaining_hours:
-			new_percent_billable = option
+	new_percent_billable = largest_percent_billable_that_fits(
+		doc.actual_time, doc.value_add, used_hours, details.limit_hours
+	)
 
 	doc.add_comment(
 		"Info",
@@ -445,11 +445,22 @@ def submit_at_available_hours(name):
 		),
 	)
 
-	doc.percent_billable = cstr(new_percent_billable)
+	doc.percent_billable = new_percent_billable
 	doc.docstatus = 0
 	doc.save()
 	doc.submit()
 	return {"percent_billable": doc.percent_billable}
+
+
+def largest_percent_billable_that_fits(actual_time, value_add, used_hours, limit_hours):
+	"""The largest whole Percent Billable from 0 to 100 that keeps the period within its limit.
+
+	Same formula as the stored Billable Hours, so Value Add counts when the switch is on (#1746), and
+	the same comparison as check_implementation_time_limit, so the record it returns always submits."""
+	for percent in range(100, -1, -1):
+		if flt(used_hours) + compute_billable_hours(actual_time, percent, value_add) <= flt(limit_hours):
+			return percent
+	return 0
 
 
 def get_time_limit_period(implementation):
