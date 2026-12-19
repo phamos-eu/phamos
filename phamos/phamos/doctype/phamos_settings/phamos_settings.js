@@ -108,7 +108,7 @@ frappe.ui.form.on('phamos Settings', {
 					skipped =
 						"<ul>" +
 						m.skipped
-							.map((s) => `<li>${esc(s.employee)}: ${esc(s.reason)}</li>`)
+							.map((s) => `<li>${esc(s.employee)} ${esc(s.employee_name || "")}: ${esc(s.reason)}</li>`)
 							.join("") +
 						"</ul>";
 				}

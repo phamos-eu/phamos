@@ -198,7 +198,13 @@ def sync_all(on_date=None):
 	for employee in employees_with_contracts():
 		outcome, reason = sync_employee(employee, activity_type, surcharge, on_date)
 		if outcome == "skipped":
-			summary["skipped"].append({"employee": employee, "reason": _(reason)})
+			summary["skipped"].append(
+				{
+					"employee": employee,
+					"employee_name": frappe.db.get_value("Employee", employee, "employee_name"),
+					"reason": _(reason),
+				}
+			)
 		else:
 			summary[outcome] += 1
 	return summary

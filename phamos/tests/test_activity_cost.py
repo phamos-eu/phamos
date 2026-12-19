@@ -185,7 +185,10 @@ class TestActivityCostSync(FrappeTestCase):
 		summary = activity_cost.update_activity_costs()
 		self.assertEqual(summary["activity_type"], ACTIVITY_TYPE)
 		self.assertGreaterEqual(summary["created"], 2)
-		self.assertIn({"employee": broken, "reason": activity_cost.REASON_NO_HOURS}, summary["skipped"])
+		self.assertIn(
+			{"employee": broken, "employee_name": "Cost Broken", "reason": activity_cost.REASON_NO_HOURS},
+			summary["skipped"],
+		)
 		self.assertIsNone(self.costing_rate(broken))
 		self.assertAlmostEqual(flt(self.costing_rate(external)), flt(4000 * 12 / (20 * 52), 2))
 		# Counts and employee IDs only: no rate or salary anywhere in the result.
