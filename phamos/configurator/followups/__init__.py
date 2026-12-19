@@ -61,6 +61,8 @@ MAX_INTEGRATIONS = 10
 # Translation context of short labels ("Items", "Paper") so they don't replace ERPNext's wording elsewhere.
 CONTEXT = "Configurator follow-up"
 MAX_TEXT = 2000
+# Larger numbers are refused: they would not fit an Int field such as planned_hours_per_week.
+MAX_NUMBER = 10**9
 # Configuration fields a set may prefill from and correct (default_from, write_to): step-1 answers of the prospect.
 CONFIGURATION_FIELDS = {"planned_hours_per_week"}
 KICKOFF = "kickoff"
@@ -444,7 +446,7 @@ def _clean_value(question, value):
 			number = float(value)
 		except (TypeError, ValueError):
 			return None
-		if number != number or number in (float("inf"), float("-inf")):  # NaN, infinity
+		if number != number or abs(number) > MAX_NUMBER:  # NaN, infinity, or too large for an Int field
 			return None
 		if question.get("min") is not None and number < question["min"]:
 			return None
