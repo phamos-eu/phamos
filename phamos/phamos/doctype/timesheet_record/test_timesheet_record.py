@@ -13,7 +13,8 @@ from frappe.utils import now_datetime
 from phamos.phamos.doctype.working_mode.test_working_mode import ensure_working_mode
 from phamos.phamos.page.dev_action_panel import dev_action_panel as dap
 from phamos.phamos.page.project_action_panel import project_action_panel as pap
-from phamos.phamos.timesheet_utils import normalize_percent_billable
+from phamos.phamos.timesheet_utils import get_fallback_activity_type, normalize_percent_billable
+from phamos.setup.timesheet_activity_type import ensure_fallback_activity_type
 from phamos.tests.test_personal_checkin import _ensure_employee, _ensure_user
 
 TR_MODULE = "phamos.phamos.doctype.timesheet_record.timesheet_record"
@@ -96,8 +97,6 @@ class TestPapCreateTimesheetRecord(FrappeTestCase):
 		def get_value(doctype, filters, fieldname=None, **kwargs):
 			if doctype == "Employee" and fieldname == "name":
 				return "EMP-001"
-			if doctype == "Employee" and fieldname == "activity_type":
-				return "Development"
 			if doctype == "Customer":
 				return "CUST-001"
 			if doctype == "Project":
@@ -130,7 +129,8 @@ class TestPapCreateTimesheetRecord(FrappeTestCase):
 		self.assertEqual(fake.project, "PROJ-001")
 		self.assertEqual(fake.customer, "CUST-001")
 		self.assertEqual(fake.employee, "EMP-001")
-		self.assertEqual(fake.activity_type, "Development")
+		# The panel no longer picks one: TimesheetRecord.before_insert sets the fallback (#2409).
+		self.assertIsNone(fake.activity_type)
 		self.assertEqual(fake.task, "TASK-001")
 		self.assertEqual(fake.goal, "Implement feature")
 		self.assertEqual(fake.expected_time, 3600)
@@ -200,6 +200,7 @@ class TestPapCreateAndSubmitTimesheet(FrappeTestCase):
 		self.assertEqual(fake.percent_billable, 100)
 		self.assertEqual(fake.status, "Complete")
 		self.assertEqual(fake.working_mode, "Working Alone")
+		self.assertIsNone(fake.activity_type)  # the activity_type sent is ignored (#2409)
 		self.assertEqual(len(fake.item), 1)
 		self.assertEqual(fake.item[0].from_time, from_time)
 		self.assertEqual(fake.item[0].to_time, to_time)
@@ -246,7 +247,8 @@ class TestDapStartProjectTimer(FrappeTestCase):
 		self.assertEqual(fake.project, "PROJ-001")
 		self.assertEqual(fake.customer, "CUST-001")
 		self.assertEqual(fake.employee, "EMP-001")
-		self.assertEqual(fake.activity_type, "Development")
+		# The panel no longer picks one: TimesheetRecord.before_insert sets the fallback (#2409).
+		self.assertIsNone(fake.activity_type)
 		self.assertEqual(fake.expected_time, 1800)
 		self.assertEqual(fake.percent_billable, "75")
 		self.assertFalse(getattr(fake, "gitlab_issue", None))

@@ -177,7 +177,6 @@ function update_and_submit_timesheet_record(
   task,
   to_time,
   percent_billable,
-  activity_type,
   result,
   value_add,
   working_mode,
@@ -215,7 +214,6 @@ function update_and_submit_timesheet_record(
           task: task,
           to_time: to_time,
           percent_billable: percent_billable,
-          activity_type: activity_type,
           result: result,
           value_add: value_add,
           working_mode: working_mode,
@@ -460,223 +458,209 @@ function build_stop_project_dialog(working_modes, timesheet_record, percent_bill
     from_time_formatted = frappe.datetime.str_to_user(value.from_time);
     timesheet_record_info = "From time: " + from_time_formatted + ",<br>Goal is: " + value.goal;
 
-    frappe.db.get_value("Employee", { user_id: frappe.session.user }, "activity_type", function (value) {
-
-      let task_field_properties = {
-        fieldtype: "Link",
-        options: "Task",
-        label: __("Task"),
-        fieldname: "task",
-        in_list_view: 1,
-        read_only: 0,
-        default: task,
-        description: "Please consult the Project Manager if unsure which task to choose.",
-        get_query: function () {
-          if (project) {
-            return { filters: { project: project } };
-          } else {
-            return {};
-          }
+    let task_field_properties = {
+      fieldtype: "Link",
+      options: "Task",
+      label: __("Task"),
+      fieldname: "task",
+      in_list_view: 1,
+      read_only: 0,
+      default: task,
+      description: "Please consult the Project Manager if unsure which task to choose.",
+      get_query: function () {
+        if (project) {
+          return { filters: { project: project } };
+        } else {
+          return {};
         }
-      };
-
-      if (task_in_timesheet_record === "Task is hidden") {
-        task_field_properties.hidden = 1;
-      } else if (task_in_timesheet_record === "Task is optional") {
-        task_field_properties.reqd = 0;
-      } else if (task_in_timesheet_record === "Task is mandatory") {
-        task_field_properties.reqd = 1;
       }
+    };
 
-      let dialog = new frappe.ui.Dialog({
-        title: __("Mark Complete Timesheet record."),
-        fields: [
-          {
-            fieldtype: "Data",
-            label: __("Timesheet Record"),
-            fieldname: "timesheet_record",
-            read_only: 1,
-            default: timesheet_record,
-          },
-          task_field_properties,
-          {
-            fieldtype: "Small Text",
-            label: __("Timesheet Record Info"),
-            fieldname: "timesheet_record_info",
-            read_only: 1,
-            default: timesheet_record_info,
-          },
-          { fieldtype: "Column Break" },
-          {
-            label: "What I did ",
-            fieldname: "result",
-            fieldtype: "Small Text",
-            reqd: 1,
-            description:
-                    "⚠️ This information is sent to the customer next day. Please make sure to wright meaningful text. Adding Issues ID's and or URL is helpful.",
+    if (task_in_timesheet_record === "Task is hidden") {
+      task_field_properties.hidden = 1;
+    } else if (task_in_timesheet_record === "Task is optional") {
+      task_field_properties.reqd = 0;
+    } else if (task_in_timesheet_record === "Task is mandatory") {
+      task_field_properties.reqd = 1;
+    }
 
-          },
-          working_mode_field(working_modes),
-          { fieldtype: "Column Break" },
-          {
-            fieldtype: "Link",
-            options: "Activity Type",
-            label: __("Activity Type"),
-            fieldname: "activity_type",
-            reqd: 1,
-            default: value.activity_type,
-             description:
-                    'The "Activity Type" allows for categorizing tasks into specific types, such as planning, execution, communication, and proposal writing, streamlining task management and organization within the system.',
-          },
-          { fieldtype: "Column Break" },
-          {
-            label: "Time",
-            fieldname: "to_time",
-            fieldtype: "Datetime",
-            reqd: 1,
-            default: (function() {
-              // Get current server time
-              var current = frappe.datetime.system_datetime();
-              // Ensure it's not earlier than the row's from_time
-              if (min_to_time && frappe.datetime.get_diff(current, min_to_time) < 0) {
-                return min_to_time;
-              }
-              return current;
-            })(),
-            description: "Time updates live. Edit manually to stop auto-update.",
-          },
-          {
-            fieldtype: "Int",
-            label: __("Value Add (%)"),
-            fieldname: "value_add",
-            reqd: 1,
-            default: 100,
-            description: __(VALUE_ADD_HELP),
-          },
-          {
-            fieldtype: "Int",
-            label: __("Percent Billable"),
-            fieldname: "percent_billable",
-            reqd: 1,
-            default: 100,
-            description: __(BILLABLE_HELP),
-          },
-        ],
-        primary_action_label: __("Update Timesheet Record."),
-        primary_action(values) {
-          const percent_error = invalid_percent_message(values);
-          if (percent_error) {
-            frappe.msgprint(percent_error);
-            return;
-          }
-          // Use actual_to_time if available (from auto-updater), otherwise use form value
-          // This prevents the datetime field from stripping seconds
-          let final_to_time = actual_to_time || values.to_time;
-
-          // Validate using Date comparison for better precision
-          if (min_to_time) {
-            let to_date = frappe.datetime.str_to_obj(final_to_time);
-            let min_date = frappe.datetime.str_to_obj(min_to_time);
-
-            if (to_date < min_date) {
-              final_to_time = min_to_time;
-            }
-          }
-
-          update_and_submit_timesheet_record(
-            values.timesheet_record,
-            values.task,
-            final_to_time,
-            values.percent_billable,
-            values.activity_type,
-            values.result,
-            values.value_add,
-            values.working_mode,
-          );
-          dialog.hide();
-        }
-      });
-
-      dialog.$wrapper.find(".modal-dialog").css("max-width", "800px");
-      dialog.show();
-      attach_percent_steps(dialog);
-      preset_percent_billable(dialog, record_project);
-
-      // Implement live time update for to_time field
-      var time_update_interval = null;
-      var user_interacted = false;
-      // Store the actual full datetime with seconds (initialize with current or min)
-      var actual_to_time = min_to_time && frappe.datetime.get_diff(frappe.datetime.system_datetime(), min_to_time) < 0
-        ? min_to_time
-        : frappe.datetime.system_datetime();
-      
-      setTimeout(function() {
-        var to_time_field = dialog.fields_dict.to_time;
+    let dialog = new frappe.ui.Dialog({
+      title: __("Mark Complete Timesheet record."),
+      fields: [
+        {
+          fieldtype: "Data",
+          label: __("Timesheet Record"),
+          fieldname: "timesheet_record",
+          read_only: 1,
+          default: timesheet_record,
+        },
+        task_field_properties,
         
-        if (to_time_field && to_time_field.$input && to_time_field.$input.length > 0) {
-          // Mark as user-interacted on focus or manual typing
-          to_time_field.$input.on('focus mousedown keydown', function() {
-            if (!user_interacted) {
-              user_interacted = true;
-              actual_to_time = null;
-              if (time_update_interval) {
-                clearInterval(time_update_interval);
-                time_update_interval = null;
-              }
+        {
+          fieldtype: "Small Text",
+          label: __("Timesheet Record Info"),
+          fieldname: "timesheet_record_info",
+          read_only: 1,
+          default: timesheet_record_info,
+        },
+        { fieldtype: "Column Break" },
+        {
+          label: "What I did ",
+          fieldname: "result",
+          fieldtype: "Small Text",
+          reqd: 1,
+          description:
+                  "⚠️ This information is sent to the customer next day. Please make sure to wright meaningful text. Adding Issues ID's and or URL is helpful.",
+
+        },
+        working_mode_field(working_modes),
+        { fieldtype: "Column Break" },
+        {
+          label: "Time",
+          fieldname: "to_time",
+          fieldtype: "Datetime",
+          reqd: 1,
+          default: (function() {
+            // Get current server time
+            var current = frappe.datetime.system_datetime();
+            // Ensure it's not earlier than the row's from_time
+            if (min_to_time && frappe.datetime.get_diff(current, min_to_time) < 0) {
+              return min_to_time;
             }
-          });
-          
-          // Function to update the time field
-          var update_time = function() {
-            if (!user_interacted) {
-              // Get current time from server (in system timezone)
-              var current_time = frappe.datetime.system_datetime();
-              
-              // Ensure it's not earlier than the row's from_time
-              if (min_to_time && frappe.datetime.get_diff(current_time, min_to_time) < 0) {
-                current_time = min_to_time;
-              }
-              
-              // Store the actual full datetime
-              actual_to_time = current_time;
-              
-              // Update field using multiple approaches to ensure sync
-              to_time_field.$input.val(current_time);
-              
-              try {
-                dialog.set_value('to_time', current_time);
-              } catch(e) {}
-              
-              if (to_time_field.set_model_value) {
-                to_time_field.set_model_value(current_time);
-              }
-            }
-          };
-          
-          // Sync to system clock - wait until next full second
-          var now = new Date();
-          var ms_until_next_second = 1000 - now.getMilliseconds();
-          
-          setTimeout(function() {
-            // Update immediately at the second boundary
-            update_time();
-            
-            // Then continue updating every second, now synced
-            time_update_interval = setInterval(update_time, 1000);
-          }, ms_until_next_second);
+            return current;
+          })(),
+          description: "Time updates live. Edit manually to stop auto-update.",
+        },
+        {
+          fieldtype: "Int",
+          label: __("Value Add (%)"),
+          fieldname: "value_add",
+          reqd: 1,
+          default: 100,
+          description: __(VALUE_ADD_HELP),
+        },
+        {
+          fieldtype: "Int",
+          label: __("Percent Billable"),
+          fieldname: "percent_billable",
+          reqd: 1,
+          default: 100,
+          description: __(BILLABLE_HELP),
+        },
+      ],
+      primary_action_label: __("Update Timesheet Record."),
+      primary_action(values) {
+        const percent_error = invalid_percent_message(values);
+        if (percent_error) {
+          frappe.msgprint(percent_error);
+          return;
         }
-      }, 500);
-      
-      // Cleanup interval when dialog closes
-      var original_hide = dialog.hide;
-      dialog.hide = function() {
-        if (time_update_interval) {
-          clearInterval(time_update_interval);
-          time_update_interval = null;
+        // Use actual_to_time if available (from auto-updater), otherwise use form value
+        // This prevents the datetime field from stripping seconds
+        let final_to_time = actual_to_time || values.to_time;
+        
+        // Validate using Date comparison for better precision
+        if (min_to_time) {
+          let to_date = frappe.datetime.str_to_obj(final_to_time);
+          let min_date = frappe.datetime.str_to_obj(min_to_time);
+          
+          if (to_date < min_date) {
+            final_to_time = min_to_time;
+          }
         }
-        original_hide.call(this);
-      };
+
+        update_and_submit_timesheet_record(
+          values.timesheet_record,
+          values.task,
+          final_to_time,
+          values.percent_billable,
+          values.result,
+          values.value_add,
+          values.working_mode,
+        );
+        dialog.hide();
+      }
     });
+
+    dialog.$wrapper.find(".modal-dialog").css("max-width", "800px");
+    dialog.show();
+    attach_percent_steps(dialog);
+    preset_percent_billable(dialog, record_project);
+
+    // Implement live time update for to_time field
+    var time_update_interval = null;
+    var user_interacted = false;
+    // Store the actual full datetime with seconds (initialize with current or min)
+    var actual_to_time = min_to_time && frappe.datetime.get_diff(frappe.datetime.system_datetime(), min_to_time) < 0
+      ? min_to_time
+      : frappe.datetime.system_datetime();
+    
+    setTimeout(function() {
+      var to_time_field = dialog.fields_dict.to_time;
+      
+      if (to_time_field && to_time_field.$input && to_time_field.$input.length > 0) {
+        // Mark as user-interacted on focus or manual typing
+        to_time_field.$input.on('focus mousedown keydown', function() {
+          if (!user_interacted) {
+            user_interacted = true;
+            actual_to_time = null;
+            if (time_update_interval) {
+              clearInterval(time_update_interval);
+              time_update_interval = null;
+            }
+          }
+        });
+        
+        // Function to update the time field
+        var update_time = function() {
+          if (!user_interacted) {
+            // Get current time from server (in system timezone)
+            var current_time = frappe.datetime.system_datetime();
+            
+            // Ensure it's not earlier than the row's from_time
+            if (min_to_time && frappe.datetime.get_diff(current_time, min_to_time) < 0) {
+              current_time = min_to_time;
+            }
+            
+            // Store the actual full datetime
+            actual_to_time = current_time;
+            
+            // Update field using multiple approaches to ensure sync
+            to_time_field.$input.val(current_time);
+            
+            try {
+              dialog.set_value('to_time', current_time);
+            } catch(e) {}
+            
+            if (to_time_field.set_model_value) {
+              to_time_field.set_model_value(current_time);
+            }
+          }
+        };
+        
+        // Sync to system clock - wait until next full second
+        var now = new Date();
+        var ms_until_next_second = 1000 - now.getMilliseconds();
+        
+        setTimeout(function() {
+          // Update immediately at the second boundary
+          update_time();
+          
+          // Then continue updating every second, now synced
+          time_update_interval = setInterval(update_time, 1000);
+        }, ms_until_next_second);
+      }
+    }, 500);
+    
+    // Cleanup interval when dialog closes
+    var original_hide = dialog.hide;
+    dialog.hide = function() {
+      if (time_update_interval) {
+        clearInterval(time_update_interval);
+        time_update_interval = null;
+      }
+      original_hide.call(this);
+    };
   });
 }
 
@@ -2028,15 +2012,6 @@ function build_break_task_dialog(working_modes, new_row_name, previous_from_time
                   },
                 },
                 {
-                  fieldtype: "Link",
-                  options: "Activity Type",
-                  label: __("Activity Type"),
-                  fieldname: "activity_type",
-                  reqd: 1,
-                  description:
-                          'The "Activity Type" allows for categorizing tasks into specific types, such as planning, execution, communication, and proposal writing, streamlining task management and organization within the system.',
-                },
-                {
                   fieldtype: "Data",
                   label: __("Expected Time (quick input)"),
                   fieldname: "expected_time_quick",
@@ -2070,9 +2045,7 @@ function build_break_task_dialog(working_modes, new_row_name, previous_from_time
                     "⚠️ User need to manifest on what you are working and going to do. This will be shared with the customer next day.",
                 },
                 working_mode_field(working_modes),
-                {
-                  fieldtype: "Column Break",
-                },
+              { fieldtype: "Column Break" },
                 {
                   fieldtype: "Datetime",
                   label: __("To Time"),
@@ -2118,16 +2091,15 @@ function build_break_task_dialog(working_modes, new_row_name, previous_from_time
                 frappe.call({
                 method: "phamos.phamos.page.project_action_panel.project_action_panel.create_and_submit_timesheet",
                 args: {
-                    project_name: values.project_name,          
-                    goal: values.goal,                          
-                    from_time: values.from_time,                
-                    to_time: values.to_time,                    
-                    expected_time: values.expected_time,        
-                    percent_billable: values.percent_billable,  
-                    activity_type: values.activity_type,        
-                    result: values.result,                      
-                    value_add: values.value_add,
-                    working_mode: values.working_mode,
+                    project_name: values.project_name,          // 1
+                    goal: values.goal,                          // 2
+                    from_time: values.from_time,                // 3
+                    to_time: values.to_time,                    // 4
+                    expected_time: values.expected_time,        // 5
+                    percent_billable: values.percent_billable,  // 6
+                    result: values.result,                      // 7
+                    value_add: values.value_add,                // 8
+                    working_mode: values.working_mode,          // 9
                 },
                 callback: function(r) {
                     if (r.message && r.message.status === "success") {

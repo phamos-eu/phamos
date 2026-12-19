@@ -608,7 +608,7 @@ def get_timer_state():
 
 @frappe.whitelist()
 def get_timer_options():
-	"""My projects, recent projects and activity types for the start and stop dialogs."""
+	"""My projects, recent projects and working modes for the start and stop dialogs."""
 	return personal_timer.get_timer_options()
 
 
@@ -636,14 +636,14 @@ def pause_timer(name, break_goal=None, break_expected_seconds=None):
 
 @frappe.whitelist(methods=["POST"])
 def resume_timer(name, track_break=0, break_project=None, break_goal=None, break_result=None, break_activity_type=None, break_percent_billable=0, break_value_add=100, break_working_mode=None):
-	"""Resume; track_break logs the break as its own record, otherwise it is dropped."""
+	"""Resume; track_break logs the break as its own record, otherwise it is dropped.
+	break_activity_type is ignored: records get the fallback from Phamos Settings (#2409); kept for older clients."""
 	return personal_timer.resume_timer(
 		name,
 		track_break=track_break,
 		break_project=break_project,
 		break_goal=break_goal,
 		break_result=break_result,
-		break_activity_type=break_activity_type,
 		break_percent_billable=break_percent_billable,
 		break_value_add=break_value_add,
 		break_working_mode=break_working_mode,
@@ -652,11 +652,11 @@ def resume_timer(name, track_break=0, break_project=None, break_goal=None, break
 
 @frappe.whitelist(methods=["POST"])
 def stop_timer(name, result, percent_billable=100, activity_type=None, manual_end_time=None, value_add=100, working_mode=None):
+	# activity_type is ignored: records get the fallback from Phamos Settings (#2409); kept for older clients.
 	return personal_timer.stop_timer(
 		name,
 		result,
 		percent_billable=percent_billable,
-		activity_type=activity_type,
 		working_mode=working_mode,
 		manual_end_time=manual_end_time,
 		value_add=value_add,

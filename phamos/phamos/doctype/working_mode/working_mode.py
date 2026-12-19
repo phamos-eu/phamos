@@ -38,25 +38,6 @@ LEGACY_ACTIVITY_TYPES = {
 }
 
 
-# Until #2409 sets the Activity Type from the fallback in Phamos Settings: the old Activity Type a
-# record without one gets from its Working Mode, so the panels that used to send the working mode
-# as Activity Type keep working on develop. #2409 removes this bridge.
-BRIDGE_ACTIVITY_TYPES = {
-	"Working Alone": "Working alone",
-	"Working in the Team": "Working with Team",
-	"Working with Customer": "Working with Customer",
-	"Working with other External Party": "Working with Customer",
-}
-
-
-def bridge_activity_type(working_mode):
-	"""The enabled old Activity Type for `working_mode`, or None."""
-	activity_type = BRIDGE_ACTIVITY_TYPES.get(working_mode)
-	if activity_type and frappe.db.get_value("Activity Type", activity_type, "disabled") == 0:
-		return activity_type
-	return None
-
-
 class WorkingMode(Document):
 	pass
 

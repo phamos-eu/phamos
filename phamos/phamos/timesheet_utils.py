@@ -1,6 +1,7 @@
 import math
 
 import frappe
+from frappe import _
 from frappe.utils import cint, cstr, flt
 
 # Value Add and Percent Billable are whole numbers from 0 to 100 (#2407). The steps in Phamos Settings
@@ -148,3 +149,50 @@ def billable_seconds_sql(alias):
     if value_add_in_billing():
         live += f" * {alias}.value_add / 100"
     return f"CASE WHEN {alias}.docstatus = 1 THEN {alias}.billable_hours * 3600 ELSE {live} END"
+
+
+# Activity Type goes back to ERPNext costing (#2409): nobody is asked for one any more. Every
+# Timesheet Record gets the fallback from Phamos Settings → Timesheet Settings, and ERPNext takes
+# the costing rate on the Timesheet row from it.
+FALLBACK_ACTIVITY_TYPE_FIELD = "fallback_activity_type"
+
+
+def is_enabled_activity_type(activity_type):
+	"""True when `activity_type` names an Activity Type that exists and is not disabled."""
+	if not activity_type:
+		return False
+	disabled = frappe.db.get_value("Activity Type", activity_type, "disabled")
+	return disabled is not None and not cint(disabled)
+
+
+def get_fallback_activity_type(throw=False):
+	"""The Activity Type for Timesheet Records: the fallback in Phamos Settings, if it is enabled.
+
+	Without one (not set, deleted or disabled) it returns None, or with `throw` raises an error that
+	says which of the three it is and where to fix it.
+	"""
+	# Not cached, so a fallback changed earlier in the same request counts.
+	activity_type = frappe.db.get_single_value("phamos Settings", FALLBACK_ACTIVITY_TYPE_FIELD, cache=False)
+	if is_enabled_activity_type(activity_type):
+		return activity_type
+	if not throw:
+		return None
+	if activity_type and frappe.db.exists("Activity Type", activity_type):
+		frappe.throw(
+			_(
+				"The Fallback Activity Type {0} is disabled. Please enable it, or pick another one in Phamos Settings → Timesheet Settings."
+			).format(activity_type),
+			title=_("Fallback Activity Type"),
+		)
+	if activity_type:
+		# Set, but the Activity Type is gone (e.g. renamed or deleted past the link check).
+		frappe.throw(
+			_(
+				"The Fallback Activity Type {0} does not exist. Please pick another one in Phamos Settings → Timesheet Settings."
+			).format(activity_type),
+			title=_("Fallback Activity Type"),
+		)
+	frappe.throw(
+		_("No Fallback Activity Type is set. Please pick one in Phamos Settings → Timesheet Settings."),
+		title=_("Fallback Activity Type"),
+	)

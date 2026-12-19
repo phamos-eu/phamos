@@ -93,3 +93,4 @@ phamos.patches.v1_0.copy_percent_billable_to_value_add
 phamos.patches.v1_0.set_timesheet_record_billable_hours
 phamos.patches.v1_0.create_working_modes #2408
 phamos.patches.v1_0.seed_timesheet_percent_steps #2407
+phamos.patches.v1_0.set_fallback_activity_type #2409

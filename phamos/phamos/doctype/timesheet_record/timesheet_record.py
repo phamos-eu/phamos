@@ -6,13 +6,39 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import (cint, cstr, now_datetime, time_diff_in_seconds, get_datetime, flt, nowdate, get_first_day, get_last_day, get_url_to_form,)
 
-from phamos.phamos.doctype.working_mode.working_mode import bridge_activity_type
-from phamos.phamos.timesheet_utils import compute_billable_hours, normalize_percent_billable, parse_percent
+from phamos.phamos.timesheet_utils import (
+	compute_billable_hours,
+	get_fallback_activity_type,
+	is_enabled_activity_type,
+	normalize_percent_billable,
+	parse_percent,
+)
 
 class TimesheetRecord(Document):
 
 	def validate(self):
 		self.validate_ratings()
+		self.validate_working_mode()
+
+	def validate_working_mode(self):
+		"""Only an enabled Working Mode can be picked (#2409). Checked only when it is set or changed, so a
+		record that already has a mode that was disabled later still saves and submits."""
+		if not self.working_mode or not (self.is_new() or self.has_value_changed("working_mode")):
+			return
+		if frappe.db.get_value("Working Mode", self.working_mode, "disabled"):
+			frappe.throw(
+				_("Working Mode {0} is disabled. Please pick another one.").format(self.working_mode),
+				title=_("Working Mode"),
+			)
+
+	def set_fallback_activity_type(self, throw=False):
+		"""Nobody is asked for an Activity Type (#2409): an empty or disabled one becomes the fallback from
+		Phamos Settings. With `throw`, a missing or disabled fallback is an error naming where to fix it."""
+		if is_enabled_activity_type(self.activity_type):
+			return
+		fallback = get_fallback_activity_type(throw=throw)
+		if fallback:
+			self.activity_type = fallback
 
 	def validate_ratings(self):
 		"""Value Add is the person's own rating; Percent Billable is what the customer is billed (#1031).
@@ -27,6 +53,7 @@ class TimesheetRecord(Document):
 		self.percent_billable = percent_billable
 
 	def before_insert(self):
+		self.set_fallback_activity_type()
 		self.check_implementation_time_limit_fully_used()
 
 	def before_submit(self):
@@ -34,10 +61,8 @@ class TimesheetRecord(Document):
 			frappe.throw(_("Cannot Submit, please mark record as complete"))
 		if not self.working_mode:
 			frappe.throw(_("Please pick a Working Mode to submit the timesheet record."))
-		if not self.activity_type:
-			self.activity_type = bridge_activity_type(self.working_mode)  # until #2409
-		if not self.activity_type:
-			frappe.throw(_("Please add an activity type to submit the timesheet record."))
+		# Also lets old drafts with a since disabled Activity Type (e.g. "Execution") be submitted.
+		self.set_fallback_activity_type(throw=True)
 
 		# Frozen here, so changing the Phamos Settings switch later leaves this record as billed (#1746).
 		self.billable_hours = self.compute_billable_hours()
