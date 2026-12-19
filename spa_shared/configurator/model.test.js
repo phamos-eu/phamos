@@ -10,6 +10,7 @@ import {
 	loadProgress,
 	markAnswered,
 	markSkipped,
+	markUndecided,
 	readFile,
 	saveProgress,
 	setModuleGoLive,
@@ -195,12 +196,15 @@ describe("start and go-live (#2379)", () => {
 })
 
 describe("not decided yet (#2378)", () => {
-	it("stores nothing and counts as I don't know; choosing later clears that", () => {
+	it("stores nothing and stays unknown for phamos, but is an answer, not a skipped question", () => {
 		const answers = emptyAnswers()
+		markSkipped(answers, "hosting", true) // "I don't know" first
 		answers.hosting = ""
-		markSkipped(answers, "hosting", true)
-		expect(answers.skipped).toContain("hosting")
-		expect(answers.answers.unknown).toContain("hosting")
+		markUndecided(answers, "hosting")
+		expect(answers.skipped).not.toContain("hosting")
+		expect(answers.answers.unknown).toEqual(["hosting"])
+		markUndecided(answers, "hosting")
+		expect(answers.answers.unknown).toEqual(["hosting"])
 		answers.hosting = "Cloud"
 		markAnswered(answers, "hosting")
 		expect(answers.skipped).not.toContain("hosting")

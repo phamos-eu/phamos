@@ -42,3 +42,12 @@ export function shortcut(event) {
 			return null
 	}
 }
+
+/**
+ * Whether the page consumes the key of `hit` (preventDefault). Every action but Esc does: a digit that adds a
+ * special date must not also type into the date field the choice focuses, and Enter or S must not reach the
+ * next screen's field. Esc stays native, so it still closes dialogs and leaves fields.
+ */
+export function consumesKey(hit) {
+	return Boolean(hit) && hit.action !== "escape"
+}

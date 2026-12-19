@@ -13,6 +13,7 @@
 			:can-describe="Boolean(boot.can_describe)"
 			:lang="lang"
 			:other-language="otherLanguage"
+			:home-url="lang === 'en' ? '/en' : '/'"
 		>
 			<template #send-to-phamos="{ answers }">
 				<SendToPhamos :answers="normalizeAnswers(answers)" :language="lang" />

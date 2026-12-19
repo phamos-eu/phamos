@@ -10,6 +10,7 @@
 			:progress="progress"
 			:can-go-back="index > 0"
 			:other-language="otherLanguage"
+			:home-url="homeUrl"
 			@back="back"
 		/>
 
@@ -47,7 +48,8 @@
 				<p v-if="fileError" class="text-base text-ink-red-4" role="alert">{{ fileError }}</p>
 				<StaffPicker v-if="canDescribe" :record="record" @pick="pickRecord" />
 				<p v-if="recordError" class="text-base text-ink-red-4" role="alert">{{ recordError }}</p>
-				<p class="text-sm text-ink-gray-5">{{ __("Keyboard: 1–9 choose, Enter continues, ← goes back, S skips, ? shows the step's introduction again.") }}</p>
+				<!-- no keyboard on a phone: the hint only from the sm breakpoint -->
+				<p class="hidden text-sm text-ink-gray-5 sm:block">{{ __("Keyboard: 1–9 choose, Enter continues, ← goes back, S skips, ? shows the step's introduction again.") }}</p>
 			</template>
 
 			<!-- H: summary -->
@@ -218,7 +220,7 @@ import StageHeader from "./StageHeader.vue"
 import StaffPicker from "./StaffPicker.vue"
 import SummaryView from "./SummaryView.vue"
 import { get, messageOf, post } from "./api.js"
-import { isTextField, shortcut } from "./keys.js"
+import { consumesKey, isTextField, shortcut } from "./keys.js"
 import {
 	addModule,
 	buildFile,
@@ -231,6 +233,7 @@ import {
 	loadProgress,
 	markAnswered,
 	markSkipped,
+	markUndecided,
 	normalizeAnswers,
 	readFile,
 	saveProgress,
@@ -251,6 +254,8 @@ const props = defineProps({
 	lang: { type: String, default: "en" },
 	// {lang, label, url} of the page in the other language
 	otherLanguage: { type: Object, default: null },
+	// the website's home page in the visitor's language; empty inside the cockpit
+	homeUrl: { type: String, default: "" },
 	// where progress is kept: the browser's localStorage when omitted, null keeps nothing
 	storage: { type: Object, default: undefined },
 })
@@ -460,10 +465,10 @@ const operationBlocks = computed(() =>
 		.filter((block) => block.items.length)
 )
 
-/** A row of a hosting or support table; "Not decided yet" stores "" and counts as "I don't know". */
+/** A row of a hosting or support table; "Not decided yet" stores "" and is an answer, not a skipped question. */
 function chooseOperation(block, value, undecided) {
 	answers[block.field] = value
-	if (undecided) markSkipped(answers, block.key, true)
+	if (undecided) markUndecided(answers, block.key)
 	else markAnswered(answers, block.key)
 }
 
@@ -695,18 +700,17 @@ function onKeydown(event) {
 	const hit = shortcut(event)
 	if (!hit) return
 	if (showIntro.value && !["next", "back"].includes(hit.action)) return // only "Got it" or back
+	if (consumesKey(hit)) event.preventDefault()
 	switch (hit.action) {
 		case "escape":
 			// Leaves a text field, so the other keys work again.
 			if (isTextField(event.target)) event.target.blur()
 			return
 		case "next":
-			event.preventDefault()
 			if (showIntro.value) gotIt()
 			else if (screen.value.type === "intro" || screen.value.key) next()
 			return
 		case "back":
-			event.preventDefault()
 			back()
 			return
 		case "skip":

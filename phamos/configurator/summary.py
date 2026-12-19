@@ -99,8 +99,8 @@ def configurator_summary(doc):
 		(t("Budget range"), t(doc.budget_range) if doc.budget_range else None),
 	]
 	operation = [
-		(t("Hosting"), _item_name(doc.hosting)),
-		(t("Support agreement (SLA)"), _item_name(doc.sla)),
+		(t("Hosting"), _item_name(doc.hosting) or _undecided(answers, skipped, "hosting", t)),
+		(t("Support agreement (SLA)"), _item_name(doc.sla) or _undecided(answers, skipped, "sla", t)),
 		*[(t(label), _answer(answers, "operation", key, t)) for key, label in OPERATION_ANSWERS.items()],
 	]
 	wishes = [(t(label), _answer(answers, "wishes", key, t)) for key, label in WISH_ANSWERS.items()]
@@ -158,6 +158,13 @@ def _special_dates(value, date):
 		if day or label:
 			parts.append(": ".join(filter(None, (day, label))))
 	return _text("; ".join(parts)) or None
+
+
+def _undecided(answers, skipped, key, t):
+	""""Not decided yet" when the visitor chose that row for hosting or support (#2378): the key is in
+	`unknown` but not skipped. "I don't know" skips the question too, and is listed with the skipped ones."""
+	unknown = answers.get("unknown") if isinstance(answers.get("unknown"), list) else []
+	return t("Not decided yet") if key in unknown and key not in skipped else None
 
 
 def _item_name(item):

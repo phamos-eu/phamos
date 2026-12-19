@@ -17,7 +17,7 @@ export function buildStages(__) {
 			hint: __("2–3 minutes"),
 			intro: [
 				__("ERPNext is made of modules such as Sales, Purchase, Inventory and Accounting. Choose the ones you want to use."),
-				__("For each module you say how far it should go: from trying it out with a few power users to working with it live every day. Some modules work best together; we tell you when one usually needs another, and why."),
+				__("For each module you set how deeply it should reach into your work: from 0, not needed, to 10, deeply in all processes. Some modules work best together; we tell you when one usually needs another, and why."),
 			],
 		},
 		{

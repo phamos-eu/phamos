@@ -3893,7 +3893,7 @@ Start date,Startdatum
 Support agreement (SLA),Supportvereinbarung (SLA)
 Support only,Nur Support
 Thank you for your configuration. You will find the summary attached as a PDF.,Vielen Dank für Ihre Konfiguration. Die Zusammenfassung finden Sie als PDF im Anhang.
-Thank you. We have sent you a summary by email.,Vielen Dank. Wir haben Ihnen eine Zusammenfassung per E-Mail geschickt.
+Thank you. We have sent you a summary by email and will get in touch with you about the next steps.,Vielen Dank. Wir haben Ihnen eine Zusammenfassung per E-Mail geschickt und melden uns bei Ihnen zu den nächsten Schritten.
 The configuration could not be read.,Die Konfiguration konnte nicht gelesen werden.
 The configuration is too large.,Die Konfiguration ist zu groß.
 The configurator can't send configurations at the moment.,Der Konfigurator kann im Moment keine Konfigurationen senden.
@@ -3920,13 +3920,13 @@ Your configuration,Ihre Konfiguration
 Your configuration for phamos,Ihre Konfiguration für phamos
 Your wishes,Ihre Wünsche
 User training,Anwenderschulung
-Configure your implementation,Konfigurieren Sie Ihre Einführung
+Configure your implementation,Konfigurieren Sie Ihre Implementierung
 "Choose the modules and apps you need, how far each should go, and how you want to run it. It takes about 10 minutes.","Wählen Sie die Module und Apps, die Sie brauchen, wie weit jedes gehen soll und wie Sie das System betreiben möchten. Das dauert etwa 10 Minuten."
 "Choose the modules and apps you need, how far each should go, and how you want to run it.","Wählen Sie die Module und Apps, die Sie brauchen, wie weit jedes gehen soll und wie Sie das System betreiben möchten."
 "Nothing is sent to us until you choose to. Your answers stay in this browser, and you can download them at any time.","Nichts wird an uns gesendet, bevor Sie es möchten. Ihre Antworten bleiben in diesem Browser, und Sie können sie jederzeit herunterladen."
 Pick up where you left off,"Dort weitermachen, wo Sie aufgehört haben"
 Continue from a file,Aus Datei fortsetzen
-"Keyboard: 1–9 choose, Enter continues, ← goes back, S skips, ? shows the step's introduction again.","Tastatur: 1–9 wählen, Enter geht weiter, ← geht zurück, S überspringt, ? zeigt die Einführung des Schritts erneut."
+"Keyboard: 1–9 choose, Enter continues, ← goes back, S skips, ? shows the step's introduction again.","Tastatur: 1–9 wählen, Enter geht weiter, ← geht zurück, S überspringt, ? zeigt die Erklärung des Schritts erneut."
 Your answers,Ihre Antworten
 Download my answers,Meine Antworten herunterladen
 Start over,Neu beginnen
@@ -3939,7 +3939,7 @@ Start over? Your answers in this browser will be deleted.,Neu beginnen? Ihre Ant
 How far?,Wie weit?
 Usually needs {0} ({1}),Braucht meist {0} ({1})
 "ERPNext is made of modules such as Sales, Purchase, Inventory and Accounting. Choose the ones you want to use.","ERPNext besteht aus Modulen wie Verkauf, Einkauf, Lager und Buchhaltung. Wählen Sie die aus, die Sie nutzen möchten."
-"For each module you say how far it should go: from trying it out with a few power users to working with it live every day. Some modules work best together; we tell you when one usually needs another, and why.","Für jedes Modul legen Sie fest, wie weit es gehen soll: vom Ausprobieren mit einigen Power-Usern bis zur täglichen Arbeit im Live-Betrieb. Manche Module funktionieren am besten zusammen; wir sagen Ihnen, wann eines meist ein anderes braucht, und warum."
+"For each module you set how deeply it should reach into your work: from 0, not needed, to 10, deeply in all processes. Some modules work best together; we tell you when one usually needs another, and why.","Für jedes Modul stellen Sie ein, wie tief es in Ihre Abläufe reichen soll: von 0, nicht nötig, bis 10, tief in allen Abläufen. Manche Module funktionieren am besten zusammen; wir sagen Ihnen, wann eines meist ein anderes braucht, und warum."
 "Apps add what ERPNext does not cover on its own: official Frappe apps such as HR & Payroll or Helpdesk, apps we built, and community apps many companies use, such as ALYF E-Invoice.","Apps ergänzen, was ERPNext allein nicht abdeckt: offizielle Frappe-Apps wie HR & Payroll oder Helpdesk, Apps von uns und Community-Apps, die viele Unternehmen nutzen, etwa ALYF E-Invoice."
 Next to each app you see how often our customers use it.,"Bei jeder App sehen Sie, wie oft unsere Kunden sie nutzen."
 "Here you decide how your system is run: where it is hosted, which support you want after go-live, which data we take over, which systems it should talk to and who needs training.","Hier entscheiden Sie, wie Ihr System betrieben wird: wo es läuft, welchen Support Sie nach dem Go-Live wünschen, welche Daten wir übernehmen, mit welchen Systemen es sprechen soll und wer eine Schulung braucht."
@@ -4277,7 +4277,7 @@ Prior ERP experience,Bisherige ERP-Erfahrung
 "Your earlier ERP projects — what worked, what did not.","Ihre bisherigen ERP-Projekte – was gut lief, was nicht."
 "A few questions about ERP projects you have been through. If there were several, please answer for the most recent one.","Ein paar Fragen zu ERP-Projekten, die Sie schon erlebt haben. Wenn es mehrere waren, antworten Sie bitte für das jüngste."
 Have you implemented an ERP system before?,Haben Sie schon einmal ein ERP-System eingeführt?
-How many ERP implementations have you been through?,Wie viele ERP-Einführungen haben Sie schon erlebt?
+How many ERP implementations have you been through?,Wie viele ERP-Implementierungen haben Sie schon erlebt?
 3 or more,3 oder mehr
 Which system was the most recent?,Welches System war das jüngste?
 DATEV-based,DATEV-basiert
@@ -4301,7 +4301,7 @@ Not involved,Nicht beteiligt
 Was it successful?,War es erfolgreich?
 What went well?,Was lief gut?
 "What went wrong, or what would you do differently?","Was lief schief, oder was würden Sie heute anders machen?"
-How long did the implementation take?,Wie lange hat die Einführung gedauert?
+How long did the implementation take?,Wie lange hat die Implementierung gedauert?
 Less than 3 months,Weniger als 3 Monate
 3–6 months,3–6 Monate
 6–12 months,6–12 Monate
@@ -4786,3 +4786,5 @@ Move {0} down,{0} nach unten,
 Your order: {0},Ihre Reihenfolge: {0},
 Not sorted yet.,Noch nicht sortiert.,
 This order is right,Diese Reihenfolge passt,
+
+Phone,Telefon
