@@ -147,6 +147,13 @@ class TestActivityCostSync(FrappeTestCase):
 		doc.cancel()
 		self.assertEqual(flt(self.costing_rate()), 0)
 
+	def test_failing_sync_does_not_block_the_contract(self):
+		frappe.db.set_single_value(SETTINGS, activity_cost.SYNC_SWITCH_FIELD, 1)
+		with patch.object(activity_cost, "sync_employee", side_effect=frappe.ValidationError("boom")):
+			doc = self.contract()
+		self.assertEqual(doc.docstatus, 1)
+		self.assertIsNone(self.costing_rate())
+
 	def test_future_contract_waits_for_its_start(self):
 		frappe.db.set_single_value(SETTINGS, activity_cost.SYNC_SWITCH_FIELD, 1)
 		self.contract(effective_from=add_days(nowdate(), 10))

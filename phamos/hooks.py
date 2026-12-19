@@ -621,13 +621,13 @@ doc_events = {
         "on_update": "phamos.phamos.doctype.implementation_change.implementation_change.record_direct_edits",
         "after_insert": "phamos.phamos.doctype.implementation_change.implementation_change.record_feature_added",
     },
-    # Mirror facts onto the Web Profiles (phamos/phamos#1492).
     # Activity Cost from the contract that applies today, while the switch is on (#2411)
     "Employment Contract": {
         "on_submit": "phamos.phamos.activity_cost.on_contract_change",
         "on_cancel": "phamos.phamos.activity_cost.on_contract_change",
         "on_update_after_submit": "phamos.phamos.activity_cost.on_contract_change",
     },
+    # Mirror facts onto the Web Profiles (phamos/phamos#1492).
     "Employee": {
         "on_update": [
             "phamos.web_profile.mirror.push_to_profiles",

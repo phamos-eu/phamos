@@ -237,7 +237,16 @@ def on_contract_change(doc, method=None):
 	"""Employment Contract on_submit / on_cancel / on_update_after_submit."""
 	if not sync_is_on():
 		return
-	outcome, reason = sync_employee(doc.employee)
+	# A side effect: if it fails, the contract is still submitted or cancelled. The daily job and the
+	# button try again.
+	frappe.db.savepoint(SAVEPOINT)
+	try:
+		outcome, reason = sync_employee(doc.employee)
+		frappe.db.release_savepoint(SAVEPOINT)
+	except Exception:
+		frappe.db.rollback(save_point=SAVEPOINT)
+		frappe.log_error(title=f"Activity Cost sync failed for {doc.employee}")
+		outcome, reason = "skipped", REASON_ERROR
 	if outcome == "skipped":
 		frappe.msgprint(
 			_("Activity Cost for {0} was not updated: {1}.").format(doc.employee, _(reason)),

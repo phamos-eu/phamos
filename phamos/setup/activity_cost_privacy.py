@@ -17,6 +17,12 @@ and ERPNext copies it onto every Timesheet row. So:
 - Activity Cost itself is readable only by HR Manager, Accounts Manager and System Manager. ERPNext
   gives Projects User full access by default; Custom DocPerm rows replace the standard ones, and
   rows for any other role are removed, so the rule holds even if someone added one by hand.
+
+Trade-off, accepted: Frappe needs Custom DocPerm rows to add rights on a higher permlevel, and once a
+doctype has any, its standard DocPerm rows are no longer read. On phamos, Task and Project already run
+on Custom DocPerm, so nothing changes there; on a site that doesn't, setup_custom_perms copies the
+standard rows first, and later ERPNext changes to their standard rights no longer reach that site.
+The same holds for Activity Cost, which is the point there.
 """
 
 import frappe
