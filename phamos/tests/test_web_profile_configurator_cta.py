@@ -9,12 +9,14 @@ Run with
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
+from frappe.translate import clear_cache as clear_translations
 
 from phamos.web_profile.sections import build_profile, clear_items, find_item
 
 MODULE = "WP CTA Test Module"
 INDUSTRY = "WP CTA Test Industry"
 LABEL = "Put your implementation together (10 min.)"
+LABEL_DE = "Implementierung zusammenstellen (10 Min.)"
 
 
 class TestConfiguratorCta(FrappeTestCase):
@@ -22,6 +24,7 @@ class TestConfiguratorCta(FrappeTestCase):
 		frappe.set_user("Administrator")
 		frappe.local.lang = "en"
 		frappe.db.savepoint("configurator_cta")
+		clear_translations()  # read de.csv of the code under test, not a cached copy
 		if not frappe.db.exists("Implementation Module", MODULE):
 			frappe.get_doc({"doctype": "Implementation Module", "module_name": MODULE}).insert(ignore_permissions=True)
 		self.module = frappe.get_doc({"doctype": "Module Web Profile", "module": MODULE, "published": 1,
@@ -34,18 +37,22 @@ class TestConfiguratorCta(FrappeTestCase):
 	def tearDown(self):
 		frappe.db.rollback(save_point="configurator_cta")  # also restores guests_enabled
 		clear_items()
+		clear_translations()
 
 	def _cta(self, section, route, lang, guests):
 		frappe.db.set_single_value("Configurator Settings", "guests_enabled", guests)
 		clear_items()
-		return build_profile(find_item(section, route, lang), lang)["cta"]
+		frappe.local.lang = lang  # as init_page sets it for the page language
+		try:
+			return build_profile(find_item(section, route, lang), lang)["cta"]
+		finally:
+			frappe.local.lang = "en"
 
 	def test_module_and_industry_pages_link_the_configurator_while_guests_are_on(self):
 		for section, route in (("modules", self.module.route), ("industries", self.industry.route)):
 			with self.subTest(section=section):
-				self.assertEqual(self._cta(section, route, "de", 1)["url"], "/de/konfigurator")
-				cta = self._cta(section, route, "en", 1)
-				self.assertEqual(cta, {"label": LABEL, "url": "/en/configurator"})
+				self.assertEqual(self._cta(section, route, "de", 1), {"label": LABEL_DE, "url": "/de/konfigurator"})
+				self.assertEqual(self._cta(section, route, "en", 1), {"label": LABEL, "url": "/en/configurator"})
 
 	def test_no_link_while_guests_are_off(self):
 		for section, route in (("modules", self.module.route), ("industries", self.industry.route)):
