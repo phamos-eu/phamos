@@ -27,6 +27,21 @@ export function walkGesture(event, down = null) {
 	return { run: Boolean(event.shiftKey) }
 }
 
+// Two right clicks this close in time (ms) and place (px) are a double right-click: a run (#2416).
+export const DOUBLE_MS = 400
+export const DOUBLE_SLOP = 12
+
+/**
+ * True when the right click `next` ({ x, y } client px, `t` ms) follows `prev` (same shape, or
+ * null) closely enough in time and place to make a double right-click.
+ */
+export function isDoubleClick(prev, next) {
+	if (!prev || !next) return false
+	const dt = next.t - prev.t
+	if (!(dt >= 0 && dt <= DOUBLE_MS)) return false
+	return Math.hypot(next.x - prev.x, next.y - prev.y) <= DOUBLE_SLOP
+}
+
 /** The map spot (chip position, tiles) under a pointer at (px, py) px inside the view. */
 export function spotAt(px, py, { panX, panY, originX, originY, tile }) {
 	if (!tile) return null
