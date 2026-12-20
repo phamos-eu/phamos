@@ -235,7 +235,7 @@
 			</div>
 			</Teleport>
 			<AreaDialog :area="areaDraft" :on-save="saveArea" :on-delete="deleteArea" @close="areaDraft = null" />
-			<SpaceDialog :space="spaceDraft" :sizes="spaceSizes" @close="spaceDraft = null" @saved="reloadSpaces" />
+			<SpaceDialog :space="spaceDraft" :sizes="spaceSizes" :cols="me?.cols || 0" :rows="me?.rows || 0" @close="spaceDraft = null" @saved="reloadSpaces" />
 			<div
 				v-if="editingAreas"
 				class="absolute left-1/2 top-3 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/75 py-1 pl-1 pr-3 text-xs text-white"
@@ -2331,7 +2331,7 @@ async function reloadSpaces() {
 function drawSpace(rect) {
 	const type = "Team"
 	const land = rect.width ? rect : placeDefault(rect, type, spaceSizes.value, me.value.cols, me.value.rows)
-	spaceDraft.value = { ...land, space_type: type }
+	spaceDraft.value = { ...land, space_type: type, fromClick: !rect.width }
 }
 const meetingArea = ref(null)
 // A meeting starts or ends (#2089): the map changes size; centre it on my chip.

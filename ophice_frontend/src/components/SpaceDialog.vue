@@ -106,14 +106,18 @@
 import { computed, ref, watch } from "vue"
 import { Button, call, Dialog, FeatherIcon, FormControl } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
+import { placeDefault } from "../utils/ophiceSpaces.js"
 
 const API = "phamos.api.ophice_spaces"
 
 const props = defineProps({
-	/** { name?, space_name?, space_type?, link_name?, x, y, width, height, owners?, manual_owners? } or null */
+	/** { name?, space_name?, space_type?, link_name?, x, y, width, height, owners?: [{user, full_name, source}], fromClick? } or null */
 	space: { type: Object, default: null },
 	/** {type: [width, height]} from Ophice Settings */
 	sizes: { type: Object, default: () => ({}) },
+	/** The grid, to keep a space placed by a click on it when its type (and size) changes. */
+	cols: { type: Number, default: 0 },
+	rows: { type: Number, default: 0 },
 })
 const emit = defineEmits(["close", "saved"])
 
@@ -136,6 +140,8 @@ const linkName = ref("")
 const width = ref(1)
 const height = ref(1)
 const manualOwners = ref([])
+// Where a space placed by a click sits now (it moves back onto the grid when it grows).
+const place = ref(null)
 const addOwner = ref("")
 const records = ref([])
 const users = ref([])
@@ -152,7 +158,8 @@ const userOptions = computed(() =>
 const recordOwners = computed(() => {
 	const s = props.space
 	if (!s?.name || s.space_type !== type.value || (s.link_name || "") !== linkName.value) return []
-	return (s.owners || []).map((o) => o.user).filter((u) => !(s.manual_owners || []).includes(u))
+	const manual = (s.owners || []).filter((o) => o.source !== "Record").map((o) => o.user)
+	return (s.owners || []).filter((o) => o.source === "Record" && !manual.includes(o.user)).map((o) => o.user)
 })
 
 // A new or relinked Team / Implementation space learns its record's owners when it is saved.
@@ -181,8 +188,13 @@ function setType(value) {
 	if (type.value === value) return
 	type.value = value
 	linkName.value = ""
-	// A new space takes the type's default size.
-	if (!props.space?.name && props.sizes[value]) [width.value, height.value] = props.sizes[value]
+	// A space placed by a click takes the type's default size, kept on the grid; a drawn one keeps
+	// the size it was drawn with.
+	if (place.value && props.sizes[value]) {
+		const land = placeDefault(place.value, value, props.sizes, props.cols || Infinity, props.rows || Infinity)
+		;[width.value, height.value] = [land.width, land.height]
+		place.value = { x: land.x, y: land.y }
+	}
 }
 watch(type, () => props.space && loadChoices())
 // Picking the record names the space after it, unless a name was typed.
@@ -209,7 +221,8 @@ watch(
 		linkName.value = space.link_name || ""
 		width.value = space.width || 1
 		height.value = space.height || 1
-		manualOwners.value = [...(space.manual_owners || [])]
+		manualOwners.value = (space.owners || []).filter((o) => o.source !== "Record").map((o) => o.user)
+		place.value = space.fromClick ? { x: space.x, y: space.y } : null
 		error.value = ""
 		loadChoices()
 	},
@@ -225,8 +238,8 @@ async function save() {
 			space_name: title.value,
 			space_type: type.value,
 			link_name: LINKED.includes(type.value) ? linkName.value : "",
-			x: props.space.x,
-			y: props.space.y,
+			x: place.value ? place.value.x : props.space.x,
+			y: place.value ? place.value.y : props.space.y,
 			width: width.value,
 			height: height.value,
 			owners: JSON.stringify(manualOwners.value),

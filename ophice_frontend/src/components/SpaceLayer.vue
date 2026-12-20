@@ -60,7 +60,7 @@ const TYPE_LABELS = {
 
 function ownerText(space) {
 	if (space.no_owner) return __("No owner")
-	const names = (space.owners || []).map((o) => o.full_name || o.user)
+	const names = [...new Set((space.owners || []).map((o) => o.full_name || o.user))]
 	return `${TYPE_LABELS[space.space_type] || space.space_type} · ${names.join(", ")}`
 }
 

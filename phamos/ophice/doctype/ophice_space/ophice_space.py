@@ -21,3 +21,13 @@ class OphiceSpace(Document):
 		from phamos.api.ophice_spaces import validate_space
 
 		validate_space(self)
+
+	def on_update(self):
+		from phamos.api.ophice_spaces import publish
+
+		publish()
+
+	def on_trash(self):
+		from phamos.api.ophice_spaces import publish
+
+		publish()

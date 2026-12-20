@@ -184,3 +184,29 @@ class OphiceSpaceTestCase(FrappeTestCase):
 		self._space("Far", 60, 40, 10, 8)
 		with self.assertRaisesRegex(frappe.ValidationError, "Far"):
 			ophice.set_grid(50, 30)
+
+	def test_desk_area_without_space_gets_the_one_it_lies_in(self):
+		room = self._space("Room", 0, 0, 10, 8)
+		area = frappe.get_doc(
+			{"doctype": ophice.AREA_DOCTYPE, "title": "Desk", "kind": "Meeting", "x": 1, "y": 1, "width": 2, "height": 2}
+		).insert(ignore_permissions=True)
+		self.assertEqual(area.space, room)
+		with self.assertRaisesRegex(frappe.ValidationError, "inside a space"):
+			frappe.get_doc(
+				{"doctype": ophice.AREA_DOCTYPE, "title": "Out", "kind": "Meeting", "x": 30, "y": 30, "width": 2, "height": 2}
+			).insert(ignore_permissions=True)
+
+	def test_disabled_owners_are_not_shown(self):
+		name = self._space("Room", 0, 0, 10, 8, owners=json.dumps([_make_user(PLAIN), _make_user(EDITOR)]))
+		frappe.db.set_value("User", PLAIN, "enabled", 0)
+		shown = next(s for s in ophice.get_space()["spaces"] if s["name"] == name)
+		self.assertEqual([o["user"] for o in shown["owners"]], [EDITOR])
+
+	def test_a_broken_space_does_not_stop_the_team_from_saving(self):
+		team = self._team()
+		name = self._space("Team land", 0, 0, 20, 15, space_type="Team", link_name=team.name)
+		# Land a Desk fix left off the map.
+		frappe.db.set_value(spaces.SPACE_DOCTYPE, name, "x", 500)
+		team.co_team_lead = None
+		team.save(ignore_permissions=True)
+		self.assertEqual([r.user for r in frappe.get_doc(spaces.SPACE_DOCTYPE, name).owners], [LEAD])

@@ -84,20 +84,33 @@ def _space_rows():
 
 
 def spaces():
-	"""Every space with its owners (user ids), oldest first."""
+	"""Every space with its owners, oldest first: `owners` (user ids, each once) and `owner_rows`
+	({user, full_name, source}). Disabled users (people who left) are no owners any more."""
 	rows = _space_rows()
 	owners = {}
+	names = {}
 	if rows:
-		for row in frappe.get_all(
+		owner_rows = frappe.get_all(
 			OWNER_DOCTYPE,
 			filters={"parenttype": SPACE_DOCTYPE, "parent": ("in", [r.name for r in rows])},
 			fields=["parent", "user", "source"],
 			order_by="idx asc",
-		):
-			owners.setdefault(row.parent, []).append(row)
+		)
+		users = list({o.user for o in owner_rows})
+		if users:
+			names = dict(
+				frappe.get_all("User", filters={"name": ("in", users), "enabled": 1}, fields=["name", "full_name"], as_list=True)
+			)
+		for row in owner_rows:
+			if row.user in names:
+				owners.setdefault(row.parent, []).append(row)
 	for row in rows:
-		row.owners = [o.user for o in owners.get(row.name, [])]
-		row.manual_owners = [o.user for o in owners.get(row.name, []) if o.source != "Record"]
+		row.owners = []
+		row.owner_rows = []
+		for o in owners.get(row.name, []):
+			if o.user not in row.owners:
+				row.owners.append(o.user)
+			row.owner_rows.append({"user": o.user, "full_name": names.get(o.user) or o.user, "source": o.source or "Manual"})
 	return rows
 
 
@@ -116,8 +129,7 @@ def public_spaces():
 				"y": row.y,
 				"width": row.width,
 				"height": row.height,
-				"owners": [{"user": u, "full_name": _full_name(u)} for u in row.owners],
-				"manual_owners": row.manual_owners,
+				"owners": row.owner_rows,
 				"no_owner": 0 if row.owners else 1,
 			}
 		)
@@ -135,11 +147,13 @@ def space_for(candidate):
 
 def default_sizes():
 	"""{type: [width, height]} from Ophice Settings; a missing or zero value uses the default."""
+	# One query, uncached (a cache would outlive test rollbacks).
+	stored = frappe.db.get_singles_dict(SETTINGS_DOCTYPE, cast=True)
 	result = {}
 	for kind, (width, height) in DEFAULT_SIZES.items():
 		field = kind.lower()
-		w = frappe.utils.cint(frappe.db.get_single_value(SETTINGS_DOCTYPE, f"{field}_width")) or width
-		h = frappe.utils.cint(frappe.db.get_single_value(SETTINGS_DOCTYPE, f"{field}_height")) or height
+		w = frappe.utils.cint(stored.get(f"{field}_width")) or width
+		h = frappe.utils.cint(stored.get(f"{field}_height")) or height
 		result[kind] = [w, h]
 	return result
 
@@ -172,11 +186,13 @@ def record_owners(space_type, link_name):
 def sync_owner_rows(doc):
 	"""Replace the space's Record rows by the linked record's owners; Manual rows stay."""
 	wanted = record_owners(doc.space_type, doc.link_name) if doc.space_type in LINKED_TYPES else []
-	manual = [row for row in doc.get("owners") or [] if row.source != "Record" and row.user not in wanted]
+	# Manual rows stay, also for someone who is a record owner too: set by hand, they outlast
+	# the record (a lead who steps down stays owner if an editor named them).
+	manual = [row for row in doc.get("owners") or [] if row.source != "Record"]
 	doc.set("owners", [])
 	for user in wanted:
 		doc.append("owners", {"user": user, "source": "Record"})
-	seen = set(wanted)
+	seen = set()
 	for row in manual:
 		if row.user and row.user not in seen:
 			seen.add(row.user)
@@ -191,22 +207,24 @@ def on_record_update(doc, method=None):
 	names = frappe.get_all(
 		SPACE_DOCTYPE, filters={"space_type": space_type, "link_name": doc.name}, pluck="name"
 	)
-	changed = False
 	for name in names:
 		space = frappe.get_doc(SPACE_DOCTYPE, name)
 		before = [(r.user, r.source) for r in space.owners]
 		sync_owner_rows(space)
 		if [(r.user, r.source) for r in space.owners] != before:
+			# Only the owners change: a space with broken land (say after a Desk fix) must not stop
+			# the Team or Implementation from saving.
+			space.flags.owners_only = True
 			space.save(ignore_permissions=True)
-			changed = True
-	if changed:
-		publish()
 
 
 # --- Validation (Ophice Space controller)
 
 
 def validate_space(doc):
+	if doc.flags.owners_only:
+		sync_owner_rows(doc)
+		return
 	doc.space_name = (doc.space_name or "").strip()[:SPACE_NAME_LENGTH]
 	if not doc.space_name:
 		frappe.throw(_("Give the space a name."))
@@ -241,8 +259,13 @@ def validate_space(doc):
 
 
 def validate_area(doc):
-	"""Ophice Area controller: an area lies inside its space."""
+	"""Ophice Area controller: an area lies inside its space. Without one (made in the Desk), the
+	space it lies in is set; a site without any space gets "phamos office" first."""
 	if not doc.space:
+		found = space_for(doc) or (ensure_office() and space_for(doc))
+		if not found:
+			frappe.throw(_("Draw the area inside a space."))
+		doc.space = found.name
 		return
 	space = frappe.db.get_value(SPACE_DOCTYPE, doc.space, ["space_name", "x", "y", "width", "height"], as_dict=True)
 	if not space:
@@ -289,7 +312,9 @@ def ensure_office():
 
 
 def publish():
-	_ophice()._publish(EVENT_SPACES, {"spaces": public_spaces()})
+	"""Send the spaces to every map, once the change is committed. OphiceSpace.on_update and
+	on_trash call it, so map, Desk and record syncs are all covered."""
+	frappe.publish_realtime(EVENT_SPACES, {"spaces": public_spaces()}, after_commit=True)
 
 
 def _clean_users(users):
@@ -303,7 +328,7 @@ def _clean_users(users):
 		user = (user or "").strip() if isinstance(user, str) else ""
 		if not user or user in result:
 			continue
-		if frappe.db.get_value("User", user, "user_type") != "System User":
+		if frappe.db.get_value("User", {"name": user, "enabled": 1}, "user_type") != "System User":
 			frappe.throw(_("{0} cannot own a space.").format(user))
 		result.append(user)
 	return result
@@ -346,7 +371,6 @@ def save_space(space_name, space_type, x=0, y=0, width=None, height=None, link_n
 		for user in manual:
 			doc.append("owners", {"user": user, "source": "Manual"})
 	doc.save(ignore_permissions=True) if name else doc.insert(ignore_permissions=True)
-	publish()
 	return doc.name
 
 
@@ -359,7 +383,6 @@ def delete_space(name):
 	if frappe.db.exists("Ophice Area", {"space": name}):
 		frappe.throw(_("Move or delete the areas of this space first."))
 	frappe.delete_doc(SPACE_DOCTYPE, name, ignore_permissions=True)
-	publish()
 
 
 @frappe.whitelist()

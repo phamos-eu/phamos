@@ -257,7 +257,7 @@ def set_grid(cols, rows):
 				title=_("Grid too small"),
 			)
 	for space in ophice_spaces.spaces():
-		if space.x + space.width > cols + 1e-9 or space.y + space.height > rows + 1e-9:
+		if space.x + space.width > cols + ophice_spaces.EPS or space.y + space.height > rows + ophice_spaces.EPS:
 			frappe.throw(
 				_("The space {0} would be cut off. Move or shrink it first.").format(space.space_name),
 				title=_("Grid too small"),

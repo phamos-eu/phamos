@@ -164,6 +164,9 @@ class OphicePresenceTestCase(FrappeTestCase):
 	def test_reload_spot_stays_out_of_spaces(self):
 		# Review of !1349: the free spot must not put me into a meeting space I did not walk into.
 		frappe.db.delete(ophice.AREA_DOCTYPE)
+		# Spaces too (#2436): areas lie inside them; rolled back like the areas.
+		frappe.db.delete("Ophice Space Owner")
+		frappe.db.delete("Ophice Space")
 		frappe.get_doc(
 			{"doctype": ophice.AREA_DOCTYPE, "title": "Room", "kind": "Meeting", "x": 9, "y": 7, "width": 6, "height": 3}
 		).insert(ignore_permissions=True)
@@ -224,6 +227,9 @@ class OphiceEncounterTestCase(FrappeTestCase):
 		frappe.cache.delete_value(ophice.PRESENCE_CACHE_KEY)
 		# Independent of the site's map: no encounters inside its spaces with a call (rolled back).
 		frappe.db.delete(ophice.AREA_DOCTYPE)
+		# Spaces too (#2436): areas lie inside them; rolled back like the areas.
+		frappe.db.delete("Ophice Space Owner")
+		frappe.db.delete("Ophice Space")
 		self._put(self.A, 5, 5)
 		self._put(self.B, 6, 5)
 		self._put(self.C, 30, 20)
@@ -784,6 +790,9 @@ class OphiceAreaTestCase(FrappeTestCase):
 	def test_every_area_gets_its_own_color(self):
 		# Independent of the spaces on the site's map (rolled back in tearDown).
 		frappe.db.delete(ophice.AREA_DOCTYPE)
+		# Spaces too (#2436): areas lie inside them; rolled back like the areas.
+		frappe.db.delete("Ophice Space Owner")
+		frappe.db.delete("Ophice Space")
 		hues = []
 		for i in range(5):
 			name = ophice.save_area(f"Room {i}", f"https://meet.jit.si/ColorRoom{i}", i * 3, 0, 2, 2)
@@ -1218,6 +1227,9 @@ class OphiceStartSpaceTestCase(_OphiceRoomBase):
 		frappe.cache.hdel(ophice.LAST_SEEN_CACHE_KEY, self.A)
 		# Independent of the spaces on the site's map; the rollback in tearDown brings them back.
 		frappe.db.delete(ophice.AREA_DOCTYPE)
+		# Spaces too (#2436): areas lie inside them; rolled back like the areas.
+		frappe.db.delete("Ophice Space Owner")
+		frappe.db.delete("Ophice Space")
 		frappe.set_user(self.A)
 		self.start = ophice.save_area("Entrance", "", 20, 10, 3, 2, kind="Start")
 
@@ -1338,6 +1350,9 @@ class OphiceGuestAreaTestCase(_OphiceRoomBase):
 		super().setUp()
 		# Independent of the spaces on the site's map; the rollback in tearDown brings them back.
 		frappe.db.delete(ophice.AREA_DOCTYPE)
+		# Spaces too (#2436): areas lie inside them; rolled back like the areas.
+		frappe.db.delete("Ophice Space Owner")
+		frappe.db.delete("Ophice Space")
 		frappe.set_user(self.A)
 
 	def test_one_guest_area_and_many_customer_meeting_areas(self):
@@ -1369,6 +1384,9 @@ class _OphiceGuestBase(_OphiceRoomBase):
 
 		self.g = ophice_guest
 		frappe.db.delete(ophice.AREA_DOCTYPE)
+		# Spaces too (#2436): areas lie inside them; rolled back like the areas.
+		frappe.db.delete("Ophice Space Owner")
+		frappe.db.delete("Ophice Space")
 		frappe.set_user(self.A)
 		ophice.save_area("Lobby", "https://jitsi.example.org/Lobby", 10, 10, 4, 3, kind="Guest")
 		frappe.set_user("Guest")
@@ -1446,6 +1464,9 @@ class OphiceGuestEntryTestCase(_OphiceGuestBase):
 
 	def test_no_guest_area_no_entry(self):
 		frappe.db.delete(ophice.AREA_DOCTYPE)
+		# Spaces too (#2436): areas lie inside them; rolled back like the areas.
+		frappe.db.delete("Ophice Space Owner")
+		frappe.db.delete("Ophice Space")
 		with self.assertRaises(frappe.ValidationError):
 			self._enter()
 
@@ -1596,6 +1617,9 @@ class OphiceCockpitSpaceTestCase(_OphiceRoomBase):
 	def setUp(self):
 		super().setUp()
 		frappe.db.delete(ophice.AREA_DOCTYPE)
+		# Spaces too (#2436): areas lie inside them; rolled back like the areas.
+		frappe.db.delete("Ophice Space Owner")
+		frappe.db.delete("Ophice Space")
 		frappe.set_user(self.A)
 
 	def test_cockpit_space_needs_a_known_cockpit_and_may_skip_the_meeting(self):
@@ -1865,6 +1889,9 @@ class OphiceAreaJitsiTestCase(FrappeTestCase):
 
 	def test_untrusted_server_refused_in_desk(self):
 		frappe.db.delete(ophice.AREA_DOCTYPE)
+		# Spaces too (#2436): areas lie inside them; rolled back like the areas.
+		frappe.db.delete("Ophice Space Owner")
+		frappe.db.delete("Ophice Space")
 		doc = frappe.get_doc(
 			{
 				"doctype": ophice.AREA_DOCTYPE,
@@ -1890,6 +1917,9 @@ class OphicePhriendPlaceTestCase(_OphiceRoomBase):
 	def setUp(self):
 		super().setUp()
 		frappe.db.delete(ophice.AREA_DOCTYPE)
+		# Spaces too (#2436): areas lie inside them; rolled back like the areas.
+		frappe.db.delete("Ophice Space Owner")
+		frappe.db.delete("Ophice Space")
 
 	def test_one_place_without_meeting(self):
 		frappe.set_user(self.A)  # map editor
@@ -1931,6 +1961,9 @@ class OphiceFlagTestCase(FrappeTestCase):
 		frappe.set_user("Administrator")
 		frappe.db.delete("DefaultValue", {"defkey": ophice.FLAG_KEY})
 		frappe.db.delete(ophice.AREA_DOCTYPE)
+		# Spaces too (#2436): areas lie inside them; rolled back like the areas.
+		frappe.db.delete("Ophice Space Owner")
+		frappe.db.delete("Ophice Space")
 		self.other = "flag-tester@example.com"
 		if not frappe.db.exists("User", self.other):
 			frappe.get_doc(
