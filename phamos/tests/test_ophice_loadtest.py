@@ -1,0 +1,104 @@
+# Copyright (c) 2026, phamos.eu and contributors
+# For license information, please see license.txt
+
+"""The Ophice load test's seed and clean (#2430): they make and remove exactly the marked data.
+
+No commit anywhere on this path (the public seed/clean commit, the tests call _seed/_clean), so
+the site keeps nothing of it after the rollback; the Redis presence entries are removed by _clean.
+"""
+
+import json
+from unittest.mock import patch
+
+import frappe
+from frappe.tests.utils import FrappeTestCase
+
+from phamos.api import ophice
+from phamos.ophice import loadtest
+
+
+class TestOphiceLoadtest(FrappeTestCase):
+	def setUp(self):
+		frappe.set_user("Administrator")
+		if loadtest._state():
+			self.skipTest("a real load-test seed is on this site")
+
+	def tearDown(self):
+		frappe.set_user("Administrator")
+		try:
+			loadtest._clean()
+		finally:
+			frappe.db.rollback()
+			frappe.local.ophice_grid = None
+
+	def _area(self, title, x=0, y=0):
+		return frappe.get_doc(
+			{"doctype": ophice.AREA_DOCTYPE, "title": title, "kind": "Meeting", "x": x, "y": y, "width": 1, "height": 1}
+		).insert(ignore_permissions=True)
+
+	def _lt_areas(self):
+		return frappe.get_all(ophice.AREA_DOCTYPE, filters={"title": ("like", f"{loadtest.PREFIX}%")}, pluck="name")
+
+	def test_seed_makes_marked_areas_and_chips(self):
+		before = set(self._lt_areas())
+		result = loadtest._seed(areas=4, chips=3, viewer=False)
+		self.assertEqual((result["areas"], result["chips"], result["boards"]), (4, 3, 0))
+		made = set(self._lt_areas()) - before
+		self.assertEqual(made, set(loadtest._state()["areas"]))
+		online = {c["user"] for c in ophice._online()}
+		self.assertTrue({loadtest._chip_user(i) for i in (1, 2, 3)} <= online)
+		self.assertTrue(all(u.endswith(loadtest.DOMAIN) for u in loadtest._state()["chips"]))
+
+	def test_seeded_areas_do_not_overlap(self):
+		loadtest._seed(areas=12, chips=0, viewer=False)
+		boxes = frappe.get_all(ophice.AREA_DOCTYPE, fields=["name", "x", "y", "width", "height"])
+		for a in boxes:
+			for b in boxes:
+				if a.name < b.name:
+					overlap = a.x < b.x + b.width and b.x < a.x + a.width and a.y < b.y + b.height and b.y < a.y + a.height
+					self.assertFalse(overlap and (a.name in loadtest._state()["areas"] or b.name in loadtest._state()["areas"]))
+
+	def test_clean_removes_exactly_the_seed(self):
+		other = self._area("Real meeting room")
+		look_alike = self._area(f"{loadtest.PREFIX}not from the seed", x=1)
+		loadtest._seed(areas=5, chips=2, viewer=False)
+		seeded = loadtest._state()["areas"]
+		loadtest._clean()
+		self.assertFalse(any(frappe.db.exists(ophice.AREA_DOCTYPE, n) for n in seeded))
+		self.assertTrue(frappe.db.exists(ophice.AREA_DOCTYPE, other.name))
+		self.assertTrue(frappe.db.exists(ophice.AREA_DOCTYPE, look_alike.name))
+		online = {c["user"] for c in ophice._online()}
+		self.assertFalse(any(u.endswith(loadtest.DOMAIN) for u in online))
+		self.assertIsNone(loadtest._state())
+
+	def test_grid_grows_for_the_run_and_comes_back(self):
+		frappe.db.set_default(ophice.GRID_KEY, json.dumps({"cols": 8, "rows": 6}))
+		result = loadtest._seed(areas=20, chips=0, viewer=False)
+		self.assertEqual(result["areas"], 20)
+		self.assertGreater(result["grid"]["cols"], 8)
+		self.assertEqual(ophice._grid(), (result["grid"]["cols"], result["grid"]["rows"]))
+		loadtest._clean()
+		self.assertEqual(ophice._grid(), (8, 6))
+
+	def test_second_seed_is_refused(self):
+		loadtest._seed(areas=1, chips=0, viewer=False)
+		self.assertRaises(frappe.ValidationError, loadtest._seed, areas=1, chips=0, viewer=False)
+
+	def test_chips_walk_through_move(self):
+		loadtest._seed(areas=0, chips=2, viewer=False)
+		with patch("frappe.publish_realtime") as publish:
+			result = loadtest._move(loadtest._state()["chips"], 0.01, 0.0)
+		moved = [c.args[1]["user"] for c in publish.call_args_list if c.args[0] == ophice.EVENT_MOVE]
+		self.assertTrue(set(loadtest._state()["chips"]) <= set(moved))
+		# Today every move goes to every System User, so one browser gets all of them.
+		self.assertEqual(result["published_per_s"], result["received_per_browser_per_s"])
+		self.assertEqual(frappe.session.user, "Administrator")
+
+	def test_refused_on_a_production_site(self):
+		with patch.dict(frappe.conf, {"developer_mode": 0, "allow_tests": 0}):
+			self.assertRaises(frappe.ValidationError, loadtest._seed, areas=1, chips=0, viewer=False)
+		self.assertIsNone(loadtest._state())
+
+	def test_moves_are_counted_per_receiver(self):
+		sent = [{"room": None, "user": None}, {"room": "x", "user": None}, {"room": None, "user": loadtest.VIEWER}]
+		self.assertEqual(loadtest._received_by_viewer(sent), 2)
