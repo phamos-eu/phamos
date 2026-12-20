@@ -762,7 +762,7 @@ import { openFloatingWindow } from "../utils/pip.js"
 import { dropSpotOutside } from "../utils/ophiceDrop.js"
 import { areaUnder, isTyping, isWalkKey, walkedOut } from "../utils/ophiceWalkOut.js"
 import { stepBlocked } from "../utils/ophiceStep.js"
-import { clampSpot, keepsContextMenu, spotAt, walkGesture, walkStep } from "../utils/ophiceWalk.js"
+import { clampSpot, isDoubleClick, keepsContextMenu, spotAt, walkGesture, walkStep } from "../utils/ophiceWalk.js"
 import { bellState, createEncounterAlert } from "../utils/encounterAlert.js"
 import {
 	CALL_DEFAULT,
@@ -1302,6 +1302,16 @@ const walkTarget = ref(null)
 let walkRun = false
 // Where the right button went down, so a right drag is not read as a click.
 let rightDown = null
+// The last right click that walked ({ x, y, t }): a second one right after it runs (#2416).
+let lastRight = null
+
+/** Whether a walk by right click runs: Shift, or the second click of a double right-click (#2416). */
+function runsByRightClick(event, gesture) {
+	const click = { x: event.clientX, y: event.clientY, t: event.timeStamp }
+	const double = isDoubleClick(lastRight, click)
+	lastRight = click
+	return gesture.run || double
+}
 
 /** Walk my chip to a spot (tiles); `run` like Shift on the keys. */
 function walkTo(spot, run) {
@@ -2614,7 +2624,8 @@ function onViewportContextMenu(event) {
 		originY: cam.origin.value.y,
 		tile: cam.tile.value,
 	})
-	if (spot) walkTo(spot, gesture.run)
+	const run = runsByRightClick(event, gesture)
+	if (spot) walkTo(spot, run)
 }
 
 /** A right click on someone's chip: walk up to them; the walk stops next to them (#2311). */
@@ -2624,7 +2635,7 @@ function onChipContextMenu(other, event) {
 	const gesture = walkGesture(event, rightDown)
 	rightDown = null
 	if (!gesture || !canWalkByMouse()) return
-	walkTo({ x: other.x, y: other.y }, gesture.run)
+	walkTo({ x: other.x, y: other.y }, runsByRightClick(event, gesture))
 }
 
 // Edge markers: everyone off the visible map (PM, 2026-11-23), and the meeting points. The
