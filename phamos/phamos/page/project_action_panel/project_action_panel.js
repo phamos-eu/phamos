@@ -50,10 +50,11 @@ function invalid_percent_message(values) {
   return null;
 }
 
-// One-click step buttons under both fields of a dialog.
+// One-click step buttons under Value Add in a dialog.
 function attach_percent_steps(dialog) {
   frappe.require("timesheet_percent_steps.bundle.js").then(() => {
-    ["value_add", "percent_billable"].forEach((fieldname) => {
+    // Value Add only: Percent Billable has no steps, 100 is the norm (#2406).
+    ["value_add"].forEach((fieldname) => {
       phamos.percent_steps.attach(dialog.fields_dict[fieldname], (step) => dialog.set_value(fieldname, step));
     });
   });

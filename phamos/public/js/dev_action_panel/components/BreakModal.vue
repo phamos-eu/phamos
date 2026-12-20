@@ -215,7 +215,7 @@ function onKey(e) {
         <div class="mo__field">
           <label class="mo__label">{{ labels.percentBillable }}</label>
           <p class="mo__hint">How much of this break is billable?</p>
-          <PercentField v-model="percentBillable" :label="labels.percentBillable" />
+          <PercentField v-model="percentBillable" :label="labels.percentBillable" :steps="false" />
         </div>
       </div>
 

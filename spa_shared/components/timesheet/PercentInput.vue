@@ -21,9 +21,9 @@
 				/>
 				<span class="ml-0.5 text-xs text-ink-gray-5">%</span>
 			</div>
-			<div class="flex flex-wrap gap-1" role="group" :aria-label="label">
+			<div v-if="steps" class="flex flex-wrap gap-1" role="group" :aria-label="label">
 				<button
-					v-for="step in steps"
+					v-for="step in stepValues"
 					:key="step"
 					type="button"
 					tabindex="-1"
@@ -51,11 +51,13 @@ import { parsePercent } from "@spa/utils/timesheetRating.js"
 const props = defineProps({
 	modelValue: { type: [Number, String], default: null },
 	label: { type: String, default: "" },
+	// Percent Billable shows no steps: 100 is the norm, lowering it stays possible by typing (#2406).
+	steps: { type: Boolean, default: true },
 })
 const emit = defineEmits(["update:modelValue"])
 
 const inputId = `percent-${Math.random().toString(36).slice(2, 9)}`
-const steps = usePercentSteps()
+const stepValues = usePercentSteps()
 const parsed = computed(() => parsePercent(props.modelValue))
 const invalid = computed(() => props.modelValue !== "" && props.modelValue !== null && parsed.value === null)
 
