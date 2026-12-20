@@ -1,12 +1,10 @@
 // Value Add next to Percent Billable in the timer dialogs (#1743, parent #1031).
 // Value Add is the person's own rating, preset 100. Percent Billable is what the customer is
 // billed; it shows on every project and is preset from the project, 100 when the project has none.
-// Both are whole numbers from 0 to 100, typed or picked from the step buttons in Phamos Settings
-// (#2407; timesheet_utils.get_percent_steps). Same rules as phamos/public/js/dev_action_panel/timesheetRating.js.
+// Both are whole numbers from 0 to 100, typed (#2407); Value Add also has Less / More buttons that
+// change it by 10 (#2406). Same rules as phamos/public/js/dev_action_panel/timesheetRating.js.
 
-export const DEFAULT_PERCENT_STEPS = [0, 25, 50, 75, 100] // same as timesheet_utils.DEFAULT_PERCENT_STEPS
 export const VALUE_ADD_DEFAULT = 100
-export const STEPS_METHOD = "phamos.phamos.timesheet_utils.get_percent_steps"
 export const VALUE_ADD_HELP =
 	"How much of this time added value? Was I working the whole time? Would I pay for this work myself? Did I take breaks I didn't track? Was I distracted? Was I at my best?"
 
@@ -20,10 +18,13 @@ export function parsePercent(value) {
 	return Number.isInteger(n) && n >= 0 && n <= 100 ? n : null
 }
 
-// The steps from the server, ascending and each once; the default steps when none are usable.
-export function normalizeSteps(steps) {
-	const valid = [...new Set((Array.isArray(steps) ? steps : []).map(parsePercent).filter((n) => n !== null))]
-	return valid.length ? valid.sort((a, b) => a - b) : [...DEFAULT_PERCENT_STEPS]
+// One click on Less / More under Value Add (#2406): 10 points down or up, never below 0 or above 100.
+// Five clicks on Less from 100 give 50. A value that is not a whole number 0–100 starts from 100.
+export const PERCENT_NUDGE = 10
+export function nudgePercent(value, direction) {
+	const n = parsePercent(value)
+	const from = n === null ? 100 : n
+	return Math.min(100, Math.max(0, from + Math.sign(direction) * PERCENT_NUDGE))
 }
 
 // The project's preset ("50", 0, …) as a number; 100 when the project has none.
