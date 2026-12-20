@@ -70,21 +70,43 @@
 				<p v-if="kind === 'Phriend'" class="text-xs text-ink-gray-5">
 					{{ __("Phriend stands in the middle of this space, a little bigger than the people. A click on it does what Phriend does everywhere: report a problem, the reports here, its menu. Only one place.") }}
 				</p>
-				<!-- Every kind but Start and Phriend has a meeting (optional for a cockpit space). -->
+				<!-- A Raven channel whose chat shows in this space; in a meeting, it is the meeting's chat. -->
+				<FormControl
+					v-model="channel"
+					type="select"
+					:label="__('Raven channel (optional)')"
+					:options="[{ label: __('No channel'), value: '' }, ...channelOptions]"
+					:disabled="channelLocked"
+					data-testid="area-channel-select"
+				/>
+				<p class="text-xs" :class="channelLocked ? 'text-ink-amber-3' : 'text-ink-gray-5'">
+					{{
+						channelLocked
+							? __("A Raven channel needs the chat to be \"Saved\": a channel is stored and readable by its members, not only by who is in the room.")
+							: __("Whoever stands here sees the channel's chat and can write in it, if Raven lets them read it.")
+					}}
+				</p>
+				<!-- Every kind but Start and Phriend has a meeting (optional for a meeting or cockpit space). -->
 				<template v-if="kind !== 'Start' && kind !== 'Phriend'">
 				<FormControl
 					v-model="url"
-					:label="kind === 'Cockpit' ? __('Jitsi meeting URL (optional)') : __('Jitsi meeting URL')"
+					:label="OPTIONAL_MEETING.includes(kind) ? __('Jitsi meeting URL (optional)') : __('Jitsi meeting URL')"
 					placeholder="https://meet.systemli.org/FullTimeDefencesRejectOverly"
 				/>
 				<p class="text-xs text-ink-gray-5">
-					{{ __("Whoever stops inside the area joins this meeting, with microphone and camera on.") }}
+					{{
+						url || !OPTIONAL_MEETING.includes(kind)
+							? __("Whoever stops inside the area joins this meeting, with microphone and camera on.")
+							: channel
+								? __("Without a link there is no video meeting here.")
+								: __("Give it a meeting link or a Raven channel.")
+					}}
 				</p>
 				<p v-if="kind === 'Guest' || kind === 'Customer meeting'" class="text-xs text-ink-gray-5">
 					{{ __("Chat: the guest chat, kept only for a short while (comes with the guest chat).") }}
 				</p>
 				<FormControl
-					v-if="kind === 'Meeting' || (kind === 'Cockpit' && url)"
+					v-if="OPTIONAL_MEETING.includes(kind) && (url || chatMode !== 'Saved') && !channel"
 					v-model="chatMode"
 					type="select"
 					:label="__('Chat')"
@@ -166,6 +188,28 @@ async function loadCockpits() {
 }
 watch(kind, (value) => value === "Cockpit" && loadCockpits(), { immediate: true })
 const title = ref("")
+const channel = ref("")
+const channelOptions = ref([])
+// Saving before the space's channel is known must not remove it.
+const channelLoaded = ref(false)
+async function loadChannels() {
+	channelLoaded.value = false
+	try {
+		const asked = props.area
+		const data = await call("phamos.api.ophice_channel.channel_choices", { area: asked?.name || null })
+		channelOptions.value = (data?.channels || []).map((c) => ({ label: `#${c.channel_name}`, value: c.name }))
+		// The map only knows that a space has a channel; which one comes from here.
+		if (props.area !== asked) return
+		if (asked?.name) channel.value = data?.current || ""
+		channelLoaded.value = true
+	} catch {
+		channelOptions.value = []
+	}
+}
+// Spaces whose meeting is optional (a meeting space may just hold a channel's chat).
+const OPTIONAL_MEETING = ["Meeting", "Cockpit"]
+// A meeting room whose chat is "Not saved" or "Confidential" gets no channel (decision on #2415).
+const channelLocked = computed(() => kind.value === "Meeting" && chatMode.value !== "Saved" && !channel.value)
 const url = ref("")
 const chatMode = ref("Saved")
 const error = ref("")
@@ -192,6 +236,8 @@ watch(
 		kind.value = area?.kind || "Meeting"
 		shape.value = shapeOf(area)
 		cockpit.value = area?.cockpit || ""
+		channel.value = ""
+		if (area) loadChannels()
 		title.value = area?.title || ""
 		url.value = area?.meeting_url || ""
 		chatMode.value = area?.chat_mode || "Saved"
@@ -226,6 +272,7 @@ async function save() {
 			meeting_url: kind.value === "Start" || kind.value === "Phriend" ? "" : url.value,
 			chat_mode: chatMode.value,
 			cockpit: kind.value === "Cockpit" ? cockpit.value : "",
+			...(channelLoaded.value ? { raven_channel: channel.value } : {}),
 			shape: shape.value,
 			// A polygon keeps its corners; a rectangle or ellipse turned into one starts with its box's.
 			points: shape.value === "Polygon" ? (shapeOf(props.area) === "Polygon" ? pointsOf(props.area) : boxCorners(props.area)) : [],
