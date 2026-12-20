@@ -3,7 +3,8 @@
 		The chat of the channel space I stand in: compact and see-through over the map, my messages
 		on the right, the others' on the left in their colour. Dragged by its top strip, like Phriend;
 		the place is remembered in this browser. In a meeting's column it sits docked.
-		A message's "Reply" opens its thread here, in the same box; the arrow goes back.
+		A click on a message opens its thread beside the channel (PM, 2026-12-20): the box grows to
+		twice its width, so the channel stays in view; the cross closes the thread again.
 	-->
 	<section
 		ref="box"
@@ -14,7 +15,7 @@
 				? { '--area-h': hue ?? 210 }
 				: {
 						...(place ? { left: `${place.left}px`, top: `${place.top}px` } : { left: '12px', bottom: '56px' }),
-						width: `${size.width}px`,
+						width: `${size.width * panes}px`,
 						height: `${size.height}px`,
 						'--area-h': hue ?? 210,
 					}
@@ -28,74 +29,74 @@
 			:title="docked ? '' : __('Drag to move the chat')"
 			@pointerdown="!docked && startDrag($event)"
 		>
-			<button
-				v-if="thread"
-				type="button"
-				class="-ml-1 rounded p-0.5 hover:bg-white/15"
-				:title="__('Back to the channel')"
-				data-testid="channel-chat-back"
-				@pointerdown.stop
-				@click="backToChannel"
-			>
-				<FeatherIcon name="arrow-left" class="h-3 w-3" />
-			</button>
-			<FeatherIcon v-else name="message-circle" class="h-3 w-3 flex-shrink-0" />
-			<span class="min-w-0 flex-1 truncate">{{ thread ? __("Thread") : title }}</span>
+			<FeatherIcon name="message-circle" class="h-3 w-3 flex-shrink-0" />
+			<span class="min-w-0 flex-1 truncate">{{ title }}</span>
 			<FeatherIcon v-if="!docked" name="move" class="h-3 w-3 flex-shrink-0 opacity-50" />
 		</header>
-		<div ref="list" class="channel-chat__list min-h-0 flex-1 space-y-1 overflow-y-auto px-2 py-1.5">
-			<p v-if="!shown.length && !thread" class="opacity-70">{{ __("Nothing said here yet.") }}</p>
-			<div
-				v-for="(m, i) in shown"
-				:key="m.name"
-				class="group flex flex-col"
-				:class="[m.owner === me ? 'items-end' : 'items-start', { 'channel-chat__root': thread && i === 0 }]"
-			>
-				<div
-					class="channel-chat__msg max-w-[85%] rounded-lg px-2 py-1 leading-snug"
-					:class="m.owner === me ? 'channel-chat__msg--mine' : ''"
-					:style="m.owner === me ? null : { '--hue': ringHue(m.owner) }"
-				>
-					<div class="flex items-baseline gap-1.5" :class="{ 'justify-end': m.owner === me }">
-						<span v-if="m.owner !== me" class="channel-chat__name font-semibold">{{ m.full_name || nameOf(m.owner) }}</span>
-						<span class="text-[10px] opacity-60">{{ time(m) }}</span>
-					</div>
-					<div class="whitespace-pre-wrap break-words">{{ m.text }}</div>
+		<div class="flex min-h-0 flex-1">
+			<!-- The channel: stays as it is while a thread is open beside it. -->
+			<div class="flex min-w-0 flex-1 basis-0 flex-col">
+				<div ref="list" class="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 py-1.5">
+					<p v-if="!messages.length" class="opacity-70">{{ __("Nothing said here yet.") }}</p>
+					<ChannelChatMessage
+						v-for="m in messages"
+						:key="m.name"
+						:message="m"
+						:me="me"
+						:name-of="nameOf"
+						clickable
+						:open="thread?.root.name === m.name"
+						@open="openThread(m)"
+					/>
 				</div>
-				<!-- A thread on a message, as in Raven: its replies, or a reply link on hover. -->
-				<button
-					v-if="!thread && (m.replies || 0) > 0"
-					type="button"
-					class="channel-chat__thread-link mt-0.5 px-1 text-[10px] font-semibold"
-					data-testid="channel-chat-replies"
-					@click="openThread(m)"
-				>
-					{{ m.replies === 1 ? __("1 reply") : __("{0} replies", [m.replies]) }}
-				</button>
-				<button
-					v-else-if="!thread"
-					type="button"
-					class="channel-chat__thread-link mt-0.5 px-1 text-[10px] opacity-0 focus:opacity-100 group-hover:opacity-100"
-					data-testid="channel-chat-reply"
-					@click="openThread(m)"
-				>
-					{{ __("Reply") }}
-				</button>
+				<form class="border-t border-white/15 p-1.5" @submit.prevent="submit">
+					<input
+						ref="input"
+						v-model="draft"
+						class="channel-chat__input"
+						:placeholder="__('Say something to everyone here… (Enter)')"
+						:title="__('Enter sends, Esc closes the chat')"
+						data-testid="channel-chat-input"
+						@keydown.esc.stop.prevent="close($event)"
+					/>
+				</form>
 			</div>
-			<p v-if="thread?.loading" class="opacity-70">{{ __("Loading…") }}</p>
-			<p v-else-if="thread && !thread.messages.length" class="opacity-70">{{ __("No replies yet.") }}</p>
+			<!-- The open thread, beside the channel. -->
+			<div v-if="thread" class="flex min-w-0 flex-1 basis-0 flex-col border-l border-white/15" data-testid="channel-chat-thread">
+				<div class="flex flex-shrink-0 items-center gap-1.5 border-b border-white/10 px-2.5 py-0.5 font-semibold">
+					<FeatherIcon name="corner-down-right" class="h-3 w-3 flex-shrink-0 opacity-70" />
+					<span class="min-w-0 flex-1 truncate">{{ __("Thread") }}</span>
+					<button
+						type="button"
+						class="-mr-1 rounded p-0.5 hover:bg-white/15"
+						:title="__('Close the thread')"
+						data-testid="channel-chat-thread-close"
+						@click="closeThread"
+					>
+						<FeatherIcon name="x" class="h-3 w-3" />
+					</button>
+				</div>
+				<div ref="threadList" class="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 py-1.5">
+					<div class="channel-chat__root">
+						<ChannelChatMessage :message="thread.root" :me="me" :name-of="nameOf" />
+					</div>
+					<ChannelChatMessage v-for="m in thread.messages" :key="m.name" :message="m" :me="me" :name-of="nameOf" />
+					<p v-if="thread.loading" class="opacity-70">{{ __("Loading…") }}</p>
+					<p v-else-if="!thread.messages.length" class="opacity-70">{{ __("No replies yet.") }}</p>
+				</div>
+				<form class="border-t border-white/15 p-1.5" @submit.prevent="submitReply">
+					<input
+						ref="replyInput"
+						v-model="replyDraft"
+						class="channel-chat__input"
+						:placeholder="__('Reply in the thread… (Enter)')"
+						:title="__('Enter sends, Esc closes the chat')"
+						data-testid="channel-chat-reply-input"
+						@keydown.esc.stop.prevent="close($event)"
+					/>
+				</form>
+			</div>
 		</div>
-		<form class="border-t border-white/15 p-1.5" @submit.prevent="submit">
-			<input
-				ref="input"
-				v-model="draft"
-				class="w-full rounded bg-black/30 px-2 py-1 text-xs text-white placeholder-white/50 outline-none focus:bg-black/50"
-				:placeholder="thread ? __('Reply in the thread… (Enter)') : __('Say something to everyone here… (Enter)')"
-				:title="__('Enter sends, Esc closes the chat')"
-				data-testid="channel-chat-input"
-				@keydown.esc.stop.prevent="close($event)"
-			/>
-		</form>
 		<!-- Resize (#2414): the corner bottom right, like a window; remembered with the place. -->
 		<span
 			v-if="!docked"
@@ -111,8 +112,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { FeatherIcon } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
-import { ringHue } from "../utils/ophiceColor.js"
-import { messageTime } from "../composables/useChannelSpaces.js"
+import ChannelChatMessage from "./ChannelChatMessage.vue"
 
 const props = defineProps({
 	messages: { type: Array, required: true },
@@ -121,7 +121,7 @@ const props = defineProps({
 	sending: { type: Boolean, default: false },
 	nameOf: { type: Function, required: true },
 	onSend: { type: Function, required: true },
-	/** The open thread of this chat: { root, messages, loading }, or null for the channel. */
+	/** The thread open beside the channel: { root, messages, loading }, or null. */
 	thread: { type: Object, default: null },
 	/** (text) => sent?: a reply in the open thread. */
 	onReply: { type: Function, default: null },
@@ -139,8 +139,13 @@ const DEFAULT_SIZE = { width: 320, height: 300 }
 const MIN_SIZE = { width: 220, height: 150 }
 const MARGIN = 4
 const draft = ref("")
+const replyDraft = ref("")
 const list = ref(null)
+const threadList = ref(null)
 const input = ref(null)
+const replyInput = ref(null)
+// With a thread open the box holds two panes side by side, each as wide as the chat alone.
+const panes = computed(() => (props.thread && !props.docked ? 2 : 1))
 const box = ref(null)
 const dragging = ref(false)
 // { left, top } in px inside the map, once dragged; null: the corner bottom left.
@@ -203,17 +208,18 @@ function startResize(event) {
 	const el = box.value
 	// From the corner default (bottom: 56px) to a fixed top left, so growing goes down and right.
 	if (!place.value) place.value = { left: el.offsetLeft, top: el.offsetTop }
-	resizeFrom = { x: event.clientX, y: event.clientY, width: el.offsetWidth, height: el.offsetHeight }
+	// The corner sizes each pane: with a thread open the box is two of them wide.
+	resizeFrom = { x: event.clientX, y: event.clientY, width: el.offsetWidth / panes.value, height: el.offsetHeight }
 	resizing.value = true
 	window.addEventListener("pointermove", onResize)
 	window.addEventListener("pointerup", endResize, { once: true })
 }
 function onResize(event) {
 	const parent = box.value?.offsetParent
-	const maxW = parent ? parent.clientWidth - place.value.left - MARGIN : Infinity
+	const maxW = parent ? (parent.clientWidth - place.value.left - MARGIN) / panes.value : Infinity
 	const maxH = parent ? parent.clientHeight - place.value.top - MARGIN : Infinity
 	size.value = {
-		width: Math.round(Math.max(MIN_SIZE.width, Math.min(maxW, resizeFrom.width + event.clientX - resizeFrom.x))),
+		width: Math.round(Math.max(MIN_SIZE.width, Math.min(maxW, resizeFrom.width + (event.clientX - resizeFrom.x) / panes.value))),
 		height: Math.round(Math.max(MIN_SIZE.height, Math.min(maxH, resizeFrom.height + event.clientY - resizeFrom.y))),
 	}
 }
@@ -238,11 +244,6 @@ onBeforeUnmount(() => {
 	window.removeEventListener("pointermove", onResize)
 })
 
-function time(m) {
-	const t = messageTime(m)
-	return Number.isNaN(t) ? "" : new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-}
-
 // Sending keeps the cursor in the field (#2414), so the conversation can go on.
 // Esc closes the chat (PM, 2026-12-19); the keys go back to the map. Docked in a meeting it only
 // leaves the field (the meeting has its own Esc).
@@ -252,34 +253,45 @@ function close(event) {
 	if (!props.docked) emit("close")
 }
 
-// In a thread: the message it hangs on first, then the replies.
-const shown = computed(() => (props.thread ? [props.thread.root, ...props.thread.messages] : props.messages))
-function focusInput() {
-	nextTick(() => input.value?.focus({ preventScroll: true }))
+function focus(field) {
+	nextTick(() => field.value?.focus({ preventScroll: true }))
 }
+// A click on a message: its thread opens beside the channel, the cursor goes into its reply field.
 function openThread(message) {
+	if (props.thread?.root.name === message.name) return focus(replyInput)
 	emit("open-thread", message)
-	focusInput()
+	focus(replyInput)
 }
-function backToChannel() {
+function closeThread() {
 	emit("close-thread")
-	focusInput()
+	focus(input)
 }
 
 async function submit() {
 	if (props.sending) return
-	const sent = await (props.thread && props.onReply ? props.onReply(draft.value) : props.onSend(draft.value))
-	if (sent) draft.value = ""
-	nextTick(() => input.value?.focus({ preventScroll: true }))
+	if (await props.onSend(draft.value)) draft.value = ""
+	focus(input)
+}
+
+async function submitReply() {
+	if (props.sending || !props.onReply) return
+	if (await props.onReply(replyDraft.value)) replyDraft.value = ""
+	focus(replyInput)
 }
 
 function toBottom() {
 	nextTick(() => list.value && (list.value.scrollTop = list.value.scrollHeight))
 }
-watch(() => [shown.value.length, props.title, props.thread?.root.name], toBottom, { immediate: true })
+function threadToBottom() {
+	nextTick(() => threadList.value && (threadList.value.scrollTop = threadList.value.scrollHeight))
+}
+watch(() => [props.messages.length, props.title], toBottom, { immediate: true })
+watch(() => [props.thread?.root.name, props.thread?.messages.length, props.thread?.loading], threadToBottom)
+// Twice as wide with a thread: keep the box on the map.
+watch(panes, () => nextTick(keepInView))
 watch(
 	() => props.focusToken,
-	(token) => token && nextTick(() => input.value?.focus({ preventScroll: true }))
+	(token) => token && focus(input)
 )
 </script>
 
@@ -310,21 +322,20 @@ watch(
 	background: linear-gradient(135deg, transparent 50%, rgba(255, 255, 255, 0.45) 50%, rgba(255, 255, 255, 0.45) 60%, transparent 60%, transparent 70%, rgba(255, 255, 255, 0.45) 70%, rgba(255, 255, 255, 0.45) 80%, transparent 80%);
 	border-bottom-right-radius: 0.5rem;
 }
-/* Others: a light tint of their colour, the name in it (as their ring on the map). */
-.channel-chat__msg {
-	background: hsl(var(--hue, 210) 60% 40% / 0.35);
+.channel-chat__input {
+	width: 100%;
+	border-radius: 0.25rem;
+	background: rgba(0, 0, 0, 0.3);
+	padding: 0.25rem 0.5rem;
+	font-size: 0.75rem;
+	color: #fff;
+	outline: none;
 }
-.channel-chat__name {
-	color: hsl(var(--hue, 210) 80% 75%);
+.channel-chat__input::placeholder {
+	color: rgba(255, 255, 255, 0.5);
 }
-.channel-chat__msg--mine {
-	background: rgba(37, 99, 235, 0.55);
-}
-.channel-chat__thread-link {
-	color: hsl(var(--area-h) 80% 80%);
-}
-.channel-chat__thread-link:hover {
-	text-decoration: underline;
+.channel-chat__input:focus {
+	background: rgba(0, 0, 0, 0.5);
 }
 /* In a thread, the message it hangs on, set apart from the replies. */
 .channel-chat__root {
