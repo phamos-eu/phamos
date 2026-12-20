@@ -40,7 +40,7 @@
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Kind",
-   "options": "Meeting\nStart\nGuest\nCustomer meeting\nCockpit\nPhriend"
+   "options": "Meeting\nStart\nGuest\nCustomer meeting\nCockpit\nPhriend\nBoard\nGantt"
   },
   {
    "depends_on": "eval:doc.kind == 'Cockpit'",

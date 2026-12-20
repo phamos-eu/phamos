@@ -19,6 +19,7 @@
 				'area--start': area.kind === 'Start',
 				'area--guests': area.kind === 'Guest' || area.kind === 'Customer meeting',
 				'area--phriend': area.kind === 'Phriend',
+				'area--board': area.kind === 'Board' || area.kind === 'Gantt',
 				'area--ellipse': shapeOf(area) === 'Ellipse',
 				'area--polygon': shapeOf(area) === 'Polygon',
 			}"
@@ -537,6 +538,11 @@ function cancel() {
 <style scoped>
 /* Phriend's place: invisible on the map (Phriend itself stands there), a dashed frame while
    editing. The anchor is one tile in the middle; Ophice pins the ball onto it. */
+/* A board (spike): its name at the top, the piles (BoardLayer) below it. */
+.area--board {
+	justify-content: flex-start;
+	padding-top: 4px;
+}
 .area--phriend {
 	background: transparent;
 	border-color: transparent;

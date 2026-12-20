@@ -408,6 +408,9 @@
 					@pick="(area) => (areaDraft = { ...area })"
 					@change="reshapeArea"
 				/>
+				<!-- Board spaces (spike): Issues as piles per status. Under flags and chips. -->
+				<BoardLayer :areas="areas" :tile="tile" :editing="editingAreas" />
+				<GanttLayer :areas="areas" :tile="tile" :editing="editingAreas" />
 				<!-- Flags (#2130): everyone's, my own to drag and dress. Under the chips. -->
 				<FlagLayer
 					:flags="flags"
@@ -883,6 +886,8 @@ import { DEFAULT_ENCOUNTER_DELAY, encounterDelayMs, stopTimer } from "../utils/o
 import MeetingHuddle from "../components/MeetingHuddle.vue"
 import AreaLayer from "../components/AreaLayer.vue"
 import FlagLayer from "../components/FlagLayer.vue"
+import BoardLayer from "../components/BoardLayer.vue"
+import GanttLayer from "../components/GanttLayer.vue"
 import FlagIcon from "../components/FlagIcon.vue"
 import { cellAt, flagBlocked } from "../utils/ophiceFlag.js"
 import AreaDialog from "../components/AreaDialog.vue"

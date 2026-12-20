@@ -111,7 +111,7 @@ COCKPIT_COLORS = {route: color for route, (_prefix, color) in _COCKPITS.items()}
 # Areas are drawn in half tiles (#2067).
 AREA_STEP = 0.5
 # Kinds of space (#2072): a meeting, or the start space where chips are beamed in.
-AREA_KINDS = ("Meeting", "Start", "Guest", "Customer meeting", "Cockpit", "Phriend")
+AREA_KINDS = ("Meeting", "Start", "Guest", "Customer meeting", "Cockpit", "Phriend", "Board", "Gantt")
 # Kinds with a meeting: whoever stops inside joins it (#2060, #2081). Guest and Customer meeting
 # are also where external guests may be (#2080).
 MEETING_KINDS = ("Meeting", "Guest", "Customer meeting", "Cockpit")
@@ -1940,7 +1940,7 @@ def save_area(
 		frappe.throw(_("Pick the cockpit this space belongs to."))
 	# No meeting: the start space, Phriend's place (#2053), a cockpit or meeting space without a
 	# link (a meeting space may just hold a Raven channel's chat).
-	if kind in ("Start", "Phriend") or (kind in ("Cockpit", "Meeting") and not (meeting_url or "").strip()):
+	if kind in ("Start", "Phriend", "Board", "Gantt") or (kind in ("Cockpit", "Meeting") and not (meeting_url or "").strip()):
 		domain = room = ""
 	else:
 		domain, room = _parse_meeting_url(meeting_url)

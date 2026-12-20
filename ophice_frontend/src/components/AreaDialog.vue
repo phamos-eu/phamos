@@ -87,7 +87,7 @@
 					}}
 				</p>
 				<!-- Every kind but Start and Phriend has a meeting (optional for a meeting or cockpit space). -->
-				<template v-if="kind !== 'Start' && kind !== 'Phriend'">
+				<template v-if="kind !== 'Start' && kind !== 'Phriend' && kind !== 'Board' && kind !== 'Gantt'">
 				<FormControl
 					v-model="url"
 					:label="OPTIONAL_MEETING.includes(kind) ? __('Jitsi meeting URL (optional)') : __('Jitsi meeting URL')"
@@ -160,12 +160,16 @@ const KINDS = [
 	{ kind: "Customer meeting", icon: "briefcase", label: __("Customer meeting") },
 	{ kind: "Cockpit", icon: "grid", label: __("Cockpit space") },
 	{ kind: "Phriend", icon: "smile", label: __("Phriend") },
+	{ kind: "Board", icon: "layers", label: __("Board") },
+	{ kind: "Gantt", icon: "bar-chart-2", label: __("Gantt") },
 ]
 // What each kind does (#2072, #2081).
 const KIND_HINTS = {
 	Start: __("People coming in are beamed in here: on their first visit of the day, or when they are back after more than 5 minutes. There is only one start space."),
 	Guest: __("External guests arrive here through the guest link and can only move inside it. Employees walk in and out freely and meet them in its meeting. There is only one guest area."),
 	"Customer meeting": __("A meeting room for guests: employees invite a guest from the guest area to come here."),
+	Gantt: __("Shows open Tasks as a Gantt chart: a bar per Task from its expected start to its expected end, with a line for today."),
+	Board: __("Shows Issues as piles, one pile per status. Click a pile to see its newest Issues."),
 	Cockpit: __("Stopping inside opens this cockpit, for everyone who may open it (each person can switch that off). A meeting is optional."),
 }
 const SHAPE_OPTIONS = [
