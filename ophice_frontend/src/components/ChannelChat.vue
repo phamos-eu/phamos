@@ -12,7 +12,7 @@
 	<section
 		ref="box"
 		class="channel-chat pointer-events-auto flex flex-col rounded-lg text-xs text-white"
-		:class="docked ? 'relative min-h-0 w-full' : ['absolute z-30', { 'channel-chat--dragging': dragging || resizing }]"
+		:class="docked ? 'relative min-h-0 w-full' : ['ophice-z-cards absolute', { 'channel-chat--dragging': dragging || resizing }]"
 		:style="
 			docked
 				? { '--area-h': hue ?? 210 }
