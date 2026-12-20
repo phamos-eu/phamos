@@ -13,11 +13,16 @@
 			data-testid="channel-chat-message"
 			@click="onClick"
 		>
-			<div class="flex items-baseline gap-1.5" :class="{ 'justify-end': mine }">
-				<span v-if="!mine" class="channel-msg__name font-semibold">{{ message.full_name || nameOf(message.owner) }}</span>
+			<!-- The others: name and time on top. Mine: no name, so the time sits small at the end of the
+			     text, on its last line (no line of its own). -->
+			<div v-if="!mine" class="flex items-baseline gap-1.5">
+				<span class="channel-msg__name font-semibold">{{ message.full_name || nameOf(message.owner) }}</span>
 				<span class="text-[10px] opacity-60">{{ time }}</span>
 			</div>
-			<div class="break-words" :class="compact ? 'channel-msg__clamp' : 'whitespace-pre-wrap'">{{ message.text }}</div>
+			<div class="break-words" :class="compact ? 'channel-msg__clamp' : 'whitespace-pre-wrap'">{{ message.text }}<span
+					v-if="mine && !compact && time"
+					class="channel-msg__time"
+				>{{ time }}</span></div>
 		</div>
 		<!-- A thread on it, as in Raven: how many replies (a click opens it too). -->
 		<button
@@ -90,6 +95,14 @@ function onClick() {
 }
 .channel-msg--compact:hover {
 	opacity: 0.85;
+}
+.channel-msg__time {
+	float: right;
+	margin: 0.3rem 0 -0.15rem 0.5rem;
+	font-size: 10px;
+	line-height: 1;
+	opacity: 0.6;
+	white-space: nowrap;
 }
 .channel-msg__clamp {
 	display: -webkit-box;
