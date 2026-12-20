@@ -31,6 +31,7 @@ Only on a site with developer_mode or allow_tests (or inside the tests): the mod
 production site would put 500 spaces on everyone's map.
 """
 
+import inspect
 import json
 import random
 import statistics
@@ -282,24 +283,31 @@ def _timed(fn, runs):
 
 def _move_round(chips, rng, cols, rows):
 	"""Every chip takes one step, through ophice.move as that user, as a walking page would."""
-	for user in chips:
-		entry = frappe.cache.hget(ophice.PRESENCE_CACHE_KEY, user)
-		if not isinstance(entry, dict):
-			continue
-		frappe.set_user(user)
-		x = min(cols - 1, max(0, entry["x"] + rng.uniform(-1, 1)))
-		y = min(rows - 1, max(0, entry["y"] + rng.uniform(-1, 1)))
-		ophice.move(x, y)
-	frappe.set_user("Administrator")
+	try:
+		for user in chips:
+			entry = frappe.cache.hget(ophice.PRESENCE_CACHE_KEY, user)
+			if not isinstance(entry, dict):
+				continue
+			frappe.set_user(user)
+			x = min(cols - 1, max(0, entry["x"] + rng.uniform(-1, 1)))
+			y = min(rows - 1, max(0, entry["y"] + rng.uniform(-1, 1)))
+			ophice.move(x, y)
+	finally:
+		frappe.set_user("Administrator")
 
 
 def _count_publish(sent):
 	"""Wrap frappe.publish_realtime to count what goes out, and to whom (None = every System User)."""
 	original = frappe.publish_realtime
+	signature = inspect.signature(original)
 
-	def counting(event=None, message=None, room=None, user=None, *args, **kwargs):
-		sent.append({"event": event, "room": room, "user": user})
-		return original(event, message, *args, room=room, user=user, **kwargs)
+	def counting(*args, **kwargs):
+		try:
+			bound = signature.bind(*args, **kwargs).arguments
+		except TypeError:
+			bound = kwargs
+		sent.append({"event": bound.get("event"), "room": bound.get("room"), "user": bound.get("user")})
+		return original(*args, **kwargs)
 
 	return original, counting
 

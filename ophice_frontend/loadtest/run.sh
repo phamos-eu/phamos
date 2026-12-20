@@ -43,6 +43,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
+if curl -s -o /dev/null "http://127.0.0.1:$PORT/"; then
+	echo "Port $PORT is already in use: set PORT to a free one." >&2
+	exit 1
+fi
 echo "Seeding …"
 bench --site "$SITE" execute phamos.ophice.loadtest.seed
 SEEDED=1
@@ -50,10 +54,12 @@ SEEDED=1
 echo "Starting a server for this checkout on port $PORT …"
 bench --site "$SITE" serve --port "$PORT" --noreload >"$TMP/serve.log" 2>&1 &
 SERVER_PID=$!
+up=""
 for _ in $(seq 1 60); do
-	curl -s -o /dev/null "http://127.0.0.1:$PORT/api/method/ping" && break
+	if curl -fs -o /dev/null "http://127.0.0.1:$PORT/api/method/ping"; then up=1; break; fi
 	sleep 1
 done
+[ -n "$up" ] || { echo "The server did not start:" >&2; tail -n 30 "$TMP/serve.log" >&2; exit 1; }
 
 echo "Measuring the server …"
 bench --site "$SITE" execute phamos.ophice.loadtest.measure --kwargs "{'out': '$TMP/server.json'}" >/dev/null

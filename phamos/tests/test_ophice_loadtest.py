@@ -99,6 +99,24 @@ class TestOphiceLoadtest(FrappeTestCase):
 			self.assertRaises(frappe.ValidationError, loadtest._seed, areas=1, chips=0, viewer=False)
 		self.assertIsNone(loadtest._state())
 
+	def test_user_comes_back_when_a_move_fails(self):
+		loadtest._seed(areas=0, chips=1, viewer=False)
+		with patch.object(ophice, "move", side_effect=RuntimeError), self.assertRaises(RuntimeError):
+			loadtest._move_round(loadtest._state()["chips"], loadtest.random.Random(1), 10, 10)
+		self.assertEqual(frappe.session.user, "Administrator")
+
+	def test_counting_reads_positional_arguments(self):
+		sent = []
+
+		def fake(event=None, message=None, room=None, user=None, after_commit=False):
+			return None
+
+		with patch.object(frappe, "publish_realtime", fake):
+			_original, counting = loadtest._count_publish(sent)
+			counting("ev", {}, "room-1", "u@x", after_commit=False)
+			counting("ev", {}, user="v@x")
+		self.assertEqual(sent, [{"event": "ev", "room": "room-1", "user": "u@x"}, {"event": "ev", "room": None, "user": "v@x"}])
+
 	def test_moves_are_counted_per_receiver(self):
 		sent = [{"room": None, "user": None}, {"room": "x", "user": None}, {"room": None, "user": loadtest.VIEWER}]
 		self.assertEqual(loadtest._received_by_viewer(sent), 2)
