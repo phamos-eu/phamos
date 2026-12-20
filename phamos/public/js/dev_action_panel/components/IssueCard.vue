@@ -392,7 +392,7 @@ function onStopKey(e)  { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) conf
             </div>
             <div class="ic__panel-field">
               <label class="ic__panel-label">{{ labels.percentBillable }}</label>
-              <PercentField v-model="stopBillable" :label="labels.percentBillable" />
+              <PercentField v-model="stopBillable" :label="labels.percentBillable" :steps="false" />
             </div>
             <div class="ic__panel-field ic__panel-field--grow">
               <label class="ic__panel-label">End time <span class="ic__panel-optional">{{ userTz }}</span></label>

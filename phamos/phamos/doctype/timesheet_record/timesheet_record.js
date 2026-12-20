@@ -77,13 +77,12 @@ frappe.ui.form.on('Timesheet Record', {
 				frm.trigger("mark_complete");
 			});
 		}
-		// One-click steps from Phamos Settings under Value Add and Percent Billable (#2407).
+		// One-click steps from Phamos Settings under Value Add (#2407). Percent Billable has none:
+		// 100 is the norm and lowering it stays possible by typing (#2406).
 		frappe.require("timesheet_percent_steps.bundle.js").then(() => {
-			["value_add", "percent_billable"].forEach((fieldname) => {
-				phamos.percent_steps
-					.attach(frm.fields_dict[fieldname], (step) => frm.set_value(fieldname, step))
-					.then((steps) => steps && steps.$group.toggle(frm.doc.docstatus === 0));
-			});
+			phamos.percent_steps
+				.attach(frm.fields_dict.value_add, (step) => frm.set_value("value_add", step))
+				.then((steps) => steps && steps.$group.toggle(frm.doc.docstatus === 0));
 		});
 	},
 	project: function(frm) {

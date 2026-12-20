@@ -20,7 +20,7 @@
 				<WorkingModePicker v-model="workingMode" :modes="workingModes" :loaded="workingModesLoaded" />
 				<div class="space-y-3">
 					<PercentInput v-model="valueAdd" :label="__('Value Add (%)')" />
-					<PercentInput v-model="billable" :label="__('Percent Billable')" />
+					<PercentInput v-model="billable" :label="__('Percent Billable')" :steps="false" />
 				</div>
 				<p class="text-xs text-ink-gray-5">{{ __(VALUE_ADD_HELP) }}</p>
 				<FormControl v-model="endTime" type="datetime-local" size="sm" :label="__('End')" @input="endEdited = true" />
