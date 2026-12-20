@@ -211,3 +211,28 @@ class OphiceChannelTestCase(FrappeTestCase):
 		frappe.set_user("Administrator")
 		row = channels._row(frappe._dict(name="x", owner=self.A, text="", creation="2026-12-20 10:00:00", message_type="Image"))
 		self.assertEqual(row["text"], "[Image]")
+
+	def test_test_people_answer_only_with_the_site_config(self):
+		chips = [{"user": self.B, "x": 3, "y": 3}]
+		with patch.dict(frappe.conf, {ophice.DUMMIES_CONF_KEY: chips}), patch.object(channels.frappe, "enqueue") as enqueue:
+			self._say(self.A, "Lunch?")
+		enqueue.assert_not_called()
+		with patch.dict(frappe.conf, {ophice.DUMMIES_CONF_KEY: chips, channels.TEST_ANSWERS_CONF_KEY: 1}), patch.object(
+			channels.frappe, "enqueue"
+		) as enqueue:
+			root = self._say(self.A, "Lunch?")
+			frappe.set_user(self.A)
+			channels.send_thread_reply(root["name"], "At 12?")
+		# Asked in the channel, then in the thread (where the reply was written).
+		self.assertEqual([c.kwargs["channel"] for c in enqueue.call_args_list], [self.channel, root["name"]])
+		self.assertEqual({c.kwargs["dummy"] for c in enqueue.call_args_list}, {self.B})
+
+	def test_a_test_person_answers_in_the_thread(self):
+		chips = [{"user": self.C, "x": 3, "y": 3}]
+		root = self._say(self.A, "Lunch?")
+		frappe.set_user(self.A)
+		channels.send_thread_reply(root["name"], "At 12?")
+		with patch.dict(frappe.conf, {ophice.DUMMIES_CONF_KEY: chips, channels.TEST_ANSWERS_CONF_KEY: 1}):
+			channels.test_answer(root["name"], self.C, delay=0)
+		owners = frappe.get_all("Raven Message", filters={"channel_id": root["name"]}, pluck="owner")
+		self.assertIn(self.C, owners)

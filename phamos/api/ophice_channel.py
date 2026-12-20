@@ -15,6 +15,9 @@ Messages written in Raven itself show up on the map too: the Raven Message hook 
 them to the people who may read the channel.
 """
 
+import random
+import time
+
 import frappe
 from frappe import _
 from frappe.utils import escape_html
@@ -30,6 +33,12 @@ MAX_MESSAGE_LENGTH = 2000
 # this small cached set first. Cleared when a space is saved or deleted; short-lived anyway.
 CHANNELS_CACHE_KEY = "phamos:ophice:space_channels"
 CHANNELS_CACHE_SECONDS = 300
+# For trying it out (PM, 2026-12-20): with this site config on, the test chips (`ophice_dummies`)
+# standing in a space answer Yes, No or Maybe to what someone writes there, in the channel or in a
+# thread. Off everywhere else: they would write into real channels.
+TEST_ANSWERS_CONF_KEY = "ophice_dummies_answer_in_channels"
+# A test person thinks for a moment; several in a space do not answer at once.
+TEST_ANSWER_DELAY = (1.0, 5.0)
 
 
 def _channels():
@@ -193,7 +202,7 @@ def _join(channel):
 		frappe.get_doc({"doctype": "Raven Channel Member", "channel_id": channel, "user_id": frappe.session.user}).insert()
 
 
-def _post(channel, text):
+def _post(channel, text, ignore_permissions=False):
 	# The hook below publishes it.
 	return frappe.get_doc(
 		{
@@ -202,7 +211,7 @@ def _post(channel, text):
 			"message_type": "Text",
 			"text": "<p>{}</p>".format(escape_html(text).replace("\n", "<br>")),
 		}
-	).insert()
+	).insert(ignore_permissions=ignore_permissions)
 
 
 def _readers(channel):
@@ -249,3 +258,42 @@ def _publish_message(doc):
 		payload = {"area": area.name, "thread": thread, "message": row}
 		for user in readers:
 			frappe.publish_realtime(EVENT_MESSAGE, payload, user=user, after_commit=True)
+	_ask_test_people(doc, areas, thread or channel)
+
+
+def _ask_test_people(doc, areas, where):
+	"""Test chips standing in the space answer a real person's message, where it was written."""
+	if not frappe.conf.get(TEST_ANSWERS_CONF_KEY) or doc.owner in ophice._dummy_users():
+		return
+	from phamos.api import ophice_shapes as shapes
+
+	chips = ophice._dummies(None)
+	for dummy in {c["user"] for a in areas for c in chips if shapes.contains(a, c["x"] + 0.5, c["y"] + 0.5)}:
+		frappe.enqueue(
+			"phamos.api.ophice_channel.test_answer",
+			queue="short",
+			enqueue_after_commit=True,
+			channel=where,
+			dummy=dummy,
+			delay=random.uniform(*TEST_ANSWER_DELAY),
+		)
+
+
+def test_answer(channel, dummy, delay=1.0):
+	"""Background job: a test chip answers Yes, No or Maybe (only with the site config on)."""
+	if not frappe.conf.get(TEST_ANSWERS_CONF_KEY) or dummy not in ophice._dummy_users():
+		return
+	time.sleep(delay)
+	# A thread needs its writers in the thread and in its channel, as Raven wants them.
+	main = frappe.db.get_value("Raven Message", channel, "channel_id") if frappe.get_cached_value(
+		"Raven Channel", channel, "is_thread"
+	) else None
+	for joined in filter(None, (main, channel)):
+		if not frappe.db.exists("Raven Channel Member", {"channel_id": joined, "user_id": dummy}):
+			frappe.get_doc({"doctype": "Raven Channel Member", "channel_id": joined, "user_id": dummy}).insert(
+				ignore_permissions=True
+			)
+	frappe.set_user(dummy)
+	# A background job commits when it ends: no commit here (a test calling it directly stays
+	# inside its rollback).
+	_post(channel, random.choice((_("Yes"), _("No"), _("Maybe"))), ignore_permissions=True)
