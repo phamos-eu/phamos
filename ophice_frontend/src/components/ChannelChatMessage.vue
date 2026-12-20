@@ -9,7 +9,7 @@
 				{ 'channel-msg--mine': mine, 'channel-msg--click': clickable },
 			]"
 			:style="mine ? null : { '--hue': ringHue(message.owner) }"
-			:title="clickable ? (compact ? __('Back to the channel') : __('Click to reply in a thread')) : ''"
+			:title="clickable ? (closes ? __('Click to close the thread') : __('Click to reply in a thread')) : ''"
 			data-testid="channel-chat-message"
 			@click="onClick"
 		>
@@ -21,7 +21,7 @@
 		</div>
 		<!-- A thread on it, as in Raven: how many replies (a click opens it too). -->
 		<button
-			v-if="clickable && !compact && (message.replies || 0) > 0"
+			v-if="clickable && !closes && !compact && (message.replies || 0) > 0"
 			type="button"
 			class="channel-msg__replies mt-0.5 px-1 text-[10px] font-semibold"
 			data-testid="channel-chat-replies"
@@ -46,6 +46,8 @@ const props = defineProps({
 	clickable: { type: Boolean, default: false },
 	/** Another message's thread is unfolded: this one folds aside, small, faded, one line. */
 	compact: { type: Boolean, default: false },
+	/** On top of its unfolded thread: a click folds the thread again. */
+	closes: { type: Boolean, default: false },
 })
 const emit = defineEmits(["open"])
 

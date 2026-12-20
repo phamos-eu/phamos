@@ -5,8 +5,9 @@
 		the place is remembered in this browser. In a meeting's column it sits docked.
 		A click on a message unfolds its thread in place (PM, 2026-12-20): one stays in the same chat,
 		only that message is lifted. The others shrink to the left, faded; the message and its replies
-		sit together in one framed card. The one input then answers in the thread. Back to the
-		channel: the card's back button, a click on any faded message, or Esc.
+		sit together in one card, a little to the right, in the colour of the message clicked. The one
+		input then answers in the thread. Back to the channel: a click on the message again, a click
+		anywhere outside the card, or Esc.
 	-->
 	<section
 		ref="box"
@@ -35,50 +36,42 @@
 			<span class="min-w-0 flex-1 truncate">{{ title }}</span>
 			<FeatherIcon v-if="!docked" name="move" class="h-3 w-3 flex-shrink-0 opacity-50" />
 		</header>
-		<div ref="list" class="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 py-1.5">
+		<div ref="list" class="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 py-1.5" @click="onListClick">
 			<p v-if="!messages.length" class="opacity-70">{{ __("Nothing said here yet.") }}</p>
 			<template v-for="m in messages" :key="m.name">
-				<!-- The unfolded thread: the message and its replies together, in one framed card. -->
-				<div v-if="thread?.root.name === m.name" ref="frame" class="channel-chat__frame" data-testid="channel-chat-thread">
-					<div class="channel-chat__frame-head flex items-center gap-1.5">
-						<button
-							type="button"
-							class="channel-chat__back flex items-center gap-1 rounded px-1.5 py-0.5 font-semibold"
-							:title="__('Back to the channel (Esc)')"
-							data-testid="channel-chat-thread-close"
-							@click="closeThread"
-						>
-							<FeatherIcon name="arrow-left" class="h-3 w-3" />
-							{{ __("Back to the channel") }}
-						</button>
-						<span class="ml-auto text-[10px] opacity-70">
-							{{ thread.messages.length === 1 ? __("1 reply") : __("{0} replies", [thread.messages.length]) }}
-						</span>
+				<!-- The unfolded thread: the message on top (a click folds it again) and its replies, in one
+				     card a little to the right, in the colour of the message clicked. -->
+				<div
+					v-if="thread?.root.name === m.name"
+					ref="frame"
+					class="channel-chat__frame"
+					:style="{ '--thread-h': threadHue }"
+					data-testid="channel-chat-thread"
+				>
+					<div class="channel-chat__frame-head">
+						<ChannelChatMessage :message="m" :me="me" :name-of="nameOf" clickable closes @open="closeThread" />
 					</div>
-					<div class="space-y-1 p-1.5">
-						<ChannelChatMessage :message="m" :me="me" :name-of="nameOf" />
-						<div class="channel-chat__replies space-y-1">
-							<ChannelChatMessage v-for="r in thread.messages" :key="r.name" :message="r" :me="me" :name-of="nameOf" />
-							<p v-if="thread.loading" class="opacity-70">{{ __("Loading…") }}</p>
-							<p v-else-if="!thread.messages.length" class="opacity-70">{{ __("No replies yet. Write the first one below.") }}</p>
-						</div>
+					<div class="channel-chat__replies space-y-1">
+						<ChannelChatMessage v-for="r in thread.messages" :key="r.name" :message="r" :me="me" :name-of="nameOf" />
+						<p v-if="thread.loading" class="opacity-70">{{ __("Loading…") }}</p>
+						<p v-else-if="!thread.messages.length" class="opacity-70">{{ __("No replies yet. Write the first one below.") }}</p>
 					</div>
 				</div>
-				<!-- Every other message: folded aside while a thread is open (a click goes back). -->
+				<!-- Every other message: folded aside while a thread is open (a click there folds it). -->
 				<ChannelChatMessage
 					v-else
 					:message="m"
 					:me="me"
 					:name-of="nameOf"
-					clickable
+					:clickable="!thread"
 					:compact="Boolean(thread)"
-					@open="toggleThread(m)"
+					@open="openThread(m)"
 				/>
 			</template>
 		</div>
 		<form class="border-t border-white/15 p-1.5" @submit.prevent="submit">
 			<!-- While a thread is unfolded the input answers there; this says so, and folds it. -->
-			<div v-if="thread" class="channel-chat__replying mb-1 flex items-center gap-1 px-1 text-[10px]">
+			<div v-if="thread" class="channel-chat__replying mb-1 flex items-center gap-1 px-1 text-[10px]" :style="{ '--thread-h': threadHue }">
 				<FeatherIcon name="corner-down-right" class="h-3 w-3 flex-shrink-0" />
 				<span class="min-w-0 flex-1 truncate">
 					{{ __("Replying to {0}", [thread.root.full_name || nameOf(thread.root.owner)]) }}
@@ -120,6 +113,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { FeatherIcon } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
 import ChannelChatMessage from "./ChannelChatMessage.vue"
+import { ringHue } from "../utils/ophiceColor.js"
 
 const props = defineProps({
 	messages: { type: Array, required: true },
@@ -262,13 +256,22 @@ function close(event) {
 function focus() {
 	nextTick(() => input.value?.focus({ preventScroll: true }))
 }
-// A click on a message unfolds its thread in place; while one is open, a click on any of the
-// faded messages goes back to the channel.
-function toggleThread(message) {
-	if (props.thread) return closeThread()
+// A click on a message unfolds its thread in place.
+function openThread(message) {
 	emit("open-thread", message)
 	focus()
 }
+// While a thread is open, a click anywhere outside its card folds it again.
+function onListClick(event) {
+	if (props.thread && !event.target.closest?.(".channel-chat__frame")) closeThread()
+}
+// The thread takes the colour of the message clicked: mine blue, the others' their own.
+const MY_HUE = 221
+const threadHue = computed(() => {
+	const root = props.thread?.root
+	if (!root) return MY_HUE
+	return root.owner === props.me ? MY_HUE : ringHue(root.owner)
+})
 function closeThread() {
 	emit("close-thread")
 	focus()
@@ -347,34 +350,28 @@ watch(
 .channel-chat__input:focus {
 	background: rgba(0, 0, 0, 0.5);
 }
-/* The unfolded thread: one card, the message and its replies together, lifted from the rest. */
+/* The unfolded thread: one card a little to the right, the message and its replies together,
+   in the colour of the message clicked. */
 .channel-chat__frame {
-	margin: 0.375rem 0;
-	border: 1.5px solid hsl(var(--area-h) 85% 72%);
+	margin: 0.375rem 0 0.375rem 1rem;
+	border: 1.5px solid hsl(var(--thread-h) 80% 70%);
 	border-radius: 0.625rem;
-	background: hsl(var(--area-h) 50% 22% / 0.85);
+	background: hsl(var(--thread-h) 45% 20% / 0.85);
 	box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
 	overflow: hidden;
 }
 .channel-chat__frame-head {
-	padding: 0.25rem 0.375rem;
-	background: hsl(var(--area-h) 70% 60% / 0.25);
-	border-bottom: 1px solid hsl(var(--area-h) 85% 72% / 0.5);
-}
-.channel-chat__back {
-	color: #fff;
-	background: hsl(var(--area-h) 70% 55% / 0.45);
-}
-.channel-chat__back:hover {
-	background: hsl(var(--area-h) 70% 55% / 0.75);
+	padding: 0.375rem;
+	background: hsl(var(--thread-h) 65% 55% / 0.22);
+	border-bottom: 1px solid hsl(var(--thread-h) 80% 70% / 0.5);
 }
 /* The replies, indented under the message they answer. */
 .channel-chat__replies {
-	margin-left: 0.5rem;
+	margin: 0.375rem 0.375rem 0.375rem 0.875rem;
 	padding-left: 0.5rem;
-	border-left: 2px solid hsl(var(--area-h) 85% 72% / 0.6);
+	border-left: 2px solid hsl(var(--thread-h) 80% 70% / 0.6);
 }
 .channel-chat__replying {
-	color: hsl(var(--area-h) 85% 80%);
+	color: hsl(var(--thread-h) 80% 80%);
 }
 </style>
