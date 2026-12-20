@@ -40,7 +40,7 @@ const props = defineProps({
 	nameOf: { type: Function, required: true },
 	/** In the channel: a click opens the message's thread. In a thread: just a message. */
 	clickable: { type: Boolean, default: false },
-	/** Its thread is the one open (beside or over the channel). */
+	/** Its thread is the one open beside the channel. */
 	open: { type: Boolean, default: false },
 	/** In the narrow channel column beside a thread: two lines at most (the open one in full). */
 	compact: { type: Boolean, default: false },
