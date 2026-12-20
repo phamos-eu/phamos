@@ -60,15 +60,15 @@
 #   must set AI_ISSUE_POLL=true so the unit-test jobs do not run with it.
 #
 # ai_issue_plan
-#   For an open issue labelled "implementation plan", posts one planning step
-#   from the same checkout: what the code shows and one question, or a summary
-#   once the answers are enough. The label stays until a reply of "approved"
-#   on that summary, which posts the draft and replaces the label with
-#   plan-drafted. A comment on the issue starts the same job again. This does
-#   not write code. The job image already holds Frappe, ERPNext and HRMS on
-#   version-15. The script reads this app's major version and uses only the
-#   standard apps on that same version. Set AI_ISSUE_PLAN_ENABLED=false to
-#   turn the job off.
+#   For an open issue labelled "implementation plan", researches the bench
+#   (this app and the other apps on the same bench), then posts a plan:
+#   user story and acceptance criteria, a short summary, the files we change,
+#   and the decisions still open. The label stays until a reply of "approved",
+#   which replaces the label with plan-drafted. A comment on the issue starts
+#   the same job again. This does not write code. The job searches every site
+#   app already on the bench image. If another app already fulfills the
+#   request, the plan says no code change. Set AI_ISSUE_PLAN_ENABLED=false
+#   to turn the job off.
 #
 # ai_issue_implement
 #   For an open issue labelled plan-drafted, reads the draft plan and opens
