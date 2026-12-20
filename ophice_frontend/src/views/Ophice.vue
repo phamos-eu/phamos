@@ -176,7 +176,7 @@
 				<!-- Resize (#2414): the chat's column, by its right edge; the map and the call follow. -->
 				<div
 					v-if="inTiles"
-					class="meeting-column-resize absolute -right-2 bottom-3 top-3 z-10 w-3 cursor-ew-resize"
+					class="meeting-column-resize absolute -right-2 bottom-3 top-3 z-10 w-3 cursor-ew-resize touch-none"
 					role="separator"
 					aria-orientation="vertical"
 					:title="__('Drag to make the chat wider or narrower')"
@@ -978,17 +978,35 @@ const miniWidth = computed(() =>
 		: Math.max(MINI_MIN, Math.min(MINI_MAX, view.width * MINI_SHARE))
 )
 let columnFrom = null
+// The handle holds the pointer while dragging: over the call's iframe the page would otherwise
+// get no pointermove or pointerup, and the drag would stick (review of !1595). A cancelled pointer
+// or a lost capture ends it as well.
+let columnHandle = null
 function startColumnResize(event) {
 	if (event.button !== 0) return
 	columnFrom = { x: event.clientX, width: miniWidth.value }
+	columnHandle = event.currentTarget
+	try {
+		columnHandle?.setPointerCapture?.(event.pointerId)
+	} catch {
+		// No capture (old browser): the window listeners still work outside the iframe.
+	}
 	window.addEventListener("pointermove", onColumnResize)
-	window.addEventListener("pointerup", endColumnResize, { once: true })
+	window.addEventListener("pointerup", endColumnResize)
+	window.addEventListener("pointercancel", endColumnResize)
+	columnHandle?.addEventListener("lostpointercapture", endColumnResize)
 }
 function onColumnResize(event) {
 	columnWidth.value = columnFrom.width + event.clientX - columnFrom.x
 }
 function endColumnResize() {
+	if (!columnFrom) return
+	columnFrom = null
 	window.removeEventListener("pointermove", onColumnResize)
+	window.removeEventListener("pointerup", endColumnResize)
+	window.removeEventListener("pointercancel", endColumnResize)
+	columnHandle?.removeEventListener("lostpointercapture", endColumnResize)
+	columnHandle = null
 	columnWidth.value = miniWidth.value
 	try {
 		localStorage.setItem(COLUMN_KEY, String(columnWidth.value))
@@ -996,7 +1014,7 @@ function endColumnResize() {
 		// Not remembered: the width holds until the page reloads.
 	}
 }
-onBeforeUnmount(() => window.removeEventListener("pointermove", onColumnResize))
+onBeforeUnmount(endColumnResize)
 // `tile` and the cameras are set up below, once the background settings exist (#2089).
 
 // Where the meeting window sits, as shares of the stage (they follow the window size); the
