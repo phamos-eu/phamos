@@ -69,9 +69,9 @@
 				/>
 			</template>
 		</div>
-		<form class="border-t border-white/15 p-1.5" @submit.prevent="submit">
+		<form class="border-t border-white/15 p-1.5" :style="thread ? { '--thread-h': threadHue } : null" @submit.prevent="submit">
 			<!-- While a thread is unfolded the input answers there; this says so, and folds it. -->
-			<div v-if="thread" class="channel-chat__replying mb-1 flex items-center gap-1 px-1 text-[10px]" :style="{ '--thread-h': threadHue }">
+			<div v-if="thread" class="channel-chat__replying mb-1 flex items-center gap-1 px-1 text-[10px]">
 				<FeatherIcon name="corner-down-right" class="h-3 w-3 flex-shrink-0" />
 				<span class="min-w-0 flex-1 truncate">
 					{{ __("Replying to {0}", [thread.root.full_name || nameOf(thread.root.owner)]) }}
@@ -91,6 +91,7 @@
 				ref="input"
 				v-model="draft"
 				class="channel-chat__input"
+				:class="{ 'channel-chat__input--thread': thread }"
 				:placeholder="thread ? __('Reply in the thread… (Enter)') : __('Say something to everyone here… (Enter)')"
 				:title="thread ? __('Enter sends, Esc goes back to the channel') : __('Enter sends, Esc closes the chat')"
 				data-testid="channel-chat-input"
@@ -353,6 +354,10 @@ watch(
 }
 .channel-chat__input:focus {
 	background: rgba(0, 0, 0, 0.5);
+}
+/* Answering in a thread: the input wears the thread card's colour, so it is clear where it goes. */
+.channel-chat__input--thread {
+	box-shadow: inset 0 0 0 1.5px hsl(var(--thread-h) 80% 70%);
 }
 /* The unfolded thread: one card a little to the right, the message and its replies together,
    in the colour of the message clicked. */
