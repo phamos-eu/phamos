@@ -96,7 +96,7 @@ function onKey(e) {
           </div>
           <div class="ssm__field">
             <label class="ssm__label">{{ labels.percentBillable }}</label>
-            <PercentField v-model="percentBillable" :label="labels.percentBillable" />
+            <PercentField v-model="percentBillable" :label="labels.percentBillable" :steps="false" />
           </div>
         </div>
         <p class="ssm__hint">{{ labels.valueAdd }}: {{ labels.valueAddHelp }}</p>
