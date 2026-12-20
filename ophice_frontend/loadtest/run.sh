@@ -43,7 +43,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-if curl -s -o /dev/null "http://127.0.0.1:$PORT/"; then
+# A TCP check: any listener counts, not only one that speaks HTTP.
+if (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; then
 	echo "Port $PORT is already in use: set PORT to a free one." >&2
 	exit 1
 fi

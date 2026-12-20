@@ -21,4 +21,4 @@ Measured on the PM's Mac (Apple M3, headless Chrome), against `dev.localhost`. R
 | 2026-12-21 | `e7408fb1` | 500 / 200 / 0 | 23.3 ms, 48.5 KB | 50 / 210 | 15.5 ms, 3 KB | 198.4 / 198.4 | 2 s / 2.9 s | 49.9 / 58.6 | 20 / 5.9 | — | baseline: develop before ophice v2; `get_space` sends at most 50 areas (`MAX_AREAS`) |
 | 2026-12-21 | `e7408fb1` | 500 / 200 / 0 | 32.3 ms, 48.5 KB | 50 / 210 | 15.1 ms, 3 KB | 198.5 / 198.5 | 2.5 s / 3 s | 54.8 / 74.6 | 26.1 / 7.5 | — | baseline, second run |
 | 2026-12-21 | `fac7ff91` | 500 / 200 / 0 | 19.1 ms, 48.5 KB | 50 / 210 | 12.6 ms, 3 KB | 198.2 / 198.2 | 2 s / 2.8 s | 57.6 / 32.3 | 25 / 7.2 | 100 %: 59.8 / 100 %: 16 | before #2431 (develop + load test) |
-| 2026-12-21 | `32ad6317` | 500 / 200 / 0 | 22.9 ms, 48.5 KB | 50 / 210 | 16.6 ms, 3 KB | 199.1 / 199.1 | 2.9 s / 2.9 s | 56.6 / 36.5 | 27.1 / 7.3 | 96 %: 60 / 21 %: 60 | after #2431 (zoom out, middle level) |
+| 2026-12-21 | `8be88d8d` | 500 / 200 / 0 | 22.9 ms, 48.5 KB | 50 / 210 | 16.6 ms, 3 KB | 199.1 / 199.1 | 2.9 s / 2.9 s | 56.6 / 36.5 | 27.1 / 7.3 | 96 %: 60 / 21 %: 60 | after #2431 (zoom out, middle level) |
