@@ -1,19 +1,16 @@
 # Copyright (c) 2026, phamos.eu and contributors
 # For license information, please see license.txt
 
-"""Typed Value Add and Percent Billable with the steps from Phamos Settings (#2407)."""
+"""Typed Value Add and Percent Billable as whole numbers 0–100 (#2407)."""
 
 from unittest.mock import patch
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from phamos.patches.v1_0 import seed_timesheet_percent_steps, timesheet_record_percent_to_int
+from phamos.patches.v1_0 import timesheet_record_percent_to_int
 from phamos.phamos.doctype.timesheet_record.timesheet_record import largest_percent_billable_that_fits
-from phamos.phamos.timesheet_utils import DEFAULT_PERCENT_STEPS, get_percent_steps, parse_percent
-
-SETTINGS = "phamos Settings"  # the DocType's real name
-
+from phamos.phamos.timesheet_utils import parse_percent
 
 class TestParsePercent(FrappeTestCase):
 	def test_whole_numbers_from_0_to_100(self):
@@ -23,68 +20,6 @@ class TestParsePercent(FrappeTestCase):
 	def test_everything_else_is_refused(self):
 		for value in (None, "", "  ", "abc", "12.5", 12.5, -1, "101", True, "Internal", "nan", "inf", float("inf")):
 			self.assertIsNone(parse_percent(value), value)
-
-
-class PercentStepsTestCase(FrappeTestCase):
-	def setUp(self):
-		patcher = patch("frappe.db.commit")
-		patcher.start()
-		self.addCleanup(patcher.stop)
-		frappe.set_user("Administrator")
-		# Rolled back in tearDown: the site's own steps are back afterwards.
-		frappe.db.delete("Timesheet Percent Step", {"parentfield": "timesheet_percent_steps"})
-
-	def tearDown(self):
-		frappe.set_user("Administrator")
-		frappe.db.rollback()
-
-	def _set_steps(self, *percents):
-		settings = frappe.get_single(SETTINGS)
-		for idx, percent in enumerate(percents, start=1):
-			row = settings.append("timesheet_percent_steps", {"percent": percent})
-			row.idx = idx
-			row.db_insert()
-
-
-class TestGetPercentSteps(PercentStepsTestCase):
-	def test_empty_table_gives_the_default_steps(self):
-		self.assertEqual(get_percent_steps(), [0, 25, 50, 75, 100])
-
-	def test_configured_steps_come_sorted_and_once(self):
-		self._set_steps(100, 20, 10, 20, 30)
-		self.assertEqual(get_percent_steps(), [10, 20, 30, 100])
-
-	def test_steps_outside_0_to_100_are_left_out(self):
-		self._set_steps(150, 40)
-		self.assertEqual(get_percent_steps(), [40])
-
-	def test_guests_may_not_read_them(self):
-		from frappe.handler import is_whitelisted
-
-		frappe.set_user("Guest")
-		with self.assertRaises(frappe.PermissionError):
-			is_whitelisted(get_percent_steps)
-
-
-class TestSeedPercentStepsPatch(PercentStepsTestCase):
-	def test_empty_table_is_seeded_once(self):
-		seed_timesheet_percent_steps.execute()
-		seed_timesheet_percent_steps.execute()
-		rows = frappe.get_all(
-			"Timesheet Percent Step",
-			filters={"parentfield": "timesheet_percent_steps"},
-			pluck="percent",
-			order_by="idx asc",
-		)
-		self.assertEqual(rows, list(DEFAULT_PERCENT_STEPS))
-		self.assertEqual(
-			[row.percent for row in frappe.get_single(SETTINGS).timesheet_percent_steps], list(DEFAULT_PERCENT_STEPS)
-		)
-
-	def test_configured_steps_are_kept(self):
-		self._set_steps(10, 20)
-		seed_timesheet_percent_steps.execute()
-		self.assertEqual(get_percent_steps(), [10, 20])
 
 
 class TestPercentToIntPatch(FrappeTestCase):

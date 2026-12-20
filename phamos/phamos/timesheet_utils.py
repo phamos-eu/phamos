@@ -4,9 +4,8 @@ import frappe
 from frappe import _
 from frappe.utils import cint, cstr, flt
 
-# Value Add and Percent Billable are whole numbers from 0 to 100 (#2407). The steps in Phamos Settings
-# only suggest values; when the table is empty the dialogs offer these.
-DEFAULT_PERCENT_STEPS = (0, 25, 50, 75, 100)
+# Value Add and Percent Billable are whole numbers from 0 to 100 (#2407), typed or, for Value Add,
+# changed by 10 with the Less / More buttons of the dialogs (#2406).
 
 
 def parse_percent(value):
@@ -40,28 +39,6 @@ def normalize_percent_billable(value):
 		return 0
 	parsed = parse_percent(value)
 	return value if parsed is None else parsed
-
-
-def get_percent_steps_list():
-	"""The step buttons from Phamos Settings, ascending, each 0–100 once; the default steps when none are set."""
-	rows = frappe.get_all(
-		"Timesheet Percent Step",
-		filters={"parentfield": "timesheet_percent_steps"},
-		pluck="percent",
-		order_by="idx asc",
-	)
-	steps = sorted({p for p in (parse_percent(row) for row in rows) if p is not None})
-	return steps or list(DEFAULT_PERCENT_STEPS)
-
-
-@frappe.whitelist()
-def get_percent_steps():
-	"""Step buttons for Value Add and Percent Billable in every timesheet dialog (#2407).
-
-	Only numbers, nothing confidential, so every logged-in user may read them; Guest is refused by
-	frappe.whitelist's default.
-	"""
-	return get_percent_steps_list()
 
 
 # Presets when the Project has no Percent Billable of its own (#1896): phamos' own projects bill

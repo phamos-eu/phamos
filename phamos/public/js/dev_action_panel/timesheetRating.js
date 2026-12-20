@@ -4,14 +4,12 @@
 // and break dialogs start at the project's preset (timesheet_utils.percent_billable_preset: the
 // project's own value, else 100 for a customer project and 0 for phamos' own, #1896), or at 0
 // when there is none.
-// Both are whole numbers from 0 to 100, typed or picked from the step buttons in Phamos Settings
-// (#2407; timesheet_utils.get_percent_steps). Kept free of DOM/frappe so it runs under vitest; the
-// Desk forms (Timesheet Record, Project Action Panel) use it through timesheet_percent_steps.bundle.js.
+// Both are whole numbers from 0 to 100, typed (#2407); Value Add also has Less / More buttons that
+// change it by 10 (#2406). Kept free of DOM/frappe so it runs under vitest; the Desk forms
+// (Timesheet Record, Project Action Panel) use it through timesheet_percent_field.bundle.js.
 
-export const DEFAULT_PERCENT_STEPS = [0, 25, 50, 75, 100] // same as timesheet_utils.DEFAULT_PERCENT_STEPS
 export const VALUE_ADD_DEFAULT = 100
 export const PERCENT_BILLABLE_DEFAULT = 0 // same as timesheet_utils.DEFAULT_PERCENT_BILLABLE
-export const STEPS_METHOD = "phamos.phamos.timesheet_utils.get_percent_steps"
 
 // A typed percentage as a whole number, or null when it is not a whole number from 0 to 100
 // (same rule as timesheet_utils.parse_percent).
@@ -23,10 +21,13 @@ export function parsePercent(value) {
 	return Number.isInteger(n) && n >= 0 && n <= 100 ? n : null
 }
 
-// The steps from the server, ascending and each once; the default steps when none are usable.
-export function normalizeSteps(steps) {
-	const valid = [...new Set((Array.isArray(steps) ? steps : []).map(parsePercent).filter((n) => n !== null))]
-	return valid.length ? valid.sort((a, b) => a - b) : [...DEFAULT_PERCENT_STEPS]
+// One click on Less / More under Value Add (#2406): 10 points down or up, never below 0 or above 100.
+// Five clicks on Less from 100 give 50. A value that is not a whole number 0–100 starts from 100.
+export const PERCENT_NUDGE = 10
+export function nudgePercent(value, direction) {
+	const n = parsePercent(value)
+	const from = n === null ? 100 : n
+	return Math.min(100, Math.max(0, from + Math.sign(direction) * PERCENT_NUDGE))
 }
 
 // The server's preset ("100", "0", …) as a dialog value; 0 when missing or not a percentage.
