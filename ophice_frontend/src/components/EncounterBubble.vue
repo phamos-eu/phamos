@@ -188,6 +188,8 @@ import { ringHue } from "../utils/ophiceColor.js"
 import { __ } from "@spa/utils/i18n.js"
 
 const props = defineProps({
+	/** The size every 1:1 chat has (#2414), once one was resized; null: the default size. */
+	sharedSize: { type: Object, default: null },
 	/** The other chip: { user, full_name, user_image } */
 	peer: { type: Object, required: true },
 	/** Session user, to tell my messages from theirs */
@@ -247,7 +249,12 @@ const inCall = computed(() => !!props.video && !props.inWindow)
 const firstName = computed(() => (props.peer.full_name || "").split(" ")[0] || props.peer.full_name)
 
 // Size without the call (#2414): one for every 1:1 chat (utils/bubbleSize.js); null is the default.
-const size = ref(readBubbleSize())
+const size = ref(props.sharedSize || readBubbleSize())
+// Another open chat resized: this one follows, so the page places every chat by its real size.
+watch(
+	() => props.sharedSize,
+	(shared) => shared && (size.value = shared)
+)
 let resizeFrom = null
 function startResize(event) {
 	if (event.button !== 0) return

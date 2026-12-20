@@ -489,6 +489,7 @@
 						data-no-pan
 						@pointerdown.capture="raise(`chat:${bubble.user}`)"
 						:hue="bubble.hue"
+						:shared-size="bubbleSize"
 						@resized="(size) => (bubbleSize = size)"
 						@chat-resize-start="(at) => (pinnedBubble = { user: bubble.user, ...at })"
 						@chat-resize-end="pinnedBubble = null"
