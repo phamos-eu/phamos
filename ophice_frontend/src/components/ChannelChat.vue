@@ -36,7 +36,7 @@
 			<span class="min-w-0 flex-1 truncate">{{ title }}</span>
 			<FeatherIcon v-if="!docked" name="move" class="h-3 w-3 flex-shrink-0 opacity-50" />
 		</header>
-		<div ref="list" class="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 py-1.5" @click="onListClick">
+		<div ref="list" class="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 py-1.5" @pointerdown="openAtPress = Boolean(thread)" @click="onListClick">
 			<p v-if="!messages.length" class="opacity-70">{{ __("Nothing said here yet.") }}</p>
 			<template v-for="m in messages" :key="m.name">
 				<!-- The unfolded thread: the message on top (a click folds it again) and its replies, in one
@@ -261,9 +261,13 @@ function openThread(message) {
 	emit("open-thread", message)
 	focus()
 }
-// While a thread is open, a click anywhere outside its card folds it again.
+// While a thread is open, a click anywhere outside its card folds it again. Only a click that
+// began with a thread open: the click that opens one redraws the list before it gets here (Vue
+// renders between a real click's handlers), and must not fold it at once.
+let openAtPress = false
 function onListClick(event) {
-	if (props.thread && !event.target.closest?.(".channel-chat__frame")) closeThread()
+	if (openAtPress && props.thread && !event.target.closest?.(".channel-chat__frame")) closeThread()
+	openAtPress = false
 }
 // The thread takes the colour of the message clicked: mine blue, the others' their own.
 const MY_HUE = 221
