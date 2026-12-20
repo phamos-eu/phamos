@@ -22,6 +22,10 @@ class OphiceArea(Document):
 		clear_space_channels()
 
 	def validate(self):
+		# An area lies inside its space (#2436).
+		from phamos.api.ophice_spaces import validate_area
+
+		validate_area(self)
 		# Every page in the space loads https://<jitsi_domain>/external_api.js into the site's own
 		# origin. The API only accepts trusted servers; this keeps an edit in Desk to the same list
 		# (review of the release).

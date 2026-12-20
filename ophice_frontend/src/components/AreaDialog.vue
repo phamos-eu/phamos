@@ -3,7 +3,7 @@
 		The space creator (#2060, #2072): a meeting space (name, Jitsi URL, chat) or the start space,
 		where chips are beamed in when people come in.
 	-->
-	<Dialog v-model="open" :options="{ title: area?.name ? __('Edit space') : __('New space'), size: 'md' }">
+	<Dialog v-model="open" :options="{ title: area?.name ? __('Edit meeting area') : __('New meeting area'), size: 'md' }">
 		<template #body-content>
 			<form class="space-y-3" @submit.prevent="save">
 				<div class="grid grid-cols-2 gap-1 rounded-lg bg-surface-gray-2 p-1" role="radiogroup" :aria-label="__('Kind of space')">

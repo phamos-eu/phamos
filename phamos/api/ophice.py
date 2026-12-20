@@ -36,6 +36,7 @@ from frappe import _
 from frappe.utils import add_to_date, escape_html, flt, get_datetime, now_datetime, strip_html
 
 from phamos.api import ophice_shapes as shapes
+from phamos.api import ophice_spaces
 from phamos.cockpits.settings import COCKPITS as _COCKPITS
 
 # One shared world for everyone; the frontend draws exactly this grid.
@@ -253,6 +254,12 @@ def set_grid(cols, rows):
 		if area.x + area.width > cols + 1e-9 or area.y + area.height > rows + 1e-9:
 			frappe.throw(
 				_("The space {0} would be cut off. Move or shrink it first.").format(area.title),
+				title=_("Grid too small"),
+			)
+	for space in ophice_spaces.spaces():
+		if space.x + space.width > cols + 1e-9 or space.y + space.height > rows + 1e-9:
+			frappe.throw(
+				_("The space {0} would be cut off. Move or shrink it first.").format(space.space_name),
 				title=_("Grid too small"),
 			)
 	frappe.db.set_default(GRID_KEY, json.dumps({"cols": cols, "rows": rows}, separators=(",", ":")))
@@ -492,6 +499,9 @@ def get_space():
 		"background_layout": _background_layout(_background()),
 		"background_ratio": _background_ratio(_background()),
 		"areas": _public_areas(),
+		# Spaces with owners (#2436), and the default size of each type (Ophice Settings).
+		"spaces": ophice_spaces.public_spaces(),
+		"space_sizes": ophice_spaces.default_sizes(),
 		# Everyone's flags (#2130), and how mine looks while it waits in the sidebar.
 		"flags": _flags(),
 		"flag_look": _my_flag_look(user),
@@ -1838,7 +1848,7 @@ def _areas():
 		AREA_DOCTYPE,
 		fields=[
 			"name", "title", "x", "y", "width", "height", "meeting_url", "jitsi_domain", "jitsi_room",
-			"color_hue", "chat_mode", "kind", "cockpit", "shape", "points", "raven_channel",
+			"color_hue", "chat_mode", "kind", "cockpit", "shape", "points", "raven_channel", "space",
 		],
 		order_by="creation asc",
 		limit=MAX_AREAS,
@@ -1956,6 +1966,13 @@ def save_area(
 	clash = _overlaps(name, candidate)
 	if clash:
 		frappe.throw(_("This overlaps the area {0}.").format(clash))
+	# Every area lies inside a space (#2436). A site without any space gets "phamos office" over
+	# the whole grid first, as the release patch does.
+	space = ophice_spaces.space_for(candidate)
+	if not space and ophice_spaces.ensure_office():
+		space = ophice_spaces.space_for(candidate)
+	if not space:
+		frappe.throw(_("Draw the area inside a space."))
 	values = {
 		"title": title,
 		"kind": kind,
@@ -1970,6 +1987,7 @@ def save_area(
 		"points": json.dumps(corners, separators=(",", ":")) if corners else None,
 		"chat_mode": chat_mode,
 		"cockpit": cockpit,
+		"space": space.name,
 	}
 	# Not sent (moving or resizing a space): the channel stays; "" removes it.
 	if raven_channel is not None:
