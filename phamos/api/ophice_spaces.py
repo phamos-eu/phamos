@@ -249,7 +249,7 @@ def validate_space(doc):
 	for other in _space_rows():
 		if other.name != doc.name and overlap(doc, other):
 			frappe.throw(_("This overlaps the space {0}.").format(other.space_name))
-	if not doc.is_new():
+	if not doc.is_new() and not doc.flags.areas_move_along:
 		for area in frappe.get_all(
 			"Ophice Area", filters={"space": doc.name}, fields=["title", "x", "y", "width", "height"]
 		):
@@ -406,7 +406,275 @@ def space_choices(space_type):
 
 
 @frappe.whitelist()
-def get_spaces():
-	"""The spaces as the map shows them (also sent as the ophice_spaces event)."""
-	_ophice()._require_user()
-	return public_spaces()
+def get_spaces(mine=0):
+	"""The spaces as the map shows them (also sent as the ophice_spaces event). With `mine`: also
+	where I may build and what I may move, and the grid (claiming may have grown it, #2437)."""
+	ophice = _ophice()
+	ophice._require_user()
+	if not frappe.utils.cint(mine):
+		return public_spaces()
+	cols, rows = ophice._grid()
+	return {"spaces": public_spaces(), "buildable": buildable(), "movable": movable(), "cols": cols, "rows": rows}
+
+
+# --- Building in your own space (#2437)
+
+# Kinds of area people build in their own spaces; the single kinds (start, guest area, Phriend)
+# and cockpit spaces stay with Map Editors.
+BUILDER_KINDS = ("Meeting",)
+# A suggested spot farther than this from the related spaces (in tiles) is not "next to" them:
+# the map grows at its edge instead.
+NEAR_TILES = 6
+
+
+def _with_owners(space):
+	"""A space row (name or dict) with its owners, as `spaces()` gives them."""
+	name = space if isinstance(space, str) else space.name
+	return next((s for s in spaces() if s.name == name), None)
+
+
+def builders(space):
+	"""Who may build in a space besides Map Editors: its owners and the linked record's people
+	(the team's lead, co-lead and members; the department's employees). Personal and Office
+	spaces: only their owners."""
+	users = set(space.owners or [])
+	employees = []
+	if space.space_type == "Team" and space.link_name:
+		employees = frappe.get_all(
+			"Team Members", filters={"parenttype": "Team", "parent": space.link_name}, pluck="employee"
+		)
+		lead, co_lead = frappe.db.get_value("Team", space.link_name, ["team_lead", "co_team_lead"]) or (None, None)
+		employees += [e for e in (lead, co_lead) if e]
+	if employees:
+		users.update(frappe.get_all("Employee", filters={"name": ("in", employees), "status": "Active"}, pluck="user_id"))
+	if space.space_type == "Department" and space.link_name:
+		users.update(
+			frappe.get_all("Employee", filters={"department": space.link_name, "status": "Active"}, pluck="user_id")
+		)
+	users.discard(None)
+	users.discard("")
+	return users
+
+
+def buildable(user=None):
+	"""Names of the spaces this user may build in (every space for Map Editors)."""
+	user = user or frappe.session.user
+	rows = spaces()
+	if _ophice().can_edit_map(user):
+		return [s.name for s in rows]
+	return [s.name for s in rows if user in builders(s)]
+
+
+def movable(user=None):
+	"""Names of the spaces this user may move: their own (owner), every space for Map Editors."""
+	user = user or frappe.session.user
+	rows = spaces()
+	if _ophice().can_edit_map(user):
+		return [s.name for s in rows]
+	return [s.name for s in rows if user in (s.owners or [])]
+
+
+def require_may_build(kind, area=None):
+	"""Before anything else in save_area: refuse people who may not build at all (map editors
+	may; everyone else only meeting areas, with a space to build in, and the area's own space)."""
+	if _ophice().can_edit_map():
+		return
+	if kind not in BUILDER_KINDS:
+		frappe.throw(_("Only Ophice map editors can place this kind of area."), frappe.PermissionError)
+	mine = buildable()
+	current = frappe.db.get_value("Ophice Area", area, "space") if area else None
+	if not mine or (area and current not in mine):
+		frappe.throw(_("You can only build inside your own spaces."), frappe.PermissionError)
+
+
+def require_builder(space, kind, area=None):
+	"""Refuse an area change unless the user may build there: in `space` (where the area goes)
+	and in the space the area is in now. Map Editors may build everywhere."""
+	ophice = _ophice()
+	if ophice.can_edit_map():
+		return
+	user = frappe.session.user
+	if kind not in BUILDER_KINDS:
+		frappe.throw(_("Only Ophice map editors can place this kind of area."), frappe.PermissionError)
+	targets = [space.name if space else None]
+	if area:
+		targets.append(frappe.db.get_value("Ophice Area", area, "space"))
+	for name in targets:
+		row = _with_owners(name) if name else None
+		if not row or user not in builders(row):
+			frappe.throw(_("You can only build inside your own spaces."), frappe.PermissionError)
+
+
+# --- Claim a personal space
+
+
+def personal_space_of(user=None):
+	"""The personal space this user owns, if any."""
+	user = user or frappe.session.user
+	rows = frappe.get_all(
+		SPACE_DOCTYPE,
+		filters=[["space_type", "=", "Personal"], [OWNER_DOCTYPE, "user", "=", user]],
+		pluck="name",
+		limit=1,
+	)
+	return rows[0] if rows else None
+
+
+def _team_spaces_of(user):
+	employee = frappe.db.get_value("Employee", {"user_id": user, "status": "Active"}, "name")
+	if not employee:
+		return []
+	teams = set(
+		frappe.get_all("Team Members", filters={"parenttype": "Team", "employee": employee}, pluck="parent")
+	)
+	teams.update(frappe.get_all("Team", filters={"team_lead": employee}, pluck="name"))
+	teams.update(frappe.get_all("Team", filters={"co_team_lead": employee}, pluck="name"))
+	if not teams:
+		return []
+	return frappe.get_all(
+		SPACE_DOCTYPE,
+		filters={"space_type": "Team", "link_name": ("in", list(teams))},
+		fields=["name", "x", "y", "width", "height"],
+	)
+
+
+def _gap(a, b):
+	"""Tiles of free land between two rectangles (0 when they touch or overlap)."""
+	ax, ay, aw, ah = box(a)
+	bx, by, bw, bh = box(b)
+	dx = max(bx - (ax + aw), ax - (bx + bw), 0)
+	dy = max(by - (ay + ah), ay - (by + bh), 0)
+	return max(dx, dy)
+
+
+def suggest_spot(width, height, anchors, near=NEAR_TILES):
+	"""Free land of width × height next to the anchors (rectangles), nearest first.
+
+	Returns (rect, grid): the rectangle, and the (cols, rows) the grid must have for it, which is
+	bigger than today's when no free land lies within `near` tiles of an anchor: then the map grows
+	at its right or bottom edge, just enough (#2422 Decision 6)."""
+	ophice = _ophice()
+	cols, rows = ophice._grid()
+	taken = _space_rows()
+	anchors = anchors or taken
+	best = None
+	for y in range(0, int(rows - height) + 1):
+		for x in range(0, int(cols - width) + 1):
+			rect = {"x": x, "y": y, "width": width, "height": height}
+			if any(overlap(rect, t) for t in taken):
+				continue
+			gap = min((_gap(rect, a) for a in anchors), default=0)
+			# Nearest to the anchors; then top-left, so the answer is stable.
+			key = (gap, y, x)
+			if best is None or key < best[0]:
+				best = (key, rect)
+	if best and best[0][0] <= near:
+		return best[1], (cols, rows)
+	# Grow at the edge: to the right of everything, level with the first anchor; or below.
+	(_cmin, cmax), (_rmin, rmax) = ophice.GRID_LIMITS
+	anchor = anchors[0] if anchors else {"x": 0, "y": 0, "width": 0, "height": 0}
+	right = max([int(cols)] + [int(s.x + s.width) for s in taken])
+	ay = int(max(0, min(frappe.utils.flt(anchor.get("y")), rows - height)))
+	if right + width <= cmax and height <= rows:
+		return {"x": right, "y": ay, "width": width, "height": height}, (right + width, rows)
+	bottom = max([int(rows)] + [int(s.y + s.height) for s in taken])
+	ax = int(max(0, min(frappe.utils.flt(anchor.get("x")), cols - width)))
+	if bottom + height <= rmax and width <= cols:
+		return {"x": ax, "y": bottom, "width": width, "height": height}, (cols, bottom + height)
+	if best:
+		return best[1], (cols, rows)
+	frappe.throw(_("There is no free land left on the map. Ask a map editor."))
+
+
+def _personal_anchors(user):
+	"""Where a personal space should go: next to my team's space, else the other personal spaces."""
+	return _team_spaces_of(user) or frappe.get_all(
+		SPACE_DOCTYPE, filters={"space_type": "Personal"}, fields=["name", "x", "y", "width", "height"]
+	)
+
+
+@frappe.whitelist()
+def suggest_personal_space():
+	"""The spot my personal space would get, to show on the map before I confirm."""
+	ophice = _ophice()
+	ophice._require_user()
+	if personal_space_of():
+		frappe.throw(_("You already have a personal space."))
+	width, height = default_sizes()["Personal"]
+	rect, (cols, rows) = suggest_spot(width, height, _personal_anchors(frappe.session.user))
+	return {**rect, "cols": cols, "rows": rows}
+
+
+def _grow_grid(cols, rows):
+	ophice = _ophice()
+	now_cols, now_rows = ophice._grid()
+	if cols > now_cols or rows > now_rows:
+		ophice._store_grid(max(cols, now_cols), max(rows, now_rows))
+
+
+@frappe.whitelist(methods=["POST"])
+def claim_space(x, y):
+	"""Claim my personal space at the suggested spot (#2437): one per user, no Map Editor needed.
+	A spot beyond today's edge grows the map just enough."""
+	ophice = _ophice()
+	ophice._require_user()
+	user = frappe.session.user
+	# One per user, also when two tabs confirm at once.
+	frappe.db.get_value("User", user, "name", for_update=True)
+	if personal_space_of(user):
+		frappe.throw(_("You already have a personal space."))
+	width, height = default_sizes()["Personal"]
+	x, y = frappe.utils.cint(x), frappe.utils.cint(y)
+	(_cmin, cmax), (_rmin, rmax) = ophice.GRID_LIMITS
+	if x < 0 or y < 0 or x + width > cmax or y + height > rmax:
+		frappe.throw(_("This spot is not on the map."))
+	rect = {"x": x, "y": y, "width": width, "height": height}
+	clash = next((s for s in _space_rows() if overlap(rect, s)), None)
+	if clash:
+		frappe.throw(_("This overlaps the space {0}.").format(clash.space_name))
+	_grow_grid(x + width, y + height)
+	doc = frappe.get_doc(
+		{
+			"doctype": SPACE_DOCTYPE,
+			"space_name": _full_name(user),
+			"space_type": "Personal",
+			**rect,
+			"owners": [{"user": user, "source": "Manual"}],
+		}
+	).insert(ignore_permissions=True)
+	return doc.name
+
+
+# --- Move a space
+
+
+@frappe.whitelist(methods=["POST"])
+def move_space(name, x, y):
+	"""Move a space to other free land; its areas move along (#2437). Owners move their own
+	spaces, Map Editors any space. Never onto another space."""
+	ophice = _ophice()
+	ophice._require_user()
+	if not frappe.db.exists(SPACE_DOCTYPE, name):
+		frappe.throw(_("This space no longer exists."))
+	if name not in movable():
+		frappe.throw(_("Only the space's owners can move it."), frappe.PermissionError)
+	doc = frappe.get_doc(SPACE_DOCTYPE, name)
+	dx = frappe.utils.cint(x) - frappe.utils.cint(doc.x)
+	dy = frappe.utils.cint(y) - frappe.utils.cint(doc.y)
+	if not dx and not dy:
+		return name
+	doc.x, doc.y = doc.x + dx, doc.y + dy
+	# Its areas are checked once they have moved too (below).
+	doc.flags.areas_move_along = True
+	doc.save(ignore_permissions=True)
+	for area in frappe.get_all("Ophice Area", filters={"space": name}, fields=["name", "x", "y", "points"]):
+		values = {"x": frappe.utils.flt(area.x) + dx, "y": frappe.utils.flt(area.y) + dy}
+		if area.points:
+			try:
+				points = json.loads(area.points)
+				values["points"] = json.dumps([[p[0] + dx, p[1] + dy] for p in points], separators=(",", ":"))
+			except (TypeError, ValueError, IndexError):
+				pass
+		frappe.db.set_value("Ophice Area", area.name, values)
+	ophice._publish(ophice.EVENT_AREAS, {"areas": ophice._public_areas()})
+	return name

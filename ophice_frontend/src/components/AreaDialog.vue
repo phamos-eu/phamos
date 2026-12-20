@@ -8,7 +8,7 @@
 			<form class="space-y-3" @submit.prevent="save">
 				<div class="grid grid-cols-2 gap-1 rounded-lg bg-surface-gray-2 p-1" role="radiogroup" :aria-label="__('Kind of space')">
 					<button
-						v-for="option in KINDS"
+						v-for="option in kindOptions"
 						:key="option.kind"
 						type="button"
 						role="radio"
@@ -146,6 +146,8 @@ const props = defineProps({
 	/** async (values) => void; throws with a readable message */
 	onSave: { type: Function, required: true },
 	onDelete: { type: Function, required: true },
+	/** Without the map editor role, people build meeting areas only, in their own spaces (#2437). */
+	canEditMap: { type: Boolean, default: true },
 })
 const emit = defineEmits(["close"])
 
@@ -168,6 +170,7 @@ const KIND_HINTS = {
 	"Customer meeting": __("A meeting room for guests: employees invite a guest from the guest area to come here."),
 	Cockpit: __("Stopping inside opens this cockpit, for everyone who may open it (each person can switch that off). A meeting is optional."),
 }
+const kindOptions = computed(() => (props.canEditMap ? KINDS : KINDS.filter((k) => k.kind === "Meeting")))
 const SHAPE_OPTIONS = [
 	{ shape: "Rectangle", label: __("Rectangle"), icon: "M2.5 3.5h11v9h-11z" },
 	{ shape: "Ellipse", label: __("Ellipse"), icon: "M8 3.5c3 0 5.5 2 5.5 4.5S11 12.5 8 12.5 2.5 10.5 2.5 8 5 3.5 8 3.5z" },

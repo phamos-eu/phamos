@@ -4,6 +4,8 @@
 		with its owners ("No owner" when none are left). "phamos office" covers the old map, so the
 		Office space only shows while spaces are edited: the map looks as before.
 		While editing spaces (map editors): drag on free land to draw a space, click a space to edit it.
+		Owners (#2437) drag their own spaces to other free land; map editors any space. A claimed
+		space's suggested spot shows as `preview` before it is confirmed.
 	-->
 	<div class="pointer-events-none absolute inset-0" data-testid="space-layer">
 		<div
@@ -20,11 +22,14 @@
 			</span>
 		</div>
 		<div v-if="draft" class="space space--draft absolute rounded-lg" :style="rectStyle(draft)" />
+		<div v-if="preview" class="space space--draft space--preview absolute rounded-lg" :style="rectStyle(preview)" data-testid="space-preview">
+			<span class="space__tag"><span class="space__name">{{ __("Your space") }}</span></span>
+		</div>
 		<div
 			v-if="editing"
 			ref="layer"
 			class="pointer-events-auto absolute inset-0"
-			style="cursor: crosshair"
+			:style="{ cursor: gesture?.space ? 'grabbing' : 'crosshair' }"
 			data-testid="space-draw-layer"
 			@pointerdown="onDown"
 			@pointermove="onMove"
@@ -45,8 +50,14 @@ const props = defineProps({
 	cols: { type: Number, required: true },
 	rows: { type: Number, required: true },
 	editing: { type: Boolean, default: false },
+	/** Map editors: draw new spaces and open a space's dialog */
+	canDraw: { type: Boolean, default: false },
+	/** Names of the spaces I may move */
+	movable: { type: Array, default: () => [] },
+	/** A suggested spot to show (claiming my space), or null */
+	preview: { type: Object, default: null },
 })
-const emit = defineEmits(["draw", "pick"])
+const emit = defineEmits(["draw", "pick", "move"])
 
 const shown = computed(() => props.spaces.filter((s) => props.editing || s.space_type !== "Office"))
 
@@ -72,6 +83,7 @@ function rectStyle(rect) {
 const layer = ref(null)
 const start = ref(null)
 const draft = ref(null)
+const gesture = computed(() => start.value)
 
 function tileOf(event) {
 	const box = layer.value.getBoundingClientRect()
@@ -81,13 +93,27 @@ function tileOf(event) {
 function onDown(event) {
 	if (event.button !== 0) return
 	event.currentTarget.setPointerCapture?.(event.pointerId)
-	start.value = { point: tileOf(event), clientX: event.clientX, clientY: event.clientY }
+	const point = tileOf(event)
+	const hit = spaceAt(props.spaces, point[0], point[1])
+	// A press on a space I may move moves it; elsewhere a map editor draws.
+	const space = hit && props.movable.includes(hit.name) ? hit : null
+	start.value = { point, clientX: event.clientX, clientY: event.clientY, space, hit }
 }
 
 function onMove(event) {
 	if (!start.value) return
 	if (!draft.value && Math.hypot(event.clientX - start.value.clientX, event.clientY - start.value.clientY) < 4) return
-	draft.value = tileRect(start.value.point, tileOf(event), props.cols, props.rows)
+	const g = start.value
+	if (g.space) {
+		const [px, py] = tileOf(event)
+		const dx = Math.round(px - g.point[0])
+		const dy = Math.round(py - g.point[1])
+		const x = Math.max(0, Math.min(props.cols - g.space.width, g.space.x + dx))
+		const y = Math.max(0, Math.min(props.rows - g.space.height, g.space.y + dy))
+		draft.value = { x, y, width: g.space.width, height: g.space.height }
+		return
+	}
+	if (props.canDraw && !g.hit) draft.value = tileRect(g.point, tileOf(event), props.cols, props.rows)
 }
 
 function onUp(event) {
@@ -95,11 +121,15 @@ function onUp(event) {
 	const rect = draft.value
 	cancel()
 	if (!began) return
+	if (rect && began.space) {
+		if (rect.x !== began.space.x || rect.y !== began.space.y) emit("move", began.space, { x: rect.x, y: rect.y })
+		return
+	}
 	if (rect) return emit("draw", rect)
-	// A click: edit the space there (the topmost; spaces never overlap), or place a new one.
+	if (!props.canDraw) return
+	// A click: edit the space there (spaces never overlap), or place a new one.
 	const [x, y] = began.point
-	const hit = spaceAt(props.spaces, x, y)
-	if (hit) return emit("pick", hit)
+	if (began.hit) return emit("pick", began.hit)
 	emit("draw", { x: Math.floor(x), y: Math.floor(y), width: 0, height: 0 })
 }
 
@@ -120,6 +150,17 @@ function cancel() {
 }
 .space--orphan {
 	border-color: rgba(217, 119, 6, 0.75);
+}
+.space--preview {
+	animation: space-preview 1.2s ease-in-out infinite alternate;
+}
+@keyframes space-preview {
+	from {
+		background: rgba(37, 99, 235, 0.08);
+	}
+	to {
+		background: rgba(37, 99, 235, 0.22);
+	}
 }
 .space--draft {
 	border: 2px solid rgba(37, 99, 235, 0.9);
