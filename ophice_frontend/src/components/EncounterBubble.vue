@@ -138,7 +138,7 @@
 		<!-- Without the call (#2414): resize by the corner bottom right; remembered for every chat. -->
 		<template v-if="!inCall">
 			<div
-				class="absolute -bottom-1 -right-1 z-10 h-4 w-4 cursor-nwse-resize"
+				class="absolute -bottom-1 -right-1 z-10 h-4 w-4 cursor-nwse-resize touch-none"
 				:title="__('Drag to resize')"
 				data-no-drag
 				data-testid="bubble-resize"
@@ -178,7 +178,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { keepTypingFocus } from "../utils/keepTypingFocus.js"
 import { areaTint } from "../utils/ophiceColor.js"
-import { BUBBLE_SIZE_KEY, fitBubbleSize, readBubbleSize } from "../utils/bubbleSize.js"
+import { fitBubbleSize, readBubbleSize, saveBubbleSize } from "../utils/bubbleSize.js"
 import UserAvatar from "@spa/components/UserAvatar.vue"
 import VideoCall from "./VideoCall.vue"
 import MeetingHuddle from "./MeetingHuddle.vue"
@@ -188,6 +188,8 @@ import { ringHue } from "../utils/ophiceColor.js"
 import { __ } from "@spa/utils/i18n.js"
 
 const props = defineProps({
+	/** The size every 1:1 chat has (#2414), once one was resized; null: the default size. */
+	sharedSize: { type: Object, default: null },
 	/** The other chip: { user, full_name, user_image } */
 	peer: { type: Object, required: true },
 	/** Session user, to tell my messages from theirs */
@@ -247,7 +249,12 @@ const inCall = computed(() => !!props.video && !props.inWindow)
 const firstName = computed(() => (props.peer.full_name || "").split(" ")[0] || props.peer.full_name)
 
 // Size without the call (#2414): one for every 1:1 chat (utils/bubbleSize.js); null is the default.
-const size = ref(readBubbleSize())
+const size = ref(props.sharedSize || readBubbleSize())
+// Another open chat resized: this one follows, so the page places every chat by its real size.
+watch(
+	() => props.sharedSize,
+	(shared) => shared && (size.value = shared)
+)
 let resizeFrom = null
 function startResize(event) {
 	if (event.button !== 0) return
@@ -263,7 +270,9 @@ function startResize(event) {
 		top: rect.top - parentRect.top + (parent?.scrollTop || 0),
 	})
 	window.addEventListener("pointermove", onResize)
-	window.addEventListener("pointerup", endResize, { once: true })
+	// A touch the browser takes over for scrolling ends with pointercancel, not pointerup.
+	window.addEventListener("pointerup", endResize)
+	window.addEventListener("pointercancel", endResize)
 }
 function onResize(event) {
 	size.value = fitBubbleSize({
@@ -273,9 +282,14 @@ function onResize(event) {
 	emit("resized", size.value)
 }
 function endResize() {
+	if (!resizeFrom) return
+	resizeFrom = null
 	window.removeEventListener("pointermove", onResize)
-	if (size.value) localStorage.setItem(BUBBLE_SIZE_KEY, JSON.stringify(size.value))
+	window.removeEventListener("pointerup", endResize)
+	window.removeEventListener("pointercancel", endResize)
+	// First let the page place it again, then remember the size.
 	emit("chat-resize-end")
+	saveBubbleSize(size.value)
 }
 
 // The chat keeps the cursor until I leave it myself (#2414): Jitsi taking it on join gives it back.
@@ -283,7 +297,8 @@ let stopKeeping = null
 onMounted(() => (stopKeeping = keepTypingFocus(() => input.value)))
 onBeforeUnmount(() => {
 	stopKeeping?.()
-	window.removeEventListener("pointermove", onResize)
+	// Closed mid-drag (the other one walked off): end the drag, so nothing stays pinned.
+	endResize()
 })
 
 // Never disabled while sending: a disabled field drops the focus, and the next message should
