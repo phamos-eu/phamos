@@ -50,12 +50,13 @@ function invalid_percent_message(values) {
   return null;
 }
 
-// One-click step buttons under Value Add in a dialog.
-function attach_percent_steps(dialog) {
-  frappe.require("timesheet_percent_steps.bundle.js").then(() => {
-    // Value Add only: Percent Billable has no steps, 100 is the norm (#2406).
-    ["value_add"].forEach((fieldname) => {
-      phamos.percent_steps.attach(dialog.fields_dict[fieldname], (step) => dialog.set_value(fieldname, step));
+// "%" outside both fields; Less / More (10 points) under Value Add only (#2406).
+function attach_percent_fields(dialog) {
+  frappe.require("timesheet_percent_field.bundle.js").then(() => {
+    ["value_add", "percent_billable"].forEach((fieldname) => {
+      phamos.percent_field.attach(dialog.fields_dict[fieldname], (n) => dialog.set_value(fieldname, n), {
+        buttons: fieldname === "value_add",
+      });
     });
   });
 }
@@ -585,7 +586,7 @@ function build_stop_project_dialog(working_modes, timesheet_record, percent_bill
 
     dialog.$wrapper.find(".modal-dialog").css("max-width", "800px");
     dialog.show();
-    attach_percent_steps(dialog);
+    attach_percent_fields(dialog);
     preset_percent_billable(dialog, record_project);
 
     // Implement live time update for to_time field
@@ -2116,7 +2117,7 @@ function build_break_task_dialog(working_modes, new_row_name, previous_from_time
             // Set the width using CSS
     dialog.$wrapper.find(".modal-dialog").css("max-width", "800px");
     dialog.show();
-    attach_percent_steps(dialog);
+    attach_percent_fields(dialog);
 
     setTimeout(function () {
       const $quick = dialog.$wrapper.find('[data-fieldname="expected_time_quick"]').find("input");

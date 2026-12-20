@@ -282,7 +282,7 @@ function onStopKey(e)  { if (e.key === "Escape") closePanel(); if (e.key === "En
             </div>
             <div class="pc__panel-field">
               <label class="pc__panel-label">{{ labels.percentBillable }}</label>
-              <PercentField v-model="stopBillable" :label="labels.percentBillable" :steps="false" />
+              <PercentField v-model="stopBillable" :label="labels.percentBillable" :buttons="false" />
             </div>
             <div class="pc__panel-field pc__panel-field--grow">
               <label class="pc__panel-label">End time <span class="pc__panel-optional">{{ userTz }}</span></label>

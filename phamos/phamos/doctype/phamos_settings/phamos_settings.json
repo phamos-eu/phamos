@@ -32,7 +32,6 @@
   "mistral_base_url",
   "weekly_report_mistral_model",
   "timesheet_settings_section",
-  "timesheet_percent_steps",
   "value_add_in_billing",
   "allowed_additional_work_time",
   "fallback_activity_type",
@@ -141,13 +140,6 @@
    "fieldname": "timesheet_settings_section",
    "fieldtype": "Section Break",
    "label": "Timesheet Settings"
-  },
-  {
-   "description": "One-click buttons next to Value Add and Percent Billable in every timesheet dialog. They only suggest values: any whole number from 0 to 100 can still be typed. Empty: 0, 25, 50, 75, 100.",
-   "fieldname": "timesheet_percent_steps",
-   "fieldtype": "Table",
-   "label": "Percent Steps",
-   "options": "Timesheet Percent Step"
   },
   {
    "default": "1",
@@ -444,7 +436,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-19 22:32:38.639845",
+ "modified": "2026-12-20 21:00:00.000000",
  "modified_by": "Administrator",
  "module": "Phamos",
  "name": "phamos Settings",

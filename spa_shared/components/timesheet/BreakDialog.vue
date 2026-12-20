@@ -23,7 +23,7 @@
 				<WorkingModePicker v-model="workingMode" :modes="workingModes" :loaded="workingModesLoaded" />
 				<div class="space-y-3">
 					<PercentInput v-model="valueAdd" :label="__('Value Add (%)')" />
-					<PercentInput v-model="billable" :label="__('Percent Billable')" :steps="false" />
+					<PercentInput v-model="billable" :label="__('Percent Billable')" :buttons="false" />
 				</div>
 				<p class="text-xs text-ink-gray-5">{{ __(VALUE_ADD_HELP) }}</p>
 				<ErrorMessage :message="error" />

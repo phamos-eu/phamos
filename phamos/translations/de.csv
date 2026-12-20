@@ -4444,10 +4444,7 @@ Value Add reduces billable hours,Wertschöpfung verringert die abrechenbaren Stu
 Billable Hours,Abrechenbare Stunden
 Value Add must be a whole number from 0 to 100 %.,Die Wertschöpfung muss eine ganze Zahl von 0 bis 100 % sein.
 Percent Billable must be a whole number from 0 to 100 %.,Abrechenbar muss eine ganze Zahl von 0 bis 100 % sein.
-Percent Steps,Prozent-Stufen
-Timesheet Percent Step,Zeiterfassung Prozent-Stufe
 A whole number from 0 to 100.,Eine ganze Zahl von 0 bis 100.
-"One-click buttons next to Value Add and Percent Billable in every timesheet dialog. They only suggest values: any whole number from 0 to 100 can still be typed. Empty: 0, 25, 50, 75, 100.","Ein-Klick-Schaltflächen neben Wertschöpfung und Abrechenbar in jedem Zeiterfassungsdialog. Sie schlagen Werte nur vor: Jede ganze Zahl von 0 bis 100 kann weiterhin eingegeben werden. Leer: 0, 25, 50, 75, 100."
 Working Mode,Arbeitsweise
 Working Alone,Alleine arbeiten
 Working in the Team,Im Team arbeiten
