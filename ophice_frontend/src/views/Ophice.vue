@@ -173,6 +173,17 @@
 				}"
 				data-testid="meeting-column"
 			>
+				<!-- Resize (#2414): the chat's column, by its right edge; the map and the call follow. -->
+				<div
+					v-if="inTiles"
+					class="meeting-column-resize absolute -right-2 bottom-3 top-3 z-10 w-3 cursor-ew-resize touch-none"
+					role="separator"
+					aria-orientation="vertical"
+					:title="__('Drag to make the chat wider or narrower')"
+					data-no-pan
+					data-testid="meeting-column-resize"
+					@pointerdown.stop.prevent="startColumnResize"
+				/>
 				<!-- In the mini map the map shows who is there; the chat gets the room. -->
 				<MeetingHuddle
 					v-if="!(cockpitOpen && dockRects?.chat)"
@@ -477,6 +488,11 @@
 						}"
 						data-no-pan
 						@pointerdown.capture="raise(`chat:${bubble.user}`)"
+						:hue="bubble.hue"
+						:shared-size="bubbleSize"
+						@resized="(size) => (bubbleSize = size)"
+						@chat-resize-start="(at) => (pinnedBubble = { user: bubble.user, ...at })"
+						@chat-resize-end="pinnedBubble = null"
 						@send="(text, done) => sendMessage(bubble, text, done)"
 						@close="closeBubble(bubble.user)"
 						@call="openEncounterCall(bubble)"
@@ -813,6 +829,7 @@ import { ringHue } from "../utils/ophiceColor.js"
 import { openFloatingWindow } from "../utils/pip.js"
 import { dropSpotOutside } from "../utils/ophiceDrop.js"
 import { areaUnder, isTyping, isWalkKey, walkedOut } from "../utils/ophiceWalkOut.js"
+import { readBubbleSize } from "../utils/bubbleSize.js"
 import { slideOff } from "../utils/ophiceStep.js"
 import { clampSpot, keepsContextMenu, spotAt, walkGesture, walkStep } from "../utils/ophiceWalk.js"
 import { bellState, createEncounterAlert } from "../utils/encounterAlert.js"
@@ -920,6 +937,8 @@ const ENCOUNTER_DISTANCE = 2
 const PART_DISTANCE = 2.4
 const PERIMETER_RADIUS = ENCOUNTER_DISTANCE / 2
 const BUBBLE_WIDTH = 288
+// The 1:1 chat's size once resized (#2414); the bubble reports every change.
+const bubbleSize = ref(readBubbleSize())
 
 // The cockpit's realtime socket (as in useUserRealtime); without it Ophice still works alone.
 const instance = getCurrentInstance()
@@ -939,7 +958,63 @@ const MINI_SHARE = 0.3
 const MINI_MIN = 260
 const MINI_MAX = 440
 const STAGE_PAD = 16
-const miniWidth = computed(() => Math.max(MINI_MIN, Math.min(MINI_MAX, view.width * MINI_SHARE)))
+// The chat's column in a meeting can be made wider or narrower (#2414), remembered in this browser;
+// it keeps room for the call.
+const COLUMN_KEY = "phamos_ophice_meeting_column"
+const COLUMN_MAX_SHARE = 0.6
+function readColumnWidth() {
+	// Storage may be blocked (privacy mode): then the column just starts at its default width.
+	try {
+		const value = Number(localStorage.getItem(COLUMN_KEY))
+		return Number.isFinite(value) && value > 0 ? value : null
+	} catch {
+		return null
+	}
+}
+const columnWidth = ref(readColumnWidth())
+const miniWidth = computed(() =>
+	columnWidth.value
+		? Math.round(Math.max(MINI_MIN, Math.min(view.width * COLUMN_MAX_SHARE, columnWidth.value)))
+		: Math.max(MINI_MIN, Math.min(MINI_MAX, view.width * MINI_SHARE))
+)
+let columnFrom = null
+// The handle holds the pointer while dragging: over the call's iframe the page would otherwise
+// get no pointermove or pointerup, and the drag would stick (review of !1595). A cancelled pointer
+// or a lost capture ends it as well.
+let columnHandle = null
+function startColumnResize(event) {
+	if (event.button !== 0) return
+	columnFrom = { x: event.clientX, width: miniWidth.value }
+	columnHandle = event.currentTarget
+	try {
+		columnHandle?.setPointerCapture?.(event.pointerId)
+	} catch {
+		// No capture (old browser): the window listeners still work outside the iframe.
+	}
+	window.addEventListener("pointermove", onColumnResize)
+	window.addEventListener("pointerup", endColumnResize)
+	window.addEventListener("pointercancel", endColumnResize)
+	columnHandle?.addEventListener("lostpointercapture", endColumnResize)
+}
+function onColumnResize(event) {
+	columnWidth.value = columnFrom.width + event.clientX - columnFrom.x
+}
+function endColumnResize() {
+	if (!columnFrom) return
+	columnFrom = null
+	window.removeEventListener("pointermove", onColumnResize)
+	window.removeEventListener("pointerup", endColumnResize)
+	window.removeEventListener("pointercancel", endColumnResize)
+	columnHandle?.removeEventListener("lostpointercapture", endColumnResize)
+	columnHandle = null
+	columnWidth.value = miniWidth.value
+	try {
+		localStorage.setItem(COLUMN_KEY, String(columnWidth.value))
+	} catch {
+		// Not remembered: the width holds until the page reloads.
+	}
+}
+onBeforeUnmount(endColumnResize)
 // `tile` and the cameras are set up below, once the background settings exist (#2089).
 
 // Where the meeting window sits, as shares of the stage (they follow the window size); the
@@ -1891,18 +1966,25 @@ function setBubbleRef(user, el) {
 	else delete bubbleRefs[user]
 }
 
+// A 1:1 chat being resized (#2414): its top left stays where it was, so the corner follows the
+// pointer; afterwards it is placed between the chips again.
+const pinnedBubble = ref(null)
+
 function bubbleStyle(bubble) {
 	const other = others.value.find((o) => o.user === bubble.user)
 	if (!other || !me.value) return { display: "none" }
+	const pin = pinnedBubble.value
+	if (pin?.user === bubble.user) return { left: `${pin.left}px`, top: `${pin.top}px`, transform: "none" }
 	const t = tile.value
 	const gridWidth = t * me.value.cols
 	const centreX = ((me.value.x + other.x) / 2 + 0.5) * t
 	// Only the chat sits here; with the call the bubble is on the stage (callBubbleStyle, #2108).
-	const width = BUBBLE_WIDTH
+	// Resized (#2414): its own size, the same for every 1:1 chat.
+	const width = bubbleSize.value?.width ?? BUBBLE_WIDTH
 	const left = Math.max(width / 2 + 4, Math.min(gridWidth - width / 2 - 4, centreX))
 	const top = Math.min(me.value.y, other.y)
 	// Near the top edge the bubble hangs below the chips instead (their legs need ~0.5 tile).
-	if (top * t < 270) {
+	if (top * t < (bubbleSize.value?.height ?? 270)) {
 		return { left: `${left}px`, top: `${(Math.max(me.value.y, other.y) + 1.6) * t}px`, transform: "translateX(-50%)" }
 	}
 	return { left: `${left}px`, top: `${(top - 0.1) * t}px`, transform: "translate(-50%, -100%)" }
@@ -1947,6 +2029,8 @@ async function openBubble(other, { focus = false, fromPeer = false, answer = fal
 		sending: false,
 		// The other person walked up (#2165): my call joins at once, with mic and camera off.
 		callOff: opening.callOff,
+		// The colour of the space where we met (#2414), or null outside every space.
+		hue: spaceHueAt(me.value),
 	})
 	bubbles[other.user] = bubble
 	try {
@@ -2051,6 +2135,7 @@ function onEncounterStarted(message) {
 const heldCount = ref(0)
 // Esc: the chat closes and the keys move the chip again.
 function closeBubble(user) {
+	if (pinnedBubble.value?.user === user) pinnedBubble.value = null
 	delete bubbles[user]
 	dismissed.add(user)
 	document.activeElement?.blur?.()
@@ -2111,6 +2196,13 @@ watch(
 )
 // Left with Esc or "Leave": no rejoining until walking out of that area.
 let meetingLeftHere = null
+
+/** The colour of the space (of any kind) this chip stands in, or null (#2414). */
+function spaceHueAt(chip) {
+	if (!chip) return null
+	const space = areas.value.find((a) => contains(a, chip.x + 0.5, chip.y + 0.5))
+	return space?.color_hue ?? null
+}
 
 function areaAt(chip) {
 	if (!chip) return null
@@ -3873,6 +3965,13 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+/* The chat column's resize edge (#2414): shows on hover. */
+.meeting-column-resize {
+	border-radius: 9999px;
+}
+.meeting-column-resize:hover {
+	background: rgba(148, 163, 184, 0.45);
+}
 /* Grid lines from the theme's outline token, so they follow light and dark mode. Only while
    areas are edited (#2067), in half tiles: the step areas snap to. */
 .ophice-grid {
