@@ -15,6 +15,15 @@ export function readBubbleSize(storage = globalThis.localStorage) {
 	}
 }
 
+/** Remember the size; storage may be blocked or full, which costs only the memory. */
+export function saveBubbleSize(size, storage = globalThis.localStorage) {
+	try {
+		if (size) storage?.setItem(BUBBLE_SIZE_KEY, JSON.stringify(size))
+	} catch {
+		// Not remembered: the next chat opens at the default size.
+	}
+}
+
 /** Within the limits, in whole px. */
 export function fitBubbleSize({ width, height }) {
 	const fit = (value, key) => Math.round(Math.max(BUBBLE_MIN_SIZE[key], Math.min(BUBBLE_MAX_SIZE[key], value)))

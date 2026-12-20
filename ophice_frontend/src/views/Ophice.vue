@@ -963,8 +963,13 @@ const STAGE_PAD = 16
 const COLUMN_KEY = "phamos_ophice_meeting_column"
 const COLUMN_MAX_SHARE = 0.6
 function readColumnWidth() {
-	const value = Number(localStorage.getItem(COLUMN_KEY))
-	return Number.isFinite(value) && value > 0 ? value : null
+	// Storage may be blocked (privacy mode): then the column just starts at its default width.
+	try {
+		const value = Number(localStorage.getItem(COLUMN_KEY))
+		return Number.isFinite(value) && value > 0 ? value : null
+	} catch {
+		return null
+	}
 }
 const columnWidth = ref(readColumnWidth())
 const miniWidth = computed(() =>
@@ -985,7 +990,11 @@ function onColumnResize(event) {
 function endColumnResize() {
 	window.removeEventListener("pointermove", onColumnResize)
 	columnWidth.value = miniWidth.value
-	localStorage.setItem(COLUMN_KEY, String(columnWidth.value))
+	try {
+		localStorage.setItem(COLUMN_KEY, String(columnWidth.value))
+	} catch {
+		// Not remembered: the width holds until the page reloads.
+	}
 }
 onBeforeUnmount(() => window.removeEventListener("pointermove", onColumnResize))
 // `tile` and the cameras are set up below, once the background settings exist (#2089).
@@ -2108,6 +2117,7 @@ function onEncounterStarted(message) {
 const heldCount = ref(0)
 // Esc: the chat closes and the keys move the chip again.
 function closeBubble(user) {
+	if (pinnedBubble.value?.user === user) pinnedBubble.value = null
 	delete bubbles[user]
 	dismissed.add(user)
 	document.activeElement?.blur?.()
