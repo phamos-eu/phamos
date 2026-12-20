@@ -10,8 +10,12 @@
 			]"
 			:style="mine ? null : { '--hue': ringHue(message.owner) }"
 			:title="clickable ? (closes ? __('Click to close the thread') : __('Click to reply in a thread')) : ''"
+			:tabindex="clickable ? 0 : undefined"
+			:role="clickable ? 'button' : undefined"
 			data-testid="channel-chat-message"
 			@click="onClick"
+			@keydown.enter.prevent="clickable && emit('open')"
+			@keydown.space.prevent="clickable && emit('open')"
 		>
 			<!-- The others: name and time on top. Mine: no name, so the time sits small at the end of the
 			     text, on its last line (no line of its own). -->

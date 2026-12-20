@@ -214,7 +214,8 @@ class OphiceChannelTestCase(FrappeTestCase):
 
 	def test_test_people_answer_only_with_the_site_config(self):
 		chips = [{"user": self.B, "x": 3, "y": 3}]
-		with patch.dict(frappe.conf, {ophice.DUMMIES_CONF_KEY: chips}), patch.object(channels.frappe, "enqueue") as enqueue:
+		off = {ophice.DUMMIES_CONF_KEY: chips, channels.TEST_ANSWERS_CONF_KEY: 0}
+		with patch.dict(frappe.conf, off), patch.object(channels.frappe, "enqueue") as enqueue:
 			self._say(self.A, "Lunch?")
 		enqueue.assert_not_called()
 		with patch.dict(frappe.conf, {ophice.DUMMIES_CONF_KEY: chips, channels.TEST_ANSWERS_CONF_KEY: 1}), patch.object(
@@ -236,3 +237,19 @@ class OphiceChannelTestCase(FrappeTestCase):
 			channels.test_answer(root["name"], self.C, delay=0)
 		owners = frappe.get_all("Raven Message", filters={"channel_id": root["name"]}, pluck="owner")
 		self.assertIn(self.C, owners)
+
+	def test_a_room_that_is_not_saved_gets_no_channel(self):
+		for mode in ("Not saved", "Confidential"):
+			with patch.object(ophice, "_require_map_editor"), self.assertRaises(frappe.ValidationError):
+				ophice.save_area(title="Kitchen", x=2, y=2, width=6, height=4, kind="Meeting", name=self.area, chat_mode=mode)
+
+	def test_saving_again_keeps_a_channel_archived_since(self):
+		frappe.db.set_value("Raven Channel", self.channel, "is_archived", 1)
+		with patch.object(ophice, "_require_map_editor"):
+			ophice.save_area(title="Kitchen", x=3, y=2, width=6, height=4, kind="Meeting", name=self.area, raven_channel=self.channel)
+		self.assertEqual(frappe.db.get_value(ophice.AREA_DOCTYPE, self.area, "raven_channel"), self.channel)
+
+	def test_deleting_the_channel_in_raven_frees_the_space(self):
+		frappe.set_user("Administrator")
+		frappe.delete_doc("Raven Channel", self.channel, ignore_permissions=True)
+		self.assertFalse(frappe.db.get_value(ophice.AREA_DOCTYPE, self.area, "raven_channel"))

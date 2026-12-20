@@ -434,6 +434,8 @@ has_permission = {
 raven_document_link_override = "phamos.api.issue_chat.document_link"
 
 doc_events = {
+	# Ophice channel spaces (#2415): deleting a Raven channel frees the spaces that show it.
+	"Raven Channel": {"on_trash": "phamos.api.ophice_channel.on_channel_trash"},
 	# Configurator follow-ups (#1787): Sent may start the chain, Won / Lost / Cancelled end it.
 	"Implementation Configuration": {
 		"on_update": "phamos.configurator.followups.engine.on_configuration_update",

@@ -1973,7 +1973,15 @@ def save_area(
 	}
 	# Not sent (moving or resizing a space): the channel stays; "" removes it.
 	if raven_channel is not None:
-		values["raven_channel"] = _clean_channel(raven_channel)
+		current = frappe.db.get_value(AREA_DOCTYPE, name, "raven_channel") if name else None
+		values["raven_channel"] = _clean_channel(raven_channel, keep=current)
+	# A channel replaces the meeting's own chat; a "Not saved" or "Confidential" room must not end up
+	# in a stored channel others can read (decision on #2415).
+	channel_now = values["raven_channel"] if "raven_channel" in values else (
+		frappe.db.get_value(AREA_DOCTYPE, name, "raven_channel") if name else ""
+	)
+	if channel_now and kind == "Meeting" and chat_mode != "Saved":
+		frappe.throw(_("A Raven channel needs the chat to be \"Saved\". Switch the chat to Saved first."))
 	# A meeting space without a link is there for a channel's chat; with neither it has no purpose.
 	if kind == "Meeting" and not room:
 		channel = values["raven_channel"] if "raven_channel" in values else (
@@ -2062,11 +2070,15 @@ def _public_areas():
 	return areas
 
 
-def _clean_channel(channel):
-	"""A Raven channel for a space: an existing channel, not a DM, a thread or archived."""
+def _clean_channel(channel, keep=None):
+	"""A Raven channel for a space: an existing channel, not a DM, a thread or archived. The space's
+	current channel (`keep`) stays as it is, even if archived since: saving the space again must
+	not fail over it."""
 	channel = (channel or "").strip()
 	if not channel:
 		return ""
+	if keep and channel == keep:
+		return channel
 	row = frappe.db.get_value("Raven Channel", channel, ["is_direct_message", "is_thread", "is_archived"], as_dict=True)
 	if not row or row.is_direct_message or row.is_thread or row.is_archived:
 		frappe.throw(_("Pick a Raven channel."))

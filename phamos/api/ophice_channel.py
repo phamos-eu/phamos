@@ -38,7 +38,7 @@ CHANNELS_CACHE_SECONDS = 300
 # thread. Off everywhere else: they would write into real channels.
 TEST_ANSWERS_CONF_KEY = "ophice_dummies_answer_in_channels"
 # A test person thinks for a moment; several in a space do not answer at once.
-TEST_ANSWER_DELAY = (1.0, 5.0)
+TEST_ANSWER_DELAY = (0.5, 2.0)
 
 
 def _channels():
@@ -212,6 +212,16 @@ def _post(channel, text, ignore_permissions=False):
 			"text": "<p>{}</p>".format(escape_html(text).replace("\n", "<br>")),
 		}
 	).insert(ignore_permissions=ignore_permissions)
+
+
+def on_channel_trash(doc, method=None):
+	"""Raven Channel on_trash: spaces showing it just lose their chat, so deleting the channel in
+	Raven is not blocked by the link (Frappe checks links after on_trash)."""
+	if doc.is_thread or doc.is_direct_message:
+		return
+	for area in frappe.get_all(ophice.AREA_DOCTYPE, filters={"raven_channel": doc.name}, pluck="name"):
+		frappe.db.set_value(ophice.AREA_DOCTYPE, area, "raven_channel", None, update_modified=False)
+	clear_space_channels()
 
 
 def _readers(channel):

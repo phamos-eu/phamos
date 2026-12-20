@@ -76,10 +76,15 @@
 					type="select"
 					:label="__('Raven channel (optional)')"
 					:options="[{ label: __('No channel'), value: '' }, ...channelOptions]"
+					:disabled="channelLocked"
 					data-testid="area-channel-select"
 				/>
-				<p class="text-xs text-ink-gray-5">
-					{{ __("Whoever stands here sees the channel's chat and can write in it, if Raven lets them read it.") }}
+				<p class="text-xs" :class="channelLocked ? 'text-ink-amber-3' : 'text-ink-gray-5'">
+					{{
+						channelLocked
+							? __("A Raven channel needs the chat to be \"Saved\": a channel is stored and readable by its members, not only by who is in the room.")
+							: __("Whoever stands here sees the channel's chat and can write in it, if Raven lets them read it.")
+					}}
 				</p>
 				<!-- Every kind but Start and Phriend has a meeting (optional for a meeting or cockpit space). -->
 				<template v-if="kind !== 'Start' && kind !== 'Phriend'">
@@ -101,7 +106,7 @@
 					{{ __("Chat: the guest chat, kept only for a short while (comes with the guest chat).") }}
 				</p>
 				<FormControl
-					v-if="OPTIONAL_MEETING.includes(kind) && url && !channel"
+					v-if="OPTIONAL_MEETING.includes(kind) && (url || chatMode !== 'Saved') && !channel"
 					v-model="chatMode"
 					type="select"
 					:label="__('Chat')"
@@ -203,6 +208,8 @@ async function loadChannels() {
 }
 // Spaces whose meeting is optional (a meeting space may just hold a channel's chat).
 const OPTIONAL_MEETING = ["Meeting", "Cockpit"]
+// A meeting room whose chat is "Not saved" or "Confidential" gets no channel (decision on #2415).
+const channelLocked = computed(() => kind.value === "Meeting" && chatMode.value !== "Saved" && !channel.value)
 const url = ref("")
 const chatMode = ref("Saved")
 const error = ref("")
