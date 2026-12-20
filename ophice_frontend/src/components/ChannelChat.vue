@@ -342,7 +342,8 @@ watch(
 }
 .channel-chat__input {
 	width: 100%;
-	border-radius: 0.25rem;
+	/* As round as the bubbles and the window (rounded-lg: 12px in this design). */
+	border-radius: 0.75rem;
 	background: rgba(0, 0, 0, 0.3);
 	padding: 0.25rem 0.5rem;
 	font-size: 0.75rem;
@@ -364,7 +365,7 @@ watch(
 .channel-chat__frame {
 	margin: 0.375rem 0 0.375rem 1rem;
 	border: 1.5px solid hsl(var(--thread-h) 80% 70%);
-	border-radius: 0.625rem;
+	border-radius: 0.75rem;
 	background: hsl(var(--thread-h) 45% 20% / 0.85);
 	box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
 	overflow: hidden;
