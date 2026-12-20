@@ -1,5 +1,5 @@
-// One-click step buttons under the Value Add and Percent Billable number fields of Desk forms and
-// dialogs (Timesheet Record, Project Action Panel; #2407). Loaded on demand:
+// One-click step buttons under the Value Add number field of Desk forms and dialogs (Timesheet
+// Record, Project Action Panel; #2407). Percent Billable has none (#2406). Loaded on demand:
 //   frappe.require("timesheet_percent_steps.bundle.js").then(() => phamos.percent_steps.attach(field, set_value))
 // The steps come from Phamos Settings; they only suggest values, any whole number 0–100 can be typed.
 // The buttons are left out of the tab order: Tab goes from field to field, the number is typed.
