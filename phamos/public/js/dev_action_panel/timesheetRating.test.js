@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
-	DEFAULT_PERCENT_STEPS,
 	invalidRating,
-	normalizeSteps,
+	nudgePercent,
 	PERCENT_BILLABLE_DEFAULT,
 	parsePercent,
 	percentBillablePreset,
@@ -11,11 +10,10 @@ import {
 } from "./timesheetRating.js"
 
 // Value Add next to Percent Billable in the Dev and Sales Action Panels (#1744, parent #1031),
-// typed as whole numbers with the steps from Phamos Settings (#2407).
+// typed as whole numbers (#2407), Value Add with Less / More by 10 (#2406).
 describe("timesheetRating", () => {
-	it("presets Value Add to 100 and offers 0 to 100 in steps of 25 by default", () => {
+	it("presets Value Add to 100", () => {
 		expect(VALUE_ADD_DEFAULT).toBe(100)
-		expect(DEFAULT_PERCENT_STEPS).toEqual([0, 25, 50, 75, 100])
 	})
 
 	it("takes any whole number from 0 to 100", () => {
@@ -27,11 +25,17 @@ describe("timesheetRating", () => {
 		}
 	})
 
-	it("sorts the steps, keeps each once and falls back to the default steps", () => {
-		expect(normalizeSteps([100, 20, 10, 20, "30"])).toEqual([10, 20, 30, 100])
-		expect(normalizeSteps([150, 40])).toEqual([40])
-		expect(normalizeSteps([])).toEqual([0, 25, 50, 75, 100])
-		expect(normalizeSteps(null)).toEqual([0, 25, 50, 75, 100])
+	it("Less / More change by 10 within 0 to 100", () => {
+		let value = 100
+		for (let i = 0; i < 5; i++) value = nudgePercent(value, -1)
+		expect(value).toBe(50)
+		expect(nudgePercent(35, -1)).toBe(25)
+		expect(nudgePercent("35", 1)).toBe(45)
+		expect(nudgePercent(5, -1)).toBe(0)
+		expect(nudgePercent(0, -1)).toBe(0)
+		expect(nudgePercent(95, 1)).toBe(100)
+		expect(nudgePercent(100, 1)).toBe(100)
+		expect(nudgePercent("abc", -1)).toBe(90)
 	})
 
 	it("starts Percent Billable at 0 in the stop and break dialogs when there is no preset", () => {

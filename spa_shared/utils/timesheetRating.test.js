@@ -1,8 +1,8 @@
 // Run with `yarn test:spa` (vitest globals, see personal_frontend/vitest.config.js).
-import { billablePreset, invalidRating, normalizeSteps, parsePercent, VALUE_ADD_DEFAULT } from "./timesheetRating.js"
+import { billablePreset, invalidRating, nudgePercent, parsePercent, VALUE_ADD_DEFAULT } from "./timesheetRating.js"
 
 // Value Add next to Percent Billable in the Personal Cockpit dialogs (#1743, parent #1031), typed
-// as whole numbers with the steps from Phamos Settings (#2407).
+// as whole numbers (#2407), Value Add with Less / More by 10 (#2406).
 describe("timesheet rating", () => {
 	it("presets Value Add to 100", () => {
 		expect(VALUE_ADD_DEFAULT).toBe(100)
@@ -14,9 +14,14 @@ describe("timesheet rating", () => {
 		for (const value of ["", null, "12.5", "101", "-1", "abc"]) expect(parsePercent(value)).toBe(null)
 	})
 
-	it("uses the configured steps, the default steps when there are none", () => {
-		expect(normalizeSteps([30, 10, 20, 10])).toEqual([10, 20, 30])
-		expect(normalizeSteps(undefined)).toEqual([0, 25, 50, 75, 100])
+	it("Less / More change by 10 within 0 to 100", () => {
+		let value = 100
+		for (let i = 0; i < 5; i++) value = nudgePercent(value, -1)
+		expect(value).toBe(50)
+		expect(nudgePercent(35, -1)).toBe(25)
+		expect(nudgePercent(5, -1)).toBe(0)
+		expect(nudgePercent(95, 1)).toBe(100)
+		expect(nudgePercent("", 1)).toBe(100)
 	})
 
 	it("presets Percent Billable from the project, 100 when it has none", () => {
