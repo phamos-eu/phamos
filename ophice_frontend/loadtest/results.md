@@ -12,10 +12,12 @@ Columns:
 - **Moves/s**: realtime messages the server publishes / of those, how many reach one browser (site-wide messages reach every browser).
 - **Visible**: time from navigation until my chip is on the map, desktop (1440 × 900) / phone (375 × 812, 4× CPU throttling).
 - **fps**: frames per second while panning / zooming, desktop and phone.
+- **Zoomed out** (from #2431): zoomed out as far as the map goes, its zoom and the fps while panning there, desktop / phone.
 
 Measured on the PM's Mac (Apple M3, headless Chrome), against `dev.localhost`. Realtime does not reach browsers on this bench (socket.io can't resolve `dev.localhost`), so the browser draws the chips where they stood at load; moves are counted on the server. Headless Chrome is not tied to a 60 Hz screen, so fps can read above 60; two runs of the same code differ by up to about 20 % (see the two baseline rows).
 
-| Date | Commit | Seed | get_space | Sent (areas / chips) | get_people | Moves/s (sent / per browser) | Visible (desktop / phone) | fps desktop (pan / zoom) | fps phone (pan / zoom) | Note |
-|---|---|---|---|---|---|---|---|---|---|---|
-| 2026-12-21 | `e7408fb1` | 500 / 200 / 0 | 23.3 ms, 48.5 KB | 50 / 210 | 15.5 ms, 3 KB | 198.4 / 198.4 | 2 s / 2.9 s | 49.9 / 58.6 | 20 / 5.9 | baseline: develop before ophice v2; `get_space` sends at most 50 areas (`MAX_AREAS`) |
-| 2026-12-21 | `e7408fb1` | 500 / 200 / 0 | 32.3 ms, 48.5 KB | 50 / 210 | 15.1 ms, 3 KB | 198.5 / 198.5 | 2.5 s / 3 s | 54.8 / 74.6 | 26.1 / 7.5 | baseline, second run |
+| Date | Commit | Seed | get_space | Sent (areas / chips) | get_people | Moves/s (sent / per browser) | Visible (desktop / phone) | fps desktop (pan / zoom) | fps phone (pan / zoom) | Zoomed out: zoom: pan fps (desktop / phone) | Note |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-21 | `e7408fb1` | 500 / 200 / 0 | 23.3 ms, 48.5 KB | 50 / 210 | 15.5 ms, 3 KB | 198.4 / 198.4 | 2 s / 2.9 s | 49.9 / 58.6 | 20 / 5.9 | — | baseline: develop before ophice v2; `get_space` sends at most 50 areas (`MAX_AREAS`) |
+| 2026-12-21 | `e7408fb1` | 500 / 200 / 0 | 32.3 ms, 48.5 KB | 50 / 210 | 15.1 ms, 3 KB | 198.5 / 198.5 | 2.5 s / 3 s | 54.8 / 74.6 | 26.1 / 7.5 | — | baseline, second run |
+| 2026-12-21 | `fac7ff91` | 500 / 200 / 0 | 19.1 ms, 48.5 KB | 50 / 210 | 12.6 ms, 3 KB | 198.2 / 198.2 | 2 s / 2.8 s | 57.6 / 32.3 | 25 / 7.2 | 100 %: 59.8 / 100 %: 16 | before #2431 (develop + load test) |

@@ -73,4 +73,4 @@ SID="$(bench --site "$SITE" execute phamos.ophice.loadtest.session | tr -d '"[:s
 echo "Measuring the browser …"
 node "$HERE/measure.mjs" --base "http://127.0.0.1:$PORT" --sid "$SID" --build "$BUILD" \
 	--server "$TMP/server.json" --results "$HERE/results.md" \
-	--commit "$(git -C "$CHECKOUT" rev-parse --short HEAD)" --note "$NOTE"
+	--commit "$(git -C "$CHECKOUT" rev-parse --short HEAD)" --note "$NOTE" ${SHOTS:+--shots "$SHOTS"}

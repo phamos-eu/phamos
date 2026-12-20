@@ -1,8 +1,15 @@
 // The Ophice map's camera and image placement (#2089): pure maths, no DOM, so it can be tested.
 // Map units are grid tiles; screen units are px. The walkable grid always spans (0,0)-(cols,rows).
 
+// Zoom 1 is the standard view (the big map: its height fills the window). The big map may zoom
+// out further, until the whole world fits (#2431): that minimum is computed, see fitZoom.
 export const ZOOM_MIN = 1
 export const ZOOM_MAX = 3
+// The lowest zoom a browser keeps remembered, whatever the window; the camera clamps it further.
+export const ZOOM_FLOOR = 0.05
+// Below this tile size, once zoomed out past the standard view, the map draws the middle level of
+// detail (#2421 Decision 3): dots, outlines and names. Tuned with the load test (#2430).
+export const DETAIL_TILE_PX = 24
 // Past the edge the map follows the hand with resistance, at most this far (px).
 export const RUBBER_MAX = 80
 export const RUBBER_FACTOR = 0.35
@@ -12,8 +19,28 @@ export function snapHalf(value) {
 	return Math.round(value * 2) / 2
 }
 
-export function clampZoom(zoom) {
-	return Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, Number(zoom) || 1))
+export function clampZoom(zoom, min = ZOOM_MIN) {
+	return Math.max(min, Math.min(ZOOM_MAX, Number(zoom) || 1))
+}
+
+/**
+ * The zoom at which the whole map (canvas, w × h tiles) fits the view with `pad` px around it,
+ * when zoom 1 draws a tile of `baseTile` px; never above `max` (#2431). Rounded down to 1/100, so
+ * the map at that zoom really fits.
+ */
+export function fitZoom(viewWidth, viewHeight, canvasWidth, canvasHeight, baseTile, pad = 0, max = ZOOM_MIN) {
+	if (!viewWidth || !viewHeight || !canvasWidth || !canvasHeight || !baseTile) return max
+	const fit = Math.min((viewWidth - 2 * pad) / (canvasWidth * baseTile), (viewHeight - 2 * pad) / (canvasHeight * baseTile))
+	return Math.max(ZOOM_FLOOR, Math.min(max, Math.floor(fit * 100) / 100))
+}
+
+/**
+ * How much the map draws (#2431): "close" (everything, as before) or "middle" (chips as dots,
+ * spaces as outlines with their names; no flags, bubbles or notices). Only past the standard view:
+ * a window that shows today's map with small tiles keeps it as it was.
+ */
+export function detailLevel(tile, zoom) {
+	return zoom < ZOOM_MIN && tile > 0 && tile < DETAIL_TILE_PX ? "middle" : "close"
 }
 
 /** The largest whole-px tile that fits the whole grid into a box, with a padding around it. */
