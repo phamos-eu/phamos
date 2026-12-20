@@ -1269,8 +1269,9 @@ const mainCam = useMapCamera({
 	// A new key (#2139): zooms remembered before counted from the whole grid, not the image.
 	storageKey: "phamos_ophice_zoom_image",
 	startZoom: () => backgroundLayout.value?.zoom || 1,
-	// Small enough that a 120 × 80 grid fits a phone when zoomed all the way out (#2431).
-	minTile: 2,
+	minTile: 8,
+	// Zoomed out (#2431): small enough that a 120 × 80 grid fits a phone.
+	floorTile: 2,
 	// Zoom 1 fills the window's height with the map, which is the image (#2224, #2139).
 	fillHeight: true,
 	// Zooming out goes on until the whole world fits the window (#2431).

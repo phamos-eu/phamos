@@ -169,7 +169,8 @@ describe("Ophice big map zooms out to the whole world (#2431)", () => {
 			grid: () => ({ cols: 120, rows: 80 }),
 			image: () => null,
 			storageKey: "big",
-			minTile: 2,
+			minTile: 8,
+			floorTile: 2,
 			fillHeight: true,
 			fitWorld: true,
 		})
@@ -195,6 +196,24 @@ describe("Ophice big map zooms out to the whole world (#2431)", () => {
 	it("keeps a remembered zoom-out within what this window allows", () => {
 		const { cam } = bigMap(0.06)
 		expect(cam.zoom.value).toBe(cam.minZoom.value)
+	})
+
+	it("keeps the standard view's smallest tile in a short window", () => {
+		globalThis.localStorage = { getItem: () => null, setItem() {} }
+		const cam = useMapCamera({
+			view: { width: 800, height: 300 },
+			grid: () => ({ cols: 120, rows: 80 }),
+			image: () => null,
+			storageKey: "short",
+			minTile: 8,
+			floorTile: 2,
+			fillHeight: true,
+			fitWorld: true,
+		})
+		expect(cam.tile.value).toBe(8)
+		cam.setZoom(0.01)
+		expect(cam.tile.value).toBeLessThan(8)
+		expect(cam.tile.value).toBeGreaterThanOrEqual(2)
 	})
 
 	it("a camera without fitWorld stops at 1, as before", () => {

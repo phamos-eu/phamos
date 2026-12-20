@@ -35,7 +35,8 @@ function prefersReducedMotion() {
  * @param {string} options.storageKey  this browser remembers the zoom under it
  * @param {() => number} [options.startZoom]  the map editor's starting zoom, when nothing is stored
  * @param {number} [options.pad]  room around the map (px)
- * @param {number} [options.minTile]
+ * @param {number} [options.minTile]  the smallest tile at zoom 1 and above
+ * @param {number} [options.floorTile]  the smallest tile when zoomed out below 1 (fitWorld)
  * @param {boolean} [options.overscroll]  the view may go past the map's edges, up to half its size,
  *   so any point (my chip) can sit in the middle (the mini map, #2155)
  * @param {boolean} [options.fillHeight]  at zoom 1 the map is as tall as the view: no dark band
@@ -51,6 +52,7 @@ export function useMapCamera({
 	startZoom = () => 1,
 	pad = 16,
 	minTile = 4,
+	floorTile = minTile,
 	overscroll = false,
 	fillHeight = false,
 	fitWorld = false,
@@ -103,7 +105,11 @@ export function useMapCamera({
 		fitWorld ? fitZoom(view.width, view.height, canvas.value.w, canvas.value.h, baseTile.value, pad) : ZOOM_MIN
 	)
 	const zoom = computed(() => clampZoom(chosen.value, minZoom.value))
-	const tile = computed(() => (baseTile.value ? Math.max(minTile, Math.round(baseTile.value * zoom.value * 100) / 100) : 0))
+	const tile = computed(() =>
+		baseTile.value
+			? Math.max(zoom.value < ZOOM_MIN ? floorTile : minTile, Math.round(baseTile.value * zoom.value * 100) / 100)
+			: 0
+	)
 	const canvas = computed(() => {
 		const { cols, rows } = grid()
 		return canvasRect(cols, rows, image())
