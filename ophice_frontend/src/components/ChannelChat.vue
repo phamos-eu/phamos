@@ -368,12 +368,18 @@ watch(
 	border-radius: 0.75rem;
 	background: hsl(var(--thread-h) 45% 20% / 0.85);
 	box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
-	overflow: hidden;
 }
+/* The message answered stays on top while one scrolls through its replies (PM, 2026-12-20), so
+   the context is never out of sight; it leaves only with the whole card. Solid, so the replies
+   slide underneath. (No overflow: hidden on the card: it would stop the sticking.) */
 .channel-chat__frame-head {
+	position: sticky;
+	top: -0.375rem;
+	z-index: 1;
 	padding: 0.375rem;
-	background: hsl(var(--thread-h) 65% 55% / 0.22);
+	background: hsl(var(--thread-h) 42% 27%);
 	border-bottom: 1px solid hsl(var(--thread-h) 80% 70% / 0.5);
+	border-radius: 0.65rem 0.65rem 0 0;
 }
 /* The replies, indented under the message they answer. */
 .channel-chat__replies {
