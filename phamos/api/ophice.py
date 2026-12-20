@@ -491,7 +491,7 @@ def get_space():
 		"background": _background().get("url") or "",
 		"background_layout": _background_layout(_background()),
 		"background_ratio": _background_ratio(_background()),
-		"areas": _areas(),
+		"areas": _public_areas(),
 		# Everyone's flags (#2130), and how mine looks while it waits in the sidebar.
 		"flags": _flags(),
 		"flag_look": _my_flag_look(user),
@@ -1838,7 +1838,7 @@ def _areas():
 		AREA_DOCTYPE,
 		fields=[
 			"name", "title", "x", "y", "width", "height", "meeting_url", "jitsi_domain", "jitsi_room",
-			"color_hue", "chat_mode", "kind", "cockpit", "shape", "points",
+			"color_hue", "chat_mode", "kind", "cockpit", "shape", "points", "raven_channel",
 		],
 		order_by="creation asc",
 		limit=MAX_AREAS,
@@ -1913,6 +1913,7 @@ def save_area(
 	cockpit="",
 	shape="Rectangle",
 	points=None,
+	raven_channel=None,
 ):
 	"""Create or change a space, for everyone (map editors only, #2071). A meeting space has a
 	Jitsi meeting and a chat; the start space (#2072, only one) has neither; a cockpit space
@@ -1937,8 +1938,9 @@ def save_area(
 	cockpit = (cockpit or "").strip() if kind == "Cockpit" else ""
 	if kind == "Cockpit" and cockpit not in _cockpit_tiles():
 		frappe.throw(_("Pick the cockpit this space belongs to."))
-	# No meeting: the start space, Phriend's place (#2053), a cockpit space without a link.
-	if kind in ("Start", "Phriend") or (kind == "Cockpit" and not (meeting_url or "").strip()):
+	# No meeting: the start space, Phriend's place (#2053), a cockpit or meeting space without a
+	# link (a meeting space may just hold a Raven channel's chat).
+	if kind in ("Start", "Phriend") or (kind in ("Cockpit", "Meeting") and not (meeting_url or "").strip()):
 		domain = room = ""
 	else:
 		domain, room = _parse_meeting_url(meeting_url)
@@ -1969,6 +1971,24 @@ def save_area(
 		"chat_mode": chat_mode,
 		"cockpit": cockpit,
 	}
+	# Not sent (moving or resizing a space): the channel stays; "" removes it.
+	if raven_channel is not None:
+		current = frappe.db.get_value(AREA_DOCTYPE, name, "raven_channel") if name else None
+		values["raven_channel"] = _clean_channel(raven_channel, keep=current)
+	# A channel replaces the meeting's own chat; a "Not saved" or "Confidential" room must not end up
+	# in a stored channel others can read (decision on #2415).
+	channel_now = values["raven_channel"] if "raven_channel" in values else (
+		frappe.db.get_value(AREA_DOCTYPE, name, "raven_channel") if name else ""
+	)
+	if channel_now and kind == "Meeting" and chat_mode != "Saved":
+		frappe.throw(_("A Raven channel needs the chat to be \"Saved\". Switch the chat to Saved first."))
+	# A meeting space without a link is there for a channel's chat; with neither it has no purpose.
+	if kind == "Meeting" and not room:
+		channel = values["raven_channel"] if "raven_channel" in values else (
+			frappe.db.get_value(AREA_DOCTYPE, name, "raven_channel") if name else ""
+		)
+		if not channel:
+			frappe.throw(_("Give this space a meeting link or a Raven channel."))
 	if name:
 		if not frappe.db.exists(AREA_DOCTYPE, name):
 			frappe.throw(_("This area no longer exists."))
@@ -1980,7 +2000,7 @@ def save_area(
 			frappe.throw(_("Ophice has room for at most {0} meeting areas.").format(MAX_AREAS))
 		values["color_hue"] = _random_hue([a.color_hue for a in _areas()])
 		doc = frappe.get_doc({"doctype": AREA_DOCTYPE, **values}).insert(ignore_permissions=True)
-	_publish(EVENT_AREAS, {"areas": _areas()})
+	_publish(EVENT_AREAS, {"areas": _public_areas()})
 	return doc.name
 
 
@@ -1993,7 +2013,7 @@ def delete_area(name):
 		for batch in frappe.get_all(BATCH_DOCTYPE, filters={"area": name}, pluck="name"):
 			_burn_batch(frappe.get_doc(BATCH_DOCTYPE, batch))
 		frappe.delete_doc(AREA_DOCTYPE, name, ignore_permissions=True)
-	_publish(EVENT_AREAS, {"areas": _areas()})
+	_publish(EVENT_AREAS, {"areas": _public_areas()})
 
 
 # --- Area chat (#2062, #2066): every meeting area has a chat, for whoever stands in it.
@@ -2041,6 +2061,30 @@ def _people_in(area, exclude=None):
 	]
 
 
+def _public_areas():
+	"""The spaces as every map gets them: whether a space has a Raven channel, not which one
+	(a private channel's name is not everyone's business; the chat comes from ophice_channel)."""
+	areas = _areas()
+	for a in areas:
+		a["has_channel"] = 1 if a.pop("raven_channel", None) else 0
+	return areas
+
+
+def _clean_channel(channel, keep=None):
+	"""A Raven channel for a space: an existing channel, not a DM, a thread or archived. The space's
+	current channel (`keep`) stays as it is, even if archived since: saving the space again must
+	not fail over it."""
+	channel = (channel or "").strip()
+	if not channel:
+		return ""
+	if keep and channel == keep:
+		return channel
+	row = frappe.db.get_value("Raven Channel", channel, ["is_direct_message", "is_thread", "is_archived"], as_dict=True)
+	if not row or row.is_direct_message or row.is_thread or row.is_archived:
+		frappe.throw(_("Pick a Raven channel."))
+	return channel
+
+
 def _area(name):
 	if not name or not frappe.db.exists(AREA_DOCTYPE, name):
 		frappe.throw(_("This area no longer exists."))
@@ -2052,7 +2096,12 @@ def _area(name):
 def _require_inside(name):
 	"""The area, if I stand in it: being there is the permission to read and write its chat."""
 	area = _area(name)
-	if (area.kind or "Meeting") not in AREA_CHAT_KINDS or not area.jitsi_room and area.kind == "Cockpit":
+	# A space with a Raven channel chats there (phamos.api.ophice_channel), not in meeting batches.
+	if (
+		(area.kind or "Meeting") not in AREA_CHAT_KINDS
+		or not area.jitsi_room and (area.kind or "Meeting") in ("Cockpit", "Meeting")
+		or area.get("raven_channel")
+	):
 		frappe.throw(_("This space has no chat."))
 	if not _inside_area(area, frappe.session.user):
 		frappe.throw(_("Step into the area to use its chat."), frappe.PermissionError)

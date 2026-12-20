@@ -22,7 +22,8 @@
   "jitsi_room",
   "color_hue",
   "section_chat",
-  "chat_mode"
+  "chat_mode",
+  "raven_channel"
  ],
  "fields": [
   {
@@ -151,11 +152,18 @@
    "label": "Chat mode",
    "options": "Saved\nNot saved\nConfidential",
    "depends_on": "eval:doc.kind == 'Meeting'"
+  },
+  {
+   "fieldname": "raven_channel",
+   "fieldtype": "Link",
+   "options": "Raven Channel",
+   "label": "Raven channel",
+   "description": "The Raven channel whose chat shows in this space. In a space with a meeting it is the meeting's chat."
   }
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-11-25 14:00:00.000000",
+ "modified": "2026-12-20 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Ophice",
  "name": "Ophice Area",

@@ -202,6 +202,27 @@
 					:me="me.user"
 					:on-send="sendGuestChat"
 				/>
+				<!-- A meeting space with a Raven channel chats there. -->
+				<ChannelChat
+					v-else-if="meetingArea.has_channel && channelChats.spaces.value[meetingArea.name]"
+					:key="`channel-${meetingArea.name}`"
+					class="min-h-0 flex-1"
+					docked
+					:messages="channelChats.spaces.value[meetingArea.name]?.messages || []"
+					:title="meetingArea.title"
+					:me="me.user"
+					:sending="channelChats.sending.value"
+					:name-of="nameOf"
+					:on-send="(text) => channelChats.send(meetingArea.name, text)"
+					:thread="threadIn(meetingArea.name)"
+					:on-reply="channelChats.reply"
+					:hue="meetingArea.color_hue ?? null"
+					@open-thread="(m) => channelChats.openThread(meetingArea.name, m)"
+					@close-thread="channelChats.closeThread"
+				/>
+				<p v-else-if="meetingArea.has_channel" class="px-3 py-2 text-xs text-ink-gray-5" data-testid="channel-chat-no-access">
+					{{ __("This space's chat is a Raven channel you cannot read.") }}
+				</p>
 				<AreaChat
 					v-else
 					:key="meetingArea.name"
@@ -702,6 +723,22 @@
 			>
 				{{ mapBig ? SWITCH_BACK_HINT : SWITCH_HINT }}
 			</div>
+			<ChannelChat
+				v-if="me && !meetingArea && iAmInChannelSpace && channelOpen === myChannelSpace?.name"
+				:messages="shownMessages"
+				:title="shownTitle"
+				:me="me.user"
+				:sending="channelChats.sending.value"
+				:name-of="nameOf"
+				:on-send="sendToChannel"
+				:thread="threadIn(myChannelSpace?.name)"
+				:on-reply="channelChats.reply"
+				:focus-token="channelFocus"
+				:hue="myChannelSpace?.color_hue ?? null"
+				@close="closeChannelChat"
+				@open-thread="(m) => channelChats.openThread(myChannelSpace.name, m)"
+				@close-thread="channelChats.closeThread"
+			/>
 			<!-- Zoom (#2089): per person, remembered in this browser. -->
 			<div
 				class="ophice-zoom absolute z-30 flex items-center gap-0.5 rounded-lg border border-outline-gray-2 bg-surface-white/95 p-0.5 text-xs shadow"
@@ -856,6 +893,8 @@ import ChatWithMenu from "../components/ChatWithMenu.vue"
 import GoToButton from "../components/GoToButton.vue"
 import UserAvatar from "@spa/components/UserAvatar.vue"
 import StatusTag from "../components/StatusTag.vue"
+import ChannelChat from "../components/ChannelChat.vue"
+import { useChannelSpaces } from "../composables/useChannelSpaces.js"
 import StatusMenu from "../components/StatusMenu.vue"
 import MyTimesheet from "../components/MyTimesheet.vue"
 import { __ } from "@spa/utils/i18n.js"
@@ -1515,6 +1554,15 @@ function onKeydown(event) {
 	if (event.key === "Escape" && meetingArea.value && !Object.keys(bubbles).length && !document.fullscreenElement) {
 		event.preventDefault()
 		if (!meetingPanel.value?.exitFill()) leaveMeeting(true)
+		return
+	}
+	// Esc closes the channel's chat until I walk out (also from the map, when it is open
+	// without the cursor in it).
+	if (event.key === "Escape" && channelOpen.value && !meetingArea.value && !event.repeat) {
+		event.preventDefault()
+		// A thread open: Esc goes back to the channel first (PM, 2026-12-20).
+		if (channelChats.thread.value) channelChats.closeThread()
+		else closeChannelChat()
 		return
 	}
 	if (!held.size && !event.repeat) {
@@ -2223,8 +2271,9 @@ function areaAt(chip) {
 		areas.value.find(
 			(a) =>
 				MEETING_KINDS.includes(a.kind || "Meeting") &&
-				// A cockpit space only has a meeting when it has a link (#2076).
-				(a.kind !== "Cockpit" || a.jitsi_room) &&
+				// A cockpit or meeting space only has a meeting when it has a link (#2076); a meeting
+				// space may just hold a channel's chat.
+				(!["Cockpit", "Meeting"].includes(a.kind || "Meeting") || a.jitsi_room) &&
 				contains(a, cx, cy)
 		) || null
 	)
@@ -3214,6 +3263,8 @@ async function saveArea(values) {
 			chat_mode: values.chat_mode || "Saved",
 			kind: values.kind || "Meeting",
 			cockpit: values.cockpit || "",
+			// Only from the dialog: moving or resizing a space keeps its channel.
+			...("raven_channel" in values ? { raven_channel: values.raven_channel || "" } : {}),
 		})
 	} catch (e) {
 		throw new Error(errorText(e) || __("The area could not be saved."))
@@ -3286,6 +3337,41 @@ function tagStyle(chip) {
 		transform: `translate(${(chip.x + 0.5) * tile.value}px, ${(chip.y - 0.12) * tile.value}px) translate(-${share}%, -100%)`,
 	}
 }
+
+// --- Channel spaces: a space's Raven channel on the map, in a chat box.
+
+const channelChats = useChannelSpaces(socket)
+// Spaces with a Raven channel, of any kind.
+// Only those whose channel I may read (the server lists those): no empty box for the others.
+const channelAreas = computed(() => areas.value.filter((a) => a.has_channel && channelChats.spaces.value[a.name]))
+/** The channel space a chip stands in, or null. */
+function channelSpaceOf(chip) {
+	if (!chip) return null
+	return channelAreas.value.find((a) => contains(a, chip.x + 0.5, chip.y + 0.5)) || null
+}
+const myChannelSpace = computed(() => channelSpaceOf(me.value))
+const iAmInChannelSpace = computed(() => Boolean(myChannelSpace.value))
+// The chat shown: the channel space I stand in (none outside them).
+const shownChannel = computed(() => (myChannelSpace.value && channelChats.spaces.value[myChannelSpace.value.name]) || null)
+const shownMessages = computed(() => shownChannel.value?.messages || [])
+const shownTitle = computed(() => shownChannel.value?.title || "")
+/** The open thread, if it belongs to this space's chat. */
+const threadIn = (area) => (area && channelChats.thread.value?.area === area ? channelChats.thread.value : null)
+// Out of the space (or into another): its open thread closes with it.
+watch(
+	() => [myChannelSpace.value?.name || null, meetingArea.value?.name || null],
+	([space, meeting]) => {
+		const open = channelChats.thread.value?.area
+		if (open && open !== space && open !== meeting) channelChats.closeThread()
+	}
+)
+const sendToChannel = (text) => (shownChannel.value ? channelChats.send(shownChannel.value.area, text) : false)
+// A channel space drawn, renamed or removed: load the chats again.
+watch(
+	() => channelAreas.value.map((a) => `${a.name}:${a.title}`).join(),
+	(now, before) => before !== undefined && channelChats.reload()
+)
+onBeforeUnmount(() => channelChats.stop())
 
 async function saveStatus(values) {
 	try {
@@ -3697,6 +3783,41 @@ const jumping = ref(false)
 const doubleJumped = ref(false)
 // Space still held when the jump lands: hovering with wings, over everyone, until it's let go.
 const flying = ref(false)
+
+// Walked into a channel space (PM, 2026-12-19): the chat opens after the same pause as a stop next to
+// someone (the encounter delay, Cockpit Settings), so walking through one opens nothing.
+// Then the cursor goes into it, unless I am typing elsewhere.
+const channelFocus = ref(0)
+// The channel space whose chat is open, or null.
+const channelOpen = ref(null)
+// Closed with Esc: stays closed until I walk out of that space.
+let channelClosed = null
+function closeChannelChat() {
+	channelClosed = channelOpen.value
+	channelOpen.value = null
+	channelChats.closeThread()
+}
+const channelStop = stopTimer(
+	() => {
+		const space = myChannelSpace.value?.name
+		if (!space) return
+		channelOpen.value = space
+		if (!isTyping(document.activeElement)) nextTick(() => channelFocus.value++)
+	},
+	standing,
+	() => encounterDelay
+)
+watch(
+	() => [myChannelSpace.value?.name || null, heldCount.value, Boolean(walkTarget.value), Boolean(flying.value)],
+	([space, keys, walking, flies]) => {
+		// Out of it, or into another one: its chat closes (walking on inside keeps it open).
+		if (channelOpen.value && channelOpen.value !== space) channelOpen.value = null
+		if (channelClosed && channelClosed !== space) channelClosed = null
+		if (!space || keys || walking || flies || space === channelClosed) return channelStop.cancel()
+		if (channelOpen.value !== space) channelStop.stopped()
+	}
+)
+onBeforeUnmount(() => channelStop.cancel())
 let spaceHeld = false
 let jump = null // { dir: [x, y], left: tiles still to cover, doubled }
 let lastDir = [1, 0]
@@ -3863,6 +3984,7 @@ function measure() {
 }
 
 onMounted(async () => {
+	channelChats.start()
 	measure()
 	resizeObserver = new ResizeObserver(measure)
 	if (stage.value) resizeObserver.observe(stage.value)
