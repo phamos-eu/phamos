@@ -95,7 +95,7 @@ class TestOphiceLoadtest(FrappeTestCase):
 		self.assertEqual(frappe.session.user, "Administrator")
 
 	def test_refused_on_a_production_site(self):
-		with patch.dict(frappe.conf, {"developer_mode": 0, "allow_tests": 0}):
+		with patch.dict(frappe.conf, {"developer_mode": 0, "allow_tests": 0}), patch.dict(frappe.flags, {"in_test": False}):
 			self.assertRaises(frappe.ValidationError, loadtest._seed, areas=1, chips=0, viewer=False)
 		self.assertIsNone(loadtest._state())
 

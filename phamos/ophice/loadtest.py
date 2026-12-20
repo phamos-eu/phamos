@@ -27,7 +27,7 @@ The grid is grown for the run only when the areas don't fit; `clean` restores th
 Seed and clean save site defaults, and Frappe clears the site's cache when a site default changes:
 every real chip drops off the map until its next heartbeat (about 10 s), as with set_grid.
 
-Only on a site with developer_mode or allow_tests: the module ships with the app, and a seed on a
+Only on a site with developer_mode or allow_tests (or inside the tests): the module ships with the app, and a seed on a
 production site would put 500 spaces on everyone's map.
 """
 
@@ -96,7 +96,7 @@ def _grid_for(count, taken):
 
 
 def _require_test_site():
-	if not (frappe.conf.developer_mode or frappe.conf.allow_tests):
+	if not (frappe.conf.developer_mode or frappe.conf.allow_tests or frappe.flags.in_test):
 		frappe.throw("The Ophice load test only runs on a site with developer_mode or allow_tests.")
 
 
