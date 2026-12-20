@@ -2367,6 +2367,9 @@ async function confirmClaim() {
 		editingAreas.value = true
 	} catch (e) {
 		toast({ title: errorText(e) || __("Your space could not be claimed."), icon: "alert-circle" })
+		// Someone took the spot in between: show the new suggestion.
+		claimSpot.value = null
+		startClaim()
 	} finally {
 		claimBusy.value = false
 	}
@@ -3878,7 +3881,8 @@ const SOCKET_EVENTS = [
 	["ophice_message", onEncounterMessage],
 	["ophice_encounter_started", onEncounterStarted],
 	["ophice_areas", (message) => setAreas(message?.areas)],
-	["ophice_spaces", (message) => (spaces.value = message?.spaces || [])],
+	// Also where I may build or move now: someone may have made me an owner or team member.
+	["ophice_spaces", (message) => ((spaces.value = message?.spaces || []), reloadSpaces())],
 	["ophice_status", (message) => (onRemoteStatus(message), peopleChanged())],
 	["ophice_leave", peopleChanged],
 	["ophice_encounter_started", peopleChanged],

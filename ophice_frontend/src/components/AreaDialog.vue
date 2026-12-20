@@ -70,7 +70,9 @@
 				<p v-if="kind === 'Phriend'" class="text-xs text-ink-gray-5">
 					{{ __("Phriend stands in the middle of this space, a little bigger than the people. A click on it does what Phriend does everywhere: report a problem, the reports here, its menu. Only one place.") }}
 				</p>
-				<!-- A Raven channel whose chat shows in this space; in a meeting, it is the meeting's chat. -->
+				<!-- A Raven channel whose chat shows in this space; in a meeting, it is the meeting's chat.
+				     Map editors only: they pick from every channel of the site (#2437). -->
+				<template v-if="canEditMap">
 				<FormControl
 					v-model="channel"
 					type="select"
@@ -86,6 +88,7 @@
 							: __("Whoever stands here sees the channel's chat and can write in it, if Raven lets them read it.")
 					}}
 				</p>
+				</template>
 				<!-- Every kind but Start and Phriend has a meeting (optional for a meeting or cockpit space). -->
 				<template v-if="kind !== 'Start' && kind !== 'Phriend'">
 				<FormControl
@@ -97,7 +100,7 @@
 					{{
 						url || !OPTIONAL_MEETING.includes(kind)
 							? __("Whoever stops inside the area joins this meeting, with microphone and camera on.")
-							: channel
+							: hasChannel
 								? __("Without a link there is no video meeting here.")
 								: __("Give it a meeting link or a Raven channel.")
 					}}
@@ -106,7 +109,7 @@
 					{{ __("Chat: the guest chat, kept only for a short while (comes with the guest chat).") }}
 				</p>
 				<FormControl
-					v-if="OPTIONAL_MEETING.includes(kind) && (url || chatMode !== 'Saved') && !channel"
+					v-if="OPTIONAL_MEETING.includes(kind) && (url || chatMode !== 'Saved') && !hasChannel"
 					v-model="chatMode"
 					type="select"
 					:label="__('Chat')"
@@ -212,6 +215,8 @@ async function loadChannels() {
 // Spaces whose meeting is optional (a meeting space may just hold a channel's chat).
 const OPTIONAL_MEETING = ["Meeting", "Cockpit"]
 // A meeting room whose chat is "Not saved" or "Confidential" gets no channel (decision on #2415).
+// Without the map editor role the channel isn't loaded: the map still says whether there is one.
+const hasChannel = computed(() => Boolean(channel.value || (!props.canEditMap && props.area?.has_channel)))
 const channelLocked = computed(() => kind.value === "Meeting" && chatMode.value !== "Saved" && !channel.value)
 const url = ref("")
 const chatMode = ref("Saved")

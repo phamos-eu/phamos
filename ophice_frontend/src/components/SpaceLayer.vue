@@ -29,7 +29,7 @@
 			v-if="editing"
 			ref="layer"
 			class="pointer-events-auto absolute inset-0"
-			:style="{ cursor: gesture?.space ? 'grabbing' : 'crosshair' }"
+			:style="{ cursor: start?.space ? 'grabbing' : 'crosshair' }"
 			data-testid="space-draw-layer"
 			@pointerdown="onDown"
 			@pointermove="onMove"
@@ -83,7 +83,6 @@ function rectStyle(rect) {
 const layer = ref(null)
 const start = ref(null)
 const draft = ref(null)
-const gesture = computed(() => start.value)
 
 function tileOf(event) {
 	const box = layer.value.getBoundingClientRect()

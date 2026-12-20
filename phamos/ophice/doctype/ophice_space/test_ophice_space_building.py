@@ -86,7 +86,7 @@ class OphiceSpaceBuildingTestCase(FrappeTestCase):
 			ophice.save_area("Intruder", URL + "3", 40, 1, 3, 3)
 		with self.assertRaises(frappe.PermissionError):
 			ophice.delete_area(name)
-		# Nor move it out into land they may build in.
+		# The member who built it may remove it.
 		frappe.set_user(MEMBER)
 		ophice.delete_area(name)
 		self.assertFalse(frappe.db.exists(ophice.AREA_DOCTYPE, name))
@@ -112,3 +112,50 @@ class OphiceSpaceBuildingTestCase(FrappeTestCase):
 		self.assertEqual((spot["x"], spot["cols"]), (60, 70))
 		spaces.claim_space(spot["x"], spot["y"])
 		self.assertEqual(ophice._grid(), (70, 40))
+
+	def test_builder_cannot_turn_a_special_area_into_a_meeting_area(self):
+		start = ophice.save_area("Entrance", "", 31, 1, 2, 2, kind="Start")
+		frappe.set_user(MEMBER)
+		with self.assertRaises(frappe.PermissionError):
+			ophice.save_area("Mine now", URL + "5", 31, 1, 2, 2, name=start, kind="Meeting")
+		self.assertEqual(frappe.db.get_value(ophice.AREA_DOCTYPE, start, "kind"), "Start")
+
+	def test_builder_cannot_clear_a_channel_either(self):
+		area = ophice.save_area("Standup", URL + "6", 31, 1, 3, 3)
+		frappe.set_user(MEMBER)
+		with self.assertRaises(frappe.PermissionError):
+			ophice.save_area("Standup", URL + "6", 31, 1, 3, 3, name=area, raven_channel="")
+		# Without the field the change goes through.
+		ophice.save_area("Standup renamed", URL + "6", 31, 1, 3, 3, name=area)
+		self.assertEqual(frappe.db.get_value(ophice.AREA_DOCTYPE, area, "title"), "Standup renamed")
+
+	def test_claim_only_the_suggested_spot(self):
+		frappe.set_user(OUTSIDER)
+		spot = spaces.suggest_personal_space()
+		# Free land elsewhere, and a far corner that would grow everyone's map.
+		for x, y in ((0, 30), (100, 70)):
+			with self.assertRaises(frappe.ValidationError):
+				spaces.claim_space(x, y)
+		self.assertEqual(ophice._grid(), (60, 40))
+		self.assertFalse(spaces.personal_space_of(OUTSIDER))
+		spaces.claim_space(spot["x"], spot["y"])
+		self.assertTrue(spaces.personal_space_of(OUTSIDER))
+
+	def test_only_its_owner_builds_in_a_personal_space(self):
+		frappe.set_user(OUTSIDER)
+		spot = spaces.suggest_personal_space()
+		mine = spaces.claim_space(spot["x"], spot["y"])
+		area = ophice.save_area("Focus", URL + "7", spot["x"] + 1, spot["y"] + 1, 2, 2)
+		self.assertEqual(frappe.db.get_value(ophice.AREA_DOCTYPE, area, "space"), mine)
+		frappe.set_user(MEMBER)
+		with self.assertRaises(frappe.PermissionError):
+			ophice.delete_area(area)
+		with self.assertRaises(frappe.PermissionError):
+			ophice.save_area("Taken", URL + "7", spot["x"] + 1, spot["y"] + 1, 2, 2, name=area)
+
+	def test_polygon_area_moves_with_its_corners(self):
+		corners = [[31, 1], [35, 1], [33, 4]]
+		area = ophice.save_area("Corner", URL + "8", shape="Polygon", points=json.dumps(corners))
+		spaces.move_space(self.team_space, 35, 20)
+		moved = json.loads(frappe.db.get_value(ophice.AREA_DOCTYPE, area, "points"))
+		self.assertEqual(moved, [[p[0] + 5, p[1] + 20] for p in corners])

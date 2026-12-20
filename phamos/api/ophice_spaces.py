@@ -414,7 +414,14 @@ def get_spaces(mine=0):
 	if not frappe.utils.cint(mine):
 		return public_spaces()
 	cols, rows = ophice._grid()
-	return {"spaces": public_spaces(), "buildable": buildable(), "movable": movable(), "cols": cols, "rows": rows}
+	space_rows = spaces()
+	return {
+		"spaces": public_spaces(),
+		"buildable": buildable(rows=space_rows),
+		"movable": movable(rows=space_rows),
+		"cols": cols,
+		"rows": rows,
+	}
 
 
 # --- Building in your own space (#2437)
@@ -427,63 +434,95 @@ BUILDER_KINDS = ("Meeting",)
 NEAR_TILES = 6
 
 
-def _with_owners(space):
+def with_owners(space):
 	"""A space row (name or dict) with its owners, as `spaces()` gives them."""
 	name = space if isinstance(space, str) else space.name
 	return next((s for s in spaces() if s.name == name), None)
 
 
+def builders_of(rows):
+	"""{space name: users who may build there besides Map Editors}: its owners and the linked
+	record's people (the team's lead, co-lead and members; the department's employees). Personal
+	and Office spaces: only their owners. A few bulk queries, however many spaces."""
+	teams = {s.link_name for s in rows if s.space_type == "Team" and s.link_name}
+	departments = {s.link_name for s in rows if s.space_type == "Department" and s.link_name}
+	team_employees = {team: set() for team in teams}
+	if teams:
+		for row in frappe.get_all(
+			"Team Members", filters={"parenttype": "Team", "parent": ("in", list(teams))}, fields=["parent", "employee"]
+		):
+			team_employees[row.parent].add(row.employee)
+		for row in frappe.get_all(
+			"Team", filters={"name": ("in", list(teams))}, fields=["name", "team_lead", "co_team_lead"]
+		):
+			team_employees[row.name].update(e for e in (row.team_lead, row.co_team_lead) if e)
+	employees = set().union(*team_employees.values()) if team_employees else set()
+	user_of, department_users = {}, {d: set() for d in departments}
+	if employees or departments:
+		filters = [["status", "=", "Active"]]
+		or_filters = []
+		if employees:
+			or_filters.append(["name", "in", list(employees)])
+		if departments:
+			or_filters.append(["department", "in", list(departments)])
+		for row in frappe.get_all(
+			"Employee", filters=filters, or_filters=or_filters, fields=["name", "user_id", "department"]
+		):
+			user_of[row.name] = row.user_id
+			if row.department in department_users:
+				department_users[row.department].add(row.user_id)
+	result = {}
+	for s in rows:
+		users = set(s.owners or [])
+		if s.space_type == "Team" and s.link_name:
+			users.update(user_of.get(e) for e in team_employees.get(s.link_name, ()))
+		if s.space_type == "Department" and s.link_name:
+			users.update(department_users.get(s.link_name, ()))
+		users.discard(None)
+		users.discard("")
+		result[s.name] = users
+	return result
+
+
 def builders(space):
-	"""Who may build in a space besides Map Editors: its owners and the linked record's people
-	(the team's lead, co-lead and members; the department's employees). Personal and Office
-	spaces: only their owners."""
-	users = set(space.owners or [])
-	employees = []
-	if space.space_type == "Team" and space.link_name:
-		employees = frappe.get_all(
-			"Team Members", filters={"parenttype": "Team", "parent": space.link_name}, pluck="employee"
-		)
-		lead, co_lead = frappe.db.get_value("Team", space.link_name, ["team_lead", "co_team_lead"]) or (None, None)
-		employees += [e for e in (lead, co_lead) if e]
-	if employees:
-		users.update(frappe.get_all("Employee", filters={"name": ("in", employees), "status": "Active"}, pluck="user_id"))
-	if space.space_type == "Department" and space.link_name:
-		users.update(
-			frappe.get_all("Employee", filters={"department": space.link_name, "status": "Active"}, pluck="user_id")
-		)
-	users.discard(None)
-	users.discard("")
-	return users
+	"""Who may build in one space besides Map Editors (see `builders_of`)."""
+	return builders_of([space])[space.name]
 
 
-def buildable(user=None):
+def buildable(user=None, rows=None):
 	"""Names of the spaces this user may build in (every space for Map Editors)."""
 	user = user or frappe.session.user
-	rows = spaces()
+	rows = spaces() if rows is None else rows
 	if _ophice().can_edit_map(user):
 		return [s.name for s in rows]
-	return [s.name for s in rows if user in builders(s)]
+	allowed = builders_of(rows)
+	return [s.name for s in rows if user in allowed[s.name]]
 
 
-def movable(user=None):
+def movable(user=None, rows=None):
 	"""Names of the spaces this user may move: their own (owner), every space for Map Editors."""
 	user = user or frappe.session.user
-	rows = spaces()
+	rows = spaces() if rows is None else rows
 	if _ophice().can_edit_map(user):
 		return [s.name for s in rows]
 	return [s.name for s in rows if user in (s.owners or [])]
 
 
 def require_may_build(kind, area=None):
-	"""Before anything else in save_area: refuse people who may not build at all (map editors
-	may; everyone else only meeting areas, with a space to build in, and the area's own space)."""
+	"""Before anything else in save_area: refuse people who may not build at all. Map editors
+	may; everyone else only meeting areas (also the area as it is now: a start, guest or cockpit
+	area stays with map editors), with a space to build in, and the area's own space."""
 	if _ophice().can_edit_map():
 		return
-	if kind not in BUILDER_KINDS:
+	stored = frappe.db.get_value("Ophice Area", area, ["kind", "space"], as_dict=True) if area else None
+	if kind not in BUILDER_KINDS or (stored and (stored.kind or "Meeting") not in BUILDER_KINDS):
 		frappe.throw(_("Only Ophice map editors can place this kind of area."), frappe.PermissionError)
-	mine = buildable()
-	current = frappe.db.get_value("Ophice Area", area, "space") if area else None
-	if not mine or (area and current not in mine):
+	if stored:
+		row = with_owners(stored.space) if stored.space else None
+		allowed = bool(row) and frappe.session.user in builders(row)
+	else:
+		allowed = bool(buildable())
+	if not allowed:
 		frappe.throw(_("You can only build inside your own spaces."), frappe.PermissionError)
 
 
@@ -496,13 +535,24 @@ def require_builder(space, kind, area=None):
 	user = frappe.session.user
 	if kind not in BUILDER_KINDS:
 		frappe.throw(_("Only Ophice map editors can place this kind of area."), frappe.PermissionError)
-	targets = [space.name if space else None]
+	targets = {space.name if space else None}
 	if area:
-		targets.append(frappe.db.get_value("Ophice Area", area, "space"))
-	for name in targets:
-		row = _with_owners(name) if name else None
-		if not row or user not in builders(row):
-			frappe.throw(_("You can only build inside your own spaces."), frappe.PermissionError)
+		targets.add(frappe.db.get_value("Ophice Area", area, "space"))
+	rows = [with_owners(name) if name else None for name in targets]
+	if not all(rows):
+		frappe.throw(_("You can only build inside your own spaces."), frappe.PermissionError)
+	allowed = builders_of(rows)
+	if any(user not in allowed[row.name] for row in rows):
+		frappe.throw(_("You can only build inside your own spaces."), frappe.PermissionError)
+
+
+def _lock_land():
+	"""Claims and moves take land one at a time: lock the grid's row, so two people can't both
+	find the same free spot before either has saved (#2437)."""
+	ophice = _ophice()
+	frappe.db.sql(
+		"select name from `tabDefaultValue` where parent='__default' and defkey=%s for update", ophice.GRID_KEY
+	)
 
 
 # --- Claim a personal space
@@ -609,7 +659,7 @@ def _grow_grid(cols, rows):
 	ophice = _ophice()
 	now_cols, now_rows = ophice._grid()
 	if cols > now_cols or rows > now_rows:
-		ophice._store_grid(max(cols, now_cols), max(rows, now_rows))
+		ophice._store_grid(max(cols, now_cols), max(rows, now_rows), after_commit=True)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -623,16 +673,14 @@ def claim_space(x, y):
 	frappe.db.get_value("User", user, "name", for_update=True)
 	if personal_space_of(user):
 		frappe.throw(_("You already have a personal space."))
+	_lock_land()
 	width, height = default_sizes()["Personal"]
-	x, y = frappe.utils.cint(x), frappe.utils.cint(y)
-	(_cmin, cmax), (_rmin, rmax) = ophice.GRID_LIMITS
-	if x < 0 or y < 0 or x + width > cmax or y + height > rmax:
-		frappe.throw(_("This spot is not on the map."))
-	rect = {"x": x, "y": y, "width": width, "height": height}
-	clash = next((s for s in _space_rows() if overlap(rect, s)), None)
-	if clash:
-		frappe.throw(_("This overlaps the space {0}.").format(clash.space_name))
-	_grow_grid(x + width, y + height)
+	# Only the spot the system suggests (shown on the map before confirming): nobody grows the
+	# map for everyone by picking a far corner. Someone else may have taken it in between.
+	rect, (cols, rows) = suggest_spot(width, height, _personal_anchors(user))
+	if (rect["x"], rect["y"]) != (frappe.utils.cint(x), frappe.utils.cint(y)):
+		frappe.throw(_("This spot is no longer free. Look at the new suggestion."))
+	_grow_grid(cols, rows)
 	doc = frappe.get_doc(
 		{
 			"doctype": SPACE_DOCTYPE,
@@ -658,6 +706,7 @@ def move_space(name, x, y):
 		frappe.throw(_("This space no longer exists."))
 	if name not in movable():
 		frappe.throw(_("Only the space's owners can move it."), frappe.PermissionError)
+	_lock_land()
 	doc = frappe.get_doc(SPACE_DOCTYPE, name)
 	dx = frappe.utils.cint(x) - frappe.utils.cint(doc.x)
 	dy = frappe.utils.cint(y) - frappe.utils.cint(doc.y)
@@ -674,7 +723,8 @@ def move_space(name, x, y):
 				points = json.loads(area.points)
 				values["points"] = json.dumps([[p[0] + dx, p[1] + dy] for p in points], separators=(",", ":"))
 			except (TypeError, ValueError, IndexError):
-				pass
+				# Moving the box without its corners would tear the area apart.
+				frappe.throw(_("The area {0} has broken corner points. Ask a map editor.").format(area.name))
 		frappe.db.set_value("Ophice Area", area.name, values)
 	ophice._publish(ophice.EVENT_AREAS, {"areas": ophice._public_areas()})
 	return name

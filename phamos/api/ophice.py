@@ -266,11 +266,14 @@ def set_grid(cols, rows):
 	return {"cols": cols, "rows": rows}
 
 
-def _store_grid(cols, rows):
-	"""Store the grid size and tell every map (also when a claimed space grows it, #2437)."""
+def _store_grid(cols, rows, after_commit=False):
+	"""Store the grid size and tell every map (also when a claimed space grows it, #2437: then
+	only after commit, so a failed claim doesn't show a bigger grid)."""
 	frappe.db.set_default(GRID_KEY, json.dumps({"cols": cols, "rows": rows}, separators=(",", ":")))
 	frappe.local.ophice_grid = None
-	_publish(EVENT_GRID, {"cols": cols, "rows": rows, "by": frappe.session.user})
+	frappe.publish_realtime(
+		EVENT_GRID, {"cols": cols, "rows": rows, "by": frappe.session.user}, after_commit=after_commit
+	)
 
 
 def _clamp(value, cells):
@@ -474,6 +477,8 @@ def get_space():
 	online = [c for c in _online(exclude=user) if c["user"] not in dummy_users]
 	present = dummy_users | {c["user"] for c in online} | {user}
 	arriving = _arriving(user)
+	# Spaces read once for "where may I build / move" below (#2437).
+	space_rows = ophice_spaces.spaces()
 	if arriving:
 		# Came in: the chip lands in the start space.
 		position = _start_spot(user)
@@ -508,8 +513,8 @@ def get_space():
 		"spaces": ophice_spaces.public_spaces(),
 		"space_sizes": ophice_spaces.default_sizes(),
 		# Where I may build and which spaces I may move (#2437); whether I can still claim my own.
-		"buildable_spaces": ophice_spaces.buildable(user),
-		"movable_spaces": ophice_spaces.movable(user),
+		"buildable_spaces": ophice_spaces.buildable(user, rows=space_rows),
+		"movable_spaces": ophice_spaces.movable(user, rows=space_rows),
 		"can_claim_space": not ophice_spaces.personal_space_of(user),
 		# Everyone's flags (#2130), and how mine looks while it waits in the sidebar.
 		"flags": _flags(),
@@ -1941,8 +1946,9 @@ def save_area(
 	everyone else meeting areas inside the spaces they may build in (#2437)."""
 	_require_user()
 	ophice_spaces.require_may_build(kind, area=name)
-	# Raven channels stay with map editors (they pick from every channel of the site).
-	if raven_channel and not can_edit_map():
+	# Raven channels stay with map editors (they pick from every channel of the site): nobody
+	# else sets or clears one.
+	if raven_channel is not None and not can_edit_map():
 		frappe.throw(_("Only Ophice map editors can give an area a Raven channel."), frappe.PermissionError)
 	if chat_mode not in CHAT_MODES:
 		frappe.throw(_("Unknown chat mode."))
@@ -2044,7 +2050,7 @@ def delete_area(name):
 	if frappe.db.exists(AREA_DOCTYPE, name):
 		kind = frappe.db.get_value(AREA_DOCTYPE, name, "kind") or "Meeting"
 		space = frappe.db.get_value(AREA_DOCTYPE, name, "space")
-		ophice_spaces.require_builder(ophice_spaces._with_owners(space) if space else None, kind, area=name)
+		ophice_spaces.require_builder(ophice_spaces.with_owners(space) if space else None, kind, area=name)
 		# Its chat goes with it: the batches only make sense inside the area.
 		for batch in frappe.get_all(BATCH_DOCTYPE, filters={"area": name}, pluck="name"):
 			_burn_batch(frappe.get_doc(BATCH_DOCTYPE, batch))
