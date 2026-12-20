@@ -3,8 +3,12 @@
 		The chat of the channel space I stand in: compact and see-through over the map, my messages
 		on the right, the others' on the left in their colour. Dragged by its top strip, like Phriend;
 		the place is remembered in this browser. In a meeting's column it sits docked.
-		A click on a message opens its thread beside the channel (PM, 2026-12-20): the box grows to
-		twice its width, so the channel stays in view; the cross closes the thread again.
+		A click on a message opens its thread over the channel, like answering in iMessage (PM,
+		2026-12-20): the message is lifted above the dimmed, blurred channel, its replies and a reply
+		field below it. A click on the dimmed space or the cross switches back to the channel.
+		Or side by side (to compare, a switch in the top strip): the box widens, the channel shrinks
+		to a compact column on the left, and the message answered is marked there, pointing at the
+		thread, which is edged in the same colour.
 	-->
 	<section
 		ref="box"
@@ -15,7 +19,7 @@
 				? { '--area-h': hue ?? 210 }
 				: {
 						...(place ? { left: `${place.left}px`, top: `${place.top}px` } : { left: '12px', bottom: '56px' }),
-						width: `${size.width * panes}px`,
+						width: `${side ? Math.round(size.width * SIDE_GROWTH) : size.width}px`,
 						height: `${size.height}px`,
 						'--area-h': hue ?? 210,
 					}
@@ -31,12 +35,27 @@
 		>
 			<FeatherIcon name="message-circle" class="h-3 w-3 flex-shrink-0" />
 			<span class="min-w-0 flex-1 truncate">{{ title }}</span>
+			<!-- Two ways to show a thread, to compare (PM, 2026-12-20): over the channel or beside it. -->
+			<button
+				type="button"
+				class="rounded p-0.5 opacity-70 hover:bg-white/15 hover:opacity-100"
+				:title="look === 'side' ? __('Threads open beside the channel; click to open them over it') : __('Threads open over the channel; click to open them beside it')"
+				data-testid="channel-chat-thread-look"
+				@pointerdown.stop
+				@click="toggleLook"
+			>
+				<FeatherIcon :name="look === 'side' ? 'columns' : 'layers'" class="h-3 w-3" />
+			</button>
 			<FeatherIcon v-if="!docked" name="move" class="h-3 w-3 flex-shrink-0 opacity-50" />
 		</header>
-		<div class="flex min-h-0 flex-1">
-			<!-- The channel: stays as it is while a thread is open beside it. -->
-			<div class="flex min-w-0 flex-1 basis-0 flex-col">
-				<div ref="list" class="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 py-1.5">
+		<div class="relative flex min-h-0 flex-1">
+			<!-- The channel: stays underneath, dimmed and blurred, while a thread is open over it. -->
+			<div
+				class="flex min-w-0 flex-col"
+				:class="side ? 'channel-chat__compact flex-none' : ['flex-1', { 'channel-chat__under': thread }]"
+				:inert="thread && !side ? true : undefined"
+			>
+				<div ref="list" class="min-h-0 flex-1 space-y-1 overflow-y-auto py-1.5" :class="side ? 'pl-2 pr-3' : 'px-2'">
 					<p v-if="!messages.length" class="opacity-70">{{ __("Nothing said here yet.") }}</p>
 					<ChannelChatMessage
 						v-for="m in messages"
@@ -46,6 +65,7 @@
 						:name-of="nameOf"
 						clickable
 						:open="thread?.root.name === m.name"
+						:compact="side"
 						@open="openThread(m)"
 					/>
 				</div>
@@ -61,11 +81,18 @@
 					/>
 				</form>
 			</div>
-			<!-- The open thread, beside the channel. -->
-			<div v-if="thread" class="flex min-w-0 flex-1 basis-0 flex-col border-l border-white/15" data-testid="channel-chat-thread">
-				<div class="flex flex-shrink-0 items-center gap-1.5 border-b border-white/10 px-2.5 py-0.5 font-semibold">
+			<!-- The open thread, over the channel. -->
+			<Transition name="channel-thread">
+			<div
+				v-if="thread"
+				class="flex flex-col"
+				:class="side ? 'channel-chat__side min-w-0 flex-1' : 'channel-chat__thread absolute inset-0'"
+				data-testid="channel-chat-thread"
+				@click.self="!side && closeThread()"
+			>
+				<div class="flex flex-shrink-0 items-center gap-1.5 px-2.5 py-0.5 font-semibold" @click.self="!side && closeThread()">
 					<FeatherIcon name="corner-down-right" class="h-3 w-3 flex-shrink-0 opacity-70" />
-					<span class="min-w-0 flex-1 truncate">{{ __("Thread") }}</span>
+					<span class="min-w-0 flex-1 truncate opacity-80">{{ thread.messages.length === 1 ? __("1 reply") : __("{0} replies", [thread.messages.length]) }}</span>
 					<button
 						type="button"
 						class="-mr-1 rounded p-0.5 hover:bg-white/15"
@@ -76,7 +103,8 @@
 						<FeatherIcon name="x" class="h-3 w-3" />
 					</button>
 				</div>
-				<div ref="threadList" class="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 py-1.5">
+				<div ref="threadList" class="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 py-1.5" @click.self="!side && closeThread()">
+					<!-- The message answered, lifted above the rest. -->
 					<div class="channel-chat__root">
 						<ChannelChatMessage :message="thread.root" :me="me" :name-of="nameOf" />
 					</div>
@@ -96,6 +124,7 @@
 					/>
 				</form>
 			</div>
+			</Transition>
 		</div>
 		<!-- Resize (#2414): the corner bottom right, like a window; remembered with the place. -->
 		<span
@@ -144,8 +173,28 @@ const list = ref(null)
 const threadList = ref(null)
 const input = ref(null)
 const replyInput = ref(null)
-// With a thread open the box holds two panes side by side, each as wide as the chat alone.
-const panes = computed(() => (props.thread && !props.docked ? 2 : 1))
+// How a thread shows: "over" the channel (iMessage-like) or "side" by side; remembered here.
+const LOOK_KEY = "phamos_ophice_channel_thread_look"
+// Side by side the box grows by this much; the channel keeps a compact column of it.
+const SIDE_GROWTH = 1.7
+const look = ref(readLook())
+function readLook() {
+	try {
+		return localStorage.getItem(LOOK_KEY) === "side" ? "side" : "over"
+	} catch {
+		return "over"
+	}
+}
+function toggleLook() {
+	look.value = look.value === "side" ? "over" : "side"
+	try {
+		localStorage.setItem(LOOK_KEY, look.value)
+	} catch {
+		// Not remembered: the next page starts with threads over the channel.
+	}
+}
+const side = computed(() => Boolean(props.thread) && look.value === "side")
+
 const box = ref(null)
 const dragging = ref(false)
 // { left, top } in px inside the map, once dragged; null: the corner bottom left.
@@ -208,18 +257,17 @@ function startResize(event) {
 	const el = box.value
 	// From the corner default (bottom: 56px) to a fixed top left, so growing goes down and right.
 	if (!place.value) place.value = { left: el.offsetLeft, top: el.offsetTop }
-	// The corner sizes each pane: with a thread open the box is two of them wide.
-	resizeFrom = { x: event.clientX, y: event.clientY, width: el.offsetWidth / panes.value, height: el.offsetHeight }
+	resizeFrom = { x: event.clientX, y: event.clientY, width: el.offsetWidth, height: el.offsetHeight }
 	resizing.value = true
 	window.addEventListener("pointermove", onResize)
 	window.addEventListener("pointerup", endResize, { once: true })
 }
 function onResize(event) {
 	const parent = box.value?.offsetParent
-	const maxW = parent ? (parent.clientWidth - place.value.left - MARGIN) / panes.value : Infinity
+	const maxW = parent ? parent.clientWidth - place.value.left - MARGIN : Infinity
 	const maxH = parent ? parent.clientHeight - place.value.top - MARGIN : Infinity
 	size.value = {
-		width: Math.round(Math.max(MIN_SIZE.width, Math.min(maxW, resizeFrom.width + (event.clientX - resizeFrom.x) / panes.value))),
+		width: Math.round(Math.max(MIN_SIZE.width, Math.min(maxW, resizeFrom.width + event.clientX - resizeFrom.x))),
 		height: Math.round(Math.max(MIN_SIZE.height, Math.min(maxH, resizeFrom.height + event.clientY - resizeFrom.y))),
 	}
 }
@@ -287,8 +335,11 @@ function threadToBottom() {
 }
 watch(() => [props.messages.length, props.title], toBottom, { immediate: true })
 watch(() => [props.thread?.root.name, props.thread?.messages.length, props.thread?.loading], threadToBottom)
-// Twice as wide with a thread: keep the box on the map.
-watch(panes, () => nextTick(keepInView))
+// Wider side by side: keep the box on the map; the answered message stays in view in its column.
+watch(side, (now) => {
+	nextTick(keepInView)
+	if (now) nextTick(() => list.value?.querySelector(".channel-msg--open")?.scrollIntoView({ block: "nearest" }))
+})
 watch(
 	() => props.focusToken,
 	(token) => token && focus(input)
@@ -337,10 +388,43 @@ watch(
 .channel-chat__input:focus {
 	background: rgba(0, 0, 0, 0.5);
 }
-/* In a thread, the message it hangs on, set apart from the replies. */
+/* A thread open: the channel stays underneath, out of focus (as iMessage behind an answer). */
+.channel-chat__under {
+	filter: blur(3px);
+	opacity: 0.45;
+	pointer-events: none;
+}
+.channel-chat__thread {
+	background: hsl(var(--area-h) 45% 10% / 0.45);
+}
+/* Side by side: the channel as a compact column, the thread edged in the colour that marks the
+   message it belongs to. */
+.channel-chat__compact {
+	width: 38%;
+}
+.channel-chat__side {
+	border-left: 2px solid hsl(var(--area-h) 85% 72%);
+	background: hsl(var(--area-h) 45% 12% / 0.35);
+}
+/* The message answered, lifted above the rest. */
 .channel-chat__root {
-	padding-bottom: 0.375rem;
+	padding-bottom: 0.5rem;
 	margin-bottom: 0.25rem;
-	border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+	filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.5));
+}
+.channel-thread-enter-active,
+.channel-thread-leave-active {
+	transition: opacity 0.15s ease, transform 0.15s ease;
+}
+.channel-thread-enter-from,
+.channel-thread-leave-to {
+	opacity: 0;
+	transform: scale(0.97);
+}
+@media (prefers-reduced-motion: reduce) {
+	.channel-thread-enter-active,
+	.channel-thread-leave-active {
+		transition: none;
+	}
 }
 </style>

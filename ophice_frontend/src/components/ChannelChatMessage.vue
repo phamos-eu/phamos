@@ -3,7 +3,7 @@
 	<div class="flex flex-col" :class="mine ? 'items-end' : 'items-start'">
 		<div
 			class="channel-msg max-w-[85%] rounded-lg px-2 py-1 leading-snug"
-			:class="{ 'channel-msg--mine': mine, 'channel-msg--open': open, 'channel-msg--click': clickable }"
+			:class="{ 'channel-msg--mine': mine, 'channel-msg--open': open, 'channel-msg--click': clickable, 'channel-msg--compact': compact }"
 			:style="mine ? null : { '--hue': ringHue(message.owner) }"
 			:title="clickable ? __('Click to reply in a thread') : ''"
 			data-testid="channel-chat-message"
@@ -13,7 +13,7 @@
 				<span v-if="!mine" class="channel-msg__name font-semibold">{{ message.full_name || nameOf(message.owner) }}</span>
 				<span class="text-[10px] opacity-60">{{ time }}</span>
 			</div>
-			<div class="whitespace-pre-wrap break-words">{{ message.text }}</div>
+			<div class="break-words" :class="compact && !open ? 'channel-msg__clamp' : 'whitespace-pre-wrap'">{{ message.text }}</div>
 		</div>
 		<!-- A thread on it, as in Raven: how many replies (a click opens it too). -->
 		<button
@@ -40,8 +40,10 @@ const props = defineProps({
 	nameOf: { type: Function, required: true },
 	/** In the channel: a click opens the message's thread. In a thread: just a message. */
 	clickable: { type: Boolean, default: false },
-	/** Its thread is the one open beside the channel. */
+	/** Its thread is the one open (beside or over the channel). */
 	open: { type: Boolean, default: false },
+	/** In the narrow channel column beside a thread: two lines at most (the open one in full). */
+	compact: { type: Boolean, default: false },
 })
 const emit = defineEmits(["open"])
 
@@ -75,9 +77,29 @@ function onClick() {
 .channel-msg--click:hover {
 	outline: 1px solid rgba(255, 255, 255, 0.35);
 }
-/* The message whose thread is open beside it. */
+/* The message whose thread is open: marked in the colour that edges the thread. */
 .channel-msg--open {
-	outline: 1px solid rgba(255, 255, 255, 0.8);
+	outline: 2px solid hsl(var(--area-h, 210) 85% 72%);
+}
+/* Beside a thread it points at it. */
+.channel-msg--compact {
+	max-width: 100%;
+	position: relative;
+}
+.channel-msg--compact.channel-msg--open::after {
+	content: "";
+	position: absolute;
+	top: 50%;
+	right: -9px;
+	transform: translateY(-50%);
+	border: 6px solid transparent;
+	border-left-color: hsl(var(--area-h, 210) 85% 72%);
+}
+.channel-msg__clamp {
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
 }
 .channel-msg__replies {
 	color: hsl(var(--area-h, 210) 80% 80%);
