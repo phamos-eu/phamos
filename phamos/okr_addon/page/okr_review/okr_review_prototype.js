@@ -1,6 +1,6 @@
 // PROTOTYPE for phamos/phamos#2363 (OKR review mode). Throwaway: do not merge.
-// Question: which layout fits a regular OKR review? Four variants on the existing OKR Review page,
-// switchable with ?variant=A|B|C|D (empty = the page as it is today), the bar at the bottom, or the
+// Question: which layout fits a regular OKR review? Five variants on the existing OKR Review page,
+// switchable with ?variant=A|B|C|D|E (empty = the page as it is today), the bar at the bottom, or the
 // left and right arrow keys. ?data=site shows this site's OKRs instead of the sample data.
 // Nothing is saved: updates live in the browser until a reload. The "Saved in this test" list shows them.
 
@@ -10,6 +10,7 @@ const OKRP_VARIANTS = {
 	B: "One by one",
 	C: "Review desk",
 	D: "Gaps board",
+	E: "Overview + desk",
 };
 const OKRP_DUE_DAYS = 7;
 const okrp_esc = (value) => frappe.utils.escape_html(value == null ? "" : String(value));
@@ -78,6 +79,7 @@ class OkrReviewPrototype {
 		this.a = { person: me ? me[0] : "" };
 		this.b = { index: 0, person: this.a.person, queue: null, result: {} };
 		this.c = { scope: department ? `d:${department}` : "", order: "urgent", okr: null };
+		this.e = { screen: "overview", scope: this.c.scope, order: "urgent", okr: null };
 		this.drafts = {};
 		this.log = [];
 		this.reviewed.clear();
@@ -399,9 +401,9 @@ class OkrReviewPrototype {
 
 	// ---------------------------------------------------------------- C: queue left, one OKR right
 
-	c_queue() {
-		const kind = this.c.scope.slice(0, 1);
-		const value = this.c.scope.slice(2);
+	c_queue(s = this.c) {
+		const kind = s.scope.slice(0, 1);
+		const value = s.scope.slice(2);
 		const okrs = this.okrs.filter(
 			(okr) =>
 				(okr.status !== "done" || this.reviewed.has(okr.name)) &&
@@ -409,14 +411,14 @@ class OkrReviewPrototype {
 					(kind === "d" && okr.department === value) ||
 					(kind === "p" && okr.responsible_person === value))
 		);
-		if (this.c.order === "tree") return okrs;
+		if (s.order === "tree") return okrs;
 		// The order stays as it was at the start, also when a save changes a status
-		this.c.rank ||= Object.fromEntries(
+		s.rank ||= Object.fromEntries(
 			[...this.okrs]
 				.sort((x, y) => this.by_urgency(x, y))
 				.map((okr, index) => [okr.name, index])
 		);
-		return okrs.sort((x, y) => this.c.rank[x.name] - this.c.rank[y.name]);
+		return okrs.sort((x, y) => s.rank[x.name] - s.rank[y.name]);
 	}
 
 	depth(okr) {
@@ -630,6 +632,212 @@ class OkrReviewPrototype {
 			.join(", ");
 	}
 
+	// ---------------------------------------------------------------- E: overview (D) opens a review desk (C) with A's rows
+
+	// Muted status word; only overdue gets a colour
+	e_status(status) {
+		return status === "overdue"
+			? `<span class="okr-review-late">overdue</span>`
+			: `<span class="okrp-muted">${okrp_esc(status)}</span>`;
+	}
+
+	e_open(scope, okr = null) {
+		Object.assign(this.e, { screen: "review", scope, okr, rank: null });
+		window.scrollTo(0, 0);
+	}
+
+	variant_E() {
+		return this.e.screen === "review" ? this.e_review() : this.e_overview();
+	}
+
+	e_overview() {
+		const rows = [null, ...this.departments].map((name) => this.e_row(name)).join("");
+		const missing = this.missing(this.krs).length;
+		const first = this.krs
+			.filter((kr) => kr.status === "overdue" || (kr.confidence && kr.confidence < 50))
+			.sort((x, y) => flt(x.confidence) - flt(y.confidence))
+			.slice(0, 5)
+			.map((kr) => {
+				const okr = this.okr_by_name[kr.okr];
+				return `<li><a href="#" data-eopen="" data-eokr="${okrp_esc(okr.name)}">${okrp_esc(
+					okr.title
+				)} › ${okrp_esc(kr.title)}</a> ${this.e_status(kr.status)}
+					<span class="okrp-muted">· confidence ${okrp_num(kr.confidence)} % · ${this.ago(kr)}</span></li>`;
+			})
+			.join("");
+		const me = this.people.find(([user]) => user === this.a.person);
+		return `
+			<div class="okrp-head">
+				<h4 class="okrp-title">OKR overview</h4>
+				<span class="okrp-muted">${
+					missing
+						? `${missing} key results without an update for ${OKRP_DUE_DAYS} days`
+						: "All key results are up to date"
+				}</span>
+				<span class="okrp-grow"></span>
+				<a href="#" data-eopen="">All OKRs</a>
+				${
+					me
+						? `<button class="btn btn-default btn-sm" data-eopen="p:${okrp_esc(
+								me[0]
+						  )}">Review my OKRs</button>`
+						: ""
+				}
+			</div>
+			<table class="table okrp-table">
+				<colgroup><col style="width:20%"><col style="width:9%"><col style="width:9%">
+					<col style="width:9%"><col style="width:9%"><col style="width:12%"><col style="width:32%"></colgroup>
+				<thead><tr><th>Department</th><th>Overdue</th><th>Behind</th><th>On track</th>
+					<th>Done</th><th>Confidence</th><th>No update for ${OKRP_DUE_DAYS} days</th></tr></thead>
+				<tbody>${rows}</tbody>
+			</table>
+			${
+				first
+					? `<h5 class="okrp-muted">Look at these first</h5><ul class="okrp-worst">${first}</ul>`
+					: ""
+			}
+			<div class="okrp-muted" style="margin-top:8px">Viewing as ${okrp_esc(
+				me ? me[1] : "nobody"
+			)} (change it in A)</div>`;
+	}
+
+	// One department; null = OKRs without a department, such as the company's
+	e_row(department) {
+		const okrs = this.okrs.filter((okr) => (okr.department || null) === department);
+		if (!okrs.length) return "";
+		const krs = okrs.flatMap((okr) => this.krs_of(okr));
+		const cells = ["overdue", "behind", "on track", "done"]
+			.map((status) => {
+				const count = krs.filter((kr) => kr.status === status).length;
+				if (!count) return `<td class="okrp-muted">0</td>`;
+				return status === "overdue"
+					? `<td class="okr-review-late"><b>${count}</b></td>`
+					: `<td>${count}</td>`;
+			})
+			.join("");
+		const name = department
+			? `<a href="#" data-eopen="d:${okrp_esc(department)}">${okrp_esc(department)}</a>`
+			: `<span class="okrp-muted">No department</span>`;
+		const people = this.d_people(krs).replace(/data-person="/g, 'data-eopen="p:');
+		return `<tr><td>${name}</td>${cells}<td>${this.d_confidence(krs)}</td>
+			<td>${people || `<span class="okrp-muted">All up to date</span>`}</td></tr>`;
+	}
+
+	e_review() {
+		const queue = this.c_queue(this.e);
+		const okr = queue.find((item) => item.name === this.e.okr) || queue[0];
+		this.e.okr = okr?.name;
+		const done = queue.filter((item) => this.reviewed.has(item.name)).length;
+		const scopes = [
+			["", "All OKRs"],
+			...this.departments.map((name) => [`d:${name}`, `Department: ${name}`]),
+			...this.people.map(([user, name]) => [`p:${user}`, `Person: ${name}`]),
+		];
+		const orders = [
+			["urgent", "Most urgent first"],
+			["tree", "Company first (tree)"],
+		];
+		const list = queue
+			.map((item) => {
+				const indent = this.e.order === "tree" ? 10 + this.depth(item) * 14 : 10;
+				return `<button class="okrp-item ${item === okr ? "active" : ""}"
+					data-eokr="${okrp_esc(item.name)}" style="padding-left:${indent}px">
+					<span>${okrp_esc(item.title)}${
+					this.reviewed.has(item.name) ? ` <span class="okrp-ok">✓</span>` : ""
+				}</span>
+					<span class="okrp-muted">${okrp_esc(item.responsible_name || "Nobody")} · ${this.e_status(
+					item.status
+				)}</span></button>`;
+			})
+			.join("");
+		return `
+			<div class="okrp-head">
+				<a href="#" data-act="overview-e">← Overview</a>
+				${this.select("e.scope", scopes)}
+				${this.select("e.order", orders)}
+				<span class="okrp-grow"></span>
+				<span class="okrp-muted">${done} of ${queue.length} reviewed</span>
+			</div>
+			<div class="okrp-desk">
+				<div class="okrp-queue">${list}</div>
+				<div class="okrp-panel">${okr ? this.e_panel(okr) : "No OKRs in this review."}</div>
+			</div>`;
+	}
+
+	e_panel(okr) {
+		const parent = this.okr_by_name[okr.parent_okr];
+		const krs = this.krs_of(okr);
+		const due = this.days_since(okr.target_date);
+		const when =
+			due === null
+				? "no due date"
+				: due > 0
+				? `<span class="okr-review-late">due ${due} days ago</span>`
+				: `due ${okrp_date(okr.target_date)}`;
+		const facts = [
+			okrp_esc(okr.responsible_name || "No responsible person"),
+			parent ? `part of ${okrp_esc(parent.title)}` : okrp_esc(okr.okr_type || ""),
+			when,
+			`progress ${Math.round(okr.progress)} %`,
+			`confidence ${okr.confidence ? `${Math.round(okr.confidence)} %` : "–"}`,
+		].filter(Boolean);
+		const table = `
+			<table class="table okrp-table">
+				<colgroup><col style="width:28%"><col style="width:19%"><col style="width:14%">
+					<col style="width:26%"><col style="width:13%"></colgroup>
+				<thead><tr><th>Key result</th><th>Current / target</th><th>Confidence</th>
+					<th>Note</th><th></th></tr></thead>
+				<tbody>${krs.map((kr) => this.e_kr(kr)).join("")}</tbody>
+			</table>`;
+		return `
+			<h4 class="okrp-title">${okrp_esc(okr.title)}</h4>
+			<div class="okrp-muted" style="margin-bottom:10px">${facts.join(" · ")}</div>
+			${krs.length ? table : `<div class="okr-review-empty">This OKR has no key results.</div>`}
+			<div class="okrp-foot">
+				<button class="btn btn-primary btn-sm" data-act="save-e">Save and next</button>
+				<a href="#" data-act="skip-e">Skip</a>
+				<span class="okrp-muted" data-count></span>
+			</div>`;
+	}
+
+	// A's row: title with the last note in grey, then the inputs
+	e_kr(kr) {
+		const note = kr.history[0]?.note || kr.notes;
+		const status = ["overdue", "behind"].includes(kr.status)
+			? ` · ${this.e_status(kr.status)}`
+			: "";
+		const info = `<td>${okrp_esc(kr.title)}<div class="okrp-muted">${this.ago(kr)}${
+			note ? `: ${okrp_esc(note)}` : ""
+		}${status}</div></td>`;
+		if (kr.fed)
+			return `<tr>${info}<td>${okrp_num(kr.percent)} %</td><td>${okrp_num(
+				kr.confidence
+			)} %</td><td colspan="2" class="okrp-muted">Calculated from child OKRs</td></tr>`;
+		return `<tr class="${this.is_changed(kr) ? "okrp-changed" : ""}" data-row="${okrp_esc(
+			kr.id
+		)}">${info}${this.input_cells(kr, 1)}<td>${this.same_button(kr)}</td></tr>`;
+	}
+
+	move_e(step) {
+		const queue = this.c_queue(this.e);
+		const index = queue.findIndex((okr) => okr.name === this.e.okr) + step;
+		if (index >= queue.length) {
+			frappe.show_alert({
+				message: __("That was the last OKR of this review."),
+				indicator: "green",
+			});
+			return;
+		}
+		this.e.okr = queue[Math.max(index, 0)].name;
+	}
+
+	save_e() {
+		const okr = this.okr_by_name[this.e.okr];
+		if (!okr || !this.save(this.krs_of(okr))) return;
+		this.reviewed.add(okr.name);
+		this.move_e(1);
+	}
+
 	// ---------------------------------------------------------------- events
 
 	show_count() {
@@ -666,6 +874,7 @@ class OkrReviewPrototype {
 			this[variant][key] = e.target.value;
 			if (variant === "b") this.b.queue = null;
 			if (variant === "c") this.c.okr = null;
+			if (variant === "e") this.e.okr = null;
 			this.render();
 		});
 		this.$view.on("click", "[data-okr]", (e) => {
@@ -690,14 +899,25 @@ class OkrReviewPrototype {
 			this.a.person = person;
 			return "A";
 		});
-		this.$view.on("click", "[data-act]", (e) => this.act(e.currentTarget.dataset.act));
+		// E: a link on the overview opens the review; a list entry picks the OKR
+		this.$view.on("click", "[data-eopen], [data-eokr]", (e) => {
+			e.preventDefault();
+			const { eopen, eokr } = e.currentTarget.dataset;
+			if (eopen !== undefined) this.e_open(eopen, eokr || null);
+			else this.e.okr = eokr;
+			this.render();
+		});
+		this.$view.on("click", "[data-act]", (e) => {
+			e.preventDefault();
+			this.act(e.currentTarget.dataset.act);
+		});
 		$(document).on("keydown.okrp", (e) => this.on_key(e));
 	}
 
 	on_key(e) {
 		if (frappe.get_route_str() !== "okr-review") return;
 		if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-			if (["A", "B", "C"].includes(this.variant))
+			if (["A", "B", "C", "E"].includes(this.variant))
 				this.act(`save-${this.variant.toLowerCase()}`);
 			return;
 		}
@@ -721,6 +941,9 @@ class OkrReviewPrototype {
 			"save-c": () => this.save_c(),
 			"skip-c": () => this.move_c(1),
 			"prev-c": () => this.move_c(-1),
+			"save-e": () => this.save_e(),
+			"skip-e": () => this.move_e(1),
+			"overview-e": () => (this.e.screen = "overview"),
 			reset: () => (this.source = null),
 		};
 		actions[action]();
@@ -854,6 +1077,10 @@ class OkrReviewPrototype {
 			.okrp a { text-decoration: underline; text-underline-offset: 3px; }
 			.okrp-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
 			.okrp-worst { padding-left: 18px; line-height: 2; }
+			.okrp-title { margin: 0; font-size: 16px; }
+			.okrp-grow { flex: 1; }
+			.okrp-desk .okrp-value input { width: 64px; }
+			.okrp-desk .btn-xs { white-space: nowrap; }
 			.okrp-bar { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 1020; display: flex; gap: 2px; padding: 5px; border-radius: 999px; background: #171717; box-shadow: 0 4px 16px rgba(0,0,0,.3); white-space: nowrap; max-width: 96vw; overflow-x: auto; }
 			.okrp-bar button { border: 0; background: none; color: #ddd; padding: 5px 11px; border-radius: 999px; font-size: 12px; }
 			.okrp-bar button:hover { color: #fff; background: #333; }
