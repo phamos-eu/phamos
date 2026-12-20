@@ -245,7 +245,8 @@ watch(
 		shape.value = shapeOf(area)
 		cockpit.value = area?.cockpit || ""
 		channel.value = ""
-		if (area) loadChannels()
+		// The channel list is for map editors only (#2437).
+		if (area && props.canEditMap) loadChannels()
 		title.value = area?.title || ""
 		url.value = area?.meeting_url || ""
 		chatMode.value = area?.chat_mode || "Saved"
