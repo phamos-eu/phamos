@@ -4,9 +4,9 @@
 		on the right, the others' on the left in their colour. Dragged by its top strip, like Phriend;
 		the place is remembered in this browser. In a meeting's column it sits docked.
 		A click on a message unfolds its thread in place (PM, 2026-12-20): one stays in the same chat,
-		only that message is lifted. The others shrink to the left, faded; the message is highlighted
-		and its replies open right below it. The one input then answers in the thread. A click on the
-		message (or the cross) folds it again.
+		only that message is lifted. The others shrink to the left, faded; the message and its replies
+		sit together in one framed card. The one input then answers in the thread. Back to the
+		channel: the card's back button, a click on any faded message, or Esc.
 	-->
 	<section
 		ref="box"
@@ -38,21 +38,42 @@
 		<div ref="list" class="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 py-1.5">
 			<p v-if="!messages.length" class="opacity-70">{{ __("Nothing said here yet.") }}</p>
 			<template v-for="m in messages" :key="m.name">
+				<!-- The unfolded thread: the message and its replies together, in one framed card. -->
+				<div v-if="thread?.root.name === m.name" ref="frame" class="channel-chat__frame" data-testid="channel-chat-thread">
+					<div class="channel-chat__frame-head flex items-center gap-1.5">
+						<button
+							type="button"
+							class="channel-chat__back flex items-center gap-1 rounded px-1.5 py-0.5 font-semibold"
+							:title="__('Back to the channel (Esc)')"
+							data-testid="channel-chat-thread-close"
+							@click="closeThread"
+						>
+							<FeatherIcon name="arrow-left" class="h-3 w-3" />
+							{{ __("Back to the channel") }}
+						</button>
+						<span class="ml-auto text-[10px] opacity-70">
+							{{ thread.messages.length === 1 ? __("1 reply") : __("{0} replies", [thread.messages.length]) }}
+						</span>
+					</div>
+					<div class="space-y-1 p-1.5">
+						<ChannelChatMessage :message="m" :me="me" :name-of="nameOf" />
+						<div class="channel-chat__replies space-y-1">
+							<ChannelChatMessage v-for="r in thread.messages" :key="r.name" :message="r" :me="me" :name-of="nameOf" />
+							<p v-if="thread.loading" class="opacity-70">{{ __("Loading…") }}</p>
+							<p v-else-if="!thread.messages.length" class="opacity-70">{{ __("No replies yet. Write the first one below.") }}</p>
+						</div>
+					</div>
+				</div>
+				<!-- Every other message: folded aside while a thread is open (a click goes back). -->
 				<ChannelChatMessage
+					v-else
 					:message="m"
 					:me="me"
 					:name-of="nameOf"
 					clickable
-					:open="thread?.root.name === m.name"
-					:compact="Boolean(thread) && thread.root.name !== m.name"
+					:compact="Boolean(thread)"
 					@open="toggleThread(m)"
 				/>
-				<!-- The unfolded thread: right below its message, edged in the space's colour. -->
-				<div v-if="thread?.root.name === m.name" ref="unfolded" class="channel-chat__unfold space-y-1" data-testid="channel-chat-thread">
-					<ChannelChatMessage v-for="r in thread.messages" :key="r.name" :message="r" :me="me" :name-of="nameOf" />
-					<p v-if="thread.loading" class="opacity-70">{{ __("Loading…") }}</p>
-					<p v-else-if="!thread.messages.length" class="opacity-70">{{ __("No replies yet. Write the first one below.") }}</p>
-				</div>
 			</template>
 		</div>
 		<form class="border-t border-white/15 p-1.5" @submit.prevent="submit">
@@ -62,6 +83,7 @@
 				<span class="min-w-0 flex-1 truncate">
 					{{ __("Replying to {0}", [thread.root.full_name || nameOf(thread.root.owner)]) }}
 				</span>
+				<span class="opacity-60">{{ __("Esc: back") }}</span>
 				<button
 					type="button"
 					class="rounded p-0.5 hover:bg-white/15"
@@ -77,7 +99,7 @@
 				v-model="draft"
 				class="channel-chat__input"
 				:placeholder="thread ? __('Reply in the thread… (Enter)') : __('Say something to everyone here… (Enter)')"
-				:title="__('Enter sends, Esc closes the chat')"
+				:title="thread ? __('Enter sends, Esc goes back to the channel') : __('Enter sends, Esc closes the chat')"
 				data-testid="channel-chat-input"
 				@keydown.esc.stop.prevent="close($event)"
 			/>
@@ -126,8 +148,8 @@ const MARGIN = 4
 const draft = ref("")
 const list = ref(null)
 const input = ref(null)
-// The unfolded thread's block (a ref inside v-for comes as a list).
-const unfolded = ref([])
+// The unfolded thread's card (a ref inside v-for comes as a list).
+const frame = ref([])
 
 const box = ref(null)
 const dragging = ref(false)
@@ -231,6 +253,8 @@ onBeforeUnmount(() => {
 // leaves the field (the meeting has its own Esc).
 const emit = defineEmits(["close", "open-thread", "close-thread"])
 function close(event) {
+	// In a thread, Esc goes back to the channel and the cursor stays (PM, 2026-12-20).
+	if (props.thread) return closeThread()
 	event.target.blur()
 	if (!props.docked) emit("close")
 }
@@ -238,9 +262,10 @@ function close(event) {
 function focus() {
 	nextTick(() => input.value?.focus({ preventScroll: true }))
 }
-// A click on a message unfolds its thread in place; on the unfolded one it folds it again.
+// A click on a message unfolds its thread in place; while one is open, a click on any of the
+// faded messages goes back to the channel.
 function toggleThread(message) {
-	if (props.thread?.root.name === message.name) return closeThread()
+	if (props.thread) return closeThread()
 	emit("open-thread", message)
 	focus()
 }
@@ -266,13 +291,13 @@ watch(() => [props.messages.length, props.title], () => !props.thread && toBotto
 watch(
 	() => props.thread?.root.name,
 	(name, before) => {
-		if (name) nextTick(() => list.value?.querySelector(".channel-msg--open")?.scrollIntoView({ block: "start", behavior: "smooth" }))
+		if (name) nextTick(() => frame.value?.[0]?.scrollIntoView({ block: "start", behavior: "smooth" }))
 		else if (before) toBottom()
 	}
 )
 watch(
 	() => [props.thread?.messages.length, props.thread?.loading],
-	() => nextTick(() => unfolded.value?.[0]?.scrollIntoView({ block: "nearest" }))
+	() => nextTick(() => frame.value?.[0]?.scrollIntoView({ block: "nearest" }))
 )
 watch(
 	() => props.focusToken,
@@ -322,11 +347,32 @@ watch(
 .channel-chat__input:focus {
 	background: rgba(0, 0, 0, 0.5);
 }
-/* The unfolded thread: its replies right below the message, edged in the space's colour. */
-.channel-chat__unfold {
-	margin: 0.125rem 0 0.375rem 0.5rem;
-	padding: 0.25rem 0 0.25rem 0.5rem;
-	border-left: 2px solid hsl(var(--area-h) 85% 72%);
+/* The unfolded thread: one card, the message and its replies together, lifted from the rest. */
+.channel-chat__frame {
+	margin: 0.375rem 0;
+	border: 1.5px solid hsl(var(--area-h) 85% 72%);
+	border-radius: 0.625rem;
+	background: hsl(var(--area-h) 50% 22% / 0.85);
+	box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+	overflow: hidden;
+}
+.channel-chat__frame-head {
+	padding: 0.25rem 0.375rem;
+	background: hsl(var(--area-h) 70% 60% / 0.25);
+	border-bottom: 1px solid hsl(var(--area-h) 85% 72% / 0.5);
+}
+.channel-chat__back {
+	color: #fff;
+	background: hsl(var(--area-h) 70% 55% / 0.45);
+}
+.channel-chat__back:hover {
+	background: hsl(var(--area-h) 70% 55% / 0.75);
+}
+/* The replies, indented under the message they answer. */
+.channel-chat__replies {
+	margin-left: 0.5rem;
+	padding-left: 0.5rem;
+	border-left: 2px solid hsl(var(--area-h) 85% 72% / 0.6);
 }
 .channel-chat__replying {
 	color: hsl(var(--area-h) 85% 80%);

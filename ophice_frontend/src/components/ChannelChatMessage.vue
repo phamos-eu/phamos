@@ -5,11 +5,11 @@
 		<div
 			class="channel-msg rounded-lg px-2 py-1 leading-snug"
 			:class="[
-				compact ? 'channel-msg--compact' : open ? 'channel-msg--open w-full' : 'max-w-[85%]',
+				compact ? 'channel-msg--compact' : 'max-w-[85%]',
 				{ 'channel-msg--mine': mine, 'channel-msg--click': clickable },
 			]"
 			:style="mine ? null : { '--hue': ringHue(message.owner) }"
-			:title="clickable ? __('Click to reply in a thread') : ''"
+			:title="clickable ? (compact ? __('Back to the channel') : __('Click to reply in a thread')) : ''"
 			data-testid="channel-chat-message"
 			@click="onClick"
 		>
@@ -21,7 +21,7 @@
 		</div>
 		<!-- A thread on it, as in Raven: how many replies (a click opens it too). -->
 		<button
-			v-if="clickable && !open && !compact && (message.replies || 0) > 0"
+			v-if="clickable && !compact && (message.replies || 0) > 0"
 			type="button"
 			class="channel-msg__replies mt-0.5 px-1 text-[10px] font-semibold"
 			data-testid="channel-chat-replies"
@@ -44,8 +44,6 @@ const props = defineProps({
 	nameOf: { type: Function, required: true },
 	/** In the channel: a click opens the message's thread. In a thread: just a message. */
 	clickable: { type: Boolean, default: false },
-	/** Its thread is unfolded: the message is lifted, full width, highlighted. */
-	open: { type: Boolean, default: false },
 	/** Another message's thread is unfolded: this one folds aside, small, faded, one line. */
 	compact: { type: Boolean, default: false },
 })
@@ -80,11 +78,6 @@ function onClick() {
 }
 .channel-msg--click:hover {
 	outline: 1px solid rgba(255, 255, 255, 0.35);
-}
-/* The message whose thread is unfolded: lifted, in the colour that edges its replies. */
-.channel-msg--open {
-	outline: 2px solid hsl(var(--area-h, 210) 85% 72%);
-	box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
 }
 /* The others while a thread is unfolded: squeezed to the left, out of the way but in place. */
 .channel-msg--compact {

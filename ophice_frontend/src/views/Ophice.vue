@@ -1532,7 +1532,9 @@ function onKeydown(event) {
 	// without the cursor in it).
 	if (event.key === "Escape" && channelOpen.value && !meetingArea.value && !event.repeat) {
 		event.preventDefault()
-		closeChannelChat()
+		// A thread open: Esc goes back to the channel first (PM, 2026-12-20).
+		if (channelChats.thread.value) channelChats.closeThread()
+		else closeChannelChat()
 		return
 	}
 	if (!held.size && !event.repeat) {
