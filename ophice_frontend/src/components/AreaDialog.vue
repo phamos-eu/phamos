@@ -92,7 +92,9 @@
 					{{
 						url || !OPTIONAL_MEETING.includes(kind)
 							? __("Whoever stops inside the area joins this meeting, with microphone and camera on.")
-							: __("Without a link there is no video meeting here.")
+							: channel
+								? __("Without a link there is no video meeting here.")
+								: __("Give it a meeting link or a Raven channel.")
 					}}
 				</p>
 				<p v-if="kind === 'Guest' || kind === 'Customer meeting'" class="text-xs text-ink-gray-5">

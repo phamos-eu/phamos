@@ -182,7 +182,7 @@ class OphiceChannelTestCase(FrappeTestCase):
 			ophice.save_area(title="Kitchen", x=3, y=2, width=6, height=4, kind="Meeting", name=self.area)
 		self.assertEqual(frappe.db.get_value(ophice.AREA_DOCTYPE, self.area, "raven_channel"), self.channel)
 		with patch.object(ophice, "_require_map_editor"):
-			ophice.save_area(title="Kitchen", x=3, y=2, width=6, height=4, kind="Meeting", name=self.area, raven_channel="")
+			ophice.save_area(title="Kitchen", x=3, y=2, width=6, height=4, kind="Start", name=self.area, raven_channel="")
 		self.assertFalse(frappe.db.get_value(ophice.AREA_DOCTYPE, self.area, "raven_channel"))
 
 	def test_the_map_says_that_a_space_has_a_channel_not_which(self):
@@ -197,3 +197,17 @@ class OphiceChannelTestCase(FrappeTestCase):
 		with patch.object(channels, "_channels") as spaces:
 			frappe.get_doc({"doctype": "Raven Message", "channel_id": other, "message_type": "Text", "text": "<p>Hi</p>"}).insert()
 		spaces.assert_not_called()
+
+	def test_a_meeting_space_needs_a_link_or_a_channel(self):
+		with patch.object(ophice, "_require_map_editor"), self.assertRaises(frappe.ValidationError):
+			ophice.save_area(title="Empty", x=10, y=10, width=4, height=4, kind="Meeting", meeting_url="", raven_channel="")
+
+	def test_a_space_edited_anywhere_clears_the_channel_cache(self):
+		self.assertIn(self.channel, channels._space_channels())
+		frappe.get_doc(ophice.AREA_DOCTYPE, self.area).delete(ignore_permissions=True)
+		self.assertNotIn(self.channel, channels._space_channels())
+
+	def test_an_image_shows_as_a_word_not_an_empty_bubble(self):
+		frappe.set_user("Administrator")
+		row = channels._row(frappe._dict(name="x", owner=self.A, text="", creation="2026-12-20 10:00:00", message_type="Image"))
+		self.assertEqual(row["text"], "[Image]")

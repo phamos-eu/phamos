@@ -73,8 +73,14 @@ def channel_choices(area=None):
 	return {"channels": channels, "current": current or ""}
 
 
+# Raven messages that are not text: a word for them, not an empty bubble.
+NOT_TEXT = {"Image": "[Image]", "File": "[File]", "Poll": "[Poll]"}
+
+
 def _row(message, replies=0):
 	row = _message_row(message)
+	if not row["text"] and message.get("message_type") in NOT_TEXT:
+		row["text"] = _(NOT_TEXT[message.message_type])
 	row["full_name"] = frappe.utils.get_fullname(row["owner"])
 	row["replies"] = replies
 	return row
@@ -97,7 +103,7 @@ def _messages(channel, limit=MESSAGES_SHOWN):
 	rows = frappe.get_all(
 		"Raven Message",
 		filters={"channel_id": channel, "message_type": ("!=", "System")},
-		fields=["name", "owner", "text", "creation", "is_thread"],
+		fields=["name", "owner", "text", "creation", "is_thread", "message_type"],
 		order_by="creation desc",
 		limit=limit,
 	)
@@ -147,7 +153,7 @@ def send_channel_message(area, text):
 
 def _thread_root(message):
 	"""The message a thread hangs on, if it is in a space's channel I may read."""
-	root = frappe.db.get_value("Raven Message", message, ["name", "owner", "text", "creation", "channel_id"], as_dict=True)
+	root = frappe.db.get_value("Raven Message", message, ["name", "owner", "text", "creation", "channel_id", "message_type"], as_dict=True)
 	if not root or root.channel_id not in {ch for _a, ch in _channels()} or not _can_read(root.channel_id):
 		frappe.throw(_("This message is not in a chat on the map."), frappe.PermissionError)
 	return root

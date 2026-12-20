@@ -1974,6 +1974,13 @@ def save_area(
 	# Not sent (moving or resizing a space): the channel stays; "" removes it.
 	if raven_channel is not None:
 		values["raven_channel"] = _clean_channel(raven_channel)
+	# A meeting space without a link is there for a channel's chat; with neither it has no purpose.
+	if kind == "Meeting" and not room:
+		channel = values["raven_channel"] if "raven_channel" in values else (
+			frappe.db.get_value(AREA_DOCTYPE, name, "raven_channel") if name else ""
+		)
+		if not channel:
+			frappe.throw(_("Give this space a meeting link or a Raven channel."))
 	if name:
 		if not frappe.db.exists(AREA_DOCTYPE, name):
 			frappe.throw(_("This area no longer exists."))
@@ -1985,7 +1992,6 @@ def save_area(
 			frappe.throw(_("Ophice has room for at most {0} meeting areas.").format(MAX_AREAS))
 		values["color_hue"] = _random_hue([a.color_hue for a in _areas()])
 		doc = frappe.get_doc({"doctype": AREA_DOCTYPE, **values}).insert(ignore_permissions=True)
-	_clear_space_channels()
 	_publish(EVENT_AREAS, {"areas": _public_areas()})
 	return doc.name
 
@@ -1999,7 +2005,6 @@ def delete_area(name):
 		for batch in frappe.get_all(BATCH_DOCTYPE, filters={"area": name}, pluck="name"):
 			_burn_batch(frappe.get_doc(BATCH_DOCTYPE, batch))
 		frappe.delete_doc(AREA_DOCTYPE, name, ignore_permissions=True)
-	_clear_space_channels()
 	_publish(EVENT_AREAS, {"areas": _public_areas()})
 
 
@@ -2046,12 +2051,6 @@ def _people_in(area, exclude=None):
 		for c in _online()
 		if c["user"] != exclude and not c.get("guest") and _inside_area(area, c["user"])
 	]
-
-
-def _clear_space_channels():
-	from phamos.api.ophice_channel import clear_space_channels
-
-	clear_space_channels()
 
 
 def _public_areas():
