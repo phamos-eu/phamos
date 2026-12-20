@@ -248,7 +248,7 @@
 						type="button"
 						role="radio"
 						:aria-checked="editTarget === target"
-						class="rounded-full px-2 py-0.5"
+						class="whitespace-nowrap rounded-full px-2 py-0.5"
 						:class="editTarget === target ? 'bg-white text-black' : 'text-white/80 hover:text-white'"
 						:data-testid="`edit-target-${target}`"
 						@click="editTarget = target"
