@@ -4862,7 +4862,7 @@ Unknown type of space.,Unbekannte Art von Bereich.
 Pick the {0} this space belongs to.,"Wählen Sie, zu welchem {0} dieser Bereich gehört."
 A space is at least one tile wide and high.,Ein Bereich ist mindestens ein Feld breit und hoch.
 The space must lie on the map ({0} × {1} tiles).,Der Bereich muss auf der Karte liegen ({0} × {1} Felder).
-This overlaps the space {0}.,Das überschneidet sich mit dem Bereich {0}.
+This overlaps the space {0}.,Das überschneidet den Bereich {0}.
 The area {0} would end up outside the space. Move it first.,Der Besprechungsbereich {0} läge dann außerhalb des Bereichs. Verschieben Sie ihn zuerst.
 The space {0} no longer exists.,Den Bereich {0} gibt es nicht mehr.
 The area {0} must lie inside its space {1}.,Der Besprechungsbereich {0} muss in seinem Bereich {1} liegen.
