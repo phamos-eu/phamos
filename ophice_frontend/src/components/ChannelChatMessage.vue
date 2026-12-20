@@ -1,9 +1,13 @@
 <template>
 	<!-- One message of a channel chat: mine on the right, the others' on the left in their colour. -->
-	<div class="flex flex-col" :class="mine ? 'items-end' : 'items-start'">
+	<!-- Folded aside while another message's thread is open: small, faded, all on the left. -->
+	<div class="flex flex-col" :class="mine && !compact ? 'items-end' : 'items-start'">
 		<div
-			class="channel-msg max-w-[85%] rounded-lg px-2 py-1 leading-snug"
-			:class="{ 'channel-msg--mine': mine, 'channel-msg--open': open, 'channel-msg--click': clickable, 'channel-msg--compact': compact }"
+			class="channel-msg rounded-lg px-2 py-1 leading-snug"
+			:class="[
+				compact ? 'channel-msg--compact' : open ? 'channel-msg--open w-full' : 'max-w-[85%]',
+				{ 'channel-msg--mine': mine, 'channel-msg--click': clickable },
+			]"
 			:style="mine ? null : { '--hue': ringHue(message.owner) }"
 			:title="clickable ? __('Click to reply in a thread') : ''"
 			data-testid="channel-chat-message"
@@ -13,11 +17,11 @@
 				<span v-if="!mine" class="channel-msg__name font-semibold">{{ message.full_name || nameOf(message.owner) }}</span>
 				<span class="text-[10px] opacity-60">{{ time }}</span>
 			</div>
-			<div class="break-words" :class="compact && !open ? 'channel-msg__clamp' : 'whitespace-pre-wrap'">{{ message.text }}</div>
+			<div class="break-words" :class="compact ? 'channel-msg__clamp' : 'whitespace-pre-wrap'">{{ message.text }}</div>
 		</div>
 		<!-- A thread on it, as in Raven: how many replies (a click opens it too). -->
 		<button
-			v-if="clickable && (message.replies || 0) > 0"
+			v-if="clickable && !open && !compact && (message.replies || 0) > 0"
 			type="button"
 			class="channel-msg__replies mt-0.5 px-1 text-[10px] font-semibold"
 			data-testid="channel-chat-replies"
@@ -40,9 +44,9 @@ const props = defineProps({
 	nameOf: { type: Function, required: true },
 	/** In the channel: a click opens the message's thread. In a thread: just a message. */
 	clickable: { type: Boolean, default: false },
-	/** Its thread is the one open beside the channel. */
+	/** Its thread is unfolded: the message is lifted, full width, highlighted. */
 	open: { type: Boolean, default: false },
-	/** In the narrow channel column beside a thread: two lines at most (the open one in full). */
+	/** Another message's thread is unfolded: this one folds aside, small, faded, one line. */
 	compact: { type: Boolean, default: false },
 })
 const emit = defineEmits(["open"])
@@ -77,27 +81,24 @@ function onClick() {
 .channel-msg--click:hover {
 	outline: 1px solid rgba(255, 255, 255, 0.35);
 }
-/* The message whose thread is open: marked in the colour that edges the thread. */
+/* The message whose thread is unfolded: lifted, in the colour that edges its replies. */
 .channel-msg--open {
 	outline: 2px solid hsl(var(--area-h, 210) 85% 72%);
+	box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
 }
-/* Beside a thread it points at it. */
+/* The others while a thread is unfolded: squeezed to the left, out of the way but in place. */
 .channel-msg--compact {
-	max-width: 100%;
-	position: relative;
+	max-width: 60%;
+	opacity: 0.5;
+	font-size: 0.6875rem;
+	padding: 0.125rem 0.5rem;
 }
-.channel-msg--compact.channel-msg--open::after {
-	content: "";
-	position: absolute;
-	top: 50%;
-	right: -9px;
-	transform: translateY(-50%);
-	border: 6px solid transparent;
-	border-left-color: hsl(var(--area-h, 210) 85% 72%);
+.channel-msg--compact:hover {
+	opacity: 0.85;
 }
 .channel-msg__clamp {
 	display: -webkit-box;
-	-webkit-line-clamp: 2;
+	-webkit-line-clamp: 1;
 	-webkit-box-orient: vertical;
 	overflow: hidden;
 }
