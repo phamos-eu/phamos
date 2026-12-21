@@ -13,6 +13,10 @@
   "y",
   "width",
   "height",
+  "section_dates",
+  "start_date",
+  "column_break_dates",
+  "end_date",
   "section_owners",
   "owners"
  ],
@@ -82,6 +86,28 @@
    "default": "8"
   },
   {
+   "fieldname": "section_dates",
+   "fieldtype": "Section Break",
+   "label": "Dates",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "start_date",
+   "fieldtype": "Date",
+   "label": "Start Date",
+   "description": "Empty: on the map from now. Later: planned until then (#2439)."
+  },
+  {
+   "fieldname": "column_break_dates",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "end_date",
+   "fieldtype": "Date",
+   "label": "End Date",
+   "description": "Empty: stays. After this day it leaves the map with its areas and goes into the history; nothing is deleted."
+  },
+  {
    "fieldname": "section_owners",
    "fieldtype": "Section Break",
    "label": "Owners"
@@ -96,7 +122,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-21 10:00:00.000000",
+ "modified": "2026-12-21 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Ophice",
  "name": "Ophice Space",

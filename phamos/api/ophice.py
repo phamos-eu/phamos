@@ -36,6 +36,7 @@ from frappe import _
 from frappe.utils import add_to_date, escape_html, flt, get_datetime, now_datetime, strip_html
 
 from phamos.api import ophice_shapes as shapes
+from phamos.api import ophice_dates
 from phamos.api import ophice_spaces
 from phamos.cockpits.settings import COCKPITS as _COCKPITS
 
@@ -250,13 +251,13 @@ def set_grid(cols, rows):
 	(cmin, cmax), (rmin, rmax) = GRID_LIMITS
 	cols = max(cmin, min(cmax, frappe.utils.cint(cols)))
 	rows = max(rmin, min(rmax, frappe.utils.cint(rows)))
-	for area in _areas():
+	for area in _land_areas():
 		if area.x + area.width > cols + 1e-9 or area.y + area.height > rows + 1e-9:
 			frappe.throw(
 				_("The space {0} would be cut off. Move or shrink it first.").format(area.title),
 				title=_("Grid too small"),
 			)
-	for space in ophice_spaces.spaces():
+	for space in ophice_spaces.land_spaces():
 		if space.x + space.width > cols + ophice_spaces.EPS or space.y + space.height > rows + ophice_spaces.EPS:
 			frappe.throw(
 				_("The space {0} would be cut off. Move or shrink it first.").format(space.space_name),
@@ -1858,11 +1859,32 @@ def _parse_meeting_url(url):
 
 
 def _areas():
+	"""The live areas: on today by their own dates and their space's (#2439). Everything on the
+	map (chips, meetings, chats, the start spot) goes by these."""
+	hidden = {s.name for s in ophice_spaces._space_rows() if not ophice_dates.is_live(s)}
+	return [a for a in _all_areas() if ophice_dates.is_live(a) and a.space not in hidden]
+
+
+def _land_areas():
+	"""The areas that hold land: live and planned ones; ended areas free theirs (#2439). Dates are
+	narrowed to their space's, so the areas of an ended space hold nothing either."""
+	by_name = {s.name: s for s in ophice_spaces._space_rows()}
+	result = []
+	for area in _all_areas():
+		area.update(ophice_dates.narrowed(area, by_name.get(area.space)))
+		if not ophice_dates.is_ended(area):
+			result.append(area)
+	return result
+
+
+def _all_areas():
+	"""Every area, ended and planned ones too (#2439), dates as "YYYY-MM-DD" or ""."""
 	areas = frappe.get_all(
 		AREA_DOCTYPE,
 		fields=[
 			"name", "title", "x", "y", "width", "height", "meeting_url", "jitsi_domain", "jitsi_room",
 			"color_hue", "chat_mode", "kind", "cockpit", "shape", "points", "raven_channel", "space",
+			"start_date", "end_date",
 		],
 		order_by="creation asc",
 		limit=MAX_AREAS,
@@ -1871,6 +1893,7 @@ def _areas():
 	# name: this runs on reads, which Frappe does not commit, so nothing random here.
 	tiles = None
 	for area in areas:
+		area.start_date, area.end_date = ophice_dates.day(area.start_date), ophice_dates.day(area.end_date)
 		area.chat_mode = area.chat_mode or "Saved"
 		# Shapes (#2144): the points as a list for the page; a broken polygon falls back to its box.
 		area.points = [list(p) for p in shapes.points_of(area)]
@@ -1913,10 +1936,11 @@ def _clean_rect(x, y, width, height):
 	return x, y, width, height
 
 
-def _overlaps(name, candidate):
-	"""The title of an area the candidate shares ground with (#2144: by shape, not by box)."""
-	for area in _areas():
-		if area.name == name:
+def _overlaps(name, candidate, land=None):
+	"""The title of an area the candidate shares ground with (#2144: by shape, not by box), at the
+	same time (#2439: ended areas free their land, planned ones hold it from their start)."""
+	for area in _land_areas() if land is None else land:
+		if area.name == name or not ophice_dates.meet(candidate, area):
 			continue
 		if shapes.overlaps(candidate, area):
 			return area.title
@@ -1938,6 +1962,8 @@ def save_area(
 	shape="Rectangle",
 	points=None,
 	raven_channel=None,
+	start_date=None,
+	end_date=None,
 ):
 	"""Create or change a space, for everyone (map editors only, #2071). A meeting space has a
 	Jitsi meeting and a chat; the start space (#2072, only one) has neither; a cockpit space
@@ -1957,8 +1983,18 @@ def save_area(
 	title = (title or "").strip()[:AREA_TITLE_LENGTH]
 	if not title:
 		frappe.throw(_("Give the area a name."))
+	# Dates (#2439): not sent, they stay; "" removes one.
+	stored = frappe.db.get_value(AREA_DOCTYPE, name, ["start_date", "end_date"], as_dict=True) if name else None
+	start_date, end_date = ophice_dates.clean(
+		stored.start_date if start_date is None and stored else start_date,
+		stored.end_date if end_date is None and stored else end_date,
+	)
 	if kind in SINGLE_KINDS:
-		other = frappe.db.get_value(AREA_DOCTYPE, {"kind": kind, "name": ("!=", name or "")}, "title")
+		# Ended ones don't count: they are history.
+		other = next(
+			(a.title for a in _land_areas() if a.kind == kind and a.name != (name or "")),
+			None,
+		)
 		if other:
 			if kind == "Start":
 				frappe.throw(_("There is already a start space: {0}.").format(other))
@@ -1982,15 +2018,20 @@ def save_area(
 		x, y, width, height = shapes.box_of(corners)
 	else:
 		x, y, width, height = _clean_rect(x, y, width, height)
-	candidate = {"x": x, "y": y, "width": width, "height": height, "shape": shape, "points": corners}
-	clash = _overlaps(name, candidate)
-	if clash:
-		frappe.throw(_("This overlaps the area {0}.").format(clash))
+	candidate = {
+		"x": x, "y": y, "width": width, "height": height, "shape": shape, "points": corners,
+		"start_date": start_date, "end_date": end_date,
+	}
 	# Every area lies inside a space (#2436). A site without any space gets "phamos office" over
 	# the whole grid first, as the release patch does.
 	space = ophice_spaces.space_for(candidate)
 	if not space and can_edit_map() and ophice_spaces.ensure_office():
 		space = ophice_spaces.space_for(candidate)
+	# An ended area needs no free land (#2439); the area is on only while its space is.
+	on = {**candidate, **ophice_dates.narrowed(candidate, space)}
+	clash = None if ophice_dates.is_ended(on) else _overlaps(name, on)
+	if clash:
+		frappe.throw(_("This overlaps the area {0}.").format(clash))
 	ophice_spaces.require_builder(space, kind, area=name)
 	if not space:
 		frappe.throw(_("Draw the area inside a space."))
@@ -2009,6 +2050,8 @@ def save_area(
 		"chat_mode": chat_mode,
 		"cockpit": cockpit,
 		"space": space.name,
+		"start_date": start_date,
+		"end_date": end_date,
 	}
 	# Not sent (moving or resizing a space): the channel stays; "" removes it.
 	if raven_channel is not None:
@@ -2147,6 +2190,9 @@ def _require_inside(name):
 		frappe.throw(_("This space has no chat."))
 	if not _inside_area(area, frappe.session.user):
 		frappe.throw(_("Step into the area to use its chat."), frappe.PermissionError)
+	# Ended or planned (#2439): no new messages; a kept chat stays readable in Raven.
+	if name not in {a.name for a in _areas()}:
+		frappe.throw(_("This area is not on the map today."))
 	return area
 
 
@@ -2487,13 +2533,16 @@ def _settle_batches():
 	"""Scheduler: start the grace time of meetings nobody is in any more (tabs closed), end grace
 	times and decide votes that are due."""
 	now = now_datetime()
+	# An ended (or not yet started) area is empty for its chat (#2439): its batch ends as when the
+	# room empties; a saved chat is kept and stays readable.
+	live = {a.name for a in _areas()}
 
 	def check_open(name):
 		batch = frappe.get_doc(BATCH_DOCTYPE, name, for_update=True)
 		if not frappe.db.exists(AREA_DOCTYPE, batch.area):
 			_burn_batch(batch)
 			return
-		people = _people_in(_area(batch.area))
+		people = _people_in(_area(batch.area)) if batch.area in live else []
 		if _sync_inside(batch, people):
 			batch.save(ignore_permissions=True)
 			_notify_batch(batch)
@@ -2503,7 +2552,7 @@ def _settle_batches():
 	def end_grace(name):
 		batch = frappe.get_doc(BATCH_DOCTYPE, name, for_update=True)
 		area = _area(batch.area) if frappe.db.exists(AREA_DOCTYPE, batch.area) else None
-		if area and _people_in(area):
+		if area and batch.area in live and _people_in(area):
 			return  # somebody is back; their page continues the batch
 		if area and (area.chat_mode == "Saved" or batch.saved):
 			batch.status = "Kept"

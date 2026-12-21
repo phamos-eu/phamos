@@ -54,6 +54,12 @@
 					:maxlength="60"
 					autofocus
 				/>
+				<!-- Optional dates (#2439): planned until the start, gone into the history after the end. -->
+				<div class="flex gap-2" data-testid="area-dates">
+					<FormControl v-model="startDate" type="date" :label="__('Start date')" class="flex-1" />
+					<FormControl v-model="endDate" type="date" :label="__('End date')" class="flex-1" />
+				</div>
+				<p class="text-xs text-ink-gray-5">{{ __("Both optional. Before the start it is planned; after the end it leaves the map and stays in the history.") }}</p>
 				<p v-if="KIND_HINTS[kind]" class="text-xs text-ink-gray-5" data-testid="area-kind-hint">
 					{{ KIND_HINTS[kind] }}
 				</p>
@@ -194,6 +200,8 @@ async function loadCockpits() {
 }
 watch(kind, (value) => value === "Cockpit" && loadCockpits(), { immediate: true })
 const title = ref("")
+const startDate = ref("")
+const endDate = ref("")
 const channel = ref("")
 const channelOptions = ref([])
 // Saving before the space's channel is known must not remove it.
@@ -248,6 +256,8 @@ watch(
 		// The channel list is for map editors only (#2437).
 		if (area && props.canEditMap) loadChannels()
 		title.value = area?.title || ""
+		startDate.value = area?.start_date || ""
+		endDate.value = area?.end_date || ""
 		url.value = area?.meeting_url || ""
 		chatMode.value = area?.chat_mode || "Saved"
 		error.value = ""
@@ -283,6 +293,8 @@ async function save() {
 			cockpit: kind.value === "Cockpit" ? cockpit.value : "",
 			...(channelLoaded.value ? { raven_channel: channel.value } : {}),
 			shape: shape.value,
+			start_date: startDate.value || "",
+			end_date: endDate.value || "",
 			// A polygon keeps its corners; a rectangle or ellipse turned into one starts with its box's.
 			points: shape.value === "Polygon" ? (shapeOf(props.area) === "Polygon" ? pointsOf(props.area) : boxCorners(props.area)) : [],
 		})

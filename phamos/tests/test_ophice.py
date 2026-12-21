@@ -614,8 +614,8 @@ class OphiceBackgroundTestCase(FrappeTestCase):
 		with (
 			patch.object(ophice.frappe, "publish_realtime"),
 			patch.object(ophice, "_require_map_editor"),
-			patch.object(ophice, "_areas", return_value=[]),  # the site's own areas must not block shrinking
-			patch.object(ophice.ophice_spaces, "spaces", return_value=[]),  # nor its spaces (#2436)
+			patch.object(ophice, "_land_areas", return_value=[]),  # the site's own areas must not block shrinking
+			patch.object(ophice.ophice_spaces, "land_spaces", return_value=[]),  # nor its spaces (#2436, #2439)
 		):
 			ophice._store_background(self._png(), "map.png")
 			ophice.set_background_layout(0, 2, 1, 30, 1.5)

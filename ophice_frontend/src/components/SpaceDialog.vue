@@ -32,6 +32,12 @@
 					data-testid="space-link-select"
 				/>
 				<FormControl v-model="title" :label="__('Name')" :maxlength="60" autofocus data-testid="space-name" />
+				<!-- Optional dates (#2439): planned until the start, gone into the history after the end. -->
+				<div class="flex gap-2" data-testid="space-dates">
+					<FormControl v-model="startDate" type="date" :label="__('Start date')" class="flex-1" />
+					<FormControl v-model="endDate" type="date" :label="__('End date')" class="flex-1" />
+				</div>
+				<p class="text-xs text-ink-gray-5">{{ __("Both optional. Before the start it is planned; after the end it leaves the map and stays in the history.") }}</p>
 				<div class="flex items-end gap-2">
 					<FormControl v-model="width" type="number" :label="__('Width')" class="w-24" min="1" />
 					<FormControl v-model="height" type="number" :label="__('Height')" class="w-24" min="1" />
@@ -158,6 +164,8 @@ const records = ref([])
 const users = ref([])
 const error = ref("")
 const busy = ref("")
+const startDate = ref("")
+const endDate = ref("")
 const requests = ref([])
 const declineReason = ref("")
 
@@ -263,6 +271,8 @@ watch(
 		if (!space) return
 		type.value = space.space_type || "Team"
 		title.value = space.space_name || ""
+		startDate.value = space.start_date || ""
+		endDate.value = space.end_date || ""
 		linkName.value = space.link_name || ""
 		width.value = space.width || 1
 		height.value = space.height || 1
@@ -289,6 +299,8 @@ async function save() {
 			width: width.value,
 			height: height.value,
 			owners: JSON.stringify(manualOwners.value),
+			start_date: startDate.value || "",
+			end_date: endDate.value || "",
 		})
 		emit("saved")
 		emit("close")
