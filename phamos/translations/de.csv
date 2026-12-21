@@ -4932,3 +4932,9 @@ Wanted Height (tiles),Gewünschte Höhe (Felder)
 Requested By,Angefragt von
 Decided By,Entschieden von
 Reason for the Decision,Grund der Entscheidung
+"Nobody can decide on it yet: no one has the Ophice Map Editor role.","Noch kann niemand darüber entscheiden: Niemand hat die Rolle Ophice Map Editor."
+Your request for more room for {0} ended: the space was removed.,Ihre Anfrage nach mehr Platz für {0} ist beendet: Der Bereich wurde entfernt.
+"{0} Move the space or grow the map first, then approve again.","{0} Verschieben Sie zuerst den Bereich oder vergrößern Sie die Karte, dann genehmigen Sie erneut."
+No room here,Hier ist kein Platz
+The space doesn't fit here.,Der Bereich passt hier nicht hin.
+{0} asked for {1} × {2}. A map editor decides.,{0} hat {1} × {2} angefragt. Ein Kartenbearbeiter entscheidet.

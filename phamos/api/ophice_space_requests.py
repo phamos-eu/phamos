@@ -31,6 +31,7 @@ def _row(request):
 		"width": request.width,
 		"height": request.height,
 		"reason": request.reason or "",
+		"mine": request.requested_by == frappe.session.user,
 	}
 
 
@@ -54,6 +55,9 @@ def ask_for_room(space, width, height, reason=""):
 	(_cmin, cmax), (_rmin, rmax) = _ophice().GRID_LIMITS
 	if width > cmax or height > rmax:
 		frappe.throw(_("A space can be at most {0} × {1}.").format(cmax, rmax))
+	editors = ophice_spaces.map_editors()
+	if not editors:
+		frappe.throw(_("Nobody can decide on it yet: no one has the Ophice Map Editor role."))
 	# One at a time per space, also when two owners ask at once.
 	frappe.db.get_value(ophice_spaces.SPACE_DOCTYPE, space, "name", for_update=True)
 	if _open_request(space):
@@ -74,7 +78,7 @@ def ask_for_room(space, width, height, reason=""):
 	)
 	if reason:
 		description += " " + _("Reason: {0}").format(reason)
-	for editor in ophice_spaces.map_editors():
+	for editor in editors:
 		frappe.get_doc(
 			{
 				"doctype": "ToDo",
@@ -120,19 +124,27 @@ def _close_todos(request):
 		todo.save(ignore_permissions=True)
 
 
-def _notify(request, subject):
+def _notify(request, subject, link=True):
+	"""Tell the requester. Without `link` when the request is about to be deleted with its space
+	(Frappe removes notifications of deleted documents)."""
 	from frappe.desk.doctype.notification_log.notification_log import make_notification_logs
 
-	make_notification_logs(
-		frappe._dict({
-			"type": "Alert",
-			"document_type": REQUEST_DOCTYPE,
-			"document_name": request.name,
-			"subject": subject,
-			"from_user": frappe.session.user,
-		}),
-		[request.requested_by],
-	)
+	notification = {"type": "Alert", "subject": subject, "from_user": frappe.session.user}
+	if link:
+		notification.update({"document_type": REQUEST_DOCTYPE, "document_name": request.name})
+	make_notification_logs(frappe._dict(notification), [request.requested_by])
+
+
+def on_space_trash(space):
+	"""A space is deleted (OphiceSpace.on_trash, before Frappe checks links): its open requests are
+	declined ("the space was removed"), their ToDos closed and the requesters told; then every
+	request of the space goes with it."""
+	for name in frappe.get_all(REQUEST_DOCTYPE, filters={"space": space.name}, pluck="name"):
+		request = frappe.get_doc(REQUEST_DOCTYPE, name)
+		if request.status == "Open":
+			_close_todos(name)
+			_notify(request, _("Your request for more room for {0} ended: the space was removed.").format(space.space_name), link=False)
+		frappe.delete_doc(REQUEST_DOCTYPE, name, ignore_permissions=True, force=True)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -147,12 +159,23 @@ def decide_room_request(name, approve, reason=""):
 	reason = (reason or "").strip()[:REASON_LENGTH]
 	space = frappe.get_doc(ophice_spaces.SPACE_DOCTYPE, request.space)
 	if frappe.utils.cint(approve):
-		space.width, space.height = request.width, request.height
-		# Overlap and the grid edge are checked by the space itself: then move the space (or grow
-		# the map) first, and approve again.
-		space.save(ignore_permissions=True)
+		# Land is taken one at a time (claims and moves lock the same row, #2437).
+		ophice_spaces._lock_land()
+		# Never smaller: a map editor may have grown the space since the request.
+		width, height = max(request.width, int(space.width)), max(request.height, int(space.height))
+		space.width, space.height = width, height
+		# Overlap and the grid edge are checked by the space itself.
+		try:
+			space.save(ignore_permissions=True)
+		except frappe.ValidationError as e:
+			reason_text = frappe.utils.strip_html(str(e)) or _("The space doesn't fit here.")
+			frappe.clear_messages()
+			frappe.throw(
+				_("{0} Move the space or grow the map first, then approve again.").format(reason_text),
+				title=_("No room here"),
+			)
 		request.status = "Approved"
-		subject = _("Your space {0} now has {1} × {2} tiles.").format(space.space_name, request.width, request.height)
+		subject = _("Your space {0} now has {1} × {2} tiles.").format(space.space_name, width, height)
 	else:
 		if not reason:
 			frappe.throw(_("Give a reason for declining."))

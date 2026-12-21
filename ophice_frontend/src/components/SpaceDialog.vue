@@ -166,7 +166,9 @@ async function loadRequests(space) {
 	declineReason.value = ""
 	if (!space?.name) return
 	try {
-		requests.value = (await call("phamos.api.ophice_space_requests.room_requests", { space: space.name })) || []
+		const found = (await call("phamos.api.ophice_space_requests.room_requests", { space: space.name })) || []
+		// Another space opened meanwhile: this answer is not for it.
+		if (props.space?.name === space.name) requests.value = found
 	} catch {
 		requests.value = []
 	}

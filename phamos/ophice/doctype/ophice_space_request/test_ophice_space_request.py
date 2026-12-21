@@ -104,7 +104,34 @@ class OphiceSpaceRequestTestCase(FrappeTestCase):
 
 	def test_approving_onto_taken_land_is_refused(self):
 		name = self._ask(width=10, height=12)  # would run into the neighbour below
-		with self.assertRaises(frappe.ValidationError):
+		with self.assertRaisesRegex(frappe.ValidationError, "Move the space or grow the map first"):
 			requests.decide_room_request(name, 1)
 		self.assertEqual(frappe.db.get_value(requests.REQUEST_DOCTYPE, name, "status"), "Open")
 		self.assertEqual(len(self._todos(name)), len(spaces.map_editors()))
+
+	def test_no_request_without_a_map_editor_to_decide(self):
+		frappe.set_user(OWNER)
+		with patch.object(spaces, "map_editors", return_value=[]):
+			with self.assertRaises(frappe.ValidationError):
+				requests.ask_for_room(self.space, 16, 8)
+		self.assertEqual(requests.room_requests(), [])
+
+	def test_deleting_a_space_ends_its_requests(self):
+		decided = self._ask()
+		requests.decide_room_request(decided, 0, "Not now")
+		frappe.set_user(OWNER)
+		open_one = requests.ask_for_room(self.space, 12, 8)
+		frappe.set_user("Administrator")
+		spaces.delete_space(self.space)
+		self.assertFalse(frappe.db.exists(requests.REQUEST_DOCTYPE, {"space": self.space}))
+		self.assertEqual(self._todos(open_one), [])
+		subjects = frappe.get_all("Notification Log", filters={"for_user": OWNER}, pluck="subject")
+		self.assertTrue(any("the space was removed" in s for s in subjects))
+
+	def test_approving_never_shrinks_a_space_grown_since(self):
+		name = self._ask(width=12, height=8)
+		frappe.set_user("Administrator")
+		spaces.save_space("Mine", "Personal", 0, 0, 14, 8, owners=json.dumps([OWNER]), name=self.space)
+		frappe.set_user(EDITORS[0])
+		requests.decide_room_request(name, 1)
+		self.assertEqual(frappe.db.get_value(spaces.SPACE_DOCTYPE, self.space, ["width", "height"]), (14, 8))

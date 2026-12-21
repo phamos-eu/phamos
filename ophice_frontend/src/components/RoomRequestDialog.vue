@@ -11,12 +11,16 @@
 					{{ space?.space_name }} · {{ __("now {0} × {1}", [space?.width, space?.height]) }}
 				</p>
 				<p v-if="pending" class="rounded-md bg-surface-gray-2 p-2 text-sm text-ink-gray-8" data-testid="room-request-pending">
-					{{ __("You asked for {0} × {1}. A map editor decides; you get a notification.", [pending.width, pending.height]) }}
+					{{
+						pending.mine
+							? __("You asked for {0} × {1}. A map editor decides; you get a notification.", [pending.width, pending.height])
+							: __("{0} asked for {1} × {2}. A map editor decides.", [pending.full_name, pending.width, pending.height])
+					}}
 				</p>
 				<form v-else class="space-y-3" @submit.prevent="ask">
 					<div class="flex items-end gap-2">
 						<FormControl v-model="width" type="number" :label="__('Width')" class="w-24" :min="space?.width" data-testid="room-width" />
-						<FormControl v-model="height" type="number" :label="__('Height')" class="w-24" :min="space?.height" />
+						<FormControl v-model="height" type="number" :label="__('Height')" class="w-24" :min="space?.height" data-testid="room-height" />
 					</div>
 					<FormControl v-model="reason" type="textarea" :label="__('Reason')" :maxlength="500" :placeholder="__('What do you need the room for?')" />
 					<p v-if="error" class="text-sm text-ink-red-4">{{ error }}</p>
@@ -69,7 +73,9 @@ watch(
 		error.value = ""
 		pending.value = null
 		try {
-			pending.value = (await call(`${API}.room_requests`, { space: space.name }))?.[0] || null
+			const found = (await call(`${API}.room_requests`, { space: space.name }))?.[0] || null
+			// Another space opened meanwhile: this answer is not for it.
+			if (props.space?.name === space.name) pending.value = found
 		} catch {
 			pending.value = null
 		}
@@ -82,7 +88,7 @@ async function ask() {
 	error.value = ""
 	try {
 		await call(`${API}.ask_for_room`, { space: props.space.name, width: width.value, height: height.value, reason: reason.value })
-		pending.value = { width: width.value, height: height.value }
+		pending.value = { width: width.value, height: height.value, mine: true }
 	} catch (e) {
 		error.value = errorText(e) || __("The request could not be sent.")
 	} finally {
