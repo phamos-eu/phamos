@@ -819,7 +819,7 @@ class OkrReview {
 		if (this.step_to_next()) this.render_review();
 	}
 
-	// Sends the changed rows and the "No change" rows; an OKR without either is only marked reviewed
+	// Sends the changed rows and the "No change" rows; without either the OKR is only marked reviewed
 	save_review() {
 		const okr = this.current_review_okr();
 		if (!okr) return;
@@ -846,8 +846,11 @@ class OkrReview {
 				!same_text(update.notes, old.notes);
 			if (changed) updates.push(update);
 		}
+		// Nothing changed: the OKR counts as reviewed, and its key results stay due (PM, 2026-12-21)
 		if (!updates.length) {
-			frappe.show_alert(__("Nothing to save. Change a value, choose No change, or Skip."));
+			this.reviewed.add(okr.name);
+			this.step_to_next();
+			this.render_review();
 			return;
 		}
 		frappe
