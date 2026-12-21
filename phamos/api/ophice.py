@@ -375,6 +375,134 @@ def _publish(event, message):
 	frappe.publish_realtime(event, message, after_commit=False)
 
 
+# --- Regions (#2432): the map is cut into REGION_SIZE × REGION_SIZE tiles. Every open map tells the
+# server which tiles it shows (its view); get_space and get_regions send only the areas and chips of
+# those regions plus REGION_MARGIN around them, and moves and presence reach only the maps that show
+# them. Frappe's Socket.IO server has no handler for joining app-defined rooms (and its task rooms
+# take anyone, guests included), so the views are kept here and each message goes to its users.
+
+REGION_SIZE = 20
+REGION_MARGIN = 1
+VIEW_CACHE_KEY = "phamos_ophice_views"
+# A view the page has not refreshed for this long belongs to a closed tab: dropped on the next read.
+# The heartbeat refreshes it.
+VIEW_TTL = 5 * 60
+# Spaces every map gets wherever it looks: the start space (arrivals beam in there), the guest
+# space and Phriend's place (found by kind), and the cockpit spaces (which cockpits are placed).
+GLOBAL_AREA_KINDS = ("Start", "Guest", "Phriend", "Cockpit")
+
+
+def _region_of(x, y):
+	return int(max(0.0, x) // REGION_SIZE), int(max(0.0, y) // REGION_SIZE)
+
+
+def _regions_around(x0, y0, x1, y1):
+	"""The regions covering the tiles x0..x1, y0..y1, plus REGION_MARGIN around, inside the grid:
+	(rx0, ry0, rx1, ry1), both ends included."""
+	last_x, last_y = (_cols() - 1) // REGION_SIZE, (_rows() - 1) // REGION_SIZE
+	rx0, ry0 = _region_of(x0, y0)
+	rx1, ry1 = _region_of(x1, y1)
+	return (
+		min(last_x, max(0, rx0 - REGION_MARGIN)),
+		min(last_y, max(0, ry0 - REGION_MARGIN)),
+		min(last_x, rx1 + REGION_MARGIN),
+		min(last_y, ry1 + REGION_MARGIN),
+	)
+
+
+def _parse_view(view):
+	"""The regions of a view the page sent: {x0, y0, x1, y1} in tiles (a dict or JSON). None when
+	missing or broken, so the caller falls back to the regions around the chip."""
+	if isinstance(view, str):
+		try:
+			view = json.loads(view)
+		except ValueError:
+			return None
+	if not isinstance(view, dict):
+		return None
+	try:
+		x0, y0, x1, y1 = (float(view[k]) for k in ("x0", "y0", "x1", "y1"))
+	except (KeyError, TypeError, ValueError):
+		return None
+	if not all(math.isfinite(v) for v in (x0, y0, x1, y1)) or x1 < x0 or y1 < y0:
+		return None
+	return _regions_around(x0, y0, x1, y1)
+
+
+def _covers(rect, x, y):
+	rx, ry = _region_of(x, y)
+	return rect[0] <= rx <= rect[2] and rect[1] <= ry <= rect[3]
+
+
+def _area_near(rect, area):
+	"""The area's box overlaps the regions, or it is one every map needs."""
+	if area.kind in GLOBAL_AREA_KINDS:
+		return True
+	left, top = rect[0] * REGION_SIZE, rect[1] * REGION_SIZE
+	right, bottom = (rect[2] + 1) * REGION_SIZE, (rect[3] + 1) * REGION_SIZE
+	ax, ay = flt(area.x), flt(area.y)
+	return ax < right and ax + flt(area.width) > left and ay < bottom and ay + flt(area.height) > top
+
+
+def _store_view(user, rect):
+	frappe.cache.hset(VIEW_CACHE_KEY, user, {"rect": list(rect), "ts": time.time()})
+
+
+def _viewers():
+	"""{user: regions} of every open map; views of closed tabs are dropped on the way."""
+	now = time.time()
+	viewers = {}
+	for user, entry in (frappe.cache.hgetall(VIEW_CACHE_KEY) or {}).items():
+		user = frappe.safe_decode(user)
+		rect = entry.get("rect") if isinstance(entry, dict) else None
+		if not isinstance(rect, list) or len(rect) != 4 or now - entry.get("ts", 0) > VIEW_TTL:
+			frappe.cache.hdel(VIEW_CACHE_KEY, user)
+			continue
+		viewers[user] = tuple(rect)
+	return viewers
+
+
+def _publish_presence(chip):
+	"""A chip joined or is still here: to every map that shows its spot (not its own)."""
+	for viewer, rect in _viewers().items():
+		if viewer != chip["user"] and _covers(rect, chip["x"], chip["y"]):
+			frappe.publish_realtime(EVENT_PRESENCE, chip, user=viewer, after_commit=False)
+
+
+def _publish_move(message, old, chip):
+	"""A chip moved from `old` (x, y) to the spot in `message`.
+
+	Maps that showed the old spot get the move: also the step out of their regions, after which
+	they drop the chip. Maps that only show the new spot have not had the chip yet: they get it
+	whole, as a presence, and its moves from then on. A step across a region border so reaches
+	the maps of both regions.
+	"""
+	for viewer, rect in _viewers().items():
+		if viewer == message["user"]:
+			continue
+		if _covers(rect, *old):
+			frappe.publish_realtime(EVENT_MOVE, message, user=viewer, after_commit=False)
+		elif _covers(rect, message["x"], message["y"]):
+			arrival = {**chip, "x": message["x"], "y": message["y"]}
+			if message.get("beam"):
+				arrival["beam"] = True
+			frappe.publish_realtime(EVENT_PRESENCE, arrival, user=viewer, after_commit=False)
+
+
+def _chips_near(rect, user):
+	"""The other chips in these regions: online ones and the away chips of closed pages."""
+	dummies = _dummies(user)
+	dummy_users = {d["user"] for d in dummies}
+	online = [c for c in _online(exclude=user) if c["user"] not in dummy_users]
+	present = dummy_users | {c["user"] for c in online} | {user}
+	chips = dummies + online + [c for c in _away_offline() if c["user"] not in present]
+	return [c for c in chips if _covers(rect, c["x"], c["y"])]
+
+
+def _areas_near(rect):
+	return [a for a in _public_areas() if _area_near(rect, a)]
+
+
 def _throttled():
 	"""True when this user sent more than MOVE_LIMIT moves in the current window."""
 	# incrby/expire are plain redis calls: the key needs the site prefix itself.
@@ -493,14 +621,16 @@ def _present(user):
 
 
 @frappe.whitelist()
-def get_space():
-	"""The grid size, my chip (where it stands, or the spawn) and the other chips."""
+def get_space(view=None):
+	"""The grid size, my chip (where it stands, or the spawn), and the areas and other chips near
+	my view (#2432).
+
+	`view`: the tiles the page shows, {x0, y0, x1, y1}. Without it (the page does not know its view
+	before it knows where my chip stands) the regions around my chip; the page sends its real view
+	with get_regions once the map is drawn.
+	"""
 	_require_user()
 	user = frappe.session.user
-	dummies = _dummies(user)
-	dummy_users = {d["user"] for d in dummies}
-	online = [c for c in _online(exclude=user) if c["user"] not in dummy_users]
-	present = dummy_users | {c["user"] for c in online} | {user}
 	arriving = _arriving(user)
 	# Spaces read once for "where may I build / move" below (#2437).
 	space_rows = ophice_spaces.spaces()
@@ -519,12 +649,17 @@ def get_space():
 	if beam_in:
 		frappe.cache.set_value(_beam_key(user), 1, expires_in_sec=60)
 	_touch(user)
+	rect = _parse_view(view) or _regions_around(position["x"], position["y"], position["x"], position["y"])
+	_store_view(user, rect)
 	return {
 		"cols": _cols(),
 		"rows": _rows(),
 		"me": {**_chip(user, position), "cols": _cols(), "rows": _rows()},
 		"beam_in": beam_in,
-		"others": dummies + online + [c for c in _away_offline() if c["user"] not in present],
+		"others": _chips_near(rect, user),
+		# Which regions the areas and chips are of (#2432): the page asks for more when its view leaves them.
+		"regions": list(rect),
+		"region_size": REGION_SIZE,
 		"presence_ttl": PRESENCE_TTL,
 		# Meeting points set for me (or by me), e.g. after a reload.
 		"pins": _my_pins(user),
@@ -533,7 +668,7 @@ def get_space():
 		"background": _background().get("url") or "",
 		"background_layout": _background_layout(_background()),
 		"background_ratio": _background_ratio(_background()),
-		"areas": _public_areas(),
+		"areas": _areas_near(rect),
 		# Spaces with owners (#2436), and the default size of each type (Ophice Settings).
 		"spaces": ophice_spaces.public_spaces(),
 		"space_sizes": ophice_spaces.default_sizes(),
@@ -554,6 +689,19 @@ def get_space():
 
 
 @frappe.whitelist(methods=["POST"])
+def get_regions(view):
+	"""The map moved to other regions (#2432): its areas and other chips, and from now on the moves
+	there. `view`: the tiles the page shows, {x0, y0, x1, y1}."""
+	_require_user()
+	user = frappe.session.user
+	rect = _parse_view(view)
+	if not rect:
+		frappe.throw(_("Invalid view."))
+	_store_view(user, rect)
+	return {"regions": list(rect), "areas": _areas_near(rect), "others": _chips_near(rect, user)}
+
+
+@frappe.whitelist(methods=["POST"])
 def heartbeat(x, y):
 	"""I am here (join, and every few seconds while the page is open), standing at x, y."""
 	_require_user()
@@ -566,8 +714,19 @@ def heartbeat(x, y):
 	_touch(user)
 	if beam:
 		frappe.cache.delete_value(_beam_key(user))
-	_publish(EVENT_PRESENCE, {**chip, "beam": True} if beam else chip)
+	_keep_view(user, chip)
+	_publish_presence({**chip, "beam": True} if beam else chip)
 	return {**chip, "beam": True} if beam else chip
+
+
+def _keep_view(user, chip):
+	"""The page is still open: its view stays. A page from before #2432 never sends one; it gets
+	the regions around its chip, so it still sees the moves nearby."""
+	entry = frappe.cache.hget(VIEW_CACHE_KEY, user)
+	rect = entry.get("rect") if isinstance(entry, dict) else None
+	if not isinstance(rect, list) or len(rect) != 4:
+		rect = _regions_around(chip["x"], chip["y"], chip["x"], chip["y"])
+	_store_view(user, rect)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -582,6 +741,7 @@ def move(x, y, lift=0, beam=0):
 	entry = frappe.cache.hget(PRESENCE_CACHE_KEY, user)
 	if not isinstance(entry, dict):
 		return None
+	old = (entry.get("x", 0.0), entry.get("y", 0.0))
 	entry.update({"x": _clamp(x, _cols()), "y": _clamp(y, _rows()), "ts": time.time()})
 	frappe.cache.hset(PRESENCE_CACHE_KEY, user, entry)
 	# Over the limit only the broadcast is dropped: the spot is kept, so the distance check of
@@ -593,7 +753,7 @@ def move(x, y, lift=0, beam=0):
 		message["lift"] = 1
 	if frappe.utils.cint(beam):
 		message["beam"] = 1
-	_publish(EVENT_MOVE, message)
+	_publish_move(message, old, {k: v for k, v in entry.items() if k != "ts"})
 	return message
 
 
@@ -609,6 +769,7 @@ def leave(x=None, y=None):
 	if x is not None and y is not None:
 		save_my_position(x, y)
 	frappe.cache.hdel(PRESENCE_CACHE_KEY, user)
+	frappe.cache.hdel(VIEW_CACHE_KEY, user)
 	status = _status_of(user)
 	if status and status["kind"] == "away":
 		# Away chips stay on the map, greyed out, so the others see when I am back.

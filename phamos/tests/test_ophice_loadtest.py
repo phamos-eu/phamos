@@ -84,20 +84,43 @@ class TestOphiceLoadtest(FrappeTestCase):
 		loadtest._seed(areas=1, chips=0, viewer=False)
 		self.assertRaises(frappe.ValidationError, loadtest._seed, areas=1, chips=0, viewer=False)
 
-	def test_chips_walk_through_move(self):
+	def _walk(self, view):
 		loadtest._seed(areas=0, chips=2, viewer=False)
+		# The viewer's map shows these regions (#2432: moves reach only maps that show them).
+		ophice._store_view(loadtest.VIEWER, view)
 		calls = []
 
 		def publish(event=None, message=None, room=None, user=None, after_commit=False):
 			calls.append((event, message))
 
-		with patch.object(frappe, "publish_realtime", publish):
-			result = loadtest._move(loadtest._state()["chips"], 0.01, 0.0)
+		try:
+			with patch.object(frappe, "publish_realtime", publish):
+				result = loadtest._move(loadtest._state()["chips"], 0.01, 0.0)
+		finally:
+			frappe.cache.hdel(ophice.VIEW_CACHE_KEY, loadtest.VIEWER)
+		return result, calls
+
+	def test_chips_walk_through_move(self):
+		result, calls = self._walk((0, 0, 99, 99))
 		moved = [message["user"] for event, message in calls if event == ophice.EVENT_MOVE]
 		self.assertTrue(set(loadtest._state()["chips"]) <= set(moved))
-		# Today every move goes to every System User, so one browser gets all of them.
+		self.assertGreater(result["moves_per_s"], 0)
+		# Its map shows the whole world: it gets every move.
 		self.assertEqual(result["published_per_s"], result["received_per_browser_per_s"])
 		self.assertEqual(frappe.session.user, "Administrator")
+
+	def test_counting_accepts_frappes_own_publish(self):
+		# frappe.publish_realtime is a *args, **kwargs pass-through to frappe.realtime: not a hidden wrapper.
+		sent = []
+		original, counting = loadtest._count_publish(sent)
+		with patch("frappe.realtime.publish_realtime"):
+			counting("ophice_move", {"user": "x"}, user="lt-viewer@loadtest.invalid", after_commit=False)
+		self.assertEqual(sent, [{"event": "ophice_move", "room": None, "user": "lt-viewer@loadtest.invalid"}])
+
+	def test_moves_far_away_do_not_reach_the_viewer(self):
+		result, calls = self._walk((90, 90, 99, 99))
+		self.assertGreater(result["moves_per_s"], 0)
+		self.assertEqual(result["received_per_browser_per_s"], 0)
 
 	def test_refused_on_a_production_site(self):
 		with patch.dict(frappe.conf, {"developer_mode": 0, "allow_tests": 0}), patch.dict(frappe.flags, {"in_test": False}):
