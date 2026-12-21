@@ -4,8 +4,13 @@ from unittest.mock import patch
 import frappe
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import now
+from rq.timeouts import JobTimeoutException
 
-from phamos.gitlab_integration import gitlab_utils
+from phamos.gitlab_integration import gitlab_utils, merge_requests
+
+
+# setUp patches it on the module; the tests of the function itself need the real one
+_real_get_issue_parent = gitlab_utils.get_issue_parent
 
 
 def _gitlab_issue(iid, title="Title", updated_at="2026-12-16T10:00:00.000Z"):
@@ -182,3 +187,61 @@ class TestGitLabIssueSync(FrappeTestCase):
 		self.assertIn("gitlab_release_sync", job_ids)
 		self.assertTrue(all(c.kwargs.get("deduplicate") for c in enqueue.call_args_list))
 		merge_requests.assert_called_once()
+
+	# --- RQ job timeout (#2451) -------------------------------------------------------------------
+
+	def test_job_timeout_stops_the_issue_loop(self):
+		"""A timeout is not logged as one issue's error and the loop doesn't run on."""
+		self.gitlab_issues = [_gitlab_issue(1), _gitlab_issue(2)]
+		self.mocks["sync_cycle_start_label_from_gitlab"].side_effect = JobTimeoutException("timed out")
+
+		with patch.object(gitlab_utils.frappe, "log_error") as log_error:
+			with self.assertRaises(JobTimeoutException):
+				self.sync(full=False)
+
+		self.assertEqual(self.mocks["sync_cycle_start_label_from_gitlab"].call_count, 1)
+		log_error.assert_not_called()
+
+	def test_job_timeout_stops_the_parent_loop(self):
+		self.gitlab_issues = [_gitlab_issue(1), _gitlab_issue(2)]
+		self.mocks["get_issue_parent"].side_effect = JobTimeoutException("timed out")
+
+		with patch.object(gitlab_utils.frappe, "log_error") as log_error:
+			with self.assertRaises(JobTimeoutException):
+				self.sync(full=False)
+
+		self.assertEqual(self.mocks["get_issue_parent"].call_count, 1)
+		log_error.assert_not_called()
+
+	def test_job_timeout_is_not_swallowed_by_the_project_loops(self):
+		timeout = patch.object(gitlab_utils, "_sync_project_issues", side_effect=JobTimeoutException("timed out"))
+		with timeout as sync_project, patch.object(gitlab_utils.frappe, "log_error") as log_error:
+			with self.assertRaises(JobTimeoutException):
+				gitlab_utils.sync_all_issues(full=False)
+			self.assertEqual(sync_project.call_count, 1)
+			with self.assertRaises(JobTimeoutException):
+				gitlab_utils.sync_project_issues_job(self.project_id)
+		log_error.assert_not_called()
+
+	def test_job_timeout_in_gitlab_calls_is_not_swallowed(self):
+		timeout = JobTimeoutException("timed out")
+		with patch.object(gitlab_utils.requests, "post", side_effect=timeout), patch.object(
+			gitlab_utils, "get_decrypted_password", return_value="token"
+		), self.assertRaises(JobTimeoutException):
+			_real_get_issue_parent("group/sync-test", 1)
+
+		gitlab_utils._user_email_cache.pop(987654321, None)
+		with patch.object(gitlab_utils.requests, "get", side_effect=timeout), patch.object(
+			gitlab_utils, "get_gitlab_headers", return_value={}
+		), self.assertRaises(JobTimeoutException):
+			gitlab_utils.get_user_email(987654321)
+		self.assertNotIn(987654321, gitlab_utils._user_email_cache)
+
+	def test_job_timeout_stops_the_merge_request_sync(self):
+		with patch.object(
+			merge_requests, "sync_project_merge_requests", side_effect=JobTimeoutException("timed out")
+		) as sync_project, patch.object(merge_requests.frappe, "log_error") as log_error:
+			with self.assertRaises(JobTimeoutException):
+				merge_requests.sync_all_merge_requests()
+		self.assertEqual(sync_project.call_count, 1)
+		log_error.assert_not_called()

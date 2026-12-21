@@ -9,6 +9,8 @@ import time
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+from rq.timeouts import BaseTimeoutException
+
 
 def _set_gitlab_issue_value_with_retry(name, data, max_retries=3):
     """frappe.db.set_value with retry-on-lock-timeout.
@@ -150,6 +152,9 @@ def get_user_email(user_id):
             email = data.get("public_email") or data.get("email") or None
             _user_email_cache[user_id] = email
             return email
+    except BaseTimeoutException:
+        # the job ran out of time (#2451): stop, don't swallow it
+        raise
     except Exception:
         pass
 
@@ -487,7 +492,9 @@ def get_issue_parent(project_path, issue_iid):
                 break
         
         return None
-        
+
+    except BaseTimeoutException:
+        raise
     except Exception as e:
         frappe.log_error(
             title="GitLab Parent Fetch Error",
@@ -603,6 +610,8 @@ def _sync_label_ledger_safely(issue_doc_name, issue):
     try:
         if label_ledger_needs_sync(issue_doc_name, issue.get("labels", []), recently_updated):
             enqueue_issue_label_ledger_sync(issue_doc_name, source="Sync")
+    except BaseTimeoutException:
+        raise
     except Exception:
         frappe.log_error(frappe.get_traceback(), f"Label Ledger Sync Failed - {issue_doc_name}")
 
@@ -787,6 +796,10 @@ def _sync_project_issues(project, full=False):
 
             _sync_label_ledger_safely(issue_names[iid], issue)
 
+        except BaseTimeoutException:
+            # The job ran out of time: stop here instead of logging it as an error of this issue
+            # and running on into the next one (#2451). The job fails and Frappe logs it once.
+            raise
         except Exception:
             frappe.log_error(
                 title="GitLab Issue Sync Error",
@@ -806,6 +819,8 @@ def _sync_project_issues(project, full=False):
                 current = stored[iid].parent_issue if iid in stored else None
                 if parent_name and parent_name != current:
                     frappe.db.set_value("GitLab Issue", issue_names[iid], "parent_issue", parent_name)
+            except BaseTimeoutException:
+                raise
             except Exception:
                 frappe.log_error(
                     title="GitLab Parent Link Error",
@@ -837,6 +852,8 @@ def sync_all_issues(full=True):
     for project in frappe.get_all("GitLab Project", fields=_PROJECT_SYNC_FIELDS):
         try:
             _sync_project_issues(project, full=full)
+        except BaseTimeoutException:
+            raise
         except Exception:
             frappe.db.rollback()
             frappe.log_error(
@@ -853,6 +870,8 @@ def sync_project_issues_job(project_name, full=True):
         return
     try:
         _sync_project_issues(project, full=full)
+    except BaseTimeoutException:
+        raise
     except Exception:
         frappe.db.rollback()
         frappe.log_error(
@@ -915,6 +934,8 @@ def sync_gitlab_milestones():
                 doc.web_url        = milestone.get("web_url") or ""
                 doc.save(ignore_permissions=True)
 
+            except BaseTimeoutException:
+                raise
             except Exception as ex:
                 # Roll back the failed statement so the transaction stays usable
                 frappe.db.rollback()
@@ -1727,6 +1748,8 @@ def sync_gitlab_releases():
 		# one unreachable project (timeout, 404, expired token) must not stop the others
 		try:
 			releases = get_releases_for_project(project.project_id)
+		except BaseTimeoutException:
+			raise
 		except Exception:
 			frappe.log_error(frappe.get_traceback(), f"GitLab Release Sync Error - {project.name}")
 			continue
@@ -1735,6 +1758,8 @@ def sync_gitlab_releases():
 			frappe.db.savepoint("gitlab_release_sync")
 			try:
 				upsert_release(project.name, release)
+			except BaseTimeoutException:
+				raise
 			except Exception:
 				frappe.db.rollback(save_point="gitlab_release_sync")
 				frappe.log_error(frappe.get_traceback(), f"GitLab Release Sync Error - {project.name}")
