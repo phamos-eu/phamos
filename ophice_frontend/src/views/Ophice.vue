@@ -252,7 +252,7 @@
 			<SpaceDialog :space="spaceDraft" :sizes="spaceSizes" :cols="me?.cols || 0" :rows="me?.rows || 0" @close="spaceDraft = null" @saved="reloadSpaces" />
 			<div
 				v-if="editingAreas"
-				class="absolute left-1/2 top-3 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/75 py-1 pl-1 pr-3 text-xs text-white"
+				class="absolute left-1/2 top-3 z-30 flex w-max max-w-[90%] -translate-x-1/2 items-center gap-2 rounded-full bg-black/75 py-1 pl-1 pr-1 text-xs text-white"
 			>
 				<!-- What edit mode draws (#2436): areas inside spaces, or the spaces themselves. -->
 				<div v-if="canEditMap || movableSpaces.length" class="flex rounded-full bg-white/15 p-0.5" role="radiogroup" :aria-label="__('Edit')">

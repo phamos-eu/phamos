@@ -100,7 +100,9 @@ watch(
 
 function startReuse(item) {
 	reusing.value = item.name
-	start.value = new Date().toISOString().slice(0, 10)
+	// Today here, not in UTC (after midnight they differ).
+	const now = new Date()
+	start.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
 	end.value = ""
 	spot.value = null
 	error.value = ""
