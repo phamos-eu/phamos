@@ -84,7 +84,10 @@ class OkrReview {
 			this.state = this.read_url();
 		} else if (!this.restored) {
 			const before = JSON.stringify(this.state);
-			const settings = await frappe.model.user_settings.get(OKR_REVIEW_SETTINGS);
+			// The remembered filters are a convenience: without them the page opens with the defaults
+			const settings = await frappe.model.user_settings
+				.get(OKR_REVIEW_SETTINGS)
+				.catch(() => ({}));
 			// A filter the user changed while the settings loaded wins
 			if (JSON.stringify(this.state) === before)
 				this.state = this.clean_state({ ...settings.filters, tab: this.state.tab });
@@ -531,15 +534,15 @@ class OkrReview {
 				: `<td class="${red ? "okr-review-late okr-rv-strong" : ""}">${value}</td>`;
 		const rows = review_overview_lines(okrs, krs)
 			.map((line) => {
+				// Without a department the filter can't narrow the desk to this line: names only
 				const people = line.due
-					.map(
-						(person) =>
-							`<a href="#" data-review-open data-review-department="${esc(
-								line.department || ""
-							)}" data-review-person="${esc(person.user)}">${esc(person.name)} (${
-								person.count
-							})</a>`
-					)
+					.map((person) => {
+						const label = `${esc(person.name)} (${person.count})`;
+						if (!line.department) return label;
+						return `<a href="#" data-review-open data-review-department="${esc(
+							line.department
+						)}" data-review-person="${esc(person.user)}">${label}</a>`;
+					})
 					.join(", ");
 				const name = line.department
 					? `<a href="#" data-review-open data-review-department="${esc(
