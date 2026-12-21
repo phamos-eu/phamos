@@ -135,10 +135,12 @@
 				@float="floatMeeting"
 			/>
 			</Teleport>
+			<!-- Opened from my chip, which can be in the mini map over a cockpit: then a menu over the
+			     cockpit (#2447), like ChatWithMenu. Opened from the sidebar: a card. -->
 			<StatusMenu
 				v-if="statusOpen && me"
-				:class="statusAt ? 'ophice-z-cards fixed' : 'ophice-z-cards absolute top-3'"
-				:style="statusAt ? statusMenuStyle : { right: 'var(--ophice-right-inset)' }"
+				:class="statusAt ? 'fixed' : 'ophice-z-cards absolute top-3'"
+				:style="statusAt ? { ...statusMenuStyle, zIndex: layer('over-cockpit', 2) } : { right: 'var(--ophice-right-inset)' }"
 				:status="me.status"
 				:on-save="saveStatus"
 				@close="statusOpen = false"
