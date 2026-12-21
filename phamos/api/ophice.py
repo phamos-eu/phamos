@@ -1866,8 +1866,15 @@ def _areas():
 
 
 def _land_areas():
-	"""The areas that hold land: live and planned ones; ended areas free theirs (#2439)."""
-	return [a for a in _all_areas() if not ophice_dates.is_ended(a)]
+	"""The areas that hold land: live and planned ones; ended areas free theirs (#2439). Dates are
+	narrowed to their space's, so the areas of an ended space hold nothing either."""
+	by_name = {s.name: s for s in ophice_spaces._space_rows()}
+	result = []
+	for area in _all_areas():
+		area.update(ophice_dates.narrowed(area, by_name.get(area.space)))
+		if not ophice_dates.is_ended(area):
+			result.append(area)
+	return result
 
 
 def _all_areas():
@@ -1929,10 +1936,10 @@ def _clean_rect(x, y, width, height):
 	return x, y, width, height
 
 
-def _overlaps(name, candidate):
+def _overlaps(name, candidate, land=None):
 	"""The title of an area the candidate shares ground with (#2144: by shape, not by box), at the
 	same time (#2439: ended areas free their land, planned ones hold it from their start)."""
-	for area in _land_areas():
+	for area in _land_areas() if land is None else land:
 		if area.name == name or not ophice_dates.meet(candidate, area):
 			continue
 		if shapes.overlaps(candidate, area):
@@ -2015,15 +2022,16 @@ def save_area(
 		"x": x, "y": y, "width": width, "height": height, "shape": shape, "points": corners,
 		"start_date": start_date, "end_date": end_date,
 	}
-	# An ended area needs no free land (#2439).
-	clash = None if ophice_dates.is_ended(candidate) else _overlaps(name, candidate)
-	if clash:
-		frappe.throw(_("This overlaps the area {0}.").format(clash))
 	# Every area lies inside a space (#2436). A site without any space gets "phamos office" over
 	# the whole grid first, as the release patch does.
 	space = ophice_spaces.space_for(candidate)
 	if not space and can_edit_map() and ophice_spaces.ensure_office():
 		space = ophice_spaces.space_for(candidate)
+	# An ended area needs no free land (#2439); the area is on only while its space is.
+	on = {**candidate, **ophice_dates.narrowed(candidate, space)}
+	clash = None if ophice_dates.is_ended(on) else _overlaps(name, on)
+	if clash:
+		frappe.throw(_("This overlaps the area {0}.").format(clash))
 	ophice_spaces.require_builder(space, kind, area=name)
 	if not space:
 		frappe.throw(_("Draw the area inside a space."))
@@ -2182,6 +2190,9 @@ def _require_inside(name):
 		frappe.throw(_("This space has no chat."))
 	if not _inside_area(area, frappe.session.user):
 		frappe.throw(_("Step into the area to use its chat."), frappe.PermissionError)
+	# Ended or planned (#2439): no new messages; a kept chat stays readable in Raven.
+	if name not in {a.name for a in _areas()}:
+		frappe.throw(_("This area is not on the map today."))
 	return area
 
 

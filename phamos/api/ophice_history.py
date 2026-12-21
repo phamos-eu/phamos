@@ -13,9 +13,6 @@ from frappe import _
 from phamos.api import ophice_dates as dates
 from phamos.api import ophice_spaces
 
-LAND_TAKEN = "ophice-land-taken"
-
-
 def _ophice():
 	from phamos.api import ophice
 
@@ -35,7 +32,8 @@ def _space_item(space):
 
 
 def _area_item(area, space):
-	own = dates.status(area)
+	# Its dates within its space's: an area in an ended space has ended too.
+	on = dates.narrowed(area, space)
 	return {
 		"kind": "area",
 		"name": area.name,
@@ -43,10 +41,9 @@ def _area_item(area, space):
 		"type": area.kind,
 		"space": area.space or "",
 		"space_name": space.space_name if space else "",
-		"start_date": area.start_date,
-		"end_date": area.end_date,
-		# Live by its own dates but its space is not: it shares the space's state.
-		"status": own if own != "Live" or not space else dates.status(space),
+		"start_date": on["start_date"],
+		"end_date": on["end_date"],
+		"status": dates.status(on),
 	}
 
 
@@ -80,9 +77,13 @@ def get_history():
 	return {"planned": planned, "ended": ended}
 
 
+class LandTaken(frappe.ValidationError):
+	"""The land is taken at the new dates: the page then offers a free spot (reuse_spot)."""
+
+
 def _land_taken():
 	frappe.throw(
-		_("The land is taken at these dates. Reuse it at another free spot."), title=_("No room here"), exc=frappe.ValidationError
+		_("The land is taken at these dates. Reuse it at another free spot."), title=_("No room here"), exc=LandTaken
 	)
 
 
@@ -97,6 +98,7 @@ def _load(kind, name):
 		row = next((s for s in ophice_spaces.spaces(include_all=True) if s.name == name), None)
 		if not _may_reuse_space(row, user, editor):
 			frappe.throw(_("Only the space's owners can reuse it."), frappe.PermissionError)
+		_require_not_live(row)
 		return frappe.get_doc(ophice_spaces.SPACE_DOCTYPE, name)
 	if kind == "area":
 		if not frappe.db.exists(ophice.AREA_DOCTYPE, name):
@@ -108,8 +110,15 @@ def _load(kind, name):
 			frappe.throw(_("You can only build inside your own spaces."), frappe.PermissionError)
 		if space and dates.is_ended(space):
 			frappe.throw(_("The space {0} has ended. Reuse it first.").format(space.space_name))
+		_require_not_live(dates.narrowed(doc, space))
 		return doc
 	frappe.throw(_("Unknown kind."))
+
+
+def _require_not_live(row):
+	"""Only ended and planned items get new dates here; a live one is changed in its dialog."""
+	if dates.is_live(row):
+		frappe.throw(_("It is on the map now. Change its dates in its dialog."))
 
 
 def _new_dates(start_date, end_date):
@@ -129,40 +138,66 @@ def _area_candidate(doc, start, end, dx=0, dy=0):
 	return candidate, values
 
 
-def _area_fits(doc, candidate):
-	ophice = _ophice()
-	space = frappe.db.get_value(ophice_spaces.SPACE_DOCTYPE, doc.space, ["x", "y", "width", "height"], as_dict=True)
+def _area_fits(doc, candidate, space, land):
+	"""Inside its space and on free land at its dates (land: _land_areas(), loaded once)."""
 	if space and not ophice_spaces.inside(candidate, space):
 		return False
-	return not ophice._overlaps(doc.name, candidate)
+	on = {**candidate, **dates.narrowed(candidate, space)}
+	return not _ophice()._overlaps(doc.name, on, land=land)
+
+
+def _area_space(doc):
+	return next((s for s in ophice_spaces._space_rows() if s.name == doc.space), None)
+
+
+def _offset(doc, x, y, snap):
+	"""dx, dy from where it is to x, y (0 without them), snapped as the map snaps it."""
+	if x is None or x == "" or y is None or y == "":
+		return 0, 0
+	return snap(x) - snap(doc.x), snap(y) - snap(doc.y)
+
+
+def _require_single_kind_free(doc, start, end, land):
+	ophice = _ophice()
+	if (doc.kind or "Meeting") not in ophice.SINGLE_KINDS:
+		return
+	other = next(
+		(a.title for a in land if a.kind == doc.kind and a.name != doc.name and dates.meet({"start_date": start, "end_date": end}, a)),
+		None,
+	)
+	if other:
+		frappe.throw(_("There is already an area of this kind: {0}.").format(other))
 
 
 @frappe.whitelist(methods=["POST"])
 def reuse(kind, name, start_date=None, end_date=None, x=None, y=None):
-	"""Bring an ended area or space back with new dates, as it was. With x, y: at that spot (a
-	space's areas move along). The land must be free at the new dates."""
+	"""Bring an ended area or space back with new dates, as it was (a planned one: new dates).
+	With x, y: at that spot (a space's areas move along). The land must be free at the new dates."""
 	ophice = _ophice()
 	doc = _load(kind, name)
 	start, end = _new_dates(start_date, end_date)
 	ophice_spaces._lock_land()
-	dx = frappe.utils.flt(x) - frappe.utils.flt(doc.x) if x is not None and x != "" else 0
-	dy = frappe.utils.flt(y) - frappe.utils.flt(doc.y) if y is not None and y != "" else 0
 	if kind == "area":
+		dx, dy = _offset(doc, x, y, ophice._half)
+		land = ophice._land_areas()
+		space = _area_space(doc)
 		candidate, values = _area_candidate(doc, start, end, dx, dy)
-		if not _area_fits(doc, candidate):
+		if not _area_fits(doc, candidate, space, land):
 			_land_taken()
+		_require_single_kind_free(doc, start, end, land)
 		doc.update(values)
 		doc.start_date, doc.end_date = start, end
 		doc.save(ignore_permissions=True)
 	else:
-		doc.start_date, doc.end_date = start, end
-		doc.x, doc.y = int(doc.x + dx), int(doc.y + dy)
-		doc.flags.areas_move_along = bool(dx or dy)
-		try:
-			doc.save(ignore_permissions=True)
-		except frappe.ValidationError:
-			frappe.clear_messages()
+		dx, dy = _offset(doc, x, y, frappe.utils.cint)
+		rect = {"x": int(doc.x) + dx, "y": int(doc.y) + dy, "width": doc.width, "height": doc.height}
+		at = {"start_date": start, "end_date": end}
+		if any(ophice_spaces.overlap(rect, s) and dates.meet(at, s) for s in ophice_spaces.land_spaces() if s.name != doc.name):
 			_land_taken()
+		doc.start_date, doc.end_date = start, end
+		doc.x, doc.y = rect["x"], rect["y"]
+		doc.flags.areas_move_along = bool(dx or dy)
+		doc.save(ignore_permissions=True)
 		if dx or dy:
 			ophice_spaces.move_areas_along(doc.name, dx, dy)
 	ophice._publish(ophice.EVENT_AREAS, {"areas": ophice._public_areas()})
@@ -188,15 +223,18 @@ def reuse_spot(kind, name, start_date=None, end_date=None):
 				if best is None or key < best[0]:
 					best = (key, rect)
 		return {"x": best[1]["x"], "y": best[1]["y"]} if best else None
-	space = frappe.db.get_value(ophice_spaces.SPACE_DOCTYPE, doc.space, ["x", "y", "width", "height"], as_dict=True)
+	space = _area_space(doc)
 	if not space:
 		return None
+	# Loaded once; only the areas that meet these dates in this space can be in the way.
+	at = {"start_date": start, "end_date": end}
+	land = [a for a in _ophice()._land_areas() if a.space == space.name and dates.meet(at, a)]
 	best = None
 	# Whole tiles inside its space; the nearest free one.
 	for ty in range(int(space.y), int(space.y + space.height - doc.height) + 1):
 		for tx in range(int(space.x), int(space.x + space.width - doc.width) + 1):
 			candidate, _values = _area_candidate(doc, start, end, tx - doc.x, ty - doc.y)
-			if not _area_fits(doc, candidate):
+			if not _area_fits(doc, candidate, space, land):
 				continue
 			key = (abs(tx - doc.x) + abs(ty - doc.y), ty, tx)
 			if best is None or key < best[0]:

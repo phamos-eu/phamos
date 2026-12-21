@@ -55,6 +55,15 @@ def meet(a, b):
 	return (not a0 or not b1 or a0 <= b1) and (not b0 or not a1 or b0 <= a1)
 
 
+def narrowed(row, space):
+	"""The row's dates within its space's (#2439): an area is on only while its space is too."""
+	if not space:
+		return {"start_date": day(_get(row, "start_date")), "end_date": day(_get(row, "end_date"))}
+	starts = [d for d in (day(_get(row, "start_date")), day(_get(space, "start_date"))) if d]
+	ends = [d for d in (day(_get(row, "end_date")), day(_get(space, "end_date"))) if d]
+	return {"start_date": max(starts) if starts else "", "end_date": min(ends) if ends else ""}
+
+
 def clean(start_date, end_date):
 	"""(start, end) as ISO strings or None; the end not before the start."""
 	start, end = day(start_date), day(end_date)

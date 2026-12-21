@@ -121,6 +121,31 @@ class OphiceDatesTestCase(FrappeTestCase):
 			moved = frappe.db.get_value(ophice.AREA_DOCTYPE, area, ["x", "y"])
 			self.assertEqual(moved, (31 + spot["x"] - 30, 1 + spot["y"]))
 
+	def test_areas_of_an_ended_space_hold_no_land(self):
+		"""Review B1: a successor space on the old land can be built in at once."""
+		old = spaces.save_space("Old team", "Personal", 30, 20, 10, 10, owners=json.dumps([OWNER]), end_date="2027-03-12")
+		frappe.set_user(OWNER)
+		ophice.save_area("Old corner", URL + "7", 31, 21, 3, 3)
+		frappe.set_user("Administrator")
+		with _on("2027-03-13"):
+			spaces.save_space("New team", "Personal", 30, 20, 10, 10, owners=json.dumps([OTHER]))
+			frappe.set_user(OTHER)
+			ophice.save_area("New corner", URL + "8", 31, 21, 3, 3)
+			self.assertEqual(frappe.db.get_value(ophice.AREA_DOCTYPE, {"title": "New corner"}, "space") != old, True)
+
+	def test_owners_build_in_their_planned_space(self):
+		"""Review B2: owners prepare a space before its start date."""
+		planned = spaces.save_space("Next team", "Personal", 30, 20, 10, 10, owners=json.dumps([OWNER]), start_date="2027-04-01")
+		frappe.set_user(OWNER)
+		name = ophice.save_area("Kick-off", URL + "9", 31, 21, 3, 3)
+		self.assertEqual(frappe.db.get_value(ophice.AREA_DOCTYPE, name, "space"), planned)
+		self.assertNotIn("Kick-off", self._live())
+		# Wrong start date: changed from the history; a live item is changed in its dialog.
+		history.reuse("space", planned, "2027-03-20", "")
+		self.assertEqual(str(frappe.db.get_value(spaces.SPACE_DOCTYPE, planned, "start_date")), "2027-03-20")
+		with self.assertRaisesRegex(frappe.ValidationError, "on the map now"):
+			history.reuse("space", self.mine, "2027-03-20", "")
+
 	def test_chat_of_an_ended_area_is_kept(self):
 		area = ophice.save_area("Saved room", URL + "12", 31, 1, 3, 3, end_date="2027-03-10")
 		batch = frappe.get_doc({"doctype": ophice.BATCH_DOCTYPE, "area": area, "status": "Open"}).insert(ignore_permissions=True)

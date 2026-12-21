@@ -162,7 +162,9 @@ def _full_name(user):
 def space_for(candidate):
 	"""The space that holds the whole candidate rectangle at its dates, or None. Ended spaces hold
 	nothing (#2439)."""
-	return next((s for s in land_spaces() if dates.meet(candidate, s) and inside(candidate, s)), None)
+	found = [s for s in land_spaces() if dates.meet(candidate, s) and inside(candidate, s)]
+	# Land used by two spaces at different times: the live one first, then the one that starts first.
+	return min(found, key=lambda s: (not dates.is_live(s), s.start_date or ""), default=None)
 
 
 def default_sizes():
@@ -480,7 +482,12 @@ NEAR_TILES = 6
 def with_owners(space):
 	"""A space row (name or dict) with its owners, as `spaces()` gives them."""
 	name = space if isinstance(space, str) else space.name
-	return next((s for s in spaces() if s.name == name), None)
+	return next((s for s in open_spaces() if s.name == name), None)
+
+
+def open_spaces():
+	"""Live and planned spaces with their owners: owners prepare a planned space (#2439)."""
+	return [s for s in spaces(include_all=True) if not dates.is_ended(s)]
 
 
 def builders_of(rows):
@@ -535,7 +542,7 @@ def builders(space):
 def buildable(user=None, rows=None):
 	"""Names of the spaces this user may build in (every space for Map Editors)."""
 	user = user or frappe.session.user
-	rows = spaces() if rows is None else rows
+	rows = open_spaces() if rows is None else rows
 	if _ophice().can_edit_map(user):
 		return [s.name for s in rows]
 	allowed = builders_of(rows)
@@ -545,7 +552,7 @@ def buildable(user=None, rows=None):
 def movable(user=None, rows=None):
 	"""Names of the spaces this user may move: their own (owner), every space for Map Editors."""
 	user = user or frappe.session.user
-	rows = spaces() if rows is None else rows
+	rows = open_spaces() if rows is None else rows
 	if _ophice().can_edit_map(user):
 		return [s.name for s in rows]
 	return [s.name for s in rows if user in (s.owners or [])]

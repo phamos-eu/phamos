@@ -4957,3 +4957,7 @@ Reuse at the free spot nearby,Am freien Platz in der Nähe wiederverwenden
 ended {0},beendet {0}
 It could not be reused.,Das konnte nicht wiederverwendet werden.
 No free spot at these dates. Try other dates.,An diesen Tagen ist kein Platz frei. Versuchen Sie andere Tage.
+Change dates,Daten ändern
+It is on the map now. Change its dates in its dialog.,Es ist jetzt auf der Karte. Ändern Sie die Daten in seinem Dialog.
+There is already an area of this kind: {0}.,Es gibt schon einen Besprechungsbereich dieser Art: {0}.
+This area is not on the map today.,Dieser Besprechungsbereich ist heute nicht auf der Karte.
