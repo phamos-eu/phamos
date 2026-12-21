@@ -111,6 +111,12 @@
 .okr-review-table th {
 	vertical-align: middle;
 }
+/* The Measurable Result below a KR title keeps its line breaks (#2452) */
+.okr-review-result {
+	color: var(--text-muted);
+	font-size: var(--text-sm);
+	white-space: pre-line;
+}
 .okr-review-card .indicator-pill,
 .okr-review-table .indicator-pill {
 	white-space: nowrap;

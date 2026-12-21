@@ -1212,6 +1212,7 @@ def get_status_update_rows(okr: str) -> list[dict]:
         {
             "name": row.name,
             "title": row.kr_title or row.metric_name,
+            "measurable_result": row.measurable_result,
             "baseline_value": row.baseline_value,
             "committed_target": row.committed_target,
             "target_date": row.time_bound or doc.target_date,
