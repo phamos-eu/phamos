@@ -210,8 +210,6 @@ class OphicePresenceTestCase(FrappeTestCase):
 			ophice.heartbeat(1, 1)
 
 
-@NEEDS_RAVEN
-
 class OphiceRegionTestCase(FrappeTestCase):
 	"""#2432: the map gets the areas and chips near its view, moves reach only the maps that show them."""
 
@@ -355,6 +353,8 @@ class OphiceRegionTestCase(FrappeTestCase):
 		)
 		frappe.cache.hdel(ophice.PRESENCE_CACHE_KEY, ophice_guest.GUEST_PREFIX + "g1")
 
+
+@NEEDS_RAVEN
 class OphiceEncounterTestCase(FrappeTestCase):
 	"""Slice 3 (#2056): two chips that meet get a temporary private Raven channel."""
 
