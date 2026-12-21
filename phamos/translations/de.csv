@@ -4898,7 +4898,6 @@ Claim,Anlegen
 No spot found for your space.,Kein Platz für Ihren Bereich gefunden.
 Your space could not be claimed.,Ihr Bereich konnte nicht angelegt werden.
 The space could not be moved.,Der Bereich konnte nicht verschoben werden.
-Drag your space to other free land; its areas move along,Ziehen Sie Ihren Bereich auf anderes freies Land; seine Besprechungsbereiche wandern mit
 "Drag on free land to mark a space, or click for the default size; click a space to edit it; drag a space to move it","Auf freiem Land ziehen, um einen Bereich zu markieren, oder klicken für die Standardgröße; auf einen Bereich klicken, um ihn zu bearbeiten; einen Bereich ziehen, um ihn zu verschieben"
 Only Ophice map editors can place this kind of area.,Nur Ophice-Kartenbearbeiter können diese Art von Besprechungsbereich anlegen.
 You can only build inside your own spaces.,Sie können nur in Ihren eigenen Bereichen bauen.
@@ -4909,3 +4908,27 @@ Only the space's owners can move it.,Nur die Verantwortlichen können den Bereic
 Only Ophice map editors can give an area a Raven channel.,Nur Ophice-Kartenbearbeiter können einem Besprechungsbereich einen Raven-Kanal geben.
 "This spot is no longer free. Look at the new suggestion.","Dieser Platz ist nicht mehr frei. Sehen Sie sich den neuen Vorschlag an."
 "The area {0} has broken corner points. Ask a map editor.","Der Besprechungsbereich {0} hat fehlerhafte Eckpunkte. Fragen Sie einen Kartenbearbeiter."
+Only the space's owners can ask for more room.,Nur die Verantwortlichen des Bereichs können mehr Platz anfragen.
+Ask for a size bigger than {0} × {1}.,Fragen Sie eine Größe über {0} × {1} an.
+A space can be at most {0} × {1}.,Ein Bereich kann höchstens {0} × {1} groß sein.
+There is already an open request for this space.,Für diesen Bereich gibt es schon eine offene Anfrage.
+{0} asks for more room for the space {1}: {2} × {3} tiles (now {4} × {5}).,{0} fragt mehr Platz für den Bereich {1} an: {2} × {3} Felder (jetzt {4} × {5}).
+Reason: {0},Grund: {0}
+This request was already decided.,Über diese Anfrage wurde schon entschieden.
+Your space {0} now has {1} × {2} tiles.,Ihr Bereich {0} hat jetzt {1} × {2} Felder.
+Your request for more room for {0} was declined: {1},Ihre Anfrage nach mehr Platz für {0} wurde abgelehnt: {1}
+Give a reason for declining.,Geben Sie einen Grund für die Ablehnung an.
+Ask for more room,Mehr Platz anfragen
+now {0} × {1},jetzt {0} × {1}
+You asked for {0} × {1}. A map editor decides; you get a notification.,Sie haben {0} × {1} angefragt. Ein Kartenbearbeiter entscheidet; Sie bekommen eine Benachrichtigung.
+What do you need the room for?,Wofür brauchen Sie den Platz?
+The request could not be sent.,Die Anfrage konnte nicht gesendet werden.
+{0} asks for {1} × {2},{0} fragt {1} × {2} an
+"Reason, to decline","Grund, zum Ablehnen"
+Drag your space to other free land; its areas move along. Click it to ask for more room,"Ziehen Sie Ihren Bereich auf anderes freies Land; seine Besprechungsbereiche wandern mit. Klicken Sie darauf, um mehr Platz anzufragen"
+Ophice Space Request,Ophice Bereichsanfrage
+Wanted Width (tiles),Gewünschte Breite (Felder)
+Wanted Height (tiles),Gewünschte Höhe (Felder)
+Requested By,Angefragt von
+Decided By,Entschieden von
+Reason for the Decision,Grund der Entscheidung

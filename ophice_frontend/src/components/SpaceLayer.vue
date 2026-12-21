@@ -4,7 +4,8 @@
 		with its owners ("No owner" when none are left). "phamos office" covers the old map, so the
 		Office space only shows while spaces are edited: the map looks as before.
 		While editing spaces (map editors): drag on free land to draw a space, click a space to edit it.
-		Owners (#2437) drag their own spaces to other free land; map editors any space. A claimed
+		Owners (#2437) drag their own spaces to other free land; map editors any space. A click on
+		your own space asks for more room (#2438). A claimed
 		space's suggested spot shows as `preview` before it is confirmed.
 	-->
 	<div class="pointer-events-none absolute inset-0" data-testid="space-layer">
@@ -57,7 +58,7 @@ const props = defineProps({
 	/** A suggested spot to show (claiming my space), or null */
 	preview: { type: Object, default: null },
 })
-const emit = defineEmits(["draw", "pick", "move"])
+const emit = defineEmits(["draw", "pick", "move", "ask"])
 
 const shown = computed(() => props.spaces.filter((s) => props.editing || s.space_type !== "Office"))
 
@@ -125,7 +126,8 @@ function onUp(event) {
 		return
 	}
 	if (rect) return emit("draw", rect)
-	if (!props.canDraw) return
+	// A click on my own space, without the map editor role: ask for more room (#2438).
+	if (!props.canDraw) return began.space && emit("ask", began.space)
 	// A click: edit the space there (spaces never overlap), or place a new one.
 	const [x, y] = began.point
 	if (began.hit) return emit("pick", began.hit)
