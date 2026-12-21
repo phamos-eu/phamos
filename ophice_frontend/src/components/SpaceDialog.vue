@@ -86,6 +86,17 @@
 						}}
 					</p>
 				</div>
+				<!-- Requests for more room (#2438): approve grows the space in place; decline needs a reason. -->
+				<div v-for="request in requests" :key="request.name" class="rounded-md bg-surface-amber-1 p-2 text-sm" data-testid="space-room-request">
+					<p class="text-ink-gray-8">
+						{{ __("{0} asks for {1} × {2}", [request.full_name, request.width, request.height]) }}<span v-if="request.reason">: {{ request.reason }}</span>
+					</p>
+					<div class="mt-2 flex items-center gap-2">
+						<FormControl v-model="declineReason" class="flex-1" :placeholder="__('Reason, to decline')" />
+						<Button :loading="busy === `decline-${request.name}`" :disabled="!declineReason.trim()" @click="decide(request, 0)">{{ __("Decline") }}</Button>
+						<Button variant="solid" :loading="busy === `approve-${request.name}`" data-testid="space-room-approve" @click="decide(request, 1)">{{ __("Approve") }}</Button>
+					</div>
+				</div>
 				<p v-if="error" class="text-sm text-ink-red-4">{{ error }}</p>
 				<button type="submit" class="hidden" />
 			</form>
@@ -147,6 +158,40 @@ const records = ref([])
 const users = ref([])
 const error = ref("")
 const busy = ref("")
+const requests = ref([])
+const declineReason = ref("")
+
+async function loadRequests(space) {
+	requests.value = []
+	declineReason.value = ""
+	if (!space?.name) return
+	try {
+		const found = (await call("phamos.api.ophice_space_requests.room_requests", { space: space.name })) || []
+		// Another space opened meanwhile: this answer is not for it.
+		if (props.space?.name === space.name) requests.value = found
+	} catch {
+		requests.value = []
+	}
+}
+
+async function decide(request, approve) {
+	busy.value = `${approve ? "approve" : "decline"}-${request.name}`
+	error.value = ""
+	try {
+		await call("phamos.api.ophice_space_requests.decide_room_request", {
+			name: request.name,
+			approve,
+			reason: approve ? "" : declineReason.value,
+		})
+		if (approve) [width.value, height.value] = [request.width, request.height]
+		await loadRequests(props.space)
+		emit("saved")
+	} catch (e) {
+		error.value = errorText(e) || __("Could not be saved.")
+	} finally {
+		busy.value = ""
+	}
+}
 
 const recordOptions = computed(() =>
 	records.value.map((r) => ({ label: r.title && r.title !== r.name ? `${r.title} (${r.name})` : r.name, value: r.name }))
@@ -225,6 +270,7 @@ watch(
 		place.value = space.fromClick ? { x: space.x, y: space.y } : null
 		error.value = ""
 		loadChoices()
+		loadRequests(space)
 	},
 	{ immediate: true }
 )

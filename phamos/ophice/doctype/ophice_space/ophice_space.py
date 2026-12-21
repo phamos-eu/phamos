@@ -28,6 +28,9 @@ class OphiceSpace(Document):
 		publish()
 
 	def on_trash(self):
+		from phamos.api.ophice_space_requests import on_space_trash
 		from phamos.api.ophice_spaces import publish
 
+		# Requests for more room (#2438) link here: handled before Frappe checks the links.
+		on_space_trash(self)
 		publish()

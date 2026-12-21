@@ -895,6 +895,8 @@ user_data_fields = [
 	},
 	{"doctype": "Idea Writing Session", "filter_by": "user"},
 	{"doctype": "Idea Vote", "filter_by": "user"},
+	# Requests for more room on the Ophice map (#2438)
+	{"doctype": "Ophice Space Request", "filter_by": "requested_by", "redact_fields": ["reason", "decision_reason"]},
 	# Phriend's rating questions and answers (#2014)
 	{"doctype": "Phriend Feedback", "filter_by": "user", "redact_fields": ["comment"]},
 	# Configurator follow-ups and their answers, by the prospect's address (#1787)

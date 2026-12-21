@@ -277,13 +277,8 @@ def validate_area(doc):
 # --- Office space (patch, and the first area on a site without spaces)
 
 
-def ensure_office():
-	"""Create "phamos office" over the whole grid when the site has no space yet, owned by every
-	Map Editor, and put every area without a space into it. Returns its name (or None if the site
-	already had spaces)."""
-	if frappe.db.count(SPACE_DOCTYPE):
-		return None
-	cols, rows = _ophice()._grid()
+def map_editors():
+	"""Enabled users with the Ophice Map Editor role (Administrator and Guest left out), by name."""
 	editors = frappe.get_all(
 		"Has Role",
 		filters={"role": _ophice().MAP_EDITOR_ROLE, "parenttype": "User"},
@@ -291,7 +286,17 @@ def ensure_office():
 		distinct=True,
 		order_by="parent asc",
 	)
-	editors = [u for u in editors if u not in ("Administrator", "Guest") and frappe.db.get_value("User", u, "enabled")]
+	return [u for u in editors if u not in ("Administrator", "Guest") and frappe.db.get_value("User", u, "enabled")]
+
+
+def ensure_office():
+	"""Create "phamos office" over the whole grid when the site has no space yet, owned by every
+	Map Editor, and put every area without a space into it. Returns its name (or None if the site
+	already had spaces)."""
+	if frappe.db.count(SPACE_DOCTYPE):
+		return None
+	cols, rows = _ophice()._grid()
+	editors = map_editors()
 	doc = frappe.get_doc(
 		{
 			"doctype": SPACE_DOCTYPE,

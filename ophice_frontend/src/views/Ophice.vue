@@ -247,6 +247,7 @@
 				</button>
 				<button type="button" class="rounded-full px-2 py-0.5 text-white/80 hover:text-white" @click="claimSpot = null">{{ __("Cancel") }}</button>
 			</div>
+			<RoomRequestDialog :space="roomSpace" @close="roomSpace = null" />
 			<SpaceDialog :space="spaceDraft" :sizes="spaceSizes" :cols="me?.cols || 0" :rows="me?.rows || 0" @close="spaceDraft = null" @saved="reloadSpaces" />
 			<div
 				v-if="editingAreas"
@@ -271,7 +272,7 @@
 				<span class="pointer-events-none">
 					{{
 						editTarget === "spaces" && !canEditMap
-							? __("Drag your space to other free land; its areas move along")
+							? __("Drag your space to other free land; its areas move along. Click it to ask for more room")
 							: editTarget === "spaces"
 							? __("Drag on free land to mark a space, or click for the default size; click a space to edit it; drag a space to move it")
 							: __("Drag on the grid to mark a meeting area, or click corner by corner for a polygon; click an area to edit it")
@@ -448,6 +449,7 @@
 					@draw="drawSpace"
 					@pick="(space) => (spaceDraft = { ...space })"
 					@move="moveSpace"
+					@ask="(space) => (roomSpace = space)"
 				/>
 				<AreaLayer
 					:areas="areas"
@@ -960,6 +962,7 @@ import FlagIcon from "../components/FlagIcon.vue"
 import { cellAt, flagBlocked } from "../utils/ophiceFlag.js"
 import AreaDialog from "../components/AreaDialog.vue"
 import SpaceDialog from "../components/SpaceDialog.vue"
+import RoomRequestDialog from "../components/RoomRequestDialog.vue"
 import SpaceLayer from "../components/SpaceLayer.vue"
 import { placeDefault } from "../utils/ophiceSpaces.js"
 import MeetingPanel from "../components/MeetingPanel.vue"
@@ -2338,6 +2341,8 @@ const areaDraft = ref(null)
 const spaces = ref([])
 const spaceSizes = ref({})
 const spaceDraft = ref(null)
+// My space I ask more room for (#2438), or null.
+const roomSpace = ref(null)
 const editTarget = ref("areas")
 // Building in my own space (#2437): where I may build, which spaces I may move, claiming mine.
 const buildableSpaces = ref([])
