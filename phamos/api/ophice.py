@@ -1138,6 +1138,10 @@ def _set_background(value):
 		value["grid"] = _grid_from_box(*_cover_box(_background_ratio(value) or cols / rows, cols, rows))
 		value["zoom"] = 1.0
 	frappe.db.set_default(BACKGROUND_KEY, json.dumps(value, separators=(",", ":")) if value else "")
+	# The map's background is the Office space's (#2433): its record says so too.
+	office = ophice_spaces.office()
+	if office:
+		frappe.db.set_value(ophice_spaces.SPACE_DOCTYPE, office, "background_image", value.get("url") or None)
 	if previous and previous != value.get("file") and frappe.db.exists("File", previous):
 		frappe.delete_doc("File", previous, ignore_permissions=True, delete_permanently=True)
 	_publish(
@@ -1154,6 +1158,14 @@ def _set_background(value):
 def _store_background(content, filename):
 	"""Check that the bytes are a real image of an allowed format, save them as a public File and
 	make it the background. Returns the URL."""
+	file_doc, (width, height) = _image_file(content, filename)
+	# The ratio places the image in grid tiles (#2089).
+	_set_background({"url": file_doc.file_url, "file": file_doc.name, "ratio": round(width / height, 6) if height else None})
+	return file_doc.file_url
+
+
+def _image_file(content, filename, attach=None):
+	"""A public File from the bytes, if they are a real image of an allowed format, and its size."""
 	from io import BytesIO
 
 	from PIL import Image, UnidentifiedImageError
@@ -1181,11 +1193,11 @@ def _store_background(content, filename):
 			# Public: every Ophice user loads it as a CSS background (see "Verify before production").
 			"is_private": 0,
 			"folder": "Home",
+			# A space's own image belongs to the space (#2433): only its own File is ever removed.
+			**(attach or {}),
 		}
 	).insert(ignore_permissions=True)
-	# The ratio places the image in grid tiles (#2089).
-	_set_background({"url": file_doc.file_url, "file": file_doc.name, "ratio": round(width / height, 6) if height else None})
-	return file_doc.file_url
+	return file_doc, (width, height)
 
 
 @frappe.whitelist(methods=["POST"])

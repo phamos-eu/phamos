@@ -106,3 +106,4 @@ phamos.patches.v1_0.create_working_modes #2408
 phamos.patches.v1_0.set_fallback_activity_type #2409
 phamos.patches.v1_0.migrate_timesheet_working_modes #2410
 phamos.patches.v1_0.ophice_phamos_office #2436
+phamos.patches.v1_0.ophice_space_background #2433

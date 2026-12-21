@@ -441,6 +441,7 @@
 				class="ophice-grid absolute"
 				:class="{
 					'ophice-grid--plain rounded-lg border border-outline-gray-2 bg-surface-white': !background,
+					'ophice-grid--far': far,
 					'ophice-grid--lines': editingAreas || adjustingBackground,
 					'ophice-grid--fade': detailFade,
 				}"
@@ -448,7 +449,19 @@
 				:style="gridStyle"
 				data-testid="map-grid"
 			>
+				<!-- Backgrounds per space (#2433): each fills its space; the floor between shows a pattern. -->
+				<img
+					v-for="space in ownImages"
+					:key="`bg-${space.name}`"
+					:src="space.background_image"
+					alt=""
+					class="pointer-events-none absolute object-cover"
+					:style="{ left: `${space.x * tile}px`, top: `${space.y * tile}px`, width: `${space.width * tile}px`, height: `${space.height * tile}px` }"
+					data-testid="space-image"
+				/>
+				<FarLayer v-if="far" :spaces="farTiles" :tile="tile" />
 				<SpaceLayer
+					v-if="!far"
 					:spaces="spaces"
 					:tile="tile"
 					:cols="me.cols"
@@ -463,6 +476,7 @@
 					@ask="(space) => (roomSpace = space)"
 				/>
 				<AreaLayer
+					v-if="!far"
 					:areas="areas"
 					:tile="tile"
 					:cols="me.cols"
@@ -945,7 +959,8 @@ import GuestInviteMenu from "../components/GuestInviteMenu.vue"
 import MiniMap from "../components/MiniMap.vue"
 import BackgroundImage from "../components/BackgroundImage.vue"
 import { useMapCamera } from "../composables/useMapCamera.js"
-import { detailLevel, imagePlacement } from "../utils/ophiceView.js"
+import { detailLevel, imagePlacement, spaceImages } from "../utils/ophiceView.js"
+import FarLayer from "../components/FarLayer.vue"
 import { contains } from "../utils/ophiceShapes.js"
 import { myZone } from "../utils/ophiceTime.js"
 import { ringHue } from "../utils/ophiceColor.js"
@@ -1361,7 +1376,38 @@ const tile = computed(() => (me.value ? camera().tile.value : 0))
 // the map draws less: chips as dots, spaces as outlines with names, no flags, bubbles or notices.
 // Not before my chip is there: the camera needs meetingArea, declared further down.
 const detail = computed(() => (me.value ? detailLevel(tile.value, camera().zoom.value) : "close"))
-const middle = computed(() => detail.value === "middle")
+// The far level (#2433) keeps the middle level's simplifications and draws one tile per space.
+const far = computed(() => detail.value === "far" && !editingAreas.value)
+const middle = computed(() => detail.value !== "close")
+const ownImages = computed(() => spaceImages(spaces.value))
+// One small summary per space, fetched only at the far level: no areas or chips (#2433). Where
+// and what the spaces are comes live from `spaces`; only the head count waits for the summary.
+const farSpaces = ref([])
+const farTiles = computed(() => {
+	const people = Object.fromEntries(farSpaces.value.map((s) => [s.name, s.people]))
+	return spaces.value.map((s) => ({
+		...s,
+		owners: (s.owners || []).map((o) => o.full_name || o.user),
+		people: people[s.name] || 0,
+	}))
+})
+let farTimer = null
+async function loadFar() {
+	try {
+		farSpaces.value = (await call("phamos.api.ophice_spaces.far_summary")) || []
+	} catch {
+		// Next round.
+	}
+}
+watch(far, (on) => {
+	clearInterval(farTimer)
+	farTimer = null
+	if (on) {
+		loadFar()
+		farTimer = setInterval(loadFar, 30000)
+	}
+})
+onBeforeUnmount(() => clearInterval(farTimer))
 // Switching levels fades the map in (150 ms; not with reduced motion, see the CSS). The map does
 // not move: only what is drawn on it changes.
 const detailFade = ref(false)
@@ -4303,6 +4349,15 @@ onBeforeUnmount(() => {
 	--grid-cell: calc(var(--tile) / 2);
 	--grid-lines: linear-gradient(to right, var(--outline-gray-2) 1px, transparent 1px),
 		linear-gradient(to bottom, var(--outline-gray-2) 1px, transparent 1px);
+}
+/* The floor between spaces (#2433): a light pattern where no image lies. */
+.ophice-grid--plain {
+	background-image: radial-gradient(circle, var(--outline-gray-2) 1px, transparent 1.5px);
+	background-size: calc(var(--tile) * 2) calc(var(--tile) * 2);
+}
+/* The far level (#2433): one tile per space; no chips, no flags, no notices on the map. */
+.ophice-grid--far .ophice-chip {
+	display: none;
 }
 .ophice-grid--lines {
 	background-image: var(--grid-lines);
