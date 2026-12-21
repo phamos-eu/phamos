@@ -5,11 +5,13 @@
 //   phone:   375 x 812, touch, 4x CPU throttling (stands in for a mid-range phone; a real phone
 //            stays a manual check).
 // Records the time until the map shows my chip, the get_space call (time and size), then pans
-// for 5 s and zooms for 5 s while counting animation frames.
+// for 5 s and zooms for 5 s while counting animation frames, then zooms out as far as the map
+// goes and pans there for 5 s (the middle level of detail, #2431).
 //
 // --build <dir>: serve the Ophice page's scripts from this build (a branch's `yarn build` output,
 // phamos/public/ophice) instead of what the server has, so a branch is measured without touching
 // the bench's assets. --server <json> and --results <md> append one row to results.md.
+// --shots <dir>: screenshots of each profile at the standard view and zoomed all the way out.
 
 import fs from "node:fs"
 import path from "node:path"
@@ -108,6 +110,20 @@ async function zoom(page, box) {
 	await page.keyboard.up("Control")
 }
 
+async function zoomAllOut(page, box) {
+	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+	await page.keyboard.down("Control")
+	for (let i = 0; i < 40; i += 1) await page.mouse.wheel(0, 120)
+	await page.keyboard.up("Control")
+	await page.waitForTimeout(500)
+}
+
+async function shot(page, profile, name) {
+	if (!args.shots) return
+	fs.mkdirSync(args.shots, { recursive: true })
+	await page.screenshot({ path: path.join(args.shots, `${profile.key}-${name}.png`) })
+}
+
 async function measureProfile(browser, profile) {
 	const context = await browser.newContext({
 		viewport: profile.viewport,
@@ -124,6 +140,8 @@ async function measureProfile(browser, profile) {
 		const cdp = await context.newCDPSession(page)
 		await cdp.send("Emulation.setCPUThrottlingRate", { rate: profile.cpu })
 	}
+	// Page errors go to stderr: a map that never shows is otherwise only a timeout.
+	page.on("pageerror", (error) => console.error(`[${profile.key}] page error:`, error.message))
 	let space = null
 	page.on("response", async (response) => {
 		if (!response.url().includes("phamos.api.ophice.get_space")) return
@@ -132,15 +150,41 @@ async function measureProfile(browser, profile) {
 		space = { ms: Math.round(timing.responseEnd), kb: body ? Math.round((body.length / 1024) * 10) / 10 : null }
 	})
 	await page.goto(`${BASE}/ophice`, { waitUntil: "commit" })
-	await page.waitForSelector('[data-testid="my-chip"]', { timeout: 60000 })
+	try {
+		await page.waitForSelector('[data-testid="my-chip"]', { timeout: 60000 })
+	} catch (error) {
+		const state = await page.evaluate(() => ({
+			url: location.href,
+			chip: document.querySelector('[data-testid="my-chip"]')?.getAttribute("style") ?? null,
+			zoom: document.querySelector('[data-testid="zoom-level"]')?.textContent ?? null,
+			text: document.body.innerText.slice(0, 300),
+		}))
+		console.error(`[${profile.key}] the map did not show:`, JSON.stringify(state))
+		throw error
+	}
 	const visibleMs = Math.round(await page.evaluate(() => performance.now()))
 	await page.waitForTimeout(1500)
 	const chips = await page.locator('[data-testid="other-chip"]').count()
 	const box = await page.locator('[data-testid="map-viewport"]').boundingBox()
+	await shot(page, profile, "standard")
 	const panned = await countFrames(page, () => pan(page, box))
 	const zoomed = await countFrames(page, () => zoom(page, box))
+	await zoomAllOut(page, box)
+	const out = {
+		zoom: Number.parseFloat(await page.locator('[data-testid="zoom-level"]').innerText()) / 100,
+		detail: await page.locator('[data-testid="map-grid"]').getAttribute("data-detail"),
+	}
+	await shot(page, profile, "zoomed-out")
+	const pannedOut = await countFrames(page, () => pan(page, box))
 	await context.close()
-	return { visible_s: Math.round(visibleMs / 100) / 10, chips_drawn: chips, get_space: space, pan: panned, zoom: zoomed }
+	return {
+		visible_s: Math.round(visibleMs / 100) / 10,
+		chips_drawn: chips,
+		get_space: space,
+		pan: panned,
+		zoom: zoomed,
+		zoomed_out: { ...out, pan: pannedOut },
+	}
 }
 
 function row(server, browser) {
@@ -157,6 +201,7 @@ function row(server, browser) {
 		`${d.visible_s} s / ${p.visible_s} s`,
 		`${d.pan.fps} / ${d.zoom.fps}`,
 		`${p.pan.fps} / ${p.zoom.fps}`,
+		`${Math.round(d.zoomed_out.zoom * 100)} %: ${d.zoomed_out.pan.fps} / ${Math.round(p.zoomed_out.zoom * 100)} %: ${p.zoomed_out.pan.fps}`,
 		args.note || "",
 	]
 	return `| ${cells.join(" | ")} |`

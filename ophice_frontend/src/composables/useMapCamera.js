@@ -10,9 +10,12 @@ import {
 	clampZoom,
 	fillHeightTile,
 	fitTile,
+	fitZoom,
 	follow,
 	panBounds,
 	rubber,
+	ZOOM_FLOOR,
+	ZOOM_MIN,
 	zoomAround,
 } from "../utils/ophiceView.js"
 
@@ -32,13 +35,28 @@ function prefersReducedMotion() {
  * @param {string} options.storageKey  this browser remembers the zoom under it
  * @param {() => number} [options.startZoom]  the map editor's starting zoom, when nothing is stored
  * @param {number} [options.pad]  room around the map (px)
- * @param {number} [options.minTile]
+ * @param {number} [options.minTile]  the smallest tile at zoom 1 and above
+ * @param {number} [options.floorTile]  the smallest tile when zoomed out below 1 (fitWorld)
  * @param {boolean} [options.overscroll]  the view may go past the map's edges, up to half its size,
  *   so any point (my chip) can sit in the middle (the mini map, #2155)
- * @param {boolean} [options.fillHeight]  the map is always as tall as the view, or taller when
- *   zoomed: no dark band above or below it, however the window is sized (the big map)
+ * @param {boolean} [options.fillHeight]  at zoom 1 the map is as tall as the view: no dark band
+ *   above or below it, however the window is sized (the big map)
+ * @param {boolean} [options.fitWorld]  zooming out goes below 1, until the whole map fits the view
+ *   (the big map, #2431)
  */
-export function useMapCamera({ view: viewSource, grid, image, storageKey, startZoom = () => 1, pad = 16, minTile = 4, overscroll = false, fillHeight = false }) {
+export function useMapCamera({
+	view: viewSource,
+	grid,
+	image,
+	storageKey,
+	startZoom = () => 1,
+	pad = 16,
+	minTile = 4,
+	floorTile = minTile,
+	overscroll = false,
+	fillHeight = false,
+	fitWorld = false,
+}) {
 	// The view's size: a reactive object, or a function returning one (a derived size).
 	const view = {
 		get width() {
@@ -48,7 +66,9 @@ export function useMapCamera({ view: viewSource, grid, image, storageKey, startZ
 			return (typeof viewSource === "function" ? viewSource() : viewSource)?.height || 0
 		},
 	}
-	const zoom = ref(stored() ?? clampZoom(startZoom()))
+	// The zoom asked for (wheel, pinch, buttons, or remembered); `zoom` is what is drawn: never below
+	// the whole map fitting the window, which moves with the window's size.
+	const chosen = ref(stored() ?? clampZoom(startZoom()))
 	const pan = reactive({ x: 0, y: 0 })
 	// Past the edge (the bounce), on top of the clamped pan.
 	const over = reactive({ x: 0, y: 0 })
@@ -62,14 +82,15 @@ export function useMapCamera({ view: viewSource, grid, image, storageKey, startZ
 	function stored() {
 		try {
 			const value = parseFloat(localStorage.getItem(storageKey))
-			return Number.isFinite(value) ? clampZoom(value) : null
+			// Kept down to the floor, not to today's minimum: the window may be another size next time.
+			return Number.isFinite(value) ? clampZoom(value, ZOOM_FLOOR) : null
 		} catch {
 			return null
 		}
 	}
 	function remember() {
 		try {
-			localStorage.setItem(storageKey, String(zoom.value))
+			localStorage.setItem(storageKey, String(chosen.value))
 		} catch {
 			// private window: the zoom lasts until the reload
 		}
@@ -80,7 +101,15 @@ export function useMapCamera({ view: viewSource, grid, image, storageKey, startZ
 		const { cols, rows } = grid()
 		return fitTile(view.width, view.height, cols, rows, pad, minTile)
 	})
-	const tile = computed(() => (baseTile.value ? Math.max(minTile, Math.round(baseTile.value * zoom.value * 100) / 100) : 0))
+	const minZoom = computed(() =>
+		fitWorld ? fitZoom(view.width, view.height, canvas.value.w, canvas.value.h, baseTile.value, pad) : ZOOM_MIN
+	)
+	const zoom = computed(() => clampZoom(chosen.value, minZoom.value))
+	const tile = computed(() =>
+		baseTile.value
+			? Math.max(zoom.value < ZOOM_MIN ? floorTile : minTile, Math.round(baseTile.value * zoom.value * 100) / 100)
+			: 0
+	)
 	const canvas = computed(() => {
 		const { cols, rows } = grid()
 		return canvasRect(cols, rows, image())
@@ -119,14 +148,14 @@ export function useMapCamera({ view: viewSource, grid, image, storageKey, startZ
 	}
 
 	function setZoom(value, point = { x: view.width / 2, y: view.height / 2 }) {
-		const next = clampZoom(value)
+		const next = clampZoom(value, minZoom.value)
 		if (next === zoom.value || !tile.value) {
-			zoom.value = next
+			chosen.value = next
 			remember()
 			return
 		}
 		const oldTile = tile.value
-		zoom.value = next
+		chosen.value = next
 		remember()
 		const newTile = tile.value
 		pan.x = zoomAround(pan.x, oldTile, newTile, point.x)
@@ -348,6 +377,7 @@ export function useMapCamera({ view: viewSource, grid, image, storageKey, startZ
 
 	return {
 		zoom,
+		minZoom,
 		tile,
 		baseTile,
 		pan,
