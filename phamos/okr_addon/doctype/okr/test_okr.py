@@ -283,6 +283,85 @@ class TestOKR(FrappeTestCase):
 			with self.assertRaises(frappe.ValidationError):
 				check_in(okr.name, rows)
 
+	# "No change" (#2363): the key result is checked in today and keeps its values.
+
+	def test_no_change_checks_in_a_key_result_and_keeps_its_values(self):
+		okr = self._okr(
+			"Steady",
+			okr_type="Company",
+			check_in_frequency="Weekly",
+			measurables=[
+				self._row(
+					kr_title="Kept", current_value=4, confidence=60, notes="Old note", ref_link="Drive"
+				),
+				self._row(kr_title="Moved", current_value=1),
+			],
+		)
+		kept, moved = okr.measurables
+
+		check_in(
+			okr.name,
+			[
+				# The values sent with "unchanged" do not count
+				{"name": kept.name, "unchanged": 1, "current_value": 9, "notes": ""},
+				{"name": moved.name, "current_value": 2, "confidence": 70, "notes": ""},
+			],
+		)
+
+		okr.reload()
+		kept = okr.measurables[0]
+		self.assertEqual(
+			(kept.current_value, kept.confidence, kept.notes, kept.ref_link), (4, 60, "Old note", "Drive")
+		)
+		self.assertEqual(str(kept.last_check_in), nowdate())
+		self.assertEqual(str(okr.next_check_in), add_days(nowdate(), 7))
+		comments = self._comments(okr)
+		self.assertEqual(len(comments), 1)
+		self.assertIn("KR 'Kept': no change", comments[0])
+		self.assertIn("KR 'Moved': value 1 → 2", comments[0])
+
+	def test_no_change_alone_writes_a_comment(self):
+		okr = self._okr("Alone", okr_type="Company", measurables=[self._row(kr_title="Kept")])
+
+		check_in(okr.name, [{"name": okr.measurables[0].name, "unchanged": True}])
+
+		self.assertEqual(len(self._comments(okr)), 1)
+		self.assertEqual(
+			str(frappe.db.get_value("Measurable", okr.measurables[0].name, "last_check_in")), nowdate()
+		)
+
+	def test_no_change_on_a_calculated_key_result_is_refused(self):
+		parent, _child = self._fed_parent()
+
+		with self.assertRaisesRegex(frappe.ValidationError, "is calculated from its child OKRs"):
+			check_in(parent.name, [{"name": parent.measurables[0].name, "unchanged": 1}])
+
+	def test_no_change_needs_the_rights_of_a_check_in(self):
+		owner = self._employee_user("okr-owner@example.com")
+		other = self._employee_user("okr-other@example.com")
+		okr = self._okr("Mine", okr_type="Company", responsible_person=owner, measurables=[self._row()])
+		row = {"name": okr.measurables[0].name, "unchanged": 1}
+
+		frappe.set_user(other)
+		with self.assertRaises(frappe.PermissionError):
+			check_in(okr.name, [row])
+		frappe.set_user(owner)
+		check_in(okr.name, [row])
+		frappe.set_user("Administrator")
+
+		self.assertEqual(str(frappe.db.get_value("Measurable", row["name"], "last_check_in")), nowdate())
+
+	def test_a_check_in_with_the_same_note_keeps_the_note_and_writes_no_note_line(self):
+		okr = self._okr(
+			"Notes", okr_type="Company", measurables=[self._row(kr_title="Revenue", notes="Old note")]
+		)
+		row = {"name": okr.measurables[0].name, "current_value": 3, "confidence": 70, "notes": "Old note"}
+
+		check_in(okr.name, [row])
+
+		self.assertEqual(frappe.db.get_value("Measurable", row["name"], "notes"), "Old note")
+		self.assertNotIn("Old note", self._comments(okr)[0])
+
 	def test_status_update_rows_mark_rows_fed_by_child_okrs(self):
 		self._set_levels()
 		parent = self._okr(

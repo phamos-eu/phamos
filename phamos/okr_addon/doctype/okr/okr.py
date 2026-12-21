@@ -551,20 +551,29 @@ class OKR(Document):
         """A key result row whose value, confidence, ref link or note changed is checked in today (#2365).
 
         Each such row gives one line in flags.check_in_lines; on_update posts them as one comment.
+        A row in flags.unchanged_rows ("No change" in the review, #2363) is checked in without a change.
         New rows and calculated rows are not checked in.
         by_row: the child OKRs per row, as child_okrs_by_row gives them.
         """
         self.flags.check_in_lines = []
+        unchanged = self.flags.unchanged_rows or set()
+        self.flags.unchanged_rows = set()
         before = self.get_doc_before_save()
         if not before:
             return
         old_rows = {row.name: row for row in before.measurables or []}
         for row, children in zip(self.measurables or [], by_row, strict=True):
             old = old_rows.get(row.name)
-            if not old or is_calculated(row, children) or not _key_result_changed(old, row):
+            if not old or is_calculated(row, children):
+                continue
+            if _key_result_changed(old, row):
+                line = _check_in_line(old, row)
+            elif row.name in unchanged:
+                line = _("KR '{0}': no change").format(escape_html(row.kr_title or row.metric_name or ""))
+            else:
                 continue
             row.last_check_in = nowdate()
-            self.flags.check_in_lines.append(_check_in_line(old, row))
+            self.flags.check_in_lines.append(line)
 
     def post_check_in_comment(self):
         """One comment for all key results checked in with this save (#2365)."""
@@ -1225,6 +1234,8 @@ def check_in(okr: str, rows: str | list) -> None:
     rows: [{"name", "current_value", "confidence", "notes", "ref_link"}], one per key result row to
     update. Without "ref_link" the row keeps its ref link. No other field can be set here, so the
     override stays with the users who have write access (#2391).
+    A row with "unchanged" ("No change" in the review, #2363) keeps its values and is checked in
+    today; its other keys are ignored.
     The OKR's responsible person may do this with read access only (the Employee role); other users
     need write access. Calculated rows are refused: their values come from the child OKRs.
     The save writes the history comment and the check-in dates (OKR.record_check_ins).
@@ -1239,6 +1250,7 @@ def check_in(okr: str, rows: str | list) -> None:
     updates = frappe.parse_json(rows) or []
     if not isinstance(updates, list):
         updates = [updates]
+    unchanged = set()
     for update in updates:
         name = update.get("name") if isinstance(update, dict) else None
         if not isinstance(name, str) or name not in rows_by_name:
@@ -1252,12 +1264,16 @@ def check_in(okr: str, rows: str | list) -> None:
                     frappe.bold(row.kr_title or row.idx)
                 )
             )
+        if update.get("unchanged"):
+            unchanged.add(name)
+            continue
         value = update.get("current_value")
         row.current_value = None if value in (None, "") else _check_in_number(value, row)
         row.confidence = _check_in_number(update.get("confidence"), row)
         row.notes = update.get("notes") or ""
         if "ref_link" in update:
             row.ref_link = str(update["ref_link"] or "").strip()
+    doc.flags.unchanged_rows = unchanged
     doc.flags.ignore_permissions = is_responsible
     doc.save()
 
