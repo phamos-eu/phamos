@@ -8,81 +8,81 @@
 	<div class="relative h-full min-h-0 overflow-hidden bg-surface-gray-1 text-ink-gray-9" data-testid="guest-view">
 		<!-- Before coming in: the check and the name. -->
 		<div v-if="!space" class="flex h-full min-h-0 flex-col">
-		<header class="flex h-12 flex-shrink-0 items-center gap-3 border-b border-outline-gray-2 bg-surface-white px-5">
-			<img :src="OPHICE_ICON" alt="" class="h-6 w-6 rounded-md" />
-			<span class="text-base font-semibold tracking-tight">{{ __("phamos Ophice") }}</span>
-		</header>
-		<main class="flex min-h-0 flex-1 items-center justify-center overflow-y-auto p-6">
-			<div class="w-full max-w-md space-y-5 rounded-2xl border border-outline-gray-2 bg-surface-white p-6 shadow-xl">
-				<div class="space-y-1">
-					<h1 class="text-xl font-semibold">{{ __("Welcome to the phamos Ophice") }}</h1>
-					<p class="text-sm text-ink-gray-6">
-						{{ info?.open ? __("Come in and meet us in {0}.", [info.title]) : "" }}
-					</p>
-				</div>
-
-				<p v-if="info && !info.open" class="rounded-lg bg-surface-amber-1 p-3 text-sm text-ink-amber-4" data-testid="guest-closed">
-					{{ __("Nobody can welcome guests at the moment. Please come back later.") }}
-				</p>
-
-				<template v-else-if="info">
-					<FormControl
-						v-model="name"
-						:label="__('Your name')"
-						:placeholder="__('First and last name')"
-						:maxlength="40"
-						autocomplete="name"
-						data-testid="guest-name"
-					/>
-
-					<!-- "I am human": drag the chip through the entrance (#2082). -->
-					<div class="space-y-2">
-						<p class="text-sm font-medium">{{ __("Drag your chip to the entrance to come in") }}</p>
-						<div
-							ref="track"
-							class="relative h-14 select-none rounded-xl border border-outline-gray-2 bg-surface-gray-2"
-							:class="{ 'opacity-50': !canDrag }"
-							data-testid="guest-track"
-						>
-							<!-- The entrance -->
-							<div
-								v-if="check"
-								class="absolute top-1 flex h-12 w-12 -translate-x-1/2 flex-col items-center justify-center rounded-lg border-2 border-dashed border-outline-gray-4 text-ink-gray-5"
-								:style="{ left: `${check.door * 100}%` }"
-								aria-hidden="true"
-							>
-								<FeatherIcon name="log-in" class="h-5 w-5" />
-							</div>
-							<!-- My chip -->
-							<button
-								type="button"
-								class="absolute top-1 flex h-12 w-12 -translate-x-1/2 touch-none items-center justify-center rounded-full bg-surface-gray-7 text-base font-semibold text-ink-white shadow-lg"
-								:class="canDrag ? 'cursor-grab active:cursor-grabbing' : 'cursor-not-allowed'"
-								:style="{ left: `${dragX * 100}%` }"
-								:aria-label="__('Your chip: drag it to the entrance')"
-								:disabled="!canDrag"
-								data-testid="guest-chip"
-								@pointerdown="startDrag"
-								@pointermove="moveDrag"
-								@pointerup="endDrag"
-								@pointercancel="endDrag"
-							>
-								{{ initials }}
-							</button>
-						</div>
-						<p v-if="!canDrag" class="text-xs text-ink-gray-5">{{ __("Tell us your name first.") }}</p>
+			<header class="flex h-12 flex-shrink-0 items-center gap-3 border-b border-outline-gray-2 bg-surface-white px-5">
+				<img :src="OPHICE_ICON" alt="" class="h-6 w-6 rounded-md" />
+				<span class="text-base font-semibold tracking-tight">{{ __("phamos Ophice") }}</span>
+			</header>
+			<main class="flex min-h-0 flex-1 items-center justify-center overflow-y-auto p-6">
+				<div class="w-full max-w-md space-y-5 rounded-2xl border border-outline-gray-2 bg-surface-white p-6 shadow-xl">
+					<div class="space-y-1">
+						<h1 class="text-xl font-semibold">{{ __("Welcome to the phamos Ophice") }}</h1>
+						<p class="text-sm text-ink-gray-6">
+							{{ info?.open ? __("Come in and meet us in {0}.", [info.title]) : "" }}
+						</p>
 					</div>
 
-					<p v-if="error" class="text-sm text-ink-red-4" data-testid="guest-error">{{ error }}</p>
-					<p v-if="entering" class="text-sm text-ink-gray-6">{{ __("Coming in…") }}</p>
-
-					<p class="border-t border-outline-gray-1 pt-3 text-xs text-ink-gray-5">
-						{{ __("Privacy: we use your name and where your chip stands only for this visit. Chats are not stored for long. Video runs through Jitsi. Your visit ends when you close this page, after 12 hours at the latest.") }}
+					<p v-if="info && !info.open" class="rounded-lg bg-surface-amber-1 p-3 text-sm text-ink-amber-4" data-testid="guest-closed">
+						{{ __("Nobody can welcome guests at the moment. Please come back later.") }}
 					</p>
-				</template>
-				<p v-else class="text-sm text-ink-gray-5">{{ __("Loading…") }}</p>
-			</div>
-		</main>
+
+					<template v-else-if="info">
+						<FormControl
+							v-model="name"
+							:label="__('Your name')"
+							:placeholder="__('First and last name')"
+							:maxlength="40"
+							autocomplete="name"
+							data-testid="guest-name"
+						/>
+
+						<!-- "I am human": drag the chip through the entrance (#2082). -->
+						<div class="space-y-2">
+							<p class="text-sm font-medium">{{ __("Drag your chip to the entrance to come in") }}</p>
+							<div
+								ref="track"
+								class="relative h-14 select-none rounded-xl border border-outline-gray-2 bg-surface-gray-2"
+								:class="{ 'opacity-50': !canDrag }"
+								data-testid="guest-track"
+							>
+								<!-- The entrance -->
+								<div
+									v-if="check"
+									class="absolute top-1 flex h-12 w-12 -translate-x-1/2 flex-col items-center justify-center rounded-lg border-2 border-dashed border-outline-gray-4 text-ink-gray-5"
+									:style="{ left: `${check.door * 100}%` }"
+									aria-hidden="true"
+								>
+									<FeatherIcon name="log-in" class="h-5 w-5" />
+								</div>
+								<!-- My chip -->
+								<button
+									type="button"
+									class="absolute top-1 flex h-12 w-12 -translate-x-1/2 touch-none items-center justify-center rounded-full bg-surface-gray-7 text-base font-semibold text-ink-white shadow-lg"
+									:class="canDrag ? 'cursor-grab active:cursor-grabbing' : 'cursor-not-allowed'"
+									:style="{ left: `${dragX * 100}%` }"
+									:aria-label="__('Your chip: drag it to the entrance')"
+									:disabled="!canDrag"
+									data-testid="guest-chip"
+									@pointerdown="startDrag"
+									@pointermove="moveDrag"
+									@pointerup="endDrag"
+									@pointercancel="endDrag"
+								>
+									{{ initials }}
+								</button>
+							</div>
+							<p v-if="!canDrag" class="text-xs text-ink-gray-5">{{ __("Tell us your name first.") }}</p>
+						</div>
+
+						<p v-if="error" class="text-sm text-ink-red-4" data-testid="guest-error">{{ error }}</p>
+						<p v-if="entering" class="text-sm text-ink-gray-6">{{ __("Coming in…") }}</p>
+
+						<p class="border-t border-outline-gray-1 pt-3 text-xs text-ink-gray-5">
+							{{ __("Privacy: we use your name and where your chip stands only for this visit. Chats are not stored for long. Video runs through Jitsi. Your visit ends when you close this page or click “End my visit”, after 12 hours at the latest.") }}
+						</p>
+					</template>
+					<p v-else class="text-sm text-ink-gray-5">{{ __("Loading…") }}</p>
+				</div>
+			</main>
 		</div>
 
 		<!--
@@ -195,11 +195,19 @@
 			>
 				<img :src="OPHICE_ICON" alt="" class="h-5 w-5 flex-shrink-0 rounded" />
 				<span class="hidden font-semibold tracking-tight sm:inline">{{ __("phamos Ophice") }}</span>
-				<span class="min-w-0 truncate text-ink-gray-7" data-testid="guest-name-shown">{{ me.full_name }}</span>
+				<span class="min-w-0 truncate text-ink-gray-7" :title="me.full_name" data-testid="guest-name-shown">{{ me.full_name }}</span>
 				<span v-if="timeLeft" class="flex-shrink-0 text-xs text-ink-gray-5" data-testid="guest-time-left">{{ __("{0} left", [timeLeft]) }}</span>
 				<span class="hidden flex-shrink-0 text-xs text-ink-gray-5 xl:inline">· {{ __("Move with WASD or the arrow keys") }}</span>
-				<Button size="sm" variant="subtle" class="flex-shrink-0" :loading="leaving" data-testid="guest-leave" @click="endVisit">
-					{{ __("End my visit") }}
+				<Button
+					size="sm"
+					:variant="confirmingLeave ? 'solid' : 'subtle'"
+					:theme="confirmingLeave ? 'red' : 'gray'"
+					class="flex-shrink-0"
+					:loading="leaving"
+					data-testid="guest-leave"
+					@click="endVisit"
+				>
+					{{ confirmingLeave ? __("Click again to end") : __("End my visit") }}
 				</Button>
 			</header>
 
@@ -253,33 +261,33 @@
 					{{ __("Fit") }}
 				</button>
 			</div>
-				<!-- An invite to a customer meeting (#2084) -->
-				<div
-					v-if="space.invite?.status === 'pending'"
-					class="ophice-card absolute bottom-3 left-1/2 w-80 max-w-[calc(100vw-1.5rem)] -translate-x-1/2 space-y-2 p-3 text-sm"
-					:style="{ zIndex: layer('cards', 2) }"
-					data-no-pan
-					role="alertdialog"
-					data-testid="guest-invite"
-				>
-					<p class="font-medium">{{ __("{0} invites you to {1}", [space.invite.by_name, space.invite.area_title]) }}</p>
-					<p class="text-xs text-ink-gray-6">{{ __("A dotted line will show you the way; your chip walks there by itself. Use the arrow keys to walk yourself.") }}</p>
-					<div class="flex justify-end gap-2">
-						<Button variant="ghost" :loading="answering === 0" data-testid="guest-invite-decline" @click="answer(0)">
-							{{ __("Decline") }}
-						</Button>
-						<Button variant="solid" :loading="answering === 1" data-testid="guest-invite-accept" @click="answer(1)">
-							{{ __("Accept") }}
-						</Button>
-					</div>
+			<!-- An invite to a customer meeting (#2084) -->
+			<div
+				v-if="space.invite?.status === 'pending'"
+				class="guest-free-band ophice-card absolute w-80 max-w-[calc(100vw-1.5rem)] -translate-x-1/2 space-y-2 p-3 text-sm"
+				:style="{ zIndex: layer('cards', 2) }"
+				data-no-pan
+				role="alertdialog"
+				data-testid="guest-invite"
+			>
+				<p class="font-medium">{{ __("{0} invites you to {1}", [space.invite.by_name, space.invite.area_title]) }}</p>
+				<p class="text-xs text-ink-gray-6">{{ __("A dotted line will show you the way; your chip walks there by itself. Use the arrow keys to walk yourself.") }}</p>
+				<div class="flex justify-end gap-2">
+					<Button variant="ghost" :loading="answering === 0" data-testid="guest-invite-decline" @click="answer(0)">
+						{{ __("Decline") }}
+					</Button>
+					<Button variant="solid" :loading="answering === 1" data-testid="guest-invite-accept" @click="answer(1)">
+						{{ __("Accept") }}
+					</Button>
 				</div>
-				<p
-					v-else-if="walkTo"
-					class="pointer-events-none absolute bottom-3 left-1/2 max-w-[calc(100vw-1.5rem)] -translate-x-1/2 rounded-full bg-black/75 px-3 py-1 text-xs text-white"
-					:style="{ zIndex: layer('cards', 2) }"
-				>
-					{{ autoWalk ? __("On the way to {0} · arrow keys to walk yourself", [space.invite.area_title]) : __("Follow the dotted line to {0}", [space.invite.area_title]) }}
-				</p>
+			</div>
+			<p
+				v-else-if="walkTo"
+				class="guest-free-band pointer-events-none absolute max-w-[calc(100vw-1.5rem)] -translate-x-1/2 rounded-full bg-black/75 px-3 py-1 text-xs text-white"
+				:style="{ zIndex: layer('cards', 2) }"
+			>
+				{{ autoWalk ? __("On the way to {0} · arrow keys to walk yourself", [space.invite.area_title]) : __("Follow the dotted line to {0}", [space.invite.area_title]) }}
+			</p>
 		</template>
 	</div>
 </template>
@@ -305,6 +313,7 @@ const SPEED = 6.6 // tiles per second, as for employees
 const AVATAR_PX = 40
 const POLL_MS = 1000
 const MOVE_EVERY_MS = 150
+const GUEST_ZOOM_KEY = "phamos_ophice_guest_zoom"
 
 const info = ref(null)
 const check = ref(null)
@@ -424,7 +433,7 @@ const cam = useMapCamera({
 	view,
 	grid: () => ({ cols: space.value?.cols || 40, rows: space.value?.rows || 25 }),
 	image: () => null,
-	storageKey: "phamos_ophice_guest_zoom",
+	storageKey: GUEST_ZOOM_KEY,
 	minTile: 8,
 	floorTile: 2,
 	fillHeight: true,
@@ -455,12 +464,8 @@ const canvasStyle = computed(() => ({
 	transform: cam.transform.value,
 }))
 
-/** A press on the map pans it; a press on a card or a button does not (#2447). */
+/** A press on the map pans it. The cards lie beside the stage, not in it, so they never pan. */
 function onStageDown(event) {
-	if (event.target.closest?.("[data-no-pan], button, a, input, textarea, select")) {
-		cam.onChipPointerDown(event)
-		return
-	}
 	cam.onPointerDown(event)
 }
 /** Scroll pans, Ctrl/⌘ + scroll zooms. */
@@ -646,8 +651,11 @@ async function sendChat(text) {
 
 let pollTimer = null
 async function poll() {
+	const visit = visitNo
 	try {
 		const data = await call(`${API}.guest_space`)
+		// The visit ended while this was on its way (End my visit): an old answer brings nothing back.
+		if (visit !== visitNo || !space.value) return
 		space.value = { ...space.value, ...data, me: undefined }
 		// The server keeps me inside my areas: follow it when it disagrees (an invite may also widen them).
 		if (Math.hypot(data.me.x - me.x, data.me.y - me.y) > 0.75 && !moving.value) {
@@ -656,9 +664,9 @@ async function poll() {
 			cam.followChip(me.x, me.y, { resume: false })
 		}
 	} catch (e) {
+		if (visit !== visitNo || !space.value) return
 		// The visit ended (12 hours, or the session is gone): back to the entrance.
-		stopLoops()
-		space.value = null
+		exitVisit()
 		error.value = errorText(e)
 		await newCheck()
 	}
@@ -666,6 +674,7 @@ async function poll() {
 
 function startLoops() {
 	stopLoops()
+	visitNo++
 	pollTimer = setInterval(poll, POLL_MS)
 	frame = requestAnimationFrame(tickFrame)
 }
@@ -678,9 +687,34 @@ function stopLoops() {
 // The header (#2450): how long the visit still lasts (the server ends it after 12 hours).
 const timeLeft = computed(() => visitLeft(space.value?.expires_in))
 
+// Counts visits: an answer that belongs to an ended visit is dropped (poll).
+let visitNo = 0
+/** Leave the map: no loops, no observer, no keys held; the page shows the entrance. */
+function exitVisit() {
+	visitNo++
+	stopLoops()
+	resizeObserver?.disconnect()
+	held.clear()
+	autoWalk.value = false
+	beaming.value = false
+	space.value = null
+}
+
 const leaving = ref(false)
+// A second click ends the visit: one click alone would also end the call (#2450).
+const confirmingLeave = ref(false)
+let confirmTimer = null
 /** End my visit now: my chip leaves the map, and the page is back at the entrance. */
 async function endVisit() {
+	if (!confirmingLeave.value) {
+		confirmingLeave.value = true
+		clearTimeout(confirmTimer)
+		confirmTimer = setTimeout(() => (confirmingLeave.value = false), 4000)
+		return
+	}
+	clearTimeout(confirmTimer)
+	confirmingLeave.value = false
+	exitVisit()
 	leaving.value = true
 	try {
 		await call(`${API}.guest_leave`)
@@ -689,9 +723,12 @@ async function endVisit() {
 	} finally {
 		leaving.value = false
 	}
-	stopLoops()
-	resizeObserver?.disconnect()
-	space.value = null
+	// Nothing of the visit stays behind in this browser, not even the zoom.
+	try {
+		localStorage.removeItem(GUEST_ZOOM_KEY)
+	} catch {
+		// private window: nothing was stored
+	}
 	await newCheck()
 }
 
@@ -789,6 +826,20 @@ onBeforeUnmount(() => {
 }
 @keyframes guest-pin {
 	50% { transform: translateY(-15%); }
+}
+/* The invite and the walk hint (#2450): in the map's free band, never over the chat. On a phone
+   just under the call card (top 4 rem + 28 %), from 640 px on at the bottom, centred right of
+   the chat column (384 px). */
+.guest-free-band {
+	left: 50%;
+	top: calc(28% + 4.75rem);
+}
+@media (min-width: 640px) {
+	.guest-free-band {
+		left: calc(50% + 192px);
+		top: auto;
+		bottom: 0.75rem;
+	}
 }
 /* The camera's canvas (#2450), as on the employees' map. */
 .guest-canvas {

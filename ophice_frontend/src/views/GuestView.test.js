@@ -42,8 +42,7 @@ describe("GuestView on the employees' map (#2450)", () => {
 	it("draws the map with useMapCamera: tile, pan and zoom come from the camera", async () => {
 		const { default: GuestView } = await import("./GuestView.vue")
 		const scope = effectScope()
-		let state
-		try { state = scope.run(() => GuestView.setup(reactive({}), { emit() {}, expose() {}, attrs: {}, slots: {} })) } catch (e) { console.log("STACK", e.stack); throw e }
+		const state = scope.run(() => GuestView.setup(reactive({}), { emit() {}, expose() {}, attrs: {}, slots: {} }))
 		expect(cameraOptions).toHaveLength(1)
 		const options = cameraOptions[0]
 		// The big map's zoom rules (#2431), and the cards' room (#2449).
@@ -61,6 +60,45 @@ describe("GuestView on the employees' map (#2450)", () => {
 		state.cam.setZoom(2)
 		expect(state.tile.value).toBeGreaterThan(before)
 		expect(state.canvasStyle.value.transform).toMatch(/^translate3d\(/)
+		scope.stop()
+	})
+})
+
+describe("ending a visit (#2450)", () => {
+	beforeEach(() => {
+		vi.resetModules()
+		vi.spyOn(console, "warn").mockImplementation(() => {})
+		stubBrowser()
+	})
+	afterEach(() => {
+		vi.unstubAllGlobals()
+		vi.restoreAllMocks()
+	})
+
+	it("asks for a second click, and an answer still on its way brings nobody back", async () => {
+		const { call } = await import("frappe-ui")
+		let answerLate
+		call.mockImplementation((method) => {
+			if (method.endsWith("guest_space")) return new Promise((resolve) => (answerLate = resolve))
+			if (method.endsWith("start_check")) return Promise.resolve({ challenge: "c", door: 0.5 })
+			return Promise.resolve(true)
+		})
+		const { default: GuestView } = await import("./GuestView.vue")
+		const scope = effectScope()
+		const state = scope.run(() => GuestView.setup(reactive({}), { emit() {}, expose() {}, attrs: {}, slots: {} }))
+		state.space.value = { cols: 40, rows: 25, areas: [], others: [], room: null }
+		const polling = state.poll()
+		await state.endVisit()
+		// One click only asks.
+		expect(state.space.value).not.toBeNull()
+		expect(call.mock.calls.some(([m]) => m.endsWith("guest_leave"))).toBe(false)
+		await state.endVisit()
+		expect(state.space.value).toBeNull()
+		expect(call.mock.calls.some(([m]) => m.endsWith("guest_leave"))).toBe(true)
+		// The poll sent before the end answers now: the guest stays at the entrance.
+		answerLate({ cols: 40, rows: 25, areas: [], others: [], me: { x: 1, y: 1 } })
+		await polling
+		expect(state.space.value).toBeNull()
 		scope.stop()
 	})
 })
