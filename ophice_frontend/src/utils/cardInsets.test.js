@@ -28,11 +28,18 @@ describe("insetsFrom (#2449)", () => {
 		expect(insets).toEqual({ left: 0, right: 576, top: 0, bottom: 0 })
 	})
 
-	it("counts a card dragged anywhere on the side its middle is nearer to", () => {
+	it("counts a card that can sit anywhere on the side it takes least from", () => {
 		const cards = [{ side: "auto", rect: { left: 12, right: 332, top: 500, bottom: 800 } }]
 		expect(insetsFrom(cards, view).left).toBe(332)
-		cards[0].rect = { left: 1000, right: 1320, top: 500, bottom: 800 }
+		cards[0].rect = { left: 1000, right: 1320, top: 300, bottom: 800 }
 		expect(insetsFrom(cards, view).right).toBe(440)
+		// The guest's call card (#2450): wide, at the top, right of the chat. Not "right": it
+		// would take 40 % of the width.
+		cards[0].rect = { left: 384, right: 1428, top: 64, bottom: 442 }
+		expect(insetsFrom(cards, view)).toEqual({ left: 0, right: 0, top: 360, bottom: 0 })
+		// The guest chat on a phone: along the bottom.
+		cards[0].rect = { left: 12, right: 363, top: 480, bottom: 800 }
+		expect(insetsFrom(cards, { width: 375, height: 812 })).toEqual({ left: 0, right: 0, top: 0, bottom: 325 })
 	})
 
 	it("gives the visible rectangle", () => {
