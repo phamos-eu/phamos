@@ -139,7 +139,7 @@ const STATUS_UPDATE_STYLE = `<style>
 		.okr-su { table-layout: fixed; }
 		.okr-su td { vertical-align: top; }
 		.okr-su .okr-su-title { font-weight: 600; }
-		.okr-su .okr-su-result { font-size: var(--text-sm); white-space: pre-line; }
+		.okr-su .okr-su-result { font-size: var(--text-sm); white-space: pre-line; overflow-wrap: anywhere; }
 		.okr-su .okr-su-percent { font-size: var(--text-xs); margin-top: 2px; }
 		.okr-su .okr-su-link { font-size: var(--text-xs); margin-top: 2px; overflow-wrap: anywhere; }
 		.okr-su .okr-su-link a { text-decoration: underline; }
