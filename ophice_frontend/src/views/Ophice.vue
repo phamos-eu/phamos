@@ -16,7 +16,7 @@
 		<!-- People (#2063): everyone with Raven, online first; click one to chat. A card (#2447). -->
 		<PeopleSidebar
 			v-if="me"
-			ref="peopleSidebar"
+			:ref="setPeopleSidebar"
 			:pinned="showPeople"
 			@pin="setPeoplePinned"
 			:people="people"
@@ -139,6 +139,7 @@
 			     cockpit (#2447), like ChatWithMenu. Opened from the sidebar: a card. -->
 			<StatusMenu
 				v-if="statusOpen && me"
+				:ref="statusAt ? null : cardInsets.track('status', 'right')"
 				:class="statusAt ? 'fixed' : 'ophice-z-cards absolute top-3'"
 				:style="statusAt ? { ...statusMenuStyle, zIndex: layer('over-cockpit', 2) } : { right: 'var(--ophice-right-inset)' }"
 				:status="me.status"
@@ -372,6 +373,7 @@
 				v-if="me && selectedUsers.length && !placingPin"
 				class="ophice-card ophice-z-cards absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-2 px-2 py-1.5 text-sm text-ink-gray-9"
 				data-no-pan
+				:ref="cardInsets.track('selection', 'bottom')"
 				data-testid="selection-bar"
 			>
 				<span class="flex -space-x-1.5">
@@ -836,6 +838,7 @@
 			</div>
 			<ChannelChat
 				v-if="me && !meetingArea && iAmInChannelSpace && channelOpen === myChannelSpace?.name"
+				:ref="cardInsets.track('channel-chat', 'auto')"
 				:messages="shownMessages"
 				:title="shownTitle"
 				:me="me.user"
@@ -856,6 +859,7 @@
 				:class="meetingArea ? 'right-1.5 top-1.5' : 'bottom-3'"
 				:style="meetingArea ? null : { left: 'var(--ophice-left-inset)' }"
 				data-no-pan
+				:ref="meetingArea ? null : cardInsets.track('zoom', 'bottom')"
 				data-testid="map-zoom"
 			>
 				<button type="button" class="ophice-zoom__button" :title="__('Zoom out')" data-testid="zoom-out" @click="camera().zoomBy(1 / 1.25)">
@@ -883,6 +887,7 @@
 		     unfolding it opens it as a card over the map without changing the stored choice. -->
 		<OphiceSidebar
 			v-if="me"
+			:ref="cardInsets.track('sidebar', 'right')"
 			:collapsed="sideShownCollapsed"
 			@update:collapsed="setSideCollapsed"
 			:icon="OPHICE_ICON"
@@ -977,6 +982,8 @@ import GuestInviteMenu from "../components/GuestInviteMenu.vue"
 import MiniMap from "../components/MiniMap.vue"
 import BackgroundImage from "../components/BackgroundImage.vue"
 import { useMapCamera } from "../composables/useMapCamera.js"
+import { useCardInsets } from "../composables/useCardInsets.js"
+import { visibleRect } from "../utils/cardInsets.js"
 import { layer } from "../utils/ophiceLayers.js"
 import { meetingPlaces } from "../utils/meetingPlaces.js"
 import { detailLevel, imagePlacement, spaceImages } from "../utils/ophiceView.js"
@@ -1118,6 +1125,8 @@ const moving = ref(false)
 const error = ref("")
 // The map's stage: the whole window (#2447).
 const view = reactive({ width: 0, height: 0 })
+// What the floating cards cover of it (#2449): the big map centres in the rest.
+const cardInsets = useCardInsets(() => view)
 
 // The largest square tile that fits the whole grid into the page; in a meeting (#2061) into
 // the mini map at the bottom left.
@@ -1384,6 +1393,9 @@ const mainCam = useMapCamera({
 	floorTile: 2,
 	// Zoom 1 fills the window's height with the map, which is the image (#2224, #2139).
 	fillHeight: true,
+	// Centring keeps things out from under the cards (#2449). The ResizeObserver keeps these
+	// current; following my chip reads them on every step, so no layout read here.
+	insets: () => cardInsets.insets,
 	// Zooming out goes on until the whole world fits the window (#2431).
 	fitWorld: true,
 })
@@ -2980,6 +2992,12 @@ watch(
 // Kept open (#2091); folded to the chips by default.
 const showPeople = ref(readFlag(PEOPLE_KEY, false))
 const peopleSidebar = ref(null)
+const trackPeopleCard = cardInsets.track("people", "left")
+/** The people list's component: its methods (fold, search) and its card's room (#2449). */
+function setPeopleSidebar(component) {
+	peopleSidebar.value = component
+	trackPeopleCard(component)
+}
 let peopleTimer = null
 let peopleSoon = null
 
@@ -3213,8 +3231,9 @@ const EDGE_MIN_SCALE_PICKED = 0.75
 
 const edgeMarkers = computed(() => {
 	if (!me.value || meetingArea.value || !tile.value) return []
-	const width = view.width
-	const height = view.height
+	// Along the edge of the part no card covers (#2449), so a marker never hides under the sidebar.
+	const part = visibleRect(view, cardInsets.insets)
+	const { width, height } = part
 	if (!width || !height) return []
 	const targets = []
 	for (const chip of others.value) {
@@ -3225,16 +3244,16 @@ const edgeMarkers = computed(() => {
 	for (const pin of visiblePins.value) {
 		targets.push({ key: `pin:${pin.by}`, kind: "pin", x: pin.x + 0.5, y: pin.y + 0.5, hue: ringHue(pin.by), title: __("Meeting point · {0}", [pin.by_name]) })
 	}
-	const cx = width / 2
-	const cy = height / 2
+	const cx = part.left + width / 2
+	const cy = part.top + height / 2
 	const placed = []
 	for (const target of targets) {
 		const at = mainCam.toView(target.x, target.y)
-		if (at.x >= 0 && at.x <= width && at.y >= 0 && at.y <= height) continue
+		if (at.x >= part.left && at.x <= part.left + width && at.y >= part.top && at.y <= part.top + height) continue
 		const dx = at.x - cx
 		const dy = at.y - cy
 		// Along the line from the middle of the view to them, up to the edge.
-		const reach = Math.min((cx - EDGE_MARGIN) / Math.max(Math.abs(dx), 1e-6), (cy - EDGE_MARGIN) / Math.max(Math.abs(dy), 1e-6))
+		const reach = Math.min((width / 2 - EDGE_MARGIN) / Math.max(Math.abs(dx), 1e-6), (height / 2 - EDGE_MARGIN) / Math.max(Math.abs(dy), 1e-6))
 		const x = cx + dx * reach
 		const y = cy + dy * reach
 		// How far beyond the edge, in tiles: the farther, the smaller.
@@ -3273,6 +3292,8 @@ const edgeMarkers = computed(() => {
 
 /** Look at someone (or a pin) off the visible map: the view glides there; my next step brings it back. */
 function lookAt(target) {
+	// A card may have been dragged since it last changed size: read where the cards are now.
+	cardInsets.measure()
 	const cam = camera()
 	cam.followPaused.value = true
 	cam.springing.value = true

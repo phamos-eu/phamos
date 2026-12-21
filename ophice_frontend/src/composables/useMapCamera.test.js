@@ -222,3 +222,61 @@ describe("Ophice big map zooms out to the whole world (#2431)", () => {
 		expect(cam.zoom.value).toBe(1)
 	})
 })
+
+// Cards cover parts of the full-window map (#2449): centring uses the visible part.
+describe("Ophice camera insets (#2449)", () => {
+	function zoomedCamera(insets) {
+		const cam = useMapCamera({
+			view: { width: 400, height: 400 },
+			grid: () => ({ cols: 20, rows: 20 }),
+			image: () => null,
+			storageKey: "test-insets",
+			pad: 0,
+			insets: () => insets,
+		})
+		cam.place()
+		// Zoomed in, so the map is bigger than the view and the pan is not held by its edges.
+		cam.setZoom(3)
+		return cam
+	}
+
+	it("centres a point in the middle of the visible part", () => {
+		const insets = { left: 0, right: 100, top: 40, bottom: 0 }
+		const cam = zoomedCamera(insets)
+		cam.centerOn(10, 10)
+		const at = cam.toView(10, 10)
+		// Visible: x 0–300, y 40–400.
+		expect(at.x).toBeCloseTo(150)
+		expect(at.y).toBeCloseTo(220)
+	})
+
+	it("does not move the map when the insets change alone", () => {
+		const insets = { left: 0, right: 0, top: 0, bottom: 0 }
+		const cam = zoomedCamera(insets)
+		cam.centerOn(10, 10)
+		const before = { ...cam.pan }
+		insets.right = 288
+		insets.left = 76
+		expect({ ...cam.pan }).toEqual(before)
+		// Only the next centring uses them.
+		cam.centerOn(10, 10)
+		expect(cam.toView(10, 10).x).toBeCloseTo(76 + (400 - 76 - 288) / 2)
+	})
+
+	it("keeps my chip out from under a card while following it", () => {
+		const insets = { left: 0, right: 150, top: 0, bottom: 0 }
+		const cam = zoomedCamera(insets)
+		cam.centerOn(10, 10)
+		// Walk right until the chip would be under the card.
+		cam.followChip(13, 10)
+		const at = cam.toView(13.5, 10.5)
+		expect(at.x).toBeLessThanOrEqual(400 - 150 - (400 - 150) * 0.2 + 0.01)
+	})
+
+	it("pans edge to edge: the bounds ignore the insets", () => {
+		const cam = zoomedCamera({ left: 0, right: 200, top: 0, bottom: 0 })
+		cam.centerOn(19.9, 10)
+		// The map's right edge may reach the window's right edge, not the card's.
+		expect(cam.pan.x + cam.size.value.width).toBeCloseTo(400)
+	})
+})
