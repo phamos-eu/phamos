@@ -4974,7 +4974,6 @@ All OKRs,Alle OKRs
 Review my OKRs,Meine OKRs prüfen
 Due for an update,Update fällig
 All up to date,Alles aktuell
-No open OKRs.,Keine offenen OKRs.
 Look at these first,Zuerst ansehen
 Most urgent first,Dringendste zuerst
 Company first (tree),Unternehmen zuerst (Baum)
@@ -4991,8 +4990,6 @@ This OKR has no key results.,Dieses OKR hat keine Key Results.
 Save and next,Speichern und weiter
 That was the last OKR of this review.,Das war das letzte OKR dieser Prüfung.
 KR '{0}': no change,KR '{0}': keine Änderung
-Department: {0},Abteilung: {0}
-Person: {0},Person: {0}
 Progress {0} %,Fortschritt {0} %
 Confidence {0} %,Zuversicht {0} %
 No confidence yet,Noch keine Zuversicht
