@@ -38,6 +38,7 @@
 					<FormControl v-model="endDate" type="date" :label="__('End date')" class="flex-1" />
 				</div>
 				<p class="text-xs text-ink-gray-5">{{ __("Both optional. Before the start it is planned; after the end it leaves the map and stays in the history.") }}</p>
+				<SpaceBackground v-if="space?.name && type !== 'Office'" :space="space" @changed="emit('saved')" />
 				<div class="flex items-end gap-2">
 					<FormControl v-model="width" type="number" :label="__('Width')" class="w-24" min="1" />
 					<FormControl v-model="height" type="number" :label="__('Height')" class="w-24" min="1" />
@@ -124,6 +125,7 @@ import { computed, ref, watch } from "vue"
 import { Button, call, Dialog, FeatherIcon, FormControl } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
 import { placeDefault } from "../utils/ophiceSpaces.js"
+import SpaceBackground from "./SpaceBackground.vue"
 
 const API = "phamos.api.ophice_spaces"
 

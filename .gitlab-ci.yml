@@ -224,6 +224,7 @@ unit_tests_1:
       phamos.ophice.doctype.ophice_space.test_ophice_space_building
       phamos.ophice.doctype.ophice_space_request.test_ophice_space_request
       phamos.ophice.doctype.ophice_space.test_ophice_dates
+      phamos.ophice.doctype.ophice_space.test_ophice_space_background
 
 unit_tests_2:
   extends: .unit_tests

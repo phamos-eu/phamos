@@ -17,6 +17,8 @@
   "start_date",
   "column_break_dates",
   "end_date",
+  "section_background",
+  "background_image",
   "section_owners",
   "owners"
  ],
@@ -108,6 +110,18 @@
    "description": "Empty: stays. After this day it leaves the map with its areas and goes into the history; nothing is deleted."
   },
   {
+   "fieldname": "section_background",
+   "fieldtype": "Section Break",
+   "label": "Background"
+  },
+  {
+   "fieldname": "background_image",
+   "fieldtype": "Attach Image",
+   "label": "Background Image",
+   "description": "Fills the space on the map. Set by its owners on the map (#2433). The Office space shows the map's own background.",
+   "read_only": 1
+  },
+  {
    "fieldname": "section_owners",
    "fieldtype": "Section Break",
    "label": "Owners"
@@ -122,7 +136,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-21 14:00:00.000000",
+ "modified": "2026-12-21 19:00:00.000000",
  "modified_by": "Administrator",
  "module": "Ophice",
  "name": "Ophice Space",
