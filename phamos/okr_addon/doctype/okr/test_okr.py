@@ -373,6 +373,21 @@ class TestOKR(FrappeTestCase):
 
 		self.assertEqual([(r["title"], r["calculated"]) for r in rows], [("Fed", True), ("Own", False)])
 
+	def test_status_update_rows_have_the_measurable_result(self):
+		okr = self._okr(
+			"Results",
+			okr_type="Company",
+			measurables=[
+				self._row(kr_title="In words", measurable_result="One tool chosen\nTeam informed"),
+				self._row(kr_title="Title only"),
+			],
+		)
+
+		rows = {row["title"]: row["measurable_result"] for row in get_status_update_rows(okr.name)}
+
+		self.assertEqual(rows["In words"], "One tool chosen\nTeam informed")
+		self.assertFalse(rows["Title only"])
+
 	# Parent rules (#2309): a parent is due today or later, and of the same or a higher level.
 
 	def _set_levels(self):
