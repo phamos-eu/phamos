@@ -14,7 +14,7 @@
 			:title="space.owners.length ? `${space.space_name} · ${space.owners.join(', ')}` : space.space_name"
 			data-testid="far-tile"
 		>
-			<span class="truncate px-1 text-xs font-medium text-ink-gray-9">{{ space.space_name }}</span>
+			<span class="truncate rounded bg-surface-white/70 px-1 text-xs font-medium text-ink-gray-9">{{ space.space_name }}</span>
 			<span v-if="space.owners.length && space.height * tile > 40" class="truncate px-1 text-2xs text-ink-gray-6">
 				{{ space.owners.join(", ") }}
 			</span>
@@ -36,7 +36,8 @@ defineProps({
 
 <style scoped>
 .far-tile {
-	background: color-mix(in srgb, var(--surface-white, #fff) 82%, transparent);
+	/* See-through: a space's own background image stays visible. */
+	background: color-mix(in srgb, var(--surface-white, #fff) 45%, transparent);
 	border: 1px solid var(--outline-gray-3, #ccc);
 }
 </style>

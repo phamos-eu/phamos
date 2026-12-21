@@ -461,6 +461,7 @@
 				/>
 				<FarLayer v-if="far" :spaces="farSpaces" :tile="tile" />
 				<SpaceLayer
+					v-if="!far"
 					:spaces="spaces"
 					:tile="tile"
 					:cols="me.cols"
@@ -4342,7 +4343,7 @@ onBeforeUnmount(() => {
 }
 /* The floor between spaces (#2433): a light pattern where no image lies. */
 .ophice-grid--plain {
-	background-image: radial-gradient(circle, rgb(0 0 0 / 0.07) 1px, transparent 1.5px);
+	background-image: radial-gradient(circle, var(--outline-gray-2) 1px, transparent 1.5px);
 	background-size: calc(var(--tile) * 2) calc(var(--tile) * 2);
 }
 /* The far level (#2433): one tile per space; no chips, no flags, no notices on the map. */

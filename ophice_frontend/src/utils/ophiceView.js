@@ -11,7 +11,7 @@ export const ZOOM_FLOOR = 0.05
 // detail (#2421 Decision 3): dots, outlines and names. Tuned with the load test (#2430).
 export const DETAIL_TILE_PX = 24
 // Below this tile size the map draws the far level (#2433): one tile per space, no areas or chips.
-export const FAR_TILE_PX = 8
+export const FAR_TILE_PX = 10
 // Past the edge the map follows the hand with resistance, at most this far (px).
 export const RUBBER_MAX = 80
 export const RUBBER_FACTOR = 0.35

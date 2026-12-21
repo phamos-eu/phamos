@@ -7,7 +7,7 @@
 			<label class="cursor-pointer">
 				<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" data-testid="space-background-file" @change="upload" />
 				<span class="inline-flex h-7 items-center rounded bg-surface-gray-2 px-2 text-sm text-ink-gray-8 hover:bg-surface-gray-3">
-					{{ busy ? __("Uploading…") : url ? __("Change image") : __("Upload image") }}
+					{{ uploading ? __("Uploading…") : url ? __("Change image") : __("Upload image") }}
 				</span>
 			</label>
 			<Button v-if="url" variant="ghost" size="sm" :disabled="busy" @click="remove">{{ __("Remove") }}</Button>
@@ -27,6 +27,7 @@ const emit = defineEmits(["changed"])
 
 const url = ref(props.space.background_image || "")
 const busy = ref(false)
+const uploading = ref(false)
 const error = ref("")
 watch(
 	() => props.space,
@@ -46,7 +47,7 @@ async function upload(event) {
 	const file = event.target.files?.[0]
 	event.target.value = ""
 	if (!file) return
-	busy.value = true
+	busy.value = uploading.value = true
 	error.value = ""
 	try {
 		const form = new FormData()
@@ -64,7 +65,7 @@ async function upload(event) {
 	} catch (e) {
 		error.value = String(e.message || "").replace(/<[^>]*>/g, "")
 	} finally {
-		busy.value = false
+		busy.value = uploading.value = false
 	}
 }
 
