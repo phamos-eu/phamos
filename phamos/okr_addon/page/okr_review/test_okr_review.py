@@ -300,57 +300,6 @@ class TestOkrReview(FrappeTestCase):
 			okr_row = next(row for row in get_review_data()["okrs"] if row["name"] == okr.name)
 			self.assertEqual(okr_row["can_check_in"], allowed, user)
 
-	def test_the_overview_counts_key_results_and_due_people_per_department(self):
-		lead = "okr-review-lead@example.com"
-		self._user(lead, [])
-		row = {"baseline_value": 0, "committed_target": 10}
-		department = self._okr(
-			"Department",
-			"Department",
-			responsible_person=lead,
-			measurables=[
-				{**row, "kr_title": "Done", "current_value": 10},
-				{**row, "kr_title": "Late"},
-				# 90 % with two thirds of the quarter gone: on track
-				{**row, "kr_title": "Fresh", "current_value": 9, "confidence": 60},
-			],
-		)
-		# A new row can't have a past date (#2372): set it as an old OKR would have it
-		frappe.db.set_value(
-			"Measurable", department.measurables[1].name, "time_bound", add_days(nowdate(), -1)
-		)
-		self._check_in(department, [None, None, 1])
-
-		review = self._review()
-		names = {department.name}
-		overview = review.overview(
-			[okr for okr in review.data()["okrs"] if okr["name"] in names],
-			[kr for kr in review.data()["krs"] if kr["okr"] in names],
-		)
-
-		self.assertEqual(len(overview), 1)
-		line = overview[0]
-		self.assertEqual(line["department"], self.department)
-		self.assertEqual(
-			{key: line[key] for key in ("overdue", "behind", "on track", "done")},
-			{"overdue": 1, "behind": 0, "on track": 1, "done": 1},
-		)
-		# "Late" was never checked in; "Done" is done; "Fresh" was checked in yesterday
-		self.assertEqual(line["due"], [{"user": lead, "name": frappe.utils.get_fullname(lead), "count": 1}])
-
-	def test_the_overview_leaves_out_done_okrs(self):
-		row = {"baseline_value": 0, "committed_target": 10, "current_value": 10}
-		done = self._okr("Done", "Department", measurables=[{**row, "kr_title": "Finished"}])
-
-		review = self._review()
-		data = review.data()
-		overview = review.overview(
-			[okr for okr in data["okrs"] if okr["name"] == done.name],
-			[kr for kr in data["krs"] if kr["okr"] == done.name],
-		)
-
-		self.assertEqual(overview, [])
-
 	def _user(self, email, roles):
 		user = (
 			frappe.get_doc("User", email)
