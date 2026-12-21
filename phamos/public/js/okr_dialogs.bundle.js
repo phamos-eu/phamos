@@ -125,12 +125,12 @@ function status_update_table(rows) {
 	return `${STATUS_UPDATE_STYLE}
 		<table class="table table-bordered table-sm okr-su">
 		<colgroup><col style="width:18%"><col style="width:11%"><col style="width:12%">
-			<col style="width:10%"><col style="width:10%"><col style="width:17%"><col style="width:22%"></colgroup>
+			<col style="width:10%"><col style="width:10%"><col style="width:22%"><col style="width:17%"></colgroup>
 		<thead><tr>
 			<th>${__("Key Result")}</th><th>${__("Baseline → Target")}</th>
 			<th>${__("Target Date")}<br><span class="text-muted">${__("Last Check-in")}</span></th>
 			<th>${__("Current Value")}</th><th>${__("Confidence")} %</th>
-			<th>${__("Ref Link")}</th><th>${__("Note")}</th>
+			<th>${__("Note")}</th><th>${__("Ref Link")}</th>
 		</tr></thead>
 		<tbody>${body}</tbody></table>`;
 }
@@ -145,7 +145,7 @@ const STATUS_UPDATE_STYLE = `<style>
 		.okr-su textarea { resize: vertical; min-height: 48px; overflow: hidden; }
 	</style>`;
 
-// The four cells Current Value, Confidence, Ref Link and Note of a key result row: inputs, or text
+// The four cells Current Value, Confidence, Note and Ref Link of a key result row: inputs, or text
 // for a calculated row. The OKR Review's Review tab (#2363) uses them too, with the target after the %
 // and read_only for a row the user may not check in.
 function status_update_cells(row, { target = false, read_only = false } = {}) {
@@ -155,26 +155,26 @@ function status_update_cells(row, { target = false, read_only = false } = {}) {
 	if (row.calculated) {
 		return `<td>${percent} %</td>
 			<td>${su_number(row.confidence)} %</td>
-			<td class="okr-su-link">${ref_link_html(row.ref_link) || su_escape(row.ref_link)}</td>
-			<td><i>${__("Calculated from the child OKRs")}</i></td>`;
+			<td><i>${__("Calculated from the child OKRs")}</i></td>
+			<td class="okr-su-link">${ref_link_html(row.ref_link) || su_escape(row.ref_link)}</td>`;
 	}
 	if (read_only) {
 		return `<td>${su_number(row.current_value)}${percent_line}</td>
 			<td>${su_number(row.confidence)} %</td>
-			<td class="okr-su-link">${ref_link_html(row.ref_link) || su_escape(row.ref_link)}</td>
-			<td>${su_escape(row.notes)}</td>`;
+			<td>${su_escape(row.notes)}</td>
+			<td class="okr-su-link">${ref_link_html(row.ref_link) || su_escape(row.ref_link)}</td>`;
 	}
 	return `<td><input type="number" step="any" class="form-control input-xs" data-field="current_value"
 			value="${row.current_value ?? ""}">
 			${percent_line}</td>
 		<td><input type="number" min="1" max="100" class="form-control input-xs" data-field="confidence"
 			value="${row.confidence || ""}"></td>
-		<td><input type="text" maxlength="1000" class="form-control input-xs" data-field="ref_link"
-			value="${su_escape(row.ref_link)}">
-			<div class="okr-su-link">${ref_link_html(row.ref_link, __("Open link"))}</div></td>
 		<td><textarea rows="2" class="form-control input-xs" data-field="notes">${su_escape(
 			row.notes
-		)}</textarea></td>`;
+		)}</textarea></td>
+		<td><input type="text" maxlength="1000" class="form-control input-xs" data-field="ref_link"
+			value="${su_escape(row.ref_link)}">
+			<div class="okr-su-link">${ref_link_html(row.ref_link, __("Open link"))}</div></td>`;
 }
 
 // A ref link is free text: only a web address becomes a link; else "". Same rule as WEB_ADDRESS in okr.py (#2391).

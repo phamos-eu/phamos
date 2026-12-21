@@ -6,12 +6,12 @@
 Progress is the stored OKR progress (#2309), and the status of an OKR or a key result is
 okr_progress_status, the same as in the OKR form. The page writes only through the pop-ups of
 okr_dialogs.bundle.js; can_create and can_write say which of them a card offers (#2392).
-The Review tab (#2363) saves with okr.check_in: can_check_in and the key result fields below are its data,
-and overview counts the key results per department.
+The Review tab (#2363) saves with okr.check_in: can_check_in and the key result fields below are its data.
+The page filters the data and counts it itself.
 """
 
 import frappe
-from frappe.utils import date_diff, flt, get_fullname, getdate, nowdate
+from frappe.utils import date_diff, get_fullname, getdate, nowdate
 
 from phamos.okr_addon.doctype.okr.okr import (
 	CADENCE_MONTHS,
@@ -21,10 +21,8 @@ from phamos.okr_addon.doctype.okr.okr import (
 )
 
 
-STALE_DAYS = 14
 # Days until a key result is due for an update when its OKR has no Check-in Frequency (#2363)
 DEFAULT_CHECK_IN_DAYS = 7
-REVIEW_STATUSES = ("overdue", "behind", "on track", "done")
 
 
 @frappe.whitelist(methods=["GET"])
@@ -53,26 +51,7 @@ class OkrReview:
 			"levels": sorted(self.levels.items(), key=lambda item: item[1]),
 			"okrs": okrs,
 			"krs": krs,
-			"overview": self.overview(okrs, krs),
 		}
-
-	def overview(self, okrs, krs):
-		"""The Review tab's start screen (#2363): one line per department of the OKRs that are not done.
-
-		A line counts the key results per status, averages their confidence, and lists the people
-		with key results due for an update. The OKRs without a department come first.
-		okrs, krs: as data gives them.
-		"""
-		open_okrs = {okr["name"]: okr for okr in okrs if okr["status"] != "done"}
-		pairs = {}
-		for okr in open_okrs.values():
-			pairs.setdefault(okr["department"], [])
-		for kr in krs:
-			okr = open_okrs.get(kr["okr"])
-			if okr:
-				pairs[okr["department"]].append((kr, okr))
-		ordered = sorted(pairs, key=lambda department: (department is not None, department or ""))
-		return [overview_line(department, pairs[department]) for department in ordered]
 
 	def department(self, okr):
 		"""A Department OKR's own department, else the one of the nearest Department OKR above it."""
@@ -101,7 +80,6 @@ class OkrReview:
 			"time_used": time_used(okr.target_date, months, self.today),
 			"status": status(okr.progress, okr.target_date, months, self.today),
 			"kr_count": len(rows),
-			"stale": date_diff(self.today, okr.modified) > STALE_DAYS,
 			"can_write": can_write,
 			"confidence": okr.confidence_level,
 			"check_in_frequency": okr.check_in_frequency,
@@ -158,7 +136,6 @@ class OkrReview:
 				"target_date",
 				"okr_cadence",
 				"progress",
-				"modified",
 				"confidence_level",
 				"check_in_frequency",
 			],
@@ -194,30 +171,6 @@ class OkrReview:
 		):
 			rows.setdefault(row.parent, []).append(row)
 		return rows
-
-
-def overview_line(department, pairs):
-	"""One department of the overview (#2363). pairs: (key result, its OKR), as data gives them.
-
-	A key result without a date counts as on track: okr_progress_status says so for it.
-	"""
-	line = {"department": department}
-	for status_name in REVIEW_STATUSES:
-		line[status_name] = 0
-	for kr, _okr in pairs:
-		line["on track" if kr["status"] == "no date" else kr["status"]] += 1
-	rated = [flt(kr["confidence"]) for kr, _okr in pairs if flt(kr["confidence"])]
-	line["confidence"] = round(sum(rated) / len(rated)) if rated else None
-	due = {}
-	for kr, okr in pairs:
-		if kr["due"] and okr["responsible_person"]:
-			person = due.setdefault(
-				okr["responsible_person"],
-				{"user": okr["responsible_person"], "name": okr["responsible_name"], "count": 0},
-			)
-			person["count"] += 1
-	line["due"] = sorted(due.values(), key=lambda person: person["name"])
-	return line
 
 
 def status(percent, due_date, months, today):
