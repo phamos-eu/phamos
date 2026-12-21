@@ -4582,3 +4582,53 @@ Polygon,Vieleck
 Click to set corners · click the first corner or press Enter to close · Backspace: last corner back · Esc: cancel,Klicken setzt Ecken · erste Ecke anklicken oder Enter schließt · Rücktaste: letzte Ecke zurück · Esc: abbrechen
 "Drag on the map to draw an area, or click corner by corner for a polygon; click an area to edit it. Everyone sees the changes.","Auf der Karte ziehen, um einen Bereich zu zeichnen, oder Ecke für Ecke klicken für ein Vieleck; auf einen Bereich klicken, um ihn zu bearbeiten. Alle sehen die Änderungen."
 "Drag on the grid to mark a meeting area, or click corner by corner for a polygon; click an area to edit it","Auf dem Raster ziehen, um einen Besprechungsbereich zu markieren, oder Ecke für Ecke klicken für ein Vieleck; auf einen Bereich klicken, um ihn zu bearbeiten"
+Space,Bereich
+Spaces,Bereiche
+Owners,Verantwortliche
+No owner,Ohne Verantwortliche
+Office,Büro
+Personal,Persönlich
+Team,Team
+Space Name,Name des Bereichs
+Space Type,Art des Bereichs
+Linked Type,Verknüpfte Art
+Linked Record,Verknüpfter Datensatz
+Ophice Space,Ophice-Bereich
+Ophice Space Owner,Verantwortliche des Ophice-Bereichs
+Ophice Settings,Ophice-Einstellungen
+Personal space,Persönlicher Bereich
+Implementation space,Implementierungsbereich
+Team space,Teambereich
+Department space,Abteilungsbereich
+Height,Höhe
+Give the space a name.,Geben Sie dem Bereich einen Namen.
+Unknown type of space.,Unbekannte Art von Bereich.
+Pick the {0} this space belongs to.,"Wählen Sie, zu welchem {0} dieser Bereich gehört."
+A space is at least one tile wide and high.,Ein Bereich ist mindestens ein Feld breit und hoch.
+The space must lie on the map ({0} × {1} tiles).,Der Bereich muss auf der Karte liegen ({0} × {1} Felder).
+This overlaps the space {0}.,Das überschneidet den Bereich {0}.
+The area {0} would end up outside the space. Move it first.,Der Besprechungsbereich {0} läge dann außerhalb des Bereichs. Verschieben Sie ihn zuerst.
+The space {0} no longer exists.,Den Bereich {0} gibt es nicht mehr.
+The area {0} must lie inside its space {1}.,Der Besprechungsbereich {0} muss in seinem Bereich {1} liegen.
+Owners must be a list of users.,Verantwortliche müssen eine Liste von Benutzern sein.
+{0} cannot own a space.,{0} kann nicht für einen Bereich verantwortlich sein.
+This space no longer exists.,Diesen Bereich gibt es nicht mehr.
+Ophice has room for at most {0} spaces.,Ophice hat Platz für höchstens {0} Bereiche.
+Move or delete the areas of this space first.,Verschieben oder löschen Sie zuerst die Besprechungsbereiche dieses Bereichs.
+Draw the area inside a space.,Zeichnen Sie den Besprechungsbereich innerhalb eines Bereichs.
+{0} must be at least one tile.,{0} muss mindestens ein Feld sein.
+"Drag on free land to mark a space, or click for the default size; click a space to edit it","Auf freiem Land ziehen, um einen Bereich zu markieren, oder klicken für die Standardgröße; auf einen Bereich klicken, um ihn zu bearbeiten"
+Pick one,Bitte wählen
+"Default size for this type, from Ophice Settings","Standardgröße dieser Art, aus den Ophice-Einstellungen"
+Default size,Standardgröße
+From the linked record; follows it,Aus dem verknüpften Datensatz; folgt ihm
+Add an owner,Verantwortliche hinzufügen
+The team lead and co-lead are owners and follow the team.,Teamleitung und Co-Leitung sind verantwortlich und folgen dem Team.
+The account manager is owner and follows the implementation.,Der Account Manager ist verantwortlich und folgt der Implementierung.
+"Owners set here. Without owners, only map editors can change the space.",Verantwortliche werden hier gesetzt. Ohne Verantwortliche können nur Kartenbearbeiter den Bereich ändern.
+The space could not be saved.,Der Bereich konnte nicht gespeichert werden.
+The space could not be deleted.,Der Bereich konnte nicht gelöscht werden.
+"+ the team lead and co-lead, when saved","+ Teamleitung und Co-Leitung, beim Speichern"
+"+ the account manager, when saved","+ der Account Manager, beim Speichern"
+New meeting area,Neuer Besprechungsbereich
+Edit meeting area,Besprechungsbereich bearbeiten

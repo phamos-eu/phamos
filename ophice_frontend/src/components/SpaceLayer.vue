@@ -1,0 +1,153 @@
+<template>
+	<!--
+		Spaces (#2436): land with owners, under the areas. Each shows a dashed frame and a name tag
+		with its owners ("No owner" when none are left). "phamos office" covers the old map, so the
+		Office space only shows while spaces are edited: the map looks as before.
+		While editing spaces (map editors): drag on free land to draw a space, click a space to edit it.
+	-->
+	<div class="pointer-events-none absolute inset-0" data-testid="space-layer">
+		<div
+			v-for="space in shown"
+			:key="space.name"
+			class="space absolute rounded-lg"
+			:class="{ 'space--editing': editing, 'space--orphan': space.no_owner }"
+			:style="rectStyle(space)"
+			data-testid="ophice-space"
+		>
+			<span class="space__tag" :title="ownerText(space)">
+				<span class="space__name">{{ space.space_name }}</span>
+				<span class="space__owners">{{ ownerText(space) }}</span>
+			</span>
+		</div>
+		<div v-if="draft" class="space space--draft absolute rounded-lg" :style="rectStyle(draft)" />
+		<div
+			v-if="editing"
+			ref="layer"
+			class="pointer-events-auto absolute inset-0"
+			style="cursor: crosshair"
+			data-testid="space-draw-layer"
+			@pointerdown="onDown"
+			@pointermove="onMove"
+			@pointerup="onUp"
+			@pointercancel="cancel"
+		/>
+	</div>
+</template>
+
+<script setup>
+import { computed, ref } from "vue"
+import { __ } from "@spa/utils/i18n.js"
+import { spaceAt, tileRect } from "../utils/ophiceSpaces.js"
+
+const props = defineProps({
+	spaces: { type: Array, default: () => [] },
+	tile: { type: Number, required: true },
+	cols: { type: Number, required: true },
+	rows: { type: Number, required: true },
+	editing: { type: Boolean, default: false },
+})
+const emit = defineEmits(["draw", "pick"])
+
+const shown = computed(() => props.spaces.filter((s) => props.editing || s.space_type !== "Office"))
+
+const TYPE_LABELS = {
+	Personal: __("Personal"),
+	Team: __("Team"),
+	Department: __("Department"),
+	Implementation: __("Implementation"),
+	Office: __("Office"),
+}
+
+function ownerText(space) {
+	if (space.no_owner) return __("No owner")
+	const names = [...new Set((space.owners || []).map((o) => o.full_name || o.user))]
+	return `${TYPE_LABELS[space.space_type] || space.space_type} · ${names.join(", ")}`
+}
+
+function rectStyle(rect) {
+	const t = props.tile
+	return { left: `${rect.x * t}px`, top: `${rect.y * t}px`, width: `${rect.width * t}px`, height: `${rect.height * t}px` }
+}
+
+const layer = ref(null)
+const start = ref(null)
+const draft = ref(null)
+
+function tileOf(event) {
+	const box = layer.value.getBoundingClientRect()
+	return [(event.clientX - box.left) / props.tile, (event.clientY - box.top) / props.tile]
+}
+
+function onDown(event) {
+	if (event.button !== 0) return
+	event.currentTarget.setPointerCapture?.(event.pointerId)
+	start.value = { point: tileOf(event), clientX: event.clientX, clientY: event.clientY }
+}
+
+function onMove(event) {
+	if (!start.value) return
+	if (!draft.value && Math.hypot(event.clientX - start.value.clientX, event.clientY - start.value.clientY) < 4) return
+	draft.value = tileRect(start.value.point, tileOf(event), props.cols, props.rows)
+}
+
+function onUp(event) {
+	const began = start.value
+	const rect = draft.value
+	cancel()
+	if (!began) return
+	if (rect) return emit("draw", rect)
+	// A click: edit the space there (the topmost; spaces never overlap), or place a new one.
+	const [x, y] = began.point
+	const hit = spaceAt(props.spaces, x, y)
+	if (hit) return emit("pick", hit)
+	emit("draw", { x: Math.floor(x), y: Math.floor(y), width: 0, height: 0 })
+}
+
+function cancel() {
+	start.value = null
+	draft.value = null
+}
+</script>
+
+<style scoped>
+.space {
+	border: 2px dashed rgba(71, 85, 105, 0.55);
+	background: rgba(148, 163, 184, 0.06);
+}
+.space--editing {
+	border-color: rgba(37, 99, 235, 0.7);
+	background: rgba(37, 99, 235, 0.05);
+}
+.space--orphan {
+	border-color: rgba(217, 119, 6, 0.75);
+}
+.space--draft {
+	border: 2px solid rgba(37, 99, 235, 0.9);
+	background: rgba(37, 99, 235, 0.12);
+}
+.space__tag {
+	position: absolute;
+	left: 4px;
+	top: 4px;
+	display: flex;
+	max-width: calc(100% - 8px);
+	align-items: baseline;
+	gap: 6px;
+	overflow: hidden;
+	white-space: nowrap;
+	border-radius: 9999px;
+	background: rgba(15, 23, 42, 0.7);
+	padding: 1px 8px;
+	font-size: 11px;
+	line-height: 16px;
+	color: white;
+}
+.space__name {
+	font-weight: 600;
+}
+.space__owners {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	opacity: 0.8;
+}
+</style>

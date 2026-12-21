@@ -1,0 +1,33 @@
+# Copyright (c) 2026, phamos.eu and contributors
+# For license information, please see license.txt
+
+"""A space of the Ophice map: land with owners (phamos/phamos#2436). Logic lives in
+phamos.api.ophice_spaces."""
+
+from frappe.model.document import Document
+
+
+class OphiceSpace(Document):
+	# The linked doctype follows the type. On insert Frappe checks links even before
+	# before_insert, so the map API and the form script (ophice_space.js) set it too.
+	def before_validate(self):
+		from phamos.api.ophice_spaces import LINKED_TYPES
+
+		self.link_doctype = LINKED_TYPES.get(self.space_type)
+		if not self.link_doctype:
+			self.link_name = None
+
+	def validate(self):
+		from phamos.api.ophice_spaces import validate_space
+
+		validate_space(self)
+
+	def on_update(self):
+		from phamos.api.ophice_spaces import publish
+
+		publish()
+
+	def on_trash(self):
+		from phamos.api.ophice_spaces import publish
+
+		publish()
