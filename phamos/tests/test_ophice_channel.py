@@ -46,6 +46,9 @@ class OphiceChannelTestCase(FrappeTestCase):
 		self.channel = self._channel("ophice-channel-test", "Open")
 		# Independent of the site's map (rolled back).
 		frappe.db.delete(ophice.AREA_DOCTYPE)
+		# Spaces too (#2436): areas lie inside them; rolled back like the areas.
+		frappe.db.delete("Ophice Space Owner")
+		frappe.db.delete("Ophice Space")
 		channels.clear_space_channels()
 		self.area = self._space("Kitchen", self.channel)
 

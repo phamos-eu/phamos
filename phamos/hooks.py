@@ -487,6 +487,8 @@ doc_events = {
             "phamos.web_profile.mirror.push_to_profiles",
             # the team chat's members follow the team (#1978)
             "phamos.cockpits.team_chat.on_team_update",
+            # its Ophice spaces' owners follow the lead and co-lead (#2436)
+            "phamos.api.ophice_spaces.on_record_update",
         ],
         "on_trash": "phamos.events.team_daily_schedule.cleanup_events_on_parent_trash"
     },
@@ -616,6 +618,8 @@ doc_events = {
             "phamos.web_profile.mirror.push_to_profiles",
             # direct edits of agreed plan values wait for the customer's confirmation (#1971)
             "phamos.phamos.doctype.implementation_change.implementation_change.record_direct_edits",
+            # its Ophice spaces' owners follow the account manager (#2436)
+            "phamos.api.ophice_spaces.on_record_update",
         ],
     },
     "Implementation Release": {

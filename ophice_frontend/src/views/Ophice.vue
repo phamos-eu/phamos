@@ -235,12 +235,35 @@
 			</div>
 			</Teleport>
 			<AreaDialog :area="areaDraft" :on-save="saveArea" :on-delete="deleteArea" @close="areaDraft = null" />
-			<p
+			<SpaceDialog :space="spaceDraft" :sizes="spaceSizes" :cols="me?.cols || 0" :rows="me?.rows || 0" @close="spaceDraft = null" @saved="reloadSpaces" />
+			<div
 				v-if="editingAreas"
-				class="pointer-events-none absolute left-1/2 top-3 z-30 -translate-x-1/2 rounded-full bg-black/75 px-3 py-1 text-xs text-white"
+				class="absolute left-1/2 top-3 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/75 py-1 pl-1 pr-3 text-xs text-white"
 			>
-				{{ __("Drag on the grid to mark a meeting area, or click corner by corner for a polygon; click an area to edit it") }}
-			</p>
+				<!-- What edit mode draws (#2436): areas inside spaces, or the spaces themselves. -->
+				<div class="flex rounded-full bg-white/15 p-0.5" role="radiogroup" :aria-label="__('Edit')">
+					<button
+						v-for="target in ['areas', 'spaces']"
+						:key="target"
+						type="button"
+						role="radio"
+						:aria-checked="editTarget === target"
+						class="whitespace-nowrap rounded-full px-2 py-0.5"
+						:class="editTarget === target ? 'bg-white text-black' : 'text-white/80 hover:text-white'"
+						:data-testid="`edit-target-${target}`"
+						@click="editTarget = target"
+					>
+						{{ target === "areas" ? __("Meeting areas") : __("Spaces") }}
+					</button>
+				</div>
+				<span class="pointer-events-none">
+					{{
+						editTarget === "spaces"
+							? __("Drag on free land to mark a space, or click for the default size; click a space to edit it")
+							: __("Drag on the grid to mark a meeting area, or click corner by corner for a polygon; click an area to edit it")
+					}}
+				</span>
+			</div>
 			<!--
 				Burn and chat notices (#2057, #2066) sit where they happened, on the map (PM): at their
 				space, or next to my chip. In the meeting view (small map) they wait at the bottom right.
@@ -399,12 +422,21 @@
 				:style="gridStyle"
 				data-testid="map-grid"
 			>
+				<SpaceLayer
+					:spaces="spaces"
+					:tile="tile"
+					:cols="me.cols"
+					:rows="me.rows"
+					:editing="editingAreas && editTarget === 'spaces'"
+					@draw="drawSpace"
+					@pick="(space) => (spaceDraft = { ...space })"
+				/>
 				<AreaLayer
 					:areas="areas"
 					:tile="tile"
 					:cols="me.cols"
 					:rows="me.rows"
-					:editing="editingAreas"
+					:editing="editingAreas && editTarget === 'areas'"
 					:middle="middle && !editingAreas"
 					:active-name="meetingArea?.name || ''"
 					@draw="(rect) => (areaDraft = { ...rect })"
@@ -906,6 +938,9 @@ import FlagLayer from "../components/FlagLayer.vue"
 import FlagIcon from "../components/FlagIcon.vue"
 import { cellAt, flagBlocked } from "../utils/ophiceFlag.js"
 import AreaDialog from "../components/AreaDialog.vue"
+import SpaceDialog from "../components/SpaceDialog.vue"
+import SpaceLayer from "../components/SpaceLayer.vue"
+import { placeDefault } from "../utils/ophiceSpaces.js"
 import MeetingPanel from "../components/MeetingPanel.vue"
 import AreaChat from "../components/AreaChat.vue"
 import PeopleSidebar from "../components/PeopleSidebar.vue"
@@ -2278,6 +2313,26 @@ function errorText(e) {
 const areas = ref([])
 const editingAreas = ref(false)
 const areaDraft = ref(null)
+// Spaces (#2436): land with owners that areas lie in; map editors draw them in edit mode.
+const spaces = ref([])
+const spaceSizes = ref({})
+const spaceDraft = ref(null)
+const editTarget = ref("areas")
+watch(editingAreas, (on) => !on && (editTarget.value = "areas"))
+/** After a change in the space dialog: also without realtime (the event brings the same). */
+async function reloadSpaces() {
+	try {
+		spaces.value = (await call("phamos.api.ophice_spaces.get_spaces")) || []
+	} catch {
+		// The realtime event brings them.
+	}
+}
+/** A space drawn on the map; a click without dragging places one of the default size. */
+function drawSpace(rect) {
+	const type = "Team"
+	const land = rect.width ? rect : placeDefault(rect, type, spaceSizes.value, me.value.cols, me.value.rows)
+	spaceDraft.value = { ...land, space_type: type, fromClick: !rect.width }
+}
 const meetingArea = ref(null)
 // A meeting starts or ends (#2089): the map changes size; centre it on my chip.
 watch(
@@ -3758,6 +3813,7 @@ const SOCKET_EVENTS = [
 	["ophice_message", onEncounterMessage],
 	["ophice_encounter_started", onEncounterStarted],
 	["ophice_areas", (message) => setAreas(message?.areas)],
+	["ophice_spaces", (message) => (spaces.value = message?.spaces || [])],
 	["ophice_status", (message) => (onRemoteStatus(message), peopleChanged())],
 	["ophice_leave", peopleChanged],
 	["ophice_encounter_started", peopleChanged],
@@ -4048,6 +4104,8 @@ onMounted(async () => {
 		backgroundLayout.value = data.background_layout || { ...FITTED }
 		backgroundRatio.value = data.background_ratio || 0
 		setAreas(data.areas)
+		spaces.value = data.spaces || []
+		spaceSizes.value = data.space_sizes || {}
 		canEditMap.value = Boolean(data.can_edit_map)
 		autoCockpit.value = data.auto_cockpit !== false
 		encounterDelay = encounterDelayMs(data.encounter_delay)

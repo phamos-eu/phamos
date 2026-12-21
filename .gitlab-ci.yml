@@ -276,6 +276,7 @@ unit_tests_1:
       phamos.tests.test_gitlab_issue_dashboard
       phamos.tests.test_activity_cost
       phamos.tests.test_ophice_loadtest
+      phamos.ophice.doctype.ophice_space.test_ophice_space
 
 unit_tests_2:
   extends: .unit_tests

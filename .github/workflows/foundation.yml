@@ -221,6 +221,7 @@ jobs:
 
         echo "Running Ophice tests..."
         bench --site test.localhost run-tests --app phamos --module phamos.tests.test_ophice
+        bench --site test.localhost run-tests --app phamos --module phamos.ophice.doctype.ophice_space.test_ophice_space
 
         echo "All tests completed successfully!"
       env:
