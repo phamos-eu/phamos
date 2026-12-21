@@ -4682,3 +4682,26 @@ Your request for more room for {0} ended: the space was removed.,Ihre Anfrage na
 No room here,Hier ist kein Platz
 The space doesn't fit here.,Der Bereich passt hier nicht hin.
 {0} asked for {1} × {2}. A map editor decides.,{0} hat {1} × {2} angefragt. Ein Kartenbearbeiter entscheidet.
+The end date lies before the start date.,Das Enddatum liegt vor dem Startdatum.
+The space {0} has ended. Reuse it first.,Der Bereich {0} ist beendet. Verwenden Sie ihn zuerst wieder.
+The land is taken at these dates. Reuse it at another free spot.,Das Land ist an diesen Tagen belegt. Verwenden Sie es an einem anderen freien Platz wieder.
+Only the space's owners can reuse it.,Nur die Verantwortlichen des Bereichs können ihn wiederverwenden.
+Unknown kind.,Unbekannte Art.
+Pick an end date from today on.,Wählen Sie ein Enddatum ab heute.
+Empty: on the map from now. Later: planned until then (#2439).,Leer: ab jetzt auf der Karte. Später: bis dahin geplant (#2439).
+Empty: stays. After this day it leaves the map and goes into the history; nothing is deleted.,Leer: bleibt. Nach diesem Tag verschwindet er von der Karte und kommt in den Verlauf; nichts wird gelöscht.
+Empty: stays. After this day it leaves the map with its areas and goes into the history; nothing is deleted.,Leer: bleibt. Nach diesem Tag verschwindet er mit seinen Besprechungsbereichen von der Karte und kommt in den Verlauf; nichts wird gelöscht.
+End date,Enddatum
+Both optional. Before the start it is planned; after the end it leaves the map and stays in the history.,Beides optional. Vor dem Start ist es geplant; nach dem Ende verschwindet es von der Karte und bleibt im Verlauf.
+Planned and history,Geplant und Verlauf
+Nothing planned and nothing ended yet. Give an area or a space a start or end date in its dialog.,Noch nichts geplant und nichts beendet. Geben Sie einem Besprechungsbereich oder Bereich in seinem Dialog ein Start- oder Enddatum.
+Planned,Geplant
+Reuse,Wiederverwenden
+Reuse at the free spot nearby,Am freien Platz in der Nähe wiederverwenden
+ended {0},beendet {0}
+It could not be reused.,Das konnte nicht wiederverwendet werden.
+No free spot at these dates. Try other dates.,An diesen Tagen ist kein Platz frei. Versuchen Sie andere Tage.
+Change dates,Daten ändern
+It is on the map now. Change its dates in its dialog.,Es ist jetzt auf der Karte. Ändern Sie die Daten in seinem Dialog.
+There is already an area of this kind: {0}.,Es gibt schon einen Besprechungsbereich dieser Art: {0}.
+This area is not on the map today.,Dieser Besprechungsbereich ist heute nicht auf der Karte.

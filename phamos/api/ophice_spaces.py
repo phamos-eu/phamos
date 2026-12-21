@@ -17,6 +17,8 @@ import json
 import frappe
 from frappe import _
 
+from phamos.api import ophice_dates as dates
+
 SPACE_DOCTYPE = "Ophice Space"
 OWNER_DOCTYPE = "Ophice Space Owner"
 SETTINGS_DOCTYPE = "Ophice Settings"
@@ -75,18 +77,33 @@ def overlap(a, b):
 
 
 def _space_rows():
-	return frappe.get_all(
+	"""Every space, ended and planned ones too (#2439), dates as "YYYY-MM-DD" or ""."""
+	rows = frappe.get_all(
 		SPACE_DOCTYPE,
-		fields=["name", "space_name", "space_type", "link_doctype", "link_name", "x", "y", "width", "height"],
+		fields=[
+			"name", "space_name", "space_type", "link_doctype", "link_name", "x", "y", "width", "height",
+			"start_date", "end_date",
+		],
 		order_by="creation asc",
 		limit=MAX_SPACES,
 	)
+	for row in rows:
+		row.start_date, row.end_date = dates.day(row.start_date), dates.day(row.end_date)
+	return rows
 
 
-def spaces():
-	"""Every space with its owners, oldest first: `owners` (user ids, each once) and `owner_rows`
-	({user, full_name, source}). Disabled users (people who left) are no owners any more."""
+def land_spaces():
+	"""The spaces that hold land: live and planned ones. Ended spaces free their land (#2439)."""
+	return [s for s in _space_rows() if not dates.is_ended(s)]
+
+
+def spaces(include_all=False):
+	"""The live spaces with their owners, oldest first: `owners` (user ids, each once) and
+	`owner_rows` ({user, full_name, source}). Disabled users (people who left) are no owners any
+	more. `include_all`: planned and ended spaces too (#2439)."""
 	rows = _space_rows()
+	if not include_all:
+		rows = [r for r in rows if dates.is_live(r)]
 	owners = {}
 	names = {}
 	if rows:
@@ -131,6 +148,8 @@ def public_spaces():
 				"height": row.height,
 				"owners": row.owner_rows,
 				"no_owner": 0 if row.owners else 1,
+				"start_date": row.start_date,
+				"end_date": row.end_date,
 			}
 		)
 	return result
@@ -141,8 +160,11 @@ def _full_name(user):
 
 
 def space_for(candidate):
-	"""The space that holds the whole candidate rectangle, or None."""
-	return next((s for s in _space_rows() if inside(candidate, s)), None)
+	"""The space that holds the whole candidate rectangle at its dates, or None. Ended spaces hold
+	nothing (#2439)."""
+	found = [s for s in land_spaces() if dates.meet(candidate, s) and inside(candidate, s)]
+	# Land used by two spaces at different times: the live one first, then the one that starts first.
+	return min(found, key=lambda s: (not dates.is_live(s), s.start_date or ""), default=None)
 
 
 def default_sizes():
@@ -246,9 +268,13 @@ def validate_space(doc):
 		frappe.throw(_("A space is at least one tile wide and high."))
 	if doc.x < 0 or doc.y < 0 or doc.x + doc.width > cols + EPS or doc.y + doc.height > rows + EPS:
 		frappe.throw(_("The space must lie on the map ({0} × {1} tiles).").format(cols, rows))
-	for other in _space_rows():
-		if other.name != doc.name and overlap(doc, other):
-			frappe.throw(_("This overlaps the space {0}.").format(other.space_name))
+	doc.start_date, doc.end_date = dates.clean(doc.start_date, doc.end_date)
+	# Only land held at the same time: an ended space frees its land, a planned one holds it from
+	# its start (#2439). An ended space itself needs no free land.
+	if not dates.is_ended(doc):
+		for other in land_spaces():
+			if other.name != doc.name and dates.meet(doc, other) and overlap(doc, other):
+				frappe.throw(_("This overlaps the space {0}.").format(other.space_name))
 	if not doc.is_new() and not doc.flags.areas_move_along:
 		for area in frappe.get_all(
 			"Ophice Area", filters={"space": doc.name}, fields=["title", "x", "y", "width", "height"]
@@ -261,15 +287,21 @@ def validate_space(doc):
 def validate_area(doc):
 	"""Ophice Area controller: an area lies inside its space. Without one (made in the Desk), the
 	space it lies in is set; a site without any space gets "phamos office" first."""
+	doc.start_date, doc.end_date = dates.clean(doc.start_date, doc.end_date)
 	if not doc.space:
 		found = space_for(doc) or (ensure_office() and space_for(doc))
 		if not found:
 			frappe.throw(_("Draw the area inside a space."))
 		doc.space = found.name
 		return
-	space = frappe.db.get_value(SPACE_DOCTYPE, doc.space, ["space_name", "x", "y", "width", "height"], as_dict=True)
+	space = frappe.db.get_value(
+		SPACE_DOCTYPE, doc.space, ["space_name", "x", "y", "width", "height", "end_date"], as_dict=True
+	)
 	if not space:
 		frappe.throw(_("The space {0} no longer exists.").format(doc.space))
+	# An area that is on (or comes back) needs its space on too (#2439).
+	if dates.is_ended(space) and not dates.is_ended(doc):
+		frappe.throw(_("The space {0} has ended. Reuse it first.").format(space.space_name))
 	if not inside(doc, space):
 		frappe.throw(_("The area {0} must lie inside its space {1}.").format(doc.title, space.space_name))
 
@@ -340,7 +372,10 @@ def _clean_users(users):
 
 
 @frappe.whitelist(methods=["POST"])
-def save_space(space_name, space_type, x=0, y=0, width=None, height=None, link_name=None, owners=None, name=None):
+def save_space(
+	space_name, space_type, x=0, y=0, width=None, height=None, link_name=None, owners=None, name=None,
+	start_date=None, end_date=None,
+):
 	"""Create or change a space (Map Editors only, #2436). `owners`: the Manual owners (a JSON list
 	of users); owners from the linked record are added by the space itself."""
 	ophice = _ophice()
@@ -358,6 +393,11 @@ def save_space(space_name, space_type, x=0, y=0, width=None, height=None, link_n
 		"width": width if frappe.utils.flt(width) > 0 else size[0],
 		"height": height if frappe.utils.flt(height) > 0 else size[1],
 	}
+	# Not sent: the dates stay; "" removes one (#2439).
+	if start_date is not None:
+		values["start_date"] = dates.day(start_date) or None
+	if end_date is not None:
+		values["end_date"] = dates.day(end_date) or None
 	manual = _clean_users(owners) if owners is not None else None
 	if name:
 		if not frappe.db.exists(SPACE_DOCTYPE, name):
@@ -442,7 +482,12 @@ NEAR_TILES = 6
 def with_owners(space):
 	"""A space row (name or dict) with its owners, as `spaces()` gives them."""
 	name = space if isinstance(space, str) else space.name
-	return next((s for s in spaces() if s.name == name), None)
+	return next((s for s in open_spaces() if s.name == name), None)
+
+
+def open_spaces():
+	"""Live and planned spaces with their owners: owners prepare a planned space (#2439)."""
+	return [s for s in spaces(include_all=True) if not dates.is_ended(s)]
 
 
 def builders_of(rows):
@@ -497,7 +542,7 @@ def builders(space):
 def buildable(user=None, rows=None):
 	"""Names of the spaces this user may build in (every space for Map Editors)."""
 	user = user or frappe.session.user
-	rows = spaces() if rows is None else rows
+	rows = open_spaces() if rows is None else rows
 	if _ophice().can_edit_map(user):
 		return [s.name for s in rows]
 	allowed = builders_of(rows)
@@ -507,7 +552,7 @@ def buildable(user=None, rows=None):
 def movable(user=None, rows=None):
 	"""Names of the spaces this user may move: their own (owner), every space for Map Editors."""
 	user = user or frappe.session.user
-	rows = spaces() if rows is None else rows
+	rows = open_spaces() if rows is None else rows
 	if _ophice().can_edit_map(user):
 		return [s.name for s in rows]
 	return [s.name for s in rows if user in (s.owners or [])]
@@ -610,7 +655,7 @@ def suggest_spot(width, height, anchors, near=NEAR_TILES):
 	at its right or bottom edge, just enough (#2422 Decision 6)."""
 	ophice = _ophice()
 	cols, rows = ophice._grid()
-	taken = _space_rows()
+	taken = land_spaces()
 	anchors = anchors or taken
 	best = None
 	for y in range(0, int(rows - height) + 1):
@@ -721,15 +766,26 @@ def move_space(name, x, y):
 	# Its areas are checked once they have moved too (below).
 	doc.flags.areas_move_along = True
 	doc.save(ignore_permissions=True)
-	for area in frappe.get_all("Ophice Area", filters={"space": name}, fields=["name", "x", "y", "points"]):
-		values = {"x": frappe.utils.flt(area.x) + dx, "y": frappe.utils.flt(area.y) + dy}
-		if area.points:
-			try:
-				points = json.loads(area.points)
-				values["points"] = json.dumps([[p[0] + dx, p[1] + dy] for p in points], separators=(",", ":"))
-			except (TypeError, ValueError, IndexError):
-				# Moving the box without its corners would tear the area apart.
-				frappe.throw(_("The area {0} has broken corner points. Ask a map editor.").format(area.name))
-		frappe.db.set_value("Ophice Area", area.name, values)
+	move_areas_along(name, dx, dy)
 	ophice._publish(ophice.EVENT_AREAS, {"areas": ophice._public_areas()})
 	return name
+
+
+def shifted(area, dx, dy):
+	"""x, y and polygon points of an area moved by dx, dy (a dict of the changed values)."""
+	values = {"x": frappe.utils.flt(area.x) + dx, "y": frappe.utils.flt(area.y) + dy}
+	points = area.points
+	if points:
+		try:
+			points = json.loads(points) if isinstance(points, str) else points
+			values["points"] = json.dumps([[p[0] + dx, p[1] + dy] for p in points], separators=(",", ":"))
+		except (TypeError, ValueError, IndexError):
+			# Moving the box without its corners would tear the area apart.
+			frappe.throw(_("The area {0} has broken corner points. Ask a map editor.").format(area.name))
+	return values
+
+
+def move_areas_along(space, dx, dy):
+	"""Every area of a space moves with it (#2437; also on reuse at another spot, #2439)."""
+	for area in frappe.get_all("Ophice Area", filters={"space": space}, fields=["name", "x", "y", "points"]):
+		frappe.db.set_value("Ophice Area", area.name, shifted(area, dx, dy))
