@@ -158,3 +158,67 @@ describe("Ophice map: a touch on a chip (#2213, review of !1372)", () => {
 		expect(cam.isPressed()).toBe(false)
 	})
 })
+
+describe("Ophice big map zooms out to the whole world (#2431)", () => {
+	// A 120 × 80 grid, 1440 × 900 window, zoom 1 = the map's height fills the window.
+	function bigMap(stored) {
+		const store = new Map(stored === undefined ? [] : [["big", String(stored)]])
+		globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) }
+		const cam = useMapCamera({
+			view: { width: 1440, height: 900 },
+			grid: () => ({ cols: 120, rows: 80 }),
+			image: () => null,
+			storageKey: "big",
+			minTile: 8,
+			floorTile: 2,
+			fillHeight: true,
+			fitWorld: true,
+		})
+		cam.place()
+		return { cam, store }
+	}
+
+	it("zooms out until the whole grid fits the window, not further", () => {
+		const { cam } = bigMap()
+		expect(cam.zoom.value).toBe(1)
+		cam.setZoom(0.01)
+		expect(cam.zoom.value).toBe(cam.minZoom.value)
+		expect(cam.zoom.value).toBeLessThan(1)
+		expect(cam.size.value.width).toBeLessThanOrEqual(1440)
+		expect(cam.size.value.height).toBeLessThanOrEqual(900)
+	})
+
+	it("opens a zoom remembered before the release unchanged", () => {
+		const { cam } = bigMap(1.5)
+		expect(cam.zoom.value).toBe(1.5)
+	})
+
+	it("keeps a remembered zoom-out within what this window allows", () => {
+		const { cam } = bigMap(0.06)
+		expect(cam.zoom.value).toBe(cam.minZoom.value)
+	})
+
+	it("keeps the standard view's smallest tile in a short window", () => {
+		globalThis.localStorage = { getItem: () => null, setItem() {} }
+		const cam = useMapCamera({
+			view: { width: 800, height: 300 },
+			grid: () => ({ cols: 120, rows: 80 }),
+			image: () => null,
+			storageKey: "short",
+			minTile: 8,
+			floorTile: 2,
+			fillHeight: true,
+			fitWorld: true,
+		})
+		expect(cam.tile.value).toBe(8)
+		cam.setZoom(0.01)
+		expect(cam.tile.value).toBeLessThan(8)
+		expect(cam.tile.value).toBeGreaterThanOrEqual(2)
+	})
+
+	it("a camera without fitWorld stops at 1, as before", () => {
+		const cam = camera()
+		cam.setZoom(0.4)
+		expect(cam.zoom.value).toBe(1)
+	})
+})

@@ -2,15 +2,21 @@ import { describe, expect, it } from "vitest"
 import {
 	canvasRect,
 	clamp,
+	clampZoom,
 	coverPlacement,
+	DETAIL_TILE_PX,
+	detailLevel,
 	fillHeightTile,
 	fitTile,
+	fitZoom,
 	follow,
 	imagePlacement,
 	isCutOff,
 	panBounds,
 	rubber,
 	snapHalf,
+	ZOOM_FLOOR,
+	ZOOM_MAX,
 	zoomAround,
 } from "./ophiceView.js"
 
@@ -76,5 +82,38 @@ describe("isCutOff (#2096)", () => {
 		expect(isCutOff({ scrollWidth: 80, clientWidth: 80 })).toBe(false)
 		expect(isCutOff({ scrollWidth: 81, clientWidth: 80 })).toBe(false) // sub-pixel rounding
 		expect(isCutOff(null)).toBe(false)
+	})
+})
+
+describe("Ophice zoom out to the whole world (#2431)", () => {
+	it("clamps to a given minimum, 1 by default", () => {
+		expect(clampZoom(0.5)).toBe(1)
+		expect(clampZoom(0.5, 0.3)).toBe(0.5)
+		expect(clampZoom(0.1, 0.3)).toBe(0.3)
+		expect(clampZoom(9, 0.3)).toBe(ZOOM_MAX)
+		expect(clampZoom("junk", 0.3)).toBe(1)
+	})
+
+	it("computes the zoom at which the whole map fits", () => {
+		// 120 × 80 tiles in a 1440 × 900 window, zoom 1 = the height filled (900 / 80 = 11.25 px).
+		const zoom = fitZoom(1440, 900, 120, 80, 11.25, 16)
+		expect(zoom).toBeLessThan(1)
+		expect(120 * 11.25 * zoom).toBeLessThanOrEqual(1440 - 32)
+		expect(80 * 11.25 * zoom).toBeLessThanOrEqual(900 - 32)
+		// A wide grid on a phone: the width decides.
+		const phone = fitZoom(375, 812, 120, 80, 812 / 80, 16)
+		expect(120 * (812 / 80) * phone).toBeLessThanOrEqual(375 - 32)
+		// Never above the standard view, never below the floor, nothing to measure yet: 1.
+		expect(fitZoom(4000, 4000, 10, 10, 20, 0)).toBe(1)
+		expect(fitZoom(10, 10, 1000, 1000, 50, 0)).toBe(ZOOM_FLOOR)
+		expect(fitZoom(0, 900, 120, 80, 11)).toBe(1)
+	})
+
+	it("draws the middle level only zoomed out past the standard view, with small tiles", () => {
+		expect(detailLevel(DETAIL_TILE_PX - 1, 0.6)).toBe("middle")
+		expect(detailLevel(DETAIL_TILE_PX, 0.6)).toBe("close")
+		// Today's view with small tiles (a big grid in a small window) stays as it was.
+		expect(detailLevel(12, 1)).toBe("close")
+		expect(detailLevel(0, 0.5)).toBe("close")
 	})
 })

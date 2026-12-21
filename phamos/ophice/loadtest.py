@@ -300,12 +300,13 @@ def _count_publish(sent):
 	"""Wrap frappe.publish_realtime to count what goes out, and to whom (None = every System User)."""
 	original = frappe.publish_realtime
 	signature = inspect.signature(original)
+	# A wrapper that hides the parameters would make every message look site-wide: refuse to count.
+	if not {"room", "user"} <= set(signature.parameters):
+		raise RuntimeError("frappe.publish_realtime hides its parameters: the load test can't count receivers")
 
 	def counting(*args, **kwargs):
-		try:
-			bound = signature.bind(*args, **kwargs).arguments
-		except TypeError:
-			bound = kwargs
+		# A call the real function would refuse raises here, before anything is counted wrongly.
+		bound = signature.bind(*args, **kwargs).arguments
 		sent.append({"event": bound.get("event"), "room": bound.get("room"), "user": bound.get("user")})
 		return original(*args, **kwargs)
 

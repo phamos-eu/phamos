@@ -393,7 +393,9 @@
 				:class="{
 					'ophice-grid--plain rounded-lg border border-outline-gray-2 bg-surface-white': !background,
 					'ophice-grid--lines': editingAreas || adjustingBackground,
+					'ophice-grid--fade': detailFade,
 				}"
+				:data-detail="detail"
 				:style="gridStyle"
 				data-testid="map-grid"
 			>
@@ -403,13 +405,16 @@
 					:cols="me.cols"
 					:rows="me.rows"
 					:editing="editingAreas"
+					:middle="middle && !editingAreas"
 					:active-name="meetingArea?.name || ''"
 					@draw="(rect) => (areaDraft = { ...rect })"
 					@pick="(area) => (areaDraft = { ...area })"
 					@change="reshapeArea"
 				/>
-				<!-- Flags (#2130): everyone's, my own to drag and dress. Under the chips. -->
+				<!-- Flags (#2130): everyone's, my own to drag and dress. Under the chips. Not at the
+				     middle level of detail (#2431), nor the perimeters. -->
 				<FlagLayer
+					v-if="!middle"
 					:flags="flags"
 					:tile="tile"
 					:user="me.user"
@@ -424,7 +429,7 @@
 				/>
 				<!-- Perimeters (#2056): touching circles = in conversation. Below the chips, no clicks. -->
 				<div
-					v-for="chip in perimeterList"
+					v-for="chip in middle ? [] : perimeterList"
 					:key="`perimeter-${chip.user}`"
 					class="ophice-perimeter pointer-events-none absolute rounded-full"
 					:class="{
@@ -455,6 +460,15 @@
 					"
 					data-testid="other-chip"
 				>
+					<!-- Middle level of detail (#2431): a dot in the person's colour; the name is the title. -->
+					<span
+						v-if="middle"
+						class="ophice-dot"
+						:class="{ 'ophice-dot--offline': other.offline, 'ophice-dot--picked': selectedSet.has(other.user) }"
+						:style="{ '--ring-hue': ringHue(other.user) }"
+						data-testid="chip-dot"
+					/>
+					<template v-else>
 					<span v-if="beams[other.user]" :key="beams[other.user]" class="ophice-beam" aria-hidden="true" />
 					<!-- Found (PM, 2026-11-22): a glow when picked, a ring while selected. -->
 					<span v-if="selectedSet.has(other.user)" class="ophice-picked" aria-hidden="true" data-testid="chip-selected" />
@@ -477,6 +491,7 @@
 							:badge="other.offline ? null : cockpitOf[other.user]"
 						/>
 					</span>
+					</template>
 				</div>
 				<!-- With the call (#2108) the bubble leaves the map: it sits on the stage where the user
 				     last dragged it, and the map can move below it. -->
@@ -506,6 +521,8 @@
 						:style="{
 							...(isCallBubble(bubble) ? callBubbleStyle() : bubbleStyle(bubble)),
 							zIndex: zOf(`chat:${bubble.user}`),
+							// Kept, not removed, at the middle level (#2431): what was typed stays.
+							...(middle && !isCallBubble(bubble) ? { visibility: 'hidden' } : {}),
 						}"
 						data-no-pan
 						@pointerdown.capture="raise(`chat:${bubble.user}`)"
@@ -530,6 +547,8 @@
 					data-testid="my-chip"
 					@click="toggleStatus($event)"
 				>
+					<span v-if="middle" class="ophice-dot ophice-dot--me" :style="{ '--ring-hue': ringHue(me.user) }" data-testid="my-dot" />
+					<template v-else>
 					<span v-if="beams[me.user]" :key="beams[me.user]" class="ophice-beam" aria-hidden="true" data-testid="beam" />
 					<span v-if="lifts[me.user]" :key="`shadow-${lifts[me.user]}`" class="ophice-lift-shadow" aria-hidden="true" />
 					<span
@@ -552,13 +571,14 @@
 							:flying="flying"
 						/>
 					</span>
+					</template>
 				</div>
 				<!--
 					Chat notices at their space (#2066): they pop up for a moment, then shrink to a small
 					bubble on the space's top right corner; a click opens them again (PM, 2026-11-22).
 					Burn notices next to my chip (#2057). Whatever was clicked last is in front.
 				-->
-				<template v-if="!meetingArea">
+				<template v-if="!meetingArea && !middle">
 					<template v-for="notice in batchNoticeList" :key="`batch-${notice.name}`">
 						<!--
 							Space chat notices (#2066, #2091): only when there is something to decide (messages
@@ -659,7 +679,7 @@
 				</div>
 				<!-- Statuses float above their chips, under the chat bubbles. -->
 				<StatusTag
-					v-for="chip in statusChips"
+					v-for="chip in middle ? [] : statusChips"
 					:key="`status-${chip.user}`"
 					:status="chip.status"
 					:now="clock"
@@ -859,7 +879,7 @@ import GuestInviteMenu from "../components/GuestInviteMenu.vue"
 import MiniMap from "../components/MiniMap.vue"
 import BackgroundImage from "../components/BackgroundImage.vue"
 import { useMapCamera } from "../composables/useMapCamera.js"
-import { imagePlacement } from "../utils/ophiceView.js"
+import { detailLevel, imagePlacement } from "../utils/ophiceView.js"
 import { contains } from "../utils/ophiceShapes.js"
 import { myZone } from "../utils/ophiceTime.js"
 import { ringHue } from "../utils/ophiceColor.js"
@@ -1250,8 +1270,12 @@ const mainCam = useMapCamera({
 	storageKey: "phamos_ophice_zoom_image",
 	startZoom: () => backgroundLayout.value?.zoom || 1,
 	minTile: 8,
+	// Zoomed out (#2431): small enough that a 120 × 80 grid fits a phone.
+	floorTile: 2,
 	// Zoom 1 fills the window's height with the map, which is the image (#2224, #2139).
 	fillHeight: true,
+	// Zooming out goes on until the whole world fits the window (#2431).
+	fitWorld: true,
 })
 const miniCam = useMapCamera({
 	view: () => miniView.value,
@@ -1262,6 +1286,23 @@ const miniCam = useMapCamera({
 })
 const camera = () => (meetingArea.value ? miniCam : mainCam)
 const tile = computed(() => (me.value ? camera().tile.value : 0))
+// Levels of detail (#2431, #2421 Decision 3): zoomed out past the standard view with small tiles,
+// the map draws less: chips as dots, spaces as outlines with names, no flags, bubbles or notices.
+// Not before my chip is there: the camera needs meetingArea, declared further down.
+const detail = computed(() => (me.value ? detailLevel(tile.value, camera().zoom.value) : "close"))
+const middle = computed(() => detail.value === "middle")
+// Switching levels fades the map in (150 ms; not with reduced motion, see the CSS). The map does
+// not move: only what is drawn on it changes.
+const detailFade = ref(false)
+let detailFadeTimer = null
+watch(detail, () => {
+	detailFade.value = false
+	clearTimeout(detailFadeTimer)
+	requestAnimationFrame(() => {
+		detailFade.value = true
+		detailFadeTimer = setTimeout(() => (detailFade.value = false), 200)
+	})
+})
 // The first time the map has a size: centre on my chip.
 watch(
 	() => mainCam.tile.value,
@@ -4167,6 +4208,37 @@ onBeforeUnmount(() => {
 	top: 0;
 	left: 0;
 	will-change: transform;
+}
+/* The middle level of detail (#2431): a chip is a dot in the person's colour, at least 6 px. */
+.ophice-dot {
+	/* The chip may be only 2 px wide here: the dot keeps its size and stays round. */
+	flex: none;
+	width: max(6px, 55%);
+	aspect-ratio: 1;
+	border-radius: 999px;
+	background: hsl(var(--ring-hue, 210) 65% 45%);
+	box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.9);
+}
+.ophice-dot--me {
+	box-shadow: 0 0 0 2px #fff, 0 0 0 3px hsl(var(--ring-hue, 210) 65% 35%);
+}
+.ophice-dot--offline {
+	background: var(--ink-gray-4);
+}
+.ophice-dot--picked {
+	box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--ink-blue-3, #3b82f6);
+}
+/* Switching levels: the map fades in once, 150 ms. */
+.ophice-grid--fade {
+	animation: ophice-detail-in 150ms ease-out;
+}
+@keyframes ophice-detail-in {
+	from { opacity: 0.4; }
+}
+@media (prefers-reduced-motion: reduce) {
+	.ophice-grid--fade {
+		animation: none;
+	}
 }
 /* Beam-in (#2072): a column of light comes down onto the spot, the chip drops in and the light
    fades. Compositor-only (opacity and transform). */

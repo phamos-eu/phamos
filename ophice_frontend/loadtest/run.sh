@@ -43,7 +43,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-if curl -s -o /dev/null "http://127.0.0.1:$PORT/"; then
+# A TCP check: any listener counts, not only one that speaks HTTP.
+if (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; then
 	echo "Port $PORT is already in use: set PORT to a free one." >&2
 	exit 1
 fi
@@ -73,4 +74,4 @@ SID="$(bench --site "$SITE" execute phamos.ophice.loadtest.session | tr -d '"[:s
 echo "Measuring the browser …"
 node "$HERE/measure.mjs" --base "http://127.0.0.1:$PORT" --sid "$SID" --build "$BUILD" \
 	--server "$TMP/server.json" --results "$HERE/results.md" \
-	--commit "$(git -C "$CHECKOUT" rev-parse --short HEAD)" --note "$NOTE"
+	--commit "$(git -C "$CHECKOUT" rev-parse --short HEAD)" --note "$NOTE" ${SHOTS:+--shots "$SHOTS"}

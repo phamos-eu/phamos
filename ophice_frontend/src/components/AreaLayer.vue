@@ -15,6 +15,7 @@
 			:class="{
 				'area--active': area.name === activeName,
 				'area--editing': editing,
+				'area--middle': middle,
 				'area--lifted': gesture?.area?.name === area.name && draft,
 				'area--start': area.kind === 'Start',
 				'area--guests': area.kind === 'Guest' || area.kind === 'Customer meeting',
@@ -174,6 +175,8 @@ const props = defineProps({
 	cols: { type: Number, required: true },
 	rows: { type: Number, required: true },
 	editing: { type: Boolean, default: false },
+	/** The middle level of detail (#2431): only the outline and the name. */
+	middle: { type: Boolean, default: false },
 	/** The area whose meeting I am in */
 	activeName: { type: String, default: "" },
 })
@@ -669,6 +672,25 @@ function cancel() {
 .area__handle--se {
 	right: -2px;
 	bottom: -2px;
+}
+/* The middle level of detail (#2431): the outline and the name, nothing else drawn. */
+.area--middle {
+	background: transparent;
+	border-width: 1.5px;
+	box-shadow: none;
+}
+.area--middle .area__shape polygon {
+	fill: none;
+	stroke-width: 1.5px;
+	filter: none;
+}
+.area--middle .area__logo,
+.area--middle .area__logo-text,
+.area--middle .area__start-icon,
+.area--middle .area__cockpit-icon,
+.area--middle .area__cockpit-img,
+.area--middle .area__guests {
+	display: none;
 }
 /* Shapes (#2144). An ellipse: the box rounded. A polygon: the box stays clear, the SVG draws it
    with the same fill and edge as a rectangle. */

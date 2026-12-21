@@ -86,9 +86,14 @@ class TestOphiceLoadtest(FrappeTestCase):
 
 	def test_chips_walk_through_move(self):
 		loadtest._seed(areas=0, chips=2, viewer=False)
-		with patch("frappe.publish_realtime") as publish:
+		calls = []
+
+		def publish(event=None, message=None, room=None, user=None, after_commit=False):
+			calls.append((event, message))
+
+		with patch.object(frappe, "publish_realtime", publish):
 			result = loadtest._move(loadtest._state()["chips"], 0.01, 0.0)
-		moved = [c.args[1]["user"] for c in publish.call_args_list if c.args[0] == ophice.EVENT_MOVE]
+		moved = [message["user"] for event, message in calls if event == ophice.EVENT_MOVE]
 		self.assertTrue(set(loadtest._state()["chips"]) <= set(moved))
 		# Today every move goes to every System User, so one browser gets all of them.
 		self.assertEqual(result["published_per_s"], result["received_per_browser_per_s"])
@@ -116,6 +121,10 @@ class TestOphiceLoadtest(FrappeTestCase):
 			counting("ev", {}, "room-1", "u@x", after_commit=False)
 			counting("ev", {}, user="v@x")
 		self.assertEqual(sent, [{"event": "ev", "room": "room-1", "user": "u@x"}, {"event": "ev", "room": None, "user": "v@x"}])
+
+	def test_counting_refuses_a_hidden_signature(self):
+		with patch.object(frappe, "publish_realtime", lambda *args, **kwargs: None):
+			self.assertRaises(RuntimeError, loadtest._count_publish, [])
 
 	def test_moves_are_counted_per_receiver(self):
 		sent = [{"room": None, "user": None}, {"room": "x", "user": None}, {"room": None, "user": loadtest.VIEWER}]
