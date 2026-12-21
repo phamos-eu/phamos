@@ -73,6 +73,24 @@
 	font-size: var(--text-xs);
 	margin-bottom: 4px;
 }
+.okr-review-title-row {
+	display: flex;
+	align-items: flex-start;
+	gap: 4px;
+}
+.okr-review-title-row .okr-review-title {
+	flex: 1;
+	min-width: 0;
+}
+.okr-review-card-tools {
+	display: flex;
+	flex-shrink: 0;
+	gap: 2px;
+}
+.okr-review-action {
+	padding: 0 4px;
+	line-height: 1;
+}
 .okr-review-level {
 	text-transform: uppercase;
 	letter-spacing: 0.04em;
@@ -93,6 +111,14 @@
 .okr-review-table th {
 	vertical-align: middle;
 }
+/* The Measurable Result below a KR title keeps its line breaks (#2452) */
+.okr-review-result {
+	color: var(--text-muted);
+	font-size: var(--text-sm);
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+}
+.okr-review-card .indicator-pill,
 .okr-review-table .indicator-pill {
 	white-space: nowrap;
 }
@@ -109,8 +135,12 @@
 	margin: 0;
 	padding: 18px 0 0;
 }
+/* The map is as wide as its content, so a wide row starts at the left edge and every card
+   can be scrolled into view; a map narrower than the page stays centred (#2392). */
 .okr-review-org > ul {
 	padding-top: 0;
+	width: max-content;
+	min-width: 100%;
 }
 .okr-review-org li {
 	list-style: none;
@@ -161,4 +191,101 @@
 	left: 50%;
 	height: 18px;
 	border-left: 1px solid var(--gray-400);
+}
+
+/* Review tab (#2363): an overview, then a desk with the OKR list on the left. Muted: only overdue is red. */
+.okr-rv-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--margin-md);
+	margin-bottom: var(--margin-md);
+}
+.okr-rv-grow {
+	flex: 1;
+}
+.okr-rv-select {
+	width: auto;
+	min-width: 180px;
+}
+.okr-rv-overview a,
+.okr-rv-desk a {
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+.okr-rv-table {
+	table-layout: fixed;
+}
+.okr-rv-strong {
+	font-weight: 600;
+}
+.okr-rv-label {
+	margin: var(--margin-md) 0 var(--margin-xs);
+}
+.okr-rv-first {
+	padding-left: 18px;
+	line-height: 2;
+}
+.okr-rv-grid {
+	display: grid;
+	grid-template-columns: 240px minmax(0, 1fr);
+	gap: var(--margin-lg);
+	align-items: start;
+}
+.okr-rv-queue {
+	border-right: 1px solid var(--border-color);
+	padding-right: var(--padding-sm);
+}
+.okr-rv-item {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	width: 100%;
+	text-align: left;
+	border: 0;
+	background: none;
+	padding: 8px 10px;
+	border-radius: var(--border-radius-md);
+}
+.okr-rv-item:hover {
+	background: var(--subtle-fg);
+}
+.okr-rv-item.active {
+	background: var(--gray-200);
+}
+.okr-rv-ok {
+	color: var(--green-600);
+}
+.okr-rv-small {
+	font-size: var(--text-sm);
+}
+.okr-rv-title {
+	display: block;
+	font-size: var(--text-lg);
+	font-weight: 600;
+	text-decoration: none !important;
+}
+.okr-rv-facts {
+	margin: 2px 0 var(--margin-md);
+}
+.okr-rv-krs th {
+	font-weight: normal;
+	color: var(--text-muted);
+}
+.okr-rv-krs [data-review-same] {
+	white-space: nowrap;
+}
+.okr-rv-foot {
+	display: flex;
+	align-items: center;
+	gap: var(--margin-md);
+	margin-top: var(--margin-md);
+}
+@media (max-width: 900px) {
+	.okr-rv-grid {
+		grid-template-columns: 1fr;
+	}
+	.okr-rv-queue {
+		border-right: 0;
+	}
 }

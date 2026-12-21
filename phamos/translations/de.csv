@@ -4491,3 +4491,42 @@ no working hours left after leave,nach Abzug des Urlaubs bleiben keine Arbeitsst
 no monthly amount,kein Monatsbetrag
 no fallback activity type,keine Standard-Aktivitätsart
 error, see Error Log,"Fehler, siehe Error Log"
+Measurable Result,Messbares Ergebnis
+The result in words,Das Ergebnis in Worten
+Fed by Child OKRs,Von untergeordneten OKRs gespeist
+Override progress update from Child OKR,Fortschritt aus untergeordnetem OKR überschreiben
+Ref Link,Referenzlink
+Open link,Link öffnen
+On: Current Value and Confidence are entered here. Off: progress and confidence come from the child OKRs,An: Aktueller Wert und Zuversicht werden hier eingetragen. Aus: Fortschritt und Zuversicht kommen aus den untergeordneten OKRs
+Create Child OKR,Untergeordnetes OKR erstellen
+Parent OKR,Übergeordnetes OKR
+Parent KR,Übergeordnetes KR
+No Parent KR,Kein übergeordnetes KR
+This OKR was due on {0}. A child OKR needs a parent that is due today or later.,"Dieses OKR war am {0} fällig. Ein untergeordnetes OKR braucht ein übergeordnetes, das heute oder später fällig ist."
+Parent OKR {0} has no target date in the future. Choose an OKR that is due today or later.,"Das übergeordnete OKR {0} hat kein Zieldatum in der Zukunft. Wählen Sie ein OKR, das heute oder später fällig ist."
+{0} key results are due for an update,{0} Key Results brauchen ein Update
+All key results are up to date,Alle Key Results sind aktuell
+All OKRs,Alle OKRs
+Review my OKRs,Meine OKRs prüfen
+Due for an update,Update fällig
+All up to date,Alles aktuell
+Look at these first,Zuerst ansehen
+Most urgent first,Dringendste zuerst
+Company first (tree),Unternehmen zuerst (Baum)
+Nobody responsible,Niemand verantwortlich
+{0} of {1} reviewed,{0} von {1} geprüft
+No OKRs in this review.,Keine OKRs in dieser Prüfung.
+part of {0},Teil von {0}
+Progress,Fortschritt
+Only {0} or an OKR Manager can update this,Nur {0} oder ein OKR Manager kann das aktualisieren
+Only an OKR Manager can update this,Nur ein OKR Manager kann das aktualisieren
+Last check-in {0},Letzter Check-in {0}
+Never checked in,Noch kein Check-in
+This OKR has no key results.,Dieses OKR hat keine Key Results.
+Save and next,Speichern und weiter
+That was the last OKR of this review.,Das war das letzte OKR dieser Prüfung.
+KR '{0}': no change,KR '{0}': keine Änderung
+Progress {0} %,Fortschritt {0} %
+Confidence {0} %,Zuversicht {0} %
+No confidence yet,Noch keine Zuversicht
+Target {0},Ziel {0}
