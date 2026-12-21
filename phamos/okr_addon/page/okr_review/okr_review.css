@@ -185,3 +185,100 @@
 	height: 18px;
 	border-left: 1px solid var(--gray-400);
 }
+
+/* Review tab (#2363): an overview, then a desk with the OKR list on the left. Muted: only overdue is red. */
+.okr-rv-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--margin-md);
+	margin-bottom: var(--margin-md);
+}
+.okr-rv-grow {
+	flex: 1;
+}
+.okr-rv-select {
+	width: auto;
+	min-width: 180px;
+}
+.okr-rv-overview a,
+.okr-rv-desk a {
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+.okr-rv-table {
+	table-layout: fixed;
+}
+.okr-rv-strong {
+	font-weight: 600;
+}
+.okr-rv-label {
+	margin: var(--margin-md) 0 var(--margin-xs);
+}
+.okr-rv-first {
+	padding-left: 18px;
+	line-height: 2;
+}
+.okr-rv-grid {
+	display: grid;
+	grid-template-columns: 240px minmax(0, 1fr);
+	gap: var(--margin-lg);
+	align-items: start;
+}
+.okr-rv-queue {
+	border-right: 1px solid var(--border-color);
+	padding-right: var(--padding-sm);
+}
+.okr-rv-item {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	width: 100%;
+	text-align: left;
+	border: 0;
+	background: none;
+	padding: 8px 10px;
+	border-radius: var(--border-radius-md);
+}
+.okr-rv-item:hover {
+	background: var(--subtle-fg);
+}
+.okr-rv-item.active {
+	background: var(--gray-200);
+}
+.okr-rv-ok {
+	color: var(--green-600);
+}
+.okr-rv-small {
+	font-size: var(--text-sm);
+}
+.okr-rv-title {
+	display: block;
+	font-size: var(--text-lg);
+	font-weight: 600;
+	text-decoration: none !important;
+}
+.okr-rv-facts {
+	margin: 2px 0 var(--margin-md);
+}
+.okr-rv-krs th {
+	font-weight: normal;
+	color: var(--text-muted);
+}
+.okr-rv-krs [data-review-same] {
+	white-space: nowrap;
+}
+.okr-rv-foot {
+	display: flex;
+	align-items: center;
+	gap: var(--margin-md);
+	margin-top: var(--margin-md);
+}
+@media (max-width: 900px) {
+	.okr-rv-grid {
+		grid-template-columns: 1fr;
+	}
+	.okr-rv-queue {
+		border-right: 0;
+	}
+}

@@ -4,6 +4,8 @@
 // OKR Review (#2360): filters, a status strip, the OKRs as an org chart ("Map") and their
 // key results as a list ("Key Results"). The data comes from okr_review.get_review_data.
 // A card's icon buttons open the pop-ups of okr_dialogs.bundle.js (#2392).
+// The Review tab (#2363) has its own filter: an overview of who still owes an update, and a desk
+// that goes through the OKRs one at a time and saves with check_in (okr.py).
 
 const OKR_REVIEW_STATUS = {
 	overdue: { color: "var(--red-500)", pill: "red", order: 0 },
@@ -16,7 +18,7 @@ const OKR_REVIEW_FILTERS = ["show", "level", "department", "person", "tab", "krs
 // Allowed values of the URL parameters with a fixed set; the first one is the default
 const OKR_REVIEW_CHOICES = {
 	show: ["open", "overdue", "all"],
-	tab: ["map", "krs"],
+	tab: ["map", "krs", "review"],
 	krs: ["current", "overdue", "all"],
 };
 
@@ -37,6 +39,9 @@ class OkrReview {
 	constructor(page) {
 		this.page = page;
 		this.state = this.read_url();
+		// The Review tab's own state; the ✓ of a reviewed OKR lasts until the page is left
+		this.review = { screen: "overview", scope: "", order: "urgent", okr: null, rank: null };
+		this.reviewed = new Set();
 		this.make_filters();
 		this.$body = $(`<div class="okr-review">
 				<div class="okr-review-strip"></div>
@@ -59,6 +64,7 @@ class OkrReview {
 				else phamos.okr.open_status_update(okr, () => this.load());
 			});
 		});
+		this.bind_review();
 		page.set_secondary_action(__("Refresh"), () => this.load());
 	}
 
@@ -182,6 +188,15 @@ class OkrReview {
 
 	render() {
 		if (!this.data) return;
+		// The Review tab has its own filter: the page's filters and strip would hide overdue OKRs
+		const review = this.state.tab === "review";
+		this.page.page_form.toggle(!review);
+		this.$body.find(".okr-review-strip").toggle(!review);
+		if (review) {
+			this.render_tabs();
+			this.render_review();
+			return;
+		}
 		const { okrs, matches } = this.visible();
 		const names = new Set(matches.map((okr) => okr.name));
 		const krs = this.data.krs.filter((kr) => names.has(kr.okr));
@@ -238,7 +253,9 @@ class OkrReview {
 			}" data-tab="${key}">${label}</button>`;
 		this.$body
 			.find(".okr-review-tabs")
-			.html(tab("map", __("Map")) + tab("krs", __("Key Results")));
+			.html(
+				tab("map", __("Map")) + tab("krs", __("Key Results")) + tab("review", __("Review"))
+			);
 	}
 
 	org_chart(okrs) {
@@ -388,5 +405,455 @@ class OkrReview {
 		return `<span class="indicator-pill ${OKR_REVIEW_STATUS[status].pill}">${__(
 			status
 		)}</span>`;
+	}
+
+	// ---------------------------------------------------------------- Review tab (#2363)
+
+	bind_review() {
+		const on = (selector, handler, event = "click") =>
+			this.$body.on(event, selector, (e) => {
+				e.preventDefault();
+				handler(e.currentTarget.dataset, e);
+			});
+		on("[data-review-open]", ({ reviewOpen, reviewOkr }) =>
+			this.open_review(reviewOpen, reviewOkr)
+		);
+		on("[data-review-okr]:not([data-review-open])", ({ reviewOkr }) => {
+			this.review.okr = reviewOkr;
+			this.render_review();
+		});
+		on("[data-review-back]", () => {
+			this.review.screen = "overview";
+			this.render_review();
+		});
+		on("[data-review-skip]", () => this.next_okr());
+		on("[data-review-save]", () => this.save_review());
+		on("[data-review-same]", (_data, e) => {
+			const $button = $(e.currentTarget);
+			const pressed = $button.attr("aria-pressed") !== "true";
+			$button.attr("aria-pressed", pressed).toggleClass("btn-primary", pressed);
+			$button.toggleClass("btn-default", !pressed);
+		});
+		on(
+			"[data-review-set]",
+			({ reviewSet }, e) => {
+				this.review[reviewSet] = e.currentTarget.value;
+				Object.assign(this.review, { okr: null, rank: null });
+				this.render_review();
+			},
+			"change"
+		);
+		// A change in a row takes back its "No change"
+		this.$body.on("input", ".okr-rv-desk tr[data-name] [data-field]", (e) =>
+			$(e.target)
+				.closest("tr")
+				.find("[data-review-same]")
+				.attr("aria-pressed", false)
+				.removeClass("btn-primary")
+				.addClass("btn-default")
+		);
+		this.$body.on("keydown", ".okr-rv-desk", (e) => {
+			if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+				e.preventDefault();
+				this.save_review();
+			}
+		});
+	}
+
+	open_review(scope, okr = null) {
+		Object.assign(this.review, { screen: "desk", scope, okr: okr || null, rank: null });
+		this.render_review();
+		window.scrollTo(0, 0);
+	}
+
+	render_review() {
+		const $view = this.$body.find(".okr-review-view").empty();
+		if (this.review.screen === "overview") {
+			$view.append(this.review_overview());
+			return;
+		}
+		// The desk reuses the cells of the Status Update pop-up
+		frappe.require("okr_dialogs.bundle.js", () => {
+			$view.empty().append(this.review_desk());
+			const rows = this.review_rows(this.current_review_okr());
+			const grow_notes = phamos.okr.bind_status_update_table(
+				$view.find(".okr-rv-panel"),
+				rows
+			);
+			grow_notes();
+		});
+	}
+
+	// The OKRs of the review: not done, whatever the page's filters say
+	review_okrs() {
+		return this.data.okrs.filter((okr) => okr.status !== "done");
+	}
+
+	review_overview() {
+		const esc = frappe.utils.escape_html;
+		const by_name = Object.fromEntries(this.review_okrs().map((okr) => [okr.name, okr]));
+		const krs = this.data.krs.filter((kr) => by_name[kr.okr]);
+		const due = krs.filter((kr) => kr.due).length;
+		const count = (value, red) =>
+			!value
+				? `<td class="text-muted">0</td>`
+				: `<td class="${red ? "okr-review-late okr-rv-strong" : ""}">${value}</td>`;
+		const rows = this.data.overview
+			.map((line) => {
+				const scope = line.department ? `d:${line.department}` : "n:";
+				const people = line.due
+					.map(
+						(person) =>
+							`<a href="#" data-review-open="p:${esc(person.user)}">${esc(
+								person.name
+							)} (${person.count})</a>`
+					)
+					.join(", ");
+				return `<tr>
+					<td><a href="#" data-review-open="${esc(scope)}">${esc(
+					line.department || __("No department")
+				)}</a></td>
+					${count(line.overdue, true)}${count(line.behind)}${count(line["on track"])}${count(line.done)}
+					<td>${line.confidence == null ? "–" : `${line.confidence} %`}</td>
+					<td>${people || `<span class="text-muted">${__("All up to date")}</span>`}</td>
+				</tr>`;
+			})
+			.join("");
+		const first = krs
+			.filter((kr) => kr.status === "overdue" || (kr.confidence && kr.confidence < 50))
+			.sort((a, b) => flt(a.confidence) - flt(b.confidence))
+			.slice(0, 5)
+			.map((kr) => {
+				const okr = by_name[kr.okr];
+				return `<li><a href="#" data-review-open="" data-review-okr="${esc(
+					okr.name
+				)}">${esc(okr.title)} › ${esc(kr.title)}</a> ${this.review_status(kr.status)}
+					<span class="text-muted">· ${__("Confidence")} ${format_number(
+					kr.confidence,
+					null,
+					0
+				)} %</span></li>`;
+			})
+			.join("");
+		const mine = this.review_okrs().some(
+			(okr) => okr.responsible_person === frappe.session.user
+		);
+		return `
+			<div class="okr-rv-overview">
+				<div class="okr-rv-head">
+					<span class="text-muted">${
+						due
+							? __("{0} key results are due for an update", [due])
+							: __("All key results are up to date")
+					}</span>
+					<span class="okr-rv-grow"></span>
+					<a href="#" data-review-open="">${__("All OKRs")}</a>
+					${
+						mine
+							? `<button class="btn btn-default btn-sm" data-review-open="p:${esc(
+									frappe.session.user
+							  )}">${__("Review my OKRs")}</button>`
+							: ""
+					}
+				</div>
+				${
+					rows
+						? `<table class="table okr-rv-table">
+						<thead><tr><th>${__("Department")}</th><th>${__("Overdue")}</th><th>${__("Behind")}</th>
+							<th>${__("On track")}</th><th>${__("Done")}</th><th>${__("Confidence")}</th>
+							<th>${__("Due for an update")}</th></tr></thead>
+						<tbody>${rows}</tbody></table>`
+						: `<div class="okr-review-empty">${__("No open OKRs.")}</div>`
+				}
+				${
+					first
+						? `<div class="text-muted okr-rv-label">${__(
+								"Look at these first"
+						  )}</div><ul class="okr-rv-first">${first}</ul>`
+						: ""
+				}
+			</div>`;
+	}
+
+	// The OKRs of the desk's filter; the urgent order stays as it was when the review started
+	review_queue() {
+		const { scope, order } = this.review;
+		const kind = scope.slice(0, 1);
+		const value = scope.slice(2);
+		const okrs = this.review_okrs().filter(
+			(okr) =>
+				!kind ||
+				(kind === "d" && okr.department === value) ||
+				(kind === "n" && !okr.department) ||
+				(kind === "p" && okr.responsible_person === value)
+		);
+		// The page's data is in tree order (lft)
+		if (order === "tree") return okrs;
+		this.review.rank ||= Object.fromEntries(
+			[...this.data.okrs]
+				.sort(
+					(a, b) =>
+						OKR_REVIEW_STATUS[a.status].order - OKR_REVIEW_STATUS[b.status].order ||
+						String(a.target_date || "9999").localeCompare(
+							String(b.target_date || "9999")
+						)
+				)
+				.map((okr, index) => [okr.name, index])
+		);
+		return okrs.sort(
+			(a, b) => (this.review.rank[a.name] ?? 0) - (this.review.rank[b.name] ?? 0)
+		);
+	}
+
+	current_review_okr() {
+		const queue = this.review_queue();
+		const okr = queue.find((item) => item.name === this.review.okr) || queue[0];
+		this.review.okr = okr?.name || null;
+		return okr;
+	}
+
+	review_desk() {
+		const esc = frappe.utils.escape_html;
+		const queue = this.review_queue();
+		const okr = this.current_review_okr();
+		const scopes = [
+			["", __("All OKRs")],
+			...[
+				...new Set(
+					this.review_okrs()
+						.map((item) => item.department)
+						.filter(Boolean)
+				),
+			]
+				.sort()
+				.map((name) => [`d:${name}`, `${__("Department")}: ${name}`]),
+			["n:", __("No department")],
+			...[
+				...new Map(
+					this.review_okrs()
+						.filter((item) => item.responsible_person)
+						.map((item) => [item.responsible_person, item.responsible_name])
+				),
+			]
+				.sort((a, b) => a[1].localeCompare(b[1]))
+				.map(([user, name]) => [`p:${user}`, `${__("Person")}: ${name}`]),
+		];
+		const orders = [
+			["urgent", __("Most urgent first")],
+			["tree", __("Company first (tree)")],
+		];
+		const select = (key, options) => `
+			<select class="form-control input-sm okr-rv-select" data-review-set="${key}">${options
+			.map(
+				([value, label]) =>
+					`<option value="${esc(value)}" ${
+						value === this.review[key] ? "selected" : ""
+					}>${esc(label)}</option>`
+			)
+			.join("")}</select>`;
+		const done = queue.filter((item) => this.reviewed.has(item.name)).length;
+		const list = queue
+			.map((item) => {
+				const indent =
+					this.review.order === "tree" ? 10 + this.review_depth(item) * 14 : 10;
+				return `<button class="okr-rv-item ${item === okr ? "active" : ""}"
+					data-review-okr="${esc(item.name)}" style="padding-left:${indent}px">
+					<span>${esc(item.title)}${
+					this.reviewed.has(item.name) ? ` <span class="okr-rv-ok">✓</span>` : ""
+				}</span>
+					<span class="text-muted okr-rv-small">${esc(
+						item.responsible_name || __("Nobody responsible")
+					)} · ${this.review_status(item.status)}</span></button>`;
+			})
+			.join("");
+		return `
+			<div class="okr-rv-desk">
+				<div class="okr-rv-head">
+					<a href="#" data-review-back>← ${__("Overview")}</a>
+					${select("scope", scopes)}${select("order", orders)}
+					<span class="okr-rv-grow"></span>
+					<span class="text-muted">${__("{0} of {1} reviewed", [done, queue.length])}</span>
+				</div>
+				<div class="okr-rv-grid">
+					<div class="okr-rv-queue">${
+						list || `<div class="text-muted">${__("No OKRs in this review.")}</div>`
+					}</div>
+					<div class="okr-rv-panel">${okr ? this.review_panel(okr) : ""}</div>
+				</div>
+			</div>`;
+	}
+
+	review_depth(okr) {
+		const by_name = Object.fromEntries(this.data.okrs.map((item) => [item.name, item]));
+		let depth = 0;
+		for (
+			let parent = by_name[okr.parent_okr];
+			parent && depth < 8;
+			parent = by_name[parent.parent_okr]
+		)
+			depth += 1;
+		return depth;
+	}
+
+	// The key result rows in the shape of get_status_update_rows (okr.py)
+	review_rows(okr) {
+		if (!okr) return [];
+		return this.data.krs
+			.filter((kr) => kr.okr === okr.name)
+			.map((kr) => ({
+				name: kr.row,
+				title: kr.title,
+				baseline_value: kr.baseline,
+				committed_target: kr.target,
+				last_check_in: kr.last_check_in,
+				current_value: kr.current,
+				percent_complete: kr.percent,
+				confidence: kr.confidence,
+				ref_link: kr.ref_link,
+				notes: kr.notes,
+				calculated: kr.calculated,
+			}));
+	}
+
+	review_panel(okr) {
+		const esc = frappe.utils.escape_html;
+		const parent = this.data.okrs.find((item) => item.name === okr.parent_okr);
+		const late = okr.target_date && okr.target_date < this.data.today;
+		const due = okr.target_date
+			? `<span class="${late ? "okr-review-late" : ""}">${__("due {0}", [
+					frappe.datetime.str_to_user(okr.target_date),
+			  ])}</span>`
+			: __("No date");
+		const facts = [
+			esc(okr.responsible_name || __("Nobody responsible")),
+			parent ? __("part of {0}", [esc(parent.title)]) : esc(okr.okr_type || ""),
+			due,
+			`${__("Progress")} ${format_number(okr.progress, null, 0)} %`,
+			`${__("Confidence")} ${
+				okr.confidence ? `${format_number(okr.confidence, null, 0)} %` : "–"
+			}`,
+		].filter(Boolean);
+		const locked = okr.responsible_name
+			? __("Only {0} or an OKR Manager can update this", [esc(okr.responsible_name)])
+			: __("Only an OKR Manager can update this");
+		const rows = this.review_rows(okr)
+			.map((row) => {
+				const checked = row.last_check_in
+					? __("Last check-in {0}", [frappe.datetime.str_to_user(row.last_check_in)])
+					: __("Never checked in");
+				const title = `<td><span class="okr-su-title">${esc(row.title)}</span>
+					<div class="text-muted okr-rv-small">${checked}</div></td>`;
+				if (row.calculated)
+					return `<tr class="text-muted">${title}${phamos.okr.status_update_cells(row, {
+						target: true,
+					})}<td></td></tr>`;
+				if (!okr.can_check_in)
+					return `<tr class="text-muted">${title}${phamos.okr.status_update_cells(row, {
+						target: true,
+						read_only: true,
+					})}<td class="okr-rv-small">${locked}</td></tr>`;
+				return `<tr data-name="${esc(row.name)}">${title}${phamos.okr.status_update_cells(
+					row,
+					{
+						target: true,
+					}
+				)}
+					<td><button class="btn btn-xs btn-default" data-review-same aria-pressed="false">${__(
+						"No change"
+					)}</button></td></tr>`;
+			})
+			.join("");
+		return `
+			<a class="okr-rv-title" href="/app/okr/${encodeURIComponent(okr.name)}">${esc(okr.title)}</a>
+			<div class="text-muted okr-rv-facts">${facts.join(" · ")}</div>
+			${
+				rows
+					? `${phamos.okr.status_update_style}
+					<table class="table table-sm okr-su okr-rv-krs">
+						<colgroup><col style="width:24%"><col style="width:15%"><col style="width:10%">
+							<col style="width:17%"><col style="width:22%"><col style="width:12%"></colgroup>
+						<thead><tr><th>${__("Key Result")}</th><th>${__("Current Value")}</th>
+							<th>${__("Confidence")} %</th><th>${__("Ref Link")}</th><th>${__(
+							"Note"
+					  )}</th><th></th></tr></thead>
+						<tbody>${rows}</tbody></table>`
+					: `<div class="okr-review-empty">${__("This OKR has no key results.")}</div>`
+			}
+			<div class="okr-rv-foot">
+				<button class="btn btn-primary btn-sm" data-review-save>${__("Save and next")}</button>
+				<a href="#" data-review-skip>${__("Skip")}</a>
+			</div>`;
+	}
+
+	// A muted status word; only overdue is red
+	review_status(status) {
+		return `<span class="${status === "overdue" ? "okr-review-late" : ""}">${__(
+			status
+		)}</span>`;
+	}
+
+	next_okr() {
+		const queue = this.review_queue();
+		const index = queue.findIndex((okr) => okr.name === this.review.okr);
+		if (index + 1 >= queue.length) {
+			frappe.show_alert({
+				message: __("That was the last OKR of this review."),
+				indicator: "green",
+			});
+			return false;
+		}
+		this.review.okr = queue[index + 1].name;
+		this.render_review();
+		return true;
+	}
+
+	// Sends the changed rows and the "No change" rows; an OKR without either is only marked reviewed
+	save_review() {
+		const okr = this.current_review_okr();
+		if (!okr) return;
+		const before = Object.fromEntries(this.review_rows(okr).map((row) => [row.name, row]));
+		const same = (a, b) => String(a ?? "").trim() === String(b ?? "").trim();
+		const updates = [];
+		for (const tr of this.$body.find(".okr-rv-panel tr[data-name]").toArray()) {
+			if ($(tr).find("[data-review-same]").attr("aria-pressed") === "true") {
+				updates.push({ name: tr.dataset.name, unchanged: 1 });
+				continue;
+			}
+			const update = phamos.okr.read_status_update_row(tr);
+			const old = before[update.name];
+			const changed =
+				flt(update.current_value) !== flt(old.current_value) ||
+				(update.current_value === "") !== (old.current_value == null) ||
+				flt(update.confidence) !== flt(old.confidence) ||
+				!same(update.ref_link, old.ref_link) ||
+				!same(update.notes, old.notes);
+			if (changed) updates.push(update);
+		}
+		const done = () => {
+			this.reviewed.add(okr.name);
+			if (!this.next_okr()) this.render_review();
+		};
+		if (!updates.length) {
+			done();
+			return;
+		}
+		frappe
+			.call({
+				method: "phamos.okr_addon.doctype.okr.okr.check_in",
+				args: { okr: okr.name, rows: updates },
+				freeze: true,
+			})
+			.then(() => {
+				this.reviewed.add(okr.name);
+				const queue = this.review_queue();
+				const next = queue[queue.findIndex((item) => item.name === okr.name) + 1];
+				if (next) this.review.okr = next.name;
+				else
+					frappe.show_alert({
+						message: __("That was the last OKR of this review."),
+						indicator: "green",
+					});
+				this.load();
+			});
 	}
 }

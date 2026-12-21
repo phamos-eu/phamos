@@ -198,6 +198,159 @@ class TestOkrReview(FrappeTestCase):
 
 		self.assertEqual(current, {"Calculated": None, "Overridden": 7})
 
+	# Review tab (#2363): who still owes an update, and the fields of the Status Update pop-up.
+
+	def _check_in(self, okr, days_ago_per_row):
+		"""Set each key result row's Last Check-in to that many days ago; None leaves it empty."""
+		for row, days_ago in zip(okr.measurables, days_ago_per_row, strict=True):
+			value = None if days_ago is None else add_days(nowdate(), -days_ago)
+			frappe.db.set_value("Measurable", row.name, "last_check_in", value)
+
+	def _krs(self, data, okr):
+		return {kr["title"]: kr for kr in data["krs"] if kr["okr"] == okr.name}
+
+	def test_a_key_result_is_due_after_the_check_in_frequency_of_its_okr(self):
+		row = {"baseline_value": 0, "committed_target": 10}
+		weekly = self._okr(
+			"Weekly",
+			"Company",
+			check_in_frequency="Weekly",
+			measurables=[{**row, "kr_title": t} for t in ("6 days", "7 days", "Never")],
+		)
+		monthly = self._okr(
+			"Monthly", "Company", check_in_frequency="Monthly", measurables=[{**row, "kr_title": "20 days"}]
+		)
+		none = self._okr(
+			"None", "Company", measurables=[{**row, "kr_title": t} for t in ("6 days", "7 days")]
+		)
+		none.db_set("check_in_frequency", "")
+		self._check_in(weekly, [6, 7, None])
+		self._check_in(monthly, [20])
+		self._check_in(none, [6, 7])
+
+		_, data = self._data({weekly.name, monthly.name, none.name})
+
+		due = lambda okr: {title: kr["due"] for title, kr in self._krs(data, okr).items()}  # noqa: E731
+		self.assertEqual(due(weekly), {"6 days": False, "7 days": True, "Never": True})
+		self.assertEqual(due(monthly), {"20 days": False})
+		self.assertEqual(due(none), {"6 days": False, "7 days": True})
+
+	def test_a_calculated_or_done_key_result_is_never_due(self):
+		rows = [
+			{"kr_title": "Calculated", "baseline_value": 0, "committed_target": 10},
+			{"kr_title": "Done", "baseline_value": 0, "committed_target": 10, "current_value": 10},
+		]
+		parent = self._okr("Parent", "Company", measurables=rows)
+		self._okr("Child", "Company", parent_okr=parent.name, parent_kra="Company KR||0")
+
+		_, data = self._data({parent.name})
+
+		krs = self._krs(data, parent)
+		self.assertEqual(
+			{title: kr["due"] for title, kr in krs.items()}, {"Calculated": False, "Done": False}
+		)
+		self.assertTrue(krs["Calculated"]["calculated"])
+
+	def test_a_key_result_has_the_fields_of_the_status_update_popup(self):
+		okr = self._okr(
+			"Fields",
+			"Company",
+			measurables=[
+				{
+					"kr_title": "Revenue",
+					"baseline_value": 2,
+					"committed_target": 10,
+					"current_value": 6,
+					"confidence": 80,
+					"ref_link": "https://example.com/report",
+					"notes": "Two deals signed",
+				}
+			],
+		)
+		self._check_in(okr, [3])
+
+		okrs, data = self._data({okr.name})
+		kr = self._krs(data, okr)["Revenue"]
+
+		self.assertEqual(kr["row"], okr.measurables[0].name)
+		self.assertEqual(
+			{key: kr[key] for key in ("baseline", "current", "target", "confidence", "ref_link", "notes")},
+			{
+				"baseline": 2,
+				"current": 6,
+				"target": 10,
+				"confidence": 80,
+				"ref_link": "https://example.com/report",
+				"notes": "Two deals signed",
+			},
+		)
+		self.assertEqual(getdate(kr["last_check_in"]), getdate(add_days(nowdate(), -3)))
+		self.assertEqual(okrs[okr.name]["confidence"], 80)
+		self.assertEqual(okrs[okr.name]["check_in_frequency"], "Weekly")
+
+	def test_the_responsible_employee_may_check_in_and_another_employee_may_not(self):
+		owner, other = "okr-review-owner@example.com", "okr-review-other@example.com"
+		for email in (owner, other):
+			make_employee(email)
+			self._user(email, ["Employee"])
+		okr = self._okr("Mine", "Company", responsible_person=owner)
+
+		for user, allowed in ((owner, True), (other, False), ("Administrator", True)):
+			frappe.set_user(user)
+			okr_row = next(row for row in get_review_data()["okrs"] if row["name"] == okr.name)
+			self.assertEqual(okr_row["can_check_in"], allowed, user)
+
+	def test_the_overview_counts_key_results_and_due_people_per_department(self):
+		lead = "okr-review-lead@example.com"
+		self._user(lead, [])
+		row = {"baseline_value": 0, "committed_target": 10}
+		department = self._okr(
+			"Department",
+			"Department",
+			responsible_person=lead,
+			measurables=[
+				{**row, "kr_title": "Done", "current_value": 10},
+				{**row, "kr_title": "Late"},
+				# 90 % with two thirds of the quarter gone: on track
+				{**row, "kr_title": "Fresh", "current_value": 9, "confidence": 60},
+			],
+		)
+		# A new row can't have a past date (#2372): set it as an old OKR would have it
+		frappe.db.set_value(
+			"Measurable", department.measurables[1].name, "time_bound", add_days(nowdate(), -1)
+		)
+		self._check_in(department, [None, None, 1])
+
+		review = self._review()
+		names = {department.name}
+		overview = review.overview(
+			[okr for okr in review.data()["okrs"] if okr["name"] in names],
+			[kr for kr in review.data()["krs"] if kr["okr"] in names],
+		)
+
+		self.assertEqual(len(overview), 1)
+		line = overview[0]
+		self.assertEqual(line["department"], self.department)
+		self.assertEqual(
+			{key: line[key] for key in ("overdue", "behind", "on track", "done")},
+			{"overdue": 1, "behind": 0, "on track": 1, "done": 1},
+		)
+		# "Late" was never checked in; "Done" is done; "Fresh" was checked in yesterday
+		self.assertEqual(line["due"], [{"user": lead, "name": frappe.utils.get_fullname(lead), "count": 1}])
+
+	def test_the_overview_leaves_out_done_okrs(self):
+		row = {"baseline_value": 0, "committed_target": 10, "current_value": 10}
+		done = self._okr("Done", "Department", measurables=[{**row, "kr_title": "Finished"}])
+
+		review = self._review()
+		data = review.data()
+		overview = review.overview(
+			[okr for okr in data["okrs"] if okr["name"] == done.name],
+			[kr for kr in data["krs"] if kr["okr"] == done.name],
+		)
+
+		self.assertEqual(overview, [])
+
 	def _user(self, email, roles):
 		user = (
 			frappe.get_doc("User", email)
