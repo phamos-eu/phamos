@@ -13,24 +13,8 @@
 			@change="uploadBackground"
 		/>
 
-		<!-- People (#2063): everyone with Raven, online first; click one to chat. A card (#2447). -->
-		<PeopleSidebar
-			v-if="me"
-			:ref="setPeopleSidebar"
-			:pinned="showPeople"
-			@pin="setPeoplePinned"
-			:people="people"
-			:me="me.user"
-			:hide-details="hideDetails"
-			:now="clock"
-			:meeting="meetingArea"
-			:area-of="areaOfUser"
-			:auto-cockpit="autoCockpit"
-			:selected="selectedUsers"
-			@auto-cockpit="setAutoCockpit"
-			@pick="onPersonClick"
-			@hide="setHideDetails"
-		/>
+		<!-- Find a person (#2448): no people list; online people are their chips, anyone is found by name. -->
+		<PersonSearch v-if="me" :ref="setPersonSearch" @pick="onSearchPick" />
 		<!-- The stage has no z-index on purpose (#2447): its cards stack with the sidebars by the
 		     layer scale, not inside the map's layer. -->
 		<div
@@ -44,7 +28,7 @@
 			-->
 			<div
 				v-if="adjustingBackground && me"
-				class="ophice-card ophice-z-cards absolute top-3 w-72 space-y-3 p-3 text-sm text-ink-gray-9"
+				class="ophice-card ophice-z-cards absolute top-16 w-72 space-y-3 p-3 text-sm text-ink-gray-9"
 				:style="{ left: 'var(--ophice-left-inset)' }"
 				data-no-pan
 				data-testid="background-adjust"
@@ -144,6 +128,10 @@
 				:style="statusAt ? { ...statusMenuStyle, zIndex: layer('over-cockpit', 2) } : { right: 'var(--ophice-right-inset)' }"
 				:status="me.status"
 				:on-save="saveStatus"
+				:auto-cockpit="autoCockpit"
+				:hide-details="hideDetails"
+				@auto-cockpit="setAutoCockpit"
+				@hide="setHideDetails"
 				@close="statusOpen = false"
 			>
 				<!-- From my own chip: my timesheet timer first, as in the Personal Cockpit (#2101). -->
@@ -961,9 +949,11 @@
 			:person="chatWith.person"
 			:at="chatWith.at"
 			:on-map="isOnMap(chatWith.person.user)"
+			:flag="flagOf(chatWith.person.user)"
 			:style="{ zIndex: layer('over-cockpit', 2) }"
 			@close="chatWith = null"
 			@go="(mode) => goTo([chatWith.person.user], mode)"
+			@flag="(mode) => goToFlag(chatWith.person.user, mode)"
 			@pin="startPinPlacing([chatWith.person.user])"
 		/>
 	</div>
@@ -995,6 +985,7 @@ import { ringHue } from "../utils/ophiceColor.js"
 import { openFloatingWindow } from "../utils/pip.js"
 import { dropSpotOutside } from "../utils/ophiceDrop.js"
 import { areaUnder, isTyping, isWalkKey, walkedOut } from "../utils/ophiceWalkOut.js"
+import { opensSearch } from "../utils/personSearch.js"
 import { readBubbleSize } from "../utils/bubbleSize.js"
 import { slideOff } from "../utils/ophiceStep.js"
 import { clampSpot, isDoubleClick, keepsContextMenu, spotAt, walkGesture, walkStep } from "../utils/ophiceWalk.js"
@@ -1022,7 +1013,7 @@ import SpaceLayer from "../components/SpaceLayer.vue"
 import { placeDefault } from "../utils/ophiceSpaces.js"
 import MeetingPanel from "../components/MeetingPanel.vue"
 import AreaChat from "../components/AreaChat.vue"
-import PeopleSidebar from "../components/PeopleSidebar.vue"
+import PersonSearch from "../components/PersonSearch.vue"
 import ChatWithMenu from "../components/ChatWithMenu.vue"
 import GoToButton from "../components/GoToButton.vue"
 import UserAvatar from "@spa/components/UserAvatar.vue"
@@ -1746,7 +1737,6 @@ function walkTo(spot, run) {
 	stopTravel(true)
 	chatWith.value = null
 	backFromStatus()
-	peopleSidebar.value?.fold()
 	held.clear()
 	tapped.clear()
 	heldCount.value = 0
@@ -1774,10 +1764,10 @@ function onKeydown(event) {
 	// clicked into the cockpit: right after a cockpit space opened it, or with the pointer on the
 	// mini map. So a cockpit space never locks me in; walking out of it brings the map back.
 	if (props.cockpitOpen && !isWalkKey(event, DIRECTIONS)) return
-	// Cmd/Ctrl+F: find a person (#2091), instead of the browser's find while Ophice is in front.
-	if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key?.toLowerCase() === "f" && me.value) {
+	// `/` or Cmd/Ctrl+F: find a person (#2448), instead of the browser's find while Ophice is in front.
+	if (me.value && opensSearch(event, isTyping(event.target))) {
 		event.preventDefault()
-		peopleSidebar.value?.openSearch()
+		personSearch.value?.focus()
 		return
 	}
 	// Adjust (#2089): arrow keys move the image (1 px, with Shift half a tile), not the chip.
@@ -1839,8 +1829,6 @@ function onKeydown(event) {
 		stopTravel(true)
 		stopWalk()
 		backFromStatus()
-		// Moving my chip folds the people list back (#2091).
-		peopleSidebar.value?.fold()
 		if (!jump && !flying.value) startJump()
 		else if (jump && !jump.doubled) doubleJump()
 		return
@@ -1852,7 +1840,6 @@ function onKeydown(event) {
 	stopTravel(true)
 	stopWalk()
 	backFromStatus()
-	peopleSidebar.value?.fold()
 	held.add(key)
 	// Walking on: the stop before opens nothing (#2171).
 	pendingStop.cancel()
@@ -2945,7 +2932,6 @@ const areaChatStyle = computed(() => (tileRects.value?.chat ? rectStyle(tileRect
 
 // --- People list (#2063) and "chat with" (list or map).
 
-const PEOPLE_KEY = "phamos_ophice_people_open"
 const SIDEBAR_KEY = "phamos_ophice_sidebar_open"
 const PEOPLE_REFRESH_MS = 15000
 const people = ref([])
@@ -2989,14 +2975,12 @@ watch(
 	{ immediate: true }
 )
 
-// Kept open (#2091); folded to the chips by default.
-const showPeople = ref(readFlag(PEOPLE_KEY, false))
-const peopleSidebar = ref(null)
-const trackPeopleCard = cardInsets.track("people", "left")
-/** The people list's component: its methods (fold, search) and its card's room (#2449). */
-function setPeopleSidebar(component) {
-	peopleSidebar.value = component
-	trackPeopleCard(component)
+// Find a person (#2448): its methods (focus) and its card's room at the top (#2449).
+const personSearch = ref(null)
+const trackSearchCard = cardInsets.track("search", "top")
+function setPersonSearch(component) {
+	personSearch.value = component
+	trackSearchCard(component)
 }
 let peopleTimer = null
 let peopleSoon = null
@@ -3025,7 +3009,7 @@ function setSideCollapsed(value) {
 }
 // The cards' room at the window's sides (#2447): controls anchored left or right sit beside them.
 const rootStyle = computed(() => ({
-	"--ophice-left-inset": `${me.value ? CARD_GAP_PX * 2 + SIDE_STRIP_PX : CARD_GAP_PX}px`,
+	"--ophice-left-inset": `${CARD_GAP_PX}px`,
 	"--ophice-right-inset": `${CARD_GAP_PX * 2 + (sideShownCollapsed.value ? SIDE_STRIP_PX : SIDE_OPEN_PX)}px`,
 }))
 watch(sideCollapsed, (value) => {
@@ -3036,17 +3020,7 @@ watch(sideCollapsed, (value) => {
 	}
 })
 
-/** Keep the people list open, or fold it back to its chips (#2091). */
-function setPeoplePinned(value) {
-	showPeople.value = Boolean(value)
-	try {
-		localStorage.setItem(PEOPLE_KEY, showPeople.value ? "1" : "0")
-	} catch {
-		// private window: back to the default after a reload
-	}
-}
-
-// The strip shows everyone too (#2091), so the list is always loaded.
+// Who is online and what they show (#2063): chip details, chat menus. No list any more (#2448).
 async function loadPeople() {
 	if (!me.value) return
 	try {
@@ -3114,8 +3088,12 @@ function isOnMap(user) {
 	return Boolean(chipOnMap(user))
 }
 
+// People picked in the person search (#2448): name and picture for the selection bar, also offline.
+const searched = reactive({})
 const selectedPeople = computed(() =>
-	selectedUsers.value.map((user) => people.value.find((p) => p.user === user) || others.value.find((o) => o.user === user) || { user, full_name: user })
+	selectedUsers.value.map(
+		(user) => people.value.find((p) => p.user === user) || others.value.find((o) => o.user === user) || searched[user] || { user, full_name: user }
+	)
 )
 const selectedOnMap = computed(() => selectedUsers.value.filter(isOnMap))
 
@@ -3158,6 +3136,30 @@ function onPersonClick(person, event, order = null, options = {}) {
 	selectAnchor = person.user
 	glow(person.user)
 	if (options.menu !== false) openChatWith(person, event)
+}
+
+/**
+ * A result of the person search (#2448). Online with a chip on the map: the map glides to them
+ * and their menu opens, as a click on them does. Anyone else: their menu with what works without
+ * them here (a message, their flag).
+ */
+function onSearchPick(person, at) {
+	searched[person.user] = { user: person.user, full_name: person.full_name, user_image: person.user_image }
+	const chip = chipOnMap(person.user)
+	if (chip) lookAt({ x: chip.x + 0.5, y: chip.y + 0.5, person: chip })
+	onPersonClick({ ...chip, ...person }, at)
+}
+
+/** Someone's flag on the map (#2129), or null. */
+function flagOf(user) {
+	return flags.value.find((f) => f.user === user) || null
+}
+/** Fly (or beam) next to someone's flag: where to find them when they are not here. */
+function goToFlag(user, mode = "fly") {
+	const flag = flagOf(user)
+	if (!me.value || !flag) return
+	chatWith.value = null
+	travelTo(spotNear([{ x: flag.x + 0.5, y: flag.y + 0.5 }]), mode)
 }
 
 function clearSelection() {
@@ -3353,7 +3355,6 @@ function travelTo(spot, mode) {
 	stopTravel()
 	stopWalk()
 	backFromStatus()
-	peopleSidebar.value?.fold()
 	held.clear()
 	tapped.clear()
 	jump = null
@@ -3674,7 +3675,8 @@ const statusOpen = ref(false)
 const statusAt = ref(null)
 const statusMenuStyle = computed(() => ({
 	left: `${Math.max(8, Math.min(window.innerWidth - 336, statusAt.value.x + 12))}px`,
-	top: `${Math.max(8, Math.min(window.innerHeight - 480, statusAt.value.y + 12))}px`,
+	// Taller with the two settings below (#2448): it scrolls inside when the window is short.
+	top: `${Math.max(8, Math.min(window.innerHeight - 600, statusAt.value.y + 12))}px`,
 }))
 
 function toggleStatus(event) {

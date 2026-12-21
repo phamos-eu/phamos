@@ -26,6 +26,10 @@
 				{{ __("Meeting point") }}
 			</Button>
 		</div>
+		<!-- Not here (#2448): their flag is where to find them; Go to flies next to it. -->
+		<div v-else-if="flag" class="flex items-center gap-1.5 px-1.5 pb-2" data-testid="chat-with-flag">
+			<GoToButton :label="__('Go to their flag')" @go="(mode) => $emit('flag', mode)" />
+		</div>
 		<div v-if="person.working_on" class="px-1.5 pb-2">
 			<p class="pb-1 text-xs font-medium text-ink-gray-5">{{ __("Working on") }}</p>
 			<WorkingOnCard :card="person.working_on" />
@@ -80,8 +84,10 @@ const props = defineProps({
 	at: { type: Object, required: true },
 	/** Their chip is on the map: Go to and Meeting point. */
 	onMap: { type: Boolean, default: false },
+	/** Their flag (#2129) when their chip is not on the map: Go to flies next to it (#2448). */
+	flag: { type: Object, default: null },
 })
-const emit = defineEmits(["close", "go", "pin"])
+const emit = defineEmits(["close", "go", "pin", "flag"])
 
 const API = "phamos.api.ophice"
 const root = ref(null)
