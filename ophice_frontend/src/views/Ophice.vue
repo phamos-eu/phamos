@@ -248,6 +248,7 @@
 				<button type="button" class="rounded-full px-2 py-0.5 text-white/80 hover:text-white" @click="claimSpot = null">{{ __("Cancel") }}</button>
 			</div>
 			<RoomRequestDialog :space="roomSpace" @close="roomSpace = null" />
+			<HistoryDialog :show="historyOpen" @close="historyOpen = false" @changed="reloadSpaces" />
 			<SpaceDialog :space="spaceDraft" :sizes="spaceSizes" :cols="me?.cols || 0" :rows="me?.rows || 0" @close="spaceDraft = null" @saved="reloadSpaces" />
 			<div
 				v-if="editingAreas"
@@ -278,6 +279,16 @@
 							: __("Drag on the grid to mark a meeting area, or click corner by corner for a polygon; click an area to edit it")
 					}}
 				</span>
+				<!-- Planned and ended areas and spaces (#2439). -->
+				<button
+					type="button"
+					class="flex items-center gap-1 whitespace-nowrap rounded-full bg-white/15 px-2 py-0.5 hover:bg-white/25"
+					data-testid="history-open"
+					@click="historyOpen = true"
+				>
+					<FeatherIcon name="clock" class="h-3 w-3" />
+					{{ __("Planned and history") }}
+				</button>
 			</div>
 			<!--
 				Burn and chat notices (#2057, #2066) sit where they happened, on the map (PM): at their
@@ -963,6 +974,7 @@ import { cellAt, flagBlocked } from "../utils/ophiceFlag.js"
 import AreaDialog from "../components/AreaDialog.vue"
 import SpaceDialog from "../components/SpaceDialog.vue"
 import RoomRequestDialog from "../components/RoomRequestDialog.vue"
+import HistoryDialog from "../components/HistoryDialog.vue"
 import SpaceLayer from "../components/SpaceLayer.vue"
 import { placeDefault } from "../utils/ophiceSpaces.js"
 import MeetingPanel from "../components/MeetingPanel.vue"
@@ -2343,6 +2355,8 @@ const spaceSizes = ref({})
 const spaceDraft = ref(null)
 // My space I ask more room for (#2438), or null.
 const roomSpace = ref(null)
+// Planned and ended areas and spaces, to reuse (#2439).
+const historyOpen = ref(false)
 const editTarget = ref("areas")
 // Building in my own space (#2437): where I may build, which spaces I may move, claiming mine.
 const buildableSpaces = ref([])
@@ -3434,6 +3448,8 @@ async function saveArea(values) {
 			cockpit: values.cockpit || "",
 			// Only from the dialog: moving or resizing a space keeps its channel.
 			...("raven_channel" in values ? { raven_channel: values.raven_channel || "" } : {}),
+			// Only from the dialog (#2439): moving or resizing keeps the dates.
+			...("start_date" in values ? { start_date: values.start_date || "", end_date: values.end_date || "" } : {}),
 		})
 	} catch (e) {
 		throw new Error(errorText(e) || __("The area could not be saved."))

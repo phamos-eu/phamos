@@ -770,6 +770,11 @@ scheduler_events = {
         "phamos.api.send_monthly_comment_summary"
     ],
     "cron": {
+        # Ophice (#2439): just after midnight, planned areas and spaces turn up and ended ones leave
+        # every open map, without a reload.
+        "1 0 * * *": [
+            "phamos.api.ophice_history.publish_day",
+        ],
         # Configurator follow-ups (#1787): send what is due, remind, pause. Working days at 08:00, never at night.
         "0 8 * * 1-5": [
             "phamos.configurator.followups.engine.send_due_followups",
