@@ -2821,6 +2821,55 @@ def get_people():
 	return {"people": online_guests() + people, "hide_details": _hides_details(me)}
 
 
+SEARCH_MIN_CHARS = 2
+SEARCH_LIMIT = 8
+
+
+@frappe.whitelist()
+def search_people(query="", limit=SEARCH_LIMIT):
+	"""Find a person by name (#2448): enabled System Users, online or not.
+
+	Replaces the people list: nobody gets everyone up front, only the matches for what they typed.
+	An online match carries its status (as far as they show it); anyone else is "offline". The
+	session user is left out.
+	"""
+	_require_user()
+	query = (query or "").strip()
+	if len(query) < SEARCH_MIN_CHARS:
+		return []
+	limit = max(1, min(frappe.utils.cint(limit) or SEARCH_LIMIT, 20))
+	# LIKE wildcards typed by the user are taken literally.
+	pattern = "%{}%".format(query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_"))
+	users = frappe.get_all(
+		"User",
+		filters={
+			"enabled": 1,
+			"user_type": "System User",
+			"name": ("not in", ["Guest", "Administrator", frappe.session.user]),
+			"full_name": ("like", pattern),
+		},
+		fields=["name", "full_name", "user_image"],
+		order_by="full_name asc",
+		limit=limit,
+	)
+	online = {c["user"] for c in _online()}
+	people = []
+	for row in users:
+		is_online = row.name in online
+		people.append(
+			{
+				"user": row.name,
+				"full_name": row.full_name or row.name,
+				"user_image": row.user_image or "",
+				"presence": "online" if is_online else "offline",
+				"status": _status_of(row.name) if is_online and not _hides_details(row.name) else None,
+			}
+		)
+	# Online first, then by name.
+	people.sort(key=lambda p: (p["presence"] != "online", (p["full_name"] or "").lower()))
+	return people
+
+
 @frappe.whitelist(methods=["POST"])
 def set_auto_cockpit(on=1):
 	"""Cockpit spaces (#2076): open the cockpit when I stop in its space, or not."""
