@@ -10,6 +10,8 @@ export const ZOOM_FLOOR = 0.05
 // Below this tile size, once zoomed out past the standard view, the map draws the middle level of
 // detail (#2421 Decision 3): dots, outlines and names. Tuned with the load test (#2430).
 export const DETAIL_TILE_PX = 24
+// Below this tile size the map draws the far level (#2433): one tile per space, no areas or chips.
+export const FAR_TILE_PX = 8
 // Past the edge the map follows the hand with resistance, at most this far (px).
 export const RUBBER_MAX = 80
 export const RUBBER_FACTOR = 0.35
@@ -40,7 +42,20 @@ export function fitZoom(viewWidth, viewHeight, canvasWidth, canvasHeight, baseTi
  * a window that shows today's map with small tiles keeps it as it was.
  */
 export function detailLevel(tile, zoom) {
-	return zoom < ZOOM_MIN && tile > 0 && tile < DETAIL_TILE_PX ? "middle" : "close"
+	if (!(zoom < ZOOM_MIN && tile > 0)) return "close"
+	if (tile < FAR_TILE_PX) return "far"
+	return tile < DETAIL_TILE_PX ? "middle" : "close"
+}
+
+/**
+ * The spaces that draw their own background image (#2433): every space with one, except the
+ * Office, which shows the map's own background as placed by map editors. The rest shows the floor
+ * pattern.
+ */
+export function spaceImages(spaces, mapBackground = "") {
+	return (spaces || []).filter(
+		(s) => s.background_image && s.space_type !== "Office" && s.background_image !== mapBackground
+	)
 }
 
 /** The largest whole-px tile that fits the whole grid into a box, with a padding around it. */

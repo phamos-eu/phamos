@@ -7,6 +7,8 @@
 	<Dialog v-model="open" :options="{ title: __('Ask for more room'), size: 'sm' }">
 		<template #body-content>
 			<div class="space-y-3" data-testid="room-request">
+				<!-- My space's own background (#2433), on the same click. -->
+				<SpaceBackground v-if="space && space.space_type !== 'Office'" :space="space" />
 				<p class="text-sm text-ink-gray-7">
 					{{ space?.space_name }} · {{ __("now {0} × {1}", [space?.width, space?.height]) }}
 				</p>
@@ -43,6 +45,7 @@
 import { computed, ref, watch } from "vue"
 import { Button, call, Dialog, FormControl } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
+import SpaceBackground from "./SpaceBackground.vue"
 
 const API = "phamos.api.ophice_space_requests"
 

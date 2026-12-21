@@ -82,7 +82,7 @@ def _space_rows():
 		SPACE_DOCTYPE,
 		fields=[
 			"name", "space_name", "space_type", "link_doctype", "link_name", "x", "y", "width", "height",
-			"start_date", "end_date",
+			"start_date", "end_date", "background_image",
 		],
 		order_by="creation asc",
 		limit=MAX_SPACES,
@@ -150,9 +150,88 @@ def public_spaces():
 				"no_owner": 0 if row.owners else 1,
 				"start_date": row.start_date,
 				"end_date": row.end_date,
+				"background_image": row.background_image or "",
 			}
 		)
 	return result
+
+
+def office():
+	"""The Office space (the first one): it shows the map's own background (#2433)."""
+	return frappe.db.get_value(SPACE_DOCTYPE, {"space_type": "Office"}, "name", order_by="creation asc")
+
+
+@frappe.whitelist()
+def far_summary():
+	"""The far level (#2433): one small summary per live space, no areas or chips. People are
+	counted where their chips stand now."""
+	ophice = _ophice()
+	ophice._require_user()
+	rows = spaces()
+	me = frappe.session.user
+	chips = ophice._online() + ophice._dummies(me)
+	mine = frappe.cache.hget(ophice.PRESENCE_CACHE_KEY, me)
+	if isinstance(mine, dict) and not any(c.get("user") == me for c in chips):
+		chips.append(mine)
+	result = []
+	for row in rows:
+		people = sum(
+			1 for c in chips
+			if row.x <= frappe.utils.flt(c.get("x")) < row.x + row.width and row.y <= frappe.utils.flt(c.get("y")) < row.y + row.height
+		)
+		result.append(
+			{
+				"name": row.name,
+				"space_name": row.space_name,
+				"space_type": row.space_type,
+				"x": row.x, "y": row.y, "width": row.width, "height": row.height,
+				"owners": [o["full_name"] for o in row.owner_rows],
+				"people": people,
+			}
+		)
+	return result
+
+
+def _require_may_dress(space):
+	"""Owners and Map Editors set a space's background (#2433)."""
+	if not frappe.db.exists(SPACE_DOCTYPE, space):
+		frappe.throw(_("This space no longer exists."))
+	if space not in movable():
+		frappe.throw(_("Only the space's owners can change its background."), frappe.PermissionError)
+
+
+def _set_space_background(space, url):
+	previous = frappe.db.get_value(SPACE_DOCTYPE, space, "background_image")
+	frappe.db.set_value(SPACE_DOCTYPE, space, "background_image", url or None)
+	if previous and previous != url:
+		for name in frappe.get_all("File", filters={"file_url": previous}, pluck="name"):
+			frappe.delete_doc("File", name, ignore_permissions=True, delete_permanently=True)
+	publish()
+
+
+@frappe.whitelist(methods=["POST"])
+def upload_space_background(space):
+	"""An image (multipart field "file") that fills this space on the map. The Office space has the
+	map's own background, placed by Map Editors (upload_background)."""
+	ophice = _ophice()
+	_require_may_dress(space)
+	if frappe.db.get_value(SPACE_DOCTYPE, space, "space_type") == "Office":
+		frappe.throw(_("The office shows the map's background. Change it under \"Background\"."))
+	upload = frappe.request.files.get("file") if frappe.request else None
+	if not upload:
+		frappe.throw(_("Choose an image first."))
+	content = upload.stream.read(ophice.BACKGROUND_MAX_BYTES + 1)
+	file_doc, _size = ophice._image_file(content, upload.filename)
+	_set_space_background(space, file_doc.file_url)
+	return {"url": file_doc.file_url}
+
+
+@frappe.whitelist(methods=["POST"])
+def remove_space_background(space):
+	_require_may_dress(space)
+	if frappe.db.get_value(SPACE_DOCTYPE, space, "space_type") == "Office":
+		frappe.throw(_("The office shows the map's background. Change it under \"Background\"."))
+	_set_space_background(space, None)
 
 
 def _full_name(user):

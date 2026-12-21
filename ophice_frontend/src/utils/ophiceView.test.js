@@ -5,7 +5,9 @@ import {
 	clampZoom,
 	coverPlacement,
 	DETAIL_TILE_PX,
+	FAR_TILE_PX,
 	detailLevel,
+	spaceImages,
 	fillHeightTile,
 	fitTile,
 	fitZoom,
@@ -111,9 +113,21 @@ describe("Ophice zoom out to the whole world (#2431)", () => {
 
 	it("draws the middle level only zoomed out past the standard view, with small tiles", () => {
 		expect(detailLevel(DETAIL_TILE_PX - 1, 0.6)).toBe("middle")
+		expect(detailLevel(FAR_TILE_PX, 0.3)).toBe("middle")
+		expect(detailLevel(FAR_TILE_PX - 1, 0.2)).toBe("far")
 		expect(detailLevel(DETAIL_TILE_PX, 0.6)).toBe("close")
 		// Today's view with small tiles (a big grid in a small window) stays as it was.
 		expect(detailLevel(12, 1)).toBe("close")
 		expect(detailLevel(0, 0.5)).toBe("close")
+	})
+})
+
+describe("spaceImages (#2433)", () => {
+	const office = { name: "o", space_type: "Office", background_image: "/files/map.png" }
+	it("draws a space's own image; the office keeps the map's; the rest shows the pattern", () => {
+		const garden = { name: "g", space_type: "Team", background_image: "/files/garden.png" }
+		const plain = { name: "p", space_type: "Personal", background_image: "" }
+		expect(spaceImages([office, garden, plain], "/files/map.png").map((s) => s.name)).toEqual(["g"])
+		expect(spaceImages([plain])).toEqual([])
 	})
 })

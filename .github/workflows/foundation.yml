@@ -225,6 +225,7 @@ jobs:
         bench --site test.localhost run-tests --app phamos --module phamos.ophice.doctype.ophice_space.test_ophice_space_building
         bench --site test.localhost run-tests --app phamos --module phamos.ophice.doctype.ophice_space_request.test_ophice_space_request
         bench --site test.localhost run-tests --app phamos --module phamos.ophice.doctype.ophice_space.test_ophice_dates
+        bench --site test.localhost run-tests --app phamos --module phamos.ophice.doctype.ophice_space.test_ophice_space_background
 
         echo "All tests completed successfully!"
       env:
