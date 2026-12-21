@@ -149,8 +149,24 @@
 			</div>
 			<p v-if="!collapsed" class="ophice-side__hint">{{ __("Text size of Ophice and the cockpits in it. The map has its own zoom.") }}</p>
 
-			<template v-if="canEditMap">
-				<!-- Meeting areas (#2060, #2071) -->
+			<!-- My own space (#2437): claimed once, without the map editor role. -->
+			<template v-if="canClaim">
+				<button
+					type="button"
+					class="ophice-side__row"
+					:class="{ 'ophice-side__row--icon': collapsed }"
+					:title="__('Claim my space')"
+					:aria-label="collapsed ? __('Claim my space') : undefined"
+					data-testid="claim-space-button"
+					@click="$emit('claim')"
+				>
+					<FeatherIcon name="plus-square" class="h-4 w-4 flex-shrink-0" />
+					<span v-if="!collapsed" class="truncate">{{ __("Claim my space") }}</span>
+				</button>
+				<p v-if="!collapsed" class="ophice-side__hint">{{ __("A piece of land of your own, next to your team. You see the spot before you confirm.") }}</p>
+			</template>
+			<template v-if="canEditMap || canBuild">
+				<!-- Meeting areas (#2060, #2071); in your own spaces without the map editor role (#2437) -->
 				<button
 					type="button"
 					class="ophice-side__row"
@@ -165,6 +181,8 @@
 					<span v-if="!collapsed" class="truncate">{{ editingAreas ? __("Done") : __("Meeting areas") }}</span>
 				</button>
 				<p v-if="!collapsed" class="ophice-side__hint">{{ __("Drag on the map to draw an area, or click corner by corner for a polygon; click an area to edit it. Everyone sees the changes.") }}</p>
+			</template>
+			<template v-if="canEditMap">
 
 				<!-- Background (#2053, #2058, #2089) -->
 				<button
@@ -259,6 +277,9 @@ const props = defineProps({
 	uiScale: { type: Number, default: 1 },
 	scales: { type: Array, required: true },
 	canEditMap: { type: Boolean, default: false },
+	/** I may build in at least one space (#2437) / may still claim my own */
+	canBuild: { type: Boolean, default: false },
+	canClaim: { type: Boolean, default: false },
 	editingAreas: { type: Boolean, default: false },
 	adjustingBackground: { type: Boolean, default: false },
 	hasBackground: { type: Boolean, default: false },
@@ -279,6 +300,7 @@ const emit = defineEmits([
 	"text-step",
 	"text-reset",
 	"areas",
+	"claim",
 	"background",
 	"adjust",
 	"remove-background",
