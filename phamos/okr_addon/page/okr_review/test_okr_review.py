@@ -258,6 +258,7 @@ class TestOkrReview(FrappeTestCase):
 			measurables=[
 				{
 					"kr_title": "Revenue",
+					"measurable_result": "Signed contracts\nPaid invoices",
 					"baseline_value": 2,
 					"committed_target": 10,
 					"current_value": 6,
@@ -273,6 +274,7 @@ class TestOkrReview(FrappeTestCase):
 		kr = self._krs(data, okr)["Revenue"]
 
 		self.assertEqual(kr["row"], okr.measurables[0].name)
+		self.assertEqual(kr["measurable_result"], "Signed contracts\nPaid invoices")
 		self.assertEqual(
 			{key: kr[key] for key in ("baseline", "current", "target", "confidence", "ref_link", "notes")},
 			{

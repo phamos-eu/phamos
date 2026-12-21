@@ -110,7 +110,7 @@ function status_update_table(rows) {
 	const body = rows
 		.map((row) => {
 			const head = `
-				<td class="okr-su-title">${su_escape(row.title)}</td>
+				<td>${key_result_title(row)}</td>
 				<td><span class="text-nowrap">${su_number(row.baseline_value)}</span> →
 					<span class="text-nowrap">${su_number(row.committed_target)}</span></td>
 				<td class="text-nowrap">${date(row.target_date)}<br>
@@ -139,11 +139,21 @@ const STATUS_UPDATE_STYLE = `<style>
 		.okr-su { table-layout: fixed; }
 		.okr-su td { vertical-align: top; }
 		.okr-su .okr-su-title { font-weight: 600; }
+		.okr-su .okr-su-result { font-size: var(--text-sm); white-space: pre-line; overflow-wrap: anywhere; }
 		.okr-su .okr-su-percent { font-size: var(--text-xs); margin-top: 2px; }
 		.okr-su .okr-su-link { font-size: var(--text-xs); margin-top: 2px; overflow-wrap: anywhere; }
 		.okr-su .okr-su-link a { text-decoration: underline; }
 		.okr-su textarea { resize: vertical; min-height: 48px; overflow: hidden; }
 	</style>`;
+
+// The KR title with its Measurable Result below, read-only: a status update does not change what was
+// agreed (#2452). The Review tab uses it too.
+function key_result_title(row) {
+	const result = row.measurable_result
+		? `<div class="okr-su-result text-muted">${su_escape(row.measurable_result)}</div>`
+		: "";
+	return `<div class="okr-su-title">${su_escape(row.title)}</div>${result}`;
+}
 
 // The four cells Current Value, Confidence, Note and Ref Link of a key result row: inputs, or text
 // for a calculated row. The OKR Review's Review tab (#2363) uses them too, with the target after the %
@@ -245,6 +255,7 @@ function read_status_update_row(tr) {
 // For the Review tab of the OKR Review page (#2363): the same cells, rules and row reading.
 Object.assign(phamos.okr, {
 	status_update_style: STATUS_UPDATE_STYLE,
+	key_result_title,
 	status_update_cells,
 	bind_status_update_table,
 	read_status_update_row,

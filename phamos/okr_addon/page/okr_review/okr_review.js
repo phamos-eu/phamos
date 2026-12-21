@@ -389,7 +389,11 @@ class OkrReview {
 				return `
 					<tr>
 						<td>${this.pill(kr.status)}</td>
-						<td>${esc(kr.title || "")}</td>
+						<td>${esc(kr.title || "")}${
+					kr.measurable_result
+						? `<div class="okr-review-result">${esc(kr.measurable_result)}</div>`
+						: ""
+				}</td>
 						<td style="width:140px">${this.bar(kr.percent, OKR_REVIEW_STATUS[kr.status].color)}</td>
 						<td class="text-right">${format_number(kr.percent, null, 1)}%</td>
 						<td class="text-right">${number(kr.current)} / ${number(kr.target)}</td>
@@ -723,6 +727,7 @@ class OkrReview {
 			.map((kr) => ({
 				name: kr.row,
 				title: kr.title,
+				measurable_result: kr.measurable_result,
 				baseline_value: kr.baseline,
 				committed_target: kr.target,
 				last_check_in: kr.last_check_in,
@@ -762,7 +767,7 @@ class OkrReview {
 				const checked = row.last_check_in
 					? __("Last check-in {0}", [frappe.datetime.str_to_user(row.last_check_in)])
 					: __("Never checked in");
-				const title = `<td><span class="okr-su-title">${esc(row.title)}</span>
+				const title = `<td>${phamos.okr.key_result_title(row)}
 					<div class="text-muted okr-rv-small">${checked}</div></td>`;
 				if (row.calculated)
 					return `<tr class="text-muted">${title}${phamos.okr.status_update_cells(row, {
