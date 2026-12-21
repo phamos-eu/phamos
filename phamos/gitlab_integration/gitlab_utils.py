@@ -503,6 +503,76 @@ def get_issue_parent(project_path, issue_iid):
         return None
 
 
+_PARENT_BATCH_SIZE = 100
+
+_PARENTS_QUERY = """
+query GetWorkItemParents($projectPath: ID!, $iids: [String!], $first: Int) {
+  project(fullPath: $projectPath) {
+    workItems(iids: $iids, first: $first) {
+      nodes {
+        iid
+        widgets {
+          ... on WorkItemWidgetHierarchy {
+            parent {
+              iid
+              namespace { fullPath }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+
+def get_issue_parents(project_path, issue_iids):
+    """Parents of many issues of one project, {issue iid: parent iid}, both as strings.
+
+    One GraphQL request per 100 issues instead of one per issue (#2451): a full sync of a large
+    project made thousands of calls and ran past its time limit. Only parents in the same project
+    are returned, since the sync maps the parent's iid to an issue of this project. Issues without
+    a parent are left out. A request that fails is logged, and its issues keep their parent."""
+    settings = frappe.get_single("GitLab Settings")
+    graphql_url = f"{settings.gitlab_url}/api/graphql"
+    headers = {
+        "Content-Type": "application/json",
+        "PRIVATE-TOKEN": get_decrypted_password("GitLab Settings", "GitLab Settings", "access_token"),
+    }
+    iids = [str(iid) for iid in issue_iids]
+    parents = {}
+    for start in range(0, len(iids), _PARENT_BATCH_SIZE):
+        batch = iids[start : start + _PARENT_BATCH_SIZE]
+        payload = {
+            "query": _PARENTS_QUERY,
+            "variables": {"projectPath": project_path, "iids": batch, "first": len(batch)},
+        }
+        try:
+            response = requests.post(graphql_url, json=payload, headers=headers, timeout=60)
+            response.raise_for_status()
+            data = response.json()
+            if data.get("errors"):
+                frappe.log_error(
+                    title="GitLab GraphQL Error",
+                    message=f"Project: {project_path}, Issue IIDs: {batch[0]}–{batch[-1]}, Errors: {data['errors']}",
+                )
+                continue
+            nodes = ((((data.get("data") or {}).get("project") or {}).get("workItems") or {}).get("nodes")) or []
+            for node in nodes:
+                for widget in node.get("widgets") or []:
+                    parent = widget.get("parent")
+                    if parent and (parent.get("namespace") or {}).get("fullPath") == project_path:
+                        parents[str(node["iid"])] = str(parent["iid"])
+        except BaseTimeoutException:
+            raise
+        except Exception:
+            frappe.log_error(
+                title="GitLab Parent Fetch Error",
+                message=f"Project: {project_path}, Issue IIDs: {batch[0]}–{batch[-1]}\n{frappe.get_traceback()}",
+            )
+    return parents
+
+
 def get_label_events_for_project_issue(project_id, issue_iid):
     """Fetch every label add/remove event GitLab recorded for this issue via its
     Resource Label Events API — lets us find exactly when a label was first
@@ -806,16 +876,18 @@ def _sync_project_issues(project, full=False):
                 message=f"Project: {project.title}, Issue IID: {iid}\n{frappe.get_traceback()}",
             )
 
-    # Parent linking: one GraphQL call per issue, so only for issues that changed, and for every
-    # issue in a full sync (a new parent doesn't always change the child's updated_at)
+    # Parent linking: only for issues that changed, and for every issue in a full sync (a new
+    # parent doesn't always change the child's updated_at). Fetched 100 issues per GraphQL request.
     if project.namespace:
-        for issue in issues:
-            iid = str(issue["iid"])
-            if iid not in issue_names or not (full or iid in changed_iids):
-                continue
+        lookup = [
+            str(issue["iid"])
+            for issue in issues
+            if str(issue["iid"]) in issue_names and (full or str(issue["iid"]) in changed_iids)
+        ]
+        parents = get_issue_parents(project.namespace, lookup) if lookup else {}
+        for iid, parent_iid in parents.items():
             try:
-                parent_info = get_issue_parent(project.namespace, issue["iid"])
-                parent_name = issue_names.get(str((parent_info or {}).get("iid")))
+                parent_name = issue_names.get(parent_iid)
                 current = stored[iid].parent_issue if iid in stored else None
                 if parent_name and parent_name != current:
                     frappe.db.set_value("GitLab Issue", issue_names[iid], "parent_issue", parent_name)
