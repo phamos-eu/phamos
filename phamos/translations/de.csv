@@ -4978,7 +4978,6 @@ No open OKRs.,Keine offenen OKRs.
 Look at these first,Zuerst ansehen
 Most urgent first,Dringendste zuerst
 Company first (tree),Unternehmen zuerst (Baum)
-Person,Person
 Nobody responsible,Niemand verantwortlich
 {0} of {1} reviewed,{0} von {1} geprüft
 No OKRs in this review.,Keine OKRs in dieser Prüfung.
@@ -4992,3 +4991,10 @@ This OKR has no key results.,Dieses OKR hat keine Key Results.
 Save and next,Speichern und weiter
 That was the last OKR of this review.,Das war das letzte OKR dieser Prüfung.
 KR '{0}': no change,KR '{0}': keine Änderung
+Department: {0},Abteilung: {0}
+Person: {0},Person: {0}
+Progress {0} %,Fortschritt {0} %
+Confidence {0} %,Zuversicht {0} %
+No confidence yet,Noch keine Zuversicht
+Target {0},Ziel {0}
+"Nothing to save. Change a value, choose No change, or Skip.","Nichts zu speichern. Ändere einen Wert, wähle Keine Änderung oder Überspringen."

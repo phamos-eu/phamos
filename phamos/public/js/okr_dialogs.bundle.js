@@ -150,8 +150,8 @@ const STATUS_UPDATE_STYLE = `<style>
 // and read_only for a row the user may not check in.
 function status_update_cells(row, { target = false, read_only = false } = {}) {
 	const percent = Math.round(row.percent_complete || 0);
-	const of_target = target ? ` · ${__("Target")} ${su_number(row.committed_target)}` : "";
-	const percent_line = `<div class="okr-su-percent text-muted">${percent} %${of_target}</div>`;
+	const of_target = target ? ` · ${__("Target {0}", [su_number(row.committed_target)])}` : "";
+	const percent_line = `<div class="okr-su-percent text-muted"><span class="okr-su-pct">${percent} %</span>${of_target}</div>`;
 	if (row.calculated) {
 		return `<td>${percent} %</td>
 			<td>${su_number(row.confidence)} %</td>
@@ -196,9 +196,7 @@ function bind_status_update_table($wrapper, rows) {
 	$wrapper.on("input", '[data-field="current_value"]', (e) => {
 		const $tr = $(e.target).closest("tr[data-name]");
 		const row = rows.find((r) => r.name === $tr.attr("data-name"));
-		// The Review tab shows the target after the % (#2363): keep it
-		const $line = $tr.find(".okr-su-percent");
-		$line.text($line.text().replace(/^\d+ %/, `${key_result_percent(row, e.target.value)} %`));
+		$tr.find(".okr-su-pct").text(`${key_result_percent(row, e.target.value)} %`);
 	});
 	// Only the click that focuses it selects, so a second click places the cursor
 	$wrapper.on("mousedown", '[data-field="current_value"]', (e) => {

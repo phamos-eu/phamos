@@ -150,6 +150,9 @@ class OkrReview {
 			})
 			.then(({ message }) => {
 				this.data = message;
+				this.review_by_name = Object.fromEntries(
+					message.okrs.map((okr) => [okr.name, okr])
+				);
 				const levels = message.levels.map(([okr_type]) => okr_type);
 				this.fields.level.df.options = ["", ...levels];
 				this.fields.level.refresh();
@@ -430,9 +433,7 @@ class OkrReview {
 		on("[data-review-save]", () => this.save_review());
 		on("[data-review-same]", (_data, e) => {
 			const $button = $(e.currentTarget);
-			const pressed = $button.attr("aria-pressed") !== "true";
-			$button.attr("aria-pressed", pressed).toggleClass("btn-primary", pressed);
-			$button.toggleClass("btn-default", !pressed);
+			press_no_change($button, $button.attr("aria-pressed") !== "true");
 		});
 		on(
 			"[data-review-set]",
@@ -445,12 +446,7 @@ class OkrReview {
 		);
 		// A change in a row takes back its "No change"
 		this.$body.on("input", ".okr-rv-desk tr[data-name] [data-field]", (e) =>
-			$(e.target)
-				.closest("tr")
-				.find("[data-review-same]")
-				.attr("aria-pressed", false)
-				.removeClass("btn-primary")
-				.addClass("btn-default")
+			press_no_change($(e.target).closest("tr").find("[data-review-same]"), false)
 		);
 		this.$body.on("keydown", ".okr-rv-desk", (e) => {
 			if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
@@ -519,20 +515,23 @@ class OkrReview {
 				</tr>`;
 			})
 			.join("");
-		const first = krs
-			.filter((kr) => kr.status === "overdue" || (kr.confidence && kr.confidence < 50))
-			.sort((a, b) => flt(a.confidence) - flt(b.confidence))
+		const look_first = krs
+			.filter(
+				(kr) =>
+					!kr.calculated &&
+					kr.status !== "done" &&
+					(kr.status === "overdue" || (kr.confidence && kr.confidence < 50))
+			)
+			.sort((a, b) => (a.confidence || 101) - (b.confidence || 101))
 			.slice(0, 5)
 			.map((kr) => {
 				const okr = by_name[kr.okr];
 				return `<li><a href="#" data-review-open="" data-review-okr="${esc(
 					okr.name
 				)}">${esc(okr.title)} › ${esc(kr.title)}</a> ${this.review_status(kr.status)}
-					<span class="text-muted">· ${__("Confidence")} ${format_number(
-					kr.confidence,
-					null,
-					0
-				)} %</span></li>`;
+					<span class="text-muted">· ${__("Confidence {0} %", [
+						format_number(kr.confidence, null, 0),
+					])}</span></li>`;
 			})
 			.join("");
 		const mine = this.review_okrs().some(
@@ -566,10 +565,10 @@ class OkrReview {
 						: `<div class="okr-review-empty">${__("No open OKRs.")}</div>`
 				}
 				${
-					first
+					look_first
 						? `<div class="text-muted okr-rv-label">${__(
 								"Look at these first"
-						  )}</div><ul class="okr-rv-first">${first}</ul>`
+						  )}</div><ul class="okr-rv-first">${look_first}</ul>`
 						: ""
 				}
 			</div>`;
@@ -580,12 +579,14 @@ class OkrReview {
 		const { scope, order } = this.review;
 		const kind = scope.slice(0, 1);
 		const value = scope.slice(2);
-		const okrs = this.review_okrs().filter(
+		// An OKR that a save in this review brought to done stays, with its ✓
+		const okrs = this.data.okrs.filter(
 			(okr) =>
-				!kind ||
-				(kind === "d" && okr.department === value) ||
-				(kind === "n" && !okr.department) ||
-				(kind === "p" && okr.responsible_person === value)
+				(okr.status !== "done" || this.reviewed.has(okr.name)) &&
+				(!kind ||
+					(kind === "d" && okr.department === value) ||
+					(kind === "n" && !okr.department) ||
+					(kind === "p" && okr.responsible_person === value))
 		);
 		// The page's data is in tree order (lft)
 		if (order === "tree") return okrs;
@@ -626,7 +627,7 @@ class OkrReview {
 				),
 			]
 				.sort()
-				.map((name) => [`d:${name}`, `${__("Department")}: ${name}`]),
+				.map((name) => [`d:${name}`, __("Department: {0}", [name])]),
 			["n:", __("No department")],
 			...[
 				...new Map(
@@ -636,7 +637,7 @@ class OkrReview {
 				),
 			]
 				.sort((a, b) => a[1].localeCompare(b[1]))
-				.map(([user, name]) => [`p:${user}`, `${__("Person")}: ${name}`]),
+				.map(([user, name]) => [`p:${user}`, __("Person: {0}", [name])]),
 		];
 		const orders = [
 			["urgent", __("Most urgent first")],
@@ -651,7 +652,7 @@ class OkrReview {
 					}>${esc(label)}</option>`
 			)
 			.join("")}</select>`;
-		const done = queue.filter((item) => this.reviewed.has(item.name)).length;
+		const reviewed_count = queue.filter((item) => this.reviewed.has(item.name)).length;
 		const list = queue
 			.map((item) => {
 				const indent =
@@ -672,7 +673,7 @@ class OkrReview {
 					<a href="#" data-review-back>← ${__("Overview")}</a>
 					${select("scope", scopes)}${select("order", orders)}
 					<span class="okr-rv-grow"></span>
-					<span class="text-muted">${__("{0} of {1} reviewed", [done, queue.length])}</span>
+					<span class="text-muted">${__("{0} of {1} reviewed", [reviewed_count, queue.length])}</span>
 				</div>
 				<div class="okr-rv-grid">
 					<div class="okr-rv-queue">${
@@ -684,7 +685,7 @@ class OkrReview {
 	}
 
 	review_depth(okr) {
-		const by_name = Object.fromEntries(this.data.okrs.map((item) => [item.name, item]));
+		const by_name = this.review_by_name;
 		let depth = 0;
 		for (
 			let parent = by_name[okr.parent_okr];
@@ -728,11 +729,12 @@ class OkrReview {
 			esc(okr.responsible_name || __("Nobody responsible")),
 			parent ? __("part of {0}", [esc(parent.title)]) : esc(okr.okr_type || ""),
 			due,
-			`${__("Progress")} ${format_number(okr.progress, null, 0)} %`,
-			`${__("Confidence")} ${
-				okr.confidence ? `${format_number(okr.confidence, null, 0)} %` : "–"
-			}`,
+			__("Progress {0} %", [format_number(okr.progress, null, 0)]),
+			okr.confidence
+				? __("Confidence {0} %", [format_number(okr.confidence, null, 0)])
+				: __("No confidence yet"),
 		].filter(Boolean);
+		const editable = okr.can_check_in && this.review_rows(okr).some((row) => !row.calculated);
 		const locked = okr.responsible_name
 			? __("Only {0} or an OKR Manager can update this", [esc(okr.responsible_name)])
 			: __("Only an OKR Manager can update this");
@@ -779,10 +781,16 @@ class OkrReview {
 						<tbody>${rows}</tbody></table>`
 					: `<div class="okr-review-empty">${__("This OKR has no key results.")}</div>`
 			}
-			<div class="okr-rv-foot">
-				<button class="btn btn-primary btn-sm" data-review-save>${__("Save and next")}</button>
-				<a href="#" data-review-skip>${__("Skip")}</a>
-			</div>`;
+			<div class="okr-rv-foot">${
+				editable
+					? `<button class="btn btn-primary btn-sm" data-review-save>${__(
+							"Save and next"
+					  )}</button>
+					<a href="#" data-review-skip>${__("Skip")}</a>`
+					: `<button class="btn btn-default btn-sm" data-review-skip>${__(
+							"Next"
+					  )}</button>`
+			}</div>`;
 	}
 
 	// A muted status word; only overdue is red
@@ -792,7 +800,8 @@ class OkrReview {
 		)}</span>`;
 	}
 
-	next_okr() {
+	// Moves to the next OKR of the desk; false (and a note) after the last one
+	step_to_next() {
 		const queue = this.review_queue();
 		const index = queue.findIndex((okr) => okr.name === this.review.okr);
 		if (index + 1 >= queue.length) {
@@ -803,16 +812,24 @@ class OkrReview {
 			return false;
 		}
 		this.review.okr = queue[index + 1].name;
-		this.render_review();
 		return true;
+	}
+
+	next_okr() {
+		if (this.step_to_next()) this.render_review();
 	}
 
 	// Sends the changed rows and the "No change" rows; an OKR without either is only marked reviewed
 	save_review() {
 		const okr = this.current_review_okr();
 		if (!okr) return;
+		// No row the user may update (calculated or locked): Ctrl+Enter moves on
+		if (!this.$body.find(".okr-rv-panel tr[data-name]").length) {
+			this.next_okr();
+			return;
+		}
 		const before = Object.fromEntries(this.review_rows(okr).map((row) => [row.name, row]));
-		const same = (a, b) => String(a ?? "").trim() === String(b ?? "").trim();
+		const same_text = (a, b) => String(a ?? "").trim() === String(b ?? "").trim();
 		const updates = [];
 		for (const tr of this.$body.find(".okr-rv-panel tr[data-name]").toArray()) {
 			if ($(tr).find("[data-review-same]").attr("aria-pressed") === "true") {
@@ -825,16 +842,12 @@ class OkrReview {
 				flt(update.current_value) !== flt(old.current_value) ||
 				(update.current_value === "") !== (old.current_value == null) ||
 				flt(update.confidence) !== flt(old.confidence) ||
-				!same(update.ref_link, old.ref_link) ||
-				!same(update.notes, old.notes);
+				!same_text(update.ref_link, old.ref_link) ||
+				!same_text(update.notes, old.notes);
 			if (changed) updates.push(update);
 		}
-		const done = () => {
-			this.reviewed.add(okr.name);
-			if (!this.next_okr()) this.render_review();
-		};
 		if (!updates.length) {
-			done();
+			frappe.show_alert(__("Nothing to save. Change a value, choose No change, or Skip."));
 			return;
 		}
 		frappe
@@ -845,15 +858,16 @@ class OkrReview {
 			})
 			.then(() => {
 				this.reviewed.add(okr.name);
-				const queue = this.review_queue();
-				const next = queue[queue.findIndex((item) => item.name === okr.name) + 1];
-				if (next) this.review.okr = next.name;
-				else
-					frappe.show_alert({
-						message: __("That was the last OKR of this review."),
-						indicator: "green",
-					});
+				this.step_to_next();
 				this.load();
 			});
 	}
+}
+
+// "No change" of a key result row in the Review tab (#2363): pressed or not
+function press_no_change($button, pressed) {
+	$button
+		.attr("aria-pressed", pressed)
+		.toggleClass("btn-primary", pressed)
+		.toggleClass("btn-default", !pressed);
 }

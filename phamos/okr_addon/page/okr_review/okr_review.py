@@ -63,37 +63,16 @@ class OkrReview:
 		with key results due for an update. The OKRs without a department come first.
 		okrs, krs: as data gives them.
 		"""
-		lines = {}
-		by_name = {}
-		for okr in okrs:
-			if okr["status"] != "done":
-				by_name[okr["name"]] = okr
-				lines.setdefault(okr["department"], {"department": okr["department"], "krs": []})
+		open_okrs = {okr["name"]: okr for okr in okrs if okr["status"] != "done"}
+		pairs = {}
+		for okr in open_okrs.values():
+			pairs.setdefault(okr["department"], [])
 		for kr in krs:
-			okr = by_name.get(kr["okr"])
+			okr = open_okrs.get(kr["okr"])
 			if okr:
-				lines[okr["department"]]["krs"].append((kr, okr))
-		return [
-			self._overview_line(line)
-			for _key, line in sorted(lines.items(), key=lambda item: (item[0] is not None, item[0] or ""))
-		]
-
-	def _overview_line(self, line):
-		pairs = line.pop("krs")
-		for status_name in REVIEW_STATUSES:
-			line[status_name] = sum(1 for kr, _okr in pairs if kr["status"] == status_name)
-		rated = [flt(kr["confidence"]) for kr, _okr in pairs if flt(kr["confidence"])]
-		line["confidence"] = round(sum(rated) / len(rated)) if rated else None
-		due = {}
-		for kr, okr in pairs:
-			if kr["due"] and okr["responsible_person"]:
-				person = due.setdefault(
-					okr["responsible_person"],
-					{"user": okr["responsible_person"], "name": okr["responsible_name"], "count": 0},
-				)
-				person["count"] += 1
-		line["due"] = sorted(due.values(), key=lambda person: person["name"])
-		return line
+				pairs[okr["department"]].append((kr, okr))
+		ordered = sorted(pairs, key=lambda department: (department is not None, department or ""))
+		return [overview_line(department, pairs[department]) for department in ordered]
 
 	def department(self, okr):
 		"""A Department OKR's own department, else the one of the nearest Department OKR above it."""
@@ -215,6 +194,30 @@ class OkrReview:
 		):
 			rows.setdefault(row.parent, []).append(row)
 		return rows
+
+
+def overview_line(department, pairs):
+	"""One department of the overview (#2363). pairs: (key result, its OKR), as data gives them.
+
+	A key result without a date counts as on track: okr_progress_status says so for it.
+	"""
+	line = {"department": department}
+	for status_name in REVIEW_STATUSES:
+		line[status_name] = 0
+	for kr, _okr in pairs:
+		line["on track" if kr["status"] == "no date" else kr["status"]] += 1
+	rated = [flt(kr["confidence"]) for kr, _okr in pairs if flt(kr["confidence"])]
+	line["confidence"] = round(sum(rated) / len(rated)) if rated else None
+	due = {}
+	for kr, okr in pairs:
+		if kr["due"] and okr["responsible_person"]:
+			person = due.setdefault(
+				okr["responsible_person"],
+				{"user": okr["responsible_person"], "name": okr["responsible_name"], "count": 0},
+			)
+			person["count"] += 1
+	line["due"] = sorted(due.values(), key=lambda person: person["name"])
+	return line
 
 
 def status(percent, due_date, months, today):
