@@ -1164,7 +1164,7 @@ def _store_background(content, filename):
 	return file_doc.file_url
 
 
-def _image_file(content, filename):
+def _image_file(content, filename, attach=None):
 	"""A public File from the bytes, if they are a real image of an allowed format, and its size."""
 	from io import BytesIO
 
@@ -1193,6 +1193,8 @@ def _image_file(content, filename):
 			# Public: every Ophice user loads it as a CSS background (see "Verify before production").
 			"is_private": 0,
 			"folder": "Home",
+			# A space's own image belongs to the space (#2433): only its own File is ever removed.
+			**(attach or {}),
 		}
 	).insert(ignore_permissions=True)
 	return file_doc, (width, height)

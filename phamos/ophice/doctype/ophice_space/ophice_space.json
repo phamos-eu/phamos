@@ -118,7 +118,8 @@
    "fieldname": "background_image",
    "fieldtype": "Attach Image",
    "label": "Background Image",
-   "description": "Fills the space on the map. Set by its owners on the map (#2433). The Office space shows the map's own background."
+   "description": "Fills the space on the map. Set by its owners on the map (#2433). The Office space shows the map's own background.",
+   "read_only": 1
   },
   {
    "fieldname": "section_owners",
@@ -135,7 +136,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-21 18:00:00.000000",
+ "modified": "2026-12-21 19:00:00.000000",
  "modified_by": "Administrator",
  "module": "Ophice",
  "name": "Ophice Space",

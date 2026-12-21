@@ -459,7 +459,7 @@
 					:style="{ left: `${space.x * tile}px`, top: `${space.y * tile}px`, width: `${space.width * tile}px`, height: `${space.height * tile}px` }"
 					data-testid="space-image"
 				/>
-				<FarLayer v-if="far" :spaces="farSpaces" :tile="tile" />
+				<FarLayer v-if="far" :spaces="farTiles" :tile="tile" />
 				<SpaceLayer
 					v-if="!far"
 					:spaces="spaces"
@@ -1379,9 +1379,18 @@ const detail = computed(() => (me.value ? detailLevel(tile.value, camera().zoom.
 // The far level (#2433) keeps the middle level's simplifications and draws one tile per space.
 const far = computed(() => detail.value === "far" && !editingAreas.value)
 const middle = computed(() => detail.value !== "close")
-const ownImages = computed(() => spaceImages(spaces.value, background.value))
-// One small summary per space, fetched only at the far level: no areas or chips (#2433).
+const ownImages = computed(() => spaceImages(spaces.value))
+// One small summary per space, fetched only at the far level: no areas or chips (#2433). Where
+// and what the spaces are comes live from `spaces`; only the head count waits for the summary.
 const farSpaces = ref([])
+const farTiles = computed(() => {
+	const people = Object.fromEntries(farSpaces.value.map((s) => [s.name, s.people]))
+	return spaces.value.map((s) => ({
+		...s,
+		owners: (s.owners || []).map((o) => o.full_name || o.user),
+		people: people[s.name] || 0,
+	}))
+})
 let farTimer = null
 async function loadFar() {
 	try {

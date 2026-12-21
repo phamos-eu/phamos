@@ -127,7 +127,7 @@ describe("spaceImages (#2433)", () => {
 	it("draws a space's own image; the office keeps the map's; the rest shows the pattern", () => {
 		const garden = { name: "g", space_type: "Team", background_image: "/files/garden.png" }
 		const plain = { name: "p", space_type: "Personal", background_image: "" }
-		expect(spaceImages([office, garden, plain], "/files/map.png").map((s) => s.name)).toEqual(["g"])
+		expect(spaceImages([office, garden, plain]).map((s) => s.name)).toEqual(["g"])
 		expect(spaceImages([plain])).toEqual([])
 	})
 })

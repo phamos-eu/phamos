@@ -194,17 +194,23 @@ def far_summary():
 
 def _require_may_dress(space):
 	"""Owners and Map Editors set a space's background (#2433)."""
+	_ophice()._require_user()
 	if not frappe.db.exists(SPACE_DOCTYPE, space):
 		frappe.throw(_("This space no longer exists."))
 	if space not in movable():
 		frappe.throw(_("Only the space's owners can change its background."), frappe.PermissionError)
 
 
-def _set_space_background(space, url):
-	previous = frappe.db.get_value(SPACE_DOCTYPE, space, "background_image")
+def _set_space_background(space, url, keep=None):
+	"""The space's image, and away with its earlier Files: only those attached to this space's
+	field, never another File with the same URL (Frappe shares content between Files)."""
 	frappe.db.set_value(SPACE_DOCTYPE, space, "background_image", url or None)
-	if previous and previous != url:
-		for name in frappe.get_all("File", filters={"file_url": previous}, pluck="name"):
+	for name in frappe.get_all(
+		"File",
+		filters={"attached_to_doctype": SPACE_DOCTYPE, "attached_to_name": space, "attached_to_field": "background_image"},
+		pluck="name",
+	):
+		if name != keep:
 			frappe.delete_doc("File", name, ignore_permissions=True, delete_permanently=True)
 	publish()
 
@@ -221,8 +227,9 @@ def upload_space_background(space):
 	if not upload:
 		frappe.throw(_("Choose an image first."))
 	content = upload.stream.read(ophice.BACKGROUND_MAX_BYTES + 1)
-	file_doc, _size = ophice._image_file(content, upload.filename)
-	_set_space_background(space, file_doc.file_url)
+	attach = {"attached_to_doctype": SPACE_DOCTYPE, "attached_to_name": space, "attached_to_field": "background_image"}
+	file_doc, _size = ophice._image_file(content, upload.filename, attach=attach)
+	_set_space_background(space, file_doc.file_url, keep=file_doc.name)
 	return {"url": file_doc.file_url}
 
 
@@ -329,6 +336,9 @@ def validate_space(doc):
 	doc.space_name = (doc.space_name or "").strip()[:SPACE_NAME_LENGTH]
 	if not doc.space_name:
 		frappe.throw(_("Give the space a name."))
+	# Only a public file of this site (#2433): an outside link would tell a stranger who opens the map.
+	if doc.background_image and not str(doc.background_image).startswith("/files/"):
+		frappe.throw(_("The background image must be an uploaded public file."))
 	if doc.space_type not in SPACE_TYPES:
 		frappe.throw(_("Unknown type of space."))
 	doc.link_doctype = LINKED_TYPES.get(doc.space_type)
@@ -418,6 +428,8 @@ def ensure_office():
 			"width": cols,
 			"height": rows,
 			"owners": [{"user": u, "source": "Manual"} for u in editors],
+			# The map's background is the office's (#2433).
+			"background_image": _ophice()._background().get("url") or None,
 		}
 	).insert(ignore_permissions=True)
 	frappe.db.set_value("Ophice Area", {"space": ("is", "not set")}, "space", doc.name, update_modified=False)

@@ -85,6 +85,24 @@ class OphiceSpaceBackgroundTestCase(FrappeTestCase):
 		with self.assertRaisesRegex(frappe.ValidationError, "map's background"):
 			self._upload(self.office)
 
+	def test_removing_keeps_other_files_with_the_same_image(self):
+		"""Review B1: Frappe shares one URL between Files with the same content."""
+		frappe.set_user(OWNER)
+		url = self._upload(self.mine)["url"]
+		frappe.set_user("Administrator")
+		other = frappe.get_doc({"doctype": "File", "file_name": "same.png", "content": _png(), "is_private": 0}).insert(ignore_permissions=True)
+		self.assertEqual(other.file_url, url)
+		frappe.set_user(OWNER)
+		spaces.remove_space_background(self.mine)
+		self.assertTrue(frappe.db.exists("File", other.name))
+
+	def test_only_a_public_file_of_the_site(self):
+		"""Review S1: no outside links (they would tell a stranger who opens the map)."""
+		doc = frappe.get_doc(spaces.SPACE_DOCTYPE, self.mine)
+		doc.background_image = "https://tracker.example.com/pixel.png"
+		with self.assertRaisesRegex(frappe.ValidationError, "uploaded public file"):
+			doc.save()
+
 	def test_far_summary_has_name_owners_and_people(self):
 		frappe.set_user(OTHER)
 		online = [{"user": OWNER, "x": 31.0, "y": 2.0}, {"user": OTHER, "x": 35.5, "y": 10.0}, {"user": "x@example.com", "x": 5.0, "y": 5.0}]

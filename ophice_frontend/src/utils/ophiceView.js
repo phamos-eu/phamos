@@ -52,10 +52,8 @@ export function detailLevel(tile, zoom) {
  * Office, which shows the map's own background as placed by map editors. The rest shows the floor
  * pattern.
  */
-export function spaceImages(spaces, mapBackground = "") {
-	return (spaces || []).filter(
-		(s) => s.background_image && s.space_type !== "Office" && s.background_image !== mapBackground
-	)
+export function spaceImages(spaces) {
+	return (spaces || []).filter((s) => s.background_image && s.space_type !== "Office")
 }
 
 /** The largest whole-px tile that fits the whole grid into a box, with a padding around it. */

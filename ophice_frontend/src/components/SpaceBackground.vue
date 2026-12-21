@@ -12,6 +12,7 @@
 			</label>
 			<Button v-if="url" variant="ghost" size="sm" :disabled="busy" @click="remove">{{ __("Remove") }}</Button>
 		</div>
+		<p class="text-xs text-ink-gray-5">{{ __("Visible to everyone with the link: no photos of people.") }}</p>
 		<p v-if="error" class="text-xs text-ink-red-4">{{ error }}</p>
 	</div>
 </template>
