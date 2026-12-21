@@ -85,10 +85,12 @@ class OphicePresenceTestCase(FrappeTestCase):
 	def setUp(self):
 		frappe.set_user("Administrator")
 		frappe.cache.delete_value(ophice.PRESENCE_CACHE_KEY)
+		frappe.cache.delete_value(ophice.VIEW_CACHE_KEY)
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
 		frappe.cache.delete_value(ophice.PRESENCE_CACHE_KEY)
+		frappe.cache.delete_value(ophice.VIEW_CACHE_KEY)
 		frappe.db.rollback()
 
 	def _put(self, user, x, y, age=0):
@@ -97,10 +99,13 @@ class OphicePresenceTestCase(FrappeTestCase):
 		)
 
 	def test_heartbeat_joins_and_publishes(self):
+		# Someone whose map shows the spot (#2432: only maps that show it get it).
+		ophice._store_view("viewer@example.com", (0, 0, 0, 0))
 		with patch.object(ophice.frappe, "publish_realtime") as publish:
 			chip = ophice.heartbeat(4, 5)
 		self.assertEqual((chip["user"], chip["x"], chip["y"]), ("Administrator", 4.0, 5.0))
 		self.assertEqual(publish.call_args.args[0], ophice.EVENT_PRESENCE)
+		self.assertEqual(publish.call_args.kwargs["user"], "viewer@example.com")
 		self.assertIn("Administrator", {c["user"] for c in ophice._online()})
 
 	def test_others_online_but_not_me_and_not_stale(self):
@@ -115,6 +120,7 @@ class OphicePresenceTestCase(FrappeTestCase):
 		self.assertIsNone(frappe.cache.hget(ophice.PRESENCE_CACHE_KEY, "gone@example.com"))
 
 	def test_move_needs_presence_and_is_clamped(self):
+		ophice._store_view("viewer@example.com", (0, 0, 9, 9))
 		with patch.object(ophice.frappe, "publish_realtime") as publish:
 			self.assertIsNone(ophice.move(3, 3))
 			publish.assert_not_called()
@@ -205,6 +211,150 @@ class OphicePresenceTestCase(FrappeTestCase):
 
 
 @NEEDS_RAVEN
+
+class OphiceRegionTestCase(FrappeTestCase):
+	"""#2432: the map gets the areas and chips near its view, moves reach only the maps that show them."""
+
+	def setUp(self):
+		frappe.set_user("Administrator")
+		frappe.cache.delete_value(ophice.PRESENCE_CACHE_KEY)
+		frappe.cache.delete_value(ophice.VIEW_CACHE_KEY)
+		frappe.cache.delete_value(f"phamos_ophice_moves:{frappe.session.user}")
+		# A big world: 6 × 4 regions of 20 tiles.
+		self.patches = [
+			patch.object(ophice, "_grid", return_value=(120, 80)),
+			patch.object(ophice, "_cols", return_value=120),
+			patch.object(ophice, "_rows", return_value=80),
+			patch.object(ophice, "_away_offline", return_value=[]),
+			patch.dict(frappe.conf, {ophice.DUMMIES_CONF_KEY: None}),
+		]
+		for p in self.patches:
+			p.start()
+
+	def tearDown(self):
+		for p in self.patches:
+			p.stop()
+		frappe.set_user("Administrator")
+		frappe.cache.delete_value(ophice.PRESENCE_CACHE_KEY)
+		frappe.cache.delete_value(ophice.VIEW_CACHE_KEY)
+		frappe.db.rollback()
+
+	def _put(self, user, x, y):
+		frappe.cache.hset(
+			ophice.PRESENCE_CACHE_KEY, user, {"user": user, "full_name": user, "user_image": "", "x": x, "y": y, "ts": ophice.time.time()}
+		)
+
+	def _area(self, title, x, y, kind="Meeting"):
+		frappe.get_doc(
+			{"doctype": ophice.AREA_DOCTYPE, "title": title, "kind": kind, "x": x, "y": y, "width": 4, "height": 3}
+		).insert(ignore_permissions=True)
+
+	def _sent(self, publish):
+		return sorted((c.kwargs.get("user"), c.args[0]) for c in publish.call_args_list)
+
+	def test_get_space_sends_only_what_is_near_the_view(self):
+		frappe.db.delete(ophice.AREA_DOCTYPE)
+		# Areas lie inside spaces (#2436): the first one makes "phamos office" over the whole
+		# 120 × 80 world. Rolled back like the areas.
+		frappe.db.delete("Ophice Space Owner")
+		frappe.db.delete("Ophice Space")
+		self._area("Near", 5, 5)
+		self._area("Edge", 38, 30)  # starts in region (1, 1), the margin around the view
+		self._area("Far", 60, 60)
+		self._area("Start far away", 100, 70, kind="Start")  # every map needs the start space
+		self._put("near@example.com", 30, 30)
+		self._put("far@example.com", 45, 10)
+		self._put("below@example.com", 10, 70)
+		space = ophice.get_space(view=json.dumps({"x0": 0, "y0": 0, "x1": 10, "y1": 10}))
+		# The view lies in region (0, 0); one region around it: tiles 0–39.
+		self.assertEqual(space["regions"], [0, 0, 1, 1])
+		self.assertEqual(space["region_size"], ophice.REGION_SIZE)
+		self.assertEqual({o["user"] for o in space["others"]}, {"near@example.com"})
+		self.assertEqual({a.title for a in space["areas"]}, {"Near", "Edge", "Start far away"})
+		# The view is kept, so moves there reach me.
+		self.assertEqual(ophice._viewers()["Administrator"], (0, 0, 1, 1))
+
+	def test_get_space_without_view_takes_the_regions_around_my_chip(self):
+		frappe.cache.hset(ophice.LAST_SEEN_CACHE_KEY, frappe.session.user, ophice.time.time())
+		ophice.save_my_position(70, 50)  # region (3, 2)
+		self._put("someone@example.com", 75, 55)
+		self._put("far@example.com", 5, 5)
+		space = ophice.get_space()
+		self.assertEqual(space["regions"], [2, 1, 4, 3])
+		self.assertEqual([o["user"] for o in space["others"]], ["someone@example.com"])
+
+	def test_get_regions_loads_another_part_and_keeps_the_view(self):
+		self._put("far@example.com", 110, 75)
+		result = ophice.get_regions({"x0": 100, "y0": 60, "x1": 119, "y1": 79})
+		self.assertEqual(result["regions"], [4, 2, 5, 3])
+		self.assertEqual([o["user"] for o in result["others"]], ["far@example.com"])
+		self.assertEqual(ophice._viewers()["Administrator"], (4, 2, 5, 3))
+		with self.assertRaises(frappe.ValidationError):
+			ophice.get_regions({"x0": 5, "y0": 5, "x1": 1, "y1": 1})
+		with self.assertRaises(frappe.ValidationError):
+			ophice.get_regions("not json")
+
+	def test_view_is_clamped_to_the_grid(self):
+		self.assertEqual(ophice._parse_view({"x0": -50, "y0": -50, "x1": 9999, "y1": 9999}), (0, 0, 5, 3))
+		self.assertIsNone(ophice._parse_view({"x0": "nan", "y0": 0, "x1": 1, "y1": 1}))
+		self.assertIsNone(ophice._parse_view({"x0": 0}))
+
+	def test_move_reaches_only_maps_that_show_it(self):
+		ophice.heartbeat(10, 5)
+		ophice._store_view("here@example.com", (0, 0, 1, 1))
+		ophice._store_view("far@example.com", (4, 0, 5, 3))
+		with patch.object(ophice.frappe, "publish_realtime") as publish:
+			ophice.move(12, 5)
+		self.assertEqual(self._sent(publish), [("here@example.com", ophice.EVENT_MOVE)])
+
+	def test_move_across_a_border_reaches_both_regions(self):
+		ophice.heartbeat(39, 5)  # region (1, 0)
+		ophice._store_view("west@example.com", (0, 0, 1, 3))
+		ophice._store_view("east@example.com", (2, 0, 3, 3))
+		ophice._store_view("far@example.com", (5, 0, 5, 3))
+		with patch.object(ophice.frappe, "publish_realtime") as publish:
+			ophice.move(41, 5)  # region (2, 0)
+		# The west map sees the step out; the east map gets the whole chip (it had not had it).
+		self.assertEqual(
+			self._sent(publish), [("east@example.com", ophice.EVENT_PRESENCE), ("west@example.com", ophice.EVENT_MOVE)]
+		)
+		arrival = next(c.args[1] for c in publish.call_args_list if c.kwargs["user"] == "east@example.com")
+		self.assertEqual((arrival["user"], arrival["x"], arrival["y"]), ("Administrator", 41.0, 5.0))
+		self.assertIn("full_name", arrival)
+
+	def test_heartbeat_reaches_only_maps_that_show_it_and_keeps_a_view(self):
+		ophice._store_view("here@example.com", (0, 0, 1, 1))
+		ophice._store_view("far@example.com", (4, 2, 5, 3))
+		with patch.object(ophice.frappe, "publish_realtime") as publish:
+			ophice.heartbeat(10, 10)
+		self.assertEqual(self._sent(publish), [("here@example.com", ophice.EVENT_PRESENCE)])
+		# A page that never sent a view (from before #2432) gets the regions around its chip.
+		self.assertEqual(ophice._viewers()["Administrator"], (0, 0, 1, 1))
+
+	def test_closed_tabs_drop_out(self):
+		ophice._store_view("gone@example.com", (0, 0, 5, 3))
+		entry = frappe.cache.hget(ophice.VIEW_CACHE_KEY, "gone@example.com")
+		frappe.cache.hset(ophice.VIEW_CACHE_KEY, "gone@example.com", {**entry, "ts": entry["ts"] - ophice.VIEW_TTL - 1})
+		self.assertNotIn("gone@example.com", ophice._viewers())
+		ophice.heartbeat(1, 1)
+		with patch.object(ophice.frappe, "publish_realtime"):
+			ophice.leave()
+		self.assertNotIn("Administrator", ophice._viewers())
+
+	def test_guest_moves_go_by_region_too(self):
+		from phamos.api import ophice_guest
+
+		entry = {"name": "Visitor"}
+		ophice._store_view("here@example.com", (0, 0, 1, 1))
+		ophice._store_view("far@example.com", (4, 2, 5, 3))
+		with patch.object(ophice.frappe, "publish_realtime") as publish:
+			ophice_guest._put("g1", entry, 5, 5, publish_event=ophice.EVENT_PRESENCE)
+			ophice_guest._put("g1", entry, 6, 5, publish_event=ophice.EVENT_MOVE)
+		self.assertEqual(
+			self._sent(publish), [("here@example.com", ophice.EVENT_MOVE), ("here@example.com", ophice.EVENT_PRESENCE)]
+		)
+		frappe.cache.hdel(ophice.PRESENCE_CACHE_KEY, ophice_guest.GUEST_PREFIX + "g1")
+
 class OphiceEncounterTestCase(FrappeTestCase):
 	"""Slice 3 (#2056): two chips that meet get a temporary private Raven channel."""
 
@@ -868,7 +1018,9 @@ class OphiceStatusTestCase(FrappeTestCase):
 		ophice.save_my_position(4, 5)
 		ophice.set_status("away", "Lunch", self._in(hours=1))
 		frappe.set_user("Administrator")
-		chips = [c for c in ophice.get_space()["others"] if c["user"] == self.USER]
+		# A view over the whole map (#2432: only chips near the view come).
+		everything = {"x0": 0, "y0": 0, "x1": ophice._cols(), "y1": ophice._rows()}
+		chips = [c for c in ophice.get_space(view=everything)["others"] if c["user"] == self.USER]
 		self.assertEqual(len(chips), 1)
 		self.assertTrue(chips[0]["offline"])
 		self.assertEqual(chips[0]["status"]["note"], "Lunch")
@@ -1236,6 +1388,7 @@ class OphiceStartSpaceTestCase(_OphiceRoomBase):
 	def tearDown(self):
 		frappe.cache.hdel(ophice.LAST_SEEN_CACHE_KEY, self.A)
 		frappe.cache.delete_value(ophice._beam_key(self.A))
+		frappe.cache.hdel(ophice.VIEW_CACHE_KEY, "watcher@example.com")
 		super().tearDown()
 
 	def _inside_start(self, me):
@@ -1252,7 +1405,8 @@ class OphiceStartSpaceTestCase(_OphiceRoomBase):
 		first = ophice.get_space()
 		self.assertTrue(first["beam_in"])
 		self.assertTrue(self._inside_start(first["me"]))
-		# The first heartbeat tells the others to play the beam-in, once.
+		# The first heartbeat tells the others to play the beam-in, once (someone whose map shows it, #2432).
+		ophice._store_view("watcher@example.com", (0, 0, 99, 99))
 		ophice.heartbeat(first["me"]["x"], first["me"]["y"])
 		ophice.heartbeat(first["me"]["x"], first["me"]["y"])
 		beams = [
