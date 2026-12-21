@@ -961,6 +961,7 @@ import BackgroundImage from "../components/BackgroundImage.vue"
 import { useMapCamera } from "../composables/useMapCamera.js"
 import { detailLevel, imagePlacement, spaceImages } from "../utils/ophiceView.js"
 import FarLayer from "../components/FarLayer.vue"
+import { covered, inLoaded, visibleTiles } from "../utils/ophiceRegions.js"
 import { contains } from "../utils/ophiceShapes.js"
 import { myZone } from "../utils/ophiceTime.js"
 import { ringHue } from "../utils/ophiceColor.js"
@@ -1412,19 +1413,79 @@ onBeforeUnmount(() => clearInterval(farTimer))
 // not move: only what is drawn on it changes.
 const detailFade = ref(false)
 let detailFadeTimer = null
+let detailFadeFrame = 0
 watch(detail, () => {
 	detailFade.value = false
 	clearTimeout(detailFadeTimer)
-	requestAnimationFrame(() => {
+	cancelAnimationFrame(detailFadeFrame)
+	detailFadeFrame = requestAnimationFrame(() => {
 		detailFade.value = true
 		detailFadeTimer = setTimeout(() => (detailFade.value = false), 200)
 	})
+})
+onBeforeUnmount(() => {
+	clearTimeout(detailFadeTimer)
+	cancelAnimationFrame(detailFadeFrame)
+	clearTimeout(regionTimer)
 })
 // The first time the map has a size: centre on my chip.
 watch(
 	() => mainCam.tile.value,
 	(value) => value && me.value && !mainCam.isPlaced() && mainCam.place(me.value.x, me.value.y)
 )
+
+// --- Regions (#2432): the page has the areas and chips of the regions around its view (`loaded`),
+// and gets moves only from there. When the view leaves them (pan, zoom, a jump, my chip walking
+// on), it asks for the new ones, a moment after the view has settled.
+const loadedRegions = ref(null)
+let regionSize = 20
+const REGION_SETTLE_MS = 250
+const mainTiles = computed(() =>
+	visibleTiles({
+		pan: mainCam.pan,
+		origin: mainCam.origin.value,
+		tile: mainCam.tile.value,
+		width: view.width,
+		height: view.height,
+	})
+)
+let regionTimer = null
+let regionRequest = 0
+watch(mainTiles, (tiles) => {
+	clearTimeout(regionTimer)
+	if (!me.value || !tiles || covered(loadedRegions.value, tiles, regionSize, gridSize().cols, gridSize().rows)) return
+	regionTimer = setTimeout(() => loadRegions(), REGION_SETTLE_MS)
+})
+
+async function loadRegions() {
+	const tiles = mainTiles.value
+	if (!tiles) return refreshAll()
+	const request = ++regionRequest
+	let data
+	try {
+		data = await call(`${API}.get_regions`, { view: tiles })
+	} catch {
+		// The next change of view, heartbeat or event tries again.
+		return
+	}
+	// A newer view asked meanwhile: its answer counts.
+	if (request !== regionRequest || !data) return
+	applyRegions(data)
+}
+
+function applyRegions(data) {
+	loadedRegions.value = data.regions || null
+	// Areas are added, not swapped: the one I meet in, or one being edited, must not drop out.
+	// Deleted ones go with the next ophice_areas, which brings the whole list.
+	if (data.areas?.length) {
+		const fresh = new Map(data.areas.map((a) => [a.name, a]))
+		setAreas([...areas.value.map((a) => fresh.get(a.name) || a), ...data.areas.filter((a) => !areas.value.some((b) => b.name === a.name))])
+	}
+	for (const chip of data.others || []) upsertOther(chip)
+	// Chips that are no longer in the loaded regions: their moves stop coming, so they go.
+	others.value = others.value.filter((o) => o.dummy || inLoaded(loadedRegions.value, o.x, o.y, regionSize))
+	checkEncounters()
+}
 const adjustingBackground = ref(false)
 // The map tools (spaces, background) are for map editors (#2071); the server checks it too.
 const canEditMap = ref(false)
@@ -1964,6 +2025,9 @@ function sendLift(spot, retry = true) {
 
 function upsertOther(chip) {
 	if (!chip?.user || chip.user === me.value?.user) return
+	// Outside my regions (#2432; an away chip of a closed page still goes to everyone): not drawn,
+	// since its moves would not come.
+	if (!chip.dummy && !inLoaded(loadedRegions.value, chip.x, chip.y, regionSize)) return
 	if (chip.beam) playBeam(chip.user)
 	lastSeen.set(chip.user, Date.now())
 	const existing = others.value.find((o) => o.user === chip.user)
@@ -1980,6 +2044,12 @@ function onRemoteMove(message) {
 	const other = others.value.find((o) => o.user === message?.user)
 	// A move from someone not on my grid yet (missed their join): ask for the full picture.
 	if (!other) return message?.user && message.user !== me.value?.user ? refreshOthers() : null
+	// Walked out of my regions (#2432): their next moves won't come, so the chip goes now.
+	if (!inLoaded(loadedRegions.value, message.x, message.y, regionSize)) {
+		others.value = others.value.filter((o) => o !== other)
+		lastSeen.delete(other.user)
+		return checkEncounters()
+	}
 	lastSeen.set(other.user, Date.now())
 	// Only a lift that changes the place: a resent lift (its first answer got lost) plays once.
 	if (message.lift && (other.x !== message.x || other.y !== message.y)) playLift(other.user)
@@ -2014,9 +2084,16 @@ function pruneOthers() {
 	checkEncounters()
 }
 
-async function refreshOthers() {
+// The chips of my regions again (#2432: only those), e.g. after a reconnect.
+function refreshOthers() {
+	return loadRegions()
+}
+
+// Before the map has a view: get_space, which also gives the regions around my chip.
+async function refreshAll() {
 	try {
 		const data = await call(`${API}.get_space`)
+		if (data.regions) loadedRegions.value = data.regions
 		for (const chip of data.others || []) upsertOther(chip)
 	} catch {
 		// The next heartbeat or event tries again.
@@ -4245,6 +4322,9 @@ onMounted(async () => {
 		buildableSpaces.value = data.buildable_spaces || []
 		movableSpaces.value = data.movable_spaces || []
 		canClaimSpace.value = Boolean(data.can_claim_space)
+		// The regions the areas and chips are of (#2432); the view asks for more once it is drawn.
+		regionSize = data.region_size || regionSize
+		loadedRegions.value = data.regions || null
 		canEditMap.value = Boolean(data.can_edit_map)
 		autoCockpit.value = data.auto_cockpit !== false
 		encounterDelay = encounterDelayMs(data.encounter_delay)

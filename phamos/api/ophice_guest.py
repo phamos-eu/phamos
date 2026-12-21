@@ -238,11 +238,14 @@ def _guest_chip(guest_id, entry, x, y):
 
 def _put(guest_id, entry, x, y, publish_event=None, beam=False):
 	chip = _guest_chip(guest_id, entry, x, y)
+	before = frappe.cache.hget(ophice.PRESENCE_CACHE_KEY, chip["user"])
 	frappe.cache.hset(ophice.PRESENCE_CACHE_KEY, chip["user"], {**chip, "ts": time.time()})
+	# Only to the maps that show the guest (#2432), like the employees' chips.
 	if publish_event == ophice.EVENT_PRESENCE:
-		ophice._publish(ophice.EVENT_PRESENCE, {**chip, "beam": True} if beam else chip)
+		ophice._publish_presence({**chip, "beam": True} if beam else chip)
 	elif publish_event == ophice.EVENT_MOVE:
-		ophice._publish(ophice.EVENT_MOVE, {"user": chip["user"], "x": x, "y": y})
+		old = (before.get("x", x), before.get("y", y)) if isinstance(before, dict) else (x, y)
+		ophice._publish_move({"user": chip["user"], "x": x, "y": y}, old, chip)
 	return chip
 
 

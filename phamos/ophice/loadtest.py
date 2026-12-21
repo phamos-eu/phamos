@@ -209,6 +209,7 @@ def _clean():
 
 def _drop_viewer():
 	frappe.cache.hdel(ophice.PRESENCE_CACHE_KEY, VIEWER)
+	frappe.cache.hdel(ophice.VIEW_CACHE_KEY, VIEWER)
 	# Sessions is a plain table, not a DocType.
 	for (sid,) in frappe.db.sql("select sid from `tabSessions` where user=%s", VIEWER):
 		frappe.cache.hdel("session", sid)
@@ -282,7 +283,9 @@ def _timed(fn, runs):
 
 
 def _move_round(chips, rng, cols, rows):
-	"""Every chip takes one step, through ophice.move as that user, as a walking page would."""
+	"""Every chip takes one step, through ophice.move as that user, as a walking page would.
+	Returns how many moves went through (not throttled)."""
+	moved = 0
 	try:
 		for user in chips:
 			entry = frappe.cache.hget(ophice.PRESENCE_CACHE_KEY, user)
@@ -291,16 +294,23 @@ def _move_round(chips, rng, cols, rows):
 			frappe.set_user(user)
 			x = min(cols - 1, max(0, entry["x"] + rng.uniform(-1, 1)))
 			y = min(rows - 1, max(0, entry["y"] + rng.uniform(-1, 1)))
-			ophice.move(x, y)
+			moved += 1 if ophice.move(x, y) else 0
 	finally:
 		frappe.set_user("Administrator")
+	return moved
 
 
 def _count_publish(sent):
 	"""Wrap frappe.publish_realtime to count what goes out, and to whom (None = every System User)."""
 	original = frappe.publish_realtime
 	signature = inspect.signature(original)
-	# A wrapper that hides the parameters would make every message look site-wide: refuse to count.
+	# frappe.publish_realtime itself only passes *args, **kwargs on to frappe.realtime: bind against
+	# that one. Any other wrapper that hides the parameters would make every message look
+	# site-wide: refuse to count.
+	if getattr(original, "__module__", "") == "frappe" and original.__qualname__ == "publish_realtime":
+		from frappe.realtime import publish_realtime as real
+
+		signature = inspect.signature(real)
 	if not {"room", "user"} <= set(signature.parameters):
 		raise RuntimeError("frappe.publish_realtime hides its parameters: the load test can't count receivers")
 
@@ -314,7 +324,8 @@ def _count_publish(sent):
 
 
 def _received_by_viewer(sent):
-	"""Messages a browser far from the moving chips still gets: site-wide ones, and its own."""
+	"""Messages the viewer's browser gets: site-wide ones, and its own (since #2432 only moves
+	near its view)."""
 	return sum(1 for m in sent if (m["room"] is None and m["user"] is None) or m["user"] == VIEWER)
 
 
@@ -331,6 +342,7 @@ def _move(chips, seconds, step_seconds):
 	cols, rows = ophice._grid()
 	rng = random.Random()
 	sent = []
+	moves = 0
 	original, counting = _count_publish(sent)
 	frappe.publish_realtime = counting
 	start = time.time()
@@ -340,12 +352,14 @@ def _move(chips, seconds, step_seconds):
 		with patch.object(ophice, "_require_user", lambda: None):
 			while time.time() - start < seconds:
 				tick = time.time()
-				_move_round(chips, rng, cols, rows)
+				moves += _move_round(chips, rng, cols, rows)
 				time.sleep(max(0.0, step_seconds - (time.time() - tick)))
 	finally:
 		frappe.publish_realtime = original
 	elapsed = max(time.time() - start, 1e-6)
 	return {
+		# Moves made, messages sent for them (one per receiving map since #2432; one for all before).
+		"moves_per_s": round(moves / elapsed, 1),
 		"published_per_s": round(len(sent) / elapsed, 1),
 		"received_per_browser_per_s": round(_received_by_viewer(sent) / elapsed, 1),
 	}

@@ -197,7 +197,7 @@ function row(server, browser) {
 		`${server.get_space_ms} ms, ${server.get_space_kb} KB`,
 		`${server.get_space_areas} / ${server.get_space_chips}`,
 		`${server.get_people_ms} ms, ${server.get_people_kb} KB`,
-		`${server.published_per_s} / ${server.received_per_browser_per_s}`,
+		`${server.moves_per_s} / ${server.published_per_s} / ${server.received_per_browser_per_s}`,
 		`${d.visible_s} s / ${p.visible_s} s`,
 		`${d.pan.fps} / ${d.zoom.fps}`,
 		`${p.pan.fps} / ${p.zoom.fps}`,
