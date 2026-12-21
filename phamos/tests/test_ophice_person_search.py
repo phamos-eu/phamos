@@ -12,6 +12,7 @@ ONLINE = "ophice-search-online@example.com"
 OFFLINE = "ophice-search-offline@example.com"
 DISABLED = "ophice-search-disabled@example.com"
 WEBSITE = "ophice-search-web@example.com"
+UNDERSCORE = "ophice-search-underscore@example.com"
 
 
 def _user(email, first_name, user_type="System User", enabled=1):
@@ -38,6 +39,7 @@ class OphicePersonSearchTestCase(FrappeTestCase):
 		_user(OFFLINE, "Otto")
 		_user(DISABLED, "Dora", enabled=0)
 		_user(WEBSITE, "Wanda", user_type="Website User")
+		_user(UNDERSCORE, "Ute_Mai")
 		# Only this test's entry in the presence cache: the dev site's own chips stay.
 		frappe.cache.hset(
 			ophice.PRESENCE_CACHE_KEY,
@@ -81,10 +83,13 @@ class OphicePersonSearchTestCase(FrappeTestCase):
 		self.assertEqual(found[ONLINE]["presence"], "online")
 		self.assertIsNone(found[ONLINE]["status"])
 
-	def test_short_queries_and_wildcards_find_nobody(self):
+	def test_short_queries_find_nobody_and_wildcards_are_literal(self):
 		self.assertEqual(ophice.search_people("s"), [])
-		self.assertEqual(ophice.search_people("%"), [])
-		self.assertNotIn(ONLINE, self.found("__"))
+		# As wildcards, "t_o" would match "Otto" and "%%" everyone.
+		self.assertNotIn(OFFLINE, self.found("t_o"))
+		self.assertNotIn(ONLINE, self.found("%%"))
+		# A literal underscore in a name is found.
+		self.assertIn(UNDERSCORE, self.found("e_Ma"))
 
 	def test_leaves_out_myself_and_refuses_website_users(self):
 		frappe.set_user(OFFLINE)

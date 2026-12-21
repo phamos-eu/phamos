@@ -3,7 +3,8 @@
 		Find a person (#2448). There is no people list: people online are their chips on the map,
 		anyone else is found here by name, online or not. A small card at the top left; `/` or
 		Cmd/Ctrl+F puts the cursor in it. The server answers only typed queries, so no list of
-		everyone is sent up front. Arrow keys pick a row, Enter opens it, Esc clears and leaves.
+		everyone is sent up front. Arrow keys pick a row, Enter opens it (not while the answer to
+		the latest typing is still out: the rows are older), Esc clears and leaves.
 	-->
 	<div
 		ref="root"
@@ -30,7 +31,7 @@
 				@focus="focused = true"
 				@keydown.down.prevent="active = moveActive(active, 1, results.length)"
 				@keydown.up.prevent="active = moveActive(active, -1, results.length)"
-				@keydown.enter.prevent="pick(results[active] || results[0])"
+				@keydown.enter.prevent="!searching && pick(results[active] || results[0])"
 				@keydown.esc.stop.prevent="clear"
 			/>
 			<kbd

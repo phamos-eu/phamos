@@ -2774,16 +2774,20 @@ def _in_encounter(users):
 
 @frappe.whitelist()
 def get_people():
-	"""All Raven users, online in Ophice first, with their status (as far as they show it)."""
+	"""The Raven users online in Ophice (and me), with their status (as far as they show it).
+
+	Only those online (#2448): the people list is gone, their chips need the details. Anyone
+	else is found by name with search_people, so no list of everyone goes to every page.
+	"""
 	_require_user()
 	me = frappe.session.user
+	online = {c["user"]: c for c in _online()}
 	users = frappe.get_all(
 		"Raven User",
-		filters={"type": "User", "enabled": 1},
+		filters={"type": "User", "enabled": 1, "user": ("in", [*online, me])},
 		fields=["user", "full_name", "user_image"],
 		limit=500,
 	)
-	online = {c["user"]: c for c in _online()}
 	# Only meeting spaces say where someone is; standing in the start space is just "around".
 	areas = [a for a in _areas() if a.kind in MEETING_KINDS]
 	working = _working_on([u.user for u in users if u.user == me or not _hides_details(u.user)])
@@ -2838,20 +2842,20 @@ def search_people(query="", limit=SEARCH_LIMIT):
 	if len(query) < SEARCH_MIN_CHARS:
 		return []
 	limit = max(1, min(frappe.utils.cint(limit) or SEARCH_LIMIT, 20))
-	# LIKE wildcards typed by the user are taken literally.
+	# `%` and `_` in a name are taken literally. Through frappe.qb, as get_all escapes the
+	# backslash of a LIKE value once more and would turn `\_` into "a backslash, then any char".
 	pattern = "%{}%".format(query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_"))
-	users = frappe.get_all(
-		"User",
-		filters={
-			"enabled": 1,
-			"user_type": "System User",
-			"name": ("not in", ["Guest", "Administrator", frappe.session.user]),
-			"full_name": ("like", pattern),
-		},
-		fields=["name", "full_name", "user_image"],
-		order_by="full_name asc",
-		limit=limit,
-	)
+	User = frappe.qb.DocType("User")
+	users = (
+		frappe.qb.from_(User)
+		.select(User.name, User.full_name, User.user_image)
+		.where(User.enabled == 1)
+		.where(User.user_type == "System User")
+		.where(User.name.notin(["Guest", "Administrator", frappe.session.user]))
+		.where(User.full_name.like(pattern))
+		.orderby(User.full_name)
+		.limit(limit)
+	).run(as_dict=True)
 	online = {c["user"] for c in _online()}
 	people = []
 	for row in users:

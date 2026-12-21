@@ -13,8 +13,9 @@
 			@change="uploadBackground"
 		/>
 
-		<!-- Find a person (#2448): no people list; online people are their chips, anyone is found by name. -->
-		<PersonSearch v-if="me" :ref="setPersonSearch" @pick="onSearchPick" />
+		<!-- Find a person (#2448): no people list; online people are their chips, anyone is found by
+		     name. Not in a meeting's tiles: the chat has the top left there. -->
+		<PersonSearch v-if="me && !inTiles" :ref="setPersonSearch" @pick="onSearchPick" />
 		<!-- The stage has no z-index on purpose (#2447): its cards stack with the sidebars by the
 		     layer scale, not inside the map's layer. -->
 		<div

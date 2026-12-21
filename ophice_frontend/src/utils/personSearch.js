@@ -10,7 +10,8 @@ export const SEARCH_DELAY_MS = 200
  * Ophice takes over from the browser's find (#2091). `typing`: the focus is in a text field.
  */
 export function opensSearch(event, typing = false) {
-	if (!event) return false
+	// No event, or a key that is still composing a character (an input method).
+	if (!event || event.isComposing) return false
 	const key = String(event.key || "").toLowerCase()
 	if ((event.metaKey || event.ctrlKey) && !event.altKey && key === "f") return true
 	return key === "/" && !typing && !event.metaKey && !event.ctrlKey && !event.altKey

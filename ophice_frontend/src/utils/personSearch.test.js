@@ -11,6 +11,7 @@ describe("person search (#2448)", () => {
 		expect(opensSearch({ key: "f", ctrlKey: true, altKey: true })).toBe(false)
 		expect(opensSearch({ key: "f" })).toBe(false)
 		expect(opensSearch(null)).toBe(false)
+		expect(opensSearch({ key: "/", isComposing: true })).toBe(false)
 	})
 
 	it("moves the active row around the list", () => {
