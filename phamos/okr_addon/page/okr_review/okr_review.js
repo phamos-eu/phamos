@@ -79,11 +79,15 @@ class OkrReview {
 	// Each visit: a URL with filters (a shared link) sets them. A bare URL keeps the current ones,
 	// and on the first visit takes the ones the user had last time (#2363).
 	async show() {
-		if (window.location.search) {
+		const params = new URLSearchParams(window.location.search);
+		if ([...OKR_REVIEW_FILTERS, "krs"].some((key) => params.has(key))) {
 			this.state = this.read_url();
 		} else if (!this.restored) {
+			const before = JSON.stringify(this.state);
 			const settings = await frappe.model.user_settings.get(OKR_REVIEW_SETTINGS);
-			this.state = this.clean_state(settings.filters || {});
+			// A filter the user changed while the settings loaded wins
+			if (JSON.stringify(this.state) === before)
+				this.state = this.clean_state({ ...settings.filters, tab: this.state.tab });
 		}
 		this.restored = true;
 		for (const [fieldname, field] of Object.entries(this.fields)) {
@@ -94,7 +98,10 @@ class OkrReview {
 	}
 
 	read_url() {
-		return this.clean_state(Object.fromEntries(new URLSearchParams(window.location.search)));
+		const values = Object.fromEntries(new URLSearchParams(window.location.search));
+		// A link from before #2363 kept the key results' filter in krs
+		if (!values.show && values.krs === "overdue") values.show = "overdue";
+		return this.clean_state(values);
 	}
 
 	clean_state(values) {
@@ -116,9 +123,17 @@ class OkrReview {
 	}
 
 	set_state(changes) {
+		const filters = ["show", "level", "department", "person"];
+		// Other filters make another review: its ✓ and order start again
+		if (filters.some((key) => key in changes && changes[key] !== this.state[key])) {
+			this.reviewed.clear();
+			this.review.rank = null;
+		}
 		Object.assign(this.state, changes);
 		this.write_url();
-		frappe.model.user_settings.save(OKR_REVIEW_SETTINGS, "filters", { ...this.state });
+		// The filters, not the tab: saving only sends when they changed
+		const saved = Object.fromEntries(filters.map((key) => [key, this.state[key]]));
+		frappe.model.user_settings.save(OKR_REVIEW_SETTINGS, "filters", saved);
 		this.render();
 	}
 
@@ -177,9 +192,7 @@ class OkrReview {
 			})
 			.then(({ message }) => {
 				this.data = message;
-				this.review_by_name = Object.fromEntries(
-					message.okrs.map((okr) => [okr.name, okr])
-				);
+				this.okrs_by_name = Object.fromEntries(message.okrs.map((okr) => [okr.name, okr]));
 				const levels = message.levels.map(([okr_type]) => okr_type);
 				this.fields.level.df.options = ["", ...levels];
 				this.fields.level.refresh();
@@ -212,7 +225,7 @@ class OkrReview {
 
 	// The OKRs that match the filters, plus the OKRs above them as greyed context.
 	visible() {
-		const by_name = this.review_by_name;
+		const by_name = this.okrs_by_name;
 		const matches = this.filtered_okrs().filter(OKR_REVIEW_SHOW[this.state.show]);
 		const shown = new Map(matches.map((okr) => [okr.name, { ...okr, context: false }]));
 		for (const okr of matches) {
@@ -358,7 +371,7 @@ class OkrReview {
 	}
 
 	key_results(krs) {
-		const by_name = this.review_by_name;
+		const by_name = this.okrs_by_name;
 		const rows = krs.sort(
 			(a, b) =>
 				OKR_REVIEW_STATUS[a.status].order - OKR_REVIEW_STATUS[b.status].order ||
@@ -430,9 +443,13 @@ class OkrReview {
 				e.preventDefault();
 				handler(e.currentTarget.dataset, e);
 			});
-		on("[data-review-open]", ({ reviewDepartment, reviewPerson, reviewOkr }) =>
+		on("[data-review-open]", ({ reviewDepartment, reviewPerson, reviewOkr, reviewAll }) =>
 			this.open_review(
-				{ department: reviewDepartment || "", person: reviewPerson || "" },
+				{
+					department: reviewDepartment || "",
+					person: reviewPerson || "",
+					...(reviewAll === undefined ? {} : { level: "" }),
+				},
 				reviewOkr
 			)
 		);
@@ -503,9 +520,10 @@ class OkrReview {
 
 	review_overview() {
 		const esc = frappe.utils.escape_html;
-		const okrs = this.review_okrs();
-		const by_name = Object.fromEntries(okrs.map((okr) => [okr.name, okr]));
-		const krs = this.data.krs.filter((kr) => by_name[kr.okr]);
+		// The key results that Show matches, as in the strip and on the Key Results tab
+		const krs = this.visible_krs();
+		const by_name = this.okrs_by_name;
+		const okrs = [...new Set(krs.map((kr) => kr.okr))].map((name) => by_name[name]);
 		const due = krs.filter((kr) => kr.due).length;
 		const count = (value, red) =>
 			!value
@@ -557,8 +575,9 @@ class OkrReview {
 					])}</span></li>`;
 			})
 			.join("");
+		const show = OKR_REVIEW_SHOW[this.state.show];
 		const mine = this.data.okrs.some(
-			(okr) => okr.status !== "done" && okr.responsible_person === frappe.session.user
+			(okr) => show(okr) && okr.responsible_person === frappe.session.user
 		);
 		return `
 			<div class="okr-rv-overview">
@@ -569,7 +588,7 @@ class OkrReview {
 							: __("All key results are up to date")
 					}</span>
 					<span class="okr-rv-grow"></span>
-					<a href="#" data-review-open>${__("All OKRs")}</a>
+					<a href="#" data-review-open data-review-all>${__("All OKRs")}</a>
 					${
 						mine
 							? `<button class="btn btn-default btn-sm" data-review-open data-review-person="${esc(
@@ -682,7 +701,7 @@ class OkrReview {
 	}
 
 	review_depth(okr) {
-		const by_name = this.review_by_name;
+		const by_name = this.okrs_by_name;
 		let depth = 0;
 		for (
 			let parent = by_name[okr.parent_okr];
