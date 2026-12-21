@@ -9,6 +9,8 @@ import time
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+from rq.timeouts import BaseTimeoutException
+
 
 def _set_gitlab_issue_value_with_retry(name, data, max_retries=3):
     """frappe.db.set_value with retry-on-lock-timeout.
@@ -150,6 +152,9 @@ def get_user_email(user_id):
             email = data.get("public_email") or data.get("email") or None
             _user_email_cache[user_id] = email
             return email
+    except BaseTimeoutException:
+        # the job ran out of time (#2451): stop, don't swallow it
+        raise
     except Exception:
         pass
 
@@ -487,13 +492,85 @@ def get_issue_parent(project_path, issue_iid):
                 break
         
         return None
-        
+
+    except BaseTimeoutException:
+        raise
     except Exception as e:
         frappe.log_error(
             title="GitLab Parent Fetch Error",
             message=f"Project: {project_path}, Issue IID: {issue_iid}, Error: {str(e)}"
         )
         return None
+
+
+_PARENT_BATCH_SIZE = 100
+
+_PARENTS_QUERY = """
+query GetWorkItemParents($projectPath: ID!, $iids: [String!], $first: Int) {
+  project(fullPath: $projectPath) {
+    workItems(iids: $iids, first: $first) {
+      nodes {
+        iid
+        widgets {
+          ... on WorkItemWidgetHierarchy {
+            parent {
+              iid
+              namespace { fullPath }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+
+def get_issue_parents(project_path, issue_iids):
+    """Parents of many issues of one project, {issue iid: parent iid}, both as strings.
+
+    One GraphQL request per 100 issues instead of one per issue (#2451): a full sync of a large
+    project made thousands of calls and ran past its time limit. Only parents in the same project
+    are returned, since the sync maps the parent's iid to an issue of this project. Issues without
+    a parent are left out. A request that fails is logged, and its issues keep their parent."""
+    settings = frappe.get_single("GitLab Settings")
+    graphql_url = f"{settings.gitlab_url}/api/graphql"
+    headers = {
+        "Content-Type": "application/json",
+        "PRIVATE-TOKEN": get_decrypted_password("GitLab Settings", "GitLab Settings", "access_token"),
+    }
+    iids = [str(iid) for iid in issue_iids]
+    parents = {}
+    for start in range(0, len(iids), _PARENT_BATCH_SIZE):
+        batch = iids[start : start + _PARENT_BATCH_SIZE]
+        payload = {
+            "query": _PARENTS_QUERY,
+            "variables": {"projectPath": project_path, "iids": batch, "first": len(batch)},
+        }
+        try:
+            response = requests.post(graphql_url, json=payload, headers=headers, timeout=60)
+            response.raise_for_status()
+            data = response.json()
+            if data.get("errors"):
+                frappe.log_error(
+                    title="GitLab GraphQL Error",
+                    message=f"Project: {project_path}, Issue IIDs: {batch[0]}–{batch[-1]}, Errors: {data['errors']}",
+                )
+                continue
+            nodes = ((((data.get("data") or {}).get("project") or {}).get("workItems") or {}).get("nodes")) or []
+            for node in nodes:
+                for widget in node.get("widgets") or []:
+                    parent = widget.get("parent")
+                    if parent and (parent.get("namespace") or {}).get("fullPath") == project_path:
+                        parents[str(node["iid"])] = str(parent["iid"])
+        except BaseTimeoutException:
+            raise
+        except Exception:
+            frappe.log_error(
+                title="GitLab Parent Fetch Error",
+                message=f"Project: {project_path}, Issue IIDs: {batch[0]}–{batch[-1]}\n{frappe.get_traceback()}",
+            )
+    return parents
 
 
 def get_label_events_for_project_issue(project_id, issue_iid):
@@ -603,6 +680,8 @@ def _sync_label_ledger_safely(issue_doc_name, issue):
     try:
         if label_ledger_needs_sync(issue_doc_name, issue.get("labels", []), recently_updated):
             enqueue_issue_label_ledger_sync(issue_doc_name, source="Sync")
+    except BaseTimeoutException:
+        raise
     except Exception:
         frappe.log_error(frappe.get_traceback(), f"Label Ledger Sync Failed - {issue_doc_name}")
 
@@ -787,25 +866,33 @@ def _sync_project_issues(project, full=False):
 
             _sync_label_ledger_safely(issue_names[iid], issue)
 
+        except BaseTimeoutException:
+            # The job ran out of time: stop here instead of logging it as an error of this issue
+            # and running on into the next one (#2451). The job fails and Frappe logs it once.
+            raise
         except Exception:
             frappe.log_error(
                 title="GitLab Issue Sync Error",
                 message=f"Project: {project.title}, Issue IID: {iid}\n{frappe.get_traceback()}",
             )
 
-    # Parent linking: one GraphQL call per issue, so only for issues that changed, and for every
-    # issue in a full sync (a new parent doesn't always change the child's updated_at)
+    # Parent linking: only for issues that changed, and for every issue in a full sync (a new
+    # parent doesn't always change the child's updated_at). Fetched 100 issues per GraphQL request.
     if project.namespace:
-        for issue in issues:
-            iid = str(issue["iid"])
-            if iid not in issue_names or not (full or iid in changed_iids):
-                continue
+        lookup = [
+            str(issue["iid"])
+            for issue in issues
+            if str(issue["iid"]) in issue_names and (full or str(issue["iid"]) in changed_iids)
+        ]
+        parents = get_issue_parents(project.namespace, lookup) if lookup else {}
+        for iid, parent_iid in parents.items():
             try:
-                parent_info = get_issue_parent(project.namespace, issue["iid"])
-                parent_name = issue_names.get(str((parent_info or {}).get("iid")))
+                parent_name = issue_names.get(parent_iid)
                 current = stored[iid].parent_issue if iid in stored else None
                 if parent_name and parent_name != current:
                     frappe.db.set_value("GitLab Issue", issue_names[iid], "parent_issue", parent_name)
+            except BaseTimeoutException:
+                raise
             except Exception:
                 frappe.log_error(
                     title="GitLab Parent Link Error",
@@ -837,6 +924,8 @@ def sync_all_issues(full=True):
     for project in frappe.get_all("GitLab Project", fields=_PROJECT_SYNC_FIELDS):
         try:
             _sync_project_issues(project, full=full)
+        except BaseTimeoutException:
+            raise
         except Exception:
             frappe.db.rollback()
             frappe.log_error(
@@ -853,6 +942,8 @@ def sync_project_issues_job(project_name, full=True):
         return
     try:
         _sync_project_issues(project, full=full)
+    except BaseTimeoutException:
+        raise
     except Exception:
         frappe.db.rollback()
         frappe.log_error(
@@ -915,6 +1006,8 @@ def sync_gitlab_milestones():
                 doc.web_url        = milestone.get("web_url") or ""
                 doc.save(ignore_permissions=True)
 
+            except BaseTimeoutException:
+                raise
             except Exception as ex:
                 # Roll back the failed statement so the transaction stays usable
                 frappe.db.rollback()
@@ -1727,6 +1820,8 @@ def sync_gitlab_releases():
 		# one unreachable project (timeout, 404, expired token) must not stop the others
 		try:
 			releases = get_releases_for_project(project.project_id)
+		except BaseTimeoutException:
+			raise
 		except Exception:
 			frappe.log_error(frappe.get_traceback(), f"GitLab Release Sync Error - {project.name}")
 			continue
@@ -1735,6 +1830,8 @@ def sync_gitlab_releases():
 			frappe.db.savepoint("gitlab_release_sync")
 			try:
 				upsert_release(project.name, release)
+			except BaseTimeoutException:
+				raise
 			except Exception:
 				frappe.db.rollback(save_point="gitlab_release_sync")
 				frappe.log_error(frappe.get_traceback(), f"GitLab Release Sync Error - {project.name}")

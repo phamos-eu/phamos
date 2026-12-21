@@ -1,11 +1,17 @@
 from datetime import datetime
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import now
+from rq.timeouts import JobTimeoutException
 
-from phamos.gitlab_integration import gitlab_utils
+from phamos.gitlab_integration import gitlab_utils, merge_requests
+
+
+# setUp patches them on the module; the tests of the functions themselves need the real ones
+_real_get_issue_parent = gitlab_utils.get_issue_parent
+_real_get_issue_parents = gitlab_utils.get_issue_parents
 
 
 def _gitlab_issue(iid, title="Title", updated_at="2026-12-16T10:00:00.000Z"):
@@ -47,8 +53,10 @@ class TestGitLabIssueSync(FrappeTestCase):
 		self.real_get_single_value = frappe.db.get_single_value
 		patches = [
 			patch.object(gitlab_utils.frappe.db, "commit"),
-			patch.object(gitlab_utils, "get_issues_for_project", side_effect=lambda *a, **kw: self.gitlab_issues),
-			patch.object(gitlab_utils, "get_issue_parent", return_value=None),
+			patch.object(
+				gitlab_utils, "get_issues_for_project", side_effect=lambda *a, **kw: self.gitlab_issues
+			),
+			patch.object(gitlab_utils, "get_issue_parents", return_value={}),
 			patch.object(gitlab_utils, "sync_cycle_start_label_from_gitlab"),
 			patch.object(gitlab_utils, "_sync_label_ledger_safely"),
 			patch.object(gitlab_utils.frappe.db, "get_single_value", side_effect=self.single_value),
@@ -90,15 +98,23 @@ class TestGitLabIssueSync(FrappeTestCase):
 	def test_unchanged_issue_is_not_saved_again(self):
 		self.gitlab_issues = [_gitlab_issue(1), _gitlab_issue(2)]
 		self.sync(full=True)
-		frappe.db.set_value("GitLab Issue", self.issue_name(1), "modified", "2026-01-01 00:00:00", update_modified=False)
-		frappe.db.set_value("GitLab Issue", self.issue_name(2), "modified", "2026-01-01 00:00:00", update_modified=False)
+		frappe.db.set_value(
+			"GitLab Issue", self.issue_name(1), "modified", "2026-01-01 00:00:00", update_modified=False
+		)
+		frappe.db.set_value(
+			"GitLab Issue", self.issue_name(2), "modified", "2026-01-01 00:00:00", update_modified=False
+		)
 
 		self.gitlab_issues = [_gitlab_issue(1), _gitlab_issue(2, title="Renamed")]
 		self.sync(full=True)
 
-		self.assertEqual(str(frappe.db.get_value("GitLab Issue", self.issue_name(1), "modified")), "2026-01-01 00:00:00")
+		self.assertEqual(
+			str(frappe.db.get_value("GitLab Issue", self.issue_name(1), "modified")), "2026-01-01 00:00:00"
+		)
 		self.assertEqual(frappe.db.get_value("GitLab Issue", self.issue_name(2), "title"), "Renamed")
-		self.assertNotEqual(str(frappe.db.get_value("GitLab Issue", self.issue_name(2), "modified")), "2026-01-01 00:00:00")
+		self.assertNotEqual(
+			str(frappe.db.get_value("GitLab Issue", self.issue_name(2), "modified")), "2026-01-01 00:00:00"
+		)
 
 	def test_incremental_sync_asks_gitlab_only_for_changes_since_last_sync(self):
 		frappe.db.set_value("GitLab Project", self.project_id, "last_synced", "2026-12-16 12:00:00")
@@ -127,18 +143,20 @@ class TestGitLabIssueSync(FrappeTestCase):
 		with patch.object(gitlab_utils, "_system_to_utc", return_value=datetime(2026, 12, 1)):
 			self.sync(full=False)
 		self.mocks["sync_cycle_start_label_from_gitlab"].assert_called_once_with(self.issue_name(2))
-		self.assertEqual([c.args[1] for c in self.mocks["get_issue_parent"].call_args_list], [2])
+		self.mocks["get_issue_parents"].assert_called_once_with("group/sync-test", ["2"])
 
 		# the full sync checks every parent, but label history still only for changed issues
 		with patch.object(gitlab_utils, "_system_to_utc", return_value=datetime(2026, 12, 1)):
 			self.sync(full=True)
 		self.mocks["sync_cycle_start_label_from_gitlab"].assert_called_once_with(self.issue_name(2))
-		self.assertEqual(sorted(c.args[1] for c in self.mocks["get_issue_parent"].call_args_list), [1, 2])
+		self.mocks["get_issue_parents"].assert_called_once_with("group/sync-test", ["1", "2"])
 
 	def test_no_label_history_once_the_cycle_start_is_known(self):
 		self.gitlab_issues = [_gitlab_issue(1)]
 		self.sync(full=True)
-		frappe.db.set_value("GitLab Issue", self.issue_name(1), "cycle_start_label_set_at", "2026-12-01 10:00:00")
+		frappe.db.set_value(
+			"GitLab Issue", self.issue_name(1), "cycle_start_label_set_at", "2026-12-01 10:00:00"
+		)
 
 		self.sync(full=True)
 
@@ -146,11 +164,13 @@ class TestGitLabIssueSync(FrappeTestCase):
 
 	def test_parent_is_linked(self):
 		self.gitlab_issues = [_gitlab_issue(1), _gitlab_issue(2)]
-		self.mocks["get_issue_parent"].side_effect = lambda path, iid: {"iid": "1"} if iid == 2 else None
+		self.mocks["get_issue_parents"].return_value = {"2": "1"}
 
 		self.sync(full=True)
 
-		self.assertEqual(frappe.db.get_value("GitLab Issue", self.issue_name(2), "parent_issue"), self.issue_name(1))
+		self.assertEqual(
+			frappe.db.get_value("GitLab Issue", self.issue_name(2), "parent_issue"), self.issue_name(1)
+		)
 		self.assertFalse(frappe.db.get_value("GitLab Issue", self.issue_name(1), "parent_issue"))
 
 	def test_deleted_issues_are_flagged_only_by_a_full_sync(self):
@@ -167,14 +187,19 @@ class TestGitLabIssueSync(FrappeTestCase):
 
 	def test_system_time_is_turned_into_utc(self):
 		with patch.object(gitlab_utils, "get_system_timezone", return_value="Asia/Karachi"):
-			self.assertEqual(gitlab_utils._system_to_utc("2026-12-16 22:30:00"), datetime(2026, 12, 16, 17, 30))
+			self.assertEqual(
+				gitlab_utils._system_to_utc("2026-12-16 22:30:00"), datetime(2026, 12, 16, 17, 30)
+			)
 
 	def test_full_sync_queues_one_job_per_project(self):
-		with patch.object(gitlab_utils, "sync_projects_only"), patch.object(
-			gitlab_utils, "sync_gitlab_milestones"
-		), patch.object(gitlab_utils.frappe, "enqueue") as enqueue, patch(
-			"phamos.gitlab_integration.merge_requests.sync_all_merge_requests_background"
-		) as merge_requests:
+		with (
+			patch.object(gitlab_utils, "sync_projects_only"),
+			patch.object(gitlab_utils, "sync_gitlab_milestones"),
+			patch.object(gitlab_utils.frappe, "enqueue") as enqueue,
+			patch(
+				"phamos.gitlab_integration.merge_requests.sync_all_merge_requests_background"
+			) as merge_requests,
+		):
 			gitlab_utils.sync_gitlab_data()
 
 		job_ids = [c.kwargs.get("job_id") for c in enqueue.call_args_list]
@@ -182,3 +207,153 @@ class TestGitLabIssueSync(FrappeTestCase):
 		self.assertIn("gitlab_release_sync", job_ids)
 		self.assertTrue(all(c.kwargs.get("deduplicate") for c in enqueue.call_args_list))
 		merge_requests.assert_called_once()
+
+	# --- RQ job timeout (#2451) -------------------------------------------------------------------
+
+	def test_job_timeout_stops_the_issue_loop(self):
+		"""A timeout is not logged as one issue's error and the loop doesn't run on."""
+		self.gitlab_issues = [_gitlab_issue(1), _gitlab_issue(2)]
+		self.mocks["sync_cycle_start_label_from_gitlab"].side_effect = JobTimeoutException("timed out")
+
+		with patch.object(gitlab_utils.frappe, "log_error") as log_error:
+			with self.assertRaises(JobTimeoutException):
+				self.sync(full=False)
+
+		self.assertEqual(self.mocks["sync_cycle_start_label_from_gitlab"].call_count, 1)
+		log_error.assert_not_called()
+
+	def test_job_timeout_stops_the_parent_loop(self):
+		self.gitlab_issues = [_gitlab_issue(1), _gitlab_issue(2)]
+		self.mocks["get_issue_parents"].return_value = {"1": "2", "2": "1"}
+		with (
+			patch.object(
+				gitlab_utils.frappe.db, "set_value", side_effect=JobTimeoutException("timed out")
+			) as set_value,
+			patch.object(gitlab_utils.frappe, "log_error") as log_error,
+		):
+			with self.assertRaises(JobTimeoutException):
+				self.sync(full=False)
+
+		self.assertEqual(set_value.call_count, 1)
+		log_error.assert_not_called()
+
+	def test_job_timeout_is_not_swallowed_by_the_project_loops(self):
+		timeout = patch.object(
+			gitlab_utils, "_sync_project_issues", side_effect=JobTimeoutException("timed out")
+		)
+		with timeout as sync_project, patch.object(gitlab_utils.frappe, "log_error") as log_error:
+			with self.assertRaises(JobTimeoutException):
+				gitlab_utils.sync_all_issues(full=False)
+			self.assertEqual(sync_project.call_count, 1)
+			with self.assertRaises(JobTimeoutException):
+				gitlab_utils.sync_project_issues_job(self.project_id)
+		log_error.assert_not_called()
+
+	def test_job_timeout_in_gitlab_calls_is_not_swallowed(self):
+		timeout = JobTimeoutException("timed out")
+		with (
+			patch.object(gitlab_utils.requests, "post", side_effect=timeout),
+			patch.object(gitlab_utils, "get_decrypted_password", return_value="token"),
+			self.assertRaises(JobTimeoutException),
+		):
+			_real_get_issue_parent("group/sync-test", 1)
+
+		gitlab_utils._user_email_cache.pop(987654321, None)
+		with (
+			patch.object(gitlab_utils.requests, "get", side_effect=timeout),
+			patch.object(gitlab_utils, "get_gitlab_headers", return_value={}),
+			self.assertRaises(JobTimeoutException),
+		):
+			gitlab_utils.get_user_email(987654321)
+		self.assertNotIn(987654321, gitlab_utils._user_email_cache)
+
+	def test_job_timeout_stops_the_merge_request_sync(self):
+		with (
+			patch.object(
+				merge_requests, "sync_project_merge_requests", side_effect=JobTimeoutException("timed out")
+			) as sync_project,
+			patch.object(merge_requests.frappe, "log_error") as log_error,
+		):
+			with self.assertRaises(JobTimeoutException):
+				merge_requests.sync_all_merge_requests()
+		self.assertEqual(sync_project.call_count, 1)
+		log_error.assert_not_called()
+
+	# --- parents, 100 issues per GraphQL request (#2451) -----------------------------------------
+
+	def test_parents_are_fetched_in_batches_of_100(self):
+		def work_items(iids):
+			nodes = []
+			for iid in iids:
+				parent = None
+				if iid == "5":
+					parent = {"iid": "1", "namespace": {"fullPath": "group/sync-test"}}
+				elif iid == "120":
+					# a parent in another project must not be linked to issue 7 of this one
+					parent = {"iid": "7", "namespace": {"fullPath": "group/other"}}
+				nodes.append({"iid": iid, "widgets": [{}, {"parent": parent}]})
+			return {"data": {"project": {"workItems": {"nodes": nodes}}}}
+
+		requests_sent = []
+
+		def post(url, json=None, **kwargs):
+			requests_sent.append(json["variables"])
+			response = MagicMock()
+			response.json.return_value = work_items(json["variables"]["iids"])
+			return response
+
+		with (
+			patch.object(gitlab_utils.requests, "post", side_effect=post),
+			patch.object(gitlab_utils, "get_decrypted_password", return_value="token"),
+		):
+			parents = _real_get_issue_parents("group/sync-test", range(1, 151))
+
+		self.assertEqual(parents, {"5": "1"})
+		self.assertEqual([len(v["iids"]) for v in requests_sent], [100, 50])
+		self.assertEqual([v["first"] for v in requests_sent], [100, 50])
+		self.assertEqual(requests_sent[1]["iids"][0], "101")
+
+	def test_failed_parent_batch_is_logged_and_the_next_one_still_runs(self):
+		calls = []
+
+		def post(url, json=None, **kwargs):
+			calls.append(json["variables"]["iids"])
+			response = MagicMock()
+			if len(calls) == 1:
+				response.json.return_value = {"errors": [{"message": "boom"}]}
+			else:
+				response.json.return_value = {
+					"data": {
+						"project": {
+							"workItems": {
+								"nodes": [
+									{
+										"iid": "101",
+										"widgets": [
+											{"parent": {"iid": "1", "namespace": {"fullPath": "g/p"}}}
+										],
+									}
+								]
+							}
+						}
+					}
+				}
+			return response
+
+		with (
+			patch.object(gitlab_utils.requests, "post", side_effect=post),
+			patch.object(gitlab_utils, "get_decrypted_password", return_value="token"),
+			patch.object(gitlab_utils.frappe, "log_error") as log_error,
+		):
+			parents = _real_get_issue_parents("g/p", range(1, 102))
+
+		self.assertEqual(len(calls), 2)
+		self.assertEqual(parents, {"101": "1"})
+		log_error.assert_called_once()
+
+		with (
+			patch.object(gitlab_utils.requests, "post", side_effect=JobTimeoutException("timed out")),
+			patch.object(gitlab_utils, "get_decrypted_password", return_value="token"),
+			self.assertRaises(JobTimeoutException),
+		):
+			_real_get_issue_parents("g/p", [1])
