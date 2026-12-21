@@ -234,14 +234,26 @@
 				/>
 			</div>
 			</Teleport>
-			<AreaDialog :area="areaDraft" :on-save="saveArea" :on-delete="deleteArea" @close="areaDraft = null" />
+			<AreaDialog :area="areaDraft" :can-edit-map="canEditMap" :on-save="saveArea" :on-delete="deleteArea" @close="areaDraft = null" />
+			<!-- Claiming my space (#2437): the suggested spot pulses on the map until I confirm. -->
+			<div
+				v-if="claimSpot"
+				class="absolute left-1/2 top-3 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/75 py-1 pl-3 pr-1 text-xs text-white"
+				data-testid="claim-bar"
+			>
+				<span>{{ claimSpot.grows ? __("Your space, where the map grows") : __("Your space, next to your team") }}</span>
+				<button type="button" class="rounded-full bg-white px-3 py-0.5 font-medium text-black" data-testid="claim-confirm" :disabled="claimBusy" @click="confirmClaim">
+					{{ __("Claim") }}
+				</button>
+				<button type="button" class="rounded-full px-2 py-0.5 text-white/80 hover:text-white" @click="claimSpot = null">{{ __("Cancel") }}</button>
+			</div>
 			<SpaceDialog :space="spaceDraft" :sizes="spaceSizes" :cols="me?.cols || 0" :rows="me?.rows || 0" @close="spaceDraft = null" @saved="reloadSpaces" />
 			<div
 				v-if="editingAreas"
 				class="absolute left-1/2 top-3 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/75 py-1 pl-1 pr-3 text-xs text-white"
 			>
 				<!-- What edit mode draws (#2436): areas inside spaces, or the spaces themselves. -->
-				<div class="flex rounded-full bg-white/15 p-0.5" role="radiogroup" :aria-label="__('Edit')">
+				<div v-if="canEditMap || movableSpaces.length" class="flex rounded-full bg-white/15 p-0.5" role="radiogroup" :aria-label="__('Edit')">
 					<button
 						v-for="target in ['areas', 'spaces']"
 						:key="target"
@@ -258,8 +270,10 @@
 				</div>
 				<span class="pointer-events-none">
 					{{
-						editTarget === "spaces"
-							? __("Drag on free land to mark a space, or click for the default size; click a space to edit it")
+						editTarget === "spaces" && !canEditMap
+							? __("Drag your space to other free land; its areas move along")
+							: editTarget === "spaces"
+							? __("Drag on free land to mark a space, or click for the default size; click a space to edit it; drag a space to move it")
 							: __("Drag on the grid to mark a meeting area, or click corner by corner for a polygon; click an area to edit it")
 					}}
 				</span>
@@ -428,8 +442,12 @@
 					:cols="me.cols"
 					:rows="me.rows"
 					:editing="editingAreas && editTarget === 'spaces'"
+					:can-draw="canEditMap"
+					:movable="movableSpaces"
+					:preview="claimSpot"
 					@draw="drawSpace"
 					@pick="(space) => (spaceDraft = { ...space })"
+					@move="moveSpace"
 				/>
 				<AreaLayer
 					:areas="areas"
@@ -836,6 +854,8 @@
 			:ui-scale="uiScale"
 			:scales="UI_SCALES"
 			:can-edit-map="canEditMap"
+			:can-build="buildableSpaces.length > 0"
+			:can-claim="canClaimSpace && !claimSpot"
 			:editing-areas="editingAreas"
 			:adjusting-background="adjustingBackground"
 			:has-background="Boolean(background)"
@@ -849,6 +869,7 @@
 			@text-step="stepUiScale"
 			@text-reset="setUiScale(1)"
 			@areas="editingAreas = !editingAreas"
+			@claim="startClaim"
 			@background="backgroundInput?.click()"
 			@adjust="adjustingBackground = !adjustingBackground"
 			@remove-background="removeBackground"
@@ -2308,11 +2329,58 @@ const spaces = ref([])
 const spaceSizes = ref({})
 const spaceDraft = ref(null)
 const editTarget = ref("areas")
+// Building in my own space (#2437): where I may build, which spaces I may move, claiming mine.
+const buildableSpaces = ref([])
+const movableSpaces = ref([])
+const canClaimSpace = ref(false)
+const claimSpot = ref(null)
+const claimBusy = ref(false)
+async function startClaim() {
+	try {
+		const spot = await call("phamos.api.ophice_spaces.suggest_personal_space")
+		claimSpot.value = { ...spot, grows: spot.cols > me.value.cols || spot.rows > me.value.rows }
+		// Show the spot: the camera goes there (the grid grows only on confirm).
+		mainCam.place(spot.x + spot.width / 2, spot.y + spot.height / 2)
+	} catch (e) {
+		toast({ title: errorText(e) || __("No spot found for your space."), icon: "alert-circle" })
+	}
+}
+async function confirmClaim() {
+	claimBusy.value = true
+	try {
+		await call("phamos.api.ophice_spaces.claim_space", { x: claimSpot.value.x, y: claimSpot.value.y })
+		claimSpot.value = null
+		canClaimSpace.value = false
+		await reloadSpaces()
+		// Straight into building: edit mode, areas.
+		editTarget.value = "areas"
+		editingAreas.value = true
+	} catch (e) {
+		toast({ title: errorText(e) || __("Your space could not be claimed."), icon: "alert-circle" })
+		// Someone took the spot in between: show the new suggestion.
+		claimSpot.value = null
+		startClaim()
+	} finally {
+		claimBusy.value = false
+	}
+}
+async function moveSpace(space, to) {
+	try {
+		await call("phamos.api.ophice_spaces.move_space", { name: space.name, x: to.x, y: to.y })
+		await reloadSpaces()
+	} catch (e) {
+		toast({ title: errorText(e) || __("The space could not be moved."), icon: "alert-circle" })
+	}
+}
 watch(editingAreas, (on) => !on && (editTarget.value = "areas"))
 /** After a change in the space dialog: also without realtime (the event brings the same). */
 async function reloadSpaces() {
 	try {
-		spaces.value = (await call("phamos.api.ophice_spaces.get_spaces")) || []
+		const data = (await call("phamos.api.ophice_spaces.get_spaces", { mine: 1 })) || {}
+		spaces.value = data.spaces || []
+		buildableSpaces.value = data.buildable || []
+		movableSpaces.value = data.movable || []
+		if (data.cols && me.value) Object.assign(me.value, { cols: data.cols, rows: data.rows })
 	} catch {
 		// The realtime event brings them.
 	}
@@ -3802,7 +3870,8 @@ const SOCKET_EVENTS = [
 	["ophice_message", onEncounterMessage],
 	["ophice_encounter_started", onEncounterStarted],
 	["ophice_areas", (message) => setAreas(message?.areas)],
-	["ophice_spaces", (message) => (spaces.value = message?.spaces || [])],
+	// Also where I may build or move now: someone may have made me an owner or team member.
+	["ophice_spaces", (message) => ((spaces.value = message?.spaces || []), reloadSpaces())],
 	["ophice_status", (message) => (onRemoteStatus(message), peopleChanged())],
 	["ophice_leave", peopleChanged],
 	["ophice_encounter_started", peopleChanged],
@@ -4095,6 +4164,9 @@ onMounted(async () => {
 		setAreas(data.areas)
 		spaces.value = data.spaces || []
 		spaceSizes.value = data.space_sizes || {}
+		buildableSpaces.value = data.buildable_spaces || []
+		movableSpaces.value = data.movable_spaces || []
+		canClaimSpace.value = Boolean(data.can_claim_space)
 		canEditMap.value = Boolean(data.can_edit_map)
 		autoCockpit.value = data.auto_cockpit !== false
 		encounterDelay = encounterDelayMs(data.encounter_delay)

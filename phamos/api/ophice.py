@@ -286,10 +286,18 @@ def set_grid(cols, rows):
 				_("The space {0} would be cut off. Move or shrink it first.").format(space.space_name),
 				title=_("Grid too small"),
 			)
+	_store_grid(cols, rows)
+	return {"cols": cols, "rows": rows}
+
+
+def _store_grid(cols, rows, after_commit=False):
+	"""Store the grid size and tell every map (also when a claimed space grows it, #2437: then
+	only after commit, so a failed claim doesn't show a bigger grid)."""
 	frappe.db.set_default(GRID_KEY, json.dumps({"cols": cols, "rows": rows}, separators=(",", ":")))
 	frappe.local.ophice_grid = None
-	_publish(EVENT_GRID, {"cols": cols, "rows": rows, "by": frappe.session.user})
-	return {"cols": cols, "rows": rows}
+	frappe.publish_realtime(
+		EVENT_GRID, {"cols": cols, "rows": rows, "by": frappe.session.user}, after_commit=after_commit
+	)
 
 
 def _clamp(value, cells):
@@ -493,6 +501,8 @@ def get_space():
 	online = [c for c in _online(exclude=user) if c["user"] not in dummy_users]
 	present = dummy_users | {c["user"] for c in online} | {user}
 	arriving = _arriving(user)
+	# Spaces read once for "where may I build / move" below (#2437).
+	space_rows = ophice_spaces.spaces()
 	if arriving:
 		# Came in: the chip lands in the start space.
 		position = _start_spot(user)
@@ -526,6 +536,10 @@ def get_space():
 		# Spaces with owners (#2436), and the default size of each type (Ophice Settings).
 		"spaces": ophice_spaces.public_spaces(),
 		"space_sizes": ophice_spaces.default_sizes(),
+		# Where I may build and which spaces I may move (#2437); whether I can still claim my own.
+		"buildable_spaces": ophice_spaces.buildable(user, rows=space_rows),
+		"movable_spaces": ophice_spaces.movable(user, rows=space_rows),
+		"can_claim_space": not ophice_spaces.personal_space_of(user),
 		# Everyone's flags (#2130), and how mine looks while it waits in the sidebar.
 		"flags": _flags(),
 		"flag_look": _my_flag_look(user),
@@ -1958,8 +1972,14 @@ def save_area(
 	"""Create or change a space, for everyone (map editors only, #2071). A meeting space has a
 	Jitsi meeting and a chat; the start space (#2072, only one) has neither; a cockpit space
 	(#2076) belongs to a cockpit and may have a meeting. Shape (#2144): a rectangle, an ellipse
-	filling the box, or a polygon whose corner points set the box."""
-	_require_map_editor()
+	filling the box, or a polygon whose corner points set the box. Map editors build anywhere;
+	everyone else meeting areas inside the spaces they may build in (#2437)."""
+	_require_user()
+	ophice_spaces.require_may_build(kind, area=name)
+	# Raven channels stay with map editors (they pick from every channel of the site): nobody
+	# else sets or clears one.
+	if raven_channel is not None and not can_edit_map():
+		frappe.throw(_("Only Ophice map editors can give an area a Raven channel."), frappe.PermissionError)
 	if chat_mode not in CHAT_MODES:
 		frappe.throw(_("Unknown chat mode."))
 	if kind not in AREA_KINDS:
@@ -1999,8 +2019,9 @@ def save_area(
 	# Every area lies inside a space (#2436). A site without any space gets "phamos office" over
 	# the whole grid first, as the release patch does.
 	space = ophice_spaces.space_for(candidate)
-	if not space and ophice_spaces.ensure_office():
+	if not space and can_edit_map() and ophice_spaces.ensure_office():
 		space = ophice_spaces.space_for(candidate)
+	ophice_spaces.require_builder(space, kind, area=name)
 	if not space:
 		frappe.throw(_("Draw the area inside a space."))
 	values = {
@@ -2054,9 +2075,12 @@ def save_area(
 
 @frappe.whitelist(methods=["POST"])
 def delete_area(name):
-	"""Remove a meeting area, for everyone."""
-	_require_map_editor()
+	"""Remove a meeting area, for everyone. Map editors, or who may build in its space (#2437)."""
+	_require_user()
 	if frappe.db.exists(AREA_DOCTYPE, name):
+		kind = frappe.db.get_value(AREA_DOCTYPE, name, "kind") or "Meeting"
+		space = frappe.db.get_value(AREA_DOCTYPE, name, "space")
+		ophice_spaces.require_builder(ophice_spaces.with_owners(space) if space else None, kind, area=name)
 		# Its chat goes with it: the batches only make sense inside the area.
 		for batch in frappe.get_all(BATCH_DOCTYPE, filters={"area": name}, pluck="name"):
 			_burn_batch(frappe.get_doc(BATCH_DOCTYPE, batch))
@@ -2671,8 +2695,11 @@ def cockpit_choices():
 @frappe.whitelist()
 def new_meeting_url():
 	"""Map editors: a ready meeting URL for a new space (#2094), on the site's Jitsi server with an
-	unguessable room like the encounters get. The space creator fills it in; it stays editable."""
-	_require_map_editor()
+	unguessable room like the encounters get. The space creator fills it in; it stays editable.
+	Also for people who build in their own spaces (#2437)."""
+	_require_user()
+	if not can_edit_map() and not ophice_spaces.buildable():
+		frappe.throw(_("Only Ophice map editors can change the map."), frappe.PermissionError)
 	# The same domain save_area checks against, so the ready URL always passes.
 	return f"https://{_jitsi_domain()}/{_new_jitsi_room()}"
 

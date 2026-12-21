@@ -8,7 +8,7 @@
 			<form class="space-y-3" @submit.prevent="save">
 				<div class="grid grid-cols-2 gap-1 rounded-lg bg-surface-gray-2 p-1" role="radiogroup" :aria-label="__('Kind of space')">
 					<button
-						v-for="option in KINDS"
+						v-for="option in kindOptions"
 						:key="option.kind"
 						type="button"
 						role="radio"
@@ -70,7 +70,9 @@
 				<p v-if="kind === 'Phriend'" class="text-xs text-ink-gray-5">
 					{{ __("Phriend stands in the middle of this space, a little bigger than the people. A click on it does what Phriend does everywhere: report a problem, the reports here, its menu. Only one place.") }}
 				</p>
-				<!-- A Raven channel whose chat shows in this space; in a meeting, it is the meeting's chat. -->
+				<!-- A Raven channel whose chat shows in this space; in a meeting, it is the meeting's chat.
+				     Map editors only: they pick from every channel of the site (#2437). -->
+				<template v-if="canEditMap">
 				<FormControl
 					v-model="channel"
 					type="select"
@@ -86,6 +88,7 @@
 							: __("Whoever stands here sees the channel's chat and can write in it, if Raven lets them read it.")
 					}}
 				</p>
+				</template>
 				<!-- Every kind but Start and Phriend has a meeting (optional for a meeting or cockpit space). -->
 				<template v-if="kind !== 'Start' && kind !== 'Phriend'">
 				<FormControl
@@ -97,7 +100,7 @@
 					{{
 						url || !OPTIONAL_MEETING.includes(kind)
 							? __("Whoever stops inside the area joins this meeting, with microphone and camera on.")
-							: channel
+							: hasChannel
 								? __("Without a link there is no video meeting here.")
 								: __("Give it a meeting link or a Raven channel.")
 					}}
@@ -106,7 +109,7 @@
 					{{ __("Chat: the guest chat, kept only for a short while (comes with the guest chat).") }}
 				</p>
 				<FormControl
-					v-if="OPTIONAL_MEETING.includes(kind) && (url || chatMode !== 'Saved') && !channel"
+					v-if="OPTIONAL_MEETING.includes(kind) && (url || chatMode !== 'Saved') && !hasChannel"
 					v-model="chatMode"
 					type="select"
 					:label="__('Chat')"
@@ -146,6 +149,8 @@ const props = defineProps({
 	/** async (values) => void; throws with a readable message */
 	onSave: { type: Function, required: true },
 	onDelete: { type: Function, required: true },
+	/** Without the map editor role, people build meeting areas only, in their own spaces (#2437). */
+	canEditMap: { type: Boolean, default: true },
 })
 const emit = defineEmits(["close"])
 
@@ -168,6 +173,7 @@ const KIND_HINTS = {
 	"Customer meeting": __("A meeting room for guests: employees invite a guest from the guest area to come here."),
 	Cockpit: __("Stopping inside opens this cockpit, for everyone who may open it (each person can switch that off). A meeting is optional."),
 }
+const kindOptions = computed(() => (props.canEditMap ? KINDS : KINDS.filter((k) => k.kind === "Meeting")))
 const SHAPE_OPTIONS = [
 	{ shape: "Rectangle", label: __("Rectangle"), icon: "M2.5 3.5h11v9h-11z" },
 	{ shape: "Ellipse", label: __("Ellipse"), icon: "M8 3.5c3 0 5.5 2 5.5 4.5S11 12.5 8 12.5 2.5 10.5 2.5 8 5 3.5 8 3.5z" },
@@ -209,6 +215,8 @@ async function loadChannels() {
 // Spaces whose meeting is optional (a meeting space may just hold a channel's chat).
 const OPTIONAL_MEETING = ["Meeting", "Cockpit"]
 // A meeting room whose chat is "Not saved" or "Confidential" gets no channel (decision on #2415).
+// Without the map editor role the channel isn't loaded: the map still says whether there is one.
+const hasChannel = computed(() => Boolean(channel.value || (!props.canEditMap && props.area?.has_channel)))
 const channelLocked = computed(() => kind.value === "Meeting" && chatMode.value !== "Saved" && !channel.value)
 const url = ref("")
 const chatMode = ref("Saved")
@@ -237,7 +245,8 @@ watch(
 		shape.value = shapeOf(area)
 		cockpit.value = area?.cockpit || ""
 		channel.value = ""
-		if (area) loadChannels()
+		// The channel list is for map editors only (#2437).
+		if (area && props.canEditMap) loadChannels()
 		title.value = area?.title || ""
 		url.value = area?.meeting_url || ""
 		chatMode.value = area?.chat_mode || "Saved"
