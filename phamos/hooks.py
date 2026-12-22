@@ -541,6 +541,8 @@ doc_events = {
 			"phamos.ai_agents.agents.issue_chat_answer.on_raven_message",
 			# channel spaces on the Ophice map: a channel's messages to the map
 			"phamos.api.ophice_channel.on_raven_message",
+			# test people answer in a cockpit chat (local trials only, site config)
+			"phamos.cockpits.cockpit_chat.on_raven_message",
 		],
 	},
     "Account": {"on_update": "phamos.accounting.expense_accounts.clear_account_cache"},

@@ -15,6 +15,9 @@ First cockpit: General Management. Another cockpit gets its chat with an entry i
 five endpoints and a Chat item in its sidebar.
 """
 
+import random
+import time
+
 import frappe
 from frappe import _
 
@@ -216,3 +219,82 @@ def may_join(department, user):
 	if not cockpits:
 		return None
 	return any(frappe.get_attr(cockpit["can_open"])(user) for cockpit in cockpits)
+
+
+# --- Test people (local trials only) -------------------------------------------------------------
+# With Ophice's test chips switched on to answer (site config `ophice_dummies_answer_in_channels`),
+# the test chips (`ophice_dummies`) who are in a cockpit chat answer a real person's message there,
+# in the chat or in the thread it was written in: each one or not, at random, after a moment.
+# Off everywhere else: they would write into real chats.
+TEST_ANSWER_CHANCE = 0.6
+TEST_ANSWERS = (
+	"Yes",
+	"No",
+	"Maybe",
+	"Sounds good to me.",
+	"Let me check and come back to you.",
+	"Can we talk about it tomorrow?",
+	"Agreed.",
+	"I'm not sure about that.",
+	"Thanks for the update!",
+	"Good point.",
+)
+
+
+def _cockpit_chat_of(channel_id):
+	"""The cockpit chat a channel is, or whose thread it is; None for any other channel."""
+	row = frappe.db.get_value("Raven Channel", channel_id, ["name", "is_thread", "linked_doctype"], as_dict=True)
+	if row and row.is_thread:
+		parent = frappe.db.get_value("Raven Message", channel_id, "channel_id")
+		row = frappe.db.get_value("Raven Channel", parent, ["name", "is_thread", "linked_doctype"], as_dict=True) if parent else None
+	if not row or row.linked_doctype != COCKPIT_CHAT:
+		return None
+	return row.name
+
+
+def on_raven_message(doc, method=None):
+	"""Raven Message after_insert: test people in a cockpit chat answer (local trials only). It runs
+	inside every Raven message of the site: it must never stop one from being sent."""
+	if doc.message_type == "System" or not frappe.conf.get(oc.TEST_ANSWERS_CONF_KEY):
+		return
+	try:
+		from phamos.api import ophice
+
+		dummies = ophice._dummy_users()
+		if not dummies or doc.owner in dummies:
+			return
+		chat = _cockpit_chat_of(doc.channel_id)
+		if not chat:
+			return
+		raven_users = set(frappe.get_all("Raven Channel Member", filters={"channel_id": chat}, pluck="user_id"))
+		for dummy in sorted(dummies & raven_users):
+			if random.random() < TEST_ANSWER_CHANCE:
+				frappe.enqueue(
+					"phamos.cockpits.cockpit_chat.test_answer",
+					queue="short",
+					enqueue_after_commit=True,
+					channel=doc.channel_id,
+					dummy=dummy,
+					delay=random.uniform(1.0, 6.0),
+				)
+	except Exception:
+		frappe.log_error(title="Cockpit chat: test answer not sent")
+
+
+def test_answer(channel, dummy, delay=1.0):
+	"""Background job: a test person answers at random (only with the site config on)."""
+	from phamos.api import ophice
+
+	if not frappe.conf.get(oc.TEST_ANSWERS_CONF_KEY) or dummy not in ophice._dummy_users():
+		return
+	time.sleep(delay)
+	if frappe.get_cached_value("Raven Channel", channel, "is_thread") and not frappe.db.exists(
+		"Raven Channel Member", {"channel_id": channel, "user_id": dummy}
+	):
+		# A reply in a thread: the test person joins the thread, as Raven wants its writers there.
+		frappe.get_doc({"doctype": "Raven Channel Member", "channel_id": channel, "user_id": dummy}).insert(
+			ignore_permissions=True
+		)
+	frappe.set_user(dummy)
+	# A background job commits when it ends.
+	oc._post(channel, _(random.choice(TEST_ANSWERS)), ignore_permissions=True)

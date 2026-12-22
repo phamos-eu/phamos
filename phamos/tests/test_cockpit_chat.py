@@ -151,3 +151,27 @@ class TestCockpitChat(FrappeTestCase):
 			gm.get_cockpit_chat_direct_messages(OUTSIDER)
 		with self.assertRaises(frappe.PermissionError):
 			gm.get_cockpit_chat_direct_messages(MANAGER)
+
+	def test_test_people_answer_only_with_the_site_config(self):
+		from unittest.mock import patch
+
+		from phamos.cockpits import cockpit_chat
+
+		frappe.set_user(COLLEAGUE)
+		gm.open_cockpit_chat()
+		frappe.set_user(MANAGER)
+		gm.open_cockpit_chat()
+		channel = gm.get_cockpit_chat_messages()["channel"]
+		dummies = {"ophice_dummies": [{"user": COLLEAGUE, "x": 1, "y": 1}]}
+		with patch.dict(frappe.conf, dummies), patch("frappe.enqueue") as enqueue:
+			gm.send_cockpit_chat_message("Off")
+			enqueue.assert_not_called()  # the answers are off
+		with patch.dict(frappe.conf, {**dummies, "ophice_dummies_answer_in_channels": 1}):
+			with patch("frappe.enqueue") as enqueue, patch("random.random", return_value=0):
+				gm.send_cockpit_chat_message("Who joins on Friday?")
+			self.assertEqual(enqueue.call_args.kwargs["dummy"], COLLEAGUE)
+			cockpit_chat.test_answer(channel, COLLEAGUE, delay=0)
+		frappe.set_user(MANAGER)
+		last = gm.get_cockpit_chat_messages()["messages"][-1]
+		self.assertEqual(last["owner"], COLLEAGUE)
+		self.assertIn(last["text"], cockpit_chat.TEST_ANSWERS)
