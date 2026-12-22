@@ -95,7 +95,7 @@
 				v-model="draft"
 				class="channel-chat__input"
 				:class="{ 'channel-chat__input--thread': thread }"
-				:placeholder="thread ? __('Reply in the thread… (Enter)') : __('Say something to everyone here… (Enter)')"
+				:placeholder="thread ? __('Reply in the thread… (Enter)') : placeholder || __('Say something to everyone here… (Enter)')"
 				:title="thread ? __('Enter sends, Esc goes back to the channel') : __('Enter sends, Esc closes the chat')"
 				data-testid="channel-chat-input"
 				@keydown.esc.stop.prevent="close($event)"
@@ -138,6 +138,8 @@ const props = defineProps({
 	docked: { type: Boolean, default: false },
 	/** Not over the map (the cockpits' Chat page): an opaque background, the same in light and dark mode. */
 	solid: { type: Boolean, default: false },
+	/** The input's hint outside a thread (default: to everyone here). */
+	placeholder: { type: String, default: "" },
 })
 
 const PLACE_KEY = "phamos_ophice_channel_chat_place"

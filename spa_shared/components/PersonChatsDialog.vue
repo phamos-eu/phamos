@@ -55,7 +55,7 @@
 		<!-- The chat picked -->
 		<div class="flex min-w-0 flex-1 flex-col gap-1.5 p-2">
 			<div class="flex flex-shrink-0 items-center gap-1">
-				<span class="min-w-0 flex-1 truncate px-1 text-xs text-ink-gray-5">{{ title }}</span>
+				<span class="flex-1" />
 				<a
 					v-if="url"
 					:href="url"
@@ -88,6 +88,7 @@
 				:thread="chat.thread.value"
 				:on-reply="chat.reply"
 				:focus-token="focusToken"
+				:placeholder="picked === DM ? __('Write to {0}… (Enter)', [person.full_name]) : __('Write in this chat… (Enter)')"
 				@open-thread="chat.openThread"
 				@close-thread="chat.closeThread"
 			/>
@@ -121,14 +122,17 @@ const picked = ref(null)
 const url = ref("")
 const focusToken = ref(0)
 
-// Left of the people list, as high as the chat; inside the window.
+// Over the chat, left of the people list, clear of the cockpit's sidebar where the window allows.
+const RIGHT = 15 * 16 + 24 // the people list and the page's padding
+const LEFT = 16 * 16 // the cockpit's sidebar
 const position = computed(() => {
-	const width = Math.min(760, window.innerWidth - 32)
+	const room = window.innerWidth - RIGHT - LEFT
+	const width = room >= 480 ? Math.min(760, room) : Math.min(760, window.innerWidth - 32)
 	const height = Math.min(560, window.innerHeight - 96)
 	return {
 		width: `${width}px`,
 		height: `${height}px`,
-		right: `${Math.min(15 * 16 + 24, window.innerWidth - width - 16)}px`,
+		right: `${room >= 480 ? RIGHT : Math.max(16, (window.innerWidth - width) / 2)}px`,
 		top: `${Math.max(16, Math.min(80, window.innerHeight - height - 16))}px`,
 	}
 })
