@@ -709,6 +709,7 @@ def get_space(view=None):
 		"encounter_delay": _encounter_delay(),
 		# Whether guests see my name and photo (#2443).
 		"name_to_guests": bool(names_shown_to_guests([user])),
+		"guests_open_floor": bool(frappe.db.get_single_value("Ophice Settings", "guests_open_floor")),
 	}
 
 

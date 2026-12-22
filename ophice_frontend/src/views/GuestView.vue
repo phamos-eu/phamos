@@ -411,12 +411,18 @@ function chipStyle(chip) {
 /** The nearest spot whose chip centre lies inside one of my areas (the server does the same). */
 function clamp(x, y) {
 	// The open floor (#2443): anywhere on the grid, but never into an area closed to me.
-	if (space.value?.open_floor) {
-		const to = { x: Math.max(0, Math.min(space.value.cols - 1, x)), y: Math.max(0, Math.min(space.value.rows - 1, y)) }
-		return throughWalls(space.value.walls || [], me, to)
-	}
 	const px = x + 0.5
 	const py = y + 0.5
+	if (space.value?.open_floor) {
+		const to = { x: Math.max(0, Math.min(space.value.cols - 1, x)), y: Math.max(0, Math.min(space.value.rows - 1, y)) }
+		// On the way to an invite's pin the corridor goes through walls, as on the server.
+		const way = space.value.invite?.status === "accepted" ? space.value.invite.corridor : null
+		if (way) {
+			const [bx, by] = ontoBand(way, to.x + 0.5, to.y + 0.5)
+			if (bx === to.x + 0.5 && by === to.y + 0.5) return to
+		}
+		return throughWalls(space.value.walls || [], me, to)
+	}
 	const candidates = (space.value?.areas || []).map((area) => nearestInside(area, px, py))
 	// The way to the pin (#2084), while it is open: a band along the line.
 	const corridor = space.value?.invite?.status === "accepted" ? space.value.invite.corridor : null

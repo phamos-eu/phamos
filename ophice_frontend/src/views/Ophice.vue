@@ -144,7 +144,7 @@
 				:status="me.status"
 				:on-save="saveStatus"
 				:name-to-guests="nameToGuests"
-				:on-name-to-guests="setNameToGuests"
+				:on-name-to-guests="guestsOpenFloor ? setNameToGuests : null"
 				@close="statusOpen = false"
 			>
 				<!-- From my own chip: my timesheet timer first, as in the Personal Cockpit (#2101). -->
@@ -3751,6 +3751,8 @@ onBeforeUnmount(() => channelChats.stop())
 
 // Whether guests see my name and photo (#2443): off by default, from the status menu.
 const nameToGuests = ref(false)
+// Only offered while guests walk the open floor (Ophice Settings).
+const guestsOpenFloor = ref(false)
 async function setNameToGuests(on) {
 	nameToGuests.value = on
 	try {
@@ -4423,6 +4425,7 @@ onMounted(async () => {
 		autoCockpit.value = data.auto_cockpit !== false
 		encounterDelay = encounterDelayMs(data.encounter_delay)
 		nameToGuests.value = Boolean(data.name_to_guests)
+		guestsOpenFloor.value = Boolean(data.guests_open_floor)
 		for (const notice of data.notices || []) upsertNotice(notice)
 		pins.value = data.pins || []
 		flags.value = data.flags || []

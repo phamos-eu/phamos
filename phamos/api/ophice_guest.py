@@ -187,11 +187,16 @@ def _place(guest_id, x, y, old=None):
 	if not open_floor():
 		return clamp_to(allowed_areas(guest_id), x, y, _corridor(guest_id))
 	cols, rows = ophice._cols(), ophice._rows()
+	x, y = ophice._clamp(x, cols), ophice._clamp(y, rows)
 	invited = _invited_area(guest_id)
+	# On the way to an invite's pin (#2084) the corridor goes through walls.
+	corridor = _corridor(guest_id)
+	if corridor and _onto_band(corridor, x + 0.5, y + 0.5) == (x + 0.5, y + 0.5):
+		return x, y
 	return access.stop_at_edge(
 		GUEST_PREFIX + guest_id,
 		old,
-		(ophice._clamp(x, cols), ophice._clamp(y, rows)),
+		(x, y),
 		cols,
 		rows,
 		exempt=(invited,) if invited else (),
@@ -199,14 +204,16 @@ def _place(guest_id, x, y, old=None):
 
 
 def _walls(guest_id):
-	"""The areas closed to this guest (#2442), for the page: outline, name, who may enter."""
+	"""The areas closed to this guest (#2442), for the page: outline and lock only. No title and no
+	space name: they may name people (personal spaces), and a visitor has no account (GDPR review
+	of #2443)."""
 	if not open_floor():
 		return []
 	invited = _invited_area(guest_id)
 	user = GUEST_PREFIX + guest_id
-	names = access.space_names()
+	label = _("Not open to guests")
 	return [
-		{**_rect(a), "closed": 1, "enter_label": access.label(a, names)}
+		{**_rect(a), "title": "", "closed": 1, "enter_label": label}
 		for a in access.closed_areas()
 		if a.name != invited and not access.may_enter(a, user)
 	]
@@ -388,7 +395,8 @@ def guest_space():
 	"""My chip, where I may go, and the chips there. Also my heartbeat (the page asks every second)."""
 	guest_id, entry = _require_guest()
 	areas = allowed_areas(guest_id)
-	if not areas:
+	# allowed_areas puts the guest area first; on the open floor other areas come without it.
+	if not areas or (areas[0].kind != "Guest" and not _invited_area(guest_id)):
 		# The guest area was removed: there is nowhere a guest may stand, so the visit ends.
 		_end_visit(guest_id)
 		frappe.throw(_("Ophice has no guest area at the moment."), frappe.PermissionError)
@@ -486,7 +494,9 @@ def _others_for_guest(guest_id, chip, areas):
 		named = together or (staff and c["user"] in opted_in)
 		others.append(
 			{
-				"user": public_id(c["user"]),
+				# Anonymous: an id of its own for this viewer, so it never links to the same
+				# person's named chip or chat messages (GDPR review of #2443).
+				"user": public_id(c["user"]) if named else _anonymous_id(guest_id, c["user"]),
 				"x": c["x"],
 				"y": c["y"],
 				"guest": bool(c.get("guest")),
@@ -496,6 +506,12 @@ def _others_for_guest(guest_id, chip, areas):
 			}
 		)
 	return others
+
+
+def _anonymous_id(viewer, user):
+	"""How an anonymous figure appears to one guest: stable for that guest's visit, different for
+	every other guest and from the person's named id."""
+	return "anon:" + _sign(f"anon:{viewer}:{user}")[:16]
 
 
 def public_id(user):

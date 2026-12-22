@@ -60,14 +60,16 @@ class OphiceGuestOpenFloorTestCase(_OphiceGuestBase):
 		space = self.g.guest_space()
 		self.assertTrue(space["open_floor"])
 		self.assertEqual([w["name"] for w in space["walls"]], [self.office])
-		self.assertEqual(space["walls"][0]["enter_label"], frappe._("Employees only"))
+		# Outline and lock only: no title, no space name (they may name people).
+		self.assertEqual((space["walls"][0]["title"], space["walls"][0]["enter_label"]), ("", "Not open to guests"))
 
 	def test_employees_are_anonymous_with_the_phamos_mark_unless_they_opt_in(self):
 		self._enter()
 		self.g.guest_move(21, 19)
 		self._staff(self.B, 22, 20, "Bea Staff")
-		bea = self._others()[self.g.public_id(self.B)]
+		(bea,) = self._others().values()
 		self.assertEqual((bea["full_name"], bea["user_image"], bea["staff"]), ("", "", 1))
+		self.assertTrue(bea["user"].startswith("anon:"))
 		# No e-mail address anywhere in what the guest gets.
 		self.assertNotIn(self.B, json.dumps(self.g.guest_space()))
 		# Bea shows her name to guests: name and photo.
@@ -81,7 +83,7 @@ class OphiceGuestOpenFloorTestCase(_OphiceGuestBase):
 		frappe.set_user(self.B)
 		ophice.set_name_to_guests(0)
 		frappe.set_user("Guest")
-		self.assertEqual(self._others()[self.g.public_id(self.B)]["full_name"], "")
+		self.assertNotIn(self.g.public_id(self.B), self._others())
 
 	def test_names_in_the_lobby_anonymous_on_the_floor(self):
 		bob = self._enter("Bob Guest")["me"]["user"]
@@ -90,16 +92,55 @@ class OphiceGuestOpenFloorTestCase(_OphiceGuestBase):
 		self._enter("Ada Guest")
 		self._staff(self.A, 11, 11, "Anna Staff")
 		others = self._others()
-		# Bob is out on the floor: another visitor, no name, no phamos mark.
-		self.assertEqual((others[bob]["full_name"], others[bob]["staff"], others[bob]["guest"]), ("", 0, True))
+		# Bob is out on the floor: another visitor, no name, no phamos mark, not his own id.
+		self.assertNotIn(bob, others)
+		(bob_seen,) = [o for o in others.values() if o["guest"]]
+		self.assertEqual((bob_seen["full_name"], bob_seen["staff"]), ("", 0))
 		# Anna stands in the lobby with Ada: named, as before #2443.
 		anna = others[self.g.public_id(self.A)]
 		self.assertEqual((anna["full_name"], anna["staff"]), ("Anna Staff", 1))
+		# Anna walks out onto the floor: a new id, so Ada cannot follow her by it.
+		self._staff(self.A, 21, 20, "Anna Staff")
+		self.assertNotIn(self.g.public_id(self.A), self._others())
 
 	def test_nobody_in_a_closed_area_is_shown(self):
 		self._enter()
 		self._staff(self.B, 21, 10, "Bea Staff")
 		self.assertNotIn(self.g.public_id(self.B), self._others())
+
+
+	def test_someone_elses_customer_meeting_is_a_wall(self):
+		frappe.set_user(self.A)
+		room = ophice.save_area("Room 1", "https://jitsi.example.org/Room1", 28, 18, 4, 4, kind="Customer meeting")
+		access.clear_cache()
+		frappe.set_user("Guest")
+		guest = self._enter()["me"]["user"]
+		self.g.guest_move(26, 19)
+		self.assertLess(self.g.guest_move(29, 19)["x"] + 0.5, 28)
+		space = self.g.guest_space()
+		self.assertIn(room, [w["name"] for w in space["walls"]])
+		self.assertIsNone(space["room"])
+		self.assertRaises(frappe.ValidationError, self.g.guest_send, "hello")
+		# Invited: the way there and the room are open, chat included.
+		frappe.set_user(self.A)
+		self.g.invite_guest(guest, room)
+		frappe.set_user("Guest")
+		self.g.answer_invite(1)
+		self.assertEqual(self.g.guest_move(29, 19), {"x": 29, "y": 19})
+		space = self.g.guest_space()
+		self.assertNotIn(room, [w["name"] for w in space["walls"]])
+		self.assertEqual(space["room"]["area"], room)
+
+	def test_an_area_closing_under_a_guest_pushes_them_out(self):
+		self._enter()
+		self.g.guest_move(21, 19)
+		frappe.set_user(self.A)
+		ophice.save_area("Garden", "https://jitsi.example.org/Garden", 20, 18, 4, 4, name=self.garden, who_may_enter=access.EMPLOYEES)
+		access.clear_cache()
+		frappe.set_user("Guest")
+		me = self.g.guest_space()["me"]
+		cx, cy = me["x"] + 0.5, me["y"] + 0.5
+		self.assertFalse(20 <= cx <= 24 and 18 <= cy <= 22)
 
 
 class OphiceWithdrawInviteTestCase(_OphiceGuestBase):
@@ -121,4 +162,10 @@ class OphiceWithdrawInviteTestCase(_OphiceGuestBase):
 		frappe.set_user(self.A)
 		self.assertRaises(frappe.PermissionError, self.g.withdraw_invite, guest)
 		frappe.set_user(self.B)
+		self.assertTrue(self.g.withdraw_invite(guest))
+		# A map editor may take back anyone's invite.
+		self.g.invite_guest(guest, self.room)
+		frappe.set_user("Administrator")
+		frappe.get_doc("User", self.A).add_roles(ophice.MAP_EDITOR_ROLE)
+		frappe.set_user(self.A)
 		self.assertTrue(self.g.withdraw_invite(guest))

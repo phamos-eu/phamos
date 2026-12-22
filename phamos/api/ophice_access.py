@@ -34,6 +34,8 @@ ROLE_FIELD = "enter_roles"
 # Roles nobody picks for a room: everyone has them, or they mean nothing on the map.
 HIDDEN_ROLES = ("Administrator", "Guest", "All", "Desk User")
 # How far (in tiles) a chip found inside a closed area looks for a spot outside it.
+# Someone else's meeting with a customer: closed to guests who were not invited (#2443).
+CUSTOMER_MEETING = "Customer meeting"
 PUSH_OUT_RADIUS = 25
 
 
@@ -119,7 +121,10 @@ def roles_of(area):
 
 
 def may_enter(area, user):
-	"""May this user (or guest, "guest:<id>") stand in the area and get what is inside it?"""
+	"""May this user (or guest, "guest:<id>") stand in the area and get what is inside it?
+	A guest goes into a customer meeting only when invited (#2443): callers exempt that one."""
+	if area.get("kind") == CUSTOMER_MEETING and is_guest(user):
+		return False
 	who = who_of(area)
 	if who == EVERYONE:
 		return True
@@ -182,10 +187,11 @@ def closed_areas():
 
 
 def _read_closed_areas():
+	# Customer meetings too: closed to guests unless invited (#2443).
 	rows = frappe.get_all(
 		AREA_DOCTYPE,
-		filters={"who_may_enter": ("!=", EVERYONE)},
-		fields=["name", "title", "x", "y", "width", "height", "shape", "points", "space", "who_may_enter", "start_date", "end_date"],
+		or_filters={"who_may_enter": ("!=", EVERYONE), "kind": CUSTOMER_MEETING},
+		fields=["name", "title", "kind", "x", "y", "width", "height", "shape", "points", "space", "who_may_enter", "start_date", "end_date"],
 	)
 	if not rows:
 		return []
