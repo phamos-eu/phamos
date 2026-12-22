@@ -72,7 +72,7 @@ def _state(key, channel):
 
 def _members(channel):
 	"""The people in the chat (no bots), by name: their chips beside it, with their status as in
-	Ophice (online there, away or be right back) and whether I have a direct message with them."""
+	Ophice (online, away or be right back) and whether I have a direct message with them."""
 	from phamos.api import ophice
 
 	raven_users = frappe.get_all("Raven Channel Member", filters={"channel_id": channel}, pluck="user_id")
@@ -83,7 +83,9 @@ def _members(channel):
 		filters={"name": ("in", raven_users), "type": "User"},
 		fields=["user", "full_name", "user_image"],
 	)
-	online = {chip["user"] for chip in ophice._online()}
+	# Online: on the Ophice map or in a cockpit (its heartbeat, as Ophice's people list reads it);
+	# I am, looking at this page.
+	online = {chip["user"] for chip in ophice._online()} | set(ophice._cockpits_now()) | {frappe.session.user}
 	with_dm = _dm_partners()
 	return sorted(
 		(
