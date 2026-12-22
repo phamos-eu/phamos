@@ -149,7 +149,7 @@ class OphiceDatesTestCase(FrappeTestCase):
 	def test_chat_of_an_ended_area_is_kept(self):
 		area = ophice.save_area("Saved room", URL + "12", 31, 1, 3, 3, end_date="2027-03-10")
 		batch = frappe.get_doc({"doctype": ophice.BATCH_DOCTYPE, "area": area, "status": "Open"}).insert(ignore_permissions=True)
-		with _on("2027-03-11"), patch.object(ophice, "_online", return_value=[]):
+		with _on("2027-03-11"), patch.object(ophice, "_online", return_value=[]), patch.object(frappe.db, "commit"):
 			ophice._settle_batches()
 			self.assertEqual(frappe.db.get_value(ophice.BATCH_DOCTYPE, batch.name, "status"), "Ending")
 			frappe.db.set_value(ophice.BATCH_DOCTYPE, batch.name, "grace_until", "2000-01-01 00:00:00")
