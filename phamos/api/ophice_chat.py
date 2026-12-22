@@ -247,6 +247,9 @@ def _mark_read(channel):
 		frappe.db.set_value(
 			"Raven Channel Member", member, "last_visit", frappe.utils.now(), update_modified=False
 		)
+		# Frappe commits only POST-like requests; a GET of get_chat must keep the read too. A flag,
+		# not frappe.db.commit(), so tests stay inside their transaction.
+		frappe.local.flags.commit = True
 
 
 def _my_membership(channel):
