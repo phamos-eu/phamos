@@ -367,6 +367,9 @@ def get_shared_chats(users, show_all=0):
 	from frappe.query_builder.functions import Count, Sum
 
 	in_us = Case().when(member.user_id.isin(list(us)), 1).else_(0)
+	# Only my channels are looked at, not every membership of the site.
+	mine = frappe.qb.DocType("Raven Channel Member").as_("mine")
+	my_channels = frappe.qb.from_(mine).select(mine.channel_id).where(mine.user_id == me)
 	rows = (
 		frappe.qb.from_(member)
 		.join(channel)
@@ -380,6 +383,7 @@ def get_shared_chats(users, show_all=0):
 			channel.last_message_timestamp,
 			Count(member.user_id).as_("members"),
 		)
+		.where(member.channel_id.isin(my_channels))
 		.where(channel.is_direct_message == 0)
 		.where(channel.is_thread == 0)
 		.where(channel.is_archived == 0)
@@ -425,9 +429,11 @@ def _user_of(raven_user):
 
 
 def _first(rows, show_all):
-	# Unread on top, then the newest message; a chat without messages last.
-	rows.sort(key=lambda r: r.pop("_newest") or "", reverse=True)
+	# Unread on top, then the newest message; a chat without messages last (sorts are stable).
+	rows.sort(key=lambda r: r["_newest"], reverse=True)
 	rows.sort(key=lambda r: r["unread"] == 0)
+	for r in rows:
+		del r["_newest"]
 	return rows if frappe.utils.cint(show_all) else rows[:SHARED_SHOWN]
 
 

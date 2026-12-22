@@ -399,6 +399,27 @@
 						<FeatherIcon name="plus" class="h-3.5 w-3.5" />
 					</Button>
 				</span>
+				<!-- Every chat shared with them (#2468), in a list above the bar. -->
+				<Button
+					size="sm"
+					:variant="sharedChatsOpen ? 'solid' : 'subtle'"
+					:disabled="!selectedChatUsers.length"
+					:title="__('Every chat you share with the people selected')"
+					class="whitespace-nowrap"
+					data-testid="selection-shared-chats"
+					@click="sharedChatsOpen = !sharedChatsOpen"
+				>
+					<template #prefix><FeatherIcon name="list" class="h-3.5 w-3.5" /></template>
+					{{ __("Shared chats") }}
+				</Button>
+				<SharedChats
+					v-if="sharedChatsOpen && selectedChatUsers.length"
+					:users="selectedChatUsers"
+					class="absolute bottom-full left-1/2 mb-2 -translate-x-1/2"
+					@open="openSharedChat"
+					@chat="openSharedChat(null)"
+					@close="sharedChatsOpen = false"
+				/>
 				<Button
 					size="sm"
 					variant="subtle"
@@ -1055,6 +1076,7 @@ import GoToButton from "../components/GoToButton.vue"
 import UserAvatar from "@spa/components/UserAvatar.vue"
 import StatusTag from "../components/StatusTag.vue"
 import ChannelChat from "../components/ChannelChat.vue"
+import SharedChats from "../components/SharedChats.vue"
 import { useChannelSpaces } from "../composables/useChannelSpaces.js"
 import { useSelectionChat } from "../composables/useSelectionChat.js"
 import StatusMenu from "../components/StatusMenu.vue"
@@ -3740,6 +3762,18 @@ onBeforeUnmount(() => channelChats.stop())
 // The chat with the people selected (#2467): any Raven channel I may read, in its own box.
 const selectionChat = useSelectionChat(socket)
 onBeforeUnmount(() => selectionChat.stop())
+// The list of chats shared with them (#2468); it goes when the selection goes.
+const sharedChatsOpen = ref(false)
+watch(
+	() => selectedChatUsers.value.length,
+	(count) => !count && (sharedChatsOpen.value = false)
+)
+// A row opens that chat in the box; none (the empty list's button): the chat of exactly us.
+function openSharedChat(channel) {
+	sharedChatsOpen.value = false
+	if (channel) selectionChat.openChannel(channel)
+	else selectionChat.open(selectedChatUsers.value)
+}
 
 async function saveStatus(values) {
 	try {
