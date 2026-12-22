@@ -16,6 +16,8 @@ under 2 s. Every v2 change is measured before and after with the same three comm
 What the seed makes, all of it marked and removed again by `clean`:
 - areas: "Ophice Area" records titled "LT …"; their names are kept in a site default the script
   owns (STATE_KEY), and `clean` deletes only areas that are in that list AND carry the prefix;
+- spaces (#2436, every area lies inside one): areas go into the site's spaces where there is room,
+  and into marked "LT space …" Office spaces on free land; `clean` deletes only those;
 - chips: presence entries (Redis only, never the database) of fake users "lt-chip-…@loadtest.invalid";
   without movement they drop off the map after PRESENCE_TTL, like real chips;
 - a viewer: a System User "lt-viewer@loadtest.invalid" that the server and browser measurements
@@ -41,6 +43,7 @@ from unittest.mock import patch
 import frappe
 
 from phamos.api import ophice
+from phamos.api import ophice_spaces
 
 STATE_KEY = "phamos_ophice_loadtest"
 PREFIX = "LT "
@@ -56,6 +59,8 @@ BOARDS = 50
 # Each area is AREA_W x AREA_H tiles in a slot one tile wider and taller, so they don't touch.
 AREA_W, AREA_H = 3, 2
 SLOT_W, SLOT_H = AREA_W + 1, AREA_H + 1
+# Free land is taken in blocks of 4 x 4 slots, one marked space each (#2436).
+BLOCK_W, BLOCK_H = 4 * SLOT_W, 4 * SLOT_H
 
 
 def _chip_user(i):
@@ -79,19 +84,38 @@ def _raw_grid():
 	return frappe.db.get_value("DefaultValue", {"parent": "__default", "defkey": ophice.GRID_KEY}, "defvalue")
 
 
-def _slots(cols, rows, taken):
-	"""Free top-left corners for an area, row by row, that overlap none of the `taken` boxes."""
-	for y in range(0, rows - AREA_H + 1, SLOT_H):
-		for x in range(0, cols - AREA_W + 1, SLOT_W):
-			if not any(x < t.x + t.width and t.x < x + AREA_W and y < t.y + t.height and t.y < y + AREA_H for t in taken):
-				yield x, y
+def _box(x, y, w, h):
+	return frappe._dict(x=x, y=y, width=w, height=h)
 
 
-def _grid_for(count, taken):
+def _layout(cols, rows, taken, spaces):
+	"""Where areas go: [(x, y, block)], block by block, row by row.
+
+	Areas lie inside a space (#2436). A slot inside one of the site's `spaces` is used as it is
+	(block None); a block of free land (overlapping no space) becomes a marked space of the seed,
+	and its slots carry the block (x, y, w, h). Slots overlapping a `taken` area are skipped."""
+	slots = []
+	for by in range(0, rows, BLOCK_H):
+		for bx in range(0, cols, BLOCK_W):
+			block = (bx, by, min(BLOCK_W, cols - bx), min(BLOCK_H, rows - by))
+			free = not any(ophice_spaces.overlap(_box(*block), s) for s in spaces)
+			for y in range(by, by + block[3] - AREA_H + 1, SLOT_H):
+				for x in range(bx, bx + block[2] - AREA_W + 1, SLOT_W):
+					area = _box(x, y, AREA_W, AREA_H)
+					if any(ophice_spaces.overlap(area, t) for t in taken):
+						continue
+					if free:
+						slots.append((x, y, block))
+					elif any(ophice_spaces.inside(area, s) for s in spaces):
+						slots.append((x, y, None))
+	return slots
+
+
+def _grid_for(count, taken, spaces):
 	"""The current grid if `count` areas fit, else the smallest step up to the largest grid."""
 	cols, rows = ophice._grid()
 	(_cmin, cmax), (_rmin, rmax) = ophice.GRID_LIMITS
-	while sum(1 for _ in _slots(cols, rows, taken)) < count and (cols < cmax or rows < rmax):
+	while len(_layout(cols, rows, taken, spaces)) < count and (cols < cmax or rows < rmax):
 		cols, rows = min(cmax, cols + 10), min(rmax, rows + 10)
 	return cols, rows
 
@@ -108,20 +132,34 @@ def _seed(areas=AREAS, chips=CHIPS, boards=BOARDS, viewer=True):
 		frappe.throw("A load-test seed is still on this site. Run phamos.ophice.loadtest.clean first.")
 	areas, chips = int(areas), int(chips)
 	taken = frappe.get_all(ophice.AREA_DOCTYPE, fields=["x", "y", "width", "height"])
-	state = {"grid": _raw_grid(), "areas": [], "chips": [], "viewer": None, "seeded": time.time()}
+	spaces = ophice_spaces.land_spaces()
+	state = {"grid": _raw_grid(), "areas": [], "spaces": [], "chips": [], "viewer": None, "seeded": time.time()}
 	# Saved now and again below: a second seed is refused from here on. A failing seed rolls its
 	# database writes back as a whole (bench execute commits only at the end).
 	_save_state(state)
 
-	cols, rows = _grid_for(areas, taken)
+	cols, rows = _grid_for(areas, taken, spaces)
 	if (cols, rows) != ophice._grid():
 		frappe.db.set_default(ophice.GRID_KEY, json.dumps({"cols": cols, "rows": rows}, separators=(",", ":")))
 		frappe.local.ophice_grid = None
 		state["grid_changed"] = True
 
-	for i, (x, y) in enumerate(_slots(cols, rows, taken)):
-		if i >= areas:
-			break
+	blocks = {}
+	for i, (x, y, block) in enumerate(_layout(cols, rows, taken, spaces)[:areas]):
+		if block and block not in blocks:
+			space = frappe.get_doc(
+				{
+					"doctype": ophice_spaces.SPACE_DOCTYPE,
+					"space_name": f"{PREFIX}space {len(blocks) + 1:03d}",
+					"space_type": "Office",
+					"x": block[0],
+					"y": block[1],
+					"width": block[2],
+					"height": block[3],
+				}
+			).insert(ignore_permissions=True)
+			blocks[block] = space.name
+			state["spaces"].append(space.name)
 		doc = frappe.get_doc(
 			{
 				"doctype": ophice.AREA_DOCTYPE,
@@ -133,6 +171,8 @@ def _seed(areas=AREAS, chips=CHIPS, boards=BOARDS, viewer=True):
 				"height": AREA_H,
 				"color_hue": (i * 37) % 360,
 				"chat_mode": "Not saved",
+				# In the seed's own space, or found by the area's controller in the site's.
+				"space": blocks.get(block),
 			}
 		).insert(ignore_permissions=True)
 		state["areas"].append(doc.name)
@@ -191,6 +231,11 @@ def _clean():
 		if title and title.startswith(PREFIX):
 			frappe.delete_doc(ophice.AREA_DOCTYPE, name, ignore_permissions=True, force=True)
 			removed += 1
+	# The seed's spaces, after their areas.
+	for name in state.get("spaces") or []:
+		title = frappe.db.get_value(ophice_spaces.SPACE_DOCTYPE, name, "space_name")
+		if title and title.startswith(PREFIX):
+			frappe.delete_doc(ophice_spaces.SPACE_DOCTYPE, name, ignore_permissions=True, force=True)
 	chips = [c for c in state.get("chips") or [] if c.endswith(DOMAIN)]
 	for user in chips:
 		frappe.cache.hdel(ophice.PRESENCE_CACHE_KEY, user)

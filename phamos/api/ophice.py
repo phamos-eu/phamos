@@ -2890,6 +2890,10 @@ def search_people(query="", limit=SEARCH_LIMIT):
 	Replaces the people list: nobody gets everyone up front, only the matches for what they typed.
 	An online match carries its status (as far as they show it); anyone else is "offline". The
 	session user is left out.
+
+	#2432: an online match also carries where its chip stands (`x`, `y`), so the page can jump
+	there even when that part of the map isn't loaded, and the place it stands in (`place`: the
+	meeting space, else the space; not for people who hide their details).
 	"""
 	_require_user()
 	query = (query or "").strip()
@@ -2910,22 +2914,50 @@ def search_people(query="", limit=SEARCH_LIMIT):
 		.orderby(User.full_name)
 		.limit(limit)
 	).run(as_dict=True)
-	online = {c["user"] for c in _online()}
+	online = {c["user"]: c for c in _online()}
+	places = None
 	people = []
 	for row in users:
-		is_online = row.name in online
-		people.append(
-			{
-				"user": row.name,
-				"full_name": row.full_name or row.name,
-				"user_image": row.user_image or "",
-				"presence": "online" if is_online else "offline",
-				"status": _status_of(row.name) if is_online and not _hides_details(row.name) else None,
-			}
-		)
+		chip = online.get(row.name)
+		hidden = bool(chip) and _hides_details(row.name)
+		person = {
+			"user": row.name,
+			"full_name": row.full_name or row.name,
+			"user_image": row.user_image or "",
+			"presence": "online" if chip else "offline",
+			"status": _status_of(row.name) if chip and not hidden else None,
+		}
+		if chip:
+			person["x"], person["y"] = chip["x"], chip["y"]
+			if not hidden:
+				places = places if places is not None else _places()
+				person["place"] = _place_at(places, chip["x"], chip["y"])
+		people.append(person)
 	# Online first, then by name.
 	people.sort(key=lambda p: (p["presence"] != "online", (p["full_name"] or "").lower()))
 	return people
+
+
+def _places():
+	"""Where people can be said to be (#2432): the meeting spaces, then the live spaces."""
+	return (
+		[a for a in _areas() if a.kind in MEETING_KINDS],
+		ophice_spaces.spaces(),
+	)
+
+
+def _place_at(places, x, y):
+	"""The name of the meeting space the chip at x, y stands in, else of its space, else ""."""
+	areas, spaces = places
+	cx, cy = x + 0.5, y + 0.5
+	area = next((a for a in areas if shapes.contains(a, cx, cy)), None)
+	if area:
+		return area.title
+	space = next(
+		(s for s in spaces if flt(s.x) <= cx < flt(s.x) + flt(s.width) and flt(s.y) <= cy < flt(s.y) + flt(s.height)),
+		None,
+	)
+	return space.space_name if space else ""
 
 
 @frappe.whitelist(methods=["POST"])

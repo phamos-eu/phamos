@@ -68,3 +68,8 @@ export function resultLine(person) {
 	if (status?.kind === "brb") return { icon: "coffee", label: "Be right back", note: status.note || "" }
 	return { icon: "", label: "Online", note: "" }
 }
+
+/** Where someone online stands (#2432): their meeting space or space, "" when unknown, hidden or offline. */
+export function resultPlace(person) {
+	return person?.presence === "online" ? person.place || "" : ""
+}

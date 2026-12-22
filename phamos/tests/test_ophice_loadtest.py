@@ -80,6 +80,27 @@ class TestOphiceLoadtest(FrappeTestCase):
 		loadtest._clean()
 		self.assertEqual(ophice._grid(), (8, 6))
 
+	def test_areas_lie_in_spaces_and_only_the_seeds_spaces_go(self):
+		# #2436: every area lies inside a space. The site's spaces are used where there is room,
+		# free land gets marked spaces of the seed; clean removes those and keeps the site's.
+		frappe.db.delete(ophice.AREA_DOCTYPE)
+		frappe.db.delete("Ophice Space Owner")
+		frappe.db.delete("Ophice Space")
+		frappe.db.set_default(ophice.GRID_KEY, json.dumps({"cols": 40, "rows": 25}))
+		frappe.local.ophice_grid = None
+		own = frappe.get_doc(
+			{"doctype": "Ophice Space", "space_name": "Team room", "space_type": "Office", "x": 0, "y": 0, "width": 8, "height": 6}
+		).insert(ignore_permissions=True)
+		loadtest._seed(areas=30, chips=0, viewer=False)
+		areas = frappe.get_all(ophice.AREA_DOCTYPE, filters={"name": ("in", loadtest._state()["areas"])}, fields=["space"])
+		self.assertEqual(len(areas), 30)
+		self.assertTrue(all(a.space for a in areas))
+		self.assertIn(own.name, {a.space for a in areas})
+		seeded = loadtest._state()["spaces"]
+		self.assertTrue(seeded)
+		loadtest._clean()
+		self.assertEqual(frappe.get_all("Ophice Space", pluck="name"), [own.name])
+
 	def test_second_seed_is_refused(self):
 		loadtest._seed(areas=1, chips=0, viewer=False)
 		self.assertRaises(frappe.ValidationError, loadtest._seed, areas=1, chips=0, viewer=False)

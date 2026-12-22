@@ -3148,6 +3148,13 @@ function onSearchPick(person, at) {
 	searched[person.user] = { user: person.user, full_name: person.full_name, user_image: person.user_image }
 	const chip = chipOnMap(person.user)
 	if (chip) lookAt({ x: chip.x + 0.5, y: chip.y + 0.5, person: chip })
+	else if (person.presence === "online" && Number.isFinite(person.x) && Number.isFinite(person.y)) {
+		// Online, but in a part of the map this page hasn't loaded (#2432): jump there, load that
+		// region (their chip and, from now on, their moves), then let the chip glow.
+		lookAt({ x: person.x + 0.5, y: person.y + 0.5 })
+		clearTimeout(regionTimer)
+		loadRegions().then(() => chipOnMap(person.user) && glow(person.user))
+	}
 	onPersonClick({ ...chip, ...person }, at)
 }
 
