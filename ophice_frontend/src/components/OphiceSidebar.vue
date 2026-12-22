@@ -5,13 +5,15 @@
 		(text size, meeting areas, background, debug). It replaced the top bar, so the map gets the
 		height. Folded it is a column of icons; unfolded it shows the names and what each one does.
 		Scrolls when the window is too small. Folded or not is remembered in this browser.
+		A solid card floating over the full-window map (#2447): folding it never moves the map.
 	-->
 	<aside
-		class="ophice-side flex h-full flex-shrink-0 flex-col overflow-y-auto overflow-x-hidden border-l border-outline-gray-2 bg-surface-white text-ink-gray-9"
+		class="ophice-side ophice-card ophice-z-cards absolute bottom-3 right-3 top-3 flex flex-col overflow-y-auto overflow-x-hidden text-ink-gray-9"
 		:class="collapsed ? 'w-16 items-center' : 'w-72'"
 		:aria-label="__('Ophice')"
 		data-testid="ophice-sidebar"
 		:data-collapsed="collapsed ? '1' : '0'"
+		data-no-pan
 	>
 		<!-- Head: unfold / fold -->
 		<div class="flex flex-shrink-0 items-center gap-2 pb-1 pt-3" :class="collapsed ? 'justify-center' : 'px-3'">
