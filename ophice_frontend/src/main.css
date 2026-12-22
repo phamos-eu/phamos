@@ -1,10 +1,40 @@
 @import "@spa/main.css";
 
 /*
- * frappe-ui dialogs (HeadlessUI portal, z-10 inside) above Ophice's floating panels: the menu on
- * my chip (z-50) opens the timesheet dialogs (#2101), and the meeting window and chats go up to z-[61].
+ * One layer order for Ophice (#2447), lowest first; src/utils/ophiceLayers.js has the same list
+ * (a test keeps them equal). A step within a layer: layer(name, step) there, at most ±9.
+ */
+:root {
+	--ophice-z-map: 0;
+	--ophice-z-map-overlay: 20;
+	--ophice-z-cards: 40;
+	--ophice-z-cockpit: 50;
+	--ophice-z-over-cockpit: 60;
+	--ophice-z-top: 80;
+}
+.ophice-z-map { z-index: var(--ophice-z-map); }
+.ophice-z-map-overlay { z-index: var(--ophice-z-map-overlay); }
+.ophice-z-cards { z-index: var(--ophice-z-cards); }
+.ophice-z-cockpit { z-index: var(--ophice-z-cockpit); }
+.ophice-z-over-cockpit { z-index: var(--ophice-z-over-cockpit); }
+.ophice-z-top { z-index: var(--ophice-z-top); }
+
+/*
+ * A floating card over the map (#2447): solid, no blur, rounded like the chat bubbles, a soft
+ * shadow; the colours of the chat window in light and dark mode.
+ */
+.ophice-card {
+	border: 1px solid var(--outline-gray-2);
+	border-radius: 0.75rem;
+	background: var(--surface-white);
+	box-shadow: 0 10px 30px -8px rgba(15, 23, 42, 0.25), 0 2px 6px rgba(15, 23, 42, 0.08);
+}
+
+/*
+ * frappe-ui dialogs (HeadlessUI portal, z-10 inside) above everything of Ophice: the menu on my
+ * chip opens the timesheet dialogs (#2101), and the meeting window and chats float over a cockpit.
  */
 #headlessui-portal-root {
 	position: relative;
-	z-index: 70;
+	z-index: var(--ophice-z-top);
 }

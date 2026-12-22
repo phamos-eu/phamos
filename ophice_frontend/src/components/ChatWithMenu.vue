@@ -2,7 +2,7 @@
 	<!-- Chat with someone (#2063): our direct message, or the channels we share. Opens Raven. -->
 	<div
 		ref="root"
-		class="fixed z-50 w-72 rounded-xl border border-outline-gray-2 bg-surface-white p-2 text-sm text-ink-gray-9 shadow-2xl"
+		class="fixed w-72 rounded-xl border border-outline-gray-2 bg-surface-white p-2 text-sm text-ink-gray-9 shadow-2xl"
 		:style="position"
 		role="dialog"
 		:aria-label="__('Chat with {0}', [person.full_name])"

@@ -12,7 +12,7 @@
 		<div
 			ref="root"
 			class="mini-map flex flex-col overflow-hidden rounded-xl border border-outline-gray-3 bg-surface-white text-ink-gray-9 outline-none focus:ring-2 focus:ring-outline-gray-4"
-			:class="floatTarget ? 'mini-map--floating' : isDocked ? 'fixed z-[60] shadow-sm' : 'fixed z-[60] shadow-2xl'"
+			:class="floatTarget ? 'mini-map--floating' : isDocked ? 'ophice-z-over-cockpit fixed shadow-sm' : 'ophice-z-over-cockpit fixed shadow-2xl'"
 			:style="floatTarget ? {} : panelStyle"
 			:data-layout="wide ? 'wide' : 'tall'"
 			:data-docked="isDocked ? '1' : null"
@@ -279,12 +279,12 @@
 	<!-- While moving or resizing: catches the pointer, so the cockpit page and the call (embedded
 	     pages, which swallow mouse moves) cannot make the panel jump. -->
 	<Teleport to="body">
-		<div v-if="grabbing" class="fixed inset-0 z-[80]" :style="{ cursor: grabbing }" data-testid="mini-map-grab-layer" />
+		<div v-if="grabbing" class="ophice-z-top fixed inset-0" :style="{ cursor: grabbing }" data-testid="mini-map-grab-layer" />
 		<!-- While it is dragged: where it docks again (#2155). -->
 		<div
 			v-if="moving && !isDocked"
-			class="pointer-events-none fixed z-[59] flex items-center justify-center rounded-xl border-2 border-dashed border-outline-gray-4 bg-surface-gray-1/80 px-4 text-center text-xs text-ink-gray-6 backdrop-blur-sm"
-			:style="dropStyle"
+			class="pointer-events-none fixed flex items-center justify-center rounded-xl border-2 border-dashed border-outline-gray-4 bg-surface-gray-1/80 px-4 text-center text-xs text-ink-gray-6 backdrop-blur-sm"
+			:style="{ ...dropStyle, zIndex: layer('over-cockpit', -1) }"
 			data-testid="mini-map-drop-zone"
 		>
 			{{ __("Drop here to dock the map") }}
@@ -293,6 +293,7 @@
 </template>
 
 <script setup>
+import { layer } from "../utils/ophiceLayers.js"
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from "vue"
 import { FeatherIcon } from "frappe-ui"
 import PopOutIcon from "./PopOutIcon.vue"

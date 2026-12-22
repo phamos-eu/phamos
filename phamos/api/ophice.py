@@ -20,6 +20,7 @@ not set them:
 	"ophice_dummies": [{"user": "chip-buddy@example.com", "x": 24, "y": 12}]
 """
 
+import functools
 import hashlib
 import html
 import json
@@ -134,6 +135,10 @@ EVENT_AREA_MESSAGE = "ophice_area_message"
 EVENT_AREA_BATCHES = "ophice_area_batches"
 # Chat batches (#2066): one per meeting; grace time after the area empties, then a Keep/Burn vote.
 BATCH_DOCTYPE = "Ophice Chat Batch"
+# A batch people can still write in.
+RUNNING = ("Open", "Ending")
+# How often a request that lost a deadlock is run again (#2453).
+DEADLOCK_RETRIES = 2
 BATCH_GRACE_MINUTES = 10
 BATCH_VOTE_HOURS = 24
 BATCHES_SHOWN = 20
@@ -241,6 +246,25 @@ def _request_grid():
 	if cached is None or cached[0] is not request:
 		cached = frappe.local.ophice_grid = (request, _grid())
 	return cached[1]
+
+
+def _retry_deadlock(fn):
+	"""Run a request again when MariaDB picked it as the victim of a deadlock (#2453). By then its
+	whole transaction is undone, so the second run starts from scratch. Only for whitelisted
+	functions that do all their work in this one transaction. Raven's own push and realtime events
+	of a new message are not undone: nothing after the message insert may take a lock."""
+
+	@functools.wraps(fn)
+	def wrapper(*args, **kwargs):
+		for _attempt in range(DEADLOCK_RETRIES):
+			try:
+				return fn(*args, **kwargs)
+			except frappe.QueryDeadlockError:
+				# Also drops queued realtime events and releases the named locks (_lock_pair).
+				frappe.db.rollback()
+		return fn(*args, **kwargs)
+
+	return wrapper
 
 
 @frappe.whitelist(methods=["POST"])
@@ -845,6 +869,7 @@ def remove_meeting_pin():
 
 
 @frappe.whitelist(methods=["POST"])
+@_retry_deadlock
 def save_my_position(x, y):
 	"""Remember where my chip stands; values outside the grid are moved onto its edge."""
 	_require_user()
@@ -1917,15 +1942,23 @@ def _burn_or_save(doc):
 
 
 def _each(rows, step, what):
-	"""Scheduler: one row at a time. A row that fails (deleted meanwhile, a concurrent save) is
-	rolled back to its savepoint and logged; the other rows still get done."""
+	"""Scheduler: one row at a time, each in its own transaction. A row that fails (deleted
+	meanwhile, a concurrent save) is rolled back and logged; the other rows still get done. The
+	commit after each row keeps the finished ones and lets go of their locks, so the job never
+	holds many chats at once while pages want them (#2453)."""
 	for row in rows:
 		try:
-			frappe.db.savepoint("ophice_row")
 			step(row)
+		except frappe.QueryDeadlockError:
+			# The next run, a minute later, does this row again. Only its name goes into the log: an
+			# encounter row says who met whom.
+			frappe.db.rollback()
+			name = getattr(row, "name", row)
+			frappe.logger("ophice").error(f"Scheduler: {what}: deadlock, trying again next run: {name}")
 		except Exception:
-			frappe.db.rollback(save_point="ophice_row")
+			frappe.db.rollback()
 			frappe.log_error(title=f"Ophice scheduler: {what}", reference_doctype=None)
+		frappe.db.commit()
 
 
 def burn_due_encounters():
@@ -1950,9 +1983,6 @@ def burn_due_encounters():
 		burn_if_still_due,
 		"burn encounter",
 	)
-	# Releases this round's pair locks, so the next round takes its own in order again (_by_pair).
-	frappe.db.commit()
-
 	def part_if_alone(doc):
 		if not (_position_of(doc.user_a) and _position_of(doc.user_b)):
 			doc = _locked(doc)
@@ -2379,13 +2409,25 @@ def _clean_text(text):
 
 
 def _running_batch_name(area_name, for_update=False):
-	return frappe.db.get_value(
-		BATCH_DOCTYPE,
-		{"area": area_name, "status": ("in", ("Open", "Ending"))},
-		"name",
-		order_by="creation desc",
-		for_update=for_update,
+	if not for_update:
+		return frappe.db.get_value(
+			BATCH_DOCTYPE, {"area": area_name, "status": ("in", RUNNING)}, "name", order_by="creation desc"
+		)
+	# Lock this area's rows (and the index gap next to them) only (#2453). Sorted by creation, MariaDB walks the creation index and
+	# locks the batches of the other areas on its way, which deadlocks with the scheduler. Without
+	# the index hint it may scan the whole table. The index is called `area` or `area_index`,
+	# depending on whether it came with the table or later.
+	batch = frappe.qb.DocType(BATCH_DOCTYPE)
+	query = (
+		frappe.qb.from_(batch)
+		.select(batch.name, batch.creation)
+		.where((batch.area == area_name) & batch.status.isin(RUNNING))
+		.for_update()
 	)
+	if index := frappe.db.get_column_index(f"tab{BATCH_DOCTYPE}", "area"):
+		query = query.force_index(index.Key_name)
+	rows = query.run(as_dict=True)
+	return max(rows, key=lambda row: row.creation).name if rows else None
 
 
 def _new_batch(area):
@@ -2531,6 +2573,7 @@ def _notify_batch(batch_or_area, extra=()):
 
 
 @frappe.whitelist(methods=["POST"])
+@_retry_deadlock
 def get_area_chat(area):
 	"""The chat of the area I stand in: its mode and its batches (kept ones and the running one)."""
 	_require_user()
@@ -2547,6 +2590,7 @@ def get_area_chat(area):
 
 
 @frappe.whitelist(methods=["POST"])
+@_retry_deadlock
 def send_area_message(area, text):
 	"""Write into the chat of the area I stand in; everyone in the area gets it right away."""
 	_require_user()
@@ -2560,6 +2604,8 @@ def send_area_message(area, text):
 		after_commit = False
 	else:
 		batch = _current_batch(doc, create=True)
+		# The last step that may take a lock: Raven sends its push and "message_created" event from
+		# here without waiting for the commit, so a deadlock after it would send them twice.
 		message = frappe.get_doc(
 			{
 				"doctype": "Raven Message",
@@ -2736,8 +2782,16 @@ def _settle_batches():
 			_burn_batch(batch)
 
 	def end_vote(name):
-		if frappe.db.exists(BATCH_DOCTYPE, name):
-			_decide_vote(frappe.get_doc(BATCH_DOCTYPE, name, for_update=True), timed_out=True)
+		if not frappe.db.exists(BATCH_DOCTYPE, name):
+			return
+		batch = frappe.get_doc(BATCH_DOCTYPE, name, for_update=True)
+		if not batch.vote_until or get_datetime(batch.vote_until) > now:
+			return  # decided meanwhile, perhaps with a new vote running
+		if batch.status == "Ending" and batch.grace_until and get_datetime(batch.grace_until) <= now:
+			# end_grace failed for it just now. It decides first whether the chat is kept, because a
+			# kept chat needs more votes to be burned (_decide_vote). The next run does both.
+			return
+		_decide_vote(batch, timed_out=True)
 
 	_each(frappe.get_all(BATCH_DOCTYPE, filters={"status": "Open"}, pluck="name"), check_open, "open batch")
 	_each(
