@@ -86,8 +86,10 @@ class TestCockpitChat(FrappeTestCase):
 		self.assertEqual([m["text"] for m in state["messages"]], ["Chat of the General Management Cockpit"])
 
 		frappe.set_user(COLLEAGUE)
-		self.assertEqual(gm.open_cockpit_chat()["channel"], channel.name)
+		state = gm.open_cockpit_chat()
+		self.assertEqual(state["channel"], channel.name)
 		self.assertEqual(_members(channel.name), {MANAGER, COLLEAGUE})
+		self.assertEqual({m["user"] for m in state["members"]}, {MANAGER, COLLEAGUE})
 		self.assertEqual(frappe.db.count("Raven Channel", {"linked_doctype": "Department", "linked_document": self.department}), 1)
 
 	def test_messages_and_threads(self):

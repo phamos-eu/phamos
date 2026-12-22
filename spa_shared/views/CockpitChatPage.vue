@@ -16,7 +16,8 @@
 			<FeatherIcon name="message-circle" class="h-8 w-8 text-ink-gray-4" />
 			{{ __("The chat is off on this site (Raven or Issue Chat in phamos Settings).") }}
 		</div>
-		<div v-else class="flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-1.5">
+		<div v-else class="flex min-h-0 w-full max-w-5xl flex-1 gap-3">
+		<div class="flex min-h-0 min-w-0 flex-1 flex-col gap-1.5">
 			<div class="flex flex-shrink-0 justify-end">
 				<a
 					:href="state.url"
@@ -46,6 +47,19 @@
 				@close-thread="thread = null"
 			/>
 		</div>
+		<!-- Who is in the chat: their Ophice chips, me with my ring. -->
+		<aside class="flex w-44 flex-shrink-0 flex-col gap-1.5" :aria-label="__('People in this chat')">
+			<p class="flex-shrink-0 px-1 pt-1 text-xs font-medium text-ink-gray-6">
+				{{ __("In this chat ({0})", [members.length]) }}
+			</p>
+			<ul class="cockpit-chat__people min-h-0 flex-1 overflow-y-auto rounded-lg border border-outline-gray-2 bg-surface-white px-2 py-3 dark:bg-surface-gray-2" data-testid="cockpit-chat-people">
+				<li v-for="p in members" :key="p.user" class="flex flex-col items-center gap-1 pb-5" :title="p.full_name">
+					<ChipFigure :user="p.user" :label="p.full_name" :image="p.image" :ring="p.user === me" />
+					<span class="mt-4 w-full truncate text-center text-xs text-ink-gray-7">{{ p.full_name }}</span>
+				</li>
+			</ul>
+		</aside>
+		</div>
 	</div>
 </template>
 
@@ -53,6 +67,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from "vue"
 import { call, FeatherIcon, toast } from "frappe-ui"
 import ChannelChat from "@spa/components/ChannelChat.vue"
+import ChipFigure from "@spa/components/ChipFigure.vue"
 import { useDocRealtime } from "@spa/composables/useDocRealtime.js"
 import { sessionUser } from "@spa/session.js"
 import { __ } from "@spa/utils/i18n.js"
@@ -81,6 +96,7 @@ const names = computed(() => {
 	return map
 })
 const nameOf = (user) => names.value[user] || user
+const members = computed(() => state.value?.members || [])
 
 function failed(e) {
 	toast({ title: e?.messages?.[0] || e?.message || String(e), icon: "alert-circle" })
@@ -99,7 +115,7 @@ async function refresh() {
 	if (!state.value?.enabled) return
 	try {
 		const next = await call(`${props.api}.get_cockpit_chat_messages`)
-		state.value = { ...state.value, messages: next.messages }
+		state.value = { ...state.value, messages: next.messages, members: next.members }
 		const open = thread.value
 		if (open && !open.loading) {
 			const data = await call(`${props.api}.get_cockpit_chat_thread`, { message: open.root.name })

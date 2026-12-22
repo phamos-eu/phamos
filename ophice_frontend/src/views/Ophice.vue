@@ -949,7 +949,7 @@
 <script setup>
 import { computed, getCurrentInstance, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue"
 import { Button, call, FeatherIcon, toast } from "frappe-ui"
-import ChipFigure from "../components/ChipFigure.vue"
+import ChipFigure from "@spa/components/ChipFigure.vue"
 import EncounterBubble from "../components/EncounterBubble.vue"
 import BurnNotice from "../components/BurnNotice.vue"
 import BatchNotice from "../components/BatchNotice.vue"

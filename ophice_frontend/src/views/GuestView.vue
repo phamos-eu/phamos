@@ -232,7 +232,7 @@ import { imagePlacement } from "../utils/ophiceView.js"
 import { clipPath, nearestInside, shapeOf, svgPoints } from "../utils/ophiceShapes.js"
 import { Button, call, FeatherIcon, FormControl, toast } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
-import ChipFigure from "../components/ChipFigure.vue"
+import ChipFigure from "@spa/components/ChipFigure.vue"
 import GuestChat from "../components/GuestChat.vue"
 import VideoCall from "../components/VideoCall.vue"
 

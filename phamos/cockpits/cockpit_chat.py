@@ -66,7 +66,24 @@ def _state(key, channel):
 		"channel": channel,
 		"url": issue_chat.channel_url(frappe.db.get_value("Raven Channel", channel, "workspace"), channel),
 		"messages": oc._messages(channel),
+		"members": _members(channel),
 	}
+
+
+def _members(channel):
+	"""The people in the chat (no bots), by name: their chips beside it."""
+	raven_users = frappe.get_all("Raven Channel Member", filters={"channel_id": channel}, pluck="user_id")
+	if not raven_users:
+		return []
+	people = frappe.get_all(
+		"Raven User",
+		filters={"name": ("in", raven_users), "type": "User"},
+		fields=["user", "full_name", "user_image"],
+	)
+	return sorted(
+		({"user": p.user, "full_name": p.full_name or p.user, "image": p.user_image or ""} for p in people),
+		key=lambda p: p["full_name"].lower(),
+	)
 
 
 def open_chat(key):
