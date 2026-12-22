@@ -246,6 +246,7 @@ import { __ } from "@spa/utils/i18n.js"
 import VideoCall from "./VideoCall.vue"
 import PipTip from "./PipTip.vue"
 import { canFloat } from "../utils/pip.js"
+import { layer } from "../utils/ophiceLayers.js"
 
 const props = defineProps({
 	/** In the meeting's tiles (#2091): the title bar drags it onto another tile, no free resizing. */
@@ -342,7 +343,7 @@ const box = computed(() => ({
 	width: `${px.value.w}px`,
 	height: `${px.value.h}px`,
 	...(dragShift.value
-		? { transform: `translate(${dragShift.value.dx}px, ${dragShift.value.dy}px)`, opacity: 0.85, zIndex: 60 }
+		? { transform: `translate(${dragShift.value.dx}px, ${dragShift.value.dy}px)`, opacity: 0.85, zIndex: layer("over-cockpit") }
 		: {}),
 }))
 
