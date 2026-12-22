@@ -201,6 +201,13 @@ def send_cockpit_chat_message(text):
 
 @frappe.whitelist()
 @_require_access
+def get_cockpit_chat_direct_messages(user):
+	"""My existing direct message with someone in the cockpit's chat (read only)."""
+	return cockpit_chat.get_direct_messages(CHAT_KEY, user)
+
+
+@frappe.whitelist()
+@_require_access
 def get_cockpit_chat_thread(message):
 	return cockpit_chat.get_thread(CHAT_KEY, message)
 

@@ -59,7 +59,7 @@
 import { computed } from "vue"
 import UserAvatar from "@spa/components/UserAvatar.vue"
 import { __ } from "@spa/utils/i18n.js"
-import { ringHue as hueOf } from "@spa/utils/channelChat.js"
+import { ringHue as hueOf } from "../utils/ophiceColor.js"
 
 const props = defineProps({
 	user: { type: String, default: "" },

@@ -71,7 +71,10 @@ def _state(key, channel):
 
 
 def _members(channel):
-	"""The people in the chat (no bots), by name: their chips beside it."""
+	"""The people in the chat (no bots), by name: their chips beside it, with their status as in
+	Ophice (online there, away or be right back) and whether I have a direct message with them."""
+	from phamos.api import ophice
+
 	raven_users = frappe.get_all("Raven Channel Member", filters={"channel_id": channel}, pluck="user_id")
 	if not raven_users:
 		return []
@@ -80,10 +83,58 @@ def _members(channel):
 		filters={"name": ("in", raven_users), "type": "User"},
 		fields=["user", "full_name", "user_image"],
 	)
+	online = {chip["user"] for chip in ophice._online()}
+	with_dm = _dm_partners()
 	return sorted(
-		({"user": p.user, "full_name": p.full_name or p.user, "image": p.user_image or ""} for p in people),
+		(
+			{
+				"user": p.user,
+				"full_name": p.full_name or p.user,
+				"image": p.user_image or "",
+				"online": p.user in online,
+				"status": ophice._status_of(p.user),
+				"has_dm": p.user in with_dm,
+			}
+			for p in people
+		),
 		key=lambda p: p["full_name"].lower(),
 	)
+
+
+def _dm_partners():
+	"""The people I have a direct message with in Raven."""
+	me = frappe.session.user
+	rows = frappe.get_all(
+		"Raven Channel",
+		filters={"is_direct_message": 1},
+		or_filters={"dm_user_1": me, "dm_user_2": me},
+		fields=["dm_user_1", "dm_user_2"],
+	)
+	return {r.dm_user_2 if r.dm_user_1 == me else r.dm_user_1 for r in rows}
+
+
+def get_direct_messages(key, user):
+	"""My existing direct message with someone in the cockpit's chat: its latest messages (oldest
+	first), or none. Read only; it opens in Raven to write."""
+	channel = _channel(key)
+	members = {m["user"] for m in _members(channel)}
+	me = frappe.session.user
+	if user not in members or user == me:
+		frappe.throw(_("{0} is not in this chat.").format(frappe.utils.get_fullname(user)), frappe.PermissionError)
+	dm_1, dm_2 = (me, user) if me > user else (user, me)
+	dm = frappe.db.get_value(
+		"Raven Channel", {"is_direct_message": 1, "dm_user_1": dm_1, "dm_user_2": dm_2}, ["name", "workspace"], as_dict=True
+	)
+	if not dm:
+		return {"user": user, "full_name": frappe.utils.get_fullname(user), "channel": None, "messages": []}
+	return {
+		"user": user,
+		"full_name": frappe.utils.get_fullname(user),
+		"channel": dm.name,
+		# a DM has no workspace; Raven opens it under any
+		"url": issue_chat.channel_url(dm.workspace or frappe.db.get_value("Raven Channel", channel, "workspace"), dm.name),
+		"messages": oc._messages(dm.name),
+	}
 
 
 def open_chat(key):

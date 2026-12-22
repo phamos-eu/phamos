@@ -125,3 +125,29 @@ class TestCockpitChat(FrappeTestCase):
 			frappe.get_doc({"doctype": "Raven Channel Member", "channel_id": channel_id, "user_id": outsider}).insert(
 				ignore_permissions=True
 			)
+
+	def test_status_and_existing_direct_messages_of_the_people_in_it(self):
+		frappe.set_user(COLLEAGUE)
+		gm.open_cockpit_chat()
+		frappe.set_user(MANAGER)
+		people = {m["user"]: m for m in gm.open_cockpit_chat()["members"]}
+		self.assertEqual(set(people), {MANAGER, COLLEAGUE})
+		self.assertIn("online", people[COLLEAGUE])
+		self.assertIn("status", people[COLLEAGUE])
+		self.assertFalse(people[COLLEAGUE]["has_dm"])
+		self.assertIsNone(gm.get_cockpit_chat_direct_messages(COLLEAGUE)["channel"])
+
+		from raven.api.raven_channel import create_direct_message_channel
+
+		dm = create_direct_message_channel(COLLEAGUE)
+		frappe.get_doc({"doctype": "Raven Message", "channel_id": dm, "message_type": "Text", "text": "<p>Lunch?</p>"}).insert()
+		self.assertTrue({m["user"]: m for m in gm.get_cockpit_chat_messages()["members"]}[COLLEAGUE]["has_dm"])
+		got = gm.get_cockpit_chat_direct_messages(COLLEAGUE)
+		self.assertEqual(got["channel"], dm)
+		self.assertEqual([m["text"] for m in got["messages"]], ["Lunch?"])
+
+		# only people in this chat, and not myself
+		with self.assertRaises(frappe.PermissionError):
+			gm.get_cockpit_chat_direct_messages(OUTSIDER)
+		with self.assertRaises(frappe.PermissionError):
+			gm.get_cockpit_chat_direct_messages(MANAGER)

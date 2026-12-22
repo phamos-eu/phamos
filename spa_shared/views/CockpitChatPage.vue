@@ -16,7 +16,7 @@
 			<FeatherIcon name="message-circle" class="h-8 w-8 text-ink-gray-4" />
 			{{ __("The chat is off on this site (Raven or Issue Chat in phamos Settings).") }}
 		</div>
-		<div v-else class="flex min-h-0 w-full max-w-5xl flex-1 gap-3">
+		<div v-else class="flex min-h-0 w-full max-w-6xl flex-1 gap-3">
 		<div class="flex min-h-0 min-w-0 flex-1 flex-col gap-1.5">
 			<div class="flex flex-shrink-0 justify-end">
 				<a
@@ -47,15 +47,70 @@
 				@close-thread="thread = null"
 			/>
 		</div>
-		<!-- Who is in the chat: their Ophice chips, me with my ring. -->
-		<aside class="flex w-44 flex-shrink-0 flex-col gap-1.5" :aria-label="__('People in this chat')">
+		<!-- My existing direct message with the person picked on the right (read only; Raven to write). -->
+		<section
+			v-if="dm"
+			class="cockpit-chat__dm flex w-80 flex-shrink-0 flex-col rounded-lg text-xs text-white"
+			:aria-label="__('Direct messages with {0}', [dm.full_name])"
+			data-testid="cockpit-chat-dm"
+		>
+			<header class="flex flex-shrink-0 items-center gap-1.5 border-b border-white/15 px-2.5 py-1 font-semibold">
+				<FeatherIcon name="user" class="h-3 w-3 flex-shrink-0" />
+				<span class="min-w-0 flex-1 truncate">{{ __("Direct messages with {0}", [dm.full_name]) }}</span>
+				<a
+					v-if="dm.url"
+					:href="dm.url"
+					target="_blank"
+					rel="noopener"
+					class="rounded p-0.5 hover:bg-white/15"
+					:title="__('Open in Raven, to write')"
+				>
+					<FeatherIcon name="external-link" class="h-3 w-3" />
+				</a>
+				<button type="button" class="rounded p-0.5 hover:bg-white/15" :title="__('Close')" @click="dm = null">
+					<FeatherIcon name="x" class="h-3 w-3" />
+				</button>
+			</header>
+			<div ref="dmList" class="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 py-1.5">
+				<p v-if="dm.loading" class="opacity-70">{{ __("Loading…") }}</p>
+				<p v-else-if="!dm.channel" class="opacity-70">{{ __("No direct messages with {0} yet.", [dm.full_name]) }}</p>
+				<ChannelChatMessage v-for="m in dm.messages" v-else :key="m.name" :message="m" :me="me" :name-of="nameOf" />
+			</div>
+		</section>
+		<!-- Who is in the chat: their chips as in the Ophice people sidebar, with their status. A click
+		     shows my direct messages with them. -->
+		<aside class="flex w-56 flex-shrink-0 flex-col gap-1.5" :aria-label="__('People in this chat')">
 			<p class="flex-shrink-0 px-1 pt-1 text-xs font-medium text-ink-gray-6">
 				{{ __("In this chat ({0})", [members.length]) }}
 			</p>
-			<ul class="cockpit-chat__people min-h-0 flex-1 overflow-y-auto rounded-lg border border-outline-gray-2 bg-surface-white px-2 py-3 dark:bg-surface-gray-2" data-testid="cockpit-chat-people">
-				<li v-for="p in members" :key="p.user" class="flex flex-col items-center gap-1 pb-5" :title="p.full_name">
-					<ChipFigure :user="p.user" :label="p.full_name" :image="p.image" :ring="p.user === me" />
-					<span class="mt-4 w-full truncate text-center text-xs text-ink-gray-7">{{ p.full_name }}</span>
+			<ul
+				class="min-h-0 flex-1 overflow-y-auto rounded-lg border border-outline-gray-2 bg-surface-white px-1.5 py-1.5 dark:bg-surface-gray-2"
+				data-testid="cockpit-chat-people"
+			>
+				<li v-for="p in members" :key="p.user">
+					<button
+						type="button"
+						class="flex w-full items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left hover:bg-surface-gray-2 disabled:cursor-default disabled:hover:bg-transparent"
+						:class="{ 'bg-surface-gray-3 ring-1 ring-inset ring-outline-gray-3': dm?.user === p.user }"
+						:disabled="p.user === me"
+						:title="p.user === me ? '' : __('Show your direct messages with {0}', [p.full_name])"
+						data-testid="cockpit-chat-person"
+						@click="showDm(p)"
+					>
+						<PersonChip :person="p" :me="me" />
+						<span class="min-w-0 flex-1">
+							<span class="block truncate text-sm text-ink-gray-9">
+								{{ p.full_name }}<span v-if="p.user === me" class="text-ink-gray-5"> ({{ __("you") }})</span>
+							</span>
+							<span class="block truncate text-xs text-ink-gray-5">{{ statusLine(p) }}</span>
+						</span>
+						<FeatherIcon
+							v-if="p.has_dm && p.user !== me"
+							name="message-square"
+							class="h-3.5 w-3.5 flex-shrink-0 text-ink-gray-5"
+							:aria-label="__('You have direct messages')"
+						/>
+					</button>
 				</li>
 			</ul>
 		</aside>
@@ -64,10 +119,12 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from "vue"
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue"
 import { call, FeatherIcon, toast } from "frappe-ui"
 import ChannelChat from "@spa/components/ChannelChat.vue"
-import ChipFigure from "@spa/components/ChipFigure.vue"
+import ChannelChatMessage from "@spa/components/ChannelChatMessage.vue"
+import PersonChip from "@spa/components/PersonChip.vue"
+import { statusLine } from "@spa/utils/channelChat.js"
 import { useDocRealtime } from "@spa/composables/useDocRealtime.js"
 import { sessionUser } from "@spa/session.js"
 import { __ } from "@spa/utils/i18n.js"
@@ -97,6 +154,24 @@ const names = computed(() => {
 })
 const nameOf = (user) => names.value[user] || user
 const members = computed(() => state.value?.members || [])
+
+/** My direct messages with someone in the chat: { user, full_name, channel, url, messages, loading } or null */
+const dm = ref(null)
+const dmList = ref(null)
+async function showDm(person) {
+	if (person.user === me) return
+	if (dm.value?.user === person.user) return (dm.value = null)
+	dm.value = { user: person.user, full_name: person.full_name, channel: null, messages: [], loading: true }
+	try {
+		const data = await call(`${props.api}.get_cockpit_chat_direct_messages`, { user: person.user })
+		if (dm.value?.user !== person.user) return
+		dm.value = { ...data, loading: false }
+		nextTick(() => dmList.value && (dmList.value.scrollTop = dmList.value.scrollHeight))
+	} catch (e) {
+		if (dm.value?.user === person.user) dm.value = null
+		failed(e)
+	}
+}
 
 function failed(e) {
 	toast({ title: e?.messages?.[0] || e?.message || String(e), icon: "alert-circle" })
@@ -198,3 +273,12 @@ onBeforeUnmount(() => {
 	clearTimeout(refreshTimer)
 })
 </script>
+
+<style scoped>
+/* As the cockpit chat beside it (ChannelChat, solid). */
+.cockpit-chat__dm {
+	background: hsl(210 30% 14%);
+	border: 1px solid hsl(210 40% 30%);
+	text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6);
+}
+</style>
