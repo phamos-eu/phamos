@@ -2991,7 +2991,7 @@ Drag your chip to the entrance to come in,"Ziehen Sie Ihren Chip zum Eingang, um
 Your chip: drag it to the entrance,Ihr Chip: zum Eingang ziehen
 Tell us your name first.,Bitte zuerst Ihren Namen angeben.
 Coming in…,Sie kommen herein …
-"Privacy: we use your name and where your chip stands only for this visit. Chats are not stored for long. Video runs through Jitsi. Your visit ends when you close this page, after 12 hours at the latest.","Datenschutz: Ihren Namen und den Ort Ihres Chips verwenden wir nur für diesen Besuch. Chats werden nicht lange gespeichert. Video läuft über Jitsi. Ihr Besuch endet, wenn Sie diese Seite schließen, spätestens nach 12 Stunden."
+"Privacy: we use your name and where your chip stands only for this visit. Chats are not stored for long. Video runs through Jitsi. Your visit ends when you close this page or click “End my visit”, after 12 hours at the latest.","Datenschutz: Ihren Namen und den Ort Ihres Chips verwenden wir nur für diesen Besuch. Chats werden nicht lange gespeichert. Video läuft über Jitsi. Ihr Besuch endet, wenn Sie diese Seite schließen oder auf „Besuch beenden“ klicken, spätestens nach 12 Stunden."
 Something went wrong. Please try again.,Etwas ist schiefgegangen. Bitte versuchen Sie es noch einmal.
 Almost: drop your chip right on the entrance.,Fast: Lassen Sie Ihren Chip genau auf dem Eingang los.
 Guest · {0},Gast · {0}
@@ -4997,3 +4997,5 @@ Target {0},Ziel {0}
 Offline,Offline
 No one found,Niemand gefunden
 Go to their flag,Zu ihrer Flagge
+End my visit,Besuch beenden
+Click again to end,Zum Beenden nochmal klicken
