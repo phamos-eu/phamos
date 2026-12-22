@@ -253,3 +253,26 @@ class TestCockpitChat(FrappeTestCase):
 
 		with self.assertRaises(frappe.ValidationError):
 			api.open_cockpit_chat("no-such-cockpit")
+
+	def test_the_team_cockpit_shows_the_chat_of_its_team(self):
+		from unittest.mock import patch
+
+		team = frappe.db.exists("Team", "Cockpit Chat Test Team") or (
+			frappe.get_doc({"doctype": "Team", "team_name": "Cockpit Chat Test Team"}).insert(ignore_permissions=True).name
+		)
+		teams = "phamos.cockpits.teams"
+		# General Management may open every team's chat (#1978); the team has no people of its own here.
+		with patch(f"{teams}.available_teams", return_value=[team]), patch(f"{teams}.active_team", return_value=team):
+			frappe.set_user(MANAGER)
+			state = api.open_cockpit_chat("team")
+			channel = frappe.get_doc("Raven Channel", state["channel"])
+			# the team chat of #1978: the same channel the team's chat button opens
+			self.assertEqual((channel.linked_doctype, channel.linked_document), ("Team", team))
+			self.assertEqual(state["title"], f"Chat of team {team}")
+			api.send_cockpit_chat_message("team", "Stand-up moved to 9:30")
+			self.assertEqual(api.get_cockpit_chat_messages("team")["messages"][-1]["text"], "Stand-up moved to 9:30")
+		# someone with no team may not use it
+		with patch(f"{teams}.available_teams", return_value=[]):
+			frappe.set_user(OUTSIDER)
+			with self.assertRaises(frappe.PermissionError):
+				api.open_cockpit_chat("team")
