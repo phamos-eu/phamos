@@ -371,6 +371,34 @@
 					{{ selectedUsers.length === 1 ? selectedPeople[0]?.full_name : __("{0} people", [selectedUsers.length]) }}
 				</span>
 				<GoToButton up :disabled="!selectedOnMap.length" @go="(mode) => goTo(selectedOnMap, mode)" />
+				<!-- Chat with the people selected (#2467): our DM, or the channel of exactly us. Guests have
+				     no Raven; they are left out. -->
+				<span class="flex items-center" data-testid="selection-chat-group">
+					<Button
+						size="sm"
+						variant="subtle"
+						:disabled="!selectedChatUsers.length || selectionChat.opening.value"
+						:title="selectedChatUsers.length ? __('Chat with the people selected') : __('Guests have no Raven chat')"
+						class="whitespace-nowrap rounded-r-none"
+						data-testid="selection-chat"
+						@click="selectionChat.open(selectedChatUsers)"
+					>
+						<template #prefix><FeatherIcon name="message-circle" class="h-3.5 w-3.5" /></template>
+						{{ __("Chat") }}
+					</Button>
+					<Button
+						size="sm"
+						variant="subtle"
+						:disabled="!selectedChatUsers.length || selectionChat.opening.value"
+						:title="__('New chat: another chat with the same people, for a separate topic')"
+						:aria-label="__('New chat')"
+						class="rounded-l-none border-l border-outline-gray-2"
+						data-testid="selection-new-chat"
+						@click="selectionChat.openNew(selectedChatUsers)"
+					>
+						<FeatherIcon name="plus" class="h-3.5 w-3.5" />
+					</Button>
+				</span>
 				<Button
 					size="sm"
 					variant="subtle"
@@ -836,6 +864,30 @@
 				@open-thread="(m) => channelChats.openThread(myChannelSpace.name, m)"
 				@close-thread="channelChats.closeThread"
 			/>
+			<!-- The chat with the people selected (#2467), bottom right until dragged. -->
+			<ChannelChat
+				v-if="me && selectionChat.chat.value"
+				:key="selectionChat.chat.value.channel"
+				:messages="selectionChat.chat.value.messages"
+				:title="selectionChat.chat.value.label"
+				:people="selectionChat.chat.value.people.filter((p) => p.user !== me.user)"
+				:raven-url="selectionChat.chat.value.url"
+				:me="me.user"
+				:sending="selectionChat.sending.value"
+				:name-of="nameOf"
+				:on-send="selectionChat.send"
+				:thread="selectionChat.thread.value"
+				:on-reply="selectionChat.reply"
+				:focus-token="selectionChat.focusToken.value"
+				:placeholder="__('Write to {0}… (Enter)', [selectionChat.chat.value.label])"
+				corner="right"
+				storage-key="selection_chat"
+				closable
+				data-testid="selection-chat-box"
+				@close="selectionChat.close"
+				@open-thread="selectionChat.openThread"
+				@close-thread="selectionChat.closeThread"
+			/>
 			<!-- Zoom (#2089): per person, remembered in this browser. -->
 			<div
 				class="ophice-zoom absolute z-30 flex items-center gap-0.5 rounded-lg border border-outline-gray-2 bg-surface-white/95 p-0.5 text-xs shadow"
@@ -942,6 +994,8 @@
 			@close="chatWith = null"
 			@go="(mode) => goTo([chatWith.person.user], mode)"
 			@pin="startPinPlacing([chatWith.person.user])"
+			@open-dm="selectionChat.open([chatWith.person.user])"
+			@open-channel="selectionChat.openChannel"
 		/>
 	</div>
 </template>
@@ -1002,6 +1056,7 @@ import UserAvatar from "@spa/components/UserAvatar.vue"
 import StatusTag from "../components/StatusTag.vue"
 import ChannelChat from "../components/ChannelChat.vue"
 import { useChannelSpaces } from "../composables/useChannelSpaces.js"
+import { useSelectionChat } from "../composables/useSelectionChat.js"
 import StatusMenu from "../components/StatusMenu.vue"
 import MyTimesheet from "../components/MyTimesheet.vue"
 import { __ } from "@spa/utils/i18n.js"
@@ -3060,6 +3115,8 @@ const selectedPeople = computed(() =>
 	selectedUsers.value.map((user) => people.value.find((p) => p.user === user) || others.value.find((o) => o.user === user) || { user, full_name: user })
 )
 const selectedOnMap = computed(() => selectedUsers.value.filter(isOnMap))
+// Who of them a chat can take: no guests (they have no Raven); the server leaves out the rest.
+const selectedChatUsers = computed(() => selectedPeople.value.filter((p) => !p.guest).map((p) => p.user))
 
 /**
  * A person was clicked. `order`: the users in the list's order (for Shift ranges);
@@ -3680,6 +3737,9 @@ watch(
 	(now, before) => before !== undefined && channelChats.reload()
 )
 onBeforeUnmount(() => channelChats.stop())
+// The chat with the people selected (#2467): any Raven channel I may read, in its own box.
+const selectionChat = useSelectionChat(socket)
+onBeforeUnmount(() => selectionChat.stop())
 
 async function saveStatus(values) {
 	try {
@@ -4295,6 +4355,7 @@ function measure() {
 
 onMounted(async () => {
 	channelChats.start()
+	selectionChat.start()
 	measure()
 	resizeObserver = new ResizeObserver(measure)
 	if (stage.value) resizeObserver.observe(stage.value)
