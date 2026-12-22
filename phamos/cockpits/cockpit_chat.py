@@ -65,7 +65,11 @@ def get_chat(key, name):
 
 def ensure_chat(key, name):
 	"""Create or join the cockpit's chat. The caller has checked that the user may open the cockpit."""
-	return issue_chat.ensure_chat(_department_doc(key, name), intro=_("Chat of the {0} Cockpit").format(_(_cockpit(key)["label"])))
+	return issue_chat.ensure_chat(
+		_department_doc(key, name),
+		intro=_("Chat of the {0} Cockpit").format(_(_cockpit(key)["label"])),
+		channel_name=f"{key}-cockpit",
+	)
 
 
 def cockpits_of_department(department):

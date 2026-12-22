@@ -81,6 +81,7 @@ class TestCockpitChat(FrappeTestCase):
 		state = gm.ensure_department_chat(self.department)
 		channel = frappe.get_doc("Raven Channel", state["channel_id"])
 		self.assertEqual(channel.type, "Private")
+		self.assertEqual(channel.channel_name, "general-management-cockpit")
 		self.assertEqual((channel.linked_doctype, channel.linked_document), ("Department", self.department))
 		self.assertEqual(_members(channel.name), {MANAGER})
 		self.assertTrue(state["is_member"])

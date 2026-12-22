@@ -470,11 +470,12 @@ def get_chat(doc):
 	return state
 
 
-def ensure_chat(doc, intro=None):
+def ensure_chat(doc, intro=None, channel_name=None):
 	"""Get or create the record's chat and make the session user, owner and assignees members.
 
 	"Start chat" and "Join chat" both end here, so it is safe to call again. `intro`: the first
-	line of a new chat, instead of the one per record type.
+	line of a new chat, instead of the one per record type (also its description). `channel_name`:
+	the new chat's name in Raven, instead of "<doctype>-<name>".
 	"""
 	_require_chat_doctype(doc.doctype)
 	_require_enabled()
@@ -492,7 +493,7 @@ def ensure_chat(doc, intro=None):
 	channel = find_channel(doc.doctype, doc.name, for_update=True)
 	created = False
 	if not channel:
-		channel = _create_channel(doc)
+		channel = _create_channel(doc, name=channel_name, description=intro)
 		created = True
 
 	users = [frappe.session.user] + _record_users(doc)
@@ -567,13 +568,13 @@ def send_as_bot(bot, channel_id, html):
 		frappe.db.set_value("Raven Message", message, "owner", bot.raven_user, update_modified=False)
 	return message
 
-def _create_channel(doc):
+def _create_channel(doc, name=None, description=None):
 	workspace = _resolve_workspace()
 	channel = frappe.get_doc(
 		{
 			"doctype": "Raven Channel",
-			"channel_name": f"{doc.doctype}-{doc.name}",
-			"channel_description": f"{doc.name}: {_doc_title(doc)}"[:140],
+			"channel_name": name or f"{doc.doctype}-{doc.name}",
+			"channel_description": (description or f"{doc.name}: {_doc_title(doc)}")[:140],
 			"type": "Private",
 			"workspace": workspace,
 			"linked_doctype": doc.doctype,
