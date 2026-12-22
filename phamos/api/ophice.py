@@ -2604,6 +2604,8 @@ def send_area_message(area, text):
 		after_commit = False
 	else:
 		batch = _current_batch(doc, create=True)
+		# The last step that may take a lock: Raven sends its push and "message_created" event from
+		# here without waiting for the commit, so a deadlock after it would send them twice.
 		message = frappe.get_doc(
 			{
 				"doctype": "Raven Message",
