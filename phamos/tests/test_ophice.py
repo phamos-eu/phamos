@@ -2310,3 +2310,66 @@ class OphiceFlagTestCase(FrappeTestCase):
 			ophice.set_my_flag(1, 1)
 		with self.assertRaises(frappe.PermissionError):
 			ophice.take_down_my_flag()
+
+
+class OphiceDeadlockTestCase(FrappeTestCase):
+	"""#2453: a request or scheduler row that loses a deadlock does not fail for the user."""
+
+	def _failing(self, times):
+		calls = []
+
+		@ophice._retry_deadlock
+		def request(area):
+			calls.append(area)
+			if len(calls) <= times:
+				raise frappe.QueryDeadlockError
+			return "done"
+
+		return request, calls
+
+	def test_request_runs_again_after_a_deadlock(self):
+		request, calls = self._failing(ophice.DEADLOCK_RETRIES)
+		with patch.object(frappe.db, "rollback") as rollback:
+			self.assertEqual(request("A1"), "done")
+		self.assertEqual(calls, ["A1"] * 3)
+		self.assertEqual(rollback.call_count, 2)
+
+	def test_request_gives_up_after_the_retries(self):
+		request, calls = self._failing(99)
+		with patch.object(frappe.db, "rollback"), self.assertRaises(frappe.QueryDeadlockError):
+			request("A1")
+		self.assertEqual(len(calls), ophice.DEADLOCK_RETRIES + 1)
+
+	def test_retried_endpoints_keep_their_arguments(self):
+		for endpoint, args in (
+			(ophice.get_area_chat, {"area": 1}),
+			(ophice.send_area_message, {"area": 1, "text": 2}),
+			(ophice.save_my_position, {"x": 1, "y": 2}),
+		):
+			self.assertEqual(frappe.get_newargs(endpoint, {**args, "cmd": "x"}), args)
+			self.assertIn(endpoint, frappe.whitelisted)
+
+	def test_scheduler_goes_on_after_a_deadlock(self):
+		done = []
+
+		def step(row):
+			if row.name == "row-2":
+				raise frappe.QueryDeadlockError
+			done.append(row.name)
+
+		with (
+			patch.object(frappe.db, "rollback") as rollback,
+			patch.object(frappe.db, "commit") as commit,
+			patch.object(frappe, "log_error") as log,
+			patch.object(frappe, "logger") as logger,
+		):
+			ophice._each([frappe._dict(name=f"row-{i}", user_a="a@example.com") for i in (1, 2, 3)], step, "test")
+		self.assertEqual(done, ["row-1", "row-3"])
+		# Error level: production drops warnings. The people of an encounter stay out of the log.
+		line = logger.return_value.error.call_args.args[0]
+		self.assertIn("row-2", line)
+		self.assertNotIn("a@example.com", line)
+		rollback.assert_called_once_with()
+		# Every row is its own transaction: a later deadlock cannot undo a finished one.
+		self.assertEqual(commit.call_count, 3)
+		log.assert_not_called()
