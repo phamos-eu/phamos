@@ -37,7 +37,6 @@
 				:messages="state.messages"
 				:title="state.title"
 				:me="me"
-				:sending="sending"
 				:name-of="nameOf"
 				:on-send="send"
 				:thread="thread"
@@ -140,7 +139,6 @@ const POLL_MS = 10000
 const me = sessionUser()
 const state = ref(null)
 const error = ref("")
-const sending = ref(false)
 /** The unfolded thread: { root, messages, loading } or null */
 const thread = ref(null)
 const focusToken = ref(0)
@@ -190,32 +188,48 @@ async function refresh() {
 	if (!state.value?.enabled) return
 	try {
 		const next = await call(`${props.api}.get_cockpit_chat_messages`)
-		state.value = { ...state.value, messages: next.messages, members: next.members }
+		const pending = state.value.messages.filter((m) => m.pending)
+		state.value = { ...state.value, messages: [...next.messages, ...pending], members: next.members }
 		const open = thread.value
 		if (open && !open.loading) {
 			const data = await call(`${props.api}.get_cockpit_chat_thread`, { message: open.root.name })
-			if (thread.value?.root.name === open.root.name) thread.value = { ...data, loading: false }
+			if (thread.value?.root.name === open.root.name) {
+				const pendingReplies = thread.value.messages.filter((m) => m.pending)
+				thread.value = { ...data, messages: [...data.messages, ...pendingReplies], loading: false }
+			}
 		}
 	} catch {
 		// The next round tries again.
 	}
 }
 
+// Sending shows the message at once (speed, PM 2026-12-22): a pending bubble, swapped for the
+// server's row when it answers, taken out again if it fails.
+let pendingId = 0
+function pendingMessage(text) {
+	const now = new Date()
+	const pad = (n) => String(n).padStart(2, "0")
+	const creation = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
+	return { name: `pending-${++pendingId}`, owner: me, full_name: nameOf(me), text, creation, replies: 0, pending: true }
+}
+function swap(list, from, to) {
+	const without = list.filter((m) => m.name !== from && m.name !== to?.name)
+	return to ? [...without, to] : without
+}
+
 async function send(text) {
 	text = (text || "").trim()
-	if (!text || sending.value) return false
-	sending.value = true
+	if (!text) return false
+	const pending = pendingMessage(text)
+	state.value = { ...state.value, messages: [...state.value.messages, pending] }
 	try {
 		const message = await call(`${props.api}.send_cockpit_chat_message`, { text })
-		if (!state.value.messages.some((m) => m.name === message.name)) {
-			state.value = { ...state.value, messages: [...state.value.messages, message] }
-		}
+		state.value = { ...state.value, messages: swap(state.value.messages, pending.name, message) }
 		return true
 	} catch (e) {
+		state.value = { ...state.value, messages: swap(state.value.messages, pending.name, null) }
 		failed(e)
 		return false
-	} finally {
-		sending.value = false
 	}
 }
 
@@ -233,24 +247,30 @@ async function openThread(message) {
 async function reply(text) {
 	const open = thread.value
 	text = (text || "").trim()
-	if (!open || !text || sending.value) return false
-	sending.value = true
+	if (!open || !text) return false
+	const root = open.root.name
+	const pending = pendingMessage(text)
+	const inThread = (fn) => {
+		if (thread.value?.root.name === root) thread.value = { ...thread.value, messages: fn(thread.value.messages) }
+	}
+	inThread((list) => [...list, pending])
+	// The count under the message in the channel
+	state.value = {
+		...state.value,
+		messages: state.value.messages.map((m) => (m.name === root ? { ...m, replies: (m.replies || 0) + 1 } : m)),
+	}
 	try {
-		const message = await call(`${props.api}.send_cockpit_chat_reply`, { message: open.root.name, text })
-		if (thread.value?.root.name === open.root.name && !thread.value.messages.some((m) => m.name === message.name)) {
-			thread.value = { ...thread.value, messages: [...thread.value.messages, message] }
-		}
-		// The count under the message in the channel
-		state.value = {
-			...state.value,
-			messages: state.value.messages.map((m) => (m.name === open.root.name ? { ...m, replies: (m.replies || 0) + 1 } : m)),
-		}
+		const message = await call(`${props.api}.send_cockpit_chat_reply`, { message: root, text })
+		inThread((list) => swap(list, pending.name, message))
 		return true
 	} catch (e) {
+		inThread((list) => swap(list, pending.name, null))
+		state.value = {
+			...state.value,
+			messages: state.value.messages.map((m) => (m.name === root ? { ...m, replies: Math.max(0, (m.replies || 1) - 1) } : m)),
+		}
 		failed(e)
 		return false
-	} finally {
-		sending.value = false
 	}
 }
 

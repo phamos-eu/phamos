@@ -288,11 +288,15 @@ function closeThread() {
 }
 
 // One input: in the thread while one is unfolded, else in the channel.
+// The field empties at once (speed, PM 2026-12-22); a send that fails puts the text back, unless
+// something new was typed meanwhile.
 async function submit() {
-	if (props.sending) return
+	const text = draft.value
+	if (!text.trim()) return
 	const send = props.thread && props.onReply ? props.onReply : props.onSend
-	if (await send(draft.value)) draft.value = ""
+	draft.value = ""
 	focus()
+	if (!(await send(text)) && !draft.value) draft.value = text
 }
 
 function toBottom() {
