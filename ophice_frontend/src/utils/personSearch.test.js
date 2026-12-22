@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { createSearch, moveActive, opensSearch, resultLine, SEARCH_MIN_CHARS } from "./personSearch.js"
+import { createSearch, moveActive, opensSearch, resultLine, resultPlace, SEARCH_MIN_CHARS } from "./personSearch.js"
 
 describe("person search (#2448)", () => {
 	it("opens on / (not while typing) and on Cmd/Ctrl+F", () => {
@@ -27,6 +27,13 @@ describe("person search (#2448)", () => {
 		expect(resultLine({ presence: "online", status: { kind: "brb", note: "coffee" } })).toEqual({ icon: "coffee", label: "Be right back", note: "coffee" })
 		expect(resultLine({ presence: "online", status: { kind: "away" } }).label).toBe("Away")
 		expect(resultLine({ presence: "online", status: null }).label).toBe("Online")
+	})
+
+	it("says where someone online stands (#2432)", () => {
+		expect(resultPlace({ presence: "online", place: "Kitchen" })).toBe("Kitchen")
+		expect(resultPlace({ presence: "online" })).toBe("")
+		expect(resultPlace({ presence: "offline", place: "Kitchen" })).toBe("")
+		expect(resultPlace(null)).toBe("")
 	})
 
 	describe("as one types", () => {
