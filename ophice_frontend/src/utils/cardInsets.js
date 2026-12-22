@@ -4,10 +4,19 @@
 
 const SIDES = ["left", "right", "top", "bottom"]
 
-/** A card that can be dragged anywhere ("auto") counts on the side its middle is nearer to. */
+/** How far into the view a card reaches from each side, in px. */
+function reach(rect, view) {
+	return { left: rect.right, right: view.width - rect.left, top: rect.bottom, bottom: view.height - rect.top }
+}
+/**
+ * A card that can sit anywhere ("auto": dragged, or placed differently on a phone) counts on the
+ * side it takes least from: a tall card at the left covers the left, a wide one at the top the
+ * top (#2450).
+ */
 function sideOf(side, rect, view) {
 	if (side !== "auto") return side
-	return (rect.left + rect.right) / 2 < view.width / 2 ? "left" : "right"
+	const from = reach(rect, view)
+	return SIDES.reduce((best, s) => (from[s] < from[best] ? s : best), "left")
 }
 // However wide a card, at least 60 % of each direction stays for the map.
 const MAX_SHARE = 0.4
@@ -23,7 +32,7 @@ export function insetsFrom(cards, view) {
 		const rect = card.rect
 		const side = rect && sideOf(card.side, rect, view)
 		if (!SIDES.includes(side) || !rect || rect.right - rect.left <= 0 || rect.bottom - rect.top <= 0) continue
-		const covered = { left: rect.right, right: view.width - rect.left, top: rect.bottom, bottom: view.height - rect.top }[side]
+		const covered = reach(rect, view)[side]
 		insets[side] = Math.max(insets[side], covered)
 	}
 	const limit = { left: view.width, right: view.width, top: view.height, bottom: view.height }
