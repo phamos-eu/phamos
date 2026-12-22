@@ -1,0 +1,46 @@
+import { describe, expect, it, vi } from "vitest"
+
+vi.mock("vue", async (importOriginal) => ({ ...(await importOriginal()), onBeforeUnmount: () => {} }))
+const { useCardInsets } = await import("./useCardInsets.js")
+
+class FakeElement {
+	constructor(rect) {
+		this.rect = rect
+		this.isConnected = true
+	}
+	getBoundingClientRect() {
+		return this.rect
+	}
+}
+globalThis.Element = FakeElement
+
+describe("useCardInsets (#2449)", () => {
+	it("measures the cards that are there, and forgets a card that closes", () => {
+		const cards = useCardInsets(() => ({ width: 1000, height: 800 }))
+		const sidebar = new FakeElement({ left: 924, right: 988, top: 12, bottom: 788 })
+		cards.track("sidebar", "right")(sidebar)
+		expect(cards.insets.right).toBe(76)
+		sidebar.rect = { left: 700, right: 988, top: 12, bottom: 788 }
+		expect(cards.measure().right).toBe(300)
+		cards.track("sidebar", "right")(null)
+		expect(cards.insets.right).toBe(0)
+	})
+
+	it("gives the same callback for the same card, so a render does not re-register it", () => {
+		const cards = useCardInsets(() => ({ width: 1000, height: 800 }))
+		expect(cards.track("zoom", "bottom")).toBe(cards.track("zoom", "bottom"))
+	})
+
+	it("finds the card after a leading comment of a component's template", () => {
+		const cards = useCardInsets(() => ({ width: 1000, height: 800 }))
+		const card = new FakeElement({ left: 924, right: 988, top: 12, bottom: 788 })
+		cards.track("sidebar", "right")({ $el: { nextSibling: card } })
+		expect(cards.insets.right).toBe(76)
+	})
+
+	it("reads a component's root element", () => {
+		const cards = useCardInsets(() => ({ width: 1000, height: 800 }))
+		cards.track("people", "left")({ $el: new FakeElement({ left: 12, right: 76, top: 12, bottom: 788 }) })
+		expect(cards.insets.left).toBe(76)
+	})
+})

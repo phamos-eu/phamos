@@ -18,6 +18,7 @@ import {
 	ZOOM_MIN,
 	zoomAround,
 } from "../utils/ophiceView.js"
+import { visibleRect } from "../utils/cardInsets.js"
 
 const DRAG_THRESHOLD = 4
 const WHEEL_SETTLE_MS = 150
@@ -43,6 +44,9 @@ function prefersReducedMotion() {
  *   above or below it, however the window is sized (the big map)
  * @param {boolean} [options.fitWorld]  zooming out goes below 1, until the whole map fits the view
  *   (the big map, #2431)
+ * @param {() => ({left,right,top,bottom}|null)} [options.insets]  what cards cover at the view's
+ *   sides (#2449): centring, following my chip and the zoom buttons use the visible part. Read at
+ *   each use, so a card opening or closing never moves the map. Pan bounds stay the whole view.
  */
 export function useMapCamera({
 	view: viewSource,
@@ -56,6 +60,7 @@ export function useMapCamera({
 	overscroll = false,
 	fillHeight = false,
 	fitWorld = false,
+	insets = () => null,
 }) {
 	// The view's size: a reactive object, or a function returning one (a derived size).
 	const view = {
@@ -135,10 +140,22 @@ export function useMapCamera({
 		pan.y = clamp(pan.y, bounds.value.y)
 	}
 
-	/** Put the grid point (tiles) in the middle of the view. */
+	/** The part of the view no card covers (#2449). */
+	function visible() {
+		return visibleRect(view, insets())
+	}
+
+	/** The middle of the visible part: centring and the zoom buttons aim there. */
+	function middle() {
+		const part = visible()
+		return { x: part.left + part.width / 2, y: part.top + part.height / 2 }
+	}
+
+	/** Put the grid point (tiles) in the middle of the visible part of the view. */
 	function centerOn(x, y) {
-		pan.x = view.width / 2 - (x - canvas.value.x) * tile.value
-		pan.y = view.height / 2 - (y - canvas.value.y) * tile.value
+		const aim = middle()
+		pan.x = aim.x - (x - canvas.value.x) * tile.value
+		pan.y = aim.y - (y - canvas.value.y) * tile.value
 		clampPan()
 	}
 
@@ -147,7 +164,7 @@ export function useMapCamera({
 		return { x: pan.x + origin.value.x + x * tile.value, y: pan.y + origin.value.y + y * tile.value }
 	}
 
-	function setZoom(value, point = { x: view.width / 2, y: view.height / 2 }) {
+	function setZoom(value, point = middle()) {
 		const next = clampZoom(value, minZoom.value)
 		if (next === zoom.value || !tile.value) {
 			chosen.value = next
@@ -352,8 +369,9 @@ export function useMapCamera({
 		if (resume) followPaused.value = false
 		if (followPaused.value || dragging.value || !tile.value) return
 		const at = toView(x + 0.5, y + 0.5)
-		pan.x = follow(pan.x, at.x, view.width, view.width * FOLLOW_SHARE)
-		pan.y = follow(pan.y, at.y, view.height, view.height * FOLLOW_SHARE)
+		const part = visible()
+		pan.x = follow(pan.x, at.x - part.left, part.width, part.width * FOLLOW_SHARE)
+		pan.y = follow(pan.y, at.y - part.top, part.height, part.height * FOLLOW_SHARE)
 		clampPan()
 	}
 
