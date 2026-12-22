@@ -118,30 +118,6 @@ def _dm_partners():
 	return {r.dm_user_2 if r.dm_user_1 == me else r.dm_user_1 for r in rows}
 
 
-def get_direct_messages(key, user):
-	"""My existing direct message with someone in the cockpit's chat: its latest messages (oldest
-	first), or none. Read only; it opens in Raven to write."""
-	channel = _channel(key)
-	members = {m["user"] for m in _members(channel)}
-	me = frappe.session.user
-	if user not in members or user == me:
-		frappe.throw(_("{0} is not in this chat.").format(frappe.utils.get_fullname(user)), frappe.PermissionError)
-	dm_1, dm_2 = (me, user) if me > user else (user, me)
-	dm = frappe.db.get_value(
-		"Raven Channel", {"is_direct_message": 1, "dm_user_1": dm_1, "dm_user_2": dm_2}, ["name", "workspace"], as_dict=True
-	)
-	if not dm:
-		return {"user": user, "full_name": frappe.utils.get_fullname(user), "channel": None, "messages": []}
-	return {
-		"user": user,
-		"full_name": frappe.utils.get_fullname(user),
-		"channel": dm.name,
-		# a DM has no workspace; Raven opens it under any
-		"url": issue_chat.channel_url(dm.workspace or frappe.db.get_value("Raven Channel", channel, "workspace"), dm.name),
-		"messages": oc._messages(dm.name),
-	}
-
-
 def open_chat(key):
 	"""Start the cockpit's chat or join it; with its latest messages (oldest first). The caller has
 	checked that the user may open the cockpit."""
@@ -194,6 +170,127 @@ def get_thread(key, message):
 def send_thread_reply(key, message, text):
 	"""A reply in a message's thread; the first reply starts the thread, as in Raven."""
 	root = _thread_root(key, message)
+	text = oc._clean_text(text)
+	if not frappe.db.exists("Raven Channel", {"name": root.name, "is_thread": 1}):
+		from raven.api.threads import create_thread
+
+		create_thread(root.name)
+	oc._join(root.name)
+	return oc._row(oc._post(root.name, text))
+
+
+# --- Chats with one person (a click on their chip): our direct message and the channels we share,
+# read and written here as in Ophice. Raven's membership decides: only chats I am in.
+RECENT_CHATS = 8
+
+
+def _person_in_chat(key, user):
+	"""Someone in the cockpit's chat other than me."""
+	members = {m["user"] for m in _members(_channel(key))}
+	if user not in members or user == frappe.session.user:
+		frappe.throw(_("{0} is not in this chat.").format(frappe.utils.get_fullname(user)), frappe.PermissionError)
+
+
+def _dm_with(user):
+	me = frappe.session.user
+	dm_1, dm_2 = (me, user) if me > user else (user, me)
+	return frappe.db.get_value(
+		"Raven Channel", {"is_direct_message": 1, "dm_user_1": dm_1, "dm_user_2": dm_2}, ["name", "last_message_timestamp"], as_dict=True
+	)
+
+
+def get_person_chats(key, user):
+	"""My chats with someone in the cockpit's chat: our direct message (or None) and the channels we
+	are both in, latest first (no threads, archived ones or Ophice encounters)."""
+	_person_in_chat(key, user)
+	me = frappe.session.user
+	member = frappe.qb.DocType("Raven Channel Member")
+	other = frappe.qb.DocType("Raven Channel Member").as_("other_member")
+	channel = frappe.qb.DocType("Raven Channel")
+	rows = (
+		frappe.qb.from_(member)
+		.join(other)
+		.on(other.channel_id == member.channel_id)
+		.join(channel)
+		.on(channel.name == member.channel_id)
+		.select(channel.name, channel.channel_name, channel.channel_description, channel.type, channel.last_message_timestamp)
+		.where(member.user_id == me)
+		.where(other.user_id == user)
+		.where(channel.is_direct_message == 0)
+		.where(channel.is_thread == 0)
+		.where(channel.is_archived == 0)
+		.where(channel.channel_name.not_like("encounter-%"))
+		.orderby(channel.last_message_timestamp, order=frappe.qb.desc)
+		.limit(RECENT_CHATS)
+		.run(as_dict=True)
+	)
+	dm = _dm_with(user)
+	return {
+		"user": user,
+		"full_name": frappe.utils.get_fullname(user),
+		"dm": {"channel": dm.name, "last_message_at": str(dm.last_message_timestamp or "")} if dm else None,
+		"chats": [
+			{
+				"channel": r.name,
+				# Issue and other record chats describe themselves; others go by their name.
+				"label": (r.channel_description or r.channel_name or "").strip()[:80],
+				"type": r.type,
+				"last_message_at": str(r.last_message_timestamp or ""),
+			}
+			for r in rows
+		],
+	}
+
+
+def _my_chat(channel):
+	"""A chat I am in (not a thread): Raven's membership is the permission."""
+	from raven.utils import is_channel_member
+
+	row = frappe.db.get_value("Raven Channel", channel, ["name", "is_thread", "workspace"], as_dict=True)
+	if not row or row.is_thread or not is_channel_member(channel):
+		frappe.throw(_("You are not in this chat."), frappe.PermissionError)
+	return row
+
+
+def get_conversation(channel):
+	"""The latest messages of a chat I am in (oldest first)."""
+	row = _my_chat(channel)
+	workspace = row.workspace or issue_chat._resolve_workspace()
+	return {"channel": row.name, "url": issue_chat.channel_url(workspace, row.name), "messages": oc._messages(row.name)}
+
+
+def send_to_conversation(text, channel=None, user=None):
+	"""Write in a chat I am in; or, with `user` and no channel, start our direct message with it."""
+	text = oc._clean_text(text)
+	if not channel:
+		from raven.api.raven_channel import create_direct_message_channel
+
+		if not user:
+			frappe.throw(_("Pick a chat first."))
+		channel = create_direct_message_channel(user)
+	_my_chat(channel)
+	return {"channel": channel, "message": oc._row(oc._post(channel, text))}
+
+
+def _conversation_root(message):
+	root = frappe.db.get_value(
+		"Raven Message", message, ["name", "owner", "text", "creation", "channel_id", "message_type"], as_dict=True
+	)
+	if not root:
+		frappe.throw(_("This message is gone."), frappe.PermissionError)
+	_my_chat(root.channel_id)
+	return root
+
+
+def get_conversation_thread(message):
+	root = _conversation_root(message)
+	thread = frappe.db.exists("Raven Channel", {"name": root.name, "is_thread": 1})
+	replies = oc._messages(root.name, oc.THREAD_SHOWN) if thread else []
+	return {"root": oc._row(root, oc._reply_counts([root.name]).get(root.name, 0)), "messages": replies}
+
+
+def send_conversation_reply(message, text):
+	root = _conversation_root(message)
 	text = oc._clean_text(text)
 	if not frappe.db.exists("Raven Channel", {"name": root.name, "is_thread": 1}):
 		from raven.api.threads import create_thread

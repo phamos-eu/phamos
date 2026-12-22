@@ -126,7 +126,7 @@ class TestCockpitChat(FrappeTestCase):
 				ignore_permissions=True
 			)
 
-	def test_status_and_existing_direct_messages_of_the_people_in_it(self):
+	def test_status_and_chats_with_the_people_in_it(self):
 		frappe.set_user(COLLEAGUE)
 		gm.open_cockpit_chat()
 		frappe.set_user(MANAGER)
@@ -135,22 +135,42 @@ class TestCockpitChat(FrappeTestCase):
 		self.assertIn("online", people[COLLEAGUE])
 		self.assertIn("status", people[COLLEAGUE])
 		self.assertFalse(people[COLLEAGUE]["has_dm"])
-		self.assertIsNone(gm.get_cockpit_chat_direct_messages(COLLEAGUE)["channel"])
+		chats = gm.get_cockpit_chat_person(COLLEAGUE)
+		self.assertIsNone(chats["dm"])
+		# the cockpit chat itself is one we share
+		cockpit = gm.get_cockpit_chat_messages()["channel"]
+		self.assertIn(cockpit, [c["channel"] for c in chats["chats"]])
 
-		from raven.api.raven_channel import create_direct_message_channel
-
-		dm = create_direct_message_channel(COLLEAGUE)
-		frappe.get_doc({"doctype": "Raven Message", "channel_id": dm, "message_type": "Text", "text": "<p>Lunch?</p>"}).insert()
+		# the first message starts our direct message; then it is written and read like any chat
+		sent = gm.send_cockpit_chat_conversation_message("Lunch?", user=COLLEAGUE)
+		dm = sent["channel"]
+		self.assertEqual(gm.get_cockpit_chat_person(COLLEAGUE)["dm"]["channel"], dm)
 		self.assertTrue({m["user"]: m for m in gm.get_cockpit_chat_messages()["members"]}[COLLEAGUE]["has_dm"])
-		got = gm.get_cockpit_chat_direct_messages(COLLEAGUE)
-		self.assertEqual(got["channel"], dm)
-		self.assertEqual([m["text"] for m in got["messages"]], ["Lunch?"])
+		gm.send_cockpit_chat_conversation_message("At 12?", channel=dm)
+		self.assertEqual([m["text"] for m in gm.get_cockpit_chat_conversation(dm)["messages"]], ["Lunch?", "At 12?"])
+		reply = gm.send_cockpit_chat_conversation_reply(sent["message"]["name"], "Or 13:00")
+		self.assertEqual(
+			[m["name"] for m in gm.get_cockpit_chat_conversation_thread(sent["message"]["name"])["messages"]], [reply["name"]]
+		)
 
-		# only people in this chat, and not myself
+		# only people in this chat, not myself, and only chats I am in
 		with self.assertRaises(frappe.PermissionError):
-			gm.get_cockpit_chat_direct_messages(OUTSIDER)
+			gm.get_cockpit_chat_person(OUTSIDER)
 		with self.assertRaises(frappe.PermissionError):
-			gm.get_cockpit_chat_direct_messages(MANAGER)
+			gm.get_cockpit_chat_person(MANAGER)
+		frappe.set_user(OUTSIDER)
+		frappe.set_user(MANAGER)
+		others = frappe.get_all(
+			"Raven Channel",
+			filters={"is_thread": 0, "name": ("not in", [dm, cockpit])},
+			pluck="name",
+		)
+		from raven.utils import is_channel_member
+
+		foreign = next((c for c in others if not is_channel_member(c)), None)
+		if foreign:
+			with self.assertRaises(frappe.PermissionError):
+				gm.get_cockpit_chat_conversation(foreign)
 
 	def test_test_people_answer_only_with_the_site_config(self):
 		from unittest.mock import patch
@@ -163,13 +183,15 @@ class TestCockpitChat(FrappeTestCase):
 		gm.open_cockpit_chat()
 		channel = gm.get_cockpit_chat_messages()["channel"]
 		dummies = {"ophice_dummies": [{"user": COLLEAGUE, "x": 1, "y": 1}]}
-		with patch.dict(frappe.conf, dummies), patch("frappe.enqueue") as enqueue:
+		answers = "phamos.cockpits.cockpit_chat.test_answer"
+		with patch.dict(frappe.conf, {**dummies, "ophice_dummies_answer_in_channels": 0}), patch("frappe.enqueue") as enqueue:
 			gm.send_cockpit_chat_message("Off")
-			enqueue.assert_not_called()  # the answers are off
+			self.assertNotIn(answers, [c.args[0] for c in enqueue.call_args_list])  # the answers are off
 		with patch.dict(frappe.conf, {**dummies, "ophice_dummies_answer_in_channels": 1}):
 			with patch("frappe.enqueue") as enqueue, patch("random.random", return_value=0):
 				gm.send_cockpit_chat_message("Who joins on Friday?")
-			self.assertEqual(enqueue.call_args.kwargs["dummy"], COLLEAGUE)
+			ours = [c for c in enqueue.call_args_list if c.args[0] == answers]
+			self.assertEqual([c.kwargs["dummy"] for c in ours], [COLLEAGUE])
 			cockpit_chat.test_answer(channel, COLLEAGUE, delay=0)
 		frappe.set_user(MANAGER)
 		last = gm.get_cockpit_chat_messages()["messages"][-1]

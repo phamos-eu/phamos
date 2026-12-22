@@ -201,9 +201,33 @@ def send_cockpit_chat_message(text):
 
 @frappe.whitelist()
 @_require_access
-def get_cockpit_chat_direct_messages(user):
-	"""My existing direct message with someone in the cockpit's chat (read only)."""
-	return cockpit_chat.get_direct_messages(CHAT_KEY, user)
+def get_cockpit_chat_person(user):
+	"""My chats with someone in the cockpit's chat: our direct message and the channels we share."""
+	return cockpit_chat.get_person_chats(CHAT_KEY, user)
+
+
+@frappe.whitelist()
+@_require_access
+def get_cockpit_chat_conversation(channel):
+	return cockpit_chat.get_conversation(channel)
+
+
+@frappe.whitelist(methods=["POST"])
+@_require_access
+def send_cockpit_chat_conversation_message(text, channel=None, user=None):
+	return cockpit_chat.send_to_conversation(text, channel=channel, user=user)
+
+
+@frappe.whitelist()
+@_require_access
+def get_cockpit_chat_conversation_thread(message):
+	return cockpit_chat.get_conversation_thread(message)
+
+
+@frappe.whitelist(methods=["POST"])
+@_require_access
+def send_cockpit_chat_conversation_reply(message, text):
+	return cockpit_chat.send_conversation_reply(message, text)
 
 
 @frappe.whitelist()
