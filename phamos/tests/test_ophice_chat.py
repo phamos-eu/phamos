@@ -11,6 +11,7 @@ from frappe.tests.utils import FrappeTestCase
 
 from phamos.api import ophice_chat as chat
 
+
 # Raven channels and members; the CI site has no Raven (as for test_ophice).
 NEEDS_RAVEN = skipUnless("raven" in frappe.get_installed_apps(), "Raven is not installed")
 
@@ -28,7 +29,13 @@ class OphiceChatTestCase(FrappeTestCase):
 
 	def setUp(self):
 		frappe.set_user("Administrator")
-		for email, first in ((self.ME, "Wolf"), (self.A, "Anna"), (self.B, "Ben"), (self.C, "Carl"), (self.NO_RAVEN, "Nora")):
+		for email, first in (
+			(self.ME, "Wolf"),
+			(self.A, "Anna"),
+			(self.B, "Ben"),
+			(self.C, "Carl"),
+			(self.NO_RAVEN, "Nora"),
+		):
 			if not frappe.db.exists("User", email):
 				user = frappe.get_doc(
 					{"doctype": "User", "email": email, "first_name": first, "send_welcome_email": 0}
@@ -36,9 +43,9 @@ class OphiceChatTestCase(FrappeTestCase):
 				# Raven User gives desk access; the one without it needs another desk role.
 				user.add_roles("Raven User" if email != self.NO_RAVEN else "Employee")
 		if not frappe.db.exists("Raven Workspace", WORKSPACE):
-			frappe.get_doc({"doctype": "Raven Workspace", "workspace_name": WORKSPACE, "type": "Private"}).insert(
-				ignore_permissions=True
-			)
+			frappe.get_doc(
+				{"doctype": "Raven Workspace", "workspace_name": WORKSPACE, "type": "Private"}
+			).insert(ignore_permissions=True)
 		# Raven may make a Raven User for every System User; switched off, as when the role is gone.
 		frappe.db.set_value("Raven User", {"user": self.NO_RAVEN}, "enabled", 0)
 		frappe.cache().delete_value(f"raven:workspace_members:{WORKSPACE}")
@@ -58,7 +65,9 @@ class OphiceChatTestCase(FrappeTestCase):
 
 	def test_one_person_is_our_direct_message(self):
 		opened = chat.open_chat([self.A])
-		row = frappe.db.get_value("Raven Channel", opened["channel"], ["is_direct_message", "dm_user_1", "dm_user_2"], as_dict=True)
+		row = frappe.db.get_value(
+			"Raven Channel", opened["channel"], ["is_direct_message", "dm_user_1", "dm_user_2"], as_dict=True
+		)
 		self.assertTrue(row.is_direct_message)
 		self.assertEqual({row.dm_user_1, row.dm_user_2}, {self.ME, self.A})
 		self.assertEqual(opened["label"], "Anna")
@@ -66,7 +75,12 @@ class OphiceChatTestCase(FrappeTestCase):
 
 	def test_several_people_get_a_private_channel_of_exactly_us(self):
 		opened = chat.open_chat([self.B, self.A])
-		row = frappe.db.get_value("Raven Channel", opened["channel"], ["type", "is_direct_message", "workspace", "channel_description"], as_dict=True)
+		row = frappe.db.get_value(
+			"Raven Channel",
+			opened["channel"],
+			["type", "is_direct_message", "workspace", "channel_description"],
+			as_dict=True,
+		)
 		self.assertEqual((row.type, row.is_direct_message, row.workspace), ("Private", 0, WORKSPACE))
 		self.assertEqual(self._members(opened["channel"]), {self.ME, self.A, self.B})
 		# Named after the people, me last.
@@ -86,8 +100,12 @@ class OphiceChatTestCase(FrappeTestCase):
 	def test_the_newest_of_several_exact_channels_is_opened(self):
 		first = chat.new_chat([self.A, self.B])
 		second = chat.new_chat([self.A, self.B])
-		frappe.db.set_value("Raven Channel", first["channel"], "last_message_timestamp", "2026-12-01 10:00:00")
-		frappe.db.set_value("Raven Channel", second["channel"], "last_message_timestamp", "2026-12-20 10:00:00")
+		frappe.db.set_value(
+			"Raven Channel", first["channel"], "last_message_timestamp", "2026-12-01 10:00:00"
+		)
+		frappe.db.set_value(
+			"Raven Channel", second["channel"], "last_message_timestamp", "2026-12-20 10:00:00"
+		)
 		self.assertEqual(chat.open_chat([self.A, self.B])["channel"], second["channel"])
 
 	def test_archived_and_encounter_channels_are_not_reused(self):
@@ -103,7 +121,11 @@ class OphiceChatTestCase(FrappeTestCase):
 		other = chat.new_chat([self.A, self.B])
 		self.assertNotEqual(other["channel"], first["channel"])
 		self.assertEqual(self._members(other["channel"]), {self.ME, self.A, self.B})
-		names = frappe.get_all("Raven Channel", filters={"name": ("in", [first["channel"], other["channel"]])}, pluck="channel_name")
+		names = frappe.get_all(
+			"Raven Channel",
+			filters={"name": ("in", [first["channel"], other["channel"]])},
+			pluck="channel_name",
+		)
 		self.assertEqual(len(set(names)), 2)
 
 	def test_new_chat_with_one_person_is_a_channel_not_the_dm(self):
@@ -116,7 +138,11 @@ class OphiceChatTestCase(FrappeTestCase):
 		self.assertEqual(opened["skipped"], ["Nora"])
 		self.assertEqual(self._members(opened["channel"]), {self.ME, self.A, self.B})
 		# Only one left with Raven: our DM.
-		self.assertTrue(frappe.db.get_value("Raven Channel", chat.open_chat([self.A, self.NO_RAVEN])["channel"], "is_direct_message"))
+		self.assertTrue(
+			frappe.db.get_value(
+				"Raven Channel", chat.open_chat([self.A, self.NO_RAVEN])["channel"], "is_direct_message"
+			)
+		)
 
 	def test_nobody_with_raven_is_an_error(self):
 		with self.assertRaises(frappe.ValidationError):
@@ -159,17 +185,31 @@ class OphiceChatTestCase(FrappeTestCase):
 		opened = chat.open_chat([self.A, self.B])
 		with patch("frappe.publish_realtime") as publish:
 			chat.send_chat_message(opened["channel"], "Hi")
-		sent = {c.kwargs["user"] for c in publish.call_args_list if c.args and c.args[0] == chat.EVENT_MESSAGE}
+		sent = {
+			c.kwargs["user"] for c in publish.call_args_list if c.args and c.args[0] == chat.EVENT_MESSAGE
+		}
 		self.assertEqual(sent, {self.ME, self.A, self.B})
 
 	def test_open_channels_are_not_published(self):
 		channel = frappe.get_doc(
-			{"doctype": "Raven Channel", "channel_name": "ophice-chat-open", "type": "Open", "workspace": WORKSPACE}
+			{
+				"doctype": "Raven Channel",
+				"channel_name": "ophice-chat-open",
+				"type": "Open",
+				"workspace": WORKSPACE,
+			}
 		)
 		channel.flags.do_not_add_member = True
 		frappe.set_user("Administrator")
 		channel.insert(ignore_permissions=True)
-		message = frappe._dict(channel_id=channel.name, owner=self.ME, text="<p>Hi</p>", name="x", creation="2026-12-22 10:00:00", message_type="Text")
+		message = frappe._dict(
+			channel_id=channel.name,
+			owner=self.ME,
+			text="<p>Hi</p>",
+			name="x",
+			creation="2026-12-22 10:00:00",
+			message_type="Text",
+		)
 		with patch("frappe.publish_realtime") as publish:
 			chat.publish_message(message)
 		publish.assert_not_called()

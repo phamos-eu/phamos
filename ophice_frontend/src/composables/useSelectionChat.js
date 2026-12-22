@@ -26,6 +26,8 @@ export function useSelectionChat(socket) {
 	const focusToken = ref(0)
 	const counted = new Set()
 	let timer = null
+	// Only the last chat asked for opens: a slower answer to an earlier click is dropped.
+	let asked = 0
 
 	function failed(e) {
 		toast({ title: errorOf(e), icon: "alert-circle" })
@@ -55,23 +57,26 @@ export function useSelectionChat(socket) {
 	}
 
 	async function show(loading) {
+		const ticket = ++asked
 		opening.value = true
 		try {
 			const opened = await loading
+			if (ticket !== asked) return false
 			if (opened.skipped?.length) {
 				toast({ title: __("{0} can't chat: no Raven access.", [opened.skipped.join(", ")]), icon: "info" })
 			}
 			const data = opened.messages ? opened : await call(`${API}.get_chat`, { channel: opened.channel })
+			if (ticket !== asked) return false
 			thread.value = null
 			chat.value = { ...data, messages: data.messages || [] }
 			focusToken.value++
 			startPolling()
 			return true
 		} catch (e) {
-			failed(e)
+			if (ticket === asked) failed(e)
 			return false
 		} finally {
-			opening.value = false
+			if (ticket === asked) opening.value = false
 		}
 	}
 

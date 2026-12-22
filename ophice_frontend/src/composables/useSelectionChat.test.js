@@ -93,6 +93,19 @@ describe("chat with the people selected", () => {
 		chat.stop()
 	})
 
+	it("a slower answer to an earlier click does not replace the later chat", async () => {
+		const { chat } = setup()
+		let release
+		const slow = new Promise((resolve) => (release = resolve))
+		call.mockImplementationOnce(() => slow)
+		const first = chat.open(["anna@x"])
+		await chat.openChannel("ws-team")
+		release({ ...CHAT, channel: "dm-anna", messages: [] })
+		expect(await first).toBe(false)
+		expect(chat.chat.value.channel).toBe("ws-team")
+		chat.stop()
+	})
+
 	it("closing empties the box and its thread", async () => {
 		const { chat } = setup()
 		await chat.openChannel("ws-team")

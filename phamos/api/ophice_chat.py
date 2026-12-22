@@ -23,6 +23,7 @@ from frappe import _
 from phamos.api import ophice_channel as channels
 from phamos.api.ophice import _require_user
 
+
 EVENT_MESSAGE = "ophice_chat_message"
 # A chat is named after its people: the first names, at most this many before "+N".
 NAMES_IN_TITLE = 4
@@ -98,7 +99,7 @@ def chat_title(users):
 	names = sorted((first(u) for u in users if u != me), key=str.casefold)
 	shown = names[:NAMES_IN_TITLE]
 	more = len(names) - len(shown)
-	title = ", ".join(shown + [first(me)])
+	title = ", ".join([*shown, first(me)])
 	return f"{title} +{more}" if more else title
 
 
@@ -115,9 +116,9 @@ def _new_channel(people):
 	base = frappe.scrub(title.replace(",", "")).replace("_", "-")[:60].strip("-") or "chat"
 	slug, number = base, 1
 	# Raven's record name is "<workspace>-<name>"; a renamed channel can still hold it.
-	while frappe.db.exists("Raven Channel", {"channel_name": slug, "workspace": workspace}) or frappe.db.exists(
-		"Raven Channel", f"{workspace}-{slug}"
-	):
+	while frappe.db.exists(
+		"Raven Channel", {"channel_name": slug, "workspace": workspace}
+	) or frappe.db.exists("Raven Channel", f"{workspace}-{slug}"):
 		number += 1
 		slug = f"{base}-{number}"
 	channel = frappe.get_doc(
@@ -175,7 +176,11 @@ def _members(channel):
 	)
 	me = frappe.session.user
 	people = [
-		{"user": u.user, "full_name": u.full_name or frappe.utils.get_fullname(u.user), "user_image": u.user_image}
+		{
+			"user": u.user,
+			"full_name": u.full_name or frappe.utils.get_fullname(u.user),
+			"user_image": u.user_image,
+		}
 		for u in users
 		if u.user
 	]
@@ -235,7 +240,10 @@ def send_chat_message(channel, text):
 def _chat_root(message):
 	"""The message a thread hangs on, if I may read its chat."""
 	root = frappe.db.get_value(
-		"Raven Message", message, ["name", "owner", "text", "creation", "channel_id", "message_type"], as_dict=True
+		"Raven Message",
+		message,
+		["name", "owner", "text", "creation", "channel_id", "message_type"],
+		as_dict=True,
 	)
 	if not root or not channels._can_read(root.channel_id):
 		frappe.throw(_("You can't read this chat."), frappe.PermissionError)
@@ -249,7 +257,10 @@ def get_chat_thread(message):
 	root = _chat_root(message)
 	thread = frappe.db.exists("Raven Channel", {"name": root.name, "is_thread": 1})
 	replies = channels._messages(root.name, channels.THREAD_SHOWN) if thread else []
-	return {"root": channels._row(root, channels._reply_counts([root.name]).get(root.name, 0)), "messages": replies}
+	return {
+		"root": channels._row(root, channels._reply_counts([root.name]).get(root.name, 0)),
+		"messages": replies,
+	}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -267,24 +278,39 @@ def send_chat_thread_reply(message, text):
 	return channels._row(channels._post(root.name, text))
 
 
+def _kind(channel):
+	if not channel or not frappe.db.exists("Raven Channel", channel):
+		return None
+	return frappe._dict(
+		zip(
+			("is_thread", "is_direct_message", "type"),
+			frappe.get_cached_value("Raven Channel", channel, ["is_thread", "is_direct_message", "type"]),
+			strict=True,
+		)
+	)
+
+
 def publish_message(doc):
 	"""A message in a DM or Private channel (or a thread of one) to the chat boxes of its members.
 
 	Called from the Raven Message hook of channel spaces; open channels are left to polling, so a
 	message does not go to a whole workspace."""
+	# It runs on every Raven message of the site: cached reads (a channel's kind does not change).
 	channel, thread = doc.channel_id, None
-	row = frappe.db.get_value("Raven Channel", channel, ["is_thread", "is_direct_message", "type"], as_dict=True)
+	row = _kind(channel)
 	if not row:
 		return
 	if row.is_thread:
-		thread, channel = channel, frappe.db.get_value("Raven Message", channel, "channel_id")
-		row = channel and frappe.db.get_value("Raven Channel", channel, ["is_direct_message", "type"], as_dict=True)
+		thread, channel = channel, frappe.get_cached_value("Raven Message", channel, "channel_id")
+		row = _kind(channel)
 		if not row:
 			return
 	if not (row.is_direct_message or row.type == "Private"):
 		return
 	members = frappe.get_all("Raven Channel Member", filters={"channel_id": channel}, pluck="user_id")
-	users = frappe.get_all("Raven User", filters={"name": ("in", members or [""]), "type": "User"}, pluck="user")
+	users = frappe.get_all(
+		"Raven User", filters={"name": ("in", members or [""]), "type": "User"}, pluck="user"
+	)
 	payload = {"channel": channel, "thread": thread, "message": channels._row(doc)}
 	for user in users:
 		frappe.publish_realtime(EVENT_MESSAGE, payload, user=user, after_commit=True)
