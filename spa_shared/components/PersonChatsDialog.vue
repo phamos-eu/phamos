@@ -114,8 +114,8 @@ import { useConversation } from "@spa/composables/useConversation.js"
 import { __ } from "@spa/utils/i18n.js"
 
 const props = defineProps({
-	/** The cockpit's API module */
-	api: { type: String, required: true },
+	/** The cockpit's key (phamos.api.cockpit_chat names it in every call) */
+	cockpit: { type: String, required: true },
 	/** { user, full_name, image, online, status } */
 	person: { type: Object, required: true },
 	me: { type: String, required: true },
@@ -229,17 +229,18 @@ const title = computed(() => {
 	return options.value?.chats?.find((c) => c.channel === picked.value)?.label || ""
 })
 
-const API = (method) => `${props.api}.${method}`
+const API = (method) => `phamos.api.cockpit_chat.${method}`
 const chat = useConversation(
 	{
 		load: async () => {
 			if (!pickedChannel.value) return { channel: null, messages: [] }
-			const data = await call(API("get_cockpit_chat_conversation"), { channel: pickedChannel.value })
+			const data = await call(API("get_cockpit_chat_conversation"), { cockpit: props.cockpit, channel: pickedChannel.value })
 			url.value = data.url
 			return data
 		},
 		send: async (text) => {
 			const answer = await call(API("send_cockpit_chat_conversation_message"), {
+				cockpit: props.cockpit,
 				text,
 				channel: pickedChannel.value,
 				user: pickedChannel.value ? undefined : props.person.user,
@@ -251,8 +252,8 @@ const chat = useConversation(
 			}
 			return answer
 		},
-		loadThread: (message) => call(API("get_cockpit_chat_conversation_thread"), { message }),
-		reply: (message, text) => call(API("send_cockpit_chat_conversation_reply"), { message, text }),
+		loadThread: (message) => call(API("get_cockpit_chat_conversation_thread"), { cockpit: props.cockpit, message }),
+		reply: (message, text) => call(API("send_cockpit_chat_conversation_reply"), { cockpit: props.cockpit, message, text }),
 	},
 	props.me
 )
@@ -287,7 +288,7 @@ onMounted(async () => {
 	window.addEventListener("resize", onResizeWindow)
 	chat.startPolling()
 	try {
-		options.value = await call(API("get_cockpit_chat_person"), { user: props.person.user })
+		options.value = await call(API("get_cockpit_chat_person"), { cockpit: props.cockpit, user: props.person.user })
 	} catch (e) {
 		chat.failed(e)
 		emit("close")

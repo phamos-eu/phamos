@@ -9,12 +9,15 @@ from unittest import skipUnless
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from phamos.api import general_management_spa as gm
+from phamos.api import cockpit_chat as api
 from phamos.setup.general_management import GENERAL_MANAGEMENT_ROLE
 
 MANAGER = "cockpit-chat-manager@example.com"
 COLLEAGUE = "cockpit-chat-colleague@example.com"
 OUTSIDER = "cockpit-chat-outsider@example.com"  # Raven user without the cockpit's role
+SELLER = "cockpit-chat-seller@example.com"  # in the Sales Cockpit's chat (#2472)
+SALES_DEPARTMENT_NAME = "Cockpit Chat Sales Test"
+GM = "general-management"
 WORKSPACE = "cockpit-chat-test"
 DEPARTMENT_NAME = "Cockpit Chat Test"
 
@@ -39,12 +42,14 @@ class TestCockpitChat(FrappeTestCase):
 		_ensure_user(MANAGER, ("Raven User", GENERAL_MANAGEMENT_ROLE))
 		_ensure_user(COLLEAGUE, ("Raven User", GENERAL_MANAGEMENT_ROLE))
 		_ensure_user(OUTSIDER, ("Raven User",))
+		_ensure_user(SELLER, ("Raven User", "Sales User"))
 		self._settings = {
 			(doctype, field): frappe.db.get_single_value(doctype, field)
 			for doctype, field in (
 				("phamos Settings", "enable_issue_chat"),
 				("phamos Settings", "issue_chat_workspace"),
 				("Cockpit Settings", "general_management_department"),
+				("Cockpit Settings", "sales_department"),
 			)
 		}
 		if not frappe.db.exists("Raven Workspace", WORKSPACE):
@@ -52,16 +57,20 @@ class TestCockpitChat(FrappeTestCase):
 				ignore_permissions=True
 			)
 		company = frappe.db.get_value("Company", "phamos", "name") or frappe.db.get_value("Company", {}, "name")
-		self.department = frappe.db.get_value("Department", {"department_name": DEPARTMENT_NAME, "company": company})
-		if not self.department:
-			self.department = (
-				frappe.get_doc({"doctype": "Department", "department_name": DEPARTMENT_NAME, "company": company})
-				.insert(ignore_permissions=True)
-				.name
-			)
+		self.department = self._department(DEPARTMENT_NAME, company)
+		self.sales_department = self._department(SALES_DEPARTMENT_NAME, company)
 		frappe.db.set_single_value("phamos Settings", "enable_issue_chat", 1)
 		frappe.db.set_single_value("phamos Settings", "issue_chat_workspace", WORKSPACE)
 		frappe.db.set_single_value("Cockpit Settings", "general_management_department", self.department)
+		frappe.db.set_single_value("Cockpit Settings", "sales_department", self.sales_department)
+
+	@staticmethod
+	def _department(name, company):
+		return frappe.db.get_value("Department", {"department_name": name, "company": company}) or (
+			frappe.get_doc({"doctype": "Department", "department_name": name, "company": company})
+			.insert(ignore_permissions=True)
+			.name
+		)
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
@@ -76,8 +85,8 @@ class TestCockpitChat(FrappeTestCase):
 	def test_one_private_channel_for_the_cockpit_and_people_join_by_opening_it(self):
 		frappe.set_user(MANAGER)
 		with self.assertRaises(frappe.PermissionError):
-			gm.get_cockpit_chat_messages()  # not opened yet
-		state = gm.open_cockpit_chat()
+			api.get_cockpit_chat_messages(GM)  # not opened yet
+		state = api.open_cockpit_chat(GM)
 		channel = frappe.get_doc("Raven Channel", state["channel"])
 		self.assertEqual(channel.type, "Private")
 		self.assertEqual(channel.channel_name, "general-management-cockpit")
@@ -86,7 +95,7 @@ class TestCockpitChat(FrappeTestCase):
 		self.assertEqual([m["text"] for m in state["messages"]], ["Chat of the General Management Cockpit"])
 
 		frappe.set_user(COLLEAGUE)
-		state = gm.open_cockpit_chat()
+		state = api.open_cockpit_chat(GM)
 		self.assertEqual(state["channel"], channel.name)
 		self.assertEqual(_members(channel.name), {MANAGER, COLLEAGUE})
 		self.assertEqual({m["user"] for m in state["members"]}, {MANAGER, COLLEAGUE})
@@ -94,29 +103,29 @@ class TestCockpitChat(FrappeTestCase):
 
 	def test_messages_and_threads(self):
 		frappe.set_user(MANAGER)
-		gm.open_cockpit_chat()
-		sent = gm.send_cockpit_chat_message("Board meeting moves to Friday")
+		api.open_cockpit_chat(GM)
+		sent = api.send_cockpit_chat_message(GM, "Board meeting moves to Friday")
 		self.assertEqual(sent["text"], "Board meeting moves to Friday")
 
 		frappe.set_user(COLLEAGUE)
-		gm.open_cockpit_chat()
-		reply = gm.send_cockpit_chat_reply(sent["name"], "Fine with me")
-		thread = gm.get_cockpit_chat_thread(sent["name"])
+		api.open_cockpit_chat(GM)
+		reply = api.send_cockpit_chat_reply(GM, sent["name"], "Fine with me")
+		thread = api.get_cockpit_chat_thread(GM, sent["name"])
 		self.assertEqual([m["name"] for m in thread["messages"]], [reply["name"]])
-		latest = gm.get_cockpit_chat_messages()["messages"]
+		latest = api.get_cockpit_chat_messages(GM)["messages"]
 		self.assertEqual(latest[-1]["replies"], 1)
 
 	def test_only_the_cockpit_chat_and_only_its_people(self):
 		frappe.set_user(MANAGER)
-		channel_id = gm.open_cockpit_chat()["channel"]
+		channel_id = api.open_cockpit_chat(GM)["channel"]
 		other = frappe.get_all("Raven Message", filters={"channel_id": ("!=", channel_id)}, pluck="name", limit=1)
 		if other:
 			with self.assertRaises(frappe.PermissionError):
-				gm.get_cockpit_chat_thread(other[0])
+				api.get_cockpit_chat_thread(GM, other[0])
 
 		frappe.set_user(OUTSIDER)
 		with self.assertRaises(frappe.PermissionError):
-			gm.open_cockpit_chat()
+			api.open_cockpit_chat(GM)
 
 		# nor can a member add them in Raven
 		frappe.set_user("Administrator")
@@ -128,36 +137,36 @@ class TestCockpitChat(FrappeTestCase):
 
 	def test_status_and_chats_with_the_people_in_it(self):
 		frappe.set_user(COLLEAGUE)
-		gm.open_cockpit_chat()
+		api.open_cockpit_chat(GM)
 		frappe.set_user(MANAGER)
-		people = {m["user"]: m for m in gm.open_cockpit_chat()["members"]}
+		people = {m["user"]: m for m in api.open_cockpit_chat(GM)["members"]}
 		self.assertEqual(set(people), {MANAGER, COLLEAGUE})
 		self.assertIn("online", people[COLLEAGUE])
 		self.assertIn("status", people[COLLEAGUE])
 		self.assertFalse(people[COLLEAGUE]["has_dm"])
-		chats = gm.get_cockpit_chat_person(COLLEAGUE)
+		chats = api.get_cockpit_chat_person(GM, COLLEAGUE)
 		self.assertIsNone(chats["dm"])
 		# the cockpit chat itself is one we share
-		cockpit = gm.get_cockpit_chat_messages()["channel"]
+		cockpit = api.get_cockpit_chat_messages(GM)["channel"]
 		self.assertIn(cockpit, [c["channel"] for c in chats["chats"]])
 
 		# the first message starts our direct message; then it is written and read like any chat
-		sent = gm.send_cockpit_chat_conversation_message("Lunch?", user=COLLEAGUE)
+		sent = api.send_cockpit_chat_conversation_message(GM, "Lunch?", user=COLLEAGUE)
 		dm = sent["channel"]
-		self.assertEqual(gm.get_cockpit_chat_person(COLLEAGUE)["dm"]["channel"], dm)
-		self.assertTrue({m["user"]: m for m in gm.get_cockpit_chat_messages()["members"]}[COLLEAGUE]["has_dm"])
-		gm.send_cockpit_chat_conversation_message("At 12?", channel=dm)
-		self.assertEqual([m["text"] for m in gm.get_cockpit_chat_conversation(dm)["messages"]], ["Lunch?", "At 12?"])
-		reply = gm.send_cockpit_chat_conversation_reply(sent["message"]["name"], "Or 13:00")
+		self.assertEqual(api.get_cockpit_chat_person(GM, COLLEAGUE)["dm"]["channel"], dm)
+		self.assertTrue({m["user"]: m for m in api.get_cockpit_chat_messages(GM)["members"]}[COLLEAGUE]["has_dm"])
+		api.send_cockpit_chat_conversation_message(GM, "At 12?", channel=dm)
+		self.assertEqual([m["text"] for m in api.get_cockpit_chat_conversation(GM, dm)["messages"]], ["Lunch?", "At 12?"])
+		reply = api.send_cockpit_chat_conversation_reply(GM, sent["message"]["name"], "Or 13:00")
 		self.assertEqual(
-			[m["name"] for m in gm.get_cockpit_chat_conversation_thread(sent["message"]["name"])["messages"]], [reply["name"]]
+			[m["name"] for m in api.get_cockpit_chat_conversation_thread(GM, sent["message"]["name"])["messages"]], [reply["name"]]
 		)
 
 		# only people in this chat, not myself, and only chats I am in
 		with self.assertRaises(frappe.PermissionError):
-			gm.get_cockpit_chat_person(OUTSIDER)
+			api.get_cockpit_chat_person(GM, OUTSIDER)
 		with self.assertRaises(frappe.PermissionError):
-			gm.get_cockpit_chat_person(MANAGER)
+			api.get_cockpit_chat_person(GM, MANAGER)
 		frappe.set_user(OUTSIDER)
 		frappe.set_user(MANAGER)
 		others = frappe.get_all(
@@ -170,7 +179,7 @@ class TestCockpitChat(FrappeTestCase):
 		foreign = next((c for c in others if not is_channel_member(c)), None)
 		if foreign:
 			with self.assertRaises(frappe.PermissionError):
-				gm.get_cockpit_chat_conversation(foreign)
+				api.get_cockpit_chat_conversation(GM, foreign)
 
 	def test_test_people_answer_only_with_the_site_config(self):
 		from unittest.mock import patch
@@ -178,23 +187,23 @@ class TestCockpitChat(FrappeTestCase):
 		from phamos.cockpits import cockpit_chat
 
 		frappe.set_user(COLLEAGUE)
-		gm.open_cockpit_chat()
+		api.open_cockpit_chat(GM)
 		frappe.set_user(MANAGER)
-		gm.open_cockpit_chat()
-		channel = gm.get_cockpit_chat_messages()["channel"]
+		api.open_cockpit_chat(GM)
+		channel = api.get_cockpit_chat_messages(GM)["channel"]
 		dummies = {"ophice_dummies": [{"user": COLLEAGUE, "x": 1, "y": 1}]}
 		answers = "phamos.cockpits.cockpit_chat.test_answer"
 		with patch.dict(frappe.conf, {**dummies, "ophice_dummies_answer_in_channels": 0}), patch("frappe.enqueue") as enqueue:
-			gm.send_cockpit_chat_message("Off")
+			api.send_cockpit_chat_message(GM, "Off")
 			self.assertNotIn(answers, [c.args[0] for c in enqueue.call_args_list])  # the answers are off
 		with patch.dict(frappe.conf, {**dummies, "ophice_dummies_answer_in_channels": 1}):
 			with patch("frappe.enqueue") as enqueue, patch("random.random", return_value=0):
-				gm.send_cockpit_chat_message("Who joins on Friday?")
+				api.send_cockpit_chat_message(GM, "Who joins on Friday?")
 			ours = [c for c in enqueue.call_args_list if c.args[0] == answers]
 			self.assertEqual([c.kwargs["dummy"] for c in ours], [COLLEAGUE])
 			cockpit_chat.test_answer(channel, COLLEAGUE, delay=0)
 		frappe.set_user(MANAGER)
-		last = gm.get_cockpit_chat_messages()["messages"][-1]
+		last = api.get_cockpit_chat_messages(GM)["messages"][-1]
 		self.assertEqual(last["owner"], COLLEAGUE)
 		self.assertIn(last["text"], cockpit_chat.TEST_ANSWERS)
 
@@ -204,18 +213,43 @@ class TestCockpitChat(FrappeTestCase):
 		from phamos.cockpits import cockpit_chat
 
 		frappe.set_user(COLLEAGUE)
-		gm.open_cockpit_chat()
+		api.open_cockpit_chat(GM)
 		frappe.set_user(MANAGER)
-		gm.open_cockpit_chat()
+		api.open_cockpit_chat(GM)
 		answers = "phamos.cockpits.cockpit_chat.test_answer"
 		conf = {"ophice_dummies": [{"user": COLLEAGUE, "x": 1, "y": 1}], "ophice_dummies_answer_in_channels": 1}
 		with patch.dict(frappe.conf, conf):
 			with patch("frappe.enqueue") as enqueue, patch("random.random", return_value=0):
-				dm = gm.send_cockpit_chat_conversation_message("Lunch?", user=COLLEAGUE)["channel"]
+				dm = api.send_cockpit_chat_conversation_message(GM, "Lunch?", user=COLLEAGUE)["channel"]
 			ours = [c for c in enqueue.call_args_list if c.args[0] == answers]
 			self.assertEqual([(c.kwargs["dummy"], c.kwargs["channel"]) for c in ours], [(COLLEAGUE, dm)])
 			cockpit_chat.test_answer(dm, COLLEAGUE, delay=0)
 		frappe.set_user(MANAGER)
-		last = gm.get_cockpit_chat_conversation(dm)["messages"][-1]
+		last = api.get_cockpit_chat_conversation(GM, dm)["messages"][-1]
 		self.assertEqual(last["owner"], COLLEAGUE)
 		self.assertIn(last["text"], cockpit_chat.TEST_ANSWERS)
+
+	def test_a_department_cockpit_has_its_own_chat_among_its_roles(self):
+		frappe.set_user(SELLER)
+		state = api.open_cockpit_chat("sales")
+		channel = frappe.get_doc("Raven Channel", state["channel"])
+		self.assertEqual((channel.linked_doctype, channel.linked_document), ("Department", self.sales_department))
+		self.assertEqual(channel.channel_name, "sales-cockpit")
+		self.assertEqual(state["title"], "Chat of the Sales Cockpit")
+		api.send_cockpit_chat_message("sales", "Pipeline review at 10?")
+		self.assertEqual(api.get_cockpit_chat_messages("sales")["messages"][-1]["text"], "Pipeline review at 10?")
+		# not the General Management chat
+		with self.assertRaises(frappe.PermissionError):
+			api.open_cockpit_chat(GM)
+
+		# The General Management people have no Sales role: not in the Sales chat, and Raven's own
+		# "add member" refuses them too.
+		frappe.set_user(MANAGER)
+		with self.assertRaises(frappe.PermissionError):
+			api.open_cockpit_chat("sales")
+		frappe.set_user("Administrator")
+		with self.assertRaises(frappe.PermissionError):
+			frappe.get_doc({"doctype": "Raven Channel Member", "channel_id": channel.name, "user_id": MANAGER}).insert()
+
+		with self.assertRaises(frappe.ValidationError):
+			api.open_cockpit_chat("no-such-cockpit")

@@ -11,8 +11,10 @@ private channel, `team_chat.check_channel_member` refuses them).
 The page shows the chat as Ophice does (bubbles, a click on a message unfolds its thread), with
 Ophice's message helpers; messages written in Raven show up there too.
 
-First cockpit: General Management. Another cockpit gets its chat with an entry in CHAT_COCKPITS,
-five endpoints and a Chat item in its sidebar.
+Every cockpit's chat goes through the same endpoints (phamos.api.cockpit_chat), named by its key
+in CHAT_COCKPITS. A department cockpit's chat is linked to its department (#2471, #2472); the
+Team Cockpit shows the chat of the team it shows (#1978, #2474), whose people team_chat keeps in
+step. Another cockpit gets its chat with an entry in CHAT_COCKPITS and a Chat item in its sidebar.
 """
 
 import random
@@ -28,14 +30,34 @@ from phamos.cockpits.settings import COCKPIT_SETTINGS
 # Raven's link of a cockpit chat: the cockpit's department.
 COCKPIT_CHAT = issue_chat.COCKPIT_CHAT
 
-# Cockpit key → its department field in Cockpit Settings, its label, and who may open it
-# (a function of the user).
+TEAM_CHAT = issue_chat.TEAM_CHAT
+
+
+def _department_cockpit(label, field, module):
+	"""A department cockpit: its chat is linked to the department in Cockpit Settings. Its people
+	are those with one of the cockpit's roles (`can_join_chat`), not everyone who can read Issues,
+	so a department's chat (Human Resources!) stays among the department."""
+	return {"label": label, "doctype": COCKPIT_CHAT, "department_field": field, "can_open": f"phamos.api.{module}.can_join_chat"}
+
+
+# Cockpit key → its label, the record its chat is linked to (a Department from Cockpit Settings,
+# or the Team the cockpit shows) and who may use it (a function of the user).
 CHAT_COCKPITS = {
 	"general-management": {
 		"label": "General Management",
+		"doctype": COCKPIT_CHAT,
 		"department_field": "general_management_department",
 		"can_open": "phamos.api.general_management_spa.can_open",
 	},
+	"sales": _department_cockpit("Sales", "sales_department", "sales_spa"),
+	"human-resources": _department_cockpit("Human Resources", "human_resources_department", "human_resources_spa"),
+	"accounting": _department_cockpit("Accounting", "accounting_department", "accounting_spa"),
+	"project-management": _department_cockpit("Project Management", "project_management_department", "project_management_spa"),
+	"software-development": _department_cockpit(
+		"Software Development", "software_development_department", "software_development_spa"
+	),
+	# The team the Team Cockpit shows (the user's active team); its chat is the team chat of #1978.
+	"team": {"label": "Team", "doctype": TEAM_CHAT, "can_open": "phamos.api.team_cockpit.can_open_chat"},
 }
 
 
@@ -44,6 +66,21 @@ def _cockpit(key):
 	if not cockpit:
 		frappe.throw(_("This cockpit has no chat."))
 	return cockpit
+
+
+def may_use(key, user):
+	"""Whether `user` may use this cockpit's chat."""
+	return bool(frappe.get_attr(_cockpit(key)["can_open"])(user))
+
+
+def _record(key):
+	"""The record the cockpit's chat is linked to: its department, or the team it shows."""
+	cockpit = _cockpit(key)
+	if cockpit["doctype"] == TEAM_CHAT:
+		from phamos.cockpits import teams
+
+		return teams.require_active_team()
+	return cockpit_department(key)
 
 
 def cockpit_department(key):
@@ -59,6 +96,8 @@ def cockpit_department(key):
 
 
 def _title(key):
+	if _cockpit(key)["doctype"] == TEAM_CHAT:
+		return _("Chat of team {0}").format(_record(key))
 	return _("Chat of the {0} Cockpit").format(_(_cockpit(key)["label"]))
 
 
@@ -123,8 +162,13 @@ def open_chat(key):
 	checked that the user may open the cockpit."""
 	if not issue_chat.is_enabled():
 		return {"enabled": False}
-	doc = frappe.get_doc(COCKPIT_CHAT, cockpit_department(key))
-	channel = issue_chat.ensure_chat(doc, intro=_title(key), channel_name=f"{key}-cockpit")["channel_id"]
+	doctype = _cockpit(key)["doctype"]
+	doc = frappe.get_doc(doctype, _record(key))
+	if doctype == TEAM_CHAT:
+		# The team chat of #1978, made and named as the team's chat button makes it.
+		channel = issue_chat.ensure_chat(doc)["channel_id"]
+	else:
+		channel = issue_chat.ensure_chat(doc, intro=_title(key), channel_name=f"{key}-cockpit")["channel_id"]
 	return _state(key, channel)
 
 
@@ -133,7 +177,7 @@ def _channel(key):
 	from raven.utils import is_channel_member
 
 	issue_chat._require_enabled()
-	channel = issue_chat.find_channel(COCKPIT_CHAT, cockpit_department(key))
+	channel = issue_chat.find_channel(_cockpit(key)["doctype"], _record(key))
 	if not channel or not is_channel_member(channel.name):
 		frappe.throw(_("Open the chat first."), frappe.PermissionError)
 	return channel.name
@@ -305,7 +349,8 @@ def cockpits_of_department(department):
 	return [
 		cockpit
 		for cockpit in CHAT_COCKPITS.values()
-		if frappe.db.get_single_value(COCKPIT_SETTINGS, cockpit["department_field"]) == department
+		if cockpit.get("department_field")
+		and frappe.db.get_single_value(COCKPIT_SETTINGS, cockpit["department_field"]) == department
 	]
 
 
