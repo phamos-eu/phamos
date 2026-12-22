@@ -1950,9 +1950,11 @@ def _each(rows, step, what):
 		try:
 			step(row)
 		except frappe.QueryDeadlockError:
-			# The next run, a minute later, does this row again.
+			# The next run, a minute later, does this row again. Only its name goes into the log: an
+			# encounter row says who met whom.
 			frappe.db.rollback()
-			frappe.logger("ophice").warning(f"Scheduler: {what}: deadlock, trying again next run: {row}")
+			name = getattr(row, "name", row)
+			frappe.logger("ophice").error(f"Scheduler: {what}: deadlock, trying again next run: {name}")
 		except Exception:
 			frappe.db.rollback()
 			frappe.log_error(title=f"Ophice scheduler: {what}", reference_doctype=None)
@@ -2781,6 +2783,8 @@ def _settle_batches():
 		if not frappe.db.exists(BATCH_DOCTYPE, name):
 			return
 		batch = frappe.get_doc(BATCH_DOCTYPE, name, for_update=True)
+		if not batch.vote_until or get_datetime(batch.vote_until) > now:
+			return  # decided meanwhile, perhaps with a new vote running
 		if batch.status == "Ending" and batch.grace_until and get_datetime(batch.grace_until) <= now:
 			# end_grace failed for it just now. It decides first whether the chat is kept, because a
 			# kept chat needs more votes to be burned (_decide_vote). The next run does both.

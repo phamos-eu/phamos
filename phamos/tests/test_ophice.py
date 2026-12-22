@@ -1190,6 +1190,24 @@ class OphiceAreaChatTestCase(_OphiceRoomBase):
 			ophice._settle_batches()
 		self.assertEqual(frappe.db.get_value(ophice.BATCH_DOCTYPE, batch.name, "status"), "Kept")
 
+	def test_vote_opened_again_during_the_run_is_not_decided(self):
+		"""#2453: the list of due votes is read once; a newer vote on the same chat gets its time."""
+		_area, batch = self._meeting("Saved")
+		voter = frappe.db.get_value("Ophice Chat Batch Participant", {"parent": batch.name, "user": self.A})
+		frappe.db.set_value("Ophice Chat Batch Participant", voter, "vote", "Burn")
+		tomorrow = ophice.add_to_date(ophice.now_datetime(), days=1)
+		frappe.db.set_value(ophice.BATCH_DOCTYPE, batch.name, "vote_until", tomorrow)
+		get_all = frappe.get_all
+
+		def stale_list(doctype, *args, **kwargs):
+			if doctype == ophice.BATCH_DOCTYPE and "vote_until" in (kwargs.get("filters") or {}):
+				return [batch.name]
+			return get_all(doctype, *args, **kwargs)
+
+		with patch.object(frappe.db, "commit"), patch.object(frappe, "get_all", side_effect=stale_list):
+			ophice._settle_batches()
+		self.assertTrue(frappe.db.exists(ophice.BATCH_DOCTYPE, batch.name))
+
 	def test_locking_read_finds_the_newest_running_batch(self):
 		area, batch = self._meeting("Saved")
 		older = frappe.copy_doc(batch).insert(ignore_permissions=True)
@@ -2326,17 +2344,22 @@ class OphiceDeadlockTestCase(FrappeTestCase):
 		done = []
 
 		def step(row):
-			if row == 2:
+			if row.name == "row-2":
 				raise frappe.QueryDeadlockError
-			done.append(row)
+			done.append(row.name)
 
 		with (
 			patch.object(frappe.db, "rollback") as rollback,
 			patch.object(frappe.db, "commit") as commit,
 			patch.object(frappe, "log_error") as log,
+			patch.object(frappe, "logger") as logger,
 		):
-			ophice._each([1, 2, 3], step, "test")
-		self.assertEqual(done, [1, 3])
+			ophice._each([frappe._dict(name=f"row-{i}", user_a="a@example.com") for i in (1, 2, 3)], step, "test")
+		self.assertEqual(done, ["row-1", "row-3"])
+		# Error level: production drops warnings. The people of an encounter stay out of the log.
+		line = logger.return_value.error.call_args.args[0]
+		self.assertIn("row-2", line)
+		self.assertNotIn("a@example.com", line)
 		rollback.assert_called_once_with()
 		# Every row is its own transaction: a later deadlock cannot undo a finished one.
 		self.assertEqual(commit.call_count, 3)
