@@ -73,36 +73,48 @@ class TestCockpitChat(FrappeTestCase):
 				frappe.db.set_single_value(doctype, field, value)
 			frappe.db.commit()  # nosemgrep: undoing what a DDL statement committed
 
-	def test_one_private_channel_for_the_cockpit_and_people_join_themselves(self):
+	def test_one_private_channel_for_the_cockpit_and_people_join_by_opening_it(self):
 		frappe.set_user(MANAGER)
-		self.assertEqual(gm.get_cockpit_chat_record(), self.department)
-		self.assertIsNone(gm.get_department_chat(self.department)["channel_id"])
-
-		state = gm.ensure_department_chat(self.department)
-		channel = frappe.get_doc("Raven Channel", state["channel_id"])
+		with self.assertRaises(frappe.PermissionError):
+			gm.get_cockpit_chat_messages()  # not opened yet
+		state = gm.open_cockpit_chat()
+		channel = frappe.get_doc("Raven Channel", state["channel"])
 		self.assertEqual(channel.type, "Private")
 		self.assertEqual(channel.channel_name, "general-management-cockpit")
 		self.assertEqual((channel.linked_doctype, channel.linked_document), ("Department", self.department))
 		self.assertEqual(_members(channel.name), {MANAGER})
-		self.assertTrue(state["is_member"])
+		self.assertEqual([m["text"] for m in state["messages"]], ["Chat of the General Management Cockpit"])
 
 		frappe.set_user(COLLEAGUE)
-		self.assertFalse(gm.get_department_chat(self.department)["is_member"])
-		self.assertEqual(gm.ensure_department_chat(self.department)["channel_id"], channel.name)
+		self.assertEqual(gm.open_cockpit_chat()["channel"], channel.name)
 		self.assertEqual(_members(channel.name), {MANAGER, COLLEAGUE})
 		self.assertEqual(frappe.db.count("Raven Channel", {"linked_doctype": "Department", "linked_document": self.department}), 1)
-		intro = frappe.get_all("Raven Message", filters={"channel_id": channel.name, "message_type": ("!=", "System")}, pluck="text")
-		self.assertEqual(intro, ["<p>Chat of the General Management Cockpit</p>"])
 
-	def test_only_the_cockpit_department_and_only_its_people(self):
+	def test_messages_and_threads(self):
 		frappe.set_user(MANAGER)
-		with self.assertRaises(frappe.PermissionError):
-			gm.get_department_chat("Some Other Department")
-		channel_id = gm.ensure_department_chat(self.department)["channel_id"]
+		gm.open_cockpit_chat()
+		sent = gm.send_cockpit_chat_message("Board meeting moves to Friday")
+		self.assertEqual(sent["text"], "Board meeting moves to Friday")
+
+		frappe.set_user(COLLEAGUE)
+		gm.open_cockpit_chat()
+		reply = gm.send_cockpit_chat_reply(sent["name"], "Fine with me")
+		thread = gm.get_cockpit_chat_thread(sent["name"])
+		self.assertEqual([m["name"] for m in thread["messages"]], [reply["name"]])
+		latest = gm.get_cockpit_chat_messages()["messages"]
+		self.assertEqual(latest[-1]["replies"], 1)
+
+	def test_only_the_cockpit_chat_and_only_its_people(self):
+		frappe.set_user(MANAGER)
+		channel_id = gm.open_cockpit_chat()["channel"]
+		other = frappe.get_all("Raven Message", filters={"channel_id": ("!=", channel_id)}, pluck="name", limit=1)
+		if other:
+			with self.assertRaises(frappe.PermissionError):
+				gm.get_cockpit_chat_thread(other[0])
 
 		frappe.set_user(OUTSIDER)
 		with self.assertRaises(frappe.PermissionError):
-			gm.ensure_department_chat(self.department)
+			gm.open_cockpit_chat()
 
 		# nor can a member add them in Raven
 		frappe.set_user("Administrator")

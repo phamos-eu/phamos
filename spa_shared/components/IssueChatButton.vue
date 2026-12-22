@@ -73,7 +73,7 @@ import { useUserRealtime } from "@spa/composables/useUserRealtime.js"
 import { totalUnread, unreadSummary, unreadTone } from "@spa/utils/chatUnread.js"
 
 const props = defineProps({
-	/** "Issue", "Task", "Idea", "Team" (#1978) or "Department" (the cockpit chat): picks the cockpit endpoints (get_issue_chat, get_idea_chat …) and texts */
+	/** "Issue", "Task", "Idea" or "Team" (#1978): picks the cockpit endpoints (get_issue_chat, get_idea_chat …) and texts */
 	doctype: { type: String, default: "Issue" },
 	recordName: { type: String, required: true },
 	subject: { type: String, default: "" },
@@ -89,17 +89,7 @@ const method = computed(() => ({
 
 // Whole sentences per record type, so each translates on its own.
 const texts = computed(() =>
-	props.doctype === "Department"
-		? {
-				noChat: __("No chat in this cockpit yet."),
-				startHint: __("Start it for everyone who works in this cockpit. They join when they open Chat. Messages also show up in Raven."),
-				start: __("Start the cockpit chat in Raven"),
-				join: __("Join the cockpit chat in Raven"),
-				closed: __("Read the cockpit chat"),
-				open: __("Open the cockpit chat in Raven"),
-				mentionNote: __("Only people who may open this cockpit can join its chat."),
-			}
-		: props.doctype === "Team"
+	props.doctype === "Team"
 		? {
 				noChat: __("No team chat yet."),
 				startHint: __("Start one with the people of this team. Messages also show up in Raven."),

@@ -179,25 +179,36 @@ def get_issue_chat_states(names):
 	return dc.get_issue_chat_states(names)
 
 
+@frappe.whitelist(methods=["POST"])
+@_require_access
+def open_cockpit_chat():
+	"""Start or join the cockpit's chat; its latest messages."""
+	return cockpit_chat.open_chat(CHAT_KEY)
+
+
 @frappe.whitelist()
 @_require_access
-def get_department_chat(name):
-	"""Chat state of the cockpit's chat (IssueChatButton calls get_<doctype>_chat)."""
-	return cockpit_chat.get_chat(CHAT_KEY, name)
+def get_cockpit_chat_messages():
+	"""The cockpit chat's latest messages (the page catches up)."""
+	return cockpit_chat.get_messages(CHAT_KEY)
 
 
 @frappe.whitelist(methods=["POST"])
 @_require_access
-def ensure_department_chat(name):
-	"""Create or join the cockpit's chat."""
-	return cockpit_chat.ensure_chat(CHAT_KEY, name)
+def send_cockpit_chat_message(text):
+	return cockpit_chat.send_message(CHAT_KEY, text)
 
 
 @frappe.whitelist()
 @_require_access
-def get_cockpit_chat_record():
-	"""The record the cockpit's chat is linked to (its department), for the Chat page."""
-	return cockpit_chat.cockpit_department(CHAT_KEY)
+def get_cockpit_chat_thread(message):
+	return cockpit_chat.get_thread(CHAT_KEY, message)
+
+
+@frappe.whitelist(methods=["POST"])
+@_require_access
+def send_cockpit_chat_reply(message, text):
+	return cockpit_chat.send_thread_reply(CHAT_KEY, message, text)
 
 
 @frappe.whitelist()

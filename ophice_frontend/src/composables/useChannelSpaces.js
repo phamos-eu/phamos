@@ -1,6 +1,7 @@
 // Channel spaces on the map: spaces with a Raven channel, read and written here, threads included.
 import { ref } from "vue"
 import { call, toast } from "frappe-ui"
+import { messageTime } from "@spa/utils/channelChat.js"
 
 const API = "phamos.api.ophice_channel"
 const EVENT = "ophice_channel_message"
@@ -136,7 +137,4 @@ export function useChannelSpaces(socket) {
 	return { spaces, thread, sending, send, openThread, closeThread, reply, start, stop, reload: load }
 }
 
-/** Raven stores the server's local time ("2026-12-19 09:12:03.123"), read here as the browser's. */
-export function messageTime(message) {
-	return new Date((message.creation || "").replace(" ", "T")).getTime()
-}
+export { messageTime }

@@ -113,8 +113,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { FeatherIcon } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
-import ChannelChatMessage from "./ChannelChatMessage.vue"
-import { ringHue } from "../utils/ophiceColor.js"
+import ChannelChatMessage from "@spa/components/ChannelChatMessage.vue"
+import { ringHue } from "@spa/utils/channelChat.js"
 
 const props = defineProps({
 	messages: { type: Array, required: true },
