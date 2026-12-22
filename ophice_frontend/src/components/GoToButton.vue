@@ -17,7 +17,7 @@
 			@click="onClick"
 		>
 			<template #prefix><FeatherIcon name="navigation" class="h-3.5 w-3.5" /></template>
-			{{ __("Go to") }}
+			{{ label || __("Go to") }}
 		</Button>
 		<div
 			v-if="open"
@@ -52,6 +52,8 @@ const props = defineProps({
 	disabled: { type: Boolean, default: false },
 	/** Open the menu above the button (the selection bar sits at the bottom). */
 	up: { type: Boolean, default: false },
+	/** The button's text; "Go to" when empty (#2448: "Go to their flag"). */
+	label: { type: String, default: "" },
 })
 const emit = defineEmits(["go"])
 
