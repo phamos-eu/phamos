@@ -321,9 +321,11 @@ def may_join(department, user):
 # --- Test people (local trials only) -------------------------------------------------------------
 # With Ophice's test chips switched on to answer (site config `ophice_dummies_answer_in_channels`),
 # the test chips (`ophice_dummies`) who are in a cockpit chat answer a real person's message there,
-# in the chat or in the thread it was written in: each one or not, at random, after a moment.
-# Off everywhere else: they would write into real chats.
+# in the chat or in the thread it was written in: each one or not, at random, after a moment. In a
+# direct message with a real person they answer almost always. Off everywhere else: they would
+# write into real chats.
 TEST_ANSWER_CHANCE = 0.6
+TEST_DM_ANSWER_CHANCE = 0.9
 TEST_ANSWERS = (
 	"Yes",
 	"No",
@@ -338,19 +340,27 @@ TEST_ANSWERS = (
 )
 
 
-def _cockpit_chat_of(channel_id):
-	"""The cockpit chat a channel is, or whose thread it is; None for any other channel."""
-	row = frappe.db.get_value("Raven Channel", channel_id, ["name", "is_thread", "linked_doctype"], as_dict=True)
+def _test_answerers(channel_id, dummies):
+	"""{test person: chance to answer} for a message in this channel or in one of its threads: the
+	test people in a cockpit chat, or the test person in a direct message. Nobody elsewhere."""
+	fields = ["name", "is_thread", "linked_doctype", "is_direct_message", "dm_user_1", "dm_user_2"]
+	row = frappe.db.get_value("Raven Channel", channel_id, fields, as_dict=True)
 	if row and row.is_thread:
 		parent = frappe.db.get_value("Raven Message", channel_id, "channel_id")
-		row = frappe.db.get_value("Raven Channel", parent, ["name", "is_thread", "linked_doctype"], as_dict=True) if parent else None
-	if not row or row.linked_doctype != COCKPIT_CHAT:
-		return None
-	return row.name
+		row = frappe.db.get_value("Raven Channel", parent, fields, as_dict=True) if parent else None
+	if not row:
+		return {}
+	if row.is_direct_message:
+		return {u: TEST_DM_ANSWER_CHANCE for u in (row.dm_user_1, row.dm_user_2) if u in dummies}
+	if row.linked_doctype == COCKPIT_CHAT:
+		members = set(frappe.get_all("Raven Channel Member", filters={"channel_id": row.name}, pluck="user_id"))
+		return {u: TEST_ANSWER_CHANCE for u in dummies & members}
+	return {}
 
 
 def on_raven_message(doc, method=None):
-	"""Raven Message after_insert: test people in a cockpit chat answer (local trials only). It runs
+	"""Raven Message after_insert: test people in a cockpit chat or a direct message answer (local
+	trials only). It runs
 	inside every Raven message of the site: it must never stop one from being sent."""
 	if doc.message_type == "System" or not frappe.conf.get(oc.TEST_ANSWERS_CONF_KEY):
 		return
@@ -360,12 +370,8 @@ def on_raven_message(doc, method=None):
 		dummies = ophice._dummy_users()
 		if not dummies or doc.owner in dummies:
 			return
-		chat = _cockpit_chat_of(doc.channel_id)
-		if not chat:
-			return
-		raven_users = set(frappe.get_all("Raven Channel Member", filters={"channel_id": chat}, pluck="user_id"))
-		for dummy in sorted(dummies & raven_users):
-			if random.random() < TEST_ANSWER_CHANCE:
+		for dummy, chance in sorted(_test_answerers(doc.channel_id, dummies).items()):
+			if random.random() < chance:
 				frappe.enqueue(
 					"phamos.cockpits.cockpit_chat.test_answer",
 					queue="short",

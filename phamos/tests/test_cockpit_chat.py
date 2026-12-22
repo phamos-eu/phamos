@@ -197,3 +197,25 @@ class TestCockpitChat(FrappeTestCase):
 		last = gm.get_cockpit_chat_messages()["messages"][-1]
 		self.assertEqual(last["owner"], COLLEAGUE)
 		self.assertIn(last["text"], cockpit_chat.TEST_ANSWERS)
+
+	def test_test_people_answer_in_direct_messages(self):
+		from unittest.mock import patch
+
+		from phamos.cockpits import cockpit_chat
+
+		frappe.set_user(COLLEAGUE)
+		gm.open_cockpit_chat()
+		frappe.set_user(MANAGER)
+		gm.open_cockpit_chat()
+		answers = "phamos.cockpits.cockpit_chat.test_answer"
+		conf = {"ophice_dummies": [{"user": COLLEAGUE, "x": 1, "y": 1}], "ophice_dummies_answer_in_channels": 1}
+		with patch.dict(frappe.conf, conf):
+			with patch("frappe.enqueue") as enqueue, patch("random.random", return_value=0):
+				dm = gm.send_cockpit_chat_conversation_message("Lunch?", user=COLLEAGUE)["channel"]
+			ours = [c for c in enqueue.call_args_list if c.args[0] == answers]
+			self.assertEqual([(c.kwargs["dummy"], c.kwargs["channel"]) for c in ours], [(COLLEAGUE, dm)])
+			cockpit_chat.test_answer(dm, COLLEAGUE, delay=0)
+		frappe.set_user(MANAGER)
+		last = gm.get_cockpit_chat_conversation(dm)["messages"][-1]
+		self.assertEqual(last["owner"], COLLEAGUE)
+		self.assertIn(last["text"], cockpit_chat.TEST_ANSWERS)
