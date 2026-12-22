@@ -1095,7 +1095,8 @@ class OphiceAreaChatTestCase(_OphiceRoomBase):
 
 	def _grace_over(self, batch):
 		frappe.db.set_value(ophice.BATCH_DOCTYPE, batch.name, "grace_until", ophice.add_to_date(ophice.now_datetime(), minutes=-1))
-		ophice._settle_batches()
+		with patch.object(frappe.db, "commit"):  # one per row; the test rolls back
+			ophice._settle_batches()
 
 	def test_batch_has_everyone_inside_and_only_people_inside_may_read(self):
 		area = self._area("Saved")
@@ -1111,6 +1112,91 @@ class OphiceAreaChatTestCase(_OphiceRoomBase):
 		self.assertEqual(self._recipients(), {self.A, self.B})
 		channel = frappe.db.get_value(ophice.BATCH_DOCTYPE, chat["batches"][0]["name"], "raven_channel")
 		self.assertTrue(frappe.db.exists("Raven Message", {"channel_id": channel}))
+
+	def test_locking_the_running_batch_stays_in_its_area(self):
+		"""#2453: the locking read uses the area index, so it never locks another area's batches."""
+		area, batch = self._meeting("Saved")
+		with patch.object(frappe.db, "sql", wraps=frappe.db.sql) as sql:
+			self.assertEqual(ophice._running_batch_name(area, for_update=True), batch.name)
+		locking = [str(c.args[0]) for c in sql.call_args_list if "FOR UPDATE" in str(c.args[0]).upper()]
+		self.assertEqual(len(locking), 1)
+		self.assertRegex(locking[0], r"FORCE INDEX \(`area(_index)?`\)")
+		self.assertNotIn("ORDER BY", locking[0].upper())
+
+	def _lose_one_deadlock(self, inner, call):
+		"""Run `call` while the function `inner` of ophice loses a deadlock once. Only what the
+		request wrote is undone, not the test's own data."""
+		original, rollback, failed = getattr(ophice, inner), frappe.db.rollback, []
+
+		def lose_once(*args, **kwargs):
+			if not failed:
+				failed.append(1)
+				raise frappe.QueryDeadlockError
+			return original(*args, **kwargs)
+
+		frappe.db.savepoint("before_request")
+		with (
+			patch.object(ophice, inner, side_effect=lose_once),
+			patch.object(frappe.db, "rollback", side_effect=lambda: rollback(save_point="before_request")),
+		):
+			result = call()
+		self.assertTrue(failed)
+		return result
+
+	def test_requests_survive_a_deadlock_without_doing_things_twice(self):
+		"""#2453: lost after the writes, run again: one batch, one channel, one message."""
+		area = self._area("Saved")
+		self._put(self.A, 1, 1)
+		self._put(self.B, 2, 2)
+		channels = frappe.db.count("Raven Channel")
+		chat = self._lose_one_deadlock("_batch_row", lambda: ophice.get_area_chat(area))
+		self.assertEqual(len(chat["batches"]), 1)
+		self.assertEqual(frappe.db.count(ophice.BATCH_DOCTYPE, {"area": area}), 1)
+		self.assertEqual(frappe.db.count("Raven Channel"), channels + 1)
+		message = self._lose_one_deadlock("_message_row", lambda: ophice.send_area_message(area, "Once"))
+		channel = frappe.db.get_value(ophice.BATCH_DOCTYPE, message["batch"], "raven_channel")
+		self.assertEqual(
+			frappe.db.count("Raven Message", {"channel_id": channel, "text": ("like", "%Once%")}), 1
+		)
+		position = self._lose_one_deadlock("_clamp", lambda: ophice.save_my_position(2, 3))
+		self.assertEqual(position, {"x": 2.0, "y": 3.0})
+
+	def test_failed_grace_end_does_not_let_one_vote_burn_a_kept_chat(self):
+		"""#2453: the grace time decides first that the chat is kept. When that step loses a
+		deadlock, the vote waits for the next run instead of burning with one vote."""
+		area, batch = self._meeting("Saved")
+		self._empty(area)
+		past = ophice.add_to_date(ophice.now_datetime(), minutes=-1)
+		frappe.db.set_value(ophice.BATCH_DOCTYPE, batch.name, {"grace_until": past, "vote_until": past})
+		voter = frappe.db.get_value("Ophice Chat Batch Participant", {"parent": batch.name, "user": self.A})
+		frappe.db.set_value("Ophice Chat Batch Participant", voter, "vote", "Burn")
+		area_of, failed = ophice._area, []
+
+		def lose_once(name):
+			if not failed:
+				failed.append(name)
+				raise frappe.QueryDeadlockError
+			return area_of(name)
+
+		with (
+			patch.object(frappe.db, "commit"),
+			patch.object(frappe.db, "rollback"),
+			patch.object(ophice, "_area", side_effect=lose_once),
+		):
+			ophice._settle_batches()
+		self.assertEqual(frappe.db.get_value(ophice.BATCH_DOCTYPE, batch.name, "status"), "Ending")
+		self.assertEqual(failed, [area])
+		with patch.object(frappe.db, "commit"):
+			ophice._settle_batches()
+		self.assertEqual(frappe.db.get_value(ophice.BATCH_DOCTYPE, batch.name, "status"), "Kept")
+
+	def test_locking_read_finds_the_newest_running_batch(self):
+		area, batch = self._meeting("Saved")
+		older = frappe.copy_doc(batch).insert(ignore_permissions=True)
+		frappe.db.set_value(ophice.BATCH_DOCTYPE, older.name, "creation", "2020-01-01", update_modified=False)
+		self.assertEqual(ophice._running_batch_name(area, for_update=True), batch.name)
+		frappe.db.set_value(ophice.BATCH_DOCTYPE, {"area": area}, "status", "Kept")
+		self.assertIsNone(ophice._running_batch_name(area, for_update=True))
 
 	def test_grace_time_continues_the_batch_and_saved_mode_keeps_it(self):
 		area, batch = self._meeting("Saved")
@@ -1185,7 +1271,8 @@ class OphiceAreaChatTestCase(_OphiceRoomBase):
 		frappe.set_user(self.A)
 		ophice.vote_batch(batch.name, "Burn")
 		frappe.db.set_value(ophice.BATCH_DOCTYPE, batch.name, "vote_until", ophice.add_to_date(ophice.now_datetime(), minutes=-1))
-		ophice._settle_batches()
+		with patch.object(frappe.db, "commit"):  # one per row; the test rolls back
+			ophice._settle_batches()
 		self.assertFalse(frappe.db.exists(ophice.BATCH_DOCTYPE, batch.name))
 
 	def test_timeline_shows_who_joined_and_left(self):
@@ -1991,7 +2078,8 @@ class OphiceServerReviewTestCase(_OphiceRoomBase):
 		frappe.db.set_value(
 			ophice.BATCH_DOCTYPE, name, "vote_until", ophice.add_to_date(ophice.now_datetime(), minutes=-1)
 		)
-		ophice._settle_batches()
+		with patch.object(frappe.db, "commit"):  # one per row; the test rolls back
+			ophice._settle_batches()
 		self.assertTrue(frappe.db.exists(ophice.BATCH_DOCTYPE, name))
 		self.assertFalse(frappe.db.get_value(ophice.BATCH_DOCTYPE, name, "vote_until"))
 
@@ -2003,7 +2091,7 @@ class OphiceServerReviewTestCase(_OphiceRoomBase):
 				raise frappe.DoesNotExistError("gone meanwhile")
 			done.append(row)
 
-		with patch.object(ophice.frappe, "log_error") as logged:
+		with patch.object(ophice.frappe, "log_error") as logged, patch.object(frappe.db, "commit"):
 			ophice._each([1, 2, 3], step, "test")
 		self.assertEqual(done, [1, 3])
 		logged.assert_called_once()
@@ -2195,3 +2283,61 @@ class OphiceFlagTestCase(FrappeTestCase):
 			ophice.set_my_flag(1, 1)
 		with self.assertRaises(frappe.PermissionError):
 			ophice.take_down_my_flag()
+
+
+class OphiceDeadlockTestCase(FrappeTestCase):
+	"""#2453: a request or scheduler row that loses a deadlock does not fail for the user."""
+
+	def _failing(self, times):
+		calls = []
+
+		@ophice._retry_deadlock
+		def request(area):
+			calls.append(area)
+			if len(calls) <= times:
+				raise frappe.QueryDeadlockError
+			return "done"
+
+		return request, calls
+
+	def test_request_runs_again_after_a_deadlock(self):
+		request, calls = self._failing(ophice.DEADLOCK_RETRIES)
+		with patch.object(frappe.db, "rollback") as rollback:
+			self.assertEqual(request("A1"), "done")
+		self.assertEqual(calls, ["A1"] * 3)
+		self.assertEqual(rollback.call_count, 2)
+
+	def test_request_gives_up_after_the_retries(self):
+		request, calls = self._failing(99)
+		with patch.object(frappe.db, "rollback"), self.assertRaises(frappe.QueryDeadlockError):
+			request("A1")
+		self.assertEqual(len(calls), ophice.DEADLOCK_RETRIES + 1)
+
+	def test_retried_endpoints_keep_their_arguments(self):
+		for endpoint, args in (
+			(ophice.get_area_chat, {"area": 1}),
+			(ophice.send_area_message, {"area": 1, "text": 2}),
+			(ophice.save_my_position, {"x": 1, "y": 2}),
+		):
+			self.assertEqual(frappe.get_newargs(endpoint, {**args, "cmd": "x"}), args)
+			self.assertIn(endpoint, frappe.whitelisted)
+
+	def test_scheduler_goes_on_after_a_deadlock(self):
+		done = []
+
+		def step(row):
+			if row == 2:
+				raise frappe.QueryDeadlockError
+			done.append(row)
+
+		with (
+			patch.object(frappe.db, "rollback") as rollback,
+			patch.object(frappe.db, "commit") as commit,
+			patch.object(frappe, "log_error") as log,
+		):
+			ophice._each([1, 2, 3], step, "test")
+		self.assertEqual(done, [1, 3])
+		rollback.assert_called_once_with()
+		# Every row is its own transaction: a later deadlock cannot undo a finished one.
+		self.assertEqual(commit.call_count, 3)
+		log.assert_not_called()
