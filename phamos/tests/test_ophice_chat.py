@@ -1,0 +1,175 @@
+# Copyright (c) 2026, phamos GmbH and contributors
+# For license information, please see license.txt
+
+"""Chats with the people selected on the Ophice map (#2467)."""
+
+from unittest import skipUnless
+from unittest.mock import patch
+
+import frappe
+from frappe.tests.utils import FrappeTestCase
+
+from phamos.api import ophice_chat as chat
+
+# Raven channels and members; the CI site has no Raven (as for test_ophice).
+NEEDS_RAVEN = skipUnless("raven" in frappe.get_installed_apps(), "Raven is not installed")
+
+WORKSPACE = "Ophice Chat Test"
+
+
+@NEEDS_RAVEN
+class OphiceChatTestCase(FrappeTestCase):
+	ME = "ophice-chat-me@example.com"
+	A = "ophice-chat-anna@example.com"
+	B = "ophice-chat-ben@example.com"
+	C = "ophice-chat-carl@example.com"
+	# A System User without the Raven User role.
+	NO_RAVEN = "ophice-chat-noraven@example.com"
+
+	def setUp(self):
+		frappe.set_user("Administrator")
+		for email, first in ((self.ME, "Wolf"), (self.A, "Anna"), (self.B, "Ben"), (self.C, "Carl"), (self.NO_RAVEN, "Nora")):
+			if not frappe.db.exists("User", email):
+				user = frappe.get_doc(
+					{"doctype": "User", "email": email, "first_name": first, "send_welcome_email": 0}
+				).insert(ignore_permissions=True)
+				# Raven User gives desk access; the one without it needs another desk role.
+				user.add_roles("Raven User" if email != self.NO_RAVEN else "Employee")
+		if not frappe.db.exists("Raven Workspace", WORKSPACE):
+			frappe.get_doc({"doctype": "Raven Workspace", "workspace_name": WORKSPACE, "type": "Private"}).insert(
+				ignore_permissions=True
+			)
+		# Raven may make a Raven User for every System User; switched off, as when the role is gone.
+		frappe.db.set_value("Raven User", {"user": self.NO_RAVEN}, "enabled", 0)
+		frappe.cache().delete_value(f"raven:workspace_members:{WORKSPACE}")
+		# New chats go into the test workspace, not the site's.
+		self.workspace = patch("phamos.api.issue_chat._resolve_workspace", return_value=WORKSPACE)
+		self.workspace.start()
+		frappe.set_user(self.ME)
+
+	def tearDown(self):
+		self.workspace.stop()
+		frappe.set_user("Administrator")
+		frappe.db.rollback()
+		frappe.cache().delete_value(f"raven:workspace_members:{WORKSPACE}")
+
+	def _members(self, channel):
+		return set(frappe.get_all("Raven Channel Member", filters={"channel_id": channel}, pluck="user_id"))
+
+	def test_one_person_is_our_direct_message(self):
+		opened = chat.open_chat([self.A])
+		row = frappe.db.get_value("Raven Channel", opened["channel"], ["is_direct_message", "dm_user_1", "dm_user_2"], as_dict=True)
+		self.assertTrue(row.is_direct_message)
+		self.assertEqual({row.dm_user_1, row.dm_user_2}, {self.ME, self.A})
+		self.assertEqual(opened["label"], "Anna")
+		self.assertEqual(chat.open_chat([self.A])["channel"], opened["channel"])
+
+	def test_several_people_get_a_private_channel_of_exactly_us(self):
+		opened = chat.open_chat([self.B, self.A])
+		row = frappe.db.get_value("Raven Channel", opened["channel"], ["type", "is_direct_message", "workspace", "channel_description"], as_dict=True)
+		self.assertEqual((row.type, row.is_direct_message, row.workspace), ("Private", 0, WORKSPACE))
+		self.assertEqual(self._members(opened["channel"]), {self.ME, self.A, self.B})
+		# Named after the people, me last.
+		self.assertEqual((row.channel_description, opened["label"]), ("Anna, Ben, Wolf", "Anna, Ben, Wolf"))
+		self.assertEqual([p["user"] for p in opened["people"]], [self.A, self.B, self.ME])
+
+	def test_the_same_people_get_the_same_channel(self):
+		first = chat.open_chat([self.A, self.B])
+		self.assertEqual(chat.open_chat([self.B, self.A])["channel"], first["channel"])
+
+	def test_a_channel_with_one_more_or_one_less_is_not_reused(self):
+		bigger = chat.open_chat([self.A, self.B, self.C])
+		pair = chat.open_chat([self.A, self.B])
+		self.assertNotEqual(pair["channel"], bigger["channel"])
+		self.assertEqual(self._members(pair["channel"]), {self.ME, self.A, self.B})
+
+	def test_the_newest_of_several_exact_channels_is_opened(self):
+		first = chat.new_chat([self.A, self.B])
+		second = chat.new_chat([self.A, self.B])
+		frappe.db.set_value("Raven Channel", first["channel"], "last_message_timestamp", "2026-12-01 10:00:00")
+		frappe.db.set_value("Raven Channel", second["channel"], "last_message_timestamp", "2026-12-20 10:00:00")
+		self.assertEqual(chat.open_chat([self.A, self.B])["channel"], second["channel"])
+
+	def test_archived_and_encounter_channels_are_not_reused(self):
+		first = chat.open_chat([self.A, self.B])
+		frappe.db.set_value("Raven Channel", first["channel"], "is_archived", 1)
+		second = chat.open_chat([self.A, self.B])
+		self.assertNotEqual(second["channel"], first["channel"])
+		frappe.db.set_value("Raven Channel", second["channel"], "channel_name", "encounter-abc")
+		self.assertNotIn(chat.open_chat([self.A, self.B])["channel"], (first["channel"], second["channel"]))
+
+	def test_new_chat_makes_another_channel_with_a_unique_name(self):
+		first = chat.open_chat([self.A, self.B])
+		other = chat.new_chat([self.A, self.B])
+		self.assertNotEqual(other["channel"], first["channel"])
+		self.assertEqual(self._members(other["channel"]), {self.ME, self.A, self.B})
+		names = frappe.get_all("Raven Channel", filters={"name": ("in", [first["channel"], other["channel"]])}, pluck="channel_name")
+		self.assertEqual(len(set(names)), 2)
+
+	def test_new_chat_with_one_person_is_a_channel_not_the_dm(self):
+		other = chat.new_chat([self.A])
+		self.assertFalse(frappe.db.get_value("Raven Channel", other["channel"], "is_direct_message"))
+		self.assertEqual(self._members(other["channel"]), {self.ME, self.A})
+
+	def test_people_without_raven_are_left_out_and_named(self):
+		opened = chat.open_chat([self.A, self.NO_RAVEN, self.B])
+		self.assertEqual(opened["skipped"], ["Nora"])
+		self.assertEqual(self._members(opened["channel"]), {self.ME, self.A, self.B})
+		# Only one left with Raven: our DM.
+		self.assertTrue(frappe.db.get_value("Raven Channel", chat.open_chat([self.A, self.NO_RAVEN])["channel"], "is_direct_message"))
+
+	def test_nobody_with_raven_is_an_error(self):
+		with self.assertRaises(frappe.ValidationError):
+			chat.open_chat([self.NO_RAVEN])
+		with self.assertRaises(frappe.ValidationError):
+			chat.open_chat([self.ME])
+		with self.assertRaises(frappe.ValidationError):
+			chat.open_chat([])
+
+	def test_i_need_raven_myself(self):
+		frappe.set_user(self.NO_RAVEN)
+		with self.assertRaises(frappe.ValidationError):
+			chat.open_chat([self.A])
+
+	def test_write_read_and_reply_in_the_chat_box(self):
+		opened = chat.open_chat([self.A, self.B])
+		root = chat.send_chat_message(opened["channel"], "Lunch?")
+		frappe.set_user(self.A)
+		data = chat.get_chat(opened["channel"])
+		self.assertEqual([m["text"] for m in data["messages"]], ["Lunch?"])
+		chat.send_chat_thread_reply(root["name"], "Yes")
+		thread = chat.get_chat_thread(root["name"])
+		self.assertEqual([m["text"] for m in thread["messages"]], ["Yes"])
+		self.assertEqual(chat.get_chat(opened["channel"])["messages"][0]["replies"], 1)
+
+	def test_who_is_not_in_the_chat_cannot_read_or_write_it(self):
+		opened = chat.open_chat([self.A, self.B])
+		root = chat.send_chat_message(opened["channel"], "Just us")
+		frappe.set_user(self.C)
+		for call in (
+			lambda: chat.get_chat(opened["channel"]),
+			lambda: chat.send_chat_message(opened["channel"], "Me too"),
+			lambda: chat.get_chat_thread(root["name"]),
+			lambda: chat.send_chat_thread_reply(root["name"], "Me too"),
+		):
+			with self.assertRaises(frappe.PermissionError):
+				call()
+
+	def test_a_message_goes_live_to_the_members_only(self):
+		opened = chat.open_chat([self.A, self.B])
+		with patch("frappe.publish_realtime") as publish:
+			chat.send_chat_message(opened["channel"], "Hi")
+		sent = {c.kwargs["user"] for c in publish.call_args_list if c.args and c.args[0] == chat.EVENT_MESSAGE}
+		self.assertEqual(sent, {self.ME, self.A, self.B})
+
+	def test_open_channels_are_not_published(self):
+		channel = frappe.get_doc(
+			{"doctype": "Raven Channel", "channel_name": "ophice-chat-open", "type": "Open", "workspace": WORKSPACE}
+		)
+		channel.flags.do_not_add_member = True
+		frappe.set_user("Administrator")
+		channel.insert(ignore_permissions=True)
+		message = frappe._dict(channel_id=channel.name, owner=self.ME, text="<p>Hi</p>", name="x", creation="2026-12-22 10:00:00", message_type="Text")
+		with patch("frappe.publish_realtime") as publish:
+			chat.publish_message(message)
+		publish.assert_not_called()
