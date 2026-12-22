@@ -3,6 +3,8 @@
 
 """Ophice v2 (#2448): no people list; anyone is found by name with the person search."""
 
+from unittest.mock import patch
+
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
@@ -97,3 +99,33 @@ class OphicePersonSearchTestCase(FrappeTestCase):
 		frappe.set_user(WEBSITE)
 		with self.assertRaises(frappe.PermissionError):
 			ophice.search_people("searchling")
+
+	def _places(self):
+		# A meeting space inside a space (#2432); only the names and the land matter here.
+		room = frappe._dict(title="Kitchen", kind="Meeting", shape="Rectangle", points=[], x=2, y=2, width=4, height=4)
+		space = frappe._dict(space_name="Sales floor", x=0, y=0, width=20, height=20)
+		return ([room], [space])
+
+	def test_online_result_says_where_they_are(self):
+		# #2432: where the chip stands, so a far person can be jumped to, and the place it is in.
+		with patch.object(ophice, "_places", self._places):
+			found = self.found("searchling")
+			self.assertEqual((found[ONLINE]["x"], found[ONLINE]["y"]), (3, 3))
+			self.assertEqual(found[ONLINE]["place"], "Kitchen")
+			self.assertNotIn("x", found[OFFLINE])
+			self.assertNotIn("place", found[OFFLINE])
+			# Outside the meeting space: the space it stands in.
+			frappe.cache.hset(
+				ophice.PRESENCE_CACHE_KEY,
+				ONLINE,
+				{"user": ONLINE, "full_name": "Olga Searchling", "user_image": "", "x": 12, "y": 12, "ts": ophice.time.time()},
+			)
+			self.assertEqual(self.found("searchling")[ONLINE]["place"], "Sales floor")
+
+	def test_hidden_details_hide_the_place_but_not_the_chip(self):
+		frappe.defaults.set_user_default(ophice.HIDE_KEY, "1", ONLINE)
+		with patch.object(ophice, "_places", self._places):
+			person = self.found("searchling")[ONLINE]
+		# The chip is on the map for anyone near it; where they are is a detail.
+		self.assertEqual((person["x"], person["y"]), (3, 3))
+		self.assertNotIn("place", person)

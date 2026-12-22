@@ -86,7 +86,7 @@ import { computed, onBeforeUnmount, ref, watch } from "vue"
 import { call, FeatherIcon } from "frappe-ui"
 import UserAvatar from "@spa/components/UserAvatar.vue"
 import { __ } from "@spa/utils/i18n.js"
-import { createSearch, moveActive, resultLine, SEARCH_MIN_CHARS } from "../utils/personSearch.js"
+import { createSearch, moveActive, resultLine, resultPlace, SEARCH_MIN_CHARS } from "../utils/personSearch.js"
 
 const emit = defineEmits(["pick"])
 
@@ -124,7 +124,9 @@ function dotClass(person) {
 }
 function lineOf(person) {
 	const line = resultLine(person)
-	return { icon: line.icon, text: [__(line.label), line.note].filter(Boolean).join(" · ") }
+	// Where they stand (#2432): "Online · in Kitchen".
+	const place = resultPlace(person)
+	return { icon: line.icon, text: [__(line.label), line.note, place && __("in {0}", [place])].filter(Boolean).join(" · ") }
 }
 
 /** Open a result: the parent centres the map on them (online) and opens their actions beside this card. */
