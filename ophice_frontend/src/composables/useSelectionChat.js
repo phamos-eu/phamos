@@ -11,8 +11,10 @@ const EVENT = "ophice_chat_message"
 const POLL_MS = 15000
 const KEPT = 60
 
+// Server messages may carry HTML (<strong>…</strong>); the notice shows text.
 function errorOf(e) {
-	return e?.messages?.[0] || e?.message || String(e)
+	const first = e?.messages?.[0] || e?.message || String(e)
+	return typeof DOMParser === "undefined" ? first.replace(/<[^>]*>/g, "") : new DOMParser().parseFromString(first, "text/html").body.textContent
 }
 
 export function useSelectionChat(socket) {

@@ -152,6 +152,15 @@ class OphiceChatTestCase(FrappeTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			chat.open_chat([])
 
+	def test_an_enabled_raven_record_without_the_role_is_no_raven(self):
+		frappe.set_user("Administrator")
+		frappe.db.set_value("Raven User", {"user": self.NO_RAVEN}, "enabled", 1)
+		frappe.set_user(self.ME)
+		self.assertEqual(chat.open_chat([self.A, self.NO_RAVEN])["skipped"], ["Nora"])
+		frappe.set_user(self.NO_RAVEN)
+		with self.assertRaises(frappe.ValidationError):
+			chat.open_chat([self.A])
+
 	def test_i_need_raven_myself(self):
 		frappe.set_user(self.NO_RAVEN)
 		with self.assertRaises(frappe.ValidationError):

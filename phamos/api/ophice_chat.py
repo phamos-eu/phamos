@@ -30,9 +30,18 @@ NAMES_IN_TITLE = 4
 
 
 def _raven_user(user):
+	"""The user's Raven User, if they can really chat: an enabled record **and** the Raven User
+	role. A record can stay enabled after the role is gone (seen on dev.localhost); Raven then
+	refuses to make or read their channels."""
 	from phamos.api.issue_chat import _raven_user
 
-	return _raven_user(user)
+	raven_user = _raven_user(user)
+	if raven_user and (
+		user == "Administrator"
+		or frappe.db.exists("Has Role", {"parent": user, "parenttype": "User", "role": "Raven User"})
+	):
+		return raven_user
+	return None
 
 
 def _chat_people(users):
