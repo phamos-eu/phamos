@@ -2939,10 +2939,13 @@ def search_people(query="", limit=SEARCH_LIMIT):
 
 
 def _places():
-	"""Where people can be said to be (#2432): the meeting spaces, then the live spaces."""
+	"""Where people can be said to be (#2432): the meeting spaces, then the live spaces.
+
+	Only a label: area and space land is on every map, so a spot already tells the place. Left
+	out for people who hide their details, as in get_people."""
 	return (
 		[a for a in _areas() if a.kind in MEETING_KINDS],
-		ophice_spaces.spaces(),
+		[s for s in ophice_spaces._space_rows() if ophice_dates.is_live(s)],
 	)
 
 

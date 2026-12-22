@@ -98,8 +98,31 @@ class TestOphiceLoadtest(FrappeTestCase):
 		self.assertIn(own.name, {a.space for a in areas})
 		seeded = loadtest._state()["spaces"]
 		self.assertTrue(seeded)
-		loadtest._clean()
-		self.assertEqual(frappe.get_all("Ophice Space", pluck="name"), [own.name])
+		# A real area drawn into a seed space during the run keeps that space.
+		frappe.get_doc(
+			{"doctype": ophice.AREA_DOCTYPE, "title": "Real room", "kind": "Meeting", "x": 14, "y": 23, "width": 1, "height": 1}
+		).insert(ignore_permissions=True)
+		real_space = frappe.db.get_value(ophice.AREA_DOCTYPE, {"title": "Real room"}, "space")
+		self.assertIn(real_space, seeded)
+		result = loadtest._clean()
+		self.assertEqual(len(result["spaces_kept"]), 1)
+		self.assertEqual(sorted(frappe.get_all("Ophice Space", pluck="name")), sorted([own.name, real_space]))
+
+	def test_planned_spaces_take_no_areas(self):
+		# Areas in a planned space aren't on the map yet: the seed leaves its land alone.
+		frappe.db.delete(ophice.AREA_DOCTYPE)
+		frappe.db.delete("Ophice Space Owner")
+		frappe.db.delete("Ophice Space")
+		frappe.db.set_default(ophice.GRID_KEY, json.dumps({"cols": 40, "rows": 25}))
+		frappe.local.ophice_grid = None
+		planned = frappe.get_doc(
+			{
+				"doctype": "Ophice Space", "space_name": "Next year", "space_type": "Office",
+				"x": 0, "y": 0, "width": 8, "height": 6, "start_date": frappe.utils.add_days(frappe.utils.today(), 30),
+			}
+		).insert(ignore_permissions=True)
+		loadtest._seed(areas=10, chips=0, viewer=False)
+		self.assertFalse(frappe.db.exists(ophice.AREA_DOCTYPE, {"space": planned.name}))
 
 	def test_second_seed_is_refused(self):
 		loadtest._seed(areas=1, chips=0, viewer=False)

@@ -16,8 +16,9 @@ under 2 s. Every v2 change is measured before and after with the same three comm
 What the seed makes, all of it marked and removed again by `clean`:
 - areas: "Ophice Area" records titled "LT …"; their names are kept in a site default the script
   owns (STATE_KEY), and `clean` deletes only areas that are in that list AND carry the prefix;
-- spaces (#2436, every area lies inside one): areas go into the site's spaces where there is room,
-  and into marked "LT space …" Office spaces on free land; `clean` deletes only those;
+- spaces (#2436, every area lies inside one): areas go into the site's live spaces where there is
+  room (on a dev site that may be someone's Personal or Team space), and into marked "LT space …"
+  Office spaces on free land; `clean` deletes only those, and keeps one a real area was drawn into;
 - chips: presence entries (Redis only, never the database) of fake users "lt-chip-…@loadtest.invalid";
   without movement they drop off the map after PRESENCE_TTL, like real chips;
 - a viewer: a System User "lt-viewer@loadtest.invalid" that the server and browser measurements
@@ -44,6 +45,7 @@ import frappe
 
 from phamos.api import ophice
 from phamos.api import ophice_spaces
+from phamos.api.ophice_dates import is_live
 
 STATE_KEY = "phamos_ophice_loadtest"
 PREFIX = "LT "
@@ -89,11 +91,13 @@ def _box(x, y, w, h):
 
 
 def _layout(cols, rows, taken, spaces):
-	"""Where areas go: [(x, y, block)], block by block, row by row.
+	"""Where areas go: [(x, y, block, space)], block by block, row by row.
 
-	Areas lie inside a space (#2436). A slot inside one of the site's `spaces` is used as it is
-	(block None); a block of free land (overlapping no space) becomes a marked space of the seed,
-	and its slots carry the block (x, y, w, h). Slots overlapping a `taken` area are skipped."""
+	Areas lie inside a space (#2436). A slot inside one of the site's live `spaces` carries that
+	space's name (block None); a block of free land (overlapping no space that holds land, planned
+	ones too) becomes a marked space of the seed, and its slots carry the block (x, y, w, h).
+	Planned spaces take no slots: their areas aren't on the map yet. Slots overlapping a `taken`
+	area are skipped."""
 	slots = []
 	for by in range(0, rows, BLOCK_H):
 		for bx in range(0, cols, BLOCK_W):
@@ -105,9 +109,11 @@ def _layout(cols, rows, taken, spaces):
 					if any(ophice_spaces.overlap(area, t) for t in taken):
 						continue
 					if free:
-						slots.append((x, y, block))
-					elif any(ophice_spaces.inside(area, s) for s in spaces):
-						slots.append((x, y, None))
+						slots.append((x, y, block, None))
+						continue
+					home = next((s for s in spaces if is_live(s) and ophice_spaces.inside(area, s)), None)
+					if home:
+						slots.append((x, y, None, home.name))
 	return slots
 
 
@@ -145,7 +151,7 @@ def _seed(areas=AREAS, chips=CHIPS, boards=BOARDS, viewer=True):
 		state["grid_changed"] = True
 
 	blocks = {}
-	for i, (x, y, block) in enumerate(_layout(cols, rows, taken, spaces)[:areas]):
+	for i, (x, y, block, home) in enumerate(_layout(cols, rows, taken, spaces)[:areas]):
 		if block and block not in blocks:
 			space = frappe.get_doc(
 				{
@@ -171,8 +177,8 @@ def _seed(areas=AREAS, chips=CHIPS, boards=BOARDS, viewer=True):
 				"height": AREA_H,
 				"color_hue": (i * 37) % 360,
 				"chat_mode": "Not saved",
-				# In the seed's own space, or found by the area's controller in the site's.
-				"space": blocks.get(block),
+				# The seed's own space, or the site's space the slot lies in.
+				"space": blocks[block] if block else home,
 			}
 		).insert(ignore_permissions=True)
 		state["areas"].append(doc.name)
@@ -231,11 +237,17 @@ def _clean():
 		if title and title.startswith(PREFIX):
 			frappe.delete_doc(ophice.AREA_DOCTYPE, name, ignore_permissions=True, force=True)
 			removed += 1
-	# The seed's spaces, after their areas.
+	# The seed's spaces, after their areas. One a real area was drawn into during the run stays
+	# (deleting it would leave that area in a space that is gone); `kept` names it.
+	kept = []
 	for name in state.get("spaces") or []:
 		title = frappe.db.get_value(ophice_spaces.SPACE_DOCTYPE, name, "space_name")
-		if title and title.startswith(PREFIX):
-			frappe.delete_doc(ophice_spaces.SPACE_DOCTYPE, name, ignore_permissions=True, force=True)
+		if not (title and title.startswith(PREFIX)):
+			continue
+		if frappe.db.exists(ophice.AREA_DOCTYPE, {"space": name}):
+			kept.append(title)
+			continue
+		frappe.delete_doc(ophice_spaces.SPACE_DOCTYPE, name, ignore_permissions=True, force=True)
 	chips = [c for c in state.get("chips") or [] if c.endswith(DOMAIN)]
 	for user in chips:
 		frappe.cache.hdel(ophice.PRESENCE_CACHE_KEY, user)
@@ -249,7 +261,10 @@ def _clean():
 			frappe.defaults.clear_default(key=ophice.GRID_KEY, parent="__default")
 		frappe.local.ophice_grid = None
 	frappe.defaults.clear_default(key=STATE_KEY, parent="__default")
-	return {"areas_removed": removed, "chips_removed": len(chips), "grid": ophice._grid()}
+	result = {"areas_removed": removed, "chips_removed": len(chips), "grid": ophice._grid()}
+	if kept:
+		result["spaces_kept"] = kept
+	return result
 
 
 def _drop_viewer():

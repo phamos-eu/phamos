@@ -1500,6 +1500,8 @@ async function loadRegions() {
 	applyRegions(data)
 }
 
+// A user picked in the person search whose region is still loading (#2432).
+let glowWhenLoaded = null
 function applyRegions(data) {
 	loadedRegions.value = data.regions || null
 	// Areas are added, not swapped: the one I meet in, or one being edited, must not drop out.
@@ -1509,6 +1511,11 @@ function applyRegions(data) {
 		setAreas([...areas.value.map((a) => fresh.get(a.name) || a), ...data.areas.filter((a) => !areas.value.some((b) => b.name === a.name))])
 	}
 	for (const chip of data.others || []) upsertOther(chip)
+	// Someone picked in the search far away (#2432): their chip glows once it is here.
+	if (glowWhenLoaded && chipOnMap(glowWhenLoaded)) {
+		glow(glowWhenLoaded)
+		glowWhenLoaded = null
+	}
 	// Chips that are no longer in the loaded regions: their moves stop coming, so they go.
 	others.value = others.value.filter((o) => o.dummy || inLoaded(loadedRegions.value, o.x, o.y, regionSize))
 	checkEncounters()
@@ -3149,11 +3156,13 @@ function onSearchPick(person, at) {
 	const chip = chipOnMap(person.user)
 	if (chip) lookAt({ x: chip.x + 0.5, y: chip.y + 0.5, person: chip })
 	else if (person.presence === "online" && Number.isFinite(person.x) && Number.isFinite(person.y)) {
-		// Online, but in a part of the map this page hasn't loaded (#2432): jump there, load that
-		// region (their chip and, from now on, their moves), then let the chip glow.
-		lookAt({ x: person.x + 0.5, y: person.y + 0.5 })
-		clearTimeout(regionTimer)
-		loadRegions().then(() => chipOnMap(person.user) && glow(person.user))
+		// Online, but in a part of the map this page hasn't loaded (#2432): the main map jumps
+		// there (also while I meet, when the mini map is the camera), the region watch loads that
+		// region with their chip and, from now on, their moves; applyRegions lets the chip glow.
+		cardInsets.measure()
+		mainCam.followPaused.value = true
+		mainCam.centerOn(person.x + 0.5, person.y + 0.5)
+		glowWhenLoaded = person.user
 	}
 	onPersonClick({ ...chip, ...person }, at)
 }
