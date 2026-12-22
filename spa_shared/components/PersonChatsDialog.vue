@@ -178,11 +178,15 @@ function follow(event, apply) {
 	const start = { x: event.clientX, y: event.clientY, box: { ...box.value } }
 	const target = event.currentTarget
 	target.setPointerCapture?.(event.pointerId)
+	// No text gets selected on the page while the pointer moves.
+	const userSelect = document.body.style.userSelect
+	document.body.style.userSelect = "none"
 	const onMove = (e) => (box.value = inside(apply(start.box, e.clientX - start.x, e.clientY - start.y)))
 	const onUp = () => {
 		target.removeEventListener("pointermove", onMove)
 		target.removeEventListener("pointerup", onUp)
 		target.removeEventListener("pointercancel", onUp)
+		document.body.style.userSelect = userSelect
 		localStorage.setItem(STORE, JSON.stringify(box.value))
 	}
 	target.addEventListener("pointermove", onMove)
