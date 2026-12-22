@@ -66,6 +66,16 @@
 				<p v-else class="text-xs text-ink-gray-5">{{ __("Shown above your chip until you move again.") }}</p>
 				<button type="submit" class="hidden" />
 			</form>
+			<!-- Guests see me as an anonymous figure with a phamos mark, unless I switch this on (#2443). -->
+			<label v-if="onNameToGuests" class="flex items-center gap-2 text-xs text-ink-gray-7" data-testid="status-name-to-guests">
+				<input
+					type="checkbox"
+					class="rounded border-outline-gray-3"
+					:checked="nameToGuests"
+					@change="onNameToGuests($event.target.checked)"
+				/>
+				{{ __("Show my name to guests") }}
+			</label>
 			<p v-if="error" class="text-xs text-ink-red-4">{{ error }}</p>
 			<div class="flex justify-end gap-2">
 				<Button variant="ghost" @click="$emit('close')">{{ __("Cancel") }}</Button>
@@ -86,6 +96,10 @@ const props = defineProps({
 	status: { type: Object, default: null },
 	/** async ({ kind, note, until, tz }) => void; throws with a readable message */
 	onSave: { type: Function, required: true },
+	/** Guests see my name and photo (#2443). */
+	nameToGuests: { type: Boolean, default: false },
+	/** (on) => void; without it the switch is not shown. */
+	onNameToGuests: { type: Function, default: null },
 })
 const emit = defineEmits(["close"])
 

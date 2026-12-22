@@ -9,6 +9,10 @@ Everything here is reachable without login (allow_guest), so it stays small and 
   database;
 - a guest moves only inside the guest area (the server clamps every position) and sees only the
   chips there; the rest of the map is blurred on their page.
+- with "Guests walk the open floor" on (Ophice Settings, #2443) a guest walks everywhere that is
+  open to everyone; closed areas are walls (#2442). Everyone they meet is an anonymous figure,
+  employees with a "phamos" mark, unless the employee shows their name to guests; inside the guest
+  area and an invited meeting, names as before.
 Employees see guests as chips in the normal presence list ("guest": True).
 """
 
@@ -149,17 +153,63 @@ def guest_area():
 	return next((a for a in ophice._areas() if a.kind == "Guest"), None)
 
 
+def open_floor():
+	"""Guests walk the open floor (#2443): a switch in Ophice Settings, off until the privacy
+	questions of #2418 are answered."""
+	return bool(frappe.db.get_single_value("Ophice Settings", "guests_open_floor"))
+
+
+def _invited_area(guest_id):
+	"""The customer meeting of an accepted invite (#2084): the guest may go in, closed or not."""
+	invite = _invite(guest_id)
+	return invite["area"] if invite and invite["status"] in ("accepted", "arrived") else None
+
+
 def allowed_areas(guest_id):
-	"""The areas this guest may stand in: the guest area, plus the customer meeting area of an
-	accepted invite (#2084)."""
+	"""The areas this guest may stand in: the guest area first, plus the customer meeting area of an
+	accepted invite (#2084); on the open floor (#2443) also every area open to everyone."""
 	area = guest_area()
 	areas = [area] if area else []
-	invite = _invite(guest_id)
-	if invite and invite["status"] in ("accepted", "arrived"):
-		meeting = next((a for a in ophice._areas() if a.name == invite["area"]), None)
-		if meeting:
-			areas.append(meeting)
+	invited = _invited_area(guest_id)
+	if invited or open_floor():
+		user = GUEST_PREFIX + guest_id
+		for other in ophice._areas():
+			if area and other.name == area.name:
+				continue
+			if other.name == invited or (open_floor() and access.may_enter(other, user)):
+				areas.append(other)
 	return areas
+
+
+def _place(guest_id, x, y, old=None):
+	"""Where the guest's chip may stand when it wants to go to x, y: inside their areas; on the
+	open floor (#2443) anywhere but in an area closed to them, which stops it at its edge."""
+	if not open_floor():
+		return clamp_to(allowed_areas(guest_id), x, y, _corridor(guest_id))
+	cols, rows = ophice._cols(), ophice._rows()
+	invited = _invited_area(guest_id)
+	return access.stop_at_edge(
+		GUEST_PREFIX + guest_id,
+		old,
+		(ophice._clamp(x, cols), ophice._clamp(y, rows)),
+		cols,
+		rows,
+		exempt=(invited,) if invited else (),
+	)
+
+
+def _walls(guest_id):
+	"""The areas closed to this guest (#2442), for the page: outline, name, who may enter."""
+	if not open_floor():
+		return []
+	invited = _invited_area(guest_id)
+	user = GUEST_PREFIX + guest_id
+	names = access.space_names()
+	return [
+		{**_rect(a), "closed": 1, "enter_label": access.label(a, names)}
+		for a in access.closed_areas()
+		if a.name != invited and not access.may_enter(a, user)
+	]
 
 
 def _corridor(guest_id):
@@ -348,7 +398,7 @@ def guest_space():
 		frappe.cache.hset(GUEST_CACHE_KEY, guest_id, entry)
 	me = frappe.cache.hget(ophice.PRESENCE_CACHE_KEY, GUEST_PREFIX + guest_id)
 	if isinstance(me, dict):
-		x, y = clamp_to(areas, me["x"], me["y"], _corridor(guest_id))
+		x, y = _place(guest_id, me["x"], me["y"])
 		# Pulled back (invite taken back, area changed): the employees see it at once.
 		event = ophice.EVENT_MOVE if (x, y) != (me["x"], me["y"]) else None
 	else:
@@ -357,19 +407,16 @@ def guest_space():
 		event = ophice.EVENT_PRESENCE
 	chip = _put(guest_id, entry, x, y, publish_event=event)
 	_check_arrival(guest_id, x, y)
-	# Only chips inside my areas: nothing about anyone elsewhere in the office. Employees appear
-	# under an opaque id, never their user id (their e-mail address).
-	others = [
-		{**{k: c.get(k) for k in ("full_name", "user_image", "x", "y", "guest")}, "user": public_id(c["user"])}
-		for c in ophice._online(exclude=chip["user"])
-		if any(_inside(a, c["x"], c["y"]) for a in areas)
-	]
+	others = _others_for_guest(guest_id, chip, areas)
 	background = ophice._background()
 	return {
 		"cols": ophice._cols(),
 		"rows": ophice._rows(),
 		"me": chip,
 		"areas": [_rect(a) for a in areas],
+		# The open floor (#2443): walk everywhere but into these.
+		"open_floor": open_floor(),
+		"walls": _walls(guest_id),
 		"others": others,
 		"background": background.get("url") or "",
 		"background_layout": ophice._background_layout(background),
@@ -388,7 +435,9 @@ def guest_move(x, y):
 	guest_id, entry = _require_guest()
 	if _throttled(guest_id):
 		return None
-	x, y = clamp_to(allowed_areas(guest_id), x, y, _corridor(guest_id))
+	me = frappe.cache.hget(ophice.PRESENCE_CACHE_KEY, GUEST_PREFIX + guest_id)
+	old = (me["x"], me["y"]) if isinstance(me, dict) else None
+	x, y = _place(guest_id, x, y, old)
 	_put(guest_id, entry, x, y, publish_event=ophice.EVENT_MOVE)
 	_check_arrival(guest_id, x, y)
 	return {"x": x, "y": y}
@@ -403,6 +452,50 @@ def guest_leave():
 	_end_visit(guest_id)
 	_set_cookie("", 1)
 	return True
+
+
+def _others_for_guest(guest_id, chip, areas):
+	"""The people a guest sees, under opaque ids (never an employee's user id, their e-mail).
+
+	Without the open floor: the chips inside the guest's areas, by name as before. On the open
+	floor (#2443): the chips around them, but none inside an area closed to the guest. Everyone is
+	an anonymous figure (no name, photo or status) unless both stand in the guest area or the
+	invited meeting, or the employee shows their name to guests. Employees always carry `staff`,
+	the "phamos" mark, so a guest can tell staff from other visitors (#2418 Decisions 5, 10)."""
+	me = chip["user"]
+	invited = _invited_area(guest_id)
+	if open_floor():
+		rect = ophice._regions_around(chip["x"], chip["y"], chip["x"], chip["y"])
+		closed = access.closed_areas()
+		exempt = (invited,) if invited else ()
+		chips = [
+			c
+			for c in ophice._online(exclude=me)
+			if ophice._covers(rect, c["x"], c["y"]) and not access.walls_at(c["x"], c["y"], me, closed, exempt)
+		]
+	else:
+		chips = [c for c in ophice._online(exclude=me) if any(_inside(a, c["x"], c["y"]) for a in areas)]
+	# Where names are shown: the places a guest goes to on purpose.
+	meeting_places = [a for a in areas if a.kind == "Guest" or a.name == invited]
+	mine = [a for a in meeting_places if _inside(a, chip["x"], chip["y"])]
+	opted_in = ophice.names_shown_to_guests([c["user"] for c in chips if not c.get("guest")])
+	others = []
+	for c in chips:
+		staff = not c.get("guest")
+		together = any(_inside(a, c["x"], c["y"]) for a in mine)
+		named = together or (staff and c["user"] in opted_in)
+		others.append(
+			{
+				"user": public_id(c["user"]),
+				"x": c["x"],
+				"y": c["y"],
+				"guest": bool(c.get("guest")),
+				"staff": 1 if staff else 0,
+				"full_name": c.get("full_name") if named else "",
+				"user_image": (c.get("user_image") or "") if named and staff else "",
+			}
+		)
+	return others
 
 
 def public_id(user):
@@ -650,6 +743,10 @@ def withdraw_invite(guest):
 	"""Employees: take an invite back. A guest on the way is pulled back to where they may be."""
 	ophice._require_user()
 	guest_id, _entry = _guest_of(guest)
+	invite = _invite(guest_id)
+	# Only who sent it, or a Map Editor (#2443, #2418 Decision 8).
+	if invite and invite.get("by") != frappe.session.user and not ophice.can_edit_map():
+		frappe.throw(_("Only who sent the invite, or an Ophice map editor, can take it back."), frappe.PermissionError)
 	frappe.cache.hdel(INVITE_CACHE_KEY, guest_id)
 	return True
 
