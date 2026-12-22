@@ -1,10 +1,10 @@
 <template>
 	<!--
 		My status (#2053): available, be right back, or away until a time. From my own chip, my
-		timesheet timer comes first (#2101, the `top` slot).
+		timesheet timer comes first (#2101, the `top` slot). Below, two settings (#2448).
 	-->
 	<div
-		class="w-80 space-y-3 rounded-xl border border-outline-gray-2 bg-surface-white p-3 text-sm text-ink-gray-9 shadow-xl"
+		class="max-h-[calc(100vh-1rem)] w-80 space-y-3 overflow-y-auto rounded-xl border border-outline-gray-2 bg-surface-white p-3 text-sm text-ink-gray-9 shadow-xl"
 		role="dialog"
 		:aria-label="__('My status')"
 		data-testid="status-menu"
@@ -72,6 +72,35 @@
 				<Button variant="solid" :loading="busy" data-testid="status-save" @click="save">{{ __("Set status") }}</Button>
 			</div>
 		</div>
+		<!-- Two settings that lived in the people list until #2448; they take effect at once. -->
+		<div class="space-y-2 border-t border-outline-gray-1 pt-3" data-testid="status-settings">
+			<label class="flex cursor-pointer items-start gap-2 text-xs text-ink-gray-6">
+				<input
+					type="checkbox"
+					class="mt-0.5 rounded"
+					:checked="autoCockpit"
+					data-testid="auto-cockpit"
+					@change="$emit('auto-cockpit', $event.target.checked)"
+				/>
+				<span>
+					<span class="font-medium text-ink-gray-8">{{ __("Open cockpits in their spaces") }}</span><br />
+					{{ __("Stopping in a cockpit space opens that cockpit.") }}
+				</span>
+			</label>
+			<label class="flex cursor-pointer items-start gap-2 text-xs text-ink-gray-6">
+				<input
+					type="checkbox"
+					class="mt-0.5 rounded"
+					:checked="hideDetails"
+					data-testid="hide-details"
+					@change="$emit('hide', $event.target.checked)"
+				/>
+				<span>
+					<span class="font-medium text-ink-gray-8">{{ __("Hide my details") }}</span><br />
+					{{ __("Others then only see that you are online, not where or on what.") }}
+				</span>
+			</label>
+		</div>
 	</div>
 </template>
 
@@ -86,8 +115,12 @@ const props = defineProps({
 	status: { type: Object, default: null },
 	/** async ({ kind, note, until, tz }) => void; throws with a readable message */
 	onSave: { type: Function, required: true },
+	/** Cockpit spaces open their cockpit when I stop inside (#2076). */
+	autoCockpit: { type: Boolean, default: true },
+	/** Others only see that I am online (#2063). */
+	hideDetails: { type: Boolean, default: false },
 })
-const emit = defineEmits(["close"])
+const emit = defineEmits(["close", "auto-cockpit", "hide"])
 
 const options = [
 	{ kind: "", icon: "check-circle", label: __("Available") },

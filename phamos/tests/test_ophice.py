@@ -1337,6 +1337,15 @@ class OphicePeopleTestCase(_OphiceRoomBase):
 		self.assertTrue(a["hidden"])
 		self.assertEqual(a["area"], "")
 
+	def test_only_people_online_are_sent(self):
+		"""#2448: no list of everyone; someone offline is found with search_people instead."""
+		frappe.set_user(self.B)
+		self.assertIn(self.A, {p["user"] for p in ophice.get_people()["people"]})
+		frappe.cache.hdel(ophice.PRESENCE_CACHE_KEY, self.A)
+		users = {p["user"] for p in ophice.get_people()["people"]}
+		self.assertNotIn(self.A, users)
+		self.assertIn(self.B, users)  # me, online or not
+
 	def test_chat_options_and_new_dm(self):
 		frappe.set_user(self.A)
 		self.assertIsNone(ophice.get_chat_options(self.B)["dm"])
