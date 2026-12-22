@@ -162,7 +162,7 @@
    "label": "Who may enter",
    "options": "Everyone\nEmployees only\nThis space's people\nSelected roles",
    "default": "Everyone",
-   "description": "Everyone includes guests. A closed area shows only its outline and name to everyone else; its people, chat, call and channel stay inside (#2442)."
+   "description": "A closed area shows only its outline and name on the map to everyone else; its people, chat, call and channel stay inside on the map. Raven channel members keep reading the channel in Raven (#2442)."
   },
   {
    "fieldname": "column_break_access",

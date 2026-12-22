@@ -963,7 +963,7 @@ import { detailLevel, imagePlacement, spaceImages } from "../utils/ophiceView.js
 import FarLayer from "../components/FarLayer.vue"
 import { covered, inLoaded, visibleTiles } from "../utils/ophiceRegions.js"
 import { contains } from "../utils/ophiceShapes.js"
-import { throughWalls } from "../utils/ophiceWalls.js"
+import { inWall, throughWalls } from "../utils/ophiceWalls.js"
 import { myZone } from "../utils/ophiceTime.js"
 import { ringHue } from "../utils/ophiceColor.js"
 import { openFloatingWindow } from "../utils/pip.js"
@@ -2472,6 +2472,8 @@ function errorText(e) {
 // --- Meeting areas (#2060).
 
 const areas = ref([])
+// The areas I may not enter (#2442): the server sends them as outline and name only.
+const walls = computed(() => areas.value.filter((a) => a.closed))
 const editingAreas = ref(false)
 const areaDraft = ref(null)
 // Spaces (#2436): land with owners that areas lie in; map editors draw them in edit mode.
@@ -3303,6 +3305,11 @@ function goToPin(pin) {
 
 function travelTo(spot, mode) {
 	if (!me.value || lifting) return
+	// Someone inside an area closed to me (#2442): no way in, so no flight that stops at its wall.
+	if (inWall(walls.value, spot.x, spot.y)) {
+		toast({ title: __("You may not enter this area."), icon: "lock" })
+		return
+	}
 	chatWith.value = null
 	stopTravel()
 	stopWalk()
@@ -3560,6 +3567,8 @@ function nameOf(user) {
 
 function setAreas(list) {
 	areas.value = list || []
+	// An area just closed to me (#2442): the people inside are no longer mine to see.
+	if (walls.value.length) others.value = others.value.filter((o) => o.dummy || !inWall(walls.value, o.x, o.y))
 	// The area I am meeting in was changed or deleted by someone.
 	if (meetingArea.value) {
 		const same = areas.value.find((a) => a.name === meetingArea.value.name)
@@ -3884,13 +3893,15 @@ function heartbeat() {
 	if (!me.value) return
 	const first = !beatOnce
 	beatOnce = true
-	call(`${API}.heartbeat`, { x: round(me.value.x), y: round(me.value.y) })
+	const sent = { x: round(me.value.x), y: round(me.value.y) }
+	call(`${API}.heartbeat`, sent)
 		.then((chip) => {
 			// Back on the map after dropping off (sleep, lost connection): beamed in again. The
 			// first beat after loading is the beam the page already showed.
 			if (chip?.beam && !first && me.value && !beams[me.value.user]) playBeam(me.value.user)
 			// The server put my chip elsewhere: an area closed to me while I stood in it (#2442).
-			if (chip && me.value && !moving.value && (Math.abs(chip.x - me.value.x) > 0.5 || Math.abs(chip.y - me.value.y) > 0.5)) {
+			// Compared with what was sent, not where the chip is now: it may have walked on meanwhile.
+			if (chip && me.value && (Math.abs(chip.x - sent.x) > 0.01 || Math.abs(chip.y - sent.y) > 0.01)) {
 				me.value.x = chip.x
 				me.value.y = chip.y
 				camera().followChip(me.value.x, me.value.y)
@@ -4209,8 +4220,6 @@ function moveTo(x, y) {
 	me.value.y = spot.y
 }
 
-// The areas I may not enter (#2442): the server sends them as outline and name only.
-const walls = computed(() => areas.value.filter((a) => a.closed))
 
 function tick(now) {
 	let dt = Math.min(0.05, (now - lastTime) / 1000)
@@ -4255,7 +4264,8 @@ function tick(now) {
 		const y = rawY < 0 ? maxY : rawY > maxY ? 0 : rawY
 		const wrapped = x !== rawX || y !== rawY
 		// Other chips are no obstacle (#2356): walk over them. Closed areas are (#2442).
-		const spot = wrapped ? { x, y } : throughWalls(walls.value, me.value, { x, y })
+		// A wrap into a wall does not happen: the chip stays at the edge.
+		const spot = wrapped && inWall(walls.value, x, y) ? { x: me.value.x, y: me.value.y } : throughWalls(walls.value, me.value, { x, y })
 		me.value.x = spot.x
 		me.value.y = spot.y
 		// The view follows my chip near its edge (#2089); after a wrap it jumps to the other side.

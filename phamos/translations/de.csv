@@ -5008,8 +5008,9 @@ Unknown role: {0},Unbekannte Rolle: {0}
 Pick at least one role that may enter.,Wählen Sie mindestens eine Rolle mit Zutritt.
 You may not enter this area.,Diesen Bereich dürfen Sie nicht betreten.
 Only Ophice map editors and the owners of this space can change who may enter.,Nur Ophice-Kartenbearbeiter und die Besitzer dieses Bereichs können ändern, wer eintreten darf.
-"Open to everyone, guests included.","Offen für alle, auch für Gäste."
-"Guests see its outline and name, nothing inside.","Gäste sehen Umriss und Namen, nichts vom Inneren."
-"Only the owners and people of this space go in; everyone else sees its outline and name.","Nur die Besitzer und Leute dieses Bereichs gehen hinein; alle anderen sehen Umriss und Namen."
-"Only people with one of these roles go in; everyone else sees its outline and name.","Nur Personen mit einer dieser Rollen gehen hinein; alle anderen sehen Umriss und Namen."
+Open to everyone on the map.,Offen für alle auf der Karte.
+Only employees go in; anyone else sees its outline and name.,Nur Mitarbeitende gehen hinein; alle anderen sehen Umriss und Namen.
+"Only the owners and people of this space go in; everyone else sees its outline and name. A Raven channel's members still read it in Raven.","Nur die Besitzer und Leute dieses Bereichs gehen hinein; alle anderen sehen Umriss und Namen. Mitglieder eines Raven-Kanals lesen ihn weiterhin in Raven."
+"Only people with one of these roles go in; everyone else sees its outline and name. A Raven channel's members still read it in Raven.","Nur Personen mit einer dieser Rollen gehen hinein; alle anderen sehen Umriss und Namen. Mitglieder eines Raven-Kanals lesen ihn weiterhin in Raven."
 "You may not enter this area, so its meeting and chat are not shown here. They stay as they are.","Diesen Bereich dürfen Sie nicht betreten, deshalb werden sein Meeting und Chat hier nicht gezeigt. Sie bleiben, wie sie sind."
+Only Ophice map editors and the owners of this space can change an area you may not enter.,Nur Ophice-Kartenbearbeiter und die Besitzer dieses Bereichs können einen Bereich ändern, den Sie nicht betreten dürfen.

@@ -34,7 +34,7 @@ ROLE_FIELD = "enter_roles"
 # Roles nobody picks for a room: everyone has them, or they mean nothing on the map.
 HIDDEN_ROLES = ("Administrator", "Guest", "All", "Desk User")
 # How far (in tiles) a chip found inside a closed area looks for a spot outside it.
-PUSH_OUT_RADIUS = 60
+PUSH_OUT_RADIUS = 25
 
 
 def is_guest(user):
@@ -92,12 +92,12 @@ def space_names():
 
 
 def _profile(user):
-	"""(user type, roles) of a user, once per request."""
+	"""(user type, roles) of a user, once per request; (None, {}) for an unknown or disabled one."""
 	cache = _cache().setdefault("users", {})
 	if user not in cache:
-		user_type = frappe.get_cached_value("User", user, "user_type") if frappe.db.exists("User", user) else None
-		enabled = frappe.get_cached_value("User", user, "enabled") if user_type else 0
-		cache[user] = (user_type if enabled else None, set(frappe.get_roles(user)) if enabled else set())
+		row = frappe.db.get_value("User", user, ["user_type", "enabled"], as_dict=True, cache=True)
+		enabled = bool(row and row.enabled)
+		cache[user] = (row.user_type if enabled else None, set(frappe.get_roles(user)) if enabled else set())
 	return cache[user]
 
 
@@ -173,8 +173,15 @@ def attach_roles(areas):
 
 
 def closed_areas():
-	"""The live areas that are closed to someone, with what the checks need. Light: read on every
-	move and heartbeat."""
+	"""The live areas that are closed to someone, with what the checks need. Read on every move
+	and heartbeat: once per request."""
+	cache = _cache()
+	if "closed" not in cache:
+		cache["closed"] = _read_closed_areas()
+	return cache["closed"]
+
+
+def _read_closed_areas():
 	rows = frappe.get_all(
 		AREA_DOCTYPE,
 		filters={"who_may_enter": ("!=", EVERYONE)},
@@ -239,7 +246,16 @@ def push_out(user, spot, cols, rows, closed):
 			x, y = round(x0) + dx, round(y0) + dy
 			if 0 <= x <= cols - 1 and 0 <= y <= rows - 1 and not walls_at(x, y, user, closed):
 				return (float(x), float(y))
-	# Nowhere near: the top-left corner of the grid is the last resort.
+	# Nowhere near: the start spot, else the first free tile from the top-left corner.
+	from phamos.api import ophice
+
+	start = ophice._start_spot(user)
+	if not walls_at(start["x"], start["y"], user, closed):
+		return (start["x"], start["y"])
+	for y in range(rows):
+		for x in range(cols):
+			if not walls_at(x, y, user, closed):
+				return (float(x), float(y))
 	return (0.0, 0.0)
 
 
@@ -257,6 +273,21 @@ def may_set_access(area, user=None):
 	return bool(row) and user in (row.owners or [])
 
 
+def check_roles(roles):
+	"""Roles an area can be opened to: existing, enabled, not one everyone has."""
+	for role in roles:
+		if role in HIDDEN_ROLES or not frappe.db.exists("Role", {"name": role, "disabled": 0}):
+			frappe.throw(_("Unknown role: {0}").format(role))
+
+
+def may_change_outside(area, user=None):
+	"""Delete, move or reshape an area closed to me: only Map Editors and its space's owners
+	(#2442 review). Builders of the space who may not enter it would otherwise push the people
+	inside out into view, or burn their kept chats."""
+	user = user or frappe.session.user
+	return may_enter(area, user) or may_set_access(area, user)
+
+
 def clean_access(who, roles):
 	"""(who_may_enter, [roles]) from what the page sent."""
 	who = who or EVERYONE
@@ -270,12 +301,8 @@ def clean_access(who, roles):
 	roles = [r for r in (roles or []) if isinstance(r, str)]
 	if who != ROLES:
 		return who, []
-	clean = []
-	for role in roles:
-		if role in HIDDEN_ROLES or not frappe.db.exists("Role", {"name": role, "disabled": 0}):
-			frappe.throw(_("Unknown role: {0}").format(role))
-		if role not in clean:
-			clean.append(role)
+	clean = list(dict.fromkeys(roles))
+	check_roles(clean)
 	if not clean:
 		frappe.throw(_("Pick at least one role that may enter."))
 	return who, clean

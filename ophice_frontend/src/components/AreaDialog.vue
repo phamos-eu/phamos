@@ -244,10 +244,10 @@ const WHO_OPTIONS = [
 	{ label: __("Selected roles"), value: "Selected roles" },
 ]
 const WHO_HINTS = {
-	Everyone: __("Open to everyone, guests included."),
-	"Employees only": __("Guests see its outline and name, nothing inside."),
-	"This space's people": __("Only the owners and people of this space go in; everyone else sees its outline and name."),
-	"Selected roles": __("Only people with one of these roles go in; everyone else sees its outline and name."),
+	Everyone: __("Open to everyone on the map."),
+	"Employees only": __("Only employees go in; anyone else sees its outline and name."),
+	"This space's people": __("Only the owners and people of this space go in; everyone else sees its outline and name. A Raven channel's members still read it in Raven."),
+	"Selected roles": __("Only people with one of these roles go in; everyone else sees its outline and name. A Raven channel's members still read it in Raven."),
 }
 const who = ref("Everyone")
 const roles = ref([])

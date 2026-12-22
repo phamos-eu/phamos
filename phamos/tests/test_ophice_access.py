@@ -252,3 +252,36 @@ class OphiceAccessTestCase(FrappeTestCase):
 		frappe.set_user(PLAIN)
 		with patch.object(ophice, "_call_area_at", return_value=None), self.assertRaises(frappe.ValidationError):
 			ophice.open_encounter(OWNER)
+
+	def test_builders_who_may_not_enter_neither_move_nor_delete_it(self):
+		# PLAIN may build in the space (patched), but is not one of its people.
+		frappe.set_user(PLAIN)
+		with patch.object(spaces, "require_may_build"), patch.object(spaces, "require_builder"):
+			with self.assertRaises(frappe.PermissionError):
+				ophice.save_area(name=self.vault, title="Vault", x=20, y=10, width=6, height=4)
+			with self.assertRaises(frappe.PermissionError):
+				ophice.delete_area(self.vault)
+		self.assertTrue(frappe.db.exists(ophice.AREA_DOCTYPE, self.vault))
+
+	def test_roles_everyone_has_cannot_open_an_area(self):
+		doc = frappe.get_doc(ophice.AREA_DOCTYPE, self.vault)
+		doc.who_may_enter = access.ROLES
+		doc.set("enter_roles", [{"role": "All"}])
+		with self.assertRaises(frappe.ValidationError):
+			doc.save(ignore_permissions=True)
+
+	def test_moving_an_area_into_another_space_needs_owning_both(self):
+		frappe.set_user("Administrator")
+		spaces.save_space("Vault Team", "Office", 0, 0, 20, 25, owners=json.dumps([PLAIN]), name=self.space)
+		other = spaces.save_space("Other", "Office", 20, 0, 20, 25, owners=json.dumps([OWNER]))
+		frappe.db.set_value(ophice.AREA_DOCTYPE, self.vault, {"space": self.space, "who_may_enter": access.EMPLOYEES})
+		access.clear_cache()
+		frappe.set_user(OWNER)
+		with patch.object(spaces, "require_may_build"), patch.object(spaces, "require_builder"), self.assertRaises(
+			frappe.PermissionError
+		):
+			ophice.save_area(
+				name=self.vault, title="Vault", x=24, y=10, width=6, height=4,
+				meeting_url="https://meet.systemli.org/VaultRoom", who_may_enter=access.EVERYONE,
+			)
+		self.assertTrue(other)

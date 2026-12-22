@@ -491,13 +491,16 @@ def _publish_move(message, old, chip):
 	for viewer, rect in _viewers().items():
 		if viewer == message["user"]:
 			continue
-		sees_new = not closed or access.sees_spot(message["x"], message["y"], viewer, closed)
+		covers_new = _covers(rect, message["x"], message["y"])
 		saw_old = _covers(rect, *old) and (not closed or access.sees_spot(old[0], old[1], viewer, closed))
+		if not saw_old and not covers_new:
+			continue
+		sees_new = not closed or access.sees_spot(message["x"], message["y"], viewer, closed)
 		if saw_old:
 			frappe.publish_realtime(
 				EVENT_MOVE, message if sees_new else {"user": message["user"], "gone": 1}, user=viewer, after_commit=False
 			)
-		elif sees_new and _covers(rect, message["x"], message["y"]):
+		elif sees_new:
 			arrival = {**chip, "x": message["x"], "y": message["y"]}
 			if message.get("beam"):
 				arrival["beam"] = True
@@ -1597,6 +1600,11 @@ def open_encounter(with_user):
 	if not isinstance(with_user, str) or with_user == me or not frappe.db.get_value("User", with_user, "enabled"):
 		frappe.throw(_("Nobody to chat with here."))
 	mine, theirs = _position_of(me), _position_of(with_user)
+	# Not across the wall of a closed area (#2442): either of us standing where the other may not
+	# go. Asked first, so the answer says nothing about where someone inside stands.
+	closed = access.closed_areas()
+	if theirs and (not access.sees_spot(*theirs, me, closed) or (mine and not access.sees_spot(*mine, with_user, closed))):
+		frappe.throw(_("Nobody to chat with here."))
 	if not theirs:
 		# Reloading or gone (#2161): standing next to them is not the problem. No name: `with_user`
 		# comes from the caller, and the reply must not turn any e-mail address into a full name.
@@ -1605,10 +1613,6 @@ def open_encounter(with_user):
 		frappe.throw(_("Move closer to chat."))
 	if _call_area_at(mine) or _call_area_at(theirs):
 		frappe.throw(_("This space has its own meeting: use its call and chat."))
-	# Not across the wall of a closed area (#2442): either of us standing where the other may not go.
-	closed = access.closed_areas()
-	if not access.sees_spot(*theirs, me, closed) or not access.sees_spot(*mine, with_user, closed):
-		frappe.throw(_("Nobody to chat with here."))
 	# Only "Available" can be met (#2168): no chat and no call that turns on someone's mic and camera.
 	if _status_of(with_user):
 		frappe.throw(_("Not available right now."))
@@ -2222,11 +2226,13 @@ def save_area(
 	everyone else meeting areas inside the spaces they may build in (#2437).
 
 	Who may enter (#2442): not sent, it stays; a new area is open to everyone. Only Map Editors and
-	the owners of the area's space change it. Someone outside an area closed to them may still
-	move or rename it, but its meeting, chat and channel (which they never got) stay as they are."""
+	the owners of the area's space change it, and only they change an area closed to them; its
+	meeting, chat and channel (which they never got) then stay as they are."""
 	_require_user()
 	ophice_spaces.require_may_build(kind, area=name)
 	stored_area = _stored_access(name)
+	if stored_area and not access.may_change_outside(stored_area):
+		frappe.throw(_("Only Ophice map editors and the owners of this space can change an area you may not enter."), frappe.PermissionError)
 	if stored_area and not access.may_enter(stored_area, frappe.session.user):
 		meeting_url, chat_mode, raven_channel = stored_area.meeting_url or "", stored_area.chat_mode or "Saved", None
 		if kind == "Cockpit":
@@ -2334,7 +2340,9 @@ def save_area(
 	if who_may_enter is not None:
 		who, roles = access.clean_access(who_may_enter, enter_roles)
 		before = (access.who_of(stored_area), sorted(access.roles_of(stored_area))) if stored_area else (access.EVERYONE, [])
-		if (who, sorted(roles)) != before and not access.may_set_access({"space": space.name}):
+		# Owner of where it goes and of where it is now (moving it between spaces).
+		spaces_touched = [{"space": space.name}] + ([stored_area] if stored_area else [])
+		if (who, sorted(roles)) != before and not all(access.may_set_access(s) for s in spaces_touched):
 			frappe.throw(
 				_("Only Ophice map editors and the owners of this space can change who may enter."), frappe.PermissionError
 			)
@@ -2367,6 +2375,9 @@ def delete_area(name):
 		kind = frappe.db.get_value(AREA_DOCTYPE, name, "kind") or "Meeting"
 		space = frappe.db.get_value(AREA_DOCTYPE, name, "space")
 		ophice_spaces.require_builder(ophice_spaces.with_owners(space) if space else None, kind, area=name)
+		# Closed to me (#2442): only Map Editors and the space's owners remove it, chats inside and all.
+		if not access.may_change_outside(_stored_access(name)):
+			frappe.throw(_("Only Ophice map editors and the owners of this space can change an area you may not enter."), frappe.PermissionError)
 		# Its chat goes with it: the batches only make sense inside the area.
 		for batch in frappe.get_all(BATCH_DOCTYPE, filters={"area": name}, pluck="name"):
 			_burn_batch(frappe.get_doc(BATCH_DOCTYPE, batch))

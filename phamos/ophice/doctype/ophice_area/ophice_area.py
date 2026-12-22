@@ -36,6 +36,9 @@ class OphiceArea(Document):
 			self.set(ophice_access.ROLE_FIELD, [])
 		elif not self.get(ophice_access.ROLE_FIELD):
 			frappe.throw(_("Pick at least one role that may enter."))
+		else:
+			# Not "All" and the like: they would open the area to customers too.
+			ophice_access.check_roles([r.role for r in self.get(ophice_access.ROLE_FIELD)])
 		# An area lies inside its space (#2436).
 		from phamos.api.ophice_spaces import validate_area
 

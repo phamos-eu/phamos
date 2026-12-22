@@ -498,7 +498,7 @@ def _add_message(area, owner, author, text, guest):
 	_keep_alive(area.name)
 	# Employees in the area get it live; guests get it with their next poll (every second).
 	for chip in ophice._online():
-		if not chip.get("guest") and _inside(area, chip["x"], chip["y"]):
+		if not chip.get("guest") and _inside(area, chip["x"], chip["y"]) and access.may_enter(area, chip["user"]):
 			frappe.publish_realtime(EVENT_GUEST_CHAT, {"area": area.name, "message": message}, user=chip["user"])
 	return message
 
