@@ -1,6 +1,9 @@
 <template>
-	<!-- Ophice (#2053, #2070): its own app at /ophice, full screen. -->
-	<div class="flex h-full min-h-0 flex-col bg-surface-gray-1 text-ink-gray-9">
+	<!--
+		Ophice (#2053, #2070): its own app at /ophice, full screen. The map is the whole window; the
+		sidebars and everything else float over it as cards (#2447).
+	-->
+	<div class="relative h-full min-h-0 overflow-hidden bg-surface-gray-1 text-ink-gray-9" :style="rootStyle">
 		<!-- Ophice's background, one for everyone (#2053); the button is in the right sidebar. -->
 		<input
 			ref="backgroundInput"
@@ -10,8 +13,7 @@
 			@change="uploadBackground"
 		/>
 
-		<div class="flex min-h-0 flex-1">
-		<!-- People (#2063): everyone with Raven, online first; click one to chat. -->
+		<!-- People (#2063): everyone with Raven, online first; click one to chat. A card (#2447). -->
 		<PeopleSidebar
 			v-if="me"
 			ref="peopleSidebar"
@@ -29,10 +31,12 @@
 			@pick="onPersonClick"
 			@hide="setHideDetails"
 		/>
+		<!-- The stage has no z-index on purpose (#2447): its cards stack with the sidebars by the
+		     layer scale, not inside the map's layer. -->
 		<div
 			id="ophice-stage"
 			ref="stage"
-			class="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden p-4"
+			class="absolute inset-0 flex items-center justify-center overflow-hidden"
 		>
 			<!--
 				Adjust (#2058, #2089): the image in grid tiles (drag it on the map, or nudge it here), the
@@ -40,7 +44,8 @@
 			-->
 			<div
 				v-if="adjustingBackground && me"
-				class="absolute left-6 top-6 z-30 w-72 space-y-3 rounded-xl border border-outline-gray-2 bg-surface-white p-3 text-sm text-ink-gray-9 shadow-xl"
+				class="ophice-card ophice-z-cards absolute top-3 w-72 space-y-3 p-3 text-sm text-ink-gray-9"
+				:style="{ left: 'var(--ophice-left-inset)' }"
 				data-no-pan
 				data-testid="background-adjust"
 			>
@@ -110,7 +115,8 @@
 			<MeetingPanel
 				v-if="meetingArea"
 				ref="meetingPanel"
-				:class="cockpitOpen ? 'z-[61]' : 'z-30'"
+				:class="cockpitOpen ? 'ophice-z-over-cockpit' : 'ophice-z-cards'"
+				:style="cockpitOpen ? { zIndex: layer('over-cockpit', 1) } : null"
 				:area="meetingArea"
 				:display-name="me?.full_name"
 				:bounds="cockpitOpen ? viewport : view"
@@ -129,10 +135,12 @@
 				@float="floatMeeting"
 			/>
 			</Teleport>
+			<!-- Opened from my chip, which can be in the mini map over a cockpit: then a menu over the
+			     cockpit (#2447), like ChatWithMenu. Opened from the sidebar: a card. -->
 			<StatusMenu
 				v-if="statusOpen && me"
-				:class="statusAt ? 'fixed z-50' : 'absolute right-6 top-6 z-40'"
-				:style="statusAt ? statusMenuStyle : null"
+				:class="statusAt ? 'fixed' : 'ophice-z-cards absolute top-3'"
+				:style="statusAt ? { ...statusMenuStyle, zIndex: layer('over-cockpit', 2) } : { right: 'var(--ophice-right-inset)' }"
 				:status="me.status"
 				:on-save="saveStatus"
 				@close="statusOpen = false"
@@ -150,14 +158,14 @@
 				class="flex flex-col gap-2 rounded-2xl p-2"
 				:class="
 					cockpitOpen && dockRects?.chat
-						? 'fixed z-[61]'
+						? 'fixed'
 						: pipBody
 							? 'relative min-h-0 flex-1'
 							: cockpitOpen
-								? 'fixed z-[55] shadow-2xl'
+								? 'fixed shadow-2xl'
 								: inTiles
-									? 'z-20'
-									: 'absolute z-20'
+									? 'ophice-z-map-overlay'
+									: 'ophice-z-map-overlay absolute'
 				"
 				:style="{
 					...(cockpitOpen && dockRects?.chat
@@ -170,6 +178,8 @@
 								? floatingColumnStyle
 								: areaChatStyle),
 					...meetingFrameStyle,
+					// Over a cockpit (#2075): docked in the mini map in front of it, floating just below it.
+					...(cockpitOpen && !pipBody ? { zIndex: dockRects?.chat ? layer('over-cockpit', 1) : layer('over-cockpit', -5) } : {}),
 				}"
 				data-testid="meeting-column"
 			>
@@ -238,7 +248,7 @@
 			<!-- Claiming my space (#2437): the suggested spot pulses on the map until I confirm. -->
 			<div
 				v-if="claimSpot"
-				class="absolute left-1/2 top-3 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/75 py-1 pl-3 pr-1 text-xs text-white"
+				class="absolute left-1/2 top-3 ophice-z-map-overlay flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/75 py-1 pl-3 pr-1 text-xs text-white"
 				data-testid="claim-bar"
 			>
 				<span>{{ claimSpot.grows ? __("Your space, where the map grows") : __("Your space, next to your team") }}</span>
@@ -252,7 +262,7 @@
 			<SpaceDialog :space="spaceDraft" :sizes="spaceSizes" :cols="me?.cols || 0" :rows="me?.rows || 0" @close="spaceDraft = null" @saved="reloadSpaces" />
 			<div
 				v-if="editingAreas"
-				class="absolute left-1/2 top-3 z-30 flex w-max max-w-[90%] -translate-x-1/2 items-center gap-2 rounded-full bg-black/75 py-1 pl-1 pr-1 text-xs text-white"
+				class="absolute left-1/2 top-3 ophice-z-map-overlay flex w-max max-w-[90%] -translate-x-1/2 items-center gap-2 rounded-full bg-black/75 py-1 pl-1 pr-1 text-xs text-white"
 			>
 				<!-- What edit mode draws (#2436): areas inside spaces, or the spaces themselves. -->
 				<div v-if="canEditMap || movableSpaces.length" class="flex rounded-full bg-white/15 p-0.5" role="radiogroup" :aria-label="__('Edit')">
@@ -296,7 +306,8 @@
 			-->
 			<div
 				v-if="meetingArea && (noticeList.length || batchNoticeList.length)"
-				class="pointer-events-none absolute bottom-6 right-6 z-30 flex flex-col items-end gap-2"
+				class="ophice-z-cards pointer-events-none absolute bottom-3 flex flex-col items-end gap-2"
+				:style="{ right: 'var(--ophice-right-inset)' }"
 				data-testid="notice-stack"
 			>
 				<BatchNotice
@@ -322,7 +333,7 @@
 			<!-- Placing a meeting point (PM, 2026-11-22): the next click on the map sets it. -->
 			<p
 				v-if="placingPin"
-				class="pointer-events-none absolute left-1/2 top-3 z-40 -translate-x-1/2 rounded-full bg-black/75 px-3 py-1 text-xs text-white"
+				class="ophice-z-map-overlay pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-full bg-black/75 px-3 py-1 text-xs text-white"
 				data-testid="pin-hint"
 			>
 				{{ __("Click on the map where you want to meet · Esc to cancel") }}
@@ -335,7 +346,7 @@
 			<Transition name="ophice-flag-hint">
 				<div
 					v-if="placingFlag && !flagHintDocked"
-					class="absolute left-1/2 top-1/2 z-40 flex -translate-x-1/2 -translate-y-1/2 items-center gap-4 rounded-2xl bg-black/80 px-7 py-5 text-white shadow-2xl"
+					class="ophice-z-map-overlay absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-4 rounded-2xl bg-black/80 px-7 py-5 text-white shadow-2xl"
 					data-testid="flag-hint"
 					@pointerenter="flagHintDocked = true"
 				>
@@ -349,7 +360,8 @@
 			<Transition name="ophice-flag-hint">
 				<p
 					v-if="placingFlag && flagHintDocked"
-					class="pointer-events-none absolute bottom-14 left-4 z-40 rounded-full bg-black/75 px-3 py-1 text-xs text-white"
+					class="ophice-z-map-overlay pointer-events-none absolute bottom-14 rounded-full bg-black/75 px-3 py-1 text-xs text-white"
+					:style="{ left: 'var(--ophice-left-inset)' }"
 					data-testid="flag-hint-docked"
 				>
 					{{ __("Click on the map where your flag should stand · Esc to cancel") }}
@@ -358,7 +370,7 @@
 			<!-- Selected people (PM, 2026-11-22): go to them, or set a meeting point for all. -->
 			<div
 				v-if="me && selectedUsers.length && !placingPin"
-				class="absolute bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-xl border border-outline-gray-2 bg-surface-white px-2 py-1.5 text-sm text-ink-gray-9 shadow-xl"
+				class="ophice-card ophice-z-cards absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-2 px-2 py-1.5 text-sm text-ink-gray-9"
 				data-no-pan
 				data-testid="selection-bar"
 			>
@@ -398,12 +410,14 @@
 				look around (it bounces at the edges), Ctrl/⌘ + scroll or the buttons to zoom. In a meeting
 				it is the mini map at the bottom left, with its own zoom. The canvas holds the background
 				image (it may reach beyond the grid; those parts are dimmed) and the walkable grid.
+				Full window, it is the map layer (#2447) without a z-index of its own: the cards inside it
+				(zoom, chat, edge markers) stack with the sidebars by the layer scale.
 			-->
 			<div
 				v-if="me"
 				class="ophice-viewport overflow-hidden"
 				:class="[
-					meetingArea ? (inTiles ? 'z-20 rounded-xl bg-surface-gray-2' : 'absolute z-20 rounded-lg border border-outline-gray-2 bg-surface-gray-2 shadow-xl') : 'absolute inset-0',
+					meetingArea ? (inTiles ? 'ophice-z-map-overlay rounded-xl bg-surface-gray-2' : 'ophice-z-map-overlay absolute rounded-lg border border-outline-gray-2 bg-surface-gray-2 shadow-xl') : 'absolute inset-0',
 					{ 'cursor-crosshair': placingPin || placingFlag },
 				]"
 				:style="viewportStyle"
@@ -784,7 +798,7 @@
 			<div
 				v-for="marker in edgeMarkers"
 				:key="marker.key"
-				class="ophice-edge-at absolute"
+				class="ophice-edge-at ophice-z-map-overlay absolute"
 				:style="{ left: `${marker.x}px`, top: `${marker.y}px`, transform: `scale(${marker.scale})` }"
 			>
 				<button
@@ -815,7 +829,7 @@
 			<!-- A small map switches on a double click (#2091); a faint hint says so. -->
 			<div
 				v-if="inTiles"
-				class="ophice-switch-hint pointer-events-none absolute inset-x-0 bottom-2 z-30 text-center"
+				class="ophice-switch-hint ophice-z-map-overlay pointer-events-none absolute inset-x-0 bottom-2 text-center"
 				data-testid="map-switch-hint"
 			>
 				{{ mapBig ? SWITCH_BACK_HINT : SWITCH_HINT }}
@@ -838,8 +852,9 @@
 			/>
 			<!-- Zoom (#2089): per person, remembered in this browser. -->
 			<div
-				class="ophice-zoom absolute z-30 flex items-center gap-0.5 rounded-lg border border-outline-gray-2 bg-surface-white/95 p-0.5 text-xs shadow"
-				:class="meetingArea ? 'right-1.5 top-1.5' : 'bottom-3 left-3'"
+				class="ophice-zoom ophice-card ophice-z-cards absolute flex items-center gap-0.5 p-0.5 text-xs"
+				:class="meetingArea ? 'right-1.5 top-1.5' : 'bottom-3'"
+				:style="meetingArea ? null : { left: 'var(--ophice-left-inset)' }"
 				data-no-pan
 				data-testid="map-zoom"
 			>
@@ -864,10 +879,12 @@
 			<div v-else-if="error" class="text-sm text-ink-red-4">{{ error }}</div>
 		</div>
 		<!-- Right sidebar (#2073, PM 2026-11-25): cockpits, my status and the testing settings; it
-		     replaced the top bar. Part of the page like the people list, not floating over the map. -->
+		     replaced the top bar. A card floating over the map (#2447); below 800 px only its icons,
+		     unfolding it opens it as a card over the map without changing the stored choice. -->
 		<OphiceSidebar
 			v-if="me"
-			v-model:collapsed="sideCollapsed"
+			:collapsed="sideShownCollapsed"
+			@update:collapsed="setSideCollapsed"
 			:icon="OPHICE_ICON"
 			:cockpits="barCockpits"
 			:open-route="openRoute"
@@ -901,7 +918,6 @@
 			@adjust="adjustingBackground = !adjustingBackground"
 			@remove-background="removeBackground"
 		/>
-		</div>
 		<!-- Over an open cockpit (#2074): the office small, with pings and quick replies. -->
 		<MiniMap
 			v-if="cockpitOpen && me"
@@ -931,6 +947,7 @@
 			:key="guestInvite.guest.user"
 			:guest="guestInvite.guest"
 			:at="guestInvite.at"
+			:style="{ zIndex: layer('over-cockpit', 2) }"
 			@close="guestInvite = null"
 		/>
 		<ChatWithMenu
@@ -939,6 +956,7 @@
 			:person="chatWith.person"
 			:at="chatWith.at"
 			:on-map="isOnMap(chatWith.person.user)"
+			:style="{ zIndex: layer('over-cockpit', 2) }"
 			@close="chatWith = null"
 			@go="(mode) => goTo([chatWith.person.user], mode)"
 			@pin="startPinPlacing([chatWith.person.user])"
@@ -959,6 +977,8 @@ import GuestInviteMenu from "../components/GuestInviteMenu.vue"
 import MiniMap from "../components/MiniMap.vue"
 import BackgroundImage from "../components/BackgroundImage.vue"
 import { useMapCamera } from "../composables/useMapCamera.js"
+import { layer } from "../utils/ophiceLayers.js"
+import { meetingPlaces } from "../utils/meetingPlaces.js"
 import { detailLevel, imagePlacement, spaceImages } from "../utils/ophiceView.js"
 import FarLayer from "../components/FarLayer.vue"
 import { covered, inLoaded, visibleTiles } from "../utils/ophiceRegions.js"
@@ -1097,7 +1117,8 @@ const others = ref([])
 // Drives the kicking legs of my chip.
 const moving = ref(false)
 const error = ref("")
-const view = reactive({ width: 0, height: 0, left: 0, top: 0 })
+// The map's stage: the whole window (#2447).
+const view = reactive({ width: 0, height: 0 })
 
 // The largest square tile that fits the whole grid into the page; in a meeting (#2061) into
 // the mini map at the bottom left.
@@ -1105,6 +1126,10 @@ const MINI_SHARE = 0.3
 const MINI_MIN = 260
 const MINI_MAX = 440
 const STAGE_PAD = 16
+// The floating cards (#2447): their gap to the window's edge, the folded strip and the open width.
+const CARD_GAP_PX = 12
+const SIDE_STRIP_PX = 64
+const SIDE_OPEN_PX = 288
 // The chat's column in a meeting can be made wider or narrower (#2414), remembered in this browser;
 // it keeps room for the call.
 const COLUMN_KEY = "phamos_ophice_meeting_column"
@@ -1283,6 +1308,8 @@ const imageBox = computed(() =>
 
 /** A press on the map pans it (after a few px), unless a tool or a panel owns the press. */
 function onViewportDown(event) {
+	// The sidebar opened over the map in a narrow window folds back (#2447).
+	narrowOpen.value = false
 	rightDown = event.button === 2 ? { x: event.clientX, y: event.clientY } : null
 	if (editingAreas.value || adjustingBackground.value) return
 	if (event.target.closest?.("[data-no-pan], button, a, input, textarea, select")) {
@@ -1328,20 +1355,16 @@ const mapBig = ref(false)
 const inTiles = computed(() => Boolean(meetingArea.value && !props.cockpitOpen && !pipBody.value && view.width))
 // The places themselves, without asking whether a meeting is on: the mini map's camera reads them
 // while the page is still being set up.
-const fixedPlaces = computed(() => {
-	const { cols, rows } = gridSize()
-	const pad = STAGE_PAD
-	const leftW = miniWidth.value
-	const mapH = Math.round(Math.min(view.height * 0.45, (leftW * rows) / cols))
-	const at = (x, y, w, h) => ({ left: view.left + x, top: view.top + y, width: w, height: h })
-	const small = at(pad, view.height - pad - mapH, leftW, mapH)
-	const big = at(pad * 2 + leftW, pad, view.width - pad * 3 - leftW, view.height - pad * 2)
-	return {
-		chat: at(pad, pad, leftW, view.height - pad * 3 - mapH),
-		map: mapBig.value ? big : small,
-		video: mapBig.value ? small : big,
-	}
-})
+// Measured from the window's edge (#2447); the call keeps clear of the folded sidebar strip.
+const fixedPlaces = computed(() =>
+	meetingPlaces(view, {
+		...gridSize(),
+		leftW: miniWidth.value,
+		mapBig: mapBig.value,
+		pad: STAGE_PAD,
+		right: SIDE_STRIP_PX + CARD_GAP_PX,
+	})
+)
 const tileRects = computed(() => (inTiles.value ? fixedPlaces.value : null))
 const rectStyle = (r) => ({ position: "fixed", left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` })
 
@@ -2656,6 +2679,7 @@ function openCockpitSpace() {
  * Its "Float" button still puts it on top of other windows.
  */
 function openCockpit(cockpit) {
+	narrowOpen.value = false
 	emit("open-cockpit", cockpit)
 }
 
@@ -2987,6 +3011,22 @@ function readFlag(key, fallback) {
 
 // The right sidebar (PM, 2026-11-25): folded to icons by default, remembered in this browser.
 const sideCollapsed = ref(!readFlag(SIDEBAR_KEY, false))
+// Below 800 px (#2447): only its icons; unfolding opens it as a card over the map until the next
+// press on the map or a cockpit opens. The stored choice stays for wide windows.
+const NARROW_PX = 800
+const narrow = computed(() => viewport.width < NARROW_PX)
+const narrowOpen = ref(false)
+watch(narrow, () => (narrowOpen.value = false))
+const sideShownCollapsed = computed(() => (narrow.value ? !narrowOpen.value : sideCollapsed.value))
+function setSideCollapsed(value) {
+	if (narrow.value) narrowOpen.value = !value
+	else sideCollapsed.value = value
+}
+// The cards' room at the window's sides (#2447): controls anchored left or right sit beside them.
+const rootStyle = computed(() => ({
+	"--ophice-left-inset": `${me.value ? CARD_GAP_PX * 2 + SIDE_STRIP_PX : CARD_GAP_PX}px`,
+	"--ophice-right-inset": `${CARD_GAP_PX * 2 + (sideShownCollapsed.value ? SIDE_STRIP_PX : SIDE_OPEN_PX)}px`,
+}))
 watch(sideCollapsed, (value) => {
 	try {
 		localStorage.setItem(SIDEBAR_KEY, value ? "0" : "1")
@@ -4331,10 +4371,6 @@ function measure() {
 	if (!el) return
 	view.width = el.clientWidth
 	view.height = el.clientHeight
-	// Where the stage starts in the window: the meeting view lies at fixed window px (#2091).
-	const box = el.getBoundingClientRect()
-	view.left = box.left
-	view.top = box.top
 }
 
 onMounted(async () => {
