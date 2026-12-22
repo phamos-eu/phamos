@@ -12,7 +12,10 @@
 	<section
 		ref="box"
 		class="channel-chat pointer-events-auto flex flex-col rounded-lg text-xs text-white"
-		:class="docked ? 'relative min-h-0 w-full' : ['absolute z-30', { 'channel-chat--dragging': dragging || resizing }]"
+		:class="[
+			docked ? 'relative min-h-0 w-full' : ['absolute z-30', { 'channel-chat--dragging': dragging || resizing }],
+			{ 'channel-chat--solid': solid },
+		]"
 		:style="
 			docked
 				? { '--area-h': hue ?? 210 }
@@ -133,6 +136,8 @@ const props = defineProps({
 	hue: { type: Number, default: null },
 	/** In a meeting's column (a meeting space with a channel): fills it, no moving or resizing. */
 	docked: { type: Boolean, default: false },
+	/** Not over the map (the cockpits' Chat page): an opaque background, the same in light and dark mode. */
+	solid: { type: Boolean, default: false },
 })
 
 const PLACE_KEY = "phamos_ophice_channel_chat_place"
@@ -320,6 +325,12 @@ watch(
 	border: 1px solid hsl(var(--area-h) 55% 55% / 0.45);
 	backdrop-filter: blur(2px);
 	text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6);
+}
+/* Off the map (the cockpits): nothing shows through, so the page behind cannot wash it out. */
+.channel-chat--solid {
+	background: hsl(var(--area-h) 30% 14%);
+	border-color: hsl(var(--area-h) 40% 30%);
+	backdrop-filter: none;
 }
 .channel-chat--dragging {
 	opacity: 0.85;

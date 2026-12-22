@@ -32,6 +32,7 @@
 			<ChannelChat
 				class="min-h-0 flex-1"
 				docked
+				solid
 				:messages="state.messages"
 				:title="state.title"
 				:me="me"
