@@ -15,12 +15,14 @@ from frappe import _
 from frappe.utils import add_days, today
 
 from phamos.api import department_cockpit as dc
-from phamos.cockpits import appointments
+from phamos.cockpits import appointments, cockpit_chat
 from phamos.cockpits.settings import COCKPIT_SETTINGS, COCKPITS, cockpit_window
 from phamos.events import team_daily_schedule
 from phamos.setup.general_management import GENERAL_MANAGEMENT_ROLE
 
 ACCESS_ROLES = ("System Manager", GENERAL_MANAGEMENT_ROLE)
+# This cockpit's chat (phamos.cockpits.cockpit_chat.CHAT_COCKPITS)
+CHAT_KEY = "general-management"
 
 CONFIG = dc.CockpitConfig(
 	label="General Management",
@@ -36,7 +38,11 @@ def check_app_permission():
 
 	Deliberately not dc.check_app_permission, which also lets in anyone who can read Issue or Task.
 	"""
-	user = frappe.session.user
+	return can_open(frappe.session.user)
+
+
+def can_open(user):
+	"""Whether `user` may open the cockpit (also guards who joins its chat)."""
 	if user in (None, "Guest"):
 		return False
 	if user == "Administrator":
@@ -171,6 +177,27 @@ def ensure_issue_chat(name):
 def get_issue_chat_states(names):
 	"""Return the chat state per Issue for list views."""
 	return dc.get_issue_chat_states(names)
+
+
+@frappe.whitelist()
+@_require_access
+def get_department_chat(name):
+	"""Chat state of the cockpit's chat (IssueChatButton calls get_<doctype>_chat)."""
+	return cockpit_chat.get_chat(CHAT_KEY, name)
+
+
+@frappe.whitelist(methods=["POST"])
+@_require_access
+def ensure_department_chat(name):
+	"""Create or join the cockpit's chat."""
+	return cockpit_chat.ensure_chat(CHAT_KEY, name)
+
+
+@frappe.whitelist()
+@_require_access
+def get_cockpit_chat_record():
+	"""The record the cockpit's chat is linked to (its department), for the Chat page."""
+	return cockpit_chat.cockpit_department(CHAT_KEY)
 
 
 @frappe.whitelist()

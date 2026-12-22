@@ -4,6 +4,7 @@ import TasksGanttPage from "./views/TasksGanttPage.vue"
 import AppointmentsPage from "./views/AppointmentsPage.vue"
 import IssueAssistantPage from "./views/IssueAssistantPage.vue"
 import ContractsPage from "./views/ContractsPage.vue"
+import CockpitChatPage from "@spa/views/CockpitChatPage.vue"
 import spaConfig from "./config"
 
 export default createSpaRouter({
@@ -43,6 +44,13 @@ export default createSpaRouter({
 			path: "/contracts",
 			name: "Contracts",
 			component: ContractsPage,
+		},
+		// The cockpit's chat: one Raven channel for the cockpit
+		{
+			path: "/chat",
+			name: "Chat",
+			component: CockpitChatPage,
+			props: { api: spaConfig.api, label: spaConfig.label },
 		},
 	],
 })

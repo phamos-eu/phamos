@@ -30,6 +30,11 @@ CHAT_DOCTYPES = ("Issue", "Task", "Idea")
 # One chat per Team (#1978). Not in CHAT_DOCTYPES: a team chat has no assignees and no mentions that
 # join people; its members are the team's people, kept in step by phamos.cockpits.team_chat.
 TEAM_CHAT = "Team"
+# One chat per cockpit, linked to the cockpit's department (phamos.cockpits.cockpit_chat). Its
+# people join themselves; only those who may open the cockpit may.
+COCKPIT_CHAT = "Department"
+# Chats whose people are not the record's owner and assignees: no record card, no mention assigning.
+GROUP_CHATS = (TEAM_CHAT, COCKPIT_CHAT)
 # Record types a mention assigns to. Not Idea: an assignment shares the record with the person,
 # which would keep a withdrawn idea readable for them (#1842).
 ASSIGN_DOCTYPES = ("Issue", "Task")
@@ -77,7 +82,7 @@ def _require_enabled():
 
 
 def _require_chat_doctype(doctype):
-	if doctype not in CHAT_DOCTYPES and doctype != TEAM_CHAT:
+	if doctype not in CHAT_DOCTYPES and doctype not in GROUP_CHATS:
 		frappe.throw(_("Chats are not available for {0}.").format(_(doctype)))
 
 
@@ -132,6 +137,9 @@ def _record_users(doc):
 		from phamos.cockpits.teams import team_users
 
 		return [row["name"] for row in team_users(doc.name)]
+	if doc.doctype == COCKPIT_CHAT:
+		# people join the cockpit chat themselves, by opening it
+		return []
 	users = [doc.owner, doc.get("custom_task_owner")]
 	if doc.doctype == "Idea":
 		# The idea's author; colleagues join themselves. While authors are hidden from voters, the
@@ -462,10 +470,11 @@ def get_chat(doc):
 	return state
 
 
-def ensure_chat(doc):
+def ensure_chat(doc, intro=None):
 	"""Get or create the record's chat and make the session user, owner and assignees members.
 
-	"Start chat" and "Join chat" both end here, so it is safe to call again.
+	"Start chat" and "Join chat" both end here, so it is safe to call again. `intro`: the first
+	line of a new chat, instead of the one per record type.
 	"""
 	_require_chat_doctype(doc.doctype)
 	_require_enabled()
@@ -489,17 +498,12 @@ def ensure_chat(doc):
 	users = [frappe.session.user] + _record_users(doc)
 	_ensure_members(channel, users, admin=frappe.session.user if created else None)
 	if created:
-		if doc.doctype == TEAM_CHAT:
-			intro = _("Team chat of {0}").format(doc.name)
-		elif doc.doctype == "Idea":
-			intro = _("Chat about the idea {0}").format(_doc_title(doc))
-		else:
-			intro = _("Chat about {0}: {1}").format(doc.name, _doc_title(doc))
+		intro = intro or _intro(doc)
 		if doc.doctype == "Task" and doc.get("issue"):
 			# The Issue's chat ends with "converted to Task …"; this keeps the thread findable.
 			intro += " " + _("It follows on from Issue {0}.").format(doc.issue)
-		if doc.doctype == TEAM_CHAT:
-			# plain text: Raven's document card would need read permission on Team (System Manager)
+		if doc.doctype in GROUP_CHATS:
+			# plain text: Raven's document card would need read permission on Team or Department
 			frappe.get_doc(
 				{"doctype": "Raven Message", "channel_id": channel.name, "message_type": "Text", "text": f"<p>{escape_html(intro)}</p>"}
 			).insert(ignore_permissions=True)
@@ -509,6 +513,15 @@ def ensure_chat(doc):
 			_post_link_message(channel.name, doc, intro)
 	return get_chat(doc)
 
+
+
+def _intro(doc):
+	"""The first line of a new chat."""
+	if doc.doctype == TEAM_CHAT:
+		return _("Team chat of {0}").format(doc.name)
+	if doc.doctype == "Idea":
+		return _("Chat about the idea {0}").format(_doc_title(doc))
+	return _("Chat about {0}: {1}").format(doc.name, _doc_title(doc))
 
 
 def post_bot_message(doc, bot_name, html, members=()):

@@ -48,13 +48,20 @@ def on_team_update(doc, method=None):
 
 def check_channel_member(doc, method=None):
 	"""Raven Channel Member before_insert: only the team's people (and those who see every team)
-	join a team's chat, and only readers join the chat of an idea shared with a team (#1980). Raven lets any member add others to a private channel; this keeps the team
+	join a team's chat, only those who may open a cockpit join its chat, and only readers join the chat of an idea shared with a team (#1980). Raven lets any member add others to a private channel; this keeps the team
 	chat to the team (#1978). Bots and other channels are not touched."""
 	linked_doctype, linked_name = frappe.db.get_value("Raven Channel", doc.channel_id, ["linked_doctype", "linked_document"]) or (None, None)
-	if linked_doctype not in (issue_chat.TEAM_CHAT, "Idea") or not linked_name:
+	if linked_doctype not in (issue_chat.TEAM_CHAT, issue_chat.COCKPIT_CHAT, "Idea") or not linked_name:
 		return
 	user, user_type = frappe.db.get_value("Raven User", doc.user_id, ["user", "type"]) or (None, None)
 	if user_type != "User":
+		return
+	if linked_doctype == issue_chat.COCKPIT_CHAT:
+		# a cockpit's chat: only those who may open the cockpit join
+		from phamos.cockpits.cockpit_chat import may_join
+
+		if may_join(linked_name, user) is False:
+			frappe.throw(frappe._("Only those who may open the cockpit can join its chat."), frappe.PermissionError)
 		return
 	if linked_doctype == "Idea":
 		# an idea shared with a team: only those who may read it join its chat (#1980)
