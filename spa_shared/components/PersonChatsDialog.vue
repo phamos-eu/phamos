@@ -177,7 +177,11 @@ const position = computed(() => ({
 function follow(event, apply) {
 	const start = { x: event.clientX, y: event.clientY, box: { ...box.value } }
 	const target = event.currentTarget
-	target.setPointerCapture?.(event.pointerId)
+	try {
+		target.setPointerCapture(event.pointerId)
+	} catch {
+		// No capture (a pointer the browser does not track): the gesture still follows over the handle.
+	}
 	// No text gets selected on the page while the pointer moves.
 	const userSelect = document.body.style.userSelect
 	document.body.style.userSelect = "none"
