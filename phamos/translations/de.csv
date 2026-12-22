@@ -4994,3 +4994,22 @@ Progress {0} %,Fortschritt {0} %
 Confidence {0} %,Zuversicht {0} %
 No confidence yet,Noch keine Zuversicht
 Target {0},Ziel {0}
+Who may enter,Wer darf eintreten
+Employees only,Nur Mitarbeitende
+This space's people,Die Leute dieses Bereichs
+Selected roles,Ausgewählte Rollen
+{0} only,Nur {0}
+Who may enter: {0},Wer darf eintreten: {0}
+Roles that may enter,Rollen mit Zutritt
+Add a role,Rolle hinzufügen
+Access,Zutritt
+Unknown choice for who may enter.,Unbekannte Auswahl für „Wer darf eintreten“.
+Unknown role: {0},Unbekannte Rolle: {0}
+Pick at least one role that may enter.,Wählen Sie mindestens eine Rolle mit Zutritt.
+You may not enter this area.,Diesen Bereich dürfen Sie nicht betreten.
+Only Ophice map editors and the owners of this space can change who may enter.,Nur Ophice-Kartenbearbeiter und die Besitzer dieses Bereichs können ändern, wer eintreten darf.
+"Open to everyone, guests included.","Offen für alle, auch für Gäste."
+"Guests see its outline and name, nothing inside.","Gäste sehen Umriss und Namen, nichts vom Inneren."
+"Only the owners and people of this space go in; everyone else sees its outline and name.","Nur die Besitzer und Leute dieses Bereichs gehen hinein; alle anderen sehen Umriss und Namen."
+"Only people with one of these roles go in; everyone else sees its outline and name.","Nur Personen mit einer dieser Rollen gehen hinein; alle anderen sehen Umriss und Namen."
+"You may not enter this area, so its meeting and chat are not shown here. They stay as they are.","Diesen Bereich dürfen Sie nicht betreten, deshalb werden sein Meeting und Chat hier nicht gezeigt. Sie bleiben, wie sie sind."

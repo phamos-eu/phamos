@@ -225,6 +225,8 @@ class OphiceRegionTestCase(FrappeTestCase):
 			patch.object(ophice, "_rows", return_value=80),
 			patch.object(ophice, "_away_offline", return_value=[]),
 			patch.dict(frappe.conf, {ophice.DUMMIES_CONF_KEY: None}),
+			# The site's own areas are closed to the made-up viewers here (#2442): not what this tests.
+			patch.object(ophice.access, "closed_areas", return_value=[]),
 		]
 		for p in self.patches:
 			p.start()

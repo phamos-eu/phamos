@@ -37,6 +37,7 @@ from frappe import _
 from frappe.utils import add_to_date, escape_html, flt, get_datetime, now_datetime, strip_html
 
 from phamos.api import ophice_shapes as shapes
+from phamos.api import ophice_access as access
 from phamos.api import ophice_dates
 from phamos.api import ophice_spaces
 from phamos.cockpits.settings import COCKPITS as _COCKPITS
@@ -463,9 +464,15 @@ def _viewers():
 
 
 def _publish_presence(chip):
-	"""A chip joined or is still here: to every map that shows its spot (not its own)."""
+	"""A chip joined or is still here: to every map that shows its spot (not its own). Inside a
+	closed area only to the people who may enter it (#2442)."""
+	closed = access.closed_areas()
 	for viewer, rect in _viewers().items():
-		if viewer != chip["user"] and _covers(rect, chip["x"], chip["y"]):
+		if (
+			viewer != chip["user"]
+			and _covers(rect, chip["x"], chip["y"])
+			and access.sees_spot(chip["x"], chip["y"], viewer, closed)
+		):
 			frappe.publish_realtime(EVENT_PRESENCE, chip, user=viewer, after_commit=False)
 
 
@@ -476,13 +483,21 @@ def _publish_move(message, old, chip):
 	they drop the chip. Maps that only show the new spot have not had the chip yet: they get it
 	whole, as a presence, and its moves from then on. A step across a region border so reaches
 	the maps of both regions.
+
+	Inside a closed area (#2442) the chip is only for the people who may enter it: whoever saw it
+	outside gets `gone` when it steps in, and it turns up for them when it steps out again.
 	"""
+	closed = access.closed_areas()
 	for viewer, rect in _viewers().items():
 		if viewer == message["user"]:
 			continue
-		if _covers(rect, *old):
-			frappe.publish_realtime(EVENT_MOVE, message, user=viewer, after_commit=False)
-		elif _covers(rect, message["x"], message["y"]):
+		sees_new = not closed or access.sees_spot(message["x"], message["y"], viewer, closed)
+		saw_old = _covers(rect, *old) and (not closed or access.sees_spot(old[0], old[1], viewer, closed))
+		if saw_old:
+			frappe.publish_realtime(
+				EVENT_MOVE, message if sees_new else {"user": message["user"], "gone": 1}, user=viewer, after_commit=False
+			)
+		elif sees_new and _covers(rect, message["x"], message["y"]):
 			arrival = {**chip, "x": message["x"], "y": message["y"]}
 			if message.get("beam"):
 				arrival["beam"] = True
@@ -496,11 +511,13 @@ def _chips_near(rect, user):
 	online = [c for c in _online(exclude=user) if c["user"] not in dummy_users]
 	present = dummy_users | {c["user"] for c in online} | {user}
 	chips = dummies + online + [c for c in _away_offline() if c["user"] not in present]
-	return [c for c in chips if _covers(rect, c["x"], c["y"])]
+	closed = access.closed_areas()
+	# Nobody inside an area closed to me (#2442).
+	return [c for c in chips if _covers(rect, c["x"], c["y"]) and access.sees_spot(c["x"], c["y"], user, closed)]
 
 
-def _areas_near(rect):
-	return [a for a in _public_areas() if _area_near(rect, a)]
+def _areas_near(rect, user=None):
+	return [a for a in _public_areas(user) if _area_near(rect, a)]
 
 
 def _throttled():
@@ -637,12 +654,14 @@ def get_space(view=None):
 	if arriving:
 		# Came in: the chip lands in the start space.
 		position = _start_spot(user)
-		frappe.defaults.set_user_default(POSITION_KEY, json.dumps(position, separators=(",", ":")))
 	else:
 		stored = _stored_position() or _spawn()
 		position = _clear_spot(stored, user)
-		if position != stored:
-			frappe.defaults.set_user_default(POSITION_KEY, json.dumps(position, separators=(",", ":")))
+	# Never inside an area closed to me (#2442): it may have closed since I stood there.
+	spot = access.stop_at_edge(user, None, (position["x"], position["y"]), _cols(), _rows())
+	position = {"x": spot[0], "y": spot[1]}
+	if arriving or position != _stored_position():
+		frappe.defaults.set_user_default(POSITION_KEY, json.dumps(position, separators=(",", ":")))
 	# Every re-join beams in (PM, 2026-11-22): a reload too, at the spot it had. Not a second tab
 	# while the chip is already on the map. The others see it with my first heartbeat.
 	beam_in = arriving or not _present(user)
@@ -668,7 +687,7 @@ def get_space(view=None):
 		"background": _background().get("url") or "",
 		"background_layout": _background_layout(_background()),
 		"background_ratio": _background_ratio(_background()),
-		"areas": _areas_near(rect),
+		"areas": _areas_near(rect, user),
 		# Spaces with owners (#2436), and the default size of each type (Ophice Settings).
 		"spaces": ophice_spaces.public_spaces(),
 		"space_sizes": ophice_spaces.default_sizes(),
@@ -698,7 +717,7 @@ def get_regions(view):
 	if not rect:
 		frappe.throw(_("Invalid view."))
 	_store_view(user, rect)
-	return {"regions": list(rect), "areas": _areas_near(rect), "others": _chips_near(rect, user)}
+	return {"regions": list(rect), "areas": _areas_near(rect, user), "others": _chips_near(rect, user)}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -706,7 +725,11 @@ def heartbeat(x, y):
 	"""I am here (join, and every few seconds while the page is open), standing at x, y."""
 	_require_user()
 	user = frappe.session.user
-	chip = _chip(user, {"x": _clamp(x, _cols()), "y": _clamp(y, _rows())})
+	entry = frappe.cache.hget(PRESENCE_CACHE_KEY, user)
+	old = (entry["x"], entry["y"]) if isinstance(entry, dict) else None
+	# Not into an area closed to me (#2442): the chip stays where it was, or is put outside.
+	spot = access.stop_at_edge(user, old, (_clamp(x, _cols()), _clamp(y, _rows())), _cols(), _rows())
+	chip = _chip(user, {"x": spot[0], "y": spot[1]})
 	# Just came in (#2072), or back after the chip had dropped off the map (sleep, lost
 	# connection): the others play the beam-in once, and so does my own page.
 	beam = bool(frappe.cache.get_value(_beam_key(user))) or not _present(user)
@@ -742,7 +765,9 @@ def move(x, y, lift=0, beam=0):
 	if not isinstance(entry, dict):
 		return None
 	old = (entry.get("x", 0.0), entry.get("y", 0.0))
-	entry.update({"x": _clamp(x, _cols()), "y": _clamp(y, _rows()), "ts": time.time()})
+	# A closed area (#2442) stops the chip at its edge: it stays where it was.
+	spot = access.stop_at_edge(user, old, (_clamp(x, _cols()), _clamp(y, _rows())), _cols(), _rows())
+	entry.update({"x": spot[0], "y": spot[1], "ts": time.time()})
 	frappe.cache.hset(PRESENCE_CACHE_KEY, user, entry)
 	# Over the limit only the broadcast is dropped: the spot is kept, so the distance check of
 	# open_encounter sees where the chip stands (#2161).
@@ -773,7 +798,7 @@ def leave(x=None, y=None):
 	status = _status_of(user)
 	if status and status["kind"] == "away":
 		# Away chips stay on the map, greyed out, so the others see when I am back.
-		_publish(EVENT_PRESENCE, {**_chip(user, _stored_position() or _spawn()), "offline": True})
+		_publish_presence({**_chip(user, _stored_position() or _spawn()), "offline": True})
 	else:
 		_publish(EVENT_LEAVE, {"user": user})
 	# Leaving the page is parting from everyone I was chatting with (#2057).
@@ -1580,6 +1605,10 @@ def open_encounter(with_user):
 		frappe.throw(_("Move closer to chat."))
 	if _call_area_at(mine) or _call_area_at(theirs):
 		frappe.throw(_("This space has its own meeting: use its call and chat."))
+	# Not across the wall of a closed area (#2442): either of us standing where the other may not go.
+	closed = access.closed_areas()
+	if not access.sees_spot(*theirs, me, closed) or not access.sees_spot(*mine, with_user, closed):
+		frappe.throw(_("Nobody to chat with here."))
 	# Only "Available" can be met (#2168): no chat and no call that turns on someone's mic and camera.
 	if _status_of(with_user):
 		frappe.throw(_("Not available right now."))
@@ -2087,7 +2116,7 @@ def _all_areas():
 		fields=[
 			"name", "title", "x", "y", "width", "height", "meeting_url", "jitsi_domain", "jitsi_room",
 			"color_hue", "chat_mode", "kind", "cockpit", "shape", "points", "raven_channel", "space",
-			"start_date", "end_date",
+			"start_date", "end_date", "who_may_enter",
 		],
 		order_by="creation asc",
 		limit=MAX_AREAS,
@@ -2113,7 +2142,23 @@ def _all_areas():
 			area.cockpit_color = COCKPIT_COLORS.get(area.cockpit, "")
 		if area.color_hue is None or area.color_hue == "":
 			area.color_hue = int(hashlib.md5(area.name.encode()).hexdigest(), 16) % 360
-	return areas
+		area.who_may_enter = access.who_of(area)
+	# Who may enter (#2442): the roles of "Selected roles" areas.
+	return access.attach_roles(areas)
+
+
+def _stored_access(name):
+	"""The stored area with what access needs (who may enter, roles, space) and what someone
+	outside it may not change; None for a new one."""
+	if not name or not frappe.db.exists(AREA_DOCTYPE, name):
+		return None
+	row = frappe.db.get_value(
+		AREA_DOCTYPE,
+		name,
+		["name", "space", "who_may_enter", "meeting_url", "chat_mode", "cockpit"],
+		as_dict=True,
+	)
+	return access.attach_roles([row])[0]
 
 
 def _random_hue(taken):
@@ -2167,14 +2212,25 @@ def save_area(
 	raven_channel=None,
 	start_date=None,
 	end_date=None,
+	who_may_enter=None,
+	enter_roles=None,
 ):
 	"""Create or change a space, for everyone (map editors only, #2071). A meeting space has a
 	Jitsi meeting and a chat; the start space (#2072, only one) has neither; a cockpit space
 	(#2076) belongs to a cockpit and may have a meeting. Shape (#2144): a rectangle, an ellipse
 	filling the box, or a polygon whose corner points set the box. Map editors build anywhere;
-	everyone else meeting areas inside the spaces they may build in (#2437)."""
+	everyone else meeting areas inside the spaces they may build in (#2437).
+
+	Who may enter (#2442): not sent, it stays; a new area is open to everyone. Only Map Editors and
+	the owners of the area's space change it. Someone outside an area closed to them may still
+	move or rename it, but its meeting, chat and channel (which they never got) stay as they are."""
 	_require_user()
 	ophice_spaces.require_may_build(kind, area=name)
+	stored_area = _stored_access(name)
+	if stored_area and not access.may_enter(stored_area, frappe.session.user):
+		meeting_url, chat_mode, raven_channel = stored_area.meeting_url or "", stored_area.chat_mode or "Saved", None
+		if kind == "Cockpit":
+			cockpit = stored_area.cockpit or ""
 	# Raven channels stay with map editors (they pick from every channel of the site): nobody
 	# else sets or clears one.
 	if raven_channel is not None and not can_edit_map():
@@ -2274,18 +2330,32 @@ def save_area(
 		)
 		if not channel:
 			frappe.throw(_("Give this space a meeting link or a Raven channel."))
+	roles = None
+	if who_may_enter is not None:
+		who, roles = access.clean_access(who_may_enter, enter_roles)
+		before = (access.who_of(stored_area), sorted(access.roles_of(stored_area))) if stored_area else (access.EVERYONE, [])
+		if (who, sorted(roles)) != before and not access.may_set_access({"space": space.name}):
+			frappe.throw(
+				_("Only Ophice map editors and the owners of this space can change who may enter."), frappe.PermissionError
+			)
+		values["who_may_enter"] = who
 	if name:
 		if not frappe.db.exists(AREA_DOCTYPE, name):
 			frappe.throw(_("This area no longer exists."))
 		doc = frappe.get_doc(AREA_DOCTYPE, name)
 		doc.update(values)
+		if roles is not None:
+			doc.set(access.ROLE_FIELD, [{"role": r} for r in roles])
 		doc.save(ignore_permissions=True)
 	else:
 		if frappe.db.count(AREA_DOCTYPE) >= MAX_AREAS:
 			frappe.throw(_("Ophice has room for at most {0} meeting areas.").format(MAX_AREAS))
 		values["color_hue"] = _random_hue([a.color_hue for a in _areas()])
+		values.setdefault("who_may_enter", access.EVERYONE)
+		if roles:
+			values[access.ROLE_FIELD] = [{"role": r} for r in roles]
 		doc = frappe.get_doc({"doctype": AREA_DOCTYPE, **values}).insert(ignore_permissions=True)
-	_publish(EVENT_AREAS, {"areas": _public_areas()})
+	_publish_areas()
 	return doc.name
 
 
@@ -2301,7 +2371,7 @@ def delete_area(name):
 		for batch in frappe.get_all(BATCH_DOCTYPE, filters={"area": name}, pluck="name"):
 			_burn_batch(frappe.get_doc(BATCH_DOCTYPE, batch))
 		frappe.delete_doc(AREA_DOCTYPE, name, ignore_permissions=True)
-	_publish(EVENT_AREAS, {"areas": _public_areas()})
+	_publish_areas()
 
 
 # --- Area chat (#2062, #2066): every meeting area has a chat, for whoever stands in it.
@@ -2345,17 +2415,36 @@ def _people_in(area, exclude=None):
 	return [
 		c["user"]
 		for c in _online()
-		if c["user"] != exclude and not c.get("guest") and _inside_area(area, c["user"])
+		if c["user"] != exclude
+		and not c.get("guest")
+		and _inside_area(area, c["user"])
+		and access.may_enter(area, c["user"])
 	]
 
 
-def _public_areas():
-	"""The spaces as every map gets them: whether a space has a Raven channel, not which one
-	(a private channel's name is not everyone's business; the chat comes from ophice_channel)."""
+def _public_areas(user=None):
+	"""The areas as this user's map gets them: whether a space has a Raven channel, not which one
+	(a private channel's name is not everyone's business; the chat comes from ophice_channel).
+	An area closed to the user (#2442) comes only as outline, name and who may enter."""
+	return access.view_for(_map_areas(), user or frappe.session.user)
+
+
+def _map_areas():
 	areas = _areas()
 	for a in areas:
 		a["has_channel"] = 1 if a.pop("raven_channel", None) else 0
 	return areas
+
+
+def _publish_areas(after_commit=False):
+	"""The areas changed: every open map gets the whole list again, each as its user may see it
+	(#2442: an area closed to someone comes without its insides)."""
+	areas = _map_areas()
+	names = access.space_names()
+	for viewer in _viewers():
+		frappe.publish_realtime(
+			EVENT_AREAS, {"areas": access.view_for(areas, viewer, names)}, user=viewer, after_commit=after_commit
+		)
 
 
 def _clean_channel(channel, keep=None):
@@ -2391,6 +2480,8 @@ def _require_inside(name):
 		or area.get("raven_channel")
 	):
 		frappe.throw(_("This space has no chat."))
+	if not access.may_enter(area, frappe.session.user):
+		frappe.throw(_("You may not enter this area."), frappe.PermissionError)
 	if not _inside_area(area, frappe.session.user):
 		frappe.throw(_("Step into the area to use its chat."), frappe.PermissionError)
 	# Ended or planned (#2439): no new messages; a kept chat stays readable in Raven.
@@ -2839,7 +2930,8 @@ def get_people():
 	)
 	online = {c["user"]: c for c in _online()}
 	# Only meeting spaces say where someone is; standing in the start space is just "around".
-	areas = [a for a in _areas() if a.kind in MEETING_KINDS]
+	# Only areas I may enter (#2442): who stands in a closed one is not mine to know.
+	areas = [a for a in _areas() if a.kind in MEETING_KINDS and access.may_enter(a, me)]
 	working = _working_on([u.user for u in users if u.user == me or not _hides_details(u.user)])
 	cockpits = _cockpits_now()
 	chatting = _in_encounter([u.user for u in users if u.user in online])

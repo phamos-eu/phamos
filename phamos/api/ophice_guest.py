@@ -25,6 +25,7 @@ from frappe.rate_limiter import rate_limit
 from frappe.utils import strip_html
 
 from phamos.api import ophice
+from phamos.api import ophice_access as access
 from phamos.api import ophice_shapes as shapes
 
 GUEST_CACHE_KEY = "phamos_ophice_guests"
@@ -558,6 +559,9 @@ def _employee_area(area_name):
 	area = ophice._area(area_name)
 	if area.kind not in GUEST_CHAT_KINDS:
 		frappe.throw(_("This space has no guest chat."))
+	# Only in an area I may enter (#2442, #2418 Decision 8), and standing in it.
+	if not access.may_enter(area, frappe.session.user):
+		frappe.throw(_("You may not enter this area."), frappe.PermissionError)
 	if not ophice._inside_area(area, frappe.session.user):
 		frappe.throw(_("Step into the area to use its chat."), frappe.PermissionError)
 	return area
