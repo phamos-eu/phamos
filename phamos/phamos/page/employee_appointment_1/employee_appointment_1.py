@@ -5,6 +5,7 @@ from frappe.utils import getdate, get_datetime, cint
 from datetime import datetime, timedelta
 
 from phamos.phamos.doctype.employee_availability.employee_availability import DEFAULT_TIME_FROM, DEFAULT_TIME_TO, WORKING_DAYS_PER_WEEK, _build_free_slots_for_range, _exclude_optional_from_slot_rows, _subtract_intervals
+from phamos.mailcow_integration.utils import check_calendar_access
 
 
 @frappe.whitelist()
@@ -38,6 +39,7 @@ def get_common_free_slots(
 
     def _resolve_user_by_email(email: str):
         user_id = frappe.db.get_value("User", {"email": email}, "name")
+        check_calendar_access(user_id)
         if not user_id:
             frappe.throw(_("User with email {0} not found in the system.").format(frappe.bold(email)))
 

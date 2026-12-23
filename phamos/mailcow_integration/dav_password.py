@@ -21,6 +21,10 @@ def create_app_password(user_email, app_name, app_password, protocols=("dav_acce
 
 @frappe.whitelist()
 def generate_dav_password(username):
+    # First of all: create_app_password() below cannot be rolled back (#2478).
+    for permission in ("create", "write"):
+        frappe.has_permission("Mailcow DAV Password", permission, throw=True)
+
     # check if mailbox exists and return if it does not exist
     mailbox_res = get_mailbox(username)
     if len(mailbox_res.json()) == 0:
@@ -40,4 +44,4 @@ def generate_dav_password(username):
         dav_doc.dav_password = dav_password
         dav_doc.save()
 
-    return {"status": "ok", "user": username, "dav_password": dav_password}
+    return {"status": "ok", "user": username}
