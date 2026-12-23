@@ -441,7 +441,7 @@ def ensure_office():
 
 def publish():
 	"""Send the spaces to every map, once the change is committed. OphiceSpace.on_update and
-	on_trash call it, so map, Desk and record syncs are all covered."""
+	after_delete call it, so map, Desk and record syncs are all covered."""
 	frappe.publish_realtime(EVENT_SPACES, {"spaces": public_spaces()}, after_commit=True)
 
 

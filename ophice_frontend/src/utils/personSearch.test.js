@@ -2,11 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { createSearch, moveActive, opensSearch, resultLine, resultPlace, SEARCH_MIN_CHARS, searchShortcut } from "./personSearch.js"
 
 describe("person search (#2448)", () => {
-	it("opens on Cmd/Ctrl+F only, also while typing", () => {
-		expect(opensSearch({ key: "f", metaKey: true })).toBe(true)
-		expect(opensSearch({ key: "F", ctrlKey: true })).toBe(true)
-		expect(opensSearch({ key: "f", ctrlKey: true, altKey: true })).toBe(false)
-		expect(opensSearch({ key: "f", metaKey: true, isComposing: true })).toBe(false)
+	it("opens on Cmd+F on the Mac, on Ctrl+F elsewhere, also while typing", () => {
+		expect(opensSearch({ key: "f", metaKey: true }, "MacIntel")).toBe(true)
+		expect(opensSearch({ key: "F", ctrlKey: true }, "Win32")).toBe(true)
+		// Ctrl+F moves the cursor in a text field on the Mac.
+		expect(opensSearch({ key: "f", ctrlKey: true }, "MacIntel")).toBe(false)
+		expect(opensSearch({ key: "f", metaKey: true }, "Win32")).toBe(false)
+		expect(opensSearch({ key: "f", ctrlKey: true, altKey: true }, "Win32")).toBe(false)
+		expect(opensSearch({ key: "f", metaKey: true, isComposing: true }, "MacIntel")).toBe(false)
 		expect(opensSearch({ key: "f" })).toBe(false)
 		expect(opensSearch({ key: "/" })).toBe(false)
 		expect(opensSearch(null)).toBe(false)
