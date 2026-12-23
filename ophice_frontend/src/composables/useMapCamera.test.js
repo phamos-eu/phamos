@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { ref } from "vue"
 import { useMapCamera } from "./useMapCamera.js"
 
 // The view is 400×400 px at the page's top left; the grid 20×20 tiles, so 20 px a tile at zoom 1.
@@ -278,5 +279,25 @@ describe("Ophice camera insets (#2449)", () => {
 		cam.centerOn(19.9, 10)
 		// The map's right edge may reach the window's right edge, not the card's.
 		expect(cam.pan.x + cam.size.value.width).toBeCloseTo(400)
+	})
+})
+
+describe("Ophice camera on a map that grows (#2437)", () => {
+	it("reaches a spot beyond the grid once the grid includes it", () => {
+		const spot = ref(null)
+		const cam = useMapCamera({
+			view: { width: 400, height: 400 },
+			grid: () => ({ cols: Math.max(20, spot.value?.cols || 0), rows: 20 }),
+			image: () => null,
+			storageKey: "test-claim",
+			fillHeight: true,
+			pad: 0,
+		})
+		cam.place()
+		cam.place(25, 4)
+		expect(cam.toView(25, 4).x).toBeGreaterThan(400)
+		spot.value = { cols: 30 }
+		cam.place(25, 4)
+		expect(cam.toView(25, 4).x).toBeLessThan(400)
 	})
 })
