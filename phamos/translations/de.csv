@@ -2991,7 +2991,7 @@ Drag your chip to the entrance to come in,"Ziehen Sie Ihren Chip zum Eingang, um
 Your chip: drag it to the entrance,Ihr Chip: zum Eingang ziehen
 Tell us your name first.,Bitte zuerst Ihren Namen angeben.
 Coming in…,Sie kommen herein …
-"Privacy: we use your name and where your chip stands only for this visit. Chats are not stored for long. Video runs through Jitsi. Your visit ends when you close this page, after 12 hours at the latest.","Datenschutz: Ihren Namen und den Ort Ihres Chips verwenden wir nur für diesen Besuch. Chats werden nicht lange gespeichert. Video läuft über Jitsi. Ihr Besuch endet, wenn Sie diese Seite schließen, spätestens nach 12 Stunden."
+"Privacy: we use your name and where your chip stands only for this visit. Chats are not stored for long. Video runs through Jitsi. Your visit ends when you close this page or click “End my visit”, after 12 hours at the latest.","Datenschutz: Ihren Namen und den Ort Ihres Chips verwenden wir nur für diesen Besuch. Chats werden nicht lange gespeichert. Video läuft über Jitsi. Ihr Besuch endet, wenn Sie diese Seite schließen oder auf „Besuch beenden“ klicken, spätestens nach 12 Stunden."
 Something went wrong. Please try again.,Etwas ist schiefgegangen. Bitte versuchen Sie es noch einmal.
 Almost: drop your chip right on the entrance.,Fast: Lassen Sie Ihren Chip genau auf dem Eingang los.
 Guest · {0},Gast · {0}
@@ -4997,6 +4997,8 @@ Target {0},Ziel {0}
 Offline,Offline
 No one found,Niemand gefunden
 Go to their flag,Zu ihrer Flagge
+End my visit,Besuch beenden
+Click again to end,Zum Beenden nochmal klicken
 {0} key results are due for an update,{0} Key Results brauchen ein Update
 All key results are up to date,Alle Key Results sind aktuell
 All OKRs,Alle OKRs
@@ -5036,15 +5038,15 @@ Unknown choice for who may enter.,Unbekannte Auswahl für „Wer darf eintreten�
 Unknown role: {0},Unbekannte Rolle: {0}
 Pick at least one role that may enter.,Wählen Sie mindestens eine Rolle mit Zutritt.
 You may not enter this area.,Diesen Bereich dürfen Sie nicht betreten.
-Only Ophice map editors and the owners of this space can change who may enter.,Nur Ophice-Kartenbearbeiter und die Besitzer dieses Bereichs können ändern, wer eintreten darf.
+Only Ophice map editors and the owners of this space can change who may enter.,"Nur Ophice-Kartenbearbeiter und die Besitzer dieses Bereichs können ändern, wer eintreten darf."
 Open to everyone on the map.,Offen für alle auf der Karte.
 Only employees go in; anyone else sees its outline and name.,Nur Mitarbeitende gehen hinein; alle anderen sehen Umriss und Namen.
 "Only the owners and people of this space go in; everyone else sees its outline and name. A Raven channel's members still read it in Raven.","Nur die Besitzer und Leute dieses Bereichs gehen hinein; alle anderen sehen Umriss und Namen. Mitglieder eines Raven-Kanals lesen ihn weiterhin in Raven."
 "Only people with one of these roles go in; everyone else sees its outline and name. A Raven channel's members still read it in Raven.","Nur Personen mit einer dieser Rollen gehen hinein; alle anderen sehen Umriss und Namen. Mitglieder eines Raven-Kanals lesen ihn weiterhin in Raven."
 "You may not enter this area, so its meeting and chat are not shown here. They stay as they are.","Diesen Bereich dürfen Sie nicht betreten, deshalb werden sein Meeting und Chat hier nicht gezeigt. Sie bleiben, wie sie sind."
-Only Ophice map editors and the owners of this space can change an area you may not enter.,Nur Ophice-Kartenbearbeiter und die Besitzer dieses Bereichs können einen Bereich ändern, den Sie nicht betreten dürfen.
+Only Ophice map editors and the owners of this space can change an area you may not enter.,"Nur Ophice-Kartenbearbeiter und die Besitzer dieses Bereichs können einen Bereich ändern, den Sie nicht betreten dürfen."
 Show my name and photo to guests,Meinen Namen und mein Foto für Gäste anzeigen
-Website visitors without an account see them while you are near them on the map.,Besucher der Website ohne Konto sehen sie, wenn Sie auf der Karte in ihrer Nähe sind.
+Website visitors without an account see them while you are near them on the map.,"Besucher der Website ohne Konto sehen sie, wenn Sie auf der Karte in ihrer Nähe sind."
 Not open to guests,Nicht für Gäste geöffnet
 Someone from phamos,Jemand von phamos
 Another visitor,Ein anderer Besucher

@@ -1,7 +1,7 @@
 <template>
 	<!--
 		Find a person (#2448). There is no people list: people online are their chips on the map,
-		anyone else is found here by name, online or not. A small card at the top left; `/` or
+		anyone else is found here by name, online or not. A small card at the top left;
 		Cmd/Ctrl+F puts the cursor in it. The server answers only typed queries, so no list of
 		everyone is sent up front. Arrow keys pick a row, Enter opens it (not while the answer to
 		the latest typing is still out: the rows are older), Esc clears and leaves.
@@ -38,7 +38,7 @@
 				v-if="!query"
 				class="person-search__keys pointer-events-none absolute right-2 top-1/2 -translate-y-1/2"
 				data-testid="person-search-keys"
-			>/</kbd>
+			>{{ SHORTCUT }}</kbd>
 		</div>
 		<ul
 			v-if="open"
@@ -86,10 +86,11 @@ import { computed, onBeforeUnmount, ref, watch } from "vue"
 import { call, FeatherIcon } from "frappe-ui"
 import UserAvatar from "@spa/components/UserAvatar.vue"
 import { __ } from "@spa/utils/i18n.js"
-import { createSearch, moveActive, resultLine, SEARCH_MIN_CHARS } from "../utils/personSearch.js"
+import { createSearch, moveActive, resultLine, resultPlace, SEARCH_MIN_CHARS, searchShortcut } from "../utils/personSearch.js"
 
 const emit = defineEmits(["pick"])
 
+const SHORTCUT = searchShortcut()
 const root = ref(null)
 const field = ref(null)
 const query = ref("")
@@ -124,7 +125,9 @@ function dotClass(person) {
 }
 function lineOf(person) {
 	const line = resultLine(person)
-	return { icon: line.icon, text: [__(line.label), line.note].filter(Boolean).join(" · ") }
+	// Where they stand (#2432): "Online · in Kitchen".
+	const place = resultPlace(person)
+	return { icon: line.icon, text: [__(line.label), line.note, place && __("in {0}", [place])].filter(Boolean).join(" · ") }
 }
 
 /** Open a result: the parent centres the map on them (online) and opens their actions beside this card. */
@@ -145,7 +148,7 @@ function clear() {
 function onFocusOut(event) {
 	if (!root.value?.contains(event.relatedTarget)) focused.value = false
 }
-/** `/` or Cmd/Ctrl+F (from the map's key handler). */
+/** Cmd/Ctrl+F (from the map's key handler). */
 function focus() {
 	field.value?.focus()
 	field.value?.select()
