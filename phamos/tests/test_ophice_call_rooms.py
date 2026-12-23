@@ -67,3 +67,39 @@ class OphiceCallRoomTestCase(_OphiceRoomBase):
 			self.assertNotEqual(area.jitsi_room, old)
 			self.assertTrue(area.jitsi_room.startswith("ophice-"))
 			self.assertEqual(area.meeting_url, f"https://{area.jitsi_domain}/{area.jitsi_room}")
+
+	def test_join_call_takes_my_spot_along(self):
+		# The page sends where it stands: an older move still on its way does not matter.
+		frappe.set_user(self.B)
+		self.assertEqual(ophice.join_call(self.room, x=11, y=11)["jitsi_room"], "SecretRoom")
+
+	def test_no_call_no_room(self):
+		frappe.set_user(self.A)
+		quiet = ophice.save_area("Quiet", "", 0, 0, 3, 3, kind="Start")
+		self._put(self.A, 1, 1)
+		self.assertRaises(frappe.ValidationError, ophice.join_call, quiet)
+
+	def test_an_empty_link_is_no_link(self):
+		# "" still means no meeting (a meeting area then needs a channel); only a link not sent keeps it.
+		frappe.set_user(self.A)
+		self.assertRaisesRegex(
+			frappe.ValidationError, "meeting link", ophice.save_area, "Call room", "", 10, 10, 4, 4, name=self.room
+		)
+
+	def test_the_call_id_does_not_give_the_room_away(self):
+		import hashlib
+
+		frappe.set_user(self.B)
+		row = next(a for a in ophice._public_areas(self.B) if a["name"] == self.room)
+		plain = hashlib.sha256(b"jitsi.example.org/SecretRoom").hexdigest()[:12]
+		self.assertNotEqual(row["call_id"], plain)
+
+	def test_the_patch_leaves_areas_without_a_call(self):
+		frappe.set_user("Administrator")
+		frappe.db.set_value(ophice.AREA_DOCTYPE, self.room, {"jitsi_domain": "", "meeting_url": ""})
+		start = frappe.get_doc(
+			{"doctype": ophice.AREA_DOCTYPE, "title": "Start", "kind": "Start", "x": 0, "y": 0, "width": 2, "height": 2}
+		).insert(ignore_permissions=True)
+		ophice_new_call_rooms.execute()
+		self.assertFalse(frappe.db.get_value(ophice.AREA_DOCTYPE, start.name, "jitsi_room"))
+		self.assertEqual(frappe.db.get_value(ophice.AREA_DOCTYPE, self.room, "jitsi_domain"), ophice._jitsi_domain())

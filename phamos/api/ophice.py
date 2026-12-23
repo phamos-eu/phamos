@@ -2488,10 +2488,16 @@ def _area(name):
 
 
 @frappe.whitelist(methods=["POST"])
-def join_call(area):
+def join_call(area, x=None, y=None):
 	"""The call of the area I stand in (#2445): domain and room, only for someone inside who may
-	enter. The map itself never carries room names."""
+	enter (inside with the same slack as the area chat). The map itself never carries room names.
+	`x`, `y`: where the page stands now, stored first as a move would (one request, so an older
+	move still on its way cannot make this refuse)."""
 	_require_user()
+	if x is not None and y is not None:
+		move(x, y)
+	if area not in {a.name for a in _areas()}:
+		frappe.throw(_("This area no longer exists."))
 	doc = _area(area)
 	if not access.may_enter(doc, frappe.session.user):
 		frappe.throw(_("You may not enter this area."), frappe.PermissionError)

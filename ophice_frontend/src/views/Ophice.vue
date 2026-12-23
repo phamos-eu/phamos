@@ -2712,9 +2712,8 @@ function joinAreaIfInside() {
 /** The room of the call I step into comes from the server, only for someone inside (#2445). */
 async function fetchCallRoom(area) {
 	try {
-		// The server checks where it last saw me: tell it first, as for an encounter.
-		await call(`${API}.move`, { x: round(me.value.x), y: round(me.value.y) })
-		const room = await call(`${API}.join_call`, { area: area.name })
+		// The server checks where it sees me: my spot goes with the request.
+		const room = await call(`${API}.join_call`, { area: area.name, x: round(me.value.x), y: round(me.value.y) })
 		// Still in that area, and it was not changed meanwhile.
 		if (meetingArea.value?.name !== area.name || meetingArea.value.call_id !== area.call_id) return
 		meetingArea.value = { ...meetingArea.value, jitsi_domain: room.jitsi_domain, jitsi_room: room.jitsi_room }
@@ -3674,6 +3673,11 @@ function setAreas(list) {
 	if (meetingArea.value) {
 		const same = areas.value.find((a) => a.name === meetingArea.value.name)
 		if (!same || same.call_id !== meetingArea.value.call_id || same.jitsi_domain !== meetingArea.value.jitsi_domain) {
+			// A popped-out call would stay in the old room.
+			if (poppedOut.value) {
+				closeMeetingWindow()
+				poppedOut.value = null
+			}
 			meetingArea.value = null
 		} else meetingArea.value = { ...same, jitsi_room: meetingArea.value.jitsi_room }
 	}
