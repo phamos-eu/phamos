@@ -367,3 +367,74 @@ class TestCockpitChat(FrappeTestCase):
 		# linked by hand anyway: the cockpit treats it as no chat
 		frappe.db.set_single_value("Cockpit Settings", "personal_chat_channel", dm)
 		self.assertFalse(personal_cockpit.has_chat())
+
+	def _implementation(self):
+		# only what the chat needs, as test_configurator_catalog makes one
+		doc = frappe.get_doc(
+			{"doctype": "Implementation", "name": "CC-CHAT-TEST", "customer": frappe.db.get_value("Customer", {}, "name"), "status": "Open"}
+		)
+		doc.db_insert()
+		return doc
+
+	@staticmethod
+	def _set_status(implementation, status):
+		"""As a save does, without the Implementation's other on_update work."""
+		from phamos.cockpits import cockpit_chat
+
+		doc = frappe.get_doc("Implementation", implementation)
+		doc._doc_before_save = frappe.copy_doc(doc)
+		doc.status = status
+		doc.db_update()
+		cockpit_chat.on_implementation_update(doc)
+
+	def test_an_implementation_has_its_own_chat_for_phamos_staff(self):
+		from phamos.setup.implementation_cockpit import IMPLEMENTATION_ROLE
+
+		consultant = "cockpit-chat-consultant@example.com"
+		_ensure_user(consultant, ("Raven User", IMPLEMENTATION_ROLE))
+		implementation = self._implementation()
+		key = f"implementation:{implementation.name}"
+		# without its Implementation, or with a record where none belongs, there is no chat
+		self.assertRaises(frappe.ValidationError, api.open_cockpit_chat, "implementation")
+		self.assertRaises(frappe.ValidationError, api.open_cockpit_chat, f"sales:{implementation.name}")
+
+		frappe.set_user(consultant)
+		state = api.open_cockpit_chat(key)
+		channel = frappe.get_doc("Raven Channel", state["channel"])
+		self.assertEqual((channel.linked_doctype, channel.linked_document), ("Implementation", implementation.name))
+		self.assertEqual(channel.type, "Private")
+		self.assertIn(consultant, _members(channel.name))
+		self.assertEqual(api.open_cockpit_chat(key)["channel"], channel.name)  # one per Implementation
+
+		# staff without the cockpit role: neither the page nor Raven's "add member" lets them in
+		frappe.set_user(OUTSIDER)
+		self.assertRaises(frappe.PermissionError, api.open_cockpit_chat, key)
+		frappe.set_user("Administrator")
+		self.assertRaises(
+			frappe.PermissionError,
+			frappe.get_doc({"doctype": "Raven Channel Member", "channel_id": channel.name, "user_id": OUTSIDER}).insert,
+			ignore_permissions=True,
+		)
+
+	def test_a_closed_implementation_archives_its_chat(self):
+		from phamos.setup.implementation_cockpit import IMPLEMENTATION_ROLE
+
+		consultant = "cockpit-chat-consultant@example.com"
+		_ensure_user(consultant, ("Raven User", IMPLEMENTATION_ROLE))
+		implementation = self._implementation()
+		frappe.set_user(consultant)
+		channel = api.open_cockpit_chat(f"implementation:{implementation.name}")["channel"]
+		frappe.set_user("Administrator")
+
+		self.assertIn(
+			"phamos.cockpits.cockpit_chat.on_implementation_update",
+			frappe.get_hooks("doc_events")["Implementation"]["on_update"],
+		)
+		self._set_status(implementation.name, "Completed")
+		self.assertTrue(frappe.db.get_value("Raven Channel", channel, "is_archived"))
+		frappe.set_user(consultant)
+		self.assertRaises(frappe.ValidationError, api.open_cockpit_chat, f"implementation:{implementation.name}")
+
+		frappe.set_user("Administrator")
+		self._set_status(implementation.name, "Reactivated")
+		self.assertFalse(frappe.db.get_value("Raven Channel", channel, "is_archived"))

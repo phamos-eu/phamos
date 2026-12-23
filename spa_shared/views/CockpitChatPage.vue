@@ -97,7 +97,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from "vue"
+import { computed, onMounted, ref, watch } from "vue"
 import { call, FeatherIcon } from "frappe-ui"
 import ChannelChat from "@spa/components/ChannelChat.vue"
 import PersonChip from "@spa/components/PersonChip.vue"
@@ -148,7 +148,9 @@ function closePerson() {
 	focusToken.value++
 }
 
-onMounted(async () => {
+async function open() {
+	error.value = ""
+	person.value = null
 	try {
 		state.value = await call(`${API}.open_cockpit_chat`, { cockpit: props.cockpit })
 		if (state.value.enabled) {
@@ -159,5 +161,8 @@ onMounted(async () => {
 	} catch (e) {
 		error.value = e?.messages?.[0] || e?.message || __("The chat could not be loaded.")
 	}
-})
+}
+onMounted(open)
+// The Implementation Cockpit keeps this page when another Implementation is picked (#2475).
+watch(() => props.cockpit, open)
 </script>

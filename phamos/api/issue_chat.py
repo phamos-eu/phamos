@@ -34,7 +34,9 @@ TEAM_CHAT = "Team"
 # people join themselves; only those who may open the cockpit may.
 COCKPIT_CHAT = "Department"
 # Chats whose people are not the record's owner and assignees: no record card, no mention assigning.
-GROUP_CHATS = (TEAM_CHAT, COCKPIT_CHAT)
+# One chat per Implementation, in the Implementation Cockpit (#2475)
+IMPLEMENTATION_CHAT = "Implementation"
+GROUP_CHATS = (TEAM_CHAT, COCKPIT_CHAT, IMPLEMENTATION_CHAT)
 # Record types a mention assigns to. Not Idea: an assignment shares the record with the person,
 # which would keep a withdrawn idea readable for them (#1842).
 ASSIGN_DOCTYPES = ("Issue", "Task")

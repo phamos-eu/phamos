@@ -5147,3 +5147,5 @@ Chat Channel,Chat-Kanal
 "The Raven channel the Personal Cockpit shows under Chat, for example the Town Square. Everyone who opens it there joins it. Empty: no Chat item.","Der Raven-Kanal, den das Personal Cockpit unter Chat zeigt, zum Beispiel der Town Square. Wer ihn dort öffnet, tritt ihm bei. Leer: kein Chat-Eintrag."
 The Personal Cockpit's chat cannot be a direct message.,Der Chat des Personal Cockpits kann keine Direktnachricht sein.
 No chat is linked to this cockpit yet.,Mit diesem Cockpit ist noch kein Chat verknüpft.
+The chat of a closed implementation is archived; it can be read in Raven.,Der Chat einer abgeschlossenen Implementierung ist archiviert; er kann in Raven gelesen werden.
+Only phamos staff who may see the implementation can join its chat.,Nur phamos-Mitarbeitende mit Zugriff auf die Implementierung können ihrem Chat beitreten.

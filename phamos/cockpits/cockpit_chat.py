@@ -37,6 +37,10 @@ TEAM_CHAT = issue_chat.TEAM_CHAT
 # #2473) rather than one it makes for a record.
 CHANNEL = "Raven Channel"
 
+# A cockpit that shows one record of many, named in its key after a colon: the Implementation
+# Cockpit's chat of the Implementation it shows, "implementation:<name>" (#2475).
+IMPLEMENTATION_CHAT = issue_chat.IMPLEMENTATION_CHAT
+
 
 def _department_cockpit(label, field, module):
 	"""A department cockpit: its chat is linked to the department in Cockpit Settings. Its people
@@ -68,21 +72,39 @@ CHAT_COCKPITS = {
 		"channel_field": "personal_chat_channel",
 		"can_open": "phamos.api.personal_cockpit.can_open_chat",
 	},
+	# The Implementation the cockpit shows: its key is "implementation:<name>" (#2475)
+	"implementation": {
+		"label": "Implementation",
+		"doctype": IMPLEMENTATION_CHAT,
+		"per_record": True,
+		"can_open": "phamos.api.implementation_cockpit.can_open_chat",
+	},
 	# The team the Team Cockpit shows (the user's active team); its chat is the team chat of #1978.
 	"team": {"label": "Team", "doctype": TEAM_CHAT, "can_open": "phamos.api.team_cockpit.can_open_chat"},
 }
 
 
+def _split(key):
+	"""("implementation", "IMP-0001") for "implementation:IMP-0001"; (key, None) for the others."""
+	base, _sep, record = (key or "").partition(":")
+	return base, record or None
+
+
 def _cockpit(key):
-	cockpit = CHAT_COCKPITS.get(key)
-	if not cockpit:
+	base, record = _split(key)
+	cockpit = CHAT_COCKPITS.get(base)
+	# a per-record cockpit needs its record, the others take none
+	if not cockpit or bool(cockpit.get("per_record")) != bool(record):
 		frappe.throw(_("This cockpit has no chat."))
 	return cockpit
 
 
 def may_use(key, user):
 	"""Whether `user` may use this cockpit's chat."""
-	return bool(frappe.get_attr(_cockpit(key)["can_open"])(user))
+	cockpit = _cockpit(key)
+	if cockpit.get("per_record"):
+		return bool(frappe.get_attr(cockpit["can_open"])(user, _split(key)[1]))
+	return bool(frappe.get_attr(cockpit["can_open"])(user))
 
 
 def _record(key):
@@ -94,6 +116,8 @@ def _record(key):
 		return teams.require_active_team()
 	if cockpit["doctype"] == CHANNEL:
 		return linked_channel(key)
+	if cockpit.get("per_record"):
+		return _split(key)[1]
 	return cockpit_department(key)
 
 
@@ -126,6 +150,8 @@ def _title(key):
 		return _("Chat of team {0}").format(_record(key))
 	if _cockpit(key)["doctype"] == CHANNEL:
 		return frappe.db.get_value(CHANNEL, _record(key), "channel_name")
+	if _cockpit(key)["doctype"] == IMPLEMENTATION_CHAT:
+		return _("Chat of {0}").format(_record(key))
 	return _("Chat of the {0} Cockpit").format(_(_cockpit(key)["label"]))
 
 
@@ -203,7 +229,14 @@ def open_chat(key):
 		old = issue_chat.find_channel(COCKPIT_CHAT, doc.name)
 		if old and old.is_archived:
 			issue_chat._set_archived(old.name, False)
-	if doctype == TEAM_CHAT:
+	if doctype == IMPLEMENTATION_CHAT:
+		# One chat per Implementation (#2475); a closed one's chat is archived and stays so.
+		existing = issue_chat.find_channel(IMPLEMENTATION_CHAT, doc.name)
+		if existing and existing.is_archived:
+			frappe.throw(_("The chat of a closed implementation is archived; it can be read in Raven."))
+		name = "implementation-" + re.sub(r"[^a-z0-9]+", "-", doc.name.lower()).strip("-")
+		channel = issue_chat.ensure_chat(doc, intro=_title(key), channel_name=name)["channel_id"]
+	elif doctype == TEAM_CHAT:
 		# The team chat of #1978, made and named as the team's chat button makes it.
 		channel = issue_chat.ensure_chat(doc)["channel_id"]
 	else:
@@ -414,6 +447,29 @@ def on_cockpit_settings_update(doc):
 		channel = issue_chat.find_channel(COCKPIT_CHAT, old)
 		if channel and not channel.is_archived:
 			issue_chat._set_archived(channel.name, True)
+
+
+IMPLEMENTATION_CLOSED = ("Completed", "Cancelled")
+
+
+def on_implementation_update(doc, method=None):
+	"""Implementation on_update: a completed or cancelled Implementation's chat is archived, as a
+	closed Issue's is; reopened, it comes back (#2475)."""
+	if not doc.has_value_changed("status") or not issue_chat.is_raven_installed():
+		return
+	channel = issue_chat.find_channel(IMPLEMENTATION_CHAT, doc.name)
+	if not channel:
+		return
+	closed = doc.status in IMPLEMENTATION_CLOSED
+	if closed != bool(channel.is_archived):
+		issue_chat._set_archived(channel.name, closed)
+
+
+def may_join_implementation(implementation, user):
+	"""Whether the user may be in the Implementation's chat (Raven's member guard, #2475)."""
+	from phamos.api import implementation_cockpit
+
+	return implementation_cockpit.can_open_chat(user, implementation)
 
 
 def cockpits_of_department(department):

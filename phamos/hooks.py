@@ -622,6 +622,8 @@ doc_events = {
             "phamos.phamos.doctype.implementation_change.implementation_change.record_direct_edits",
             # its Ophice spaces' owners follow the account manager (#2436)
             "phamos.api.ophice_spaces.on_record_update",
+            # a completed or cancelled Implementation's chat is archived (#2475)
+            "phamos.cockpits.cockpit_chat.on_implementation_update",
         ],
     },
     "Implementation Release": {
