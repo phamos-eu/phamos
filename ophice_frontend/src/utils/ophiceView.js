@@ -16,6 +16,26 @@ export const FAR_TILE_PX = 10
 export const RUBBER_MAX = 80
 export const RUBBER_FACTOR = 0.35
 
+// My own chip is this much bigger than everyone else's, at every zoom (PM, 2026-12-23): I find
+// myself at a glance. The ring around it still fits the conversation circle (2 tiles, #2056),
+// which is the same for everyone.
+export const MY_CHIP_FACTOR = 1.4
+
+/** The width of a chip's avatar on a tile of `tile` px; `mine`: my own chip. */
+export function chipPx(tile, mine = false) {
+	return tile * 0.8 * (mine ? MY_CHIP_FACTOR : 1)
+}
+
+/** The same at the middle level of detail (#2431): a dot, at least 6 px for the others. */
+export function dotPx(tile, mine = false) {
+	return Math.max(6, tile * 0.55) * (mine ? MY_CHIP_FACTOR : 1)
+}
+
+/** The same on the mini map (#2074): a dot, at least 7 px for the others. */
+export function miniChipPx(tile, mine = false) {
+	return Math.max(7, tile * 0.9) * (mine ? MY_CHIP_FACTOR : 1)
+}
+
 /** Half-tile steps, as the spaces use (#2067). */
 export function snapHalf(value) {
 	return Math.round(value * 2) / 2
