@@ -172,6 +172,14 @@ class TestCockpitChat(FrappeTestCase):
 			with self.assertRaises(frappe.PermissionError):
 				gm.get_cockpit_chat_conversation(foreign)
 
+	def test_a_direct_message_starts_only_with_someone_in_the_cockpit_chat(self):
+		for user in (COLLEAGUE, MANAGER):
+			frappe.set_user(user)
+			gm.open_cockpit_chat()
+		with self.assertRaises(frappe.PermissionError):
+			gm.send_cockpit_chat_conversation_message("Hi", user=OUTSIDER)
+		self.assertTrue(gm.send_cockpit_chat_conversation_message("Hi", user=COLLEAGUE)["channel"])
+
 	def test_test_people_answer_only_with_the_site_config(self):
 		from unittest.mock import patch
 

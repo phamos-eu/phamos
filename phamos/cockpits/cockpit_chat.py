@@ -259,14 +259,16 @@ def get_conversation(channel):
 	return {"channel": row.name, "url": issue_chat.channel_url(workspace, row.name), "messages": oc._messages(row.name)}
 
 
-def send_to_conversation(text, channel=None, user=None):
-	"""Write in a chat I am in; or, with `user` and no channel, start our direct message with it."""
+def send_to_conversation(key, text, channel=None, user=None):
+	"""Write in a chat I am in; or, with `user` (someone in the cockpit's chat) and no channel, start
+	our direct message with it."""
 	text = oc._clean_text(text)
 	if not channel:
 		from raven.api.raven_channel import create_direct_message_channel
 
 		if not user:
 			frappe.throw(_("Pick a chat first."))
+		_person_in_chat(key, user)
 		channel = create_direct_message_channel(user)
 	_my_chat(channel)
 	return {"channel": channel, "message": oc._row(oc._post(channel, text))}

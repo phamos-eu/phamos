@@ -17,6 +17,8 @@ Messages in a DM or Private channel (and their threads) are sent live to the box
 an open channel's box catches up by polling.
 """
 
+import unicodedata
+
 import frappe
 from frappe import _
 
@@ -121,8 +123,9 @@ def _new_channel(people):
 	title = chat_title(users)
 	workspace = _resolve_workspace()
 	# Raven wants a unique name per workspace and makes it lower case with dashes; the title stays
-	# readable in the description, which the map shows.
-	base = frappe.scrub(title.replace(",", "")).replace("_", "-")[:60].strip("-") or "chat"
+	# readable in the description, which the map shows. ASCII only: the name is part of the address.
+	ascii_title = unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode()
+	base = frappe.scrub(ascii_title.replace(",", "")).replace("_", "-")[:60].strip("-") or "chat"
 	slug, number = base, 1
 	# Raven's record name is "<workspace>-<name>"; a renamed channel can still hold it.
 	while frappe.db.exists(
@@ -229,12 +232,32 @@ def _require_readable(channel):
 
 @frappe.whitelist()
 def get_chat(channel):
-	"""A chat's latest messages (oldest first), its people, and where it is in Raven."""
+	"""A chat's latest messages (oldest first), its people, and where it is in Raven.
+
+	Shown in the box = read: a member's last visit moves to now, as opening it in Raven does, so
+	unread numbers (#2468, #2469) clear. Reading never joins a channel."""
 	_require_user()
 	_require_readable(channel)
 	data = _chat(channel, [])
 	data["messages"] = channels._messages(channel)
+	_mark_read(channel)
 	return data
+
+
+def _mark_read(channel):
+	member = _my_membership(channel)
+	if member:
+		frappe.db.set_value(
+			"Raven Channel Member", member, "last_visit", frappe.utils.now(), update_modified=False
+		)
+		# Frappe commits only POST-like requests; a GET of get_chat must keep the read too. A flag,
+		# not frappe.db.commit(), so tests stay inside their transaction.
+		frappe.local.flags.commit = True
+
+
+def _my_membership(channel):
+	me = _raven_user(frappe.session.user)
+	return me and frappe.db.get_value("Raven Channel Member", {"channel_id": channel, "user_id": me}, "name")
 
 
 @frappe.whitelist(methods=["POST"])
@@ -288,15 +311,9 @@ def send_chat_thread_reply(message, text):
 
 
 def _kind(channel):
-	if not channel or not frappe.db.exists("Raven Channel", channel):
-		return None
-	return frappe._dict(
-		zip(
-			("is_thread", "is_direct_message", "type"),
-			frappe.get_cached_value("Raven Channel", channel, ["is_thread", "is_direct_message", "type"]),
-			strict=True,
-		)
-	)
+	fields = ("is_thread", "is_direct_message", "type")
+	values = frappe.get_cached_value("Raven Channel", channel, fields) if channel else None
+	return frappe._dict(zip(fields, values, strict=True)) if values else None
 
 
 def publish_message(doc):
@@ -323,3 +340,166 @@ def publish_message(doc):
 	payload = {"channel": channel, "thread": thread, "message": channels._row(doc)}
 	for user in users:
 		frappe.publish_realtime(EVENT_MESSAGE, payload, user=user, after_commit=True)
+
+
+# --- Shared chats (#2468): every chat all of the people selected and I are in.
+
+SHARED_SHOWN = 10
+# Others beyond us shown as avatars on a row; the rest only counted.
+OTHERS_SHOWN = 5
+
+
+@frappe.whitelist()
+def get_shared_chats(users, show_all=0):
+	"""Every chat I share with all the people selected: "Only us" (members exactly me and them)
+	and "Also with others" (more members). Same rules as the chat menu (`get_chat_options`): not
+	threads, not archived, not encounter chats. With one person, our DM is the first "Only us" row.
+
+	Each section: unread first, then newest message; at most SHARED_SHOWN unless `show_all`.
+	Only chats I am a member of, so only chats I may read in Raven."""
+	_require_user()
+	me = _require_raven()
+	people, skipped = _chat_people(users)
+	us = {me, *people}
+	member = frappe.qb.DocType("Raven Channel Member")
+	channel = frappe.qb.DocType("Raven Channel")
+	from frappe.query_builder import Case
+	from frappe.query_builder.functions import Count, Sum
+
+	in_us = Case().when(member.user_id.isin(list(us)), 1).else_(0)
+	# Only my channels are looked at, not every membership of the site.
+	mine = frappe.qb.DocType("Raven Channel Member").as_("mine")
+	my_channels = frappe.qb.from_(mine).select(mine.channel_id).where(mine.user_id == me)
+	rows = (
+		frappe.qb.from_(member)
+		.join(channel)
+		.on(channel.name == member.channel_id)
+		.select(
+			channel.name,
+			channel.channel_name,
+			channel.channel_description,
+			channel.workspace,
+			channel.type,
+			channel.last_message_timestamp,
+			Count(member.user_id).as_("members"),
+		)
+		.where(member.channel_id.isin(my_channels))
+		.where(channel.is_direct_message == 0)
+		.where(channel.is_thread == 0)
+		.where(channel.is_archived == 0)
+		.where(channel.channel_name.not_like("encounter-%"))
+		.groupby(
+			channel.name,
+			channel.channel_name,
+			channel.channel_description,
+			channel.workspace,
+			channel.type,
+			channel.last_message_timestamp,
+		)
+		.having(Sum(in_us) == len(us))
+		.run(as_dict=True)
+	)
+	if len(people) == 1:
+		dm_1, dm_2 = sorted((frappe.session.user, _user_of(people[0])), reverse=True)
+		dm = frappe.db.get_value(
+			"Raven Channel",
+			{"is_direct_message": 1, "dm_user_1": dm_1, "dm_user_2": dm_2},
+			["name", "channel_name", "channel_description", "workspace", "type", "last_message_timestamp"],
+			as_dict=True,
+		)
+		if dm:
+			rows.append(frappe._dict(dm, members=2, is_dm=1))
+	unread = _unread([r.name for r in rows])
+	others = _others([r.name for r in rows if r.members > len(us)], us)
+	only_us, with_others = [], []
+	for r in rows:
+		row = _shared_row(r, unread.get(r.name, 0), others.get(r.name))
+		(with_others if r.members > len(us) else only_us).append(row)
+	return {
+		"only_us": _first(only_us, show_all),
+		"with_others": _first(with_others, show_all),
+		"total_only_us": len(only_us),
+		"total_with_others": len(with_others),
+		"skipped": skipped,
+	}
+
+
+def _user_of(raven_user):
+	return frappe.db.get_value("Raven User", raven_user, "user") or raven_user
+
+
+def _first(rows, show_all):
+	# Unread on top, then the newest message; a chat without messages last (sorts are stable).
+	rows.sort(key=lambda r: r["_newest"], reverse=True)
+	rows.sort(key=lambda r: r["unread"] == 0)
+	for r in rows:
+		del r["_newest"]
+	return rows if frappe.utils.cint(show_all) else rows[:SHARED_SHOWN]
+
+
+def _shared_row(r, unread, others):
+	from phamos.api.issue_chat import channel_url
+	from phamos.api.ophice import _as_instant
+
+	is_dm = bool(r.get("is_dm"))
+	return {
+		"channel": r.name,
+		"label": _label(frappe._dict(r, is_direct_message=is_dm)),
+		"type": "DM" if is_dm else r.type,
+		"last_message_at": _as_instant(r.last_message_timestamp),
+		"unread": unread,
+		"others": others or {"count": 0, "people": []},
+		"url": f"/raven/dm-channel/{r.name}" if is_dm else channel_url(r.workspace, r.name),
+		"_newest": str(r.last_message_timestamp or ""),
+	}
+
+
+def _unread(channel_ids):
+	"""{channel: my unread messages}: not System, after my last visit (Raven's rule)."""
+	if not channel_ids:
+		return {}
+	from frappe.query_builder.functions import Coalesce, Count
+
+	me = _raven_user(frappe.session.user)
+	member = frappe.qb.DocType("Raven Channel Member")
+	message = frappe.qb.DocType("Raven Message")
+	rows = (
+		frappe.qb.from_(message)
+		.join(member)
+		.on((member.channel_id == message.channel_id) & (member.user_id == me))
+		.select(message.channel_id, Count(message.name).as_("unread"))
+		.where(message.channel_id.isin(channel_ids))
+		.where(message.message_type != "System")
+		.where(message.creation > Coalesce(member.last_visit, "2000-01-01"))
+		.groupby(message.channel_id)
+		.run(as_dict=True)
+	)
+	return {r.channel_id: r.unread for r in rows}
+
+
+def _others(channel_ids, us):
+	"""{channel: {count, people}} of the members beyond us (people: the first OTHERS_SHOWN)."""
+	if not channel_ids:
+		return {}
+	rows = frappe.get_all(
+		"Raven Channel Member",
+		filters={"channel_id": ("in", channel_ids), "user_id": ("not in", list(us))},
+		fields=["channel_id", "user_id"],
+		order_by="creation asc",
+	)
+	names = {
+		u.name: u
+		for u in frappe.get_all(
+			"Raven User",
+			filters={"name": ("in", list({r.user_id for r in rows}) or [""])},
+			fields=["name", "user", "full_name", "user_image"],
+		)
+	}
+	result = {}
+	for r in rows:
+		entry = result.setdefault(r.channel_id, {"count": 0, "people": []})
+		entry["count"] += 1
+		u = names.get(r.user_id)
+		if u and len(entry["people"]) < OTHERS_SHOWN:
+			entry["people"].append({"user": u.user, "full_name": u.full_name, "user_image": u.user_image})
+	return result

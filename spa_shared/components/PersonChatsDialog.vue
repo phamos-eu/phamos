@@ -133,7 +133,7 @@ const RIGHT = 15 * 16 + 24 // the people list and the page's padding
 const LEFT = 16 * 16 // the cockpit's sidebar
 const MIN_W = 420
 const MIN_H = 300
-const STORE = "phamos.cockpitChat.chatsWindow"
+const STORE = "phamos-cockpit-chats-window"
 
 function firstBox() {
 	const room = window.innerWidth - RIGHT - LEFT

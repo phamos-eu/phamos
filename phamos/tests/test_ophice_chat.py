@@ -128,6 +128,15 @@ class OphiceChatTestCase(FrappeTestCase):
 		)
 		self.assertEqual(len(set(names)), 2)
 
+	def test_a_name_with_umlauts_gives_a_plain_channel_name(self):
+		frappe.db.set_value("User", self.A, "first_name", "Jürgen")
+		opened = chat.new_chat([self.A, self.B])
+		name, title = frappe.db.get_value(
+			"Raven Channel", opened["channel"], ["channel_name", "channel_description"]
+		)
+		self.assertTrue(name.isascii() and "jurgen" in name, name)
+		self.assertEqual(title, "Ben, Jürgen, Wolf")
+
 	def test_new_chat_with_one_person_is_a_channel_not_the_dm(self):
 		other = chat.new_chat([self.A])
 		self.assertFalse(frappe.db.get_value("Raven Channel", other["channel"], "is_direct_message"))
@@ -222,3 +231,139 @@ class OphiceChatTestCase(FrappeTestCase):
 		with patch("frappe.publish_realtime") as publish:
 			chat.publish_message(message)
 		publish.assert_not_called()
+
+	# --- Shared chats (#2468)
+
+	def _group(self, people, name=None, at=None):
+		"""A Private channel of me and `people` (raven users = emails here)."""
+		frappe.set_user("Administrator")
+		channel = frappe.get_doc(
+			{
+				"doctype": "Raven Channel",
+				"channel_name": name or frappe.generate_hash(length=8),
+				"type": "Private",
+				"workspace": WORKSPACE,
+			}
+		)
+		channel.flags.do_not_add_member = True
+		channel.insert(ignore_permissions=True)
+		for user in (self.ME, *people):
+			frappe.get_doc(
+				{"doctype": "Raven Channel Member", "channel_id": channel.name, "user_id": user}
+			).insert(ignore_permissions=True)
+		if at:
+			frappe.db.set_value("Raven Channel", channel.name, "last_message_timestamp", at)
+		frappe.set_user(self.ME)
+		return channel.name
+
+	def _shared(self, users, **kwargs):
+		data = chat.get_shared_chats(users, **kwargs)
+		return [r["channel"] for r in data["only_us"]], [r["channel"] for r in data["with_others"]], data
+
+	def test_shared_chats_split_only_us_and_with_others(self):
+		only = self._group([self.A, self.B])
+		more = self._group([self.A, self.B, self.C])
+		self._group([self.A])  # B missing: not shared
+		only_us, with_others, data = self._shared([self.A, self.B])
+		self.assertEqual((only_us, with_others), ([only], [more]))
+		row = data["with_others"][0]
+		self.assertEqual(
+			(row["others"]["count"], [p["user"] for p in row["others"]["people"]]), (1, [self.C])
+		)
+		self.assertEqual(data["only_us"][0]["others"]["count"], 0)
+
+	def test_shared_chats_leave_out_archived_threads_and_encounters(self):
+		archived = self._group([self.A, self.B])
+		encounter = self._group([self.A, self.B], name="encounter-abc")
+		frappe.db.set_value("Raven Channel", archived, "is_archived", 1)
+		only_us, _with_others, _data = self._shared([self.A, self.B])
+		self.assertNotIn(archived, only_us)
+		self.assertNotIn(encounter, only_us)
+
+	def test_one_person_shows_our_dm_first_but_does_not_make_it(self):
+		self.assertEqual(self._shared([self.A])[0], [])
+		self.assertFalse(
+			frappe.db.exists(
+				"Raven Channel",
+				{
+					"is_direct_message": 1,
+					"dm_user_1": ("in", [self.ME, self.A]),
+					"dm_user_2": ("in", [self.ME, self.A]),
+				},
+			)
+		)
+		dm = chat.open_chat([self.A])["channel"]
+		group = self._group([self.A], at="2026-12-01 10:00:00")
+		frappe.db.set_value("Raven Channel", dm, "last_message_timestamp", "2026-12-20 10:00:00")
+		only_us, _others, data = self._shared([self.A])
+		self.assertEqual(only_us, [dm, group])
+		self.assertEqual(data["only_us"][0]["type"], "DM")
+
+	def test_unread_first_then_newest(self):
+		old = self._group([self.A, self.B], at="2026-12-01 10:00:00")
+		new = self._group([self.A, self.B], at="2026-12-20 10:00:00")
+		self.assertEqual(self._shared([self.A, self.B])[0], [new, old])
+		frappe.set_user(self.A)
+		chat.send_chat_message(old, "Still there?")
+		frappe.set_user(self.ME)
+		only_us, _others, data = self._shared([self.A, self.B])
+		self.assertEqual(only_us[0], old)
+		self.assertEqual(data["only_us"][0]["unread"], 1)
+
+	def test_showing_a_chat_in_the_box_reads_it(self):
+		group = self._group([self.A, self.B])
+		frappe.set_user(self.A)
+		chat.send_chat_message(group, "Hi")
+		frappe.set_user(self.ME)
+		self.assertEqual(self._shared([self.A, self.B])[2]["only_us"][0]["unread"], 1)
+		chat.get_chat(group)
+		self.assertEqual(self._shared([self.A, self.B])[2]["only_us"][0]["unread"], 0)
+
+	def test_reading_never_joins_an_open_channel(self):
+		frappe.set_user("Administrator")
+		channel = frappe.get_doc(
+			{
+				"doctype": "Raven Channel",
+				"channel_name": "ophice-chat-open-read",
+				"type": "Open",
+				"workspace": WORKSPACE,
+			}
+		)
+		channel.flags.do_not_add_member = True
+		channel.insert(ignore_permissions=True)
+		frappe.get_doc({"doctype": "Raven Workspace Member", "workspace": WORKSPACE, "user": self.ME}).insert(
+			ignore_permissions=True
+		)
+		frappe.cache().delete_value(f"raven:workspace_members:{WORKSPACE}")
+		frappe.set_user(self.ME)
+		chat.get_chat(channel.name)
+		self.assertFalse(
+			frappe.db.exists("Raven Channel Member", {"channel_id": channel.name, "user_id": self.ME})
+		)
+
+	def test_ten_per_section_unless_all(self):
+		for i in range(12):
+			self._group([self.A, self.B], at=f"2026-12-{i + 1:02d} 10:00:00")
+		only_us, _others, data = self._shared([self.A, self.B])
+		self.assertEqual((len(only_us), data["total_only_us"]), (10, 12))
+		self.assertEqual(len(self._shared([self.A, self.B], show_all=1)[0]), 12)
+
+	def test_chats_i_am_not_in_never_show(self):
+		frappe.set_user("Administrator")
+		theirs = frappe.get_doc(
+			{
+				"doctype": "Raven Channel",
+				"channel_name": "ophice-chat-theirs",
+				"type": "Private",
+				"workspace": WORKSPACE,
+			}
+		)
+		theirs.flags.do_not_add_member = True
+		theirs.insert(ignore_permissions=True)
+		for user in (self.A, self.B):
+			frappe.get_doc(
+				{"doctype": "Raven Channel Member", "channel_id": theirs.name, "user_id": user}
+			).insert(ignore_permissions=True)
+		frappe.set_user(self.ME)
+		only_us, with_others, _data = self._shared([self.A, self.B])
+		self.assertNotIn(theirs.name, only_us + with_others)
