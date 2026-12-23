@@ -5160,3 +5160,7 @@ You took this receipt back; accounting does not work on it.,Sie haben diesen Bel
 This receipt is not available to you.,Dieser Beleg ist für Sie nicht verfügbar.
 This receipt has no file.,Zu diesem Beleg gibt es keine Datei.
 Accounting Receipts in the Personal Cockpit,Accounting Receipts im persönlichen Cockpit
+You can only open your own calendar.,Sie können nur Ihren eigenen Kalender öffnen.
+This calendar is not shared with you in SOGo.,Dieser Kalender ist in SOGo nicht für Sie freigegeben.
+No DAV app password is configured for {0},Für {0} ist kein DAV-App-Passwort hinterlegt
+This Email Account has no email address.,Dieses E-Mail-Konto hat keine E-Mail-Adresse.
