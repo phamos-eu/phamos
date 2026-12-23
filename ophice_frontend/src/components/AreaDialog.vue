@@ -137,6 +137,7 @@
 					v-model="url"
 					:label="OPTIONAL_MEETING.includes(kind) ? __('Jitsi meeting URL (optional)') : __('Jitsi meeting URL')"
 					placeholder="https://meet.systemli.org/FullTimeDefencesRejectOverly"
+					@update:model-value="urlKnown = true"
 				/>
 				<p class="text-xs text-ink-gray-5">
 					{{

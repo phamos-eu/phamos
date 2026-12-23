@@ -224,6 +224,10 @@
 			@joined="giveKeysBack"
 			@stolen="giveKeysBack"
 		/>
+		<!-- The room comes from join_call (#2445) a moment after stepping in. -->
+		<p v-else-if="area.has_call" class="flex flex-1 items-center justify-center text-sm text-white/70" data-testid="meeting-joining">
+			{{ __("Joining the call…") }}
+		</p>
 		<template v-if="!fullscreen && !maximized && !pip && !dock && !snapped">
 			<span
 				v-for="corner in CORNERS"

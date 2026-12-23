@@ -15,6 +15,7 @@ draws what it gets.
 """
 
 import hashlib
+import hmac
 import math
 
 import frappe
@@ -345,7 +346,14 @@ def _hide_room(row):
 	room = row.pop("jitsi_room", None)
 	row.pop("meeting_url", None)
 	row["has_call"] = 1 if room else 0
-	row["call_id"] = hashlib.sha256(f"{row.get('jitsi_domain')}/{room}".encode()).hexdigest()[:12] if room else ""
+	# Keyed with the site's secret: a hand-typed room ("teamstandup") cannot be guessed back from it.
+	row["call_id"] = _call_id(row.get("jitsi_domain"), room) if room else ""
+
+
+def _call_id(domain, room):
+	from frappe.utils.password import get_encryption_key
+
+	return hmac.new(get_encryption_key().encode(), f"{domain}/{room}".encode(), hashlib.sha256).hexdigest()[:12]
 
 
 def view_for(areas, user, names=None):
