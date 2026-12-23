@@ -181,8 +181,10 @@
 							:key="other.user"
 							class="guest-chip absolute flex items-center justify-center"
 							:style="chipStyle(other)"
+							:class="{ 'cursor-pointer': canAsk(other) }"
 							:title="other.full_name || (other.staff ? __('Someone from phamos') : __('Another visitor'))"
 							data-testid="guest-other"
+							@click.stop="canAsk(other) && (askFor = other)"
 						>
 							<span class="inline-flex" :style="{ transform: `scale(${chipScale})` }">
 								<!-- Anonymous unless shown (#2443): no name, no photo; staff carry the phamos mark. -->
@@ -273,6 +275,68 @@
 				<button type="button" class="guest-zoom__button px-1.5" :title="__('Show the whole grid')" @click="cam.fit(me.x, me.y)">
 					{{ __("Fit") }}
 				</button>
+			</div>
+			<!-- Another visitor (#2444): ask to talk; nothing happens until they say yes. -->
+			<div
+				v-if="askFor && !incomingTalk"
+				class="guest-free-band ophice-card absolute w-72 max-w-[calc(100vw-1.5rem)] -translate-x-1/2 space-y-2 p-3 text-sm"
+				:style="{ zIndex: layer('cards', 3) }"
+				data-no-pan
+				data-testid="guest-ask"
+			>
+				<p class="font-medium">{{ __("Another visitor") }}</p>
+				<div class="flex justify-end gap-2">
+					<Button variant="ghost" @click="askFor = null">{{ __("Cancel") }}</Button>
+					<Button variant="solid" :loading="talkBusy" data-testid="guest-ask-talk" @click="askToTalk(askFor)">
+						{{ __("Ask to talk") }}
+					</Button>
+				</div>
+			</div>
+			<div
+				v-if="incomingTalk"
+				class="guest-free-band ophice-card absolute w-80 max-w-[calc(100vw-1.5rem)] -translate-x-1/2 space-y-2 p-3 text-sm"
+				:style="{ zIndex: layer('cards', 3) }"
+				data-no-pan
+				role="alertdialog"
+				data-testid="guest-talk-request"
+			>
+				<p class="font-medium">{{ __("Another visitor (not a phamos employee) would like to talk with you.") }}</p>
+				<div class="flex justify-end gap-2">
+					<Button variant="ghost" :loading="talkBusy" data-testid="guest-talk-decline" @click="answerTalk(incomingTalk, 0)">
+						{{ __("Decline") }}
+					</Button>
+					<Button variant="solid" :loading="talkBusy" data-testid="guest-talk-accept" @click="answerTalk(incomingTalk, 1)">
+						{{ __("Accept") }}
+					</Button>
+				</div>
+			</div>
+			<p
+				v-else-if="outgoingTalk"
+				class="guest-free-band absolute flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-2 rounded-full bg-black/75 py-1 pl-3 pr-1 text-xs text-white"
+				:style="{ zIndex: layer('cards', 3) }"
+				data-no-pan
+				data-testid="guest-talk-waiting"
+			>
+				{{ __("Waiting for the other visitor to answer.") }}
+				<button type="button" class="rounded-full px-2 py-0.5 hover:bg-white/20" @click="endTalk(outgoingTalk)">{{ __("Cancel") }}</button>
+			</p>
+			<!-- A private chat with another visitor (#2444): only the two of them; gone when one ends it. -->
+			<div
+				v-if="openTalk"
+				class="ophice-z-cards absolute inset-x-3 bottom-3 flex h-[38%] flex-col gap-1 sm:inset-x-auto sm:bottom-14 sm:right-3 sm:h-[50%] sm:w-[320px] [&>section]:flex-1 [&>section]:rounded-xl [&>section]:shadow-lg"
+				data-no-pan
+				data-testid="guest-talk"
+			>
+				<div class="flex justify-end">
+					<Button size="sm" variant="subtle" data-testid="guest-talk-end" @click="endTalk(openTalk)">{{ __("End the talk") }}</Button>
+				</div>
+				<GuestChat
+					:title="__('{0} (another visitor)', [openTalk.other_name])"
+					:messages="openTalk.messages"
+					:me="me.user"
+					:on-send="(text) => sendTalk(openTalk, text)"
+					ophice-path="/ophice/guest"
+				/>
 			</div>
 			<!-- An invite to a customer meeting (#2084) -->
 			<div
@@ -668,6 +732,42 @@ function tickFrame(now) {
 }
 
 /** Write into my area's chat; it shows at once, the next poll brings everyone's. */
+// Talks with other visitors (#2444): the server keeps them; the page shows what guest_space says.
+const askFor = ref(null)
+const talkBusy = ref(false)
+const talks = computed(() => space.value?.talks || [])
+const incomingTalk = computed(() => talks.value.find((t) => t.status === "pending" && !t.mine) || null)
+const outgoingTalk = computed(() => talks.value.find((t) => t.status === "pending" && t.mine) || null)
+const openTalk = computed(() => talks.value.find((t) => t.status === "accepted") || null)
+
+/** Another visitor I am not already talking with (staff are reached through the guest area). */
+function canAsk(other) {
+	return other.guest && !talks.value.some((t) => t.other === other.user)
+}
+
+async function talkCall(method, args) {
+	talkBusy.value = true
+	try {
+		return await call(`${API}.${method}`, args)
+	} catch (e) {
+		toast({ title: errorText(e), icon: "alert-circle" })
+		return undefined
+	} finally {
+		talkBusy.value = false
+		askFor.value = null
+		poll()
+	}
+}
+
+const askToTalk = (other) => talkCall("ask_to_talk", { other: other.user })
+const answerTalk = (talk, accept) => talkCall("answer_talk", { talk: talk.id, accept })
+const endTalk = (talk) => talkCall("end_talk", { talk: talk.id })
+
+async function sendTalk(talk, text) {
+	const message = await call(`${API}.talk_send`, { talk: talk.id, text })
+	if (!talk.messages.some((m) => m.name === message.name)) talk.messages = [...talk.messages, message]
+}
+
 async function sendChat(text) {
 	const message = await call(`${API}.guest_send`, { text })
 	const room = space.value?.room

@@ -5057,3 +5057,13 @@ This space has no call.,Dieser Bereich hat keinen Anruf.
 Step into the area to join its call.,"Treten Sie in den Bereich, um an seinem Anruf teilzunehmen."
 The call could not be joined.,Dem Anruf konnte nicht beigetreten werden.
 Joining the call…,Anruf wird verbunden …
+Ask to talk,Gespräch anfragen
+"Another visitor (not a phamos employee) would like to talk with you.","Ein anderer Besucher (kein phamos-Mitarbeiter) möchte mit Ihnen sprechen."
+Waiting for the other visitor to answer.,Warten auf die Antwort des anderen Besuchers.
+End the talk,Gespräch beenden
+{0} (another visitor),{0} (anderer Besucher)
+This visitor is no longer here.,Dieser Besucher ist nicht mehr da.
+You cannot ask this visitor again during this visit.,Sie können diesen Besucher während dieses Besuchs nicht noch einmal fragen.
+You have already asked this visitor.,Sie haben diesen Besucher bereits gefragt.
+This request is no longer open.,Diese Anfrage ist nicht mehr offen.
+This talk has ended.,Dieses Gespräch ist beendet.
