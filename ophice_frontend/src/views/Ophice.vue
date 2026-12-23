@@ -214,7 +214,6 @@
 					:messages="channelChats.spaces.value[meetingArea.name]?.messages || []"
 					:title="meetingArea.title"
 					:me="me.user"
-					:sending="channelChats.sending.value"
 					:name-of="nameOf"
 					:on-send="(text) => channelChats.send(meetingArea.name, text)"
 					:thread="threadIn(meetingArea.name)"
@@ -377,6 +376,55 @@
 					{{ selectedUsers.length === 1 ? selectedPeople[0]?.full_name : __("{0} people", [selectedUsers.length]) }}
 				</span>
 				<GoToButton up :disabled="!selectedOnMap.length" @go="(mode) => goTo(selectedOnMap, mode)" />
+				<!-- Chat with the people selected (#2467): our DM, or the channel of exactly us. Guests have
+				     no Raven; they are left out. -->
+				<span class="flex items-center" data-testid="selection-chat-group">
+					<Button
+						size="sm"
+						variant="subtle"
+						:disabled="!selectedChatUsers.length || selectionChat.opening.value"
+						:title="selectedChatUsers.length ? __('Chat with the people selected') : __('Guests have no Raven chat')"
+						class="whitespace-nowrap rounded-r-none"
+						data-testid="selection-chat"
+						@click="selectionChat.open(selectedChatUsers)"
+					>
+						<template #prefix><FeatherIcon name="message-circle" class="h-3.5 w-3.5" /></template>
+						{{ __("Chat") }}
+					</Button>
+					<Button
+						size="sm"
+						variant="subtle"
+						:disabled="!selectedChatUsers.length || selectionChat.opening.value"
+						:title="__('New chat: another chat with the same people, for a separate topic')"
+						:aria-label="__('New chat')"
+						class="rounded-l-none border-l border-outline-gray-2"
+						data-testid="selection-new-chat"
+						@click="selectionChat.openNew(selectedChatUsers)"
+					>
+						<FeatherIcon name="plus" class="h-3.5 w-3.5" />
+					</Button>
+				</span>
+				<!-- Every chat shared with them (#2468), in a list above the bar. -->
+				<Button
+					size="sm"
+					:variant="sharedChatsOpen ? 'solid' : 'subtle'"
+					:disabled="!selectedChatUsers.length"
+					:title="__('Every chat you share with the people selected')"
+					class="whitespace-nowrap"
+					data-testid="selection-shared-chats"
+					@click="sharedChatsOpen = !sharedChatsOpen"
+				>
+					<template #prefix><FeatherIcon name="list" class="h-3.5 w-3.5" /></template>
+					{{ __("Shared chats") }}
+				</Button>
+				<SharedChats
+					v-if="sharedChatsOpen && selectedChatUsers.length"
+					:users="selectedChatUsers"
+					class="absolute bottom-full left-1/2 mb-2 -translate-x-1/2"
+					@open="openSharedChat"
+					@chat="openSharedChat(null)"
+					@close="sharedChatsOpen = false"
+				/>
 				<Button
 					size="sm"
 					variant="subtle"
@@ -834,16 +882,45 @@
 				:messages="shownMessages"
 				:title="shownTitle"
 				:me="me.user"
-				:sending="channelChats.sending.value"
 				:name-of="nameOf"
+				:people="peopleHere"
+				:people-label="__('Here now')"
+				:covered-right="cardInsets.coveredRight.sidebar"
+				:raven-url="shownChannel?.url || ''"
 				:on-send="sendToChannel"
 				:thread="threadIn(myChannelSpace?.name)"
 				:on-reply="channelChats.reply"
 				:focus-token="channelFocus"
 				:hue="myChannelSpace?.color_hue ?? null"
 				@close="closeChannelChat"
+				@pick="onChatPersonClick"
 				@open-thread="(m) => channelChats.openThread(myChannelSpace.name, m)"
 				@close-thread="channelChats.closeThread"
+			/>
+			<!-- The chat with the people selected (#2467), bottom right until dragged. -->
+			<ChannelChat
+				v-if="me && selectionChat.chat.value"
+				:key="selectionChat.chat.value.channel"
+				:messages="selectionChat.chat.value.messages"
+				:title="selectionChat.chat.value.label"
+				:people="selectionChat.chat.value.people.map(chatPerson)"
+				:people-label="__('In this chat')"
+				:covered-right="cardInsets.coveredRight.sidebar"
+				:raven-url="selectionChat.chat.value.url"
+				:me="me.user"
+				:name-of="nameOf"
+				:on-send="selectionChat.send"
+				:thread="selectionChat.thread.value"
+				:on-reply="selectionChat.reply"
+				:focus-token="selectionChat.focusToken.value"
+				:placeholder="__('Write to {0}… (Enter)', [selectionChat.chat.value.label])"
+				corner="right"
+				storage-key="selection_chat"
+				data-testid="selection-chat-box"
+				@close="selectionChat.close"
+				@pick="onChatPersonClick"
+				@open-thread="selectionChat.openThread"
+				@close-thread="selectionChat.closeThread"
 			/>
 			<!-- Zoom (#2089): per person, remembered in this browser. -->
 			<div
@@ -959,6 +1036,8 @@
 			@go="(mode) => goTo([chatWith.person.user], mode)"
 			@flag="(mode) => goToFlag(chatWith.person.user, mode)"
 			@pin="startPinPlacing([chatWith.person.user])"
+			@open-dm="selectionChat.open([chatWith.person.user])"
+			@open-channel="selectionChat.openChannel"
 		/>
 	</div>
 </template>
@@ -1025,8 +1104,10 @@ import ChatWithMenu from "../components/ChatWithMenu.vue"
 import GoToButton from "../components/GoToButton.vue"
 import UserAvatar from "@spa/components/UserAvatar.vue"
 import StatusTag from "../components/StatusTag.vue"
-import ChannelChat from "../components/ChannelChat.vue"
+import ChannelChat from "@spa/components/ChannelChat.vue"
+import SharedChats from "../components/SharedChats.vue"
 import { useChannelSpaces } from "../composables/useChannelSpaces.js"
+import { useSelectionChat } from "../composables/useSelectionChat.js"
 import StatusMenu from "../components/StatusMenu.vue"
 import MyTimesheet from "../components/MyTimesheet.vue"
 import { __ } from "@spa/utils/i18n.js"
@@ -3169,6 +3250,8 @@ const selectedPeople = computed(() =>
 	)
 )
 const selectedOnMap = computed(() => selectedUsers.value.filter(isOnMap))
+// Who of them a chat can take: no guests (they have no Raven); the server leaves out the rest.
+const selectedChatUsers = computed(() => selectedPeople.value.filter((p) => !p.guest).map((p) => p.user))
 
 /**
  * A person was clicked. `order`: the users in the list's order (for Shift ranges);
@@ -3805,7 +3888,10 @@ function tagStyle(chip) {
 
 // --- Channel spaces: a space's Raven channel on the map, in a chat box.
 
-const channelChats = useChannelSpaces(socket)
+const channelChats = useChannelSpaces(socket, {
+	me: () => me.value,
+	watching: () => !document.hidden && Boolean(channelOpen.value || meetingArea.value?.has_channel),
+})
 // Spaces with a Raven channel, of any kind.
 // Only those whose channel I may read (the server lists those): no empty box for the others.
 const channelAreas = computed(() => areas.value.filter((a) => a.has_channel && channelChats.spaces.value[a.name]))
@@ -3820,6 +3906,23 @@ const iAmInChannelSpace = computed(() => Boolean(myChannelSpace.value))
 const shownChannel = computed(() => (myChannelSpace.value && channelChats.spaces.value[myChannelSpace.value.name]) || null)
 const shownMessages = computed(() => shownChannel.value?.messages || [])
 const shownTitle = computed(() => shownChannel.value?.title || "")
+/** Someone in a chat's list of people, as PersonChip shows them: with their status while on the map. */
+function chatPerson(person) {
+	const chip = person.user === me.value?.user ? me.value : others.value.find((o) => o.user === person.user)
+	const online = Boolean(chip) && !chip.offline
+	return { user: person.user, full_name: person.full_name, image: person.user_image, online, status: (online && chip.status) || null }
+}
+// Who stands in the channel space with me, me last.
+const peopleHere = computed(() => {
+	const space = myChannelSpace.value
+	if (!space) return []
+	return [...others.value, me.value].filter((chip) => chip && !chip.offline && channelSpaceOf(chip)?.name === space.name).map(chatPerson)
+})
+/** A click on them in the list: as on their chip on the map. */
+function onChatPersonClick(person, event) {
+	const chip = others.value.find((o) => o.user === person.user)
+	onPersonClick(chip || { user: person.user, full_name: person.full_name, user_image: person.image }, event)
+}
 /** The open thread, if it belongs to this space's chat. */
 const threadIn = (area) => (area && channelChats.thread.value?.area === area ? channelChats.thread.value : null)
 // Out of the space (or into another): its open thread closes with it.
@@ -3838,6 +3941,21 @@ watch(
 	() => channelChats.reload()
 )
 onBeforeUnmount(() => channelChats.stop())
+// The chat with the people selected (#2467): any Raven channel I may read, in its own box.
+const selectionChat = useSelectionChat(socket, { me: () => me.value })
+onBeforeUnmount(() => selectionChat.stop())
+// The list of chats shared with them (#2468); it goes when the selection goes.
+const sharedChatsOpen = ref(false)
+watch(
+	() => selectedChatUsers.value.length,
+	(count) => !count && (sharedChatsOpen.value = false)
+)
+// A row opens that chat in the box; none (the empty list's button): the chat of exactly us.
+function openSharedChat(channel) {
+	sharedChatsOpen.value = false
+	if (channel) selectionChat.openChannel(channel)
+	else selectionChat.open(selectedChatUsers.value)
+}
 
 // Whether guests see my name and photo (#2443): off by default, from the status menu.
 const nameToGuests = ref(false)
@@ -4482,6 +4600,7 @@ function measure() {
 
 onMounted(async () => {
 	channelChats.start()
+	selectionChat.start()
 	measure()
 	resizeObserver = new ResizeObserver(measure)
 	if (stage.value) resizeObserver.observe(stage.value)

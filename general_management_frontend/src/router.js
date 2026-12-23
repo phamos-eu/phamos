@@ -2,6 +2,7 @@ import { createSpaRouter } from "@spa/router.js"
 import ChecklistsHome from "@spa/views/ChecklistsHome.vue"
 import TasksGanttPage from "./views/TasksGanttPage.vue"
 import AppointmentsPage from "./views/AppointmentsPage.vue"
+import CockpitChatPage from "@spa/views/CockpitChatPage.vue"
 import spaConfig from "./config"
 
 export default createSpaRouter({
@@ -29,6 +30,13 @@ export default createSpaRouter({
 			path: "/appointments",
 			name: "Appointments",
 			component: AppointmentsPage,
+		},
+		// The cockpit's chat: one Raven channel for the cockpit
+		{
+			path: "/chat",
+			name: "Chat",
+			component: CockpitChatPage,
+			props: { api: spaConfig.api },
 		},
 	],
 })

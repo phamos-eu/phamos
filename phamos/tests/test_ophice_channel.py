@@ -5,6 +5,7 @@
 
 from unittest import skipUnless
 from unittest.mock import patch
+from urllib.parse import quote
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
@@ -105,6 +106,8 @@ class OphiceChannelTestCase(FrappeTestCase):
 		frappe.set_user(self.B)
 		[space] = channels.get_channel_spaces()
 		self.assertEqual((space["area"], [m["text"] for m in space["messages"]]), (self.area, ["Good morning"]))
+		# "Open in Raven" in the chat's top bar.
+		self.assertTrue(space["url"].startswith("/raven/") and space["url"].endswith("/" + quote(self.channel)), space["url"])
 
 	def test_who_may_not_read_the_channel_gets_no_chat(self):
 		self._say(self.A, "Good morning")
