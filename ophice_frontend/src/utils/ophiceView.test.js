@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest"
 import {
 	canvasRect,
+	chipPx,
 	clamp,
 	clampZoom,
 	coverPlacement,
 	DETAIL_TILE_PX,
 	FAR_TILE_PX,
 	detailLevel,
+	dotPx,
 	spaceImages,
 	fillHeightTile,
 	fitTile,
@@ -14,6 +16,8 @@ import {
 	follow,
 	imagePlacement,
 	isCutOff,
+	miniChipPx,
+	MY_CHIP_FACTOR,
 	panBounds,
 	rubber,
 	snapHalf,
@@ -129,5 +133,22 @@ describe("spaceImages (#2433)", () => {
 		const plain = { name: "p", space_type: "Personal", background_image: "" }
 		expect(spaceImages([office, garden, plain]).map((s) => s.name)).toEqual(["g"])
 		expect(spaceImages([plain])).toEqual([])
+	})
+})
+
+describe("my own chip (#2431)", () => {
+	// Also where a tile is so small that the others are drawn at their smallest size.
+	it("is bigger than everyone else's at every zoom: on the map, as a dot and on the mini map", () => {
+		expect(MY_CHIP_FACTOR).toBeGreaterThan(1.2)
+		for (const tile of [2, 5, 8, 11, 18, 24, 48, 120]) {
+			for (const px of [chipPx, dotPx, miniChipPx]) {
+				expect(px(tile, true)).toBeCloseTo(px(tile) * MY_CHIP_FACTOR)
+			}
+		}
+	})
+	it("leaves everyone else as they were, and mine with its ring within the conversation circle", () => {
+		expect([chipPx(50), dotPx(40), dotPx(4), miniChipPx(20), miniChipPx(3)]).toEqual([40, 22, 6, 18, 7])
+		// The ring adds 7 px on each side of the 40 px avatar; the circle is 2 tiles wide (#2056).
+		expect(chipPx(50, true) * (54 / 40)).toBeLessThan(2 * 50)
 	})
 })

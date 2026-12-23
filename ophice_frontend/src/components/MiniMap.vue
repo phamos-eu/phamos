@@ -127,7 +127,7 @@
 							:style="chipStyle(chip, chip.guest ? 'rgb(217,119,6)' : `hsl(${ringHue(chip.user)} 80% 45%)`)"
 							:title="chip.full_name"
 						/>
-						<span v-if="me" class="mini-map__chip mini-map__chip--me absolute rounded-full" :style="chipStyle(me, 'rgb(37,99,235)')" :title="__('You')" />
+						<span v-if="me" class="mini-map__chip mini-map__chip--me absolute rounded-full" :style="chipStyle(me, 'rgb(37,99,235)', true)" :title="__('You')" />
 					</div>
 				</div>
 				<!-- Back to the map by a double click (PM, 2026-11-22); a faint hint says so. -->
@@ -301,7 +301,7 @@ import { __ } from "@spa/utils/i18n.js"
 import { ringHue } from "../utils/ophiceColor.js"
 import { canFloat } from "../utils/pip.js"
 import { useMapCamera } from "../composables/useMapCamera.js"
-import { imagePlacement } from "../utils/ophiceView.js"
+import { imagePlacement, miniChipPx } from "../utils/ophiceView.js"
 import { cornerBox, dropZone, isOverCorner } from "../utils/miniMapCorner.js"
 import { pointsOf, shapeOf } from "../utils/ophiceShapes.js"
 import { keepsContextMenu } from "../utils/ophiceWalk.js"
@@ -495,9 +495,9 @@ function shapeStyle(area, h) {
 	return { border: "none", background: `hsl(${h} 70% 45% / 0.4)`, clipPath: `polygon(${corners.join(", ")})` }
 }
 
-function chipStyle(chip, color) {
+function chipStyle(chip, color, mine = false) {
 	const t = cam.tile.value
-	const size = Math.max(7, t * 0.9)
+	const size = miniChipPx(t, mine)
 	return {
 		width: `${size}px`,
 		height: `${size}px`,
