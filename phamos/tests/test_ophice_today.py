@@ -66,6 +66,7 @@ class TestOphiceToday(FrappeTestCase):
 		calls = [
 			(ophice_today.get_today,),
 			(ophice_today.add_priority, "x"),
+			(ophice_today.find_todos, "x"),
 			(ophice_today.plan_today, "x"),
 			(ophice_today.unplan_today, "x"),
 			(ophice_today.set_done, "x"),
@@ -114,6 +115,32 @@ class TestOphiceToday(FrappeTestCase):
 		self.assertEqual(day["items"], [])
 		self.assertEqual(others(day), [(due, "due_today"), (plain, "")])
 		self.assertEqual(frappe.db.get_value("ToDo", due, "status"), "Open")
+
+	def test_with_very_many_open_todos(self):
+		"""The menu gets the first ones and the number; the search and "same text" know them all."""
+		today = frappe.utils.today()
+		dates = {"old": -400, "late": -2, "due": 0}
+		rows = [(f"ot-many-{i}", f"<p>Number {i} &amp; more</p>", None) for i in range(6)]
+		rows += [(f"ot-many-{key}", key, frappe.utils.add_days(today, days)) for key, days in dates.items()]
+		for index, (name, description, date_) in enumerate(rows):
+			doc = frappe.get_doc({"doctype": "ToDo", "allocated_to": USER, "status": "Open", "description": description, "date": date_})
+			doc.name = name
+			doc.creation = frappe.utils.add_to_date("2026-01-01", minutes=index)
+			doc.db_insert()
+		with patch.object(ophice_today, "SUGGESTIONS", 5):
+			day = ophice_today.get_today()
+			# Due before overdue, that newest first: hundreds of old ones must not hide what is due.
+			self.assertEqual([s["todo"][8:] for s in day["suggestions"]], ["due", "late", "old", "5", "4"])
+			self.assertEqual(day["others"], 9)
+			self.assertEqual([s["todo"][8:] for s in ophice_today.find_todos("MORE number")], ["5", "4", "3", "2", "1"])
+		self.assertEqual([s["summary"] for s in ophice_today.find_todos("& 0")], ["Number 0 & more"])
+		self.assertEqual(ophice_today.find_todos(" "), [])
+		day = ophice_today.add_priority("number 0 & More ")
+		self.assertEqual([i["todo"] for i in day["items"]], ["ot-many-0"])
+		self.assertEqual(day["others"], 8)
+		self.assertEqual(len(ophice_today.add_priority("number 0 & more")["items"]), 1)
+		frappe.set_user(OTHER)
+		self.assertEqual(ophice_today.find_todos("number"), [])
 
 	def test_another_persons_todo_is_refused(self):
 		todo = ophice_today.add_priority("Mine")["items"][0]["todo"]

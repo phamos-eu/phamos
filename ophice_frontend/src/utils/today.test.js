@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { freeUntil, isRunningFor, matching, runningTodo, sameAs, shortClock, timerPreset } from "./today.js"
+import { freeUntil, isRunningFor, matching, runningTodo, shortClock, timerPreset } from "./today.js"
 
 describe("today (#2488)", () => {
 	it("shortens the clock to hours and minutes", () => {
@@ -80,10 +80,5 @@ describe("finding one of my ToDos", () => {
 		expect(matching(todos, "offer")).toEqual(todos)
 		expect(matching(todos, "")).toEqual(todos)
 		expect(matching(todos, "invoice")).toEqual([])
-	})
-
-	it("takes an existing one instead of adding its double", () => {
-		expect(sameAs(todos, " write the OFFER ")).toBe(todos[1])
-		expect(sameAs(todos, "offer")).toBe(null)
 	})
 })
