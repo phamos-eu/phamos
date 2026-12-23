@@ -1,6 +1,6 @@
 import { effectScope, nextTick, reactive } from "vue"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { blockAt } from "../utils/fog.js"
+import { blockAt, landBlocks } from "../utils/fog.js"
 import { useFog } from "./useFog.js"
 
 const START = { cleared: "", lifted: false, radius: 5 }
@@ -98,6 +98,24 @@ describe("useFog (#2090)", () => {
 		fog.meet("other@x")
 		fog.lifted.value = false
 		expect(fog.sees(far("other@x"))).toBe(false)
+	})
+
+	it("a new space brings the fog back on its ground, unless I stand in it (#2487)", async () => {
+		fog.start(START)
+		fog.clear(landBlocks({ x: 40, y: 40, width: 20, height: 20 }))
+		fog.onSpace({ x: 44, y: 44, width: 8, height: 8, clear: false })
+		expect(clearAt(47, 47)).toBe(false)
+		expect(clearAt(41, 41)).toBe(true)
+		// Not sent as cleared any more.
+		await vi.advanceTimersByTimeAsync(2100)
+		expect(sent[0]).not.toContain(blockAt(47.5, 47.5))
+		// It moved, and I knew it where it was.
+		fog.onSpace({ x: 90, y: 60, width: 8, height: 8, clear: true })
+		expect(clearAt(93, 63)).toBe(true)
+		const here = { x: 6, y: 6, width: 10, height: 10 }
+		state.spaces = [{ space_type: "Team", ...here }]
+		fog.onSpace({ ...here, clear: false })
+		expect(clearAt(14, 14)).toBe(true)
 	})
 
 	it("my own space is clear from the start; lifted fog hides and records nothing", async () => {

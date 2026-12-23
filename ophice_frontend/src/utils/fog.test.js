@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { BLOCK_COLS, BLOCKS, blockAt, circleBlocks, decode, landBlocks, landShows } from "./fog.js"
+import { BLOCK_COLS, BLOCKS, blockAt, circleBlocks, decode, insideBlocks, landBlocks, landShows } from "./fog.js"
 
 describe("fog of war (#2090)", () => {
 	it("reads the server's hex number: bit 0 is the top left block", () => {
@@ -17,6 +17,11 @@ describe("fog of war (#2090)", () => {
 		expect(blocks).not.toContain(blockAt(28, 20))
 		expect(circleBlocks(0, 0, 5).every((b) => b >= 0 && b < BLOCKS)).toBe(true)
 		expect(circleBlocks(119, 79, 5).every((b) => b >= 0 && b < BLOCKS)).toBe(true)
+	})
+
+	it("a new space covers only the blocks wholly inside it", () => {
+		expect(insideBlocks({ x: 1, y: 0, width: 5, height: 4 })).toEqual([1, 2, BLOCK_COLS + 1, BLOCK_COLS + 2])
+		expect(insideBlocks({ x: 1, y: 1, width: 2, height: 2 })).toEqual([0, 1, BLOCK_COLS, BLOCK_COLS + 1])
 	})
 
 	it("a place shows once any of its ground is clear", () => {

@@ -51,6 +51,18 @@ export function landBlocks({ x, y, width, height }) {
 	return blocks
 }
 
+/** The blocks that lie wholly inside a rectangle; one too small for that: those it touches. */
+export function insideBlocks(rect) {
+	const { x, y, width, height } = rect
+	const blocks = []
+	for (let row = Math.max(0, Math.ceil(y / BLOCK)); row < Math.min(BLOCK_ROWS, Math.floor((y + height) / BLOCK)); row++) {
+		for (let col = Math.max(0, Math.ceil(x / BLOCK)); col < Math.min(BLOCK_COLS, Math.floor((x + width) / BLOCK)); col++) {
+			blocks.push(row * BLOCK_COLS + col)
+		}
+	}
+	return blocks.length ? blocks : landBlocks(rect)
+}
+
 /** Any of this rectangle is clear: then it is drawn (the fog still covers the rest of it). */
 export function landShows(cleared, rect) {
 	return landBlocks(rect).some((block) => cleared[block])

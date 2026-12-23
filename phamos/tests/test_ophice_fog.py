@@ -183,6 +183,78 @@ class OphiceFogPeopleTestCase(_FogBase):
 		self.assertEqual(self._met(self.A), [self.C])
 
 
+class OphiceFogNewSpaceTestCase(_FogBase):
+	"""A new space starts in fog, also on cleared ground (#2487)."""
+
+	def setUp(self):
+		super().setUp()
+		# Both have cleared the ground around 80..100, 40..60.
+		self.ground = fog.land({"x": 80, "y": 40, "width": 20, "height": 20})
+		for user in (self.A, self.B):
+			frappe.get_doc({"doctype": fog.FOG_DOCTYPE, "user": user, "cleared": fog.encode(self.ground)}).insert(
+				ignore_permissions=True
+			)
+
+	def _stored(self, user, x, y):
+		return self._clear_at({"cleared": frappe.db.get_value(fog.FOG_DOCTYPE, {"user": user}, "cleared")}, x, y)
+
+	def _seen(self, x, y):
+		return self._stored(self.A, x, y), self._stored(self.B, x, y)
+
+	def test_fog_for_everyone_but_the_owners(self):
+		with patch.object(fog.frappe, "publish_realtime") as publish:
+			self._space("New", 84, 44, owners=[self.A])
+		self.assertEqual(self._seen(88, 48), (True, False))
+		# The ground beside it stays clear.
+		self.assertEqual(self._seen(81, 41), (True, True))
+		told = [c.kwargs["user"] for c in publish.call_args_list if c.args[0] == fog.EVENT_FOG]
+		self.assertEqual(told, [self.B])
+
+	def test_another_name_or_size_brings_no_fog_back(self):
+		space = self._space("New", 84, 44, owners=[self.A])
+		frappe.db.set_value(fog.FOG_DOCTYPE, {"user": self.B}, "cleared", fog.encode(self.ground))
+		space.space_name = "Newer"
+		space.width = 12
+		space.save(ignore_permissions=True)
+		self.assertEqual(self._seen(88, 48), (True, True))
+
+	def test_moved_it_stays_clear_for_who_knew_it(self):
+		space = self._space("New", 84, 44)
+		frappe.db.set_value(fog.FOG_DOCTYPE, {"user": self.A}, "cleared", fog.encode(self.ground))
+		space.x, space.y = 100, 10
+		space.save(ignore_permissions=True)
+		self.assertEqual(self._seen(104, 14), (True, False))
+
+	def test_moved_away_and_resized_at_once_counts_as_moved(self):
+		space = self._space("New", 84, 44)
+		frappe.db.set_value(fog.FOG_DOCTYPE, {"user": self.A}, "cleared", fog.encode(self.ground))
+		space.x, space.y, space.width = 100, 10, 12
+		space.save(ignore_permissions=True)
+		self.assertEqual(self._seen(104, 14), (True, False))
+
+	def test_a_border_dragged_to_the_left_is_another_size(self):
+		space = self._space("New", 84, 44, owners=[self.A])
+		frappe.db.set_value(fog.FOG_DOCTYPE, {"user": self.B}, "cleared", fog.encode(self.ground))
+		space.x, space.width = 82, space.width + 2
+		space.save(ignore_permissions=True)
+		self.assertEqual(self._seen(88, 48), (True, True))
+
+	def test_switched_off_open_maps_hear_nothing(self):
+		frappe.db.set_single_value(ophice_spaces.SETTINGS_DOCTYPE, "fog", 0)
+		with patch.object(fog.frappe, "publish_realtime") as publish:
+			self._space("New", 84, 44, owners=[self.A])
+		self.assertEqual(self._seen(88, 48), (True, False))
+		self.assertNotIn(fog.EVENT_FOG, [c.args[0] for c in publish.call_args_list])
+
+	def test_planned_it_turns_up_in_fog_on_its_first_day(self):
+		today = frappe.utils.nowdate()
+		space = self._space("Later", 84, 44, start_date=frappe.utils.add_days(today, 3))
+		self.assertEqual(self._seen(88, 48), (True, True))
+		frappe.db.set_value("Ophice Space", space.name, "start_date", today)
+		fog.cover_starting_today()
+		self.assertEqual(self._seen(88, 48), (False, False))
+
+
 class OphiceFogGuestTestCase(test_ophice._OphiceGuestBase):
 	"""Guests under the fog (#2486): the page keeps what they cleared, the server only says how."""
 

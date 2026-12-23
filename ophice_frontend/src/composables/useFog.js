@@ -1,7 +1,7 @@
 // Fog of war (#2090) for a map page: the ground I have cleared, cleared further as my chip walks.
 // The fog is only for looks; the server keeps what I cleared, in coarse blocks without times.
 import { computed, onScopeDispose, ref, shallowRef, watch } from "vue"
-import { blockAt, circleBlocks, decode, landBlocks, landShows } from "../utils/fog.js"
+import { blockAt, circleBlocks, decode, insideBlocks, landBlocks, landShows } from "../utils/fog.js"
 import { contains } from "../utils/ophiceShapes.js"
 
 const SEND_AFTER_MS = 2000
@@ -54,6 +54,19 @@ export function useFog({ me, home = () => [], spaces = () => [], areas = () => [
 		}
 		cleared.value = next
 		if (send && !sendTimer) sendTimer = setTimeout(flush, SEND_AFTER_MS)
+	}
+
+	/** A space turned up or moved (#2487; {x, y, width, height, clear}): its ground is in fog again, or
+	 *  clear when I knew it in its old spot. The server has it already. Standing in it clears it. */
+	function onSpace(message) {
+		if (!on.value || !message) return
+		const next = cleared.value.slice()
+		for (const block of insideBlocks(message)) {
+			next[block] = message.clear ? 1 : 0
+			unsent.delete(block)
+		}
+		cleared.value = next
+		look()
 	}
 
 	async function flush() {
@@ -116,5 +129,5 @@ export function useFog({ me, home = () => [], spaces = () => [], areas = () => [
 		return Boolean(mine) && Math.hypot(chip.x - mine.x, chip.y - mine.y) <= radius.value
 	}
 
-	return { on, lifted, active, radius, cleared, met, start, clear, flush, unsent, shows, isClear, isAllClear, meet, knows, sees }
+	return { on, lifted, active, radius, cleared, met, start, clear, onSpace, flush, unsent, shows, isClear, isAllClear, meet, knows, sees }
 }

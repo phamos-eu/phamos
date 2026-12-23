@@ -4465,6 +4465,7 @@ const SOCKET_EVENTS = [
 	["ophice_areas", (message) => setAreas(message?.areas)],
 	// Also where I may build or move now: someone may have made me an owner or team member.
 	["ophice_spaces", (message) => ((spaces.value = message?.spaces || []), reloadSpaces())],
+	["ophice_fog", (message) => fog.onSpace(message)],
 	["ophice_status", (message) => (onRemoteStatus(message), peopleChanged())],
 	["ophice_leave", peopleChanged],
 	["ophice_encounter_started", peopleChanged],

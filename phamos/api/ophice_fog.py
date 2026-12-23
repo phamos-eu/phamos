@@ -21,9 +21,11 @@ import math
 import frappe
 from frappe import _
 
+from phamos.api import ophice_dates as dates
 from phamos.api import ophice_spaces
 
 FOG_DOCTYPE = "Ophice Fog"
+EVENT_FOG = "ophice_fog"
 # The map in blocks, for the biggest grid there can be (GRID_LIMITS in ophice.py: 120 x 80 tiles), so
 # a growing grid never moves a bit. The same numbers are in ophice_frontend/src/utils/fog.js.
 BLOCK = 2
@@ -93,6 +95,17 @@ def land(record):
 		for col in range(max(0, int(x // BLOCK)), min(BLOCK_COLS, math.ceil((x + width) / BLOCK))):
 			bits |= _bit(col, row)
 	return bits
+
+
+def inside(record):
+	"""The blocks that lie wholly inside a rectangle: what a new space covers, so the ground beside it
+	stays clear. A space too small for that: the blocks it touches."""
+	x, y, width, height = ophice_spaces.box(record)
+	bits = 0
+	for row in range(max(0, math.ceil(y / BLOCK)), min(BLOCK_ROWS, int((y + height) // BLOCK))):
+		for col in range(max(0, math.ceil(x / BLOCK)), min(BLOCK_COLS, int((x + width) // BLOCK))):
+			bits |= _bit(col, row)
+	return bits or land(record)
 
 
 # --- One person's fog
@@ -257,6 +270,59 @@ def set_fog_lifted(lifted):
 	lifted = 1 if frappe.utils.cint(lifted) else 0
 	frappe.db.set_value(FOG_DOCTYPE, row.name, "lifted", lifted, update_modified=False)
 	return bool(lifted)
+
+
+# --- A new space starts in fog (#2487), also on ground people had cleared: something new to discover
+
+
+def on_space_saved(space):
+	"""OphiceSpace.on_update. New on the map (created, reused, its start date came): fog for everyone
+	but its owners. Moved: whoever had cleared it keeps it clear in its new spot, the others see fog.
+	Another size, name or content brings no fog back; nor does the Office, the whole old map."""
+	if space.space_type == "Office" or not dates.is_live(space):
+		return
+	before = space.get_doc_before_save()
+	if not before or not dates.is_live(before):
+		cover(space)
+		return
+	old, new = ophice_spaces.box(before), ophice_spaces.box(space)
+	# A border dragged left or up changes the corner too: moved means the same size, or other ground.
+	if old[:2] != new[:2] and (old[2:] == new[2:] or not ophice_spaces.overlap(before, space)):
+		cover(space, moved_from=before)
+
+
+def cover_starting_today():
+	"""Daily (ophice_history.publish_day): the spaces whose start date is today turn up under fog."""
+	for space in ophice_spaces.spaces():
+		if space.start_date == dates.today() and space.space_type != "Office":
+			cover(space)
+
+
+def cover(space, moved_from=None):
+	owners = {o if isinstance(o, str) else o.user for o in (space.get("owners") or [])}
+	ground = inside(space)
+	was = inside(moved_from) if moved_from else 0
+	# Off, the stored fog still follows (it may be switched on again); open maps show none.
+	tell = is_on()
+	# Always by user, like meet(): two requests never wait for each other.
+	for user in frappe.get_all(FOG_DOCTYPE, pluck="user", order_by="user asc"):
+		if user in owners:
+			continue
+		row = _row(user, for_update=True)
+		if not row:
+			continue
+		cleared = decode(row.cleared)
+		keeps = bool(was) and cleared & was == was
+		after = cleared | ground if keeps else cleared & ~ground
+		if after == cleared:
+			continue
+		frappe.db.set_value(FOG_DOCTYPE, row.name, "cleared", encode(after), update_modified=False)
+		if not tell:
+			continue
+		# An open map follows at once.
+		x, y, width, height = ophice_spaces.box(space)
+		message = {"x": x, "y": y, "width": width, "height": height, "clear": keeps}
+		frappe.publish_realtime(EVENT_FOG, message, user=user, after_commit=True)
 
 
 # --- Someone leaves
