@@ -110,7 +110,19 @@
 				>
 					<div class="absolute overflow-hidden rounded-lg" :style="gridStyle" data-testid="guest-map">
 						<!-- The office, blurred -->
-						<div class="guest-map__layer guest-map__layer--blur" aria-hidden="true" />
+						<div class="guest-map__layer" :class="{ 'guest-map__layer--blur': !space.open_floor }" aria-hidden="true" />
+						<!-- Areas closed to me on the open floor (#2443): outline and lock (no title for guests); walls. -->
+						<div
+							v-for="wall in space.walls || []"
+							:key="`wall-${wall.name}`"
+							class="guest-wall absolute flex flex-col items-center justify-center gap-1 rounded-md"
+							:style="rectStyle(wall)"
+							:title="__('Who may enter: {0}', [wall.enter_label])"
+							data-testid="guest-wall"
+						>
+							<FeatherIcon name="lock" class="h-4 w-4 text-white/80" />
+							<span v-if="wall.title" class="truncate rounded-full bg-black/70 px-2 py-0.5 text-xs text-white">{{ wall.title }}</span>
+						</div>
 						<!-- Where I may be, sharp -->
 						<div
 							v-for="area in space.areas"
@@ -169,11 +181,12 @@
 							:key="other.user"
 							class="guest-chip absolute flex items-center justify-center"
 							:style="chipStyle(other)"
-							:title="other.full_name"
+							:title="other.full_name || (other.staff ? __('Someone from phamos') : __('Another visitor'))"
 							data-testid="guest-other"
 						>
 							<span class="inline-flex" :style="{ transform: `scale(${chipScale})` }">
-								<ChipFigure :user="other.user" :label="other.full_name" :image="other.user_image" />
+								<!-- Anonymous unless shown (#2443): no name, no photo; staff carry the phamos mark. -->
+								<ChipFigure :user="other.user" :label="other.full_name || '?'" :image="other.user_image" :staff="Boolean(other.staff)" />
 							</span>
 						</div>
 						<div class="guest-chip absolute flex items-center justify-center" :style="chipStyle(me)" :title="me.full_name" data-testid="guest-me">
@@ -300,6 +313,7 @@ import { visitLeft } from "../utils/guestVisit.js"
 import { useMapCamera } from "../composables/useMapCamera.js"
 import { useCardInsets } from "../composables/useCardInsets.js"
 import { clipPath, nearestInside, shapeOf, svgPoints } from "../utils/ophiceShapes.js"
+import { throughWalls } from "../utils/ophiceWalls.js"
 import { Button, call, FeatherIcon, FormControl, toast } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
 import ChipFigure from "../components/ChipFigure.vue"
@@ -518,8 +532,19 @@ function chipStyle(chip) {
 
 /** The nearest spot whose chip centre lies inside one of my areas (the server does the same). */
 function clamp(x, y) {
+	// The open floor (#2443): anywhere on the grid, but never into an area closed to me.
 	const px = x + 0.5
 	const py = y + 0.5
+	if (space.value?.open_floor) {
+		const to = { x: Math.max(0, Math.min(space.value.cols - 1, x)), y: Math.max(0, Math.min(space.value.rows - 1, y)) }
+		// On the way to an invite's pin the corridor goes through walls, as on the server.
+		const way = space.value.invite?.status === "accepted" ? space.value.invite.corridor : null
+		if (way) {
+			const [bx, by] = ontoBand(way, to.x + 0.5, to.y + 0.5)
+			if (bx === to.x + 0.5 && by === to.y + 0.5) return to
+		}
+		return throughWalls(space.value.walls || [], me, to)
+	}
 	const candidates = (space.value?.areas || []).map((area) => nearestInside(area, px, py))
 	// The way to the pin (#2084), while it is open: a band along the line.
 	const corridor = space.value?.invite?.status === "accepted" ? space.value.invite.corridor : null
@@ -797,6 +822,11 @@ onBeforeUnmount(() => {
 	stroke-width: 2px;
 	stroke-linejoin: round;
 	filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.7));
+}
+.guest-wall {
+	border: 2px dashed rgba(255, 255, 255, 0.7);
+	background: rgba(0, 0, 0, 0.35);
+	backdrop-filter: blur(6px);
 }
 .guest-map__layer {
 	position: absolute;

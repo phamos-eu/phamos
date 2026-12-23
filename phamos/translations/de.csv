@@ -5076,3 +5076,11 @@ Only employees go in; anyone else sees its outline and name.,Nur Mitarbeitende g
 "Only people with one of these roles go in; everyone else sees its outline and name. A Raven channel's members still read it in Raven.","Nur Personen mit einer dieser Rollen gehen hinein; alle anderen sehen Umriss und Namen. Mitglieder eines Raven-Kanals lesen ihn weiterhin in Raven."
 "You may not enter this area, so its meeting and chat are not shown here. They stay as they are.","Diesen Bereich dürfen Sie nicht betreten, deshalb werden sein Meeting und Chat hier nicht gezeigt. Sie bleiben, wie sie sind."
 Only Ophice map editors and the owners of this space can change an area you may not enter.,"Nur Ophice-Kartenbearbeiter und die Besitzer dieses Bereichs können einen Bereich ändern, den Sie nicht betreten dürfen."
+Show my name and photo to guests,Meinen Namen und mein Foto für Gäste anzeigen
+Website visitors without an account see them while you are near them on the map.,"Besucher der Website ohne Konto sehen sie, wenn Sie auf der Karte in ihrer Nähe sind."
+Not open to guests,Nicht für Gäste geöffnet
+Someone from phamos,Jemand von phamos
+Another visitor,Ein anderer Besucher
+"Only who sent the invite, or an Ophice map editor, can take it back.","Nur wer die Einladung geschickt hat oder ein Ophice-Kartenbearbeiter kann sie zurücknehmen."
+Guests walk the open floor,Gäste bewegen sich frei auf der Karte
+"On: guests walk everywhere that is open to everyone, not only in the guest area; employees stay anonymous to them unless they show their name (#2443). Keep it off on production until the privacy questions of #2418 are answered.","An: Gäste bewegen sich überall, wo alle eintreten dürfen, nicht nur im Gästebereich; Mitarbeitende bleiben für sie anonym, außer sie zeigen ihren Namen (#2443). Auf Produktion aus lassen, bis die Datenschutzfragen aus #2418 beantwortet sind."

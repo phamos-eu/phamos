@@ -707,6 +707,9 @@ def get_space(view=None):
 		"auto_cockpit": _auto_cockpit(user),
 		# The pause after a stop before an encounter opens, in ms (#2303).
 		"encounter_delay": _encounter_delay(),
+		# Whether guests see my name and photo (#2443).
+		"name_to_guests": bool(names_shown_to_guests([user])),
+		"guests_open_floor": bool(frappe.db.get_single_value("Ophice Settings", "guests_open_floor")),
 	}
 
 
@@ -3134,6 +3137,36 @@ def set_hide_details(hide=0):
 	else:
 		frappe.defaults.clear_user_default(HIDE_KEY, frappe.session.user)
 	return bool(hide)
+
+
+# --- Show my name to guests (#2443, #2418 Decision 5): employees are anonymous figures to guests
+# unless they switch this on (status menu); off for everyone, revocable any time.
+
+NAME_TO_GUESTS_KEY = "phamos_ophice_name_to_guests"
+
+
+def names_shown_to_guests(users):
+	"""The users among `users` who show their name and photo to guests (one query)."""
+	if not users:
+		return set()
+	return set(
+		frappe.get_all(
+			"DefaultValue",
+			filters={"parent": ("in", list(users)), "defkey": NAME_TO_GUESTS_KEY, "defvalue": "1"},
+			pluck="parent",
+		)
+	)
+
+
+@frappe.whitelist(methods=["POST"])
+def set_name_to_guests(on=0):
+	"""Show my name and photo to guests, or not (the default)."""
+	_require_user()
+	if frappe.utils.cint(on):
+		frappe.defaults.set_user_default(NAME_TO_GUESTS_KEY, "1", frappe.session.user)
+	else:
+		frappe.defaults.clear_user_default(NAME_TO_GUESTS_KEY, frappe.session.user)
+	return bool(frappe.utils.cint(on))
 
 
 def _as_instant(value):

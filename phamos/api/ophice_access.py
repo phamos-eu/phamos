@@ -34,6 +34,8 @@ ROLE_FIELD = "enter_roles"
 # Roles nobody picks for a room: everyone has them, or they mean nothing on the map.
 HIDDEN_ROLES = ("Administrator", "Guest", "All", "Desk User")
 # How far (in tiles) a chip found inside a closed area looks for a spot outside it.
+# Someone else's meeting with a customer: closed to guests who were not invited (#2443).
+CUSTOMER_MEETING = "Customer meeting"
 PUSH_OUT_RADIUS = 25
 
 
@@ -119,7 +121,10 @@ def roles_of(area):
 
 
 def may_enter(area, user):
-	"""May this user (or guest, "guest:<id>") stand in the area and get what is inside it?"""
+	"""May this user (or guest, "guest:<id>") stand in the area and get what is inside it?
+	A guest goes into a customer meeting only when invited (#2443): callers exempt that one."""
+	if area.get("kind") == CUSTOMER_MEETING and is_guest(user):
+		return False
 	who = who_of(area)
 	if who == EVERYONE:
 		return True
@@ -182,10 +187,11 @@ def closed_areas():
 
 
 def _read_closed_areas():
+	# Customer meetings too: closed to guests unless invited (#2443).
 	rows = frappe.get_all(
 		AREA_DOCTYPE,
-		filters={"who_may_enter": ("!=", EVERYONE)},
-		fields=["name", "title", "x", "y", "width", "height", "shape", "points", "space", "who_may_enter", "start_date", "end_date"],
+		or_filters={"who_may_enter": ("!=", EVERYONE), "kind": CUSTOMER_MEETING},
+		fields=["name", "title", "kind", "x", "y", "width", "height", "shape", "points", "space", "who_may_enter", "start_date", "end_date"],
 	)
 	if not rows:
 		return []
@@ -209,10 +215,11 @@ def _centre_in(area, x, y):
 	return shapes.contains(area, x + 0.5, y + 0.5)
 
 
-def walls_at(x, y, user, closed=None):
-	"""The closed areas at this spot that this user may not enter."""
+def walls_at(x, y, user, closed=None, exempt=()):
+	"""The closed areas at this spot that this user may not enter. `exempt`: names of areas this
+	user may stand in anyway (a guest's invited customer meeting, #2443)."""
 	closed = closed_areas() if closed is None else closed
-	return [a for a in closed if _centre_in(a, x, y) and not may_enter(a, user)]
+	return [a for a in closed if a.name not in exempt and _centre_in(a, x, y) and not may_enter(a, user)]
 
 
 def sees_spot(x, y, user, closed):
@@ -220,19 +227,19 @@ def sees_spot(x, y, user, closed):
 	return not any(_centre_in(a, x, y) and not may_enter(a, user) for a in closed)
 
 
-def stop_at_edge(user, old, new, cols, rows, closed=None):
+def stop_at_edge(user, old, new, cols, rows, closed=None, exempt=()):
 	"""Where a chip that wants to go from `old` to `new` may stand (#2442): `new` unless that lies in
 	an area closed to the user; then `old` (it stops at the edge); and when `old` is inside one too
 	(the area closed while they stood in it, a stored spot), the nearest spot outside."""
 	closed = closed_areas() if closed is None else closed
-	if not closed or not walls_at(new[0], new[1], user, closed):
+	if not closed or not walls_at(new[0], new[1], user, closed, exempt):
 		return new
-	if old and not walls_at(old[0], old[1], user, closed):
+	if old and not walls_at(old[0], old[1], user, closed, exempt):
 		return old
-	return push_out(user, new, cols, rows, closed)
+	return push_out(user, new, cols, rows, closed, exempt)
 
 
-def push_out(user, spot, cols, rows, closed):
+def push_out(user, spot, cols, rows, closed, exempt=()):
 	"""The nearest whole-tile spot around `spot` outside every area closed to the user."""
 	x0, y0 = spot
 	for radius in range(1, PUSH_OUT_RADIUS + 1):
@@ -244,17 +251,17 @@ def push_out(user, spot, cols, rows, closed):
 		]
 		for dx, dy in sorted(ring, key=lambda d: math.hypot(*d)):
 			x, y = round(x0) + dx, round(y0) + dy
-			if 0 <= x <= cols - 1 and 0 <= y <= rows - 1 and not walls_at(x, y, user, closed):
+			if 0 <= x <= cols - 1 and 0 <= y <= rows - 1 and not walls_at(x, y, user, closed, exempt):
 				return (float(x), float(y))
 	# Nowhere near: the start spot, else the first free tile from the top-left corner.
 	from phamos.api import ophice
 
 	start = ophice._start_spot(user)
-	if not walls_at(start["x"], start["y"], user, closed):
+	if not walls_at(start["x"], start["y"], user, closed, exempt):
 		return (start["x"], start["y"])
 	for y in range(rows):
 		for x in range(cols):
-			if not walls_at(x, y, user, closed):
+			if not walls_at(x, y, user, closed, exempt):
 				return (float(x), float(y))
 	return (0.0, 0.0)
 
