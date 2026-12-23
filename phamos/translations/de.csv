@@ -4959,3 +4959,14 @@ Accounting has already started on this receipt. Please ask them to stop it.,Die 
 {0} was revoked by the employee.,{0} wurde vom Mitarbeiter zurückgezogen.
 "Only the employee who handed the receipt in can revoke it, in the Personal Cockpit.","Nur wer den Beleg eingereicht hat, kann ihn zurückziehen, und zwar im persönlichen Cockpit."
 The employee revoked this receipt. It cannot be changed.,Der Mitarbeiter hat diesen Beleg zurückgezogen. Er lässt sich nicht ändern.
+My receipt,Mein Beleg
+In the Accounting Cockpit,Im Accounting Cockpit
+{0} revoked the receipt.,{0} hat den Beleg zurückgezogen.
+Only accounting and the employee can join the chat of a receipt.,Nur die Buchhaltung und die einreichende Person können dem Chat eines Belegs beitreten.
+No chat about this receipt yet.,Zu diesem Beleg gibt es noch keinen Chat.
+Only accounting and the employee are in it. Messages also show up in Raven.,Nur die Buchhaltung und die einreichende Person sind darin. Die Nachrichten erscheinen auch in Raven.
+Start a Raven chat about this receipt,Raven-Chat zu diesem Beleg starten
+Join the Raven chat about this receipt,Dem Raven-Chat zu diesem Beleg beitreten
+Read the chat of this finished receipt,Chat dieses abgeschlossenen Belegs lesen
+Open the Raven chat about this receipt,Raven-Chat zu diesem Beleg öffnen
+Only accounting and the employee can join this chat.,Nur die Buchhaltung und die einreichende Person können diesem Chat beitreten.

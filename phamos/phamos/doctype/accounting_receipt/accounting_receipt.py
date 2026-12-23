@@ -13,6 +13,12 @@ from frappe.desk.form.utils import add_comment
 REVOKED = "Revoked"
 
 
+def ai_users():
+	"""The users the AI works on receipts as."""
+	agents = frappe.get_all("AI Agent", filters={"applies_to_doctype": "Accounting Receipt"}, pluck="user")
+	return set(agents) - {None, ""}
+
+
 class ReceiptRevokedError(frappe.ValidationError):
 	"""The employee took the receipt back (#2299)."""
 

@@ -4,6 +4,7 @@
 """My Accounting Receipts in the Personal Cockpit (phamos/phamos#2297), as Employee-only users."""
 
 from io import BytesIO
+from unittest import skipUnless
 from unittest.mock import patch
 
 import frappe
@@ -13,6 +14,8 @@ from PIL import Image
 from pypdf import PdfReader, PdfWriter
 
 from phamos.accounting.receipt_pdf import as_receipt_pdf
+from phamos.api import accounting_spa
+from phamos.api import issue_chat
 from phamos.api import personal_cockpit as pc
 from phamos.api import personal_receipts as pr
 from phamos.setup.employee_supplier import ensure_employee_supplier_field
@@ -463,3 +466,106 @@ class TestRevokeReceipt(ReceiptCase):
 		pc.revoke_receipt(self.receipt)
 		for found in names():
 			self.assertNotIn(self.receipt, found)
+
+
+@skipUnless("raven" in frappe.get_installed_apps(), "Raven is not installed")
+class TestReceiptChat(ReceiptCase):
+	"""One Raven chat per receipt, for the employee and accounting (phamos/phamos#2300)."""
+
+	ACCOUNTANT = "pr-accounts@example.com"
+	WORKSPACE = "pr-chat-test"
+	SETTINGS = ("enable_issue_chat", "issue_chat_workspace")
+
+	def setUp(self):
+		super().setUp()
+		_ensure_user(self.ACCOUNTANT)
+		frappe.get_doc("User", self.ACCOUNTANT).add_roles("Accounts User", "Accounts Manager", "Raven User")
+		for user in (ME, OTHER):
+			frappe.get_doc("User", user).add_roles("Raven User")
+		if not frappe.db.exists("Raven Workspace", self.WORKSPACE):
+			frappe.get_doc(
+				{"doctype": "Raven Workspace", "workspace_name": self.WORKSPACE, "type": "Private"}
+			).insert(ignore_permissions=True)
+		before = {field: frappe.db.get_single_value("phamos Settings", field) for field in self.SETTINGS}
+		self.addCleanup(self._chat_settings, before)
+		self._chat_settings(dict(zip(self.SETTINGS, (1, self.WORKSPACE), strict=True)))
+		frappe.set_user(ME)
+
+	def _chat_settings(self, values):
+		for field, value in values.items():
+			frappe.db.set_single_value("phamos Settings", field, value)
+
+	def _hand_in(self, comment):
+		result = pr.hand_in("chat.pdf", blank_pdf(), comment)
+		return frappe.get_doc(pr.DOCTYPE, result["receipt"])
+
+	def _channel(self, doc):
+		return issue_chat.find_channel(pr.DOCTYPE, doc.name)
+
+	def _messages(self, doc, message_type="Text"):
+		return frappe.get_all(
+			"Raven Message",
+			filters={"channel_id": self._channel(doc).name, "message_type": message_type},
+			fields=["text", "owner", "link_doctype"],
+			order_by="creation asc",
+		)
+
+	def test_my_comment_opens_the_chat_with_accounting(self):
+		doc = self._hand_in("Two nights <b>& breakfast</b>")
+		first = self._messages(doc)[0]
+		self.assertEqual(first.owner, ME)
+		self.assertIn("Two nights &lt;b&gt;&amp; breakfast&lt;/b&gt;", first.text)
+		self.assertFalse(first.link_doctype)  # no card: the employee could not load it
+		members = issue_chat.channel_member_users(self._channel(doc))
+		self.assertIn(ME, members)
+		self.assertIn(self.ACCOUNTANT, members)
+		self.assertNotIn(OTHER, members)
+		self.assertEqual(pc.get_my_receipt(doc.name)["comments"], [])  # not twice
+
+	def test_no_comment_no_chat_until_someone_starts_it(self):
+		doc = self._hand_in("")
+		self.assertIsNone(self._channel(doc))
+		frappe.set_user(self.ACCOUNTANT)
+		self.assertTrue(accounting_spa.ensure_receipt_chat(doc.name)["is_member"])
+		frappe.set_user(ME)
+		self.assertTrue(pc.get_receipt_chat(doc.name)["is_member"])
+
+	def test_someone_elses_chat_is_refused(self):
+		for call in (pc.get_receipt_chat, pc.ensure_receipt_chat):
+			with self.assertRaises(frappe.PermissionError):
+				call(self.theirs.name)
+		for call in (accounting_spa.get_receipt_chat, accounting_spa.ensure_receipt_chat):
+			with self.assertRaises(frappe.PermissionError):
+				call(self.mine.name)
+
+	def test_nobody_else_can_be_added_to_the_chat(self):
+		doc = self._hand_in("Hello")
+		channel = self._channel(doc)
+		with self.assertRaises(frappe.PermissionError):
+			issue_chat._ensure_members(channel, [OTHER])
+
+	def test_without_the_chat_the_comment_stays_a_comment(self):
+		self._chat_settings({"enable_issue_chat": 0})
+		doc = self._hand_in("Two nights")
+		self.assertIsNone(self._channel(doc))
+		self.assertEqual([c["text"] for c in pc.get_my_receipt(doc.name)["comments"]], ["Two nights"])
+
+	def test_a_failing_chat_does_not_stop_the_hand_in(self):
+		with patch.object(issue_chat, "_post_receipt_intro", side_effect=frappe.ValidationError("raven")):
+			doc = self._hand_in("Two nights")
+		self.assertIsNone(self._channel(doc))  # no half-made chat
+		self.assertEqual([c["text"] for c in pc.get_my_receipt(doc.name)["comments"]], ["Two nights"])
+
+	def test_revoking_says_so_and_archives_the_chat(self):
+		doc = self._hand_in("Hello")
+		pc.revoke_receipt(doc.name)
+		self.assertTrue(self._channel(doc).is_archived)
+		self.assertIn("revoked the receipt", self._messages(doc, "System")[-1].text)
+
+	def test_a_finished_receipt_archives_the_chat(self):
+		doc = self._hand_in("Hello")
+		frappe.set_user(self.ACCOUNTANT)
+		doc = frappe.get_doc(pr.DOCTYPE, doc.name)
+		doc.status, doc.cancel_reason = "Cancelled", "Duplicate"
+		doc.save()
+		self.assertTrue(self._channel(doc).is_archived)

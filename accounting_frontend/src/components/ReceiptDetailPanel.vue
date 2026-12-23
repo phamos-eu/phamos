@@ -8,6 +8,16 @@
 						{{ receipt.title }}
 					</h2>
 				</div>
+				<!-- Only receipts of an employee have someone to talk to (#2300). -->
+				<IssueChatButton
+					v-if="receipt.employee"
+					class="ml-auto"
+					doctype="Accounting Receipt"
+					:record-name="receipt.name"
+					:subject="receipt.title"
+					:status="receipt.status"
+					:api="spaConfig.api"
+				/>
 				<button
 					type="button"
 					class="rounded-md px-2 py-1 text-sm text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800"
@@ -88,7 +98,7 @@
 				<button
 					type="button"
 					class="inline-flex items-center justify-center rounded-md border border-gray-300 px-3 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-800"
-					:disabled="!receipt.has_pdf || extractStatus === 'running'"
+					:disabled="!receipt.has_pdf || extractStatus === 'running' || receipt.status === 'Revoked'"
 					@click="emit('review-correct')"
 				>
 					Review &amp; correct
@@ -124,6 +134,8 @@
 
 <script setup>
 import { computed } from "vue"
+import IssueChatButton from "@spa/components/IssueChatButton.vue"
+import spaConfig from "@/config"
 
 const props = defineProps({
 	receipt: { type: Object, required: true },

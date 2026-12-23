@@ -95,16 +95,18 @@
 					<Badge :label="detail.status" size="sm" variant="subtle" :theme="receiptStatusTheme(detail.status)" />
 					<span class="text-sm text-ink-gray-7">{{ receiptStatusHelp(detail.status) }}</span>
 				</div>
-				<Button
-					v-if="detail.can_revoke"
-					class="mt-3 self-start"
-					variant="subtle"
-					theme="red"
-					:loading="revoking"
-					@click="revoke"
-				>
-					{{ __("Revoke") }}
-				</Button>
+				<div class="mt-3 flex flex-wrap gap-2 empty:hidden">
+					<IssueChatButton
+						doctype="Accounting Receipt"
+						:record-name="detail.name"
+						:subject="detail.title"
+						:status="detail.status"
+						:api="spaConfig.api"
+					/>
+					<Button v-if="detail.can_revoke" variant="subtle" theme="red" :loading="revoking" @click="revoke">
+						{{ __("Revoke") }}
+					</Button>
+				</div>
 				<p v-if="detail.cancel_reason" class="mt-1 text-sm text-ink-gray-7">
 					{{ __("Reason: {0}", [__(detail.cancel_reason)]) }}
 				</p>
@@ -170,6 +172,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { useRouter } from "vue-router"
 import { Badge, call } from "frappe-ui"
 import { formatMoney } from "@spa/contracts/contractFormat.js"
+import IssueChatButton from "@spa/components/IssueChatButton.vue"
 import { formatDate, formatDatetime } from "@spa/utils/datetime.js"
 import { __ } from "@spa/utils/i18n.js"
 import { notify } from "@spa/utils/notify.js"

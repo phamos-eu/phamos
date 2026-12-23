@@ -18,11 +18,11 @@ from frappe import _
 from frappe.utils import cint, cstr, escape_html, strip_html
 
 from phamos.accounting.intake import IntakeError, create_receipt_for
-from phamos.accounting.library import ai_user
 from phamos.accounting.receipt_pdf import as_receipt_pdf
+from phamos.api import issue_chat
 from phamos.cockpits.settings import COCKPIT_SETTINGS
 from phamos.cockpits.workdays import _employee
-from phamos.phamos.doctype.accounting_receipt.accounting_receipt import REVOKED
+from phamos.phamos.doctype.accounting_receipt.accounting_receipt import REVOKED, ai_users
 
 
 DOCTYPE = "Accounting Receipt"
@@ -72,6 +72,15 @@ def _my_receipt(name):
 	if not employee or frappe.db.get_value(DOCTYPE, cstr(name), "employee") != employee:
 		frappe.throw(_("This receipt is not available to you."), frappe.PermissionError)
 	return frappe.get_doc(DOCTYPE, cstr(name))
+
+
+def can_read_receipt(name, user=None):
+	"""Whether the user may read the receipt: by role (accounting), or because it is theirs."""
+	user = user or frappe.session.user
+	if frappe.has_permission(DOCTYPE, "read", doc=name, user=user):
+		return True
+	employee = is_enabled() and _employee(user)
+	return bool(employee) and frappe.db.get_value(DOCTYPE, name, "employee") == employee
 
 
 def get_my_receipts():
@@ -181,14 +190,31 @@ def hand_in(filename, content, comment=None):
 		if frappe.db.get_value(DOCTYPE, duplicate, "employee") != employee:
 			result["duplicate_of"] = None
 	elif comment:
-		text = escape_html(comment).replace("\n", "<br>")
-		frappe.get_doc(DOCTYPE, result["receipt"]).add_comment("Comment", f"<p>{text}</p>")
+		_post_comment(frappe.get_doc(DOCTYPE, result["receipt"]), comment)
 	return result
 
 
-def _ai_users():
-	users = frappe.get_all("AI Agent", filters={"applies_to_doctype": DOCTYPE}, pluck="user")
-	return {ai_user(), *users} - {None, ""}
+def _post_comment(doc, comment):
+	"""The comment opens the receipt's Raven chat (#2300). Without Raven, or when the chat fails, it
+	stays a Comment on the receipt: handing in never fails because of the chat."""
+	if issue_chat.is_enabled() and issue_chat._raven_user(frappe.session.user):
+		frappe.db.savepoint("receipt_chat")
+		try:
+			issue_chat.ensure_chat(doc, intro=comment)
+			return
+		except Exception:
+			frappe.db.rollback(save_point="receipt_chat")
+			frappe.clear_messages()  # the receipt is handed in; the browser must not show an error
+			frappe.log_error(title=f"Record chat: could not start the chat of {doc.name}")
+	doc.add_comment("Comment", "<p>{0}</p>".format(escape_html(comment).replace("\n", "<br>")))
+
+
+def get_chat(name):
+	return issue_chat.get_chat(_my_receipt(name))
+
+
+def ensure_chat(name):
+	return issue_chat.ensure_chat(_my_receipt(name))
 
 
 def _can_revoke(doc):
@@ -198,12 +224,12 @@ def _can_revoke(doc):
 		return False
 	if doc.get("sent_to_datev") or any(doc.get(field) for field in LINKED_RECORDS):
 		return False
-	ai_users = _ai_users()
+	ai = ai_users()
 	# a booking writes without a Version, but it leaves its user as the last one to change the receipt
-	if doc.modified_by not in {doc.owner, *ai_users}:
+	if doc.modified_by not in {doc.owner, *ai}:
 		return False
 	return not frappe.db.exists(
-		"Version", {"ref_doctype": DOCTYPE, "docname": doc.name, "owner": ("not in", list(ai_users) or [""])}
+		"Version", {"ref_doctype": DOCTYPE, "docname": doc.name, "owner": ("not in", list(ai) or [""])}
 	)
 
 
@@ -222,6 +248,7 @@ def revoke(name):
 	# Not doc.save(): that would teach the account library from the AI's proposals as if a person had confirmed them.
 	frappe.db.set_value(DOCTYPE, name, "status", REVOKED)
 	doc.add_comment("Info", _("revoked this receipt"))
+	issue_chat.on_receipt_revoked(name)
 	return get_my_receipt(name)
 
 

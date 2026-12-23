@@ -11,6 +11,7 @@ from frappe.desk.form.load import get_assignments
 from frappe.utils import flt, get_fullname
 
 from phamos.api import department_cockpit as dc
+from phamos.api import issue_chat
 from phamos.api.accounting_receivables import can_read_receivables
 from phamos.api.issue_common import _parse_assignees, _parse_list
 from phamos.phamos.doctype.accounting_receipt.accounting_receipt import REVOKED
@@ -552,6 +553,24 @@ def get_receipts():
 	)
 	# in Python: most receipts have no status, and a filter on it could drop those too
 	return [_serialize_receipt_row(r) for r in rows if r.status != REVOKED]
+
+
+def _readable_receipt(name):
+	doc = frappe.get_doc("Accounting Receipt", name)
+	doc.check_permission("read")
+	return doc
+
+
+@frappe.whitelist()
+def get_receipt_chat(name):
+	"""The Raven chat of a receipt, with the employee who handed it in (#2300)."""
+	return issue_chat.get_chat(_readable_receipt(name))
+
+
+@frappe.whitelist(methods=["POST"])
+def ensure_receipt_chat(name):
+	"""Start or join the Raven chat of a receipt."""
+	return issue_chat.ensure_chat(_readable_receipt(name))
 
 
 @frappe.whitelist()
