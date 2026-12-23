@@ -3481,9 +3481,12 @@ const edgeMarkers = computed(() => {
  * I place a pin or my flag, to place it near them.
  */
 function onEdgeMarker(marker, event) {
-	if (marker.kind === "pin" || placingPin.value || placingFlag.value) lookAt(marker)
-	else if (marker.kind === "me") toggleStatus(event)
-	else onPersonClick(marker.person, event)
+	if (marker.kind === "pin" || placingPin.value || placingFlag.value) return lookAt(marker)
+	// A click by Enter or Space has no place (detail 0, at 0/0): the menu opens at the marker.
+	const { metaKey, ctrlKey } = event
+	const at = event.detail ? event : { clientX: marker.spot.x, clientY: marker.spot.y, metaKey, ctrlKey }
+	if (marker.kind === "me") toggleStatus(at)
+	else onPersonClick(marker.person, at)
 }
 
 /** Look at someone (or a pin) off the visible map: the view glides there; my next step brings it back. */
