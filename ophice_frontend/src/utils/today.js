@@ -7,11 +7,13 @@ export function shortClock(text) {
 }
 
 /**
- * Whether the timer runs for this priority. No link is stored between the two yet (#2495): the same
- * task, or the same goal (the start dialog takes it from the ToDo).
+ * Whether the timer runs for this priority or GitLab issue: the same GitLab issue (#2492). No link is
+ * stored between ToDo and timesheet yet (#2495), so else: the same task, or the same goal (the start
+ * dialog takes it from the ToDo).
  */
 export function isRunningFor(item, session) {
 	if (!session || !["running", "paused"].includes(session.state)) return false
+	if (item.gitlab_issue && session.gitlab_issue) return item.gitlab_issue === session.gitlab_issue
 	if (item.task && session.task) return item.task === session.task
 	return Boolean(item.summary) && (session.goal || "").trim() === item.summary.trim()
 }
@@ -28,9 +30,16 @@ export function sameAs(todos, text) {
 	return todos.find((todo) => todo.summary.trim().toLowerCase() === wanted) || null
 }
 
-/** What the start dialog is filled in with for a priority. */
+/** What the start dialog is filled in with for a priority or a GitLab issue. */
 export function timerPreset(item) {
-	return { project: item.project || "", project_name: item.project_name || "", task: item.task || "", goal: item.summary || "" }
+	return {
+		project: item.project || "",
+		project_name: item.project_name || "",
+		task: item.task || "",
+		goal: item.summary || "",
+		gitlab_issue: item.gitlab_issue || "",
+		issue_id: item.issue_id || "",
+	}
 }
 
 /**

@@ -258,7 +258,9 @@ def get_timer_project_info(project):
 # actions
 
 
-def start_timer(project, expected_seconds, goal, task=None, manual_start_time=None):
+def start_timer(project, expected_seconds, goal, task=None, manual_start_time=None, gitlab_issue=None):
+	"""`gitlab_issue`: the GitLab Issue the time is booked on (#2492). The Project is still the one
+	given: an issue whose GitLab Project has none can be booked too."""
 	_require_employee()
 	if frappe.db.get_value("Project", project, "status") != "Open":
 		frappe.throw(_("Please pick an open project."))
@@ -277,11 +279,25 @@ def start_timer(project, expected_seconds, goal, task=None, manual_start_time=No
 		frappe.throw(_("This project needs a task for every timesheet record."))
 	if task and frappe.db.get_value("Task", task, "project") != project:
 		frappe.throw(_("Task {0} does not belong to project {1}.").format(task, project))
+	links = _gitlab_links(gitlab_issue)
+	if task:
+		links["task"] = task
 
 	started = dap.start_project_timer(project, expected_seconds, goal, manual_start_time=manual_start_time or None)
-	if task:
-		frappe.db.set_value(DOCTYPE, started["name"], "task", task)
+	if links:
+		frappe.db.set_value(DOCTYPE, started["name"], links)
 	return get_timer_state()
+
+
+def _gitlab_links(gitlab_issue):
+	"""The issue and its parent as `dev_action_panel.start_issue_timer` stores them: without a
+	parent the issue is its own."""
+	if not gitlab_issue:
+		return {}
+	issue = frappe.db.get_value("GitLab Issue", gitlab_issue, ["name", "parent_issue"], as_dict=True)
+	if not issue:
+		frappe.throw(_("This GitLab issue no longer exists."))
+	return {"gitlab_issue": issue.name, "gitlab_parent_issue": issue.parent_issue or issue.name}
 
 
 def pause_timer(name, break_goal=None, break_expected_seconds=None):

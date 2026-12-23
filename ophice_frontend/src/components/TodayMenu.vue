@@ -210,7 +210,7 @@ function reload() {
 	loadToday()
 	loadTimer()
 }
-defineExpose({ reload })
+defineExpose({ reload, play })
 const RELOAD_MS = 5 * 60 * 1000
 let ticker = null
 let reloader = null

@@ -150,7 +150,7 @@
 			>
 				<!-- My day; the timer and the priorities are on the map (TodayMenu). -->
 				<MyAppointments />
-				<MyGitlabIssues />
+				<MyGitlabIssues @play="playInToday" />
 			</StatusMenu>
 			<!-- The area's chat (#2062), above the mini map. -->
 			<!-- Left column: the people in the meeting huddle above its chat (#2067). -->
@@ -1098,6 +1098,15 @@ function openPersonalCockpit(cockpit) {
 	openCockpit(cockpit)
 }
 const todayMenu = ref(null)
+/** Play in the dialog on my own chip (#2492): the start form opens in "Today", where I see it. */
+async function playInToday(item) {
+	statusOpen.value = false
+	if (props.cockpitOpen) emit("back-to-map")
+	if (menuSizes.value.today !== "open") setMenuSize("today", "open")
+	// The form is only there once the menu is open.
+	await nextTick()
+	todayMenu.value?.play(item)
+}
 
 // Positions are in tile units (floats): the grid is drawn, but movement is free.
 const DIRECTIONS = {

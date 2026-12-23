@@ -5169,3 +5169,6 @@ On today's priorities,In den heutigen Prioritäten
 Put {0} on today,{0} auf heute setzen
 "{0}: click for your appointments, GitLab issues, status and settings","{0}: Klicken für Termine, GitLab-Issues, Status und Einstellungen"
 "This GitLab issue is not assigned to you, or not in work any more.",Dieses GitLab-Issue ist Ihnen nicht zugewiesen oder nicht mehr in Arbeit.
+Booked on GitLab issue #{0},Wird auf GitLab-Issue #{0} gebucht
+The GitLab Project of this issue is not linked to a Project. Please pick one.,Das GitLab-Projekt dieses Issues ist mit keinem Projekt verknüpft. Bitte wählen Sie eines aus.
+This GitLab issue no longer exists.,Dieses GitLab-Issue gibt es nicht mehr.

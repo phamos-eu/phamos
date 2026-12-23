@@ -1,5 +1,6 @@
 <template>
-	<!-- My open GitLab issues with the label "Working" (#2490), P:1 first; + puts one on today. -->
+	<!-- My open GitLab issues with the label "Working" (#2490), P:1 first; + puts one on
+	     today, play starts the timer for it in the "Today" menu (#2492). -->
 	<section class="space-y-1" data-testid="my-gitlab">
 		<div class="flex items-center gap-2 text-xs text-ink-gray-5">
 			<span class="flex-1 font-medium">{{ __("GitLab, in work") }}</span>
@@ -9,7 +10,7 @@
 		<p v-else-if="!data" class="text-xs text-ink-gray-5">{{ __("Loading…") }}</p>
 		<p v-else-if="!data.total" class="text-xs text-ink-gray-5">{{ __("No issue of yours has the label Working.") }}</p>
 		<ul v-else>
-			<li v-for="issue in data.rows" :key="issue.name" class="-mx-1.5 flex items-center gap-2 rounded-md px-1.5 py-1 hover:bg-surface-gray-2" data-testid="my-gitlab-issue">
+			<li v-for="issue in data.rows" :key="issue.name" class="-mx-1.5 flex items-center gap-2 rounded-md px-1.5 py-1" :class="isRunningFor(issue, session) ? 'bg-surface-blue-2' : 'hover:bg-surface-gray-2'" data-testid="my-gitlab-issue">
 				<span v-if="issue.priority" class="flex-shrink-0 rounded bg-surface-gray-3 px-1 text-[11px] text-ink-gray-7">P:{{ issue.priority }}</span>
 				<component
 					:is="issue.url ? 'a' : 'span'"
@@ -34,18 +35,35 @@
 				>
 					<FeatherIcon name="plus" class="h-3.5 w-3.5" />
 				</button>
+				<span v-if="isRunningFor(issue, session)" class="flex-shrink-0 text-xs text-ink-blue-3" data-testid="my-gitlab-running">{{ session.state === "paused" ? __("paused") : __("running") }}</span>
+				<button
+					v-else-if="timer.state?.available"
+					type="button"
+					class="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded text-ink-gray-6 hover:bg-surface-gray-3 hover:text-ink-gray-9"
+					:title="__('Start the timer for this')"
+					:aria-label="__('Start the timer for {0}', [issue.title])"
+					data-testid="my-gitlab-play"
+					@click="$emit('play', { ...issue, summary: issue.title })"
+				>
+					<FeatherIcon name="play" class="h-3.5 w-3.5" />
+				</button>
 			</li>
 		</ul>
 	</section>
 </template>
 
 <script setup>
-import { onMounted, ref } from "vue"
+import { computed, onMounted, ref } from "vue"
 import { call, FeatherIcon } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
 import { notify } from "@spa/utils/notify.js"
+import { activeSession, timer } from "@spa/timerStore.js"
 import { planGitlabIssue } from "../todayStore.js"
+import { isRunningFor } from "../utils/today.js"
 
+/** play: (item) like a priority of the "Today" menu, for its `play`. */
+defineEmits(["play"])
+const session = computed(() => activeSession())
 const data = ref(null)
 const failed = ref(false)
 const busy = ref("")

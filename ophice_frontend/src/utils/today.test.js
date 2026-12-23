@@ -19,8 +19,18 @@ describe("today (#2488)", () => {
 		expect(isRunningFor({ summary: "Call Ben" }, null)).toBe(false)
 	})
 
+	it("knows a GitLab issue by the issue itself, not by its title (#2492)", () => {
+		const session = { state: "paused", goal: "Fix login", gitlab_issue: "gl-1" }
+		expect(isRunningFor({ gitlab_issue: "gl-1", summary: "Fix login (#1)" }, session)).toBe(true)
+		expect(isRunningFor({ gitlab_issue: "gl-1" }, session)).toBe(true)
+		expect(isRunningFor({ gitlab_issue: "gl-2", summary: "Fix login" }, session)).toBe(false)
+		// A row of the dialog has no goal to compare: a timer without an issue is not its timer.
+		expect(isRunningFor({ gitlab_issue: "gl-1" }, { state: "running", goal: "" })).toBe(false)
+	})
+
 	it("fills the start dialog from the priority", () => {
-		expect(timerPreset({ summary: "Call Ben", project: "P1", project_name: "One", task: "T1" })).toEqual({ project: "P1", project_name: "One", task: "T1", goal: "Call Ben" })
+		expect(timerPreset({ summary: "Call Ben", project: "P1", project_name: "One", task: "T1" })).toEqual({ project: "P1", project_name: "One", task: "T1", goal: "Call Ben", gitlab_issue: "", issue_id: "" })
+		expect(timerPreset({ summary: "Fix login", gitlab_issue: "gl-1", issue_id: "12" })).toMatchObject({ project: "", goal: "Fix login", gitlab_issue: "gl-1", issue_id: "12" })
 		expect(timerPreset({ summary: "Call Ben" }).project).toBe("")
 	})
 
