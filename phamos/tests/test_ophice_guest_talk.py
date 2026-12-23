@@ -184,3 +184,19 @@ class OphiceGuestTalkTestCase(_OphiceGuestBase):
 		self.g.guest_move(22, 20)
 		bob = next(o for o in self.g.guest_space()["others"] if o["guest"] and o["x"] == 21)
 		self.assertRaisesRegex(frappe.ValidationError, "someone else", self.g.ask_to_talk, bob["user"])
+
+	def test_no_talks_without_the_open_floor(self):
+		"""The switch is off on production: guests meet in the guest area only, and cannot talk."""
+		asked = self.g.ask_to_talk(self._bob_as_ada_sees_him()["user"])
+		self._as(self.bob_token)
+		self.g.answer_talk(asked["id"], 1)
+		self.g.talk_send(asked["id"], "Hi Ada")
+		frappe.db.set_single_value("Ophice Settings", "guests_open_floor", 0)
+		self.assertFalse(self.g.guest_info()["open_floor"])
+		# The running talk is over for both, and its messages are gone.
+		self.assertRaisesRegex(frappe.ValidationError, "has ended", self.g.talk_send, asked["id"], "Still there?")
+		self.assertEqual(self.g.guest_space()["talks"], [])
+		self.assertFalse(frappe.cache.exists(self.g._talk_key(asked["id"])))
+		# Both are in the guest area now, by name; asking is refused all the same.
+		self._as(self.ada_token)
+		self.assertRaisesRegex(frappe.ValidationError, "cannot talk", self.g.ask_to_talk, self.bob)
