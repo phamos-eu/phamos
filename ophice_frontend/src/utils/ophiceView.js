@@ -76,7 +76,8 @@ export function fitZoom(viewWidth, viewHeight, canvasWidth, canvasHeight, baseTi
  * a window that shows today's map with small tiles keeps it as it was.
  */
 export function detailLevel(tile, zoom) {
-	if (!(zoom < ZOOM_MIN && tile > 0)) return "close"
+	// In whole percents, as the zoom is shown: "100 %" is always the standard view.
+	if (!(Math.round(zoom * 100) < ZOOM_MIN * 100 && tile > 0)) return "close"
 	if (tile < FAR_TILE_PX) return "far"
 	return tile < DETAIL_TILE_PX ? "middle" : "close"
 }

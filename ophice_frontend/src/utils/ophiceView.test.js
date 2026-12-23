@@ -33,6 +33,11 @@ describe("Ophice map camera (#2089)", () => {
 		expect(fitTile(0, 500, 40, 25)).toBe(0)
 	})
 
+	it("draws the standard view as long as the zoom shows 100 %", () => {
+		expect(detailLevel(20, 0.997)).toBe("close")
+		expect(detailLevel(20, 0.99)).toBe("middle")
+	})
+
 	it("places a chip in tiles, whatever the zoom: percent of its own box", () => {
 		expect(atTile(3, 2.5)).toBe("translate(300%, 250%)")
 		// A circle two tiles wide: the same spot is half as many of its own widths.
