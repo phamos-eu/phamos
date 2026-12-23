@@ -75,7 +75,7 @@ Handles both plain emails and "Name <email@example.com>" format using Python's `
 - Email parsing handles "Name <email@example.com>" format
 - BCC recipients receive the email but are truly "blind" - not listed as attendees in calendar
 - Custom fields are hidden from Event form UI but accessible programmatically
-- Location field syncs bidirectionally: ERPNext → SOGo and SOGo → ERPNext (via pull_events)
+- Location field syncs from ERPNext to SOGo
 
 ---
 
@@ -85,7 +85,7 @@ Handles both plain emails and "Name <email@example.com>" format using Python's `
 
 The system uses CalDAV REPORT queries to fetch actual calendar availability:
 
-1. **Query SOGo Calendar**: `caldav_read.fetch_busy_intervals_from_sogo()` sends a REPORT request to the user's SOGo calendar
+1. **Query SOGo Calendar**: `caldav_read.fetch_busy_intervals_from_sogo()` sends a REPORT request to a SOGo calendar, always with the viewer's own DAV password. Another mailbox's calendar (Event Schedule on Team and Department) opens only if it is shared with the viewer in SOGo
 2. **Get Busy Times**: CalDAV returns all events (including recurring events) within the time window
 3. **Calculate Free Blocks**: Busy intervals are subtracted from the work window to get available time slots
 4. **15-Minute Intervals**: All times are rounded to 15-minute divisions (07:00, 07:15, 07:30, 07:45, etc.)
@@ -142,7 +142,7 @@ This is the actual flow reflected in `hybrid_meeting.py`, `caldav/client.py`, `c
 - Server modules (selected)
 	- `mailcow_integration/dav_password.py` — generates Mailcow app passwords via Mailcow API and stores them in “Mailcow DAV Password”.
 	- `mailcow_integration/caldav/client.py` — CalDAV helpers for PUT/DELETE ICS, resolve organizer email, and read decrypted DAV password.
-	- `mailcow_integration/caldav/sync_event.py` — Hooks to sync ERPNext Event changes to SOGo (on insert/update/delete) and to pull events.
+	- `mailcow_integration/caldav/sync_event.py` — Hooks to sync ERPNext Event changes to SOGo (on insert/update/delete) and to read the current user's calendar.
 	- `mailcow_integration/availability/next_free_slot.py` — Free slot discovery used by the hybrid composer and Event helper dialog.
 	- `mailcow_integration/hybrid_meeting.py` — Orchestrates multi‑slot proposals, emails with “Select” links, and confirmation cleanup.
 	- `mailcow_integration/utils.py` — Shared helpers (Mailcow API headers from decrypted API key, mailbox query, timezone, etc.).
@@ -150,14 +150,12 @@ This is the actual flow reflected in `hybrid_meeting.py`, `caldav/client.py`, `c
 - Client (public) JS
 	- `public/js/hybrid_meeting_composer.js` — The 2‑column “Schedule Meeting & Email” dialog (email on left, event on right). Fetches slots, manages proposals, injects a proposals table into the email body using System Settings date format, submits to backend.
 	- `public/js/event.js` — Adds a “Fetch Free Slots” helper on the Event form with a tabbed slot picker; applies a picked slot to the Event.
-	- `public/js/event_list.js` — Adds a “Pull Events” button on the Event list to import events from Mailcow for the current user.
 	- `public/js/mailcow_user.js` — Adds “Generate DAV Password” button on the User form to create and store a DAV app password.
 
 - Hooks
 	- `hooks.py`
 		- Includes: `hybrid_meeting_composer.js` globally for Desk.
 		- doctype_js: Event (event.js), User (mailcow_user.js), among others.
-		- doctype_list_js: Event list (event_list.js).
 		- doc_events on Event: on_update (also runs after insert) → `caldav/sync_event.on_upsert`, on_trash → `caldav/sync_event.on_delete`.
 
 ---
@@ -174,6 +172,7 @@ This is the actual flow reflected in `hybrid_meeting.py`, `caldav/client.py`, `c
 2. Generate a DAV password for each user (in User form)
 	 - Go to: User > open a user > “Mailcow” group > click “Generate DAV Password”.
 	 - This calls `phamos.mailcow_integration.dav_password.generate_dav_password`:
+		 - Checks create and write permission on “Mailcow DAV Password” before any call to Mailcow.
 		 - Verifies the mailbox exists in Mailcow (`utils.get_mailbox`).
 		 - Calls `create_app_password` against Mailcow API to create an app password for protocol `dav_access`.
 		 - Creates/updates a “Mailcow DAV Password” record with the app password.
@@ -216,10 +215,6 @@ Confirmation flow:
 	- **Fetches actual free/busy data** from SOGo calendar via CalDAV REPORT
 	- **All times are rounded to 15-minute intervals** (e.g., 07:15, 07:30, 07:45, 08:00)
 	- No awkward times like 08:13 or 09:47 - only clean 15-minute divisions
-
-- Event list “Pull Events”
-	- Provided by `public/js/event_list.js`.
-	- Lets you fetch recent Mailcow events into ERPNext Events for the current user over a date range (up to 90 days). Uses `caldav/sync_event.pull_events`.
 
 ---
 

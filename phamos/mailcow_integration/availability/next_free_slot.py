@@ -2,7 +2,8 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from typing import List, Tuple
 import frappe
-from .caldav_read import fetch_busy_intervals_from_sogo
+from frappe import _
+from .caldav_read import CalDAVReadError, fetch_busy_intervals_from_sogo, get_user_calendar_email
 from ..utils import get_site_timezone
 
 def _now_utc() -> datetime:
@@ -69,6 +70,26 @@ def _subtract_busy_from_window(busy: List[Tuple[datetime, datetime]], window: Tu
     return [x for x in free if x[1] > x[0]]
 
 
+def _busy_intervals_of_mailbox(
+        email_account: str, start_utc: datetime, end_utc: datetime
+    ) -> List[Tuple[datetime, datetime]]:
+    """Busy times of a mailbox's calendar, read with the session user's own login.
+
+    There is deliberately no role check here: whoever the calendar is shared with in SOGo may see
+    it, and nobody else, not even a System Manager.
+    """
+    calendar_email = frappe.db.get_value("Email Account", email_account, "email_id")
+    if not calendar_email:
+        frappe.throw(_("This Email Account has no email address."))
+    try:
+        return fetch_busy_intervals_from_sogo(
+            calendar_email, get_user_calendar_email(frappe.session.user), start_utc, end_utc
+        )
+    except CalDAVReadError as e:
+        # A bare exception reaches the browser without its text.
+        frappe.throw(str(e), type(e))
+
+
 @frappe.whitelist()
 def free_slots_for_day(
         day: str,
@@ -83,6 +104,8 @@ def free_slots_for_day(
         day: 'YYYY-MM-DD'
         duration_minutes: length of each proposed slot
         time_from/time_to: optional HH:MM strings delimiting search window; if missing, full day is used
+        email_account: read this mailbox's calendar instead of my own. SOGo's sharing decides
+            whether I may see it (#2478).
     """
     import pytz
     from frappe.utils import getdate
@@ -120,15 +143,10 @@ def free_slots_for_day(
     day_end_utc = end_local.astimezone(timezone.utc)
 
     if email_account:
-        user_id = frappe.db.get_value(
-            "Email Account",
-            email_account,
-            "email_id"
-        )
-
+        busy = _busy_intervals_of_mailbox(email_account, day_start_utc, day_end_utc)
     else:
-        user_id = frappe.session.user
-    busy = fetch_busy_intervals_from_sogo(user_id, day_start_utc, day_end_utc)
+        my_email = get_user_calendar_email(frappe.session.user)
+        busy = fetch_busy_intervals_from_sogo(my_email, my_email, day_start_utc, day_end_utc)
     free_blocks = _subtract_busy_from_window(busy, (day_start_utc, day_end_utc))
 
     results: list[dict] = []
@@ -152,10 +170,8 @@ def free_slots_for_day(
                 "label": label,
             })
             if len(results) >= 5:
-                print('\n\n\n RESULTS\n', results, '\n\n\n')
                 return results
             t += timedelta(minutes=15)
-    print('\n\n\n RESULTS\n', results, '\n\n\n')
     return results
 
 @frappe.whitelist()
@@ -199,11 +215,12 @@ def next_three_free_slots_for_user(user_id: str,
     now_utc = _now_utc()
     duration = timedelta(minutes=int(duration_minutes))
     results = []
+    calendar_email = get_user_calendar_email(user_id)
 
     for day_offset in range(search_days):
         day_start_utc, day_end_utc = _work_window_utc(now_utc + timedelta(days=day_offset),
                                                       work_start, work_end, tz_name)
-        busy = fetch_busy_intervals_from_sogo(user_id, day_start_utc, day_end_utc)
+        busy = fetch_busy_intervals_from_sogo(calendar_email, calendar_email, day_start_utc, day_end_utc)
         # merge is already done in the fetcher; just subtract
         free_blocks = _subtract_busy_from_window(busy, (day_start_utc, day_end_utc))
 

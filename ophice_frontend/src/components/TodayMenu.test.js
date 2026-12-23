@@ -3,7 +3,7 @@ import { createSSRApp, h } from "vue"
 import { renderToString } from "@vue/server-renderer"
 
 vi.mock("frappe-ui", () => ({ call: vi.fn(), FeatherIcon: { props: ["name"], setup: (p) => () => h("i", { "data-icon": p.name }) } }))
-vi.mock("@spa/components/timesheet/TimerControl.vue", () => ({ default: { setup: () => () => h("b", "timer control") } }))
+vi.mock("@spa/components/timesheet/TimerControl.vue", () => ({ default: { props: ["startButton"], setup: (p) => () => h("b", { "data-start": String(p.startButton) }, "timer control") } }))
 vi.mock("@spa/composables/useUserRealtime.js", () => ({ useUserRealtime: () => ({}) }))
 vi.mock("@spa/utils/notify.js", () => ({ notify: { error: vi.fn() } }))
 vi.mock("@spa/utils/i18n.js", () => ({ __: (text, args = []) => text.replace(/\{(\d)\}/g, (_, i) => args[i]) }))
@@ -11,9 +11,9 @@ vi.mock("@spa/utils/i18n.js", () => ({ __: (text, args = []) => text.replace(/\{
 const { timer } = await import("@spa/timerStore.js")
 const { today } = await import("../todayStore.js")
 
-async function render(size) {
+async function render(size, props = {}) {
 	const { default: TodayMenu } = await import("./TodayMenu.vue")
-	return renderToString(createSSRApp(TodayMenu, { size }))
+	return renderToString(createSSRApp(TodayMenu, { size, ...props }))
 }
 const item = (todo, more = {}) => ({ todo, summary: todo, done: false, overdue: false, project: null, task: null, ...more })
 const running = { state: "running", goal: "Call Ben", project_name: "One", expected_time: 3600, elapsed_seconds: 1060 } // 42:20 left: a slow import must not cross a minute
@@ -76,5 +76,51 @@ describe('the "Today" menu (#2489)', () => {
 		expect(html).not.toContain('data-testid="today-play"')
 		// It says why, instead of just showing nothing.
 		expect(html).toContain("Timers need an active Employee linked to your user.")
+	})
+})
+
+describe("the reminder on the Today menu (#2494)", () => {
+	const idle = { available: true, session: null, can_start: true, idle_since: "2026-12-24 10:00:00", server_now: "2026-12-24 10:45:00" }
+	const reminds = (html) => html.includes("ophice-today--reminds")
+
+	it("shows one line with the button that solves it and Not now, and no second start button", async () => {
+		timer.state = idle
+		const html = await render("open", { remind: true })
+		expect(reminds(html)).toBe(true)
+		expect(html).toContain("No timer for 45 min")
+		expect(html.match(/data-testid="timer-reminder-act"[^>]*>([^<]*)</)[1]).toBe("Start")
+		expect(html).toContain('data-testid="timer-reminder-not-now"')
+		expect(html).toContain('data-start="false"')
+	})
+
+	it("only changes its colour when folded or a strip, with the line as tooltip", async () => {
+		timer.state = idle
+		for (const size of ["icon", "strip"]) {
+			const html = await render(size, { remind: true })
+			expect(reminds(html)).toBe(true)
+			expect(html).toMatch(/title="(Today: )?No timer for 45 min"/)
+			expect(html).not.toContain('data-testid="timer-reminder"')
+		}
+	})
+
+	it("offers the break while I am away, and to stop a timer well over its time", async () => {
+		timer.state = { available: true, session: { ...running, name: "TR-1" } }
+		const button = (html) => html.match(/data-testid="timer-reminder-act"[^>]*>([^<]*)</)?.[1]
+		expect(button(await render("open", { remind: true }))).toBeUndefined()
+		expect(button(await render("open", { remind: true, status: { kind: "away", since: "x", until: new Date(Date.now() + 1000).toISOString() } }))).toBe("Pause")
+		timer.state = { available: true, session: { ...running, name: "TR-1", elapsed_seconds: 3600 + 20 * 60 } }
+		const over = await render("open", { remind: true })
+		expect(button(over)).toBe("Stop")
+		expect(over).toContain("20 min over the expected time")
+	})
+
+	it("looks as always when the switch is off or I have no timer", async () => {
+		timer.state = idle
+		const off = await render("open", { remind: false })
+		expect(reminds(off)).toBe(false)
+		expect(off).toContain('data-start="true"')
+		expect(off).not.toContain("Timers need an active Employee")
+		timer.state = { available: false, session: null }
+		expect(reminds(await render("open", { remind: true }))).toBe(false)
 	})
 })

@@ -5136,6 +5136,10 @@ You have direct messages,Sie haben Direktnachrichten
 Search the map,Karte durchsuchen
 Flags,Fahnen
 Meeting points,Treffpunkte
+You can only open your own calendar.,Sie können nur Ihren eigenen Kalender öffnen.
+This calendar is not shared with you in SOGo.,Dieser Kalender ist in SOGo nicht für Sie freigegeben.
+No DAV app password is configured for {0},Für {0} ist kein DAV-App-Passwort hinterlegt
+This Email Account has no email address.,Dieses E-Mail-Konto hat keine E-Mail-Adresse.
 Priorities,Prioritäten
 The timer could not be loaded.,Der Timer konnte nicht geladen werden.
 Open again: {0},Wieder öffnen: {0}
@@ -5175,3 +5179,9 @@ Shared with the customer the next day.,Wird am nächsten Tag mit dem Kunden gete
 This day is already shut down.,Dieser Tag ist bereits abgeschlossen.
 Only open ToDos can be planned.,Nur offene ToDos können geplant werden.
 Type to find the other {0}.,"Tippen Sie, um die übrigen {0} zu finden."
+No timer for {0},Seit {0} läuft kein Timer
+"You are away, the timer is running","Sie sind abwesend, der Timer läuft"
+{0} over the expected time,{0} über der geplanten Zeit
+Not again today,Heute nicht mehr
+Remind me about the timer,An den Timer erinnern
+"The Today menu changes its colour when you may have forgotten to start, pause or stop your timer. Only you see it.","Das Menü „Heute“ ändert seine Farbe, wenn Sie vielleicht vergessen haben, Ihren Timer zu starten, zu pausieren oder zu stoppen. Nur Sie sehen das."
