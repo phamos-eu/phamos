@@ -16,10 +16,7 @@ SETTINGS_DOCTYPE = "phamos Settings"
 # Statuses a successful DATEV send moves on to "Sent to DATEV". Paid and Cancelled stay.
 STATUSES_ADVANCED_BY_DATEV_SEND = ("Inbox", "Needs Decision", "Approved to Pay", "Do Not Pay")
 
-
 REVOKED = "Revoked"
-# Receipts nobody works on: left out of queues, statistics and duplicate checks.
-INACTIVE_STATUSES = ("Cancelled", REVOKED)
 
 
 class ReceiptRevokedError(RunStopped):
