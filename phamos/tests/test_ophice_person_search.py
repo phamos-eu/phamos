@@ -65,6 +65,12 @@ class OphicePersonSearchTestCase(FrappeTestCase):
 		users = [p["user"] for p in ophice.search_people("searchl")]
 		self.assertLess(users.index(ONLINE), users.index(OFFLINE))
 
+	def test_someone_online_is_not_pushed_out_by_offline_matches(self):
+		# Otto and Ute sort after Olga, Anna before: with room for one, the person online stays.
+		_user("ophice-search-first@example.com", "Anna")
+		self.assertEqual([p["user"] for p in ophice.search_people("searchl", limit=1)], [ONLINE])
+		self.assertEqual(len(ophice.search_people("searchl", limit=2)), 2)
+
 	def test_leaves_out_disabled_and_website_users(self):
 		found = self.found("searchling")
 		self.assertNotIn(DISABLED, found)
