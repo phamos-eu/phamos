@@ -301,3 +301,44 @@ describe("Ophice camera on a map that grows (#2437)", () => {
 		expect(cam.toView(25, 4).x).toBeLessThan(400)
 	})
 })
+
+// The map starts moving well before the edge, so I see where I am heading.
+describe("Ophice camera look-ahead (#2449)", () => {
+	// 60 px a tile in a 400 px view.
+	function zoomedCamera() {
+		const cam = useMapCamera({ view: { width: 400, height: 400 }, grid: () => ({ cols: 20, rows: 20 }), image: () => null, storageKey: "test-ahead", pad: 0 })
+		cam.place()
+		cam.setZoom(3)
+		cam.centerOn(10, 10)
+		return cam
+	}
+	const walk = (cam, from, to, step) => {
+		for (let x = from; step > 0 ? x <= to : x >= to; x += step) cam.followChip(x, 9.5)
+	}
+
+	it("keeps more than a third of the view ahead of a walking chip, in both directions", () => {
+		const right = zoomedCamera()
+		walk(right, 9.5, 14, 0.1)
+		expect(right.toView(14.5, 10).x).toBeLessThan(400 * 0.67)
+		const left = zoomedCamera()
+		walk(left, 9.5, 5, -0.1)
+		expect(left.toView(5.5, 10).x).toBeGreaterThan(400 * 0.33)
+	})
+
+	it("stays still while the chip moves around the middle", () => {
+		const cam = zoomedCamera()
+		const before = { ...cam.pan }
+		cam.followChip(10, 9.5)
+		expect({ ...cam.pan }).toEqual(before)
+	})
+
+	it("glides instead of jumping when the chip is off the middle, away from the edge", () => {
+		const cam = zoomedCamera()
+		// Looked around by hand: my chip now sits 100 px right of the middle.
+		cam.panBy(100, 0)
+		const before = cam.pan.x
+		cam.followChip(9.5, 9.5)
+		expect(before - cam.pan.x).toBeGreaterThan(0)
+		expect(before - cam.pan.x).toBeLessThan(20)
+	})
+})
