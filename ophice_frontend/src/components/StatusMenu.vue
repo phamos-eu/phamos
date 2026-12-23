@@ -100,6 +100,20 @@
 					{{ __("Others then only see that you are online, not where or on what.") }}
 				</span>
 			</label>
+			<!-- Guests see me as an anonymous figure with a phamos mark, unless I switch this on (#2443). -->
+			<label v-if="onNameToGuests" class="flex cursor-pointer items-start gap-2 text-xs text-ink-gray-6">
+				<input
+					type="checkbox"
+					class="mt-0.5 rounded"
+					:checked="nameToGuests"
+					data-testid="status-name-to-guests"
+					@change="onNameToGuests($event.target.checked)"
+				/>
+				<span>
+					<span class="font-medium text-ink-gray-8">{{ __("Show my name and photo to guests") }}</span><br />
+					{{ __("Website visitors without an account see them while you are near them on the map.") }}
+				</span>
+			</label>
 		</div>
 	</div>
 </template>
@@ -119,6 +133,10 @@ const props = defineProps({
 	autoCockpit: { type: Boolean, default: true },
 	/** Others only see that I am online (#2063). */
 	hideDetails: { type: Boolean, default: false },
+	/** Guests see my name and photo (#2443). */
+	nameToGuests: { type: Boolean, default: false },
+	/** (on) => void; without it the switch is not shown. */
+	onNameToGuests: { type: Function, default: null },
 })
 const emit = defineEmits(["close", "auto-cockpit", "hide"])
 

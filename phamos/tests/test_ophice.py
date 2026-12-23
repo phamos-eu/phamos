@@ -1653,6 +1653,8 @@ class _OphiceGuestBase(_OphiceRoomBase):
 		from phamos.api import ophice_guest
 
 		self.g = ophice_guest
+		# Confined to the guest area: the open floor (#2443) has tests of its own.
+		frappe.db.set_single_value("Ophice Settings", "guests_open_floor", 0)
 		frappe.db.delete(ophice.AREA_DOCTYPE)
 		# Spaces too (#2436): areas lie inside them; rolled back like the areas.
 		frappe.db.delete("Ophice Space Owner")

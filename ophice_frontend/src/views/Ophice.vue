@@ -131,6 +131,8 @@
 				:on-save="saveStatus"
 				:auto-cockpit="autoCockpit"
 				:hide-details="hideDetails"
+				:name-to-guests="nameToGuests"
+				:on-name-to-guests="guestsOpenFloor ? setNameToGuests : null"
 				@auto-cockpit="setAutoCockpit"
 				@hide="setHideDetails"
 				@close="statusOpen = false"
@@ -3803,6 +3805,20 @@ watch(
 )
 onBeforeUnmount(() => channelChats.stop())
 
+// Whether guests see my name and photo (#2443): off by default, from the status menu.
+const nameToGuests = ref(false)
+// Only offered while guests walk the open floor (Ophice Settings).
+const guestsOpenFloor = ref(false)
+async function setNameToGuests(on) {
+	nameToGuests.value = on
+	try {
+		await call(`${API}.set_name_to_guests`, { on: on ? 1 : 0 })
+	} catch (e) {
+		nameToGuests.value = !on
+		toast.error(errorText(e) || __("The setting could not be saved."))
+	}
+}
+
 async function saveStatus(values) {
 	try {
 		me.value.status = await call(`${API}.set_status`, values)
@@ -4464,6 +4480,8 @@ onMounted(async () => {
 		canEditMap.value = Boolean(data.can_edit_map)
 		autoCockpit.value = data.auto_cockpit !== false
 		encounterDelay = encounterDelayMs(data.encounter_delay)
+		nameToGuests.value = Boolean(data.name_to_guests)
+		guestsOpenFloor.value = Boolean(data.guests_open_floor)
 		for (const notice of data.notices || []) upsertNotice(notice)
 		pins.value = data.pins || []
 		flags.value = data.flags || []
