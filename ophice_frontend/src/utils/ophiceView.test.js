@@ -139,6 +139,7 @@ describe("spaceImages (#2433)", () => {
 describe("my own chip (#2431)", () => {
 	// Also where a tile is so small that the others are drawn at their smallest size.
 	it("is bigger than everyone else's at every zoom: on the map, as a dot and on the mini map", () => {
+		expect(MY_CHIP_FACTOR).toBeGreaterThan(1.2)
 		for (const tile of [2, 5, 8, 11, 18, 24, 48, 120]) {
 			for (const px of [chipPx, dotPx, miniChipPx]) {
 				expect(px(tile, true)).toBeCloseTo(px(tile) * MY_CHIP_FACTOR)
