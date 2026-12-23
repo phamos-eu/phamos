@@ -192,7 +192,10 @@ def reuse(kind, name, start_date=None, end_date=None, x=None, y=None):
 		dx, dy = _offset(doc, x, y, frappe.utils.cint)
 		rect = {"x": int(doc.x) + dx, "y": int(doc.y) + dy, "width": doc.width, "height": doc.height}
 		at = {"start_date": start, "end_date": end}
-		if any(ophice_spaces.overlap(rect, s) and dates.meet(at, s) for s in ophice_spaces.land_spaces() if s.name != doc.name):
+		cols, rows = ophice._grid()
+		# Off the map (it was made smaller meanwhile) counts as taken: a free spot is offered.
+		off_map = rect["x"] < 0 or rect["y"] < 0 or rect["x"] + rect["width"] > cols or rect["y"] + rect["height"] > rows
+		if off_map or any(ophice_spaces.overlap(rect, s) and dates.meet(at, s) for s in ophice_spaces.land_spaces() if s.name != doc.name):
 			_land_taken()
 		doc.start_date, doc.end_date = start, end
 		doc.x, doc.y = rect["x"], rect["y"]

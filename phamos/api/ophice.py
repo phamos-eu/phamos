@@ -2193,9 +2193,10 @@ def save_area(
 		stored.end_date if end_date is None and stored else end_date,
 	)
 	if kind in SINGLE_KINDS:
-		# Ended ones don't count: they are history.
+		# Ended ones don't count (they are history), nor do those on the map at other dates (#2439).
+		on = {"start_date": start_date, "end_date": end_date}
 		other = next(
-			(a.title for a in _land_areas() if a.kind == kind and a.name != (name or "")),
+			(a.title for a in _land_areas() if a.kind == kind and a.name != (name or "") and ophice_dates.meet(on, a)),
 			None,
 		)
 		if other:
@@ -2903,8 +2904,9 @@ def search_people(query="", limit=SEARCH_LIMIT):
 	# `%` and `_` in a name are taken literally. Through frappe.qb, as get_all escapes the
 	# backslash of a LIKE value once more and would turn `\_` into "a backslash, then any char".
 	pattern = "%{}%".format(query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_"))
+	online = {c["user"]: c for c in _online()}
 	User = frappe.qb.DocType("User")
-	users = (
+	matches = (
 		frappe.qb.from_(User)
 		.select(User.name, User.full_name, User.user_image)
 		.where(User.enabled == 1)
@@ -2913,8 +2915,13 @@ def search_people(query="", limit=SEARCH_LIMIT):
 		.where(User.full_name.like(pattern))
 		.orderby(User.full_name)
 		.limit(limit)
-	).run(as_dict=True)
-	online = {c["user"]: c for c in _online()}
+	)
+	# People online come first, also when more offline people match than the list holds: they are
+	# asked for on their own, the rest fills up.
+	users = matches.where(User.name.isin(list(online))).run(as_dict=True) if online else []
+	if len(users) < limit:
+		rest = matches.where(User.name.notin(list(online))) if online else matches
+		users += rest.run(as_dict=True)[: limit - len(users)]
 	places = None
 	people = []
 	for row in users:
