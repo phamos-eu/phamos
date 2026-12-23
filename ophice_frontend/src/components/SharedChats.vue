@@ -1,32 +1,16 @@
 <template>
 	<!-- Every chat I share with the people selected (#2468): "Only us" first, then "Also with
-	     others", faded, with +N. A click opens it in the chat box of the selection (#2467). -->
-	<div
-		class="w-80 rounded-xl border border-outline-gray-2 bg-surface-white p-2 text-sm text-ink-gray-9 shadow-2xl"
-		role="dialog"
-		:aria-label="__('Shared chats')"
-		data-no-pan
-		data-testid="shared-chats"
-		@keydown.esc.stop.prevent="$emit('close')"
-	>
-		<div class="flex items-center gap-2 px-1.5 pb-1">
-			<span class="min-w-0 flex-1 truncate text-xs font-medium text-ink-gray-5">{{ __("Shared chats") }}</span>
-			<button type="button" class="rounded p-0.5 text-ink-gray-5 hover:bg-surface-gray-2" :title="__('Close')" @click="$emit('close')">
-				<FeatherIcon name="x" class="h-4 w-4" />
-			</button>
-		</div>
+	     others", faded, with +N. Inside the dialogs of one or several people; a click opens the chat
+	     in its box (#2467). The newest always show; the rest unfolds with "Older chats" (PM, 2026-12-23). -->
+	<div class="text-sm text-ink-gray-9" role="group" :aria-label="__('Shared chats')" data-no-pan data-testid="shared-chats">
 		<p v-if="loading && !data" class="px-1.5 py-1 text-xs text-ink-gray-5">{{ __("Loading…") }}</p>
 		<p v-else-if="error" class="px-1.5 py-1 text-xs text-ink-red-4">{{ error }}</p>
 		<template v-else-if="data">
-			<div v-if="!data.total_only_us && !data.total_with_others" class="px-1.5 py-1.5" data-testid="shared-chats-empty">
-				<p class="pb-2 text-xs text-ink-gray-6">{{ __("No chats together yet.") }}</p>
-				<Button size="sm" variant="subtle" @click="$emit('chat')">
-					<template #prefix><FeatherIcon name="message-circle" class="h-3.5 w-3.5" /></template>
-					{{ __("Chat") }}
-				</Button>
-			</div>
-			<div class="max-h-80 overflow-y-auto">
-				<template v-for="section in sections" :key="section.key">
+			<p v-if="!data.total_only_us && !data.total_with_others" class="px-1.5 py-1.5 text-xs text-ink-gray-6" data-testid="shared-chats-empty">
+				{{ __("No chats together yet.") }}
+			</p>
+			<div class="shared-chats__list overflow-y-auto" :class="{ 'shared-chats__list--all': unfolded }">
+				<template v-for="section in shown.sections" :key="section.key">
 					<template v-if="section.total">
 						<p class="px-1.5 pb-0.5 pt-2 text-xs font-medium text-ink-gray-5">{{ section.title }}</p>
 						<button
@@ -64,44 +48,51 @@
 							</span>
 							<span v-else-if="row.last_message_at" class="flex-shrink-0 text-xs text-ink-gray-5">{{ ago(row.last_message_at) }}</span>
 						</button>
-						<button
-							v-if="section.total > section.rows.length"
-							type="button"
-							class="w-full rounded-lg px-1.5 py-1 text-left text-xs text-ink-gray-6 hover:bg-surface-gray-2"
-							:data-testid="`shared-chats-all-${section.key}`"
-							@click="showAll"
-						>
-							{{ __("Show all ({0})", [section.total]) }}
-						</button>
 					</template>
 				</template>
 			</div>
+			<button
+				v-if="shown.older || unfolded"
+				type="button"
+				class="mt-0.5 flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left text-xs text-ink-gray-6 hover:bg-surface-gray-2"
+				:aria-expanded="unfolded"
+				:disabled="unfolding"
+				data-testid="shared-chats-older"
+				@click="toggleOlder"
+			>
+				<FeatherIcon :name="unfolded ? 'chevron-up' : 'chevron-down'" class="h-3.5 w-3.5" />
+				{{ unfolded ? __("Show less") : __("Older chats ({0})", [shown.older]) }}
+			</button>
 		</template>
 	</div>
 </template>
 
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from "vue"
-import { Button, call, FeatherIcon } from "frappe-ui"
+import { call, FeatherIcon } from "frappe-ui"
 import UserAvatar from "@spa/components/UserAvatar.vue"
 import { __ } from "@spa/utils/i18n.js"
 import { relativeTime } from "../utils/ophiceTime.js"
-import { sharedSections } from "../utils/sharedChats.js"
+import { newestOnly, sharedSections } from "../utils/sharedChats.js"
 
 const props = defineProps({
 	/** The people selected who can chat (no guests). */
 	users: { type: Array, required: true },
 })
-defineEmits(["open", "close", "chat"])
+defineEmits(["open"])
 
 const data = ref(null)
 const loading = ref(false)
 const error = ref("")
+// The older chats: asked for, and there (the list unfolds in one go, not twice).
 const all = ref(false)
+const unfolding = ref(false)
+const unfolded = computed(() => all.value && !unfolding.value)
 // Only the newest answer counts (the selection can change while one loads).
 let asked = 0
 
 const sections = computed(() => sharedSections(data.value, { onlyUs: __("Only us"), withOthers: __("Also with others") }))
+const shown = computed(() => (unfolded.value ? { sections: sections.value, older: 0 } : newestOnly(sections.value)))
 
 function icon(row) {
 	if (row.type === "DM") return "user"
@@ -137,12 +128,18 @@ async function load() {
 	}
 }
 
-function showAll() {
+async function toggleOlder() {
+	if (all.value) {
+		all.value = false
+		return
+	}
 	all.value = true
-	load()
+	unfolding.value = true
+	await load()
+	unfolding.value = false
 }
 
-// Another selection: from the top again, ten per section.
+// Another selection: only the newest again.
 watch(
 	() => props.users.join("|"),
 	() => {
@@ -156,3 +153,13 @@ const timer = setInterval(load, 30000)
 onBeforeUnmount(() => clearInterval(timer))
 defineExpose({ reload: load })
 </script>
+
+<style scoped>
+/* Then it scrolls; the older chats get half the window. */
+.shared-chats__list {
+	max-height: min(20rem, 45vh);
+}
+.shared-chats__list--all {
+	max-height: min(36rem, 50vh);
+}
+</style>
