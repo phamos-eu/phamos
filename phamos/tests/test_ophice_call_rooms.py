@@ -94,6 +94,19 @@ class OphiceCallRoomTestCase(_OphiceRoomBase):
 		plain = hashlib.sha256(b"jitsi.example.org/SecretRoom").hexdigest()[:12]
 		self.assertNotEqual(row["call_id"], plain)
 
+	def test_the_call_id_has_a_key_of_its_own(self):
+		import hashlib
+		import hmac
+
+		from frappe.utils.password import get_encryption_key
+
+		frappe.set_user(self.B)
+		row = next(a for a in ophice._public_areas(self.B) if a["name"] == self.room)
+		domain = frappe.db.get_value(ophice.AREA_DOCTYPE, self.room, "jitsi_domain")
+		room = frappe.db.get_value(ophice.AREA_DOCTYPE, self.room, "jitsi_room")
+		with_site_key = hmac.new(get_encryption_key().encode(), f"{domain}/{room}".encode(), hashlib.sha256).hexdigest()[:12]
+		self.assertNotEqual(row["call_id"], with_site_key)
+
 	def test_the_patch_leaves_areas_without_a_call(self):
 		frappe.set_user("Administrator")
 		frappe.db.set_value(ophice.AREA_DOCTYPE, self.room, {"jitsi_domain": "", "meeting_url": ""})

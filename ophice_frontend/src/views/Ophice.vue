@@ -115,6 +115,7 @@
 				:window-closed="meetingWindowClosed"
 				@update:rect="(rect) => (cockpitOpen ? setFloatRect(rect) : setMeetingRect(rect))"
 				@leave="leaveMeeting(true)"
+				@retry-call="retryCallRoom"
 				@popout="popOut"
 				@bring-back="bringBack"
 				@float="floatMeeting"
@@ -1000,6 +1001,7 @@ import {
 	encounterCallWindowName,
 	encounterOpening,
 	jitsiCallUrl,
+	joinCallFailure,
 	resizeCall,
 	splitCall,
 } from "../utils/ophiceCall.js"
@@ -2719,17 +2721,33 @@ function joinAreaIfInside() {
 	if (area.has_call) fetchCallRoom(area)
 }
 
-/** The room of the call I step into comes from the server, only for someone inside (#2445). */
-async function fetchCallRoom(area) {
+/** The room of the call I step into comes from the server, only for someone inside (#2445). A
+ * refusal or a failure shows in the panel with "Try again"; a failure (network, server) is retried
+ * twice by itself, a refusal never: it would only be refused again. */
+let callRetry = null
+async function fetchCallRoom(area, attempt = 0) {
+	clearTimeout(callRetry)
+	const stillHere = () => meetingArea.value?.name === area.name && meetingArea.value.call_id === area.call_id
+	if (stillHere() && meetingArea.value.call_error) meetingArea.value = { ...meetingArea.value, call_error: "" }
 	try {
 		// The server checks where it sees me: my spot goes with the request.
 		const room = await call(`${API}.join_call`, { area: area.name, x: round(me.value.x), y: round(me.value.y) })
 		// Still in that area, and it was not changed meanwhile.
-		if (meetingArea.value?.name !== area.name || meetingArea.value.call_id !== area.call_id) return
-		meetingArea.value = { ...meetingArea.value, jitsi_domain: room.jitsi_domain, jitsi_room: room.jitsi_room }
+		if (!stillHere()) return
+		meetingArea.value = { ...meetingArea.value, jitsi_domain: room.jitsi_domain, jitsi_room: room.jitsi_room, call_error: "" }
 	} catch (e) {
-		if (meetingArea.value?.name === area.name) toast.error(errorText(e) || __("The call could not be joined."))
+		if (!stillHere()) return
+		const { retryIn } = joinCallFailure(e, attempt)
+		if (retryIn) {
+			callRetry = setTimeout(() => stillHere() && fetchCallRoom(meetingArea.value, attempt + 1), retryIn)
+			return
+		}
+		meetingArea.value = { ...meetingArea.value, call_error: errorText(e) || __("The call could not be joined.") }
 	}
+}
+
+function retryCallRoom() {
+	if (meetingArea.value?.has_call && !meetingArea.value.jitsi_room) fetchCallRoom(meetingArea.value)
 }
 
 function leaveMeetingIfOutside() {
@@ -2740,6 +2758,7 @@ function leaveMeetingIfOutside() {
 
 function leaveMeeting(byChoice) {
 	const left = meetingArea.value
+	clearTimeout(callRetry)
 	closeMeetingPip()
 	// Leaving the space ends the call, also in its own window (PM, 2026-11-22).
 	if (poppedOut.value) closeMeetingWindow()
@@ -3689,7 +3708,7 @@ function setAreas(list) {
 				poppedOut.value = null
 			}
 			meetingArea.value = null
-		} else meetingArea.value = { ...same, jitsi_room: meetingArea.value.jitsi_room }
+		} else meetingArea.value = { ...same, jitsi_room: meetingArea.value.jitsi_room, call_error: meetingArea.value.call_error }
 	}
 }
 

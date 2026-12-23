@@ -35,9 +35,9 @@ AREA_DOCTYPE = "Ophice Area"
 ROLE_FIELD = "enter_roles"
 # Roles nobody picks for a room: everyone has them, or they mean nothing on the map.
 HIDDEN_ROLES = ("Administrator", "Guest", "All", "Desk User")
-# How far (in tiles) a chip found inside a closed area looks for a spot outside it.
 # Someone else's meeting with a customer: closed to guests who were not invited (#2443).
 CUSTOMER_MEETING = "Customer meeting"
+# How far (in tiles) a chip found inside a closed area looks for a spot outside it.
 PUSH_OUT_RADIUS = 25
 
 
@@ -346,14 +346,23 @@ def _hide_room(row):
 	room = row.pop("jitsi_room", None)
 	row.pop("meeting_url", None)
 	row["has_call"] = 1 if room else 0
-	# Keyed with the site's secret: a hand-typed room ("teamstandup") cannot be guessed back from it.
+	# Keyed with a secret: a hand-typed room ("teamstandup") cannot be guessed back from it.
 	row["call_id"] = _call_id(row.get("jitsi_domain"), room) if room else ""
 
 
-def _call_id(domain, room):
+CALL_ID_PURPOSE = b"phamos.ophice.call_id"
+
+
+def _call_id_key():
+	"""A key for call ids only, derived from the site's secret (never the secret itself, so a
+	call id says nothing about keys used elsewhere)."""
 	from frappe.utils.password import get_encryption_key
 
-	return hmac.new(get_encryption_key().encode(), f"{domain}/{room}".encode(), hashlib.sha256).hexdigest()[:12]
+	return hmac.new(get_encryption_key().encode(), CALL_ID_PURPOSE, hashlib.sha256).digest()
+
+
+def _call_id(domain, room):
+	return hmac.new(_call_id_key(), f"{domain}/{room}".encode(), hashlib.sha256).hexdigest()[:12]
 
 
 def view_for(areas, user, names=None):

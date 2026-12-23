@@ -224,6 +224,15 @@
 			@joined="giveKeysBack"
 			@stolen="giveKeysBack"
 		/>
+		<!-- join_call said no or failed (#2445): say why, and one click asks again. -->
+		<div
+			v-else-if="area.has_call && area.call_error"
+			class="flex flex-1 flex-col items-center justify-center gap-2 px-4 text-center text-sm text-white/80"
+			data-testid="meeting-call-error"
+		>
+			<p>{{ area.call_error }}</p>
+			<Button size="sm" variant="subtle" data-testid="meeting-call-retry" @click="$emit('retry-call')">{{ __("Try again") }}</Button>
+		</div>
 		<!-- The room comes from join_call (#2445) a moment after stepping in. -->
 		<p v-else-if="area.has_call" class="flex flex-1 items-center justify-center text-sm text-white/70" data-testid="meeting-joining">
 			{{ __("Joining the call…") }}
@@ -279,7 +288,7 @@ const props = defineProps({
 	/** Laid over its spot in the mini map (#2075): { left, top, width, height } px; it follows it. */
 	dock: { type: Object, default: null },
 })
-const emit = defineEmits(["leave", "update:rect", "popout", "bring-back", "float", "drop", "enlarge", "reset-layout"])
+const emit = defineEmits(["retry-call", "leave", "update:rect", "popout", "bring-back", "float", "drop", "enlarge", "reset-layout"])
 const PIP = { width: "100%", height: "58vh", borderRadius: "0" }
 const dockStyle = computed(() =>
 	props.dock.hidden
