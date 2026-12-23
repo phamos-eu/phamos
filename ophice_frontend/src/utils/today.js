@@ -29,12 +29,6 @@ export function matching(todos, text) {
 	return todos.filter((todo) => words.every((word) => todo.summary.toLowerCase().includes(word)))
 }
 
-/** The ToDo that is exactly what is typed: it is taken instead of a second one with the same text. */
-export function sameAs(todos, text) {
-	const wanted = (text || "").trim().toLowerCase()
-	return todos.find((todo) => todo.summary.trim().toLowerCase() === wanted) || null
-}
-
 /** What the start dialog is filled in with for a priority. */
 export function timerPreset(item) {
 	return {

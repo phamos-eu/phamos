@@ -20,7 +20,7 @@ const running = { state: "running", goal: "Call Ben", project_name: "One", expec
 
 beforeEach(() => {
 	Object.assign(timer, { state: { available: true, session: null }, loaded: true, loadedAt: Date.now() })
-	Object.assign(today, { items: [], suggestions: [], closed: false, loaded: true, failed: false })
+	Object.assign(today, { items: [], suggestions: [], others: 0, closed: false, loaded: true, failed: false })
 })
 
 describe('the "Today" menu (#2489)', () => {
@@ -56,6 +56,15 @@ describe('the "Today" menu (#2489)', () => {
 		const html = await render("open")
 		expect(html).toContain("Done for the day.")
 		expect(html).not.toContain('data-testid="today-add-input"')
+	})
+
+	it("says how many more there are when it lists the first ones only", async () => {
+		Object.assign(today, { suggestions: [{ todo: "t1", summary: "Pay invoice", reason: "" }], others: 2000 })
+		const html = await render("open")
+		expect(html).toContain(">2000<")
+		expect(html).toContain("Type to find the other 1999.")
+		today.others = 1
+		expect(await render("open")).not.toContain('data-testid="today-more"')
 	})
 
 	it("works without an Employee: priorities, no timer and no play buttons", async () => {

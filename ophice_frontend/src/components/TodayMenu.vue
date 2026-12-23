@@ -107,9 +107,9 @@
 						<div v-if="today.suggestions.length" class="pt-1" data-testid="today-others">
 							<div class="flex items-center gap-2 text-xs text-ink-gray-5">
 								<span class="flex-1 font-medium">{{ __("Open ToDos") }}</span>
-								<span class="tabular-nums">{{ found.length }}</span>
+								<span class="tabular-nums" data-testid="today-others-count">{{ text.trim() ? found.length : today.others }}</span>
 							</div>
-							<p v-if="!found.length" class="py-1 text-xs text-ink-gray-5">{{ __("None found. Enter adds it as a new one.") }}</p>
+							<p v-if="!found.length && !searching" class="py-1 text-xs text-ink-gray-5">{{ __("None found. Enter adds it as a new one.") }}</p>
 							<div class="-mx-1 max-h-44 overflow-y-auto px-1">
 								<div
 									v-for="todo in found"
@@ -144,6 +144,9 @@
 									<FeatherIcon name="play" class="h-3.5 w-3.5" />
 								</button>
 								</div>
+								<p v-if="!text.trim() && today.others > today.suggestions.length" class="px-1.5 py-1 text-xs text-ink-gray-5" data-testid="today-more">
+									{{ __("Type to find the other {0}.", [today.others - today.suggestions.length]) }}
+								</p>
 							</div>
 						</div>
 					</template>
@@ -164,9 +167,9 @@ import { notify } from "@spa/utils/notify.js"
 import { countdown, liveBreak, liveElapsed } from "@spa/utils/timerClock.js"
 import { activeSession, loadTimer, requestTimerStart, requestTimerStartFor, requestTimerStop, timer } from "@spa/timerStore.js"
 import FloatingMenu from "./FloatingMenu.vue"
-import { addPriority, loadToday, planToday, setDone, today, unplanToday } from "../todayStore.js"
+import { addPriority, findTodos, loadToday, planToday, setDone, today, unplanToday } from "../todayStore.js"
 import { letGo, spacePresses } from "../utils/cardKeys.js"
-import { matching, runningTodo, sameAs, shortClock, timerPreset } from "../utils/today.js"
+import { matching, runningTodo, shortClock, timerPreset } from "../utils/today.js"
 
 defineProps({
 	/** "icon", "strip" or "open" */
@@ -221,11 +224,29 @@ async function act(key, work, event) {
 
 // The field keeps the keyboard, so the next one can follow at once.
 const text = ref("")
-const found = computed(() => matching(today.suggestions, text.value))
+// The menu knows my first 100; with more than that the server looks through all of them.
+const answer = ref({ text: "", rows: [] })
+const searching = computed(() => Boolean(text.value.trim()) && today.others > today.suggestions.length && answer.value.text !== text.value.trim())
+const found = computed(() => {
+	const here = matching(today.suggestions, text.value)
+	if (!answer.value.text || answer.value.text !== text.value.trim()) return here
+	const known = new Set([...here, ...today.items].map((row) => row.todo))
+	return [...here, ...answer.value.rows.filter((row) => !known.has(row.todo))]
+})
+let soon = null
+async function search() {
+	const wanted = text.value.trim()
+	const rows = await findTodos(wanted).catch(() => [])
+	if (wanted === text.value.trim()) answer.value = { text: wanted, rows }
+}
 /** The one the arrow keys are on; typing starts over. */
 const at = ref(-1)
 const marked = computed(() => found.value[at.value] || null)
-watch(text, () => (at.value = -1))
+watch(text, () => {
+	at.value = -1
+	clearTimeout(soon)
+	if (searching.value) soon = setTimeout(search, 250)
+})
 function mark(step) {
 	at.value = Math.min(Math.max(at.value + step, -1), found.value.length - 1)
 	nextTick(() => marked.value && document.getElementById(`today-todo-${marked.value.todo}`)?.scrollIntoView({ block: "nearest" }))
@@ -236,10 +257,8 @@ async function add() {
 	if (marked.value) return pick(marked.value)
 	const wanted = text.value.trim()
 	if (!wanted) return
-	// On today already: nothing to add.
-	if (sameAs(today.items.filter((item) => !item.done), wanted)) return (text.value = "")
-	const existing = sameAs(today.suggestions, wanted)
-	if (await act("add", () => (existing ? planToday(existing.todo) : addPriority(wanted)))) text.value = ""
+	// An open one with the same text is taken instead of a second one; the server knows them all.
+	if (await act("add", () => addPriority(wanted))) text.value = ""
 }
 async function pick(todo) {
 	const done = await act(todo.todo, () => planToday(todo.todo))
@@ -286,6 +305,7 @@ onMounted(() => {
 	document.addEventListener("visibilitychange", reload)
 })
 onBeforeUnmount(() => {
+	clearTimeout(soon)
 	clearInterval(ticker)
 	clearInterval(reloader)
 	document.removeEventListener("visibilitychange", reload)
