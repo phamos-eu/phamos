@@ -14,7 +14,8 @@ export const timer = reactive({
 	// Bumped by requestTimerStart(): the control opens its start dialog (e.g. from a Create menu).
 	startRequest: 0,
 	// What that dialog is filled in with, or null: { project, project_name, task, goal, minutes,
-	// gitlab_issue, issue_id }. The last two: the GitLab issue the time is booked on (#2492).
+	// gitlab_issue, issue_id, todo }. The last three: the GitLab issue the time is booked on (#2492)
+	// and the ToDo it was started from (#2495).
 	startPreset: null,
 })
 

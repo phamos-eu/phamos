@@ -5187,3 +5187,7 @@ Remind me about the timer,An den Timer erinnern
 Booked on GitLab issue #{0},Wird auf GitLab-Issue #{0} gebucht
 The GitLab Project of this issue is not linked to a Project. Please pick one.,Das GitLab-Projekt dieses Issues ist mit keinem Projekt verknüpft. Bitte wählen Sie eines aus.
 This GitLab issue no longer exists.,Dieses GitLab-Issue gibt es nicht mehr.
+{0} today,{0} heute
+Tick off the ToDo,ToDo abhaken
+This ToDo is not open any more.,Dieses ToDo ist nicht mehr offen.
+"The ToDo this time was spent on: the one the timer was started from. Set by the system, never by hand.","Das ToDo, für das diese Zeit aufgewendet wurde: von ihm aus wurde der Timer gestartet. Wird vom System gesetzt, nie von Hand."

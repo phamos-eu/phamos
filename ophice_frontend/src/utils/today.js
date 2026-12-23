@@ -7,12 +7,13 @@ export function shortClock(text) {
 }
 
 /**
- * Whether the timer runs for this priority or GitLab issue: the same GitLab issue (#2492). No link is
- * stored between ToDo and timesheet yet (#2495), so else: the same task, or the same goal (the start
- * dialog takes it from the ToDo).
+ * Whether the timer runs for this priority or GitLab issue: the ToDo it was started from (#2495), or
+ * the same GitLab issue (#2492). A timer from an Action Panel knows no ToDo, so else: the same task, or
+ * the same goal.
  */
 export function isRunningFor(item, session) {
 	if (!session || !["running", "paused"].includes(session.state)) return false
+	if (item.todo && session.todo) return item.todo === session.todo
 	if (item.gitlab_issue && session.gitlab_issue) return item.gitlab_issue === session.gitlab_issue
 	if (item.task && session.task) return item.task === session.task
 	return Boolean(item.summary) && (session.goal || "").trim() === item.summary.trim()
@@ -26,6 +27,18 @@ export function runningTodo(items, session) {
 	if (onIssue.length) return (onIssue.find((item) => !item.done) || onIssue[0]).todo
 	const goal = (session?.goal || "").trim()
 	return (fitting.find((item) => item.summary.trim() === goal) || fitting.find((item) => !item.done) || fitting[0])?.todo || null
+}
+
+/** What a priority belongs to, as far as its own text does not say it: "Ophice › Draw the map", "Ophice › #12". */
+export function belongsTo(item) {
+	const work = item.task_subject || (item.issue_id ? `#${item.issue_id}` : "")
+	return [item.project_name, work].filter((part) => part && !item.summary.includes(part)).join(" › ")
+}
+
+/** My time on a priority today as "1:20"; "" for less than a minute. `running`: what its timer adds. */
+export function timeToday(item, running = 0) {
+	const minutes = Math.floor((item.seconds_today || 0) / 60) + running
+	return minutes ? `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}` : ""
 }
 
 /** The ToDos that contain every word of what is typed; nothing typed: all. */
@@ -44,6 +57,7 @@ export function timerPreset(item) {
 		minutes: item.estimate_minutes || null,
 		gitlab_issue: item.gitlab_issue || "",
 		issue_id: item.issue_id || "",
+		todo: item.todo || "",
 	}
 }
 

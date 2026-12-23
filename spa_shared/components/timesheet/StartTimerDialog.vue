@@ -106,6 +106,8 @@ const info = ref(null)
 const task = ref("")
 // The GitLab issue the time is booked on: { name, issue_id, project }; project: the one linked to it.
 const gitlabIssue = ref(null)
+// The ToDo it is started from.
+const todo = ref("")
 const minutes = ref(60)
 const goal = ref("")
 const startTime = ref(toDatetimeLocalValue(new Date()))
@@ -142,6 +144,7 @@ async function open() {
 	info.value = null
 	task.value = ""
 	gitlabIssue.value = null
+	todo.value = ""
 	minutes.value = 60
 	goal.value = ""
 	search.value = ""
@@ -163,6 +166,7 @@ async function open() {
 
 async function fillIn(preset) {
 	goal.value = preset.goal || ""
+	todo.value = preset.todo || ""
 	if (preset.minutes) minutes.value = Math.max(15, preset.minutes)
 	if (preset.gitlab_issue) gitlabIssue.value = { name: preset.gitlab_issue, issue_id: preset.issue_id, project: preset.project }
 	if (!preset.project) return
@@ -206,7 +210,7 @@ async function submit() {
 	if (info.value?.task_rule === "Task is mandatory" && !task.value) return (error.value = __("This project needs a task."))
 	if (!expected) return (error.value = __("Minimum expected time is 15 minutes."))
 	if (!goal.value.trim()) return (error.value = __("Please describe the goal."))
-	const args = { project: project.value.name, expected_seconds: expected, goal: goal.value.trim(), task: task.value || null, gitlab_issue: gitlabIssue.value?.name || null }
+	const args = { project: project.value.name, expected_seconds: expected, goal: goal.value.trim(), task: task.value || null, gitlab_issue: gitlabIssue.value?.name || null, todo: todo.value || null }
 	if (startEdited.value) {
 		// The form has novalidate, so a half-typed start no longer stops the submit; it reads as "".
 		if (formEl.value?.querySelector('input[type="datetime-local"]')?.validity.badInput) return (error.value = __("Please complete the start time."))

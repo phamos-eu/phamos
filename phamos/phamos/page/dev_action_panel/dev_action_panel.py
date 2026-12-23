@@ -551,7 +551,7 @@ def stop_timer(name, result, percent_billable=None, activity_type=None, manual_e
 
         extra = frappe.new_doc("Timesheet Record")
         for field in ["project", "customer", "employee", "activity_type", "working_mode", "goal",
-                      "gitlab_issue", "gitlab_parent_issue", "expected_time", "result",
+                      "task", "todo", "gitlab_issue", "gitlab_parent_issue", "expected_time", "result",
                       "percent_billable", "value_add"]:
             extra.set(field, doc.get(field))
         extra.from_time = alt_row.from_time
