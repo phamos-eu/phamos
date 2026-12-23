@@ -215,7 +215,7 @@
 			</div>
 		</div>
 		<VideoCall
-			v-else
+			v-else-if="area.jitsi_room"
 			class="min-h-0 flex-1"
 			fill
 			:domain="area.jitsi_domain"
@@ -224,6 +224,10 @@
 			@joined="giveKeysBack"
 			@stolen="giveKeysBack"
 		/>
+		<!-- The room comes from join_call (#2445) a moment after stepping in. -->
+		<p v-else-if="area.has_call" class="flex flex-1 items-center justify-center text-sm text-white/70" data-testid="meeting-joining">
+			{{ __("Joining the call…") }}
+		</p>
 		<template v-if="!fullscreen && !maximized && !pip && !dock && !snapped">
 			<span
 				v-for="corner in CORNERS"
@@ -253,7 +257,7 @@ const props = defineProps({
 	snapped: { type: Boolean, default: false },
 	/** In the big tile (no "make big" button then). */
 	big: { type: Boolean, default: true },
-	/** { title, jitsi_domain, jitsi_room } */
+	/** { title, jitsi_domain, jitsi_room } (the room once join_call answered, #2445) */
 	area: { type: Object, required: true },
 	displayName: { type: String, default: "" },
 	/** Size of the stage the window lives in, px */
