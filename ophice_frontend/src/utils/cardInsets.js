@@ -1,6 +1,6 @@
 // The map under the cards (#2449): cards float over the full-window map (#2447), so the part one
-// can see is the window minus what the cards cover at its sides. Centring and the edge markers use
-// that part; panning still runs under the cards, edge to edge.
+// can see is the window minus what the cards cover at its sides. Centring uses that part; the edge
+// markers keep to the window's edge (edgeCards); panning still runs under the cards, edge to edge.
 
 const SIDES = ["left", "right", "top", "bottom"]
 
@@ -11,7 +11,7 @@ function reach(rect, view) {
 /**
  * A card that can sit anywhere ("auto": dragged, or placed differently on a phone) counts on the
  * side it takes least from: a tall card at the left covers the left, a wide one at the top the
- * top (#2450).
+ * top (#2450). A "free" one (a menu dragged onto the map) covers no side.
  */
 function sideOf(side, rect, view) {
 	if (side !== "auto") return side
@@ -23,7 +23,7 @@ const MAX_SHARE = 0.4
 
 /**
  * What the cards cover per side of the view, in px.
- * @param {{side: "left"|"right"|"top"|"bottom"|"auto", rect: {left,right,top,bottom}}[]} cards  rects in view px
+ * @param {{side: "left"|"right"|"top"|"bottom"|"auto"|"free", rect: {left,right,top,bottom}}[]} cards  rects in view px
  * @param {{width:number, height:number}} view
  */
 export function insetsFrom(cards, view) {
@@ -38,6 +38,27 @@ export function insetsFrom(cards, view) {
 	const limit = { left: view.width, right: view.width, top: view.height, bottom: view.height }
 	for (const side of SIDES) insets[side] = Math.round(Math.min(Math.max(0, insets[side]), limit[side] * MAX_SHARE))
 	return insets
+}
+
+// A card along at least this share of a side is that side's edge for the markers (the sidebar).
+const EDGE_SHARE = 0.6
+
+/**
+ * What the cards mean for the markers at the edge (PM, 2026-12-23): a card along most of a side
+ * moves that edge inwards; a small one (the search, the zoom) does not, the markers pass beside it.
+ * @returns {{insets: {left,right,top,bottom}, blocks: {left,right,top,bottom}[]}}  view px
+ */
+export function edgeCards(cards, view) {
+	const along = []
+	const blocks = []
+	for (const { side, rect } of cards) {
+		if (!rect || rect.right <= rect.left || rect.bottom <= rect.top) continue
+		const at = sideOf(side, rect, view)
+		const share = at === "left" || at === "right" ? (rect.bottom - rect.top) / view.height : (rect.right - rect.left) / view.width
+		if (share >= EDGE_SHARE) along.push({ side: at, rect })
+		else blocks.push({ left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom })
+	}
+	return { insets: insetsFrom(along, view), blocks }
 }
 
 /** The visible part of the view: the view minus the insets (none: the whole view). */

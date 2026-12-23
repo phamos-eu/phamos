@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { insetsFrom, visibleRect } from "./cardInsets.js"
+import { edgeCards, insetsFrom, visibleRect } from "./cardInsets.js"
 
 const view = { width: 1440, height: 900 }
 
@@ -15,6 +15,12 @@ describe("insetsFrom (#2449)", () => {
 			view
 		)
 		expect(insets).toEqual({ left: 76, right: 540, top: 0, bottom: 50 })
+	})
+
+	it("a menu dragged onto the map covers no side, but the markers keep off it", () => {
+		const rect = { left: 600, right: 664, top: 200, bottom: 500 }
+		expect(insetsFrom([{ side: "free", rect }], view)).toEqual({ left: 0, right: 0, top: 0, bottom: 0 })
+		expect(edgeCards([{ side: "free", rect }], view)).toEqual({ insets: { left: 0, right: 0, top: 0, bottom: 0 }, blocks: [rect] })
 	})
 
 	it("ignores hidden cards and never covers more than 40 % of a side", () => {
@@ -45,5 +51,19 @@ describe("insetsFrom (#2449)", () => {
 	it("gives the visible rectangle", () => {
 		expect(visibleRect(view, { left: 76, right: 300, top: 0, bottom: 50 })).toEqual({ left: 76, top: 0, width: 1064, height: 850 })
 		expect(visibleRect(view, null)).toEqual({ left: 0, top: 0, width: 1440, height: 900 })
+	})
+})
+
+describe("edgeCards", () => {
+	it("only a card along most of a side moves the markers' edge; small ones are passed", () => {
+		const search = { left: 12, right: 268, top: 12, bottom: 50 }
+		const zoom = { left: 12, right: 138, top: 858, bottom: 888 }
+		const cards = [
+			{ side: "top", rect: search },
+			{ side: "bottom", rect: zoom },
+			{ side: "right", rect: { left: 1364, right: 1428, top: 12, bottom: 888 } },
+			{ side: "left", rect: { left: 0, right: 0, top: 0, bottom: 0 } },
+		]
+		expect(edgeCards(cards, view)).toEqual({ insets: { left: 0, right: 76, top: 0, bottom: 0 }, blocks: [search, zoom] })
 	})
 })
