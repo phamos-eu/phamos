@@ -88,7 +88,7 @@ describe("status menu settings (#2448)", () => {
 	it("opens from my chip only, with my day in it; the timer is on the map (#2496, #2489)", () => {
 		const page = readFileSync(join(HERE, "../views/Ophice.vue"), "utf8")
 		const menu = page.slice(page.indexOf("<StatusMenu"), page.indexOf("</StatusMenu>"))
-		for (const part of ["<MyAppointments />", "<MyGitlabIssues />"]) expect(menu).toContain(part)
+		for (const part of ["<MyAppointments />", "<MyGitlabIssues @play=\"playInToday\" />"]) expect(menu).toContain(part)
 		expect(page).not.toContain("MyTimesheet")
 		for (const wire of ['@flag-place="startFlagPlacing"', '@flag-drag="onFlagDrag"', '@bell="clickBell"', ':at="statusAt"']) expect(menu).toContain(wire)
 		// Dropped on the map, the dragged row is gone before its `dragend`: the drop closes the dialog.

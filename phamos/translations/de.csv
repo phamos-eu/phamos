@@ -5185,3 +5185,6 @@ No timer for {0},Seit {0} läuft kein Timer
 Not again today,Heute nicht mehr
 Remind me about the timer,An den Timer erinnern
 "The Today menu changes its colour when you may have forgotten to start, pause or stop your timer. Only you see it.","Das Menü „Heute“ ändert seine Farbe, wenn Sie vielleicht vergessen haben, Ihren Timer zu starten, zu pausieren oder zu stoppen. Nur Sie sehen das."
+Booked on GitLab issue #{0},Wird auf GitLab-Issue #{0} gebucht
+The GitLab Project of this issue is not linked to a Project. Please pick one.,Das GitLab-Projekt dieses Issues ist mit keinem Projekt verknüpft. Bitte wählen Sie eines aus.
+This GitLab issue no longer exists.,Dieses GitLab-Issue gibt es nicht mehr.

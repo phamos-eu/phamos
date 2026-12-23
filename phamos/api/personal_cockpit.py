@@ -624,8 +624,10 @@ def get_timer_project_info(project):
 
 
 @frappe.whitelist(methods=["POST"])
-def start_timer(project, expected_seconds, goal, task=None, manual_start_time=None):
-	return personal_timer.start_timer(project, expected_seconds, goal, task=task, manual_start_time=manual_start_time)
+def start_timer(project, expected_seconds, goal, task=None, manual_start_time=None, gitlab_issue=None):
+	return personal_timer.start_timer(
+		project, expected_seconds, goal, task=task, manual_start_time=manual_start_time, gitlab_issue=gitlab_issue
+	)
 
 
 @frappe.whitelist(methods=["POST"])
