@@ -1,0 +1,283 @@
+# Copyright (c) 2026, phamos.eu and contributors
+# For license information, please see license.txt
+
+"""My day in Ophice (#2488): the "Today" menu on the map and the dialog on my own chip.
+
+- Priorities (#2489): the ToDos of my Day Plan, the same list as "My Day" in the Personal Cockpit.
+- GitLab issues I work on (#2490): from the synced GitLab Issue records, not live from GitLab.
+- Today's appointments (#2491): read from my own Mailcow calendar, nothing is stored.
+
+Everything here is about the session user only; no function takes a user.
+"""
+
+import html
+import re
+from datetime import datetime, time, timedelta
+
+import frappe
+from frappe import _
+from frappe.utils import escape_html, get_system_timezone, getdate, now_datetime, today
+from pytz import UTC, timezone
+
+from phamos.api import ophice, personal_day_plan, personal_todos
+
+# My other open ToDos in the menu; far more than anyone looks through.
+SUGGESTIONS = 100
+GITLAB = "GitLab Issue"
+GITLAB_LABEL = "working"
+GITLAB_ROWS = 3
+NO_PRIORITY = 9
+# Seconds for Mailcow: the dialog is open already and only this part waits.
+CALENDAR_TIMEOUT = 6
+
+
+# priorities
+
+
+@frappe.whitelist()
+def get_today():
+	"""Today's priorities, and my other open ToDos that could become one."""
+	ophice._require_user()
+	return _today()
+
+
+@frappe.whitelist(methods=["POST"])
+def add_priority(description):
+	"""A new ToDo of mine, on today's plan."""
+	ophice._require_user()
+	todo = personal_todos.create_todo(escape_html((description or "").strip()))
+	personal_day_plan.add_to_day(todo["name"])
+	return _today()
+
+
+@frappe.whitelist(methods=["POST"])
+def plan_today(todo):
+	"""Put one of my open ToDos on today's plan."""
+	ophice._require_user()
+	personal_day_plan.add_to_day(todo)
+	return _today()
+
+
+@frappe.whitelist(methods=["POST"])
+def set_done(todo, done=1):
+	"""Tick one of my ToDos off, or open it again."""
+	ophice._require_user()
+	personal_todos.set_status(todo, "Closed" if frappe.utils.cint(done) else "Open")
+	return _today()
+
+
+def _today():
+	plan = personal_day_plan.get_day_plan()
+	items = [
+		{
+			"todo": row["todo"],
+			"summary": html.unescape(row["summary"] or ""),
+			"done": row["outcome"] == "Done",
+			"overdue": row["overdue"],
+			"estimate_minutes": row["estimate_minutes"],
+		}
+		for row in plan["items"]
+		if row["outcome"] in ("Open", "Done")
+	]
+	closed = plan["status"] == "Closed"
+	suggestions = [] if closed else _other_todos(plan)
+	work = _work_of([row["todo"] for row in items])
+	return {
+		"items": [{**row, **work.get(row["todo"], {})} for row in items],
+		"suggestions": suggestions[:SUGGESTIONS],
+		"closed": closed,
+		"cap": plan["cap"],
+	}
+
+
+def _other_todos(plan):
+	"""My open ToDos that are not on today's plan: what is pressing first, then all the others."""
+	groups = [(group["key"], group["items"]) for group in plan["candidates"]]
+	seen = {row["todo"] for row in plan["items"]}
+	rows = []
+	for reason, todos in [*groups, ("", personal_todos.get_my_todos())]:
+		for todo in todos:
+			if todo["name"] not in seen:
+				seen.add(todo["name"])
+				rows.append({"todo": todo["name"], "summary": html.unescape(todo["summary"] or ""), "reason": reason})
+	return rows
+
+
+def _work_of(todos):
+	"""{todo: {project, project_name, task, reference_type}}: what a timer for it is booked on."""
+	if not todos:
+		return {}
+	rows = frappe.get_all(
+		"ToDo",
+		filters={"name": ("in", todos), "allocated_to": frappe.session.user},
+		fields=["name", "reference_type", "reference_name"],
+	)
+	names = {}
+	for row in rows:
+		names.setdefault(row.reference_type, set()).add(row.reference_name)
+
+	def values(doctype, field, wanted):
+		wanted = [name for name in wanted if name]
+		if not wanted:
+			return {}
+		return dict(frappe.get_all(doctype, filters={"name": ("in", wanted)}, fields=["name", field], as_list=True))
+
+	task_project = values("Task", "project", names.get("Task", ()))
+	issue_project = values("Issue", "project", names.get("Issue", ()))
+	gitlab_project = values(GITLAB, "gitlab_project", names.get(GITLAB, ()))
+	linked_project = values("GitLab Project", "frappe_project", set(gitlab_project.values()))
+
+	work = {}
+	for row in rows:
+		project = {
+			"Project": row.reference_name,
+			"Task": task_project.get(row.reference_name),
+			"Issue": issue_project.get(row.reference_name),
+			GITLAB: linked_project.get(gitlab_project.get(row.reference_name)),
+		}.get(row.reference_type)
+		work[row.name] = {
+			"reference_type": row.reference_type,
+			"project": project or None,
+			"task": row.reference_name if row.reference_type == "Task" and project else None,
+		}
+	titles = values("Project", "project_name", {w["project"] for w in work.values()})
+	for entry in work.values():
+		entry["project_name"] = titles.get(entry["project"]) or entry["project"]
+	return work
+
+
+# GitLab
+
+
+@frappe.whitelist()
+def get_gitlab_in_work():
+	"""My open GitLab issues with the label "Working", P:1 first."""
+	ophice._require_user()
+	rows = _my_gitlab_issues()
+	planned = _planned_gitlab_issues()
+	return {
+		"total": len(rows),
+		"rows": [{**row, "planned": row["name"] in planned} for row in rows[:GITLAB_ROWS]],
+	}
+
+
+@frappe.whitelist(methods=["POST"])
+def plan_gitlab_issue(name):
+	"""Put a GitLab issue of mine on today's plan, as a ToDo. An open ToDo for it is used again."""
+	ophice._require_user()
+	issue = next((row for row in _my_gitlab_issues() if row["name"] == name), None)
+	if not issue:
+		frappe.throw(_("This GitLab issue is not assigned to you, or not in work any more."), frappe.PermissionError)
+	todo = frappe.db.get_value("ToDo", {**_gitlab_todo(), "reference_name": name, "status": "Open"}, "name")
+	if not todo:
+		todo = (
+			frappe.get_doc(
+				{
+					"doctype": "ToDo",
+					"description": escape_html(f"{issue['title']} (#{issue['issue_id']})"),
+					"assigned_by": frappe.session.user,
+					"reference_name": name,
+					"status": "Open",
+					"priority": "Medium",
+					**_gitlab_todo(),
+				}
+			)
+			.insert()
+			.name
+		)
+	personal_day_plan.add_to_day(todo)
+	return _today()
+
+
+def _gitlab_todo():
+	return {"allocated_to": frappe.session.user, "reference_type": GITLAB}
+
+
+def _planned_gitlab_issues():
+	"""GitLab issues whose ToDo is on today's plan."""
+	plan = personal_day_plan._plan_name(today())
+	todos = frappe.get_all("Day Plan Item", filters={"parent": plan, "parenttype": "Day Plan"}, pluck="todo") if plan else []
+	if not todos:
+		return set()
+	return set(frappe.get_all("ToDo", filters={**_gitlab_todo(), "name": ("in", todos)}, pluck="reference_name"))
+
+
+def _my_gitlab_issues():
+	"""Mine as in the Developer Action Panel: the assignee's email, else the GitLab user name.
+
+	The records are readable for System Managers only; this returns just the caller's own.
+	"""
+	email = (frappe.db.get_value("User", frappe.session.user, "email") or "").strip().lower()
+	if not email:
+		return []
+	rows = frappe.get_all(
+		GITLAB,
+		filters={"state": "opened", "deleted_in_gitlab": 0, "labels": ("like", f"%{GITLAB_LABEL}%")},
+		or_filters={"assignee_email": email, "gitlab_username": email.split("@")[0]},
+		fields=["name", "issue_id", "title", "issue_url", "labels", "assignee_email", "due_date"],
+		order_by="modified desc",
+	)
+	mine = []
+	for row in rows:
+		labels = [label.strip().lower() for label in (row.labels or "").split(",")]
+		# An email decides; the user name only counts without one.
+		if GITLAB_LABEL not in labels or (row.assignee_email or email).strip().lower() != email:
+			continue
+		mine.append(
+			{
+				"name": row.name,
+				"issue_id": row.issue_id,
+				"title": row.title,
+				"url": row.issue_url if re.match(r"https?://", row.issue_url or "") else None,
+				"priority": _priority(labels),
+				"overdue": bool(row.due_date and getdate(row.due_date) < getdate(today())),
+			}
+		)
+	return sorted(mine, key=lambda row: row["priority"] or NO_PRIORITY)
+
+
+def _priority(labels):
+	"""1 to 3 from the label P:1 to P:3, else None."""
+	found = [int(match.group(1)) for match in (re.fullmatch(r"p:\s*(\d)", label) for label in labels) if match]
+	return min(found) if found else None
+
+
+# appointments
+
+
+@frappe.whitelist()
+def get_appointments():
+	"""What is left of today in my own Mailcow calendar. Never an error: the dialog works without it."""
+	ophice._require_user()
+	from phamos.mailcow_integration.caldav import client, slot_cache
+
+	user = frappe.session.user
+	if user == "Administrator" or not frappe.db.exists("Mailcow DAV Password", {"user": user}):
+		return {"available": False, "reason": "not_connected", "rows": []}
+	zone = timezone(get_system_timezone())
+	day = getdate(today())
+	# The whole day, so every look at it today finds the cached copy.
+	start = zone.localize(datetime.combine(day, time.min)).astimezone(UTC)
+	end = zone.localize(datetime.combine(day + timedelta(days=1), time.min)).astimezone(UTC)
+	try:
+		slots = slot_cache.get_slots(client.organizer_email(), start.isoformat(), end.isoformat(), timeout=CALENDAR_TIMEOUT)
+	except Exception:
+		# The reader logged it; its message must not pop up in Ophice.
+		frappe.clear_messages()
+		return {"available": False, "reason": "unreachable", "rows": []}
+	now = zone.localize(now_datetime().replace(tzinfo=None)).astimezone(UTC)
+	return {"available": True, "reason": None, "rows": _rest_of_day(slots, day, now, end)}
+
+
+def _rest_of_day(slots, day, now, day_end):
+	"""All-day entries first, then what is running or still to come."""
+	whole_day, timed = [], []
+	for slot in slots:
+		row = {"title": slot.get("subject") or "", "start": slot["start"], "end": slot["end"], "all_day": bool(slot.get("all_day"))}
+		if row["all_day"]:
+			if getdate(slot["start_date"]) <= day <= getdate(slot["end_date"]):
+				whole_day.append(row)
+		# The reader also returns what only touches the range.
+		elif datetime.fromisoformat(slot["end"]) > now and datetime.fromisoformat(slot["start"]) < day_end:
+			timed.append(row)
+	return whole_day + sorted(timed, key=lambda row: row["start"])

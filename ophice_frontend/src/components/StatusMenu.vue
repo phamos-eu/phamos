@@ -1,179 +1,180 @@
 <template>
 	<!--
-		What is about me, on my own chip: my timesheet timer first (#2101, the `top` slot), my status
-		(#2053: available, be right back, or away until a time), my flag and the chat notifications
-		(#2496, from the old sidebar) and a few settings (#2448).
+		The dialog on my own chip (#2490): my status, my day (the default slot: appointments, GitLab),
+		the way to the Personal Cockpit for everything bigger, my flag, notifications and switches
+		(#2448). All on one sheet, nothing folded, and everything works with one click (PM,
+		2026-12-23). My timer and priorities are on the map: TodayMenu.
 	-->
 	<div
 		ref="card"
-		class="fixed max-h-[calc(100vh-1rem)] w-80 space-y-3 overflow-y-auto rounded-xl border border-outline-gray-2 bg-surface-white p-3 text-sm text-ink-gray-9 shadow-xl"
-		:class="{ 'pointer-events-none opacity-20': draggingFlag }"
-		:style="place"
+		class="ophice-card fixed flex max-h-[calc(100vh-1rem)] w-80 flex-col text-sm text-ink-gray-9 outline-none"
+		:class="{ 'pointer-events-none opacity-20': draggingFlag, 'opacity-90': dragging }"
+		:style="style || place"
 		role="dialog"
-		:aria-label="__('My status')"
+		:aria-label="__('You')"
+		tabindex="-1"
 		data-testid="status-menu"
 		@keydown.esc.stop.prevent="$emit('close')"
 	>
-		<template v-if="$slots.top">
-			<slot name="top" />
-			<div class="border-t border-outline-gray-1" />
-		</template>
-		<div ref="root" class="space-y-3">
-			<div v-if="$slots.top" class="text-xs font-medium text-ink-gray-5">{{ __("Availability") }}</div>
-			<div class="flex gap-1 rounded-lg bg-surface-gray-2 p-1">
+		<header
+			class="flex flex-shrink-0 cursor-grab touch-none select-none items-center gap-2 px-3 pb-2 pt-3"
+			:class="{ 'cursor-grabbing': dragging }"
+			:title="__('Drag to move, double-click to put it back')"
+			data-testid="status-menu-handle"
+			@pointerdown="start"
+			@dblclick="$event.target.closest('button') || reset()"
+		>
+			<UserAvatar v-if="me" :name="me.user" :label="me.full_name" :image="me.user_image" size="md" />
+			<div class="min-w-0 flex-1 truncate font-medium">{{ me?.full_name || __("You") }}</div>
+			<button type="button" class="status-menu__close" :title="__('Close')" :aria-label="__('Close')" data-testid="status-close" @click="$emit('close')">
+				<FeatherIcon name="x" class="h-4 w-4" />
+			</button>
+		</header>
+		<div class="min-h-0 space-y-2.5 overflow-y-auto px-3 pb-3">
+			<!-- A click sets it; note and time can follow and are saved as they are changed. -->
+			<div ref="root" class="space-y-2" data-testid="status-edit">
+				<div class="flex gap-1 rounded-lg bg-surface-gray-2 p-1">
+					<button
+						v-for="option in options"
+						:key="option.kind"
+						type="button"
+						class="flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-md px-1 py-1 text-xs"
+						:class="kind === option.kind ? 'bg-surface-white font-medium text-ink-gray-9 shadow-sm' : 'text-ink-gray-6 hover:text-ink-gray-8'"
+						:aria-pressed="kind === option.kind"
+						:data-testid="`status-${option.kind || 'available'}`"
+						@click="choose(option.kind)"
+					>
+						<FeatherIcon :name="option.icon" class="h-3.5 w-3.5 flex-shrink-0" />
+						{{ option.label }}
+					</button>
+				</div>
+				<template v-if="kind">
+					<input
+						v-model="note"
+						type="text"
+						maxlength="140"
+						class="form-input h-7 w-full rounded border-outline-gray-2 bg-surface-gray-2 text-sm text-ink-gray-9"
+						:placeholder="kind === 'away' ? __('Doctor\'s appointment') : __('Getting a coffee')"
+						:aria-label="__('Note')"
+						data-testid="status-note"
+						@change="save"
+					/>
+					<div v-if="kind === 'away'" class="flex flex-wrap items-center gap-1" :title="__('Your time zone: {0}. Everyone sees the time on their own clock.', [zone || '?'])">
+						<label class="text-xs text-ink-gray-6" for="ophice-back-at">{{ __("Back at") }}</label>
+						<input
+							id="ophice-back-at"
+							v-model="backAt"
+							type="datetime-local"
+							:min="minInput"
+							class="form-input h-7 min-w-0 flex-1 rounded border-outline-gray-2 bg-surface-gray-2 text-sm text-ink-gray-9"
+							data-testid="status-back-at"
+							@input="saveSoon"
+						/>
+						<div class="flex w-full gap-1">
+							<button
+								v-for="quick in quicks"
+								:key="quick.label"
+								type="button"
+								class="whitespace-nowrap rounded-full bg-surface-gray-2 px-2 py-0.5 text-xs text-ink-gray-7 hover:bg-surface-gray-3"
+								@click="backIn(quick)"
+							>
+								{{ quick.label }}
+							</button>
+						</div>
+					</div>
+				</template>
+				<p v-if="error" class="text-xs text-ink-red-4" role="alert">{{ error }}</p>
+			</div>
+			<div v-if="$slots.default" class="status-menu__day space-y-2.5"><slot /></div>
+			<div v-if="cockpit" class="border-t border-outline-gray-1 pt-1.5">
 				<button
-					v-for="option in options"
-					:key="option.kind"
 					type="button"
-					class="flex flex-1 items-center justify-center gap-1 rounded-md px-2 py-1 text-xs"
-					:class="kind === option.kind ? 'bg-surface-white font-medium text-ink-gray-9 shadow-sm' : 'text-ink-gray-6 hover:text-ink-gray-8'"
-					:data-testid="`status-${option.kind || 'available'}`"
-					@click="kind = option.kind"
+					class="-mx-1.5 flex w-[calc(100%+0.75rem)] items-center gap-2 rounded-lg px-1.5 py-1 text-left font-medium hover:bg-surface-gray-2"
+					data-testid="open-personal-cockpit"
+					@click="$emit('cockpit', cockpit)"
 				>
-					<FeatherIcon :name="option.icon" class="h-3.5 w-3.5" />
-					{{ option.label }}
+					<img v-if="cockpit.logo" :src="cockpit.logo" alt="" class="h-6 w-6 flex-shrink-0 rounded" />
+					<span class="min-w-0 flex-1 truncate">{{ __("Open {0}", [cockpit.title]) }}</span>
+					<FeatherIcon name="arrow-right" class="h-4 w-4 flex-shrink-0 text-ink-gray-5" />
 				</button>
 			</div>
-			<form v-if="kind" class="space-y-3" @submit.prevent="save">
-				<FormControl
-					v-model="note"
-					:label="__('Note')"
-					:placeholder="kind === 'away' ? __('Doctor\'s appointment') : __('Getting a coffee')"
-					:maxlength="140"
-					autofocus
-				/>
-				<div v-if="kind === 'away'" class="space-y-1.5">
-					<label class="block text-xs text-ink-gray-6" for="ophice-back-at">{{ __("Back at") }}</label>
-					<input
-						id="ophice-back-at"
-						v-model="backAt"
-						type="datetime-local"
-						:min="minInput"
-						class="form-input w-full rounded border-outline-gray-2 bg-surface-gray-2 text-sm text-ink-gray-9"
-						data-testid="status-back-at"
-					/>
-					<div class="flex flex-wrap gap-1">
-						<button
-							v-for="quick in quicks"
-							:key="quick.label"
-							type="button"
-							class="rounded-full bg-surface-gray-2 px-2 py-0.5 text-xs text-ink-gray-7 hover:bg-surface-gray-3"
-							@click="backAt = toLocalInput(quick.at())"
-						>
-							{{ quick.label }}
-						</button>
+			<div class="border-t border-outline-gray-1 pt-1.5 text-xs text-ink-gray-8">
+				<div class="-mx-1.5">
+					<!-- My flag (#2130): click it then click the map, or drag it there. -->
+					<button
+						v-if="!flag"
+						type="button"
+						class="flex w-full cursor-grab items-center gap-2 rounded-md px-1.5 py-1 text-left hover:bg-surface-gray-2"
+						draggable="true"
+						:title="__('Plant your flag: click it, then click on the map, or drag it onto the map')"
+						data-testid="flag-button"
+						@click="$emit('flag-place')"
+						@dragstart="onFlagDragStart"
+						@dragend="onFlagDragEnd"
+					>
+						<span class="h-5 w-5 flex-shrink-0"><FlagIcon :color="flagLook.color" :pattern="flagLook.pattern" /></span>
+						<span class="truncate">{{ __("Plant your flag") }}</span>
+					</button>
+					<div
+						v-else
+						class="flex items-center gap-2 px-1.5 py-1"
+						:title="__('Your flag is planted. Drag it on the map to move it; click it for colour, pattern or to take it down.')"
+						data-testid="flag-planted"
+					>
+						<span class="h-5 w-5 flex-shrink-0"><FlagIcon :color="flag.color" :pattern="flag.pattern" /></span>
+						<span class="truncate">{{ __("Your flag is planted") }}</span>
 					</div>
-					<p class="text-xs text-ink-gray-5">
-						{{ __("Your time zone: {0}. Everyone sees the time on their own clock.", [zone || "?"]) }}
-					</p>
+					<!-- Encounter alert (#2135): asks for browser notifications, mutes chime and notification. -->
+					<button
+						type="button"
+						class="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left hover:bg-surface-gray-2"
+						:title="bellTitle"
+						:aria-pressed="bell === 'on' || bell === 'blocked'"
+						data-testid="encounter-bell"
+						@click="$emit('bell')"
+					>
+						<span class="flex h-5 w-5 flex-shrink-0 items-center justify-center text-ink-gray-7">
+							<FeatherIcon :name="bell === 'muted' ? 'bell-off' : 'bell'" class="h-4 w-4" />
+						</span>
+						<span class="truncate">{{ bellLabel }}</span>
+					</button>
+					<!-- They take effect at once; what each one means is in its tooltip. -->
+					<div data-testid="status-settings">
+						<label
+							v-for="item in switches"
+							:key="item.id"
+							class="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 hover:bg-surface-gray-2"
+							:title="item.help"
+						>
+							<span class="flex h-5 w-5 flex-shrink-0 items-center justify-center">
+								<input type="checkbox" class="rounded border-outline-gray-4" :class="{ 'bg-surface-white': !item.on }" :checked="item.on" :data-testid="item.id" @change="item.set($event.target.checked)" />
+							</span>
+							<span class="truncate">{{ item.label }}</span>
+						</label>
+					</div>
 				</div>
-				<p v-else class="text-xs text-ink-gray-5">{{ __("Shown above your chip until you move again.") }}</p>
-				<button type="submit" class="hidden" />
-			</form>
-			<p v-if="error" class="text-xs text-ink-red-4">{{ error }}</p>
-			<div class="flex justify-end gap-2">
-				<Button variant="ghost" @click="$emit('close')">{{ __("Cancel") }}</Button>
-				<Button variant="solid" :loading="busy" data-testid="status-save" @click="save">{{ __("Set status") }}</Button>
 			</div>
-		</div>
-		<!-- My flag and the chat notifications (#2496): they take effect at once. -->
-		<div class="-mx-1.5 border-t border-outline-gray-1 pt-2 text-xs text-ink-gray-8" data-testid="status-mine">
-			<!-- My flag (#2130): click it then click the map, or drag it there. -->
-			<button
-				v-if="!flag"
-				type="button"
-				class="flex w-full cursor-grab items-center gap-2 rounded-md px-1.5 py-1 text-left hover:bg-surface-gray-2"
-				draggable="true"
-				:title="__('Plant your flag: click it, then click on the map, or drag it onto the map')"
-				data-testid="flag-button"
-				@click="$emit('flag-place')"
-				@dragstart="onFlagDragStart"
-				@dragend="onFlagDragEnd"
-			>
-				<span class="h-5 w-5 flex-shrink-0"><FlagIcon :color="flagLook.color" :pattern="flagLook.pattern" /></span>
-				<span class="truncate">{{ __("Plant your flag") }}</span>
-			</button>
-			<div
-				v-else
-				class="flex items-center gap-2 px-1.5 py-1"
-				:title="__('Your flag is planted. Drag it on the map to move it; click it for colour, pattern or to take it down.')"
-				data-testid="flag-planted"
-			>
-				<span class="h-5 w-5 flex-shrink-0"><FlagIcon :color="flag.color" :pattern="flag.pattern" /></span>
-				<span class="truncate">{{ __("Your flag is planted") }}</span>
-			</div>
-			<!-- Encounter alert (#2135): asks for browser notifications, mutes chime and notification. -->
-			<button
-				type="button"
-				class="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left hover:bg-surface-gray-2"
-				:title="bellTitle"
-				:aria-pressed="bell === 'on' || bell === 'blocked'"
-				data-testid="encounter-bell"
-				@click="$emit('bell')"
-			>
-				<span class="flex h-5 w-5 flex-shrink-0 items-center justify-center text-ink-gray-7">
-					<FeatherIcon :name="bell === 'muted' ? 'bell-off' : 'bell'" class="h-4 w-4" />
-				</span>
-				<span class="truncate">{{ bellLabel }}</span>
-			</button>
-		</div>
-		<!-- Two settings that lived in the people list until #2448; they take effect at once. -->
-		<div class="space-y-2 border-t border-outline-gray-1 pt-3" data-testid="status-settings">
-			<label class="flex cursor-pointer items-start gap-2 text-xs text-ink-gray-6">
-				<input
-					type="checkbox"
-					class="mt-0.5 rounded"
-					:checked="autoCockpit"
-					data-testid="auto-cockpit"
-					@change="$emit('auto-cockpit', $event.target.checked)"
-				/>
-				<span>
-					<span class="font-medium text-ink-gray-8">{{ __("Open cockpits in their spaces") }}</span><br />
-					{{ __("Stopping in a cockpit space opens that cockpit.") }}
-				</span>
-			</label>
-			<label class="flex cursor-pointer items-start gap-2 text-xs text-ink-gray-6">
-				<input
-					type="checkbox"
-					class="mt-0.5 rounded"
-					:checked="hideDetails"
-					data-testid="hide-details"
-					@change="$emit('hide', $event.target.checked)"
-				/>
-				<span>
-					<span class="font-medium text-ink-gray-8">{{ __("Hide my details") }}</span><br />
-					{{ __("Others then only see that you are online, not where or on what.") }}
-				</span>
-			</label>
-			<!-- Guests see me as an anonymous figure with a phamos mark, unless I switch this on (#2443). -->
-			<label v-if="onNameToGuests" class="flex cursor-pointer items-start gap-2 text-xs text-ink-gray-6">
-				<input
-					type="checkbox"
-					class="mt-0.5 rounded"
-					:checked="nameToGuests"
-					data-testid="status-name-to-guests"
-					@change="onNameToGuests($event.target.checked)"
-				/>
-				<span>
-					<span class="font-medium text-ink-gray-8">{{ __("Show my name and photo to guests") }}</span><br />
-					{{ __("Website visitors without an account see them while you are near them on the map.") }}
-				</span>
-			</label>
 		</div>
 	</div>
 </template>
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
-import { Button, FeatherIcon, FormControl } from "frappe-ui"
+import { FeatherIcon } from "frappe-ui"
+import UserAvatar from "@spa/components/UserAvatar.vue"
 import { __ } from "@spa/utils/i18n.js"
 import FlagIcon from "./FlagIcon.vue"
+import { useMovable } from "../composables/useMovable.js"
 import { fromLocalInput, myZone, toLocalInput, tomorrowAt } from "../utils/ophiceTime.js"
 
 const props = defineProps({
+	/** { user, full_name, user_image } */
+	me: { type: Object, default: null },
+	/** The Personal Cockpit ({ route, title, logo }), or null when I may not open it */
+	cockpit: { type: Object, default: null },
 	/** My current status or null */
 	status: { type: Object, default: null },
-	/** async ({ kind, note, until, tz }) => void; throws with a readable message */
+	/** async ({ kind, note, until, tz }) => void; throws with a readable message. The dialog stays open. */
 	onSave: { type: Function, required: true },
 	/** Cockpit spaces open their cockpit when I stop inside (#2076). */
 	autoCockpit: { type: Boolean, default: true },
@@ -183,8 +184,10 @@ const props = defineProps({
 	nameToGuests: { type: Boolean, default: false },
 	/** (on) => void; without it the switch is not shown. */
 	onNameToGuests: { type: Function, default: null },
-	/** Where I clicked my chip, window px: the dialog opens beside it, inside the window */
+	/** Where I clicked my chip, window px: the menu opens beside it, inside the window */
 	at: { type: Object, default: () => ({ x: 0, y: 0 }) },
+	/** What the menus take at the right of the window, px */
+	rightInset: { type: Number, default: 0 },
 	/** My planted flag (#2130), or null, and how it looks while it is not on the map */
 	flag: { type: Object, default: null },
 	flagLook: { type: Object, default: () => ({ color: "red", pattern: "plain" }) },
@@ -192,10 +195,12 @@ const props = defineProps({
 	bell: { type: String, default: "ask" },
 	bellTitle: { type: String, default: "" },
 })
-const emit = defineEmits(["close", "auto-cockpit", "hide", "flag-place", "flag-drag", "bell"])
+const emit = defineEmits(["close", "auto-cockpit", "hide", "flag-place", "flag-drag", "bell", "cockpit"])
 
-// Beside my chip and always whole in the window: its height changes with the timer and the status.
+// Beside my chip and always whole in the window: its height changes with what is chosen. Dragged by
+// its header it stays where it was put, in this browser.
 const card = ref(null)
+const { style, dragging, start, reset } = useMovable("phamos_ophice_my_dialog", card, { fixed: true })
 const height = ref(600)
 let observer = null
 onMounted(() => {
@@ -204,12 +209,19 @@ onMounted(() => {
 	observer.observe(card.value)
 })
 onBeforeUnmount(() => observer?.disconnect())
-const place = computed(() => ({
-	left: `max(8px, min(${props.at.x + 12}px, 100vw - 20rem - 16px))`,
-	top: `max(8px, min(${props.at.y + 12}px, 100vh - ${height.value + 8}px))`,
-}))
+// Right of my chip, or left of it where it would cover the menus at the right (my timer and my
+// priorities stay in view); without room on either side it lies over them.
+const WIDTH = 320
+const place = computed(() => {
+	const { x, y } = props.at
+	const right = x + 12
+	const left = x - 12 - WIDTH
+	const free = (typeof window === "undefined" ? Infinity : window.innerWidth) - props.rightInset - 8
+	const wanted = right + WIDTH > free && left >= 8 ? left : right
+	return { left: `max(8px, min(${wanted}px, 100vw - ${WIDTH + 16}px))`, top: `max(8px, min(${y + 12}px, 100vh - ${height.value + 8}px))` }
+})
 
-// Dragging my flag onto the map (#2130): the dialog lets the map below it take the drop. Not before
+// Dragging my flag onto the map (#2130): the menu lets the map below it take the drop. Not before
 // the drag has begun: the browser would cancel it.
 const draggingFlag = ref(false)
 function onFlagDragStart(event) {
@@ -255,18 +267,40 @@ const kind = ref(props.status?.kind || "")
 const note = ref(props.status?.note || "")
 const backAt = ref(toLocalInput(props.status?.until ? new Date(props.status.until) : inMinutes(60)()))
 const minInput = computed(() => toLocalInput(new Date()))
-const busy = ref(false)
 const error = ref("")
 
-// The note gets the keyboard, so typing never walks the chip around.
 const root = ref(null)
-function focusFirst() {
-	nextTick(() => (root.value?.querySelector("input") || root.value?.querySelector("button"))?.focus())
+/** One click sets it: away for an hour until I say otherwise. */
+function choose(next) {
+	if (next === kind.value) return
+	kind.value = next
+	note.value = ""
+	backAt.value = toLocalInput(inMinutes(60)())
+	save()
+	// The note gets the keyboard, so typing never walks the chip around.
+	if (next) nextTick(() => root.value?.querySelector("input")?.focus())
 }
-watch(kind, focusFirst)
-onMounted(focusFirst)
+function backIn(quick) {
+	backAt.value = toLocalInput(quick.at())
+	save()
+}
+// A date is typed in parts: only the finished one is sent.
+let soon = null
+function saveSoon() {
+	clearTimeout(soon)
+	soon = setTimeout(save, 800)
+}
+onBeforeUnmount(() => clearTimeout(soon))
+// Moving my chip, or another tab of mine, can end the status while this is open.
+watch(
+	() => props.status?.kind || "",
+	(now) => (kind.value = now)
+)
+// Esc closes it right away.
+onMounted(() => card.value?.focus({ preventScroll: true }))
 
 async function save() {
+	clearTimeout(soon)
 	error.value = ""
 	let until = ""
 	if (kind.value === "away") {
@@ -278,14 +312,60 @@ async function save() {
 		}
 		until = date.toISOString()
 	}
-	busy.value = true
 	try {
 		await props.onSave({ kind: kind.value, note: kind.value ? note.value : "", until, tz: zone })
-		emit("close")
 	} catch (e) {
 		error.value = e?.message || __("The status could not be set.")
-	} finally {
-		busy.value = false
+		// The buttons show what is stored.
+		kind.value = props.status?.kind || ""
 	}
 }
+
+const switches = computed(() =>
+	[
+		{
+			id: "auto-cockpit",
+			on: props.autoCockpit,
+			set: (on) => emit("auto-cockpit", on),
+			label: __("Open cockpits in their spaces"),
+			help: __("Stopping in a cockpit space opens that cockpit."),
+		},
+		{
+			id: "hide-details",
+			on: props.hideDetails,
+			set: (on) => emit("hide", on),
+			label: __("Hide my details"),
+			help: __("Others then only see that you are online, not where or on what."),
+		},
+		// Guests see me as an anonymous figure with a phamos mark, unless I switch this on (#2443).
+		props.onNameToGuests && {
+			id: "status-name-to-guests",
+			on: props.nameToGuests,
+			set: props.onNameToGuests,
+			label: __("Show my name and photo to guests"),
+			help: __("Website visitors without an account see them while you are near them on the map."),
+		},
+	].filter(Boolean)
+)
 </script>
+
+<style scoped>
+.status-menu__close {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	width: 1.75rem;
+	height: 1.75rem;
+	border-radius: 0.375rem;
+	color: var(--ink-gray-6);
+}
+.status-menu__close:hover {
+	background: var(--surface-gray-2);
+	color: var(--ink-gray-9);
+}
+.status-menu__day > :deep(*) {
+	border-top: 1px solid var(--outline-gray-1);
+	padding-top: 0.5rem;
+}
+</style>

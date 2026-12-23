@@ -127,6 +127,9 @@
 				v-if="statusOpen && me"
 				:style="{ zIndex: layer('over-cockpit', 2) }"
 				:at="statusAt"
+				:right-inset="cockpitOpen ? 0 : menusCover + todayWidth"
+				:me="me"
+				:cockpit="personalCockpit"
 				:status="me.status"
 				:on-save="saveStatus"
 				:auto-cockpit="autoCockpit"
@@ -142,12 +145,12 @@
 				@flag-place="startFlagPlacing"
 				@flag-drag="onFlagDrag"
 				@bell="clickBell"
+				@cockpit="openPersonalCockpit"
 				@close="statusOpen = false"
 			>
-				<!-- My timesheet timer first, as in the Personal Cockpit (#2101). -->
-				<template #top>
-					<MyTimesheet />
-				</template>
+				<!-- My day; the timer and the priorities are on the map (TodayMenu). -->
+				<MyAppointments />
+				<MyGitlabIssues />
 			</StatusMenu>
 			<!-- The area's chat (#2062), above the mini map. -->
 			<!-- Left column: the people in the meeting huddle above its chat (#2067). -->
@@ -610,7 +613,7 @@
 					class="ophice-chip absolute flex cursor-pointer items-center justify-center"
 					:class="{ 'ophice-chip--lift': lifts[me.user] }"
 					:style="chipStyle(me)"
-					:title="__('{0}: click for your timesheet timer, status, flag and notifications', [me.full_name])"
+					:title="__('{0}: click for your appointments, GitLab issues, status and settings', [me.full_name])"
 					role="button"
 					tabindex="0"
 					data-testid="my-chip"
@@ -916,7 +919,12 @@
 			@background="backgroundInput?.click()"
 			@adjust="adjustingBackground = !adjustingBackground"
 			@remove-background="removeBackground"
-		/>
+		>
+			<!-- My timer and today's priorities (#2489), always in view. -->
+			<template #first>
+				<TodayMenu ref="todayMenu" :size="menuSizes.today" :docked="inTiles" :on-card="onTodayCard" @size="(size) => setMenuSize('today', size)" />
+			</template>
+		</OphiceMenus>
 		<!-- Over an open cockpit (#2074): the office small, with pings and quick replies. -->
 		<MiniMap
 			v-if="cockpitOpen && me"
@@ -973,7 +981,7 @@
 </template>
 
 <script setup>
-import { computed, getCurrentInstance, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue"
+import { computed, getCurrentInstance, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from "vue"
 import { Button, call, FeatherIcon, toast } from "frappe-ui"
 import ChipFigure from "../components/ChipFigure.vue"
 import EncounterBubble from "../components/EncounterBubble.vue"
@@ -1039,7 +1047,9 @@ import PeopleDialog from "../components/PeopleDialog.vue"
 import { useChannelSpaces } from "../composables/useChannelSpaces.js"
 import { useSelectionChat } from "../composables/useSelectionChat.js"
 import StatusMenu from "../components/StatusMenu.vue"
-import MyTimesheet from "../components/MyTimesheet.vue"
+import MyAppointments from "../components/MyAppointments.vue"
+import MyGitlabIssues from "../components/MyGitlabIssues.vue"
+import TodayMenu from "../components/TodayMenu.vue"
 import { __ } from "@spa/utils/i18n.js"
 import { mountPhriend } from "@spa/phriend.js"
 import router from "../router.js"
@@ -1080,6 +1090,14 @@ const barCockpits = computed(() => {
 	const placed = new Set(areas.value.filter((a) => a.kind === "Cockpit" && a.cockpit).map((a) => a.cockpit))
 	return cockpits.value.filter((c) => !placed.has(c.route))
 })
+
+// For the dialog on my own chip (#2490); also when it has a space on the map.
+const personalCockpit = computed(() => cockpits.value.find((c) => c.route === "/personal-cockpit") || null)
+function openPersonalCockpit(cockpit) {
+	statusOpen.value = false
+	openCockpit(cockpit)
+}
+const todayMenu = ref(null)
 
 // Positions are in tile units (floats): the grid is drawn, but movement is free.
 const DIRECTIONS = {
@@ -3082,11 +3100,12 @@ function readFlag(key, fallback) {
 
 // The menus at the right (#2496): each a single icon, a strip of icons, or open with names;
 // remembered in this browser (their places too: useMovable). At first as the sidebar was.
-const MENU_NAMES = ["cockpits", "tools", "view"]
+const MENU_NAMES = ["today", "cockpits", "tools", "view"]
 const MENU_SIZES = ["icon", "strip", "open"]
 const allMenus = (size) => Object.fromEntries(MENU_NAMES.map((name) => [name, size]))
 function readMenuSizes() {
-	const sizes = allMenus(readFlag(SIDEBAR_KEY, false) ? "open" : "strip")
+	// "Today" is there to remind me (#2489): open until I fold it.
+	const sizes = { ...allMenus(readFlag(SIDEBAR_KEY, false) ? "open" : "strip"), today: "open" }
 	try {
 		const stored = JSON.parse(localStorage.getItem(MENUS_KEY) || "{}")
 		for (const name of MENU_NAMES) if (MENU_SIZES.includes(stored?.[name])) sizes[name] = stored[name]
@@ -3123,6 +3142,21 @@ function onMenuCard(name, el, moved) {
 	cardInsets.track(`menu-${name}`, moved ? "free" : "right")(el)
 	cardInsets.measure()
 }
+// "Today" (#2489) sits at the top beside the other menus, so it counts there; in a meeting's tiles
+// it is in their column at the right.
+const todayCard = shallowRef({ el: null, moved: false })
+const onTodayCard = (el, moved) => (todayCard.value = { el, moved })
+watch(
+	() => [todayCard.value, inTiles.value],
+	([{ el, moved }, tiles]) => {
+		cardInsets.track("menu-today", moved ? "free" : tiles ? "right" : "top")(el)
+		cardInsets.measure()
+	},
+	{ flush: "post" }
+)
+const TODAY_PX = { icon: 56, strip: 64, open: 288 }
+/** What it takes from the row at the top, for the bars there. */
+const todayWidth = computed(() => (inTiles.value || todayCard.value.moved ? 0 : TODAY_PX[menuSizes.value.today] + 8))
 /** What the menus at the right cover, in px from the window's edge. */
 const menusCover = computed(() =>
 	Math.max(0, ...MENU_NAMES.map((name) => cardInsets.coveredRight[`menu-${name}`] || 0))
@@ -3131,6 +3165,7 @@ const menusCover = computed(() =>
 const rootStyle = computed(() => ({
 	"--ophice-left-inset": `${CARD_GAP_PX}px`,
 	"--ophice-right-inset": `${menusCover.value + CARD_GAP_PX}px`,
+	"--ophice-today-width": `${todayWidth.value}px`,
 }))
 
 // Who is online and what they show (#2063): chip details, chat menus. No list any more (#2448).
@@ -4300,7 +4335,11 @@ function openFromPing(ping) {
 watch(
 	() => props.cockpitOpen,
 	(open) => {
-		if (!open) pings.value = []
+		if (!open) {
+			pings.value = []
+			// My Day may have changed in there.
+			todayMenu.value?.reload()
+		}
 		nearMe.clear()
 	}
 )
@@ -4724,16 +4763,18 @@ onBeforeUnmount(() => {
    the menus at the right, never under them. */
 .ophice-edit-bar {
 	--bar-left: calc(var(--ophice-left-inset) * 2 + 16rem);
+	--bar-right: calc(var(--ophice-right-inset) + var(--ophice-today-width));
 	left: var(--bar-left);
-	right: var(--ophice-right-inset);
+	right: var(--bar-right);
 	margin-inline: auto;
 	width: max-content;
-	max-width: calc(100% - var(--bar-left) - var(--ophice-right-inset));
+	max-width: calc(100% - var(--bar-left) - var(--bar-right));
 }
 @media (max-width: 799px) {
 	/* No room beside the search: below it. */
 	.ophice-edit-bar {
 		--bar-left: var(--ophice-left-inset);
+		--bar-right: var(--ophice-right-inset);
 		top: 3.75rem;
 	}
 	/* Beside its buttons the hint would be a column of single words. */

@@ -5137,3 +5137,35 @@ You have direct messages,Sie haben Direktnachrichten
 Search the map,Karte durchsuchen
 Flags,Fahnen
 Meeting points,Treffpunkte
+Priorities,Prioritäten
+The timer could not be loaded.,Der Timer konnte nicht geladen werden.
+Open again: {0},Wieder öffnen: {0}
+Done: {0},Erledigt: {0}
+paused,pausiert
+Start the timer for this,Timer dafür starten
+Start the timer for {0},Timer für {0} starten
+Find or add a ToDo,ToDo suchen oder anlegen
+Open ToDos,Offene ToDos
+None found. Enter adds it as a new one.,Nichts gefunden. Enter legt es neu an.
+Put it on today,Auf heute setzen
+Your priorities could not be loaded.,Ihre Prioritäten konnten nicht geladen werden.
+left over,übrig geblieben
+due today,heute fällig
+this week,diese Woche
+Nothing planned for today yet.,Für heute ist noch nichts geplant.
+That did not work.,Das hat nicht geklappt.
+Your calendar is not connected.,Ihr Kalender ist nicht verbunden.
+Your calendar does not answer right now.,Ihr Kalender antwortet gerade nicht.
+all day,ganztägig
+(No title),(Ohne Titel)
+and {0} more,und {0} weitere
+busy until {0},belegt bis {0}
+free until {0},frei bis {0}
+nothing more today,heute nichts mehr
+"GitLab, in work","GitLab, in Arbeit"
+Your GitLab issues could not be loaded.,Ihre GitLab-Issues konnten nicht geladen werden.
+No issue of yours has the label Working.,Keines Ihrer Issues hat das Label Working.
+On today's priorities,In den heutigen Prioritäten
+Put {0} on today,{0} auf heute setzen
+"{0}: click for your appointments, GitLab issues, status and settings","{0}: Klicken für Termine, GitLab-Issues, Status und Einstellungen"
+"This GitLab issue is not assigned to you, or not in work any more.",Dieses GitLab-Issue ist Ihnen nicht zugewiesen oder nicht mehr in Arbeit.

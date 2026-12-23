@@ -6,9 +6,10 @@ import { DRAG_FROM_PX, parsePlace, placeOf, placeStyle } from "../utils/windowPl
 /**
  * @param {string} key  localStorage key
  * @param {import("vue").Ref<HTMLElement>} box  the card; it sits absolute in the map when moved
- * @param {{onMoved?: () => void}} options  onMoved: after a drag or a reset
+ * @param {{onMoved?: () => void, fixed?: boolean}} options  onMoved: after a drag or a reset;
+ *   fixed: the card is placed in the window, not in the map (it can lie over a cockpit)
  */
-export function useMovable(key, box, { onMoved = () => {} } = {}) {
+export function useMovable(key, box, { onMoved = () => {}, fixed = false } = {}) {
 	const place = ref(read())
 	const dragging = ref(false)
 	const size = reactive({ width: 0, height: 0 })
@@ -34,7 +35,7 @@ export function useMovable(key, box, { onMoved = () => {} } = {}) {
 	}
 
 	/** The CSS of a moved card; null while it sits in its own place. */
-	const style = computed(() => (place.value ? { position: "absolute", ...placeStyle(place.value, size) } : null))
+	const style = computed(() => (place.value ? { position: fixed ? "fixed" : "absolute", ...placeStyle(place.value, size) } : null))
 
 	/** pointerdown on the handle. `onButton`: the handle is a button itself (the folded icon). */
 	function start(event, { onButton = false } = {}) {
@@ -71,6 +72,7 @@ export function useMovable(key, box, { onMoved = () => {} } = {}) {
 		onMoved()
 	}
 	function roomOf() {
+		if (fixed) return { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight }
 		return box.value?.offsetParent?.getBoundingClientRect() || null
 	}
 

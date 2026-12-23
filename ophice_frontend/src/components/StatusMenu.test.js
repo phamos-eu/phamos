@@ -5,13 +5,13 @@ import { fileURLToPath } from "node:url"
 import { createSSRApp, h } from "vue"
 import { renderToString } from "@vue/server-renderer"
 
-// #2448: the people list is gone; its two settings live in the status menu, unchanged.
+// #2448: the people list is gone; its two settings live in the dialog on my own chip. Since #2490
+// that is one sheet: nothing folded, nothing behind another button.
 vi.mock("frappe-ui", () => ({
-	Button: { setup: (_, { slots }) => () => h("button", slots.default?.()) },
 	FeatherIcon: { setup: () => () => h("i") },
-	FormControl: { setup: () => () => h("input") },
 }))
-vi.mock("@spa/utils/i18n.js", () => ({ __: (text) => text }))
+vi.mock("@spa/components/UserAvatar.vue", () => ({ default: { setup: () => () => h("i") } }))
+vi.mock("@spa/utils/i18n.js", () => ({ __: (text, args = []) => text.replace(/\{(\d)\}/g, (_, i) => args[i]) }))
 vi.mock("../utils/ophiceTime.js", () => ({
 	fromLocalInput: () => null,
 	myZone: () => "Europe/Berlin",
@@ -20,11 +20,39 @@ vi.mock("../utils/ophiceTime.js", () => ({
 }))
 const HERE = dirname(fileURLToPath(import.meta.url))
 
-async function render(props) {
+async function render(props, slots) {
 	const { default: StatusMenu } = await import("./StatusMenu.vue")
-	return renderToString(createSSRApp(StatusMenu, { status: null, onSave: async () => {}, ...props }))
+	return renderToString(createSSRApp({ render: () => h(StatusMenu, { status: null, onSave: async () => {}, ...props }, slots) }))
 }
 const checked = (html, id) => new RegExp(`<input[^>]*data-testid="${id}"[^>]*checked`).test(html) || new RegExp(`<input[^>]*checked[^>]*data-testid="${id}"`).test(html)
+
+describe("my day in the dialog on my own chip (#2490)", () => {
+	const cockpit = { route: "/personal-cockpit", title: "Personal Cockpit", logo: "x.png" }
+	const day = { default: () => h("p", "slot content") }
+
+	it("shows everything at once: status, my day, the Personal Cockpit, flag, notifications, switches", async () => {
+		const html = await render({ cockpit }, day)
+		expect(html).toContain("slot content")
+		expect(html).toContain("Open Personal Cockpit")
+		for (const id of ["status-away", "status-settings", "flag-button", "encounter-bell"]) expect(html).toContain(`data-testid="${id}"`)
+	})
+
+	it("has no button for a cockpit I may not open", async () => {
+		expect(await render({}, day)).not.toContain("open-personal-cockpit")
+	})
+
+	it("marks my status and offers note and time only where they apply", async () => {
+		const pressed = (html) => html.match(/aria-pressed="true" data-testid="(status-[a-z]+)"/)?.[1]
+		const available = await render({})
+		expect(pressed(available)).toBe("status-available")
+		expect(available).not.toContain("status-note")
+		const brb = await render({ status: { kind: "brb", note: "Coffee" } })
+		expect(pressed(brb)).toBe("status-brb")
+		expect(brb).toContain('value="Coffee"')
+		expect(brb).not.toContain("status-back-at")
+		expect(await render({ status: { kind: "away", until: "2026-10-14T12:00:00Z" } })).toContain("status-back-at")
+	})
+})
 
 describe("status menu settings (#2448)", () => {
 	it("shows both settings with their current values", async () => {
@@ -47,10 +75,11 @@ describe("status menu settings (#2448)", () => {
 		expect(planted).not.toContain('data-testid="flag-button"')
 	})
 
-	it("opens from my chip only, with my timesheet timer in it (#2496)", () => {
+	it("opens from my chip only, with my day in it; the timer is on the map (#2496, #2489)", () => {
 		const page = readFileSync(join(HERE, "../views/Ophice.vue"), "utf8")
 		const menu = page.slice(page.indexOf("<StatusMenu"), page.indexOf("</StatusMenu>"))
-		expect(menu).toContain("<MyTimesheet />")
+		for (const part of ["<MyAppointments />", "<MyGitlabIssues />"]) expect(menu).toContain(part)
+		expect(page).not.toContain("MyTimesheet")
 		for (const wire of ['@flag-place="startFlagPlacing"', '@flag-drag="onFlagDrag"', '@bell="clickBell"', ':at="statusAt"']) expect(menu).toContain(wire)
 		// Dropped on the map, the dragged row is gone before its `dragend`: the drop closes the dialog.
 		expect(page.slice(page.indexOf("function onFlagDrop("), page.indexOf("function upsertFlag("))).toContain("onFlagDrag(false)")

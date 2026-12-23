@@ -1,0 +1,167 @@
+# Copyright (c) 2026, phamos.eu and contributors
+# For license information, please see license.txt
+
+"""My day in Ophice (#2488): priorities, GitLab issues in work, today's appointments.
+
+No request goes to Mailcow: the reader is patched in every calendar test.
+"""
+
+from datetime import date, datetime
+from unittest.mock import patch
+
+import frappe
+from frappe.tests.utils import FrappeTestCase
+from pytz import UTC
+
+from phamos.api import ophice_today
+from phamos.mailcow_integration.caldav import slot_cache
+from phamos.tests.test_cockpits_day_plan import _ensure_user
+
+USER = "ot-a@example.com"
+OTHER = "ot-b@example.com"
+
+
+class TestOphiceToday(FrappeTestCase):
+	def setUp(self):
+		mute = patch("frappe.desk.form.assign_to.notify_assignment")
+		mute.start()
+		self.addCleanup(mute.stop)
+		frappe.set_user("Administrator")
+		_ensure_user(USER)
+		_ensure_user(OTHER)
+		frappe.set_user(USER)
+
+	def tearDown(self):
+		frappe.set_user("Administrator")
+		frappe.db.rollback()
+
+	def _gitlab(self, number, labels="Working", email=USER, **more):
+		"""Straight into the table: the sync's hooks have no part in this."""
+		doc = frappe.get_doc(
+			{
+				"doctype": "GitLab Issue",
+				"issue_id": str(number),
+				"title": f"Issue {number}",
+				"state": "opened",
+				"labels": labels,
+				"assignee_email": email,
+				"issue_url": f"https://git.example.com/{number}",
+				**more,
+			}
+		)
+		doc.name = f"ot-{number}"
+		doc.db_insert()
+		return doc.name
+
+	# priorities
+
+	def test_add_tick_off_and_open_again(self):
+		first = ophice_today.add_priority("Call <b>Ben</b>")["items"][0]
+		self.assertEqual(first["summary"], "Call <b>Ben</b>")
+		self.assertFalse(first["done"])
+		self.assertTrue(ophice_today.set_done(first["todo"])["items"][0]["done"])
+		self.assertEqual(frappe.db.get_value("ToDo", first["todo"], "status"), "Closed")
+		self.assertFalse(ophice_today.set_done(first["todo"], 0)["items"][0]["done"])
+
+	def test_my_other_open_todos_stay_in_reach(self):
+		"""All of them, also without a date, and also once something is planned (PM, 2026-12-23)."""
+
+		def todo(description, **more):
+			return frappe.get_doc({"doctype": "ToDo", "description": description, "allocated_to": USER, **more}).insert().name
+
+		plain = todo("Some day")
+		due = todo("Due", date=frappe.utils.today())
+		todo("Finished", status="Closed")
+		frappe.set_user("Administrator")
+		todo("Not mine", allocated_to=OTHER)
+		frappe.set_user(USER)
+
+		def others(day):
+			return [(s["todo"], s["reason"]) for s in day["suggestions"]]
+
+		self.assertEqual(others(ophice_today.get_today()), [(due, "due_today"), (plain, "")])
+		day = ophice_today.plan_today(due)
+		self.assertEqual([i["todo"] for i in day["items"]], [due])
+		self.assertEqual(others(day), [(plain, "")])
+
+	def test_another_persons_todo_is_refused(self):
+		todo = ophice_today.add_priority("Mine")["items"][0]["todo"]
+		frappe.set_user(OTHER)
+		self.assertRaises(frappe.PermissionError, ophice_today.set_done, todo)
+		self.assertRaises(frappe.PermissionError, ophice_today.plan_today, todo)
+		self.assertEqual(ophice_today.get_today()["items"], [])
+
+	def test_a_task_brings_its_project_for_the_timer(self):
+		frappe.set_user("Administrator")
+		project = frappe.get_all("Project", filters={"status": "Open"}, fields=["name", "project_name"], limit=1)
+		if not project:
+			self.skipTest("no open Project on this site")
+		task = frappe.get_doc({"doctype": "Task", "subject": "OT", "project": project[0].name})
+		task.name = "OT-TASK-1"
+		task.db_insert()
+		todo = frappe.get_doc(
+			{"doctype": "ToDo", "description": "On a task", "allocated_to": USER, "reference_type": "Task", "reference_name": task.name}
+		).insert()
+		frappe.set_user(USER)
+		item = ophice_today.plan_today(todo.name)["items"][0]
+		self.assertEqual((item["task"], item["project"], item["project_name"]), (task.name, project[0].name, project[0].project_name))
+
+	# GitLab
+
+	def test_only_my_open_issues_in_work_by_priority(self):
+		self._gitlab(1, "Working, P:3")
+		self._gitlab(2, "P:1, Working")
+		self._gitlab(3, "Working")
+		self._gitlab(4, "Working, P:2")
+		self._gitlab(5, "Not Working Yet")
+		self._gitlab(6, "Working", email=OTHER)
+		self._gitlab(7, "Working", state="closed")
+		self._gitlab(8, "Working", email=OTHER, gitlab_username="ot-a")
+		self._gitlab(9, "Working", email=None, gitlab_username="ot-a")
+		result = ophice_today.get_gitlab_in_work()
+		self.assertEqual(result["total"], 5)
+		self.assertEqual([(r["issue_id"], r["priority"]) for r in result["rows"]], [("2", 1), ("4", 2), ("1", 3)])
+
+	def test_planning_an_issue_twice_makes_one_todo(self):
+		name = self._gitlab(1)
+		ophice_today.plan_gitlab_issue(name)
+		day = ophice_today.plan_gitlab_issue(name)
+		self.assertEqual([i["summary"] for i in day["items"]], ["Issue 1 (#1)"])
+		self.assertEqual(frappe.db.count("ToDo", {"reference_type": "GitLab Issue", "reference_name": name}), 1)
+		self.assertTrue(ophice_today.get_gitlab_in_work()["rows"][0]["planned"])
+
+	def test_another_persons_issue_cannot_be_planned(self):
+		name = self._gitlab(1, email=OTHER)
+		self.assertRaises(frappe.PermissionError, ophice_today.plan_gitlab_issue, name)
+
+	# appointments
+
+	def test_without_a_calendar_nothing_is_read(self):
+		with patch.object(slot_cache, "get_slots") as read:
+			self.assertEqual(ophice_today.get_appointments()["reason"], "not_connected")
+		read.assert_not_called()
+
+	def test_reads_my_own_mailbox_and_survives_an_error(self):
+		real = frappe.db.exists
+		connected = lambda dt, *a, **k: True if dt == "Mailcow DAV Password" else real(dt, *a, **k)
+		with patch.object(frappe.db, "exists", side_effect=connected), patch.object(slot_cache, "get_slots", return_value=[]) as read:
+			self.assertTrue(ophice_today.get_appointments()["available"])
+			self.assertEqual(read.call_args.args[0], USER)
+			read.side_effect = frappe.ValidationError("down")
+			self.assertEqual(ophice_today.get_appointments()["reason"], "unreachable")
+
+	def test_rest_of_day(self):
+		at = lambda hour, day=14: f"2026-10-{day}T{hour:02d}:00:00+00:00"
+		slot = lambda title, start, end, **more: {"subject": title, "start": start, "end": end, "all_day": False, **more}
+		slots = [
+			slot("over", at(7), at(8)),
+			slot("later", at(14), at(15)),
+			slot("running", at(9), at(11)),
+			slot("tomorrow", at(22), at(23)),
+			slot("trip", at(22, 13), at(22), all_day=True, start_date="2026-10-14", end_date="2026-10-14"),
+			slot("yesterday", at(22, 12), at(22, 13), all_day=True, start_date="2026-10-13", end_date="2026-10-13"),
+		]
+		rows = ophice_today._rest_of_day(
+			slots, date(2026, 10, 14), datetime(2026, 10, 14, 10, tzinfo=UTC), datetime(2026, 10, 14, 22, tzinfo=UTC)
+		)
+		self.assertEqual([r["title"] for r in rows], ["trip", "running", "later"])
