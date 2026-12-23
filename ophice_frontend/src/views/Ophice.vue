@@ -87,7 +87,7 @@
 				</div>
 				<div class="flex items-center justify-between gap-2 border-t border-outline-gray-2 pt-2 text-xs">
 					<span class="text-ink-gray-6">{{ __("Starting zoom for everyone: {0} %", [Math.round((backgroundLayout.zoom || 1) * 100)]) }}</span>
-					<Button size="sm" variant="ghost" :disabled="!background" data-testid="zoom-for-everyone" @click="setLayout({ zoom: mainCam.zoom.value })">
+					<Button size="sm" variant="ghost" :disabled="!background" data-testid="zoom-for-everyone" @click="setLayout({ zoom: Math.round(mainCam.zoom.value * 100) / 100 })">
 						{{ __("Use mine") }}
 					</Button>
 				</div>
@@ -980,7 +980,7 @@ import { useCardInsets } from "../composables/useCardInsets.js"
 import { visibleRect } from "../utils/cardInsets.js"
 import { layer } from "../utils/ophiceLayers.js"
 import { meetingPlaces } from "../utils/meetingPlaces.js"
-import { chipPx, detailLevel, dotPx, imagePlacement, spaceImages } from "../utils/ophiceView.js"
+import { atTile, chipPx, detailLevel, dotPx, imagePlacement, spaceImages } from "../utils/ophiceView.js"
 import FarLayer from "../components/FarLayer.vue"
 import { covered, inLoaded, visibleTiles } from "../utils/ophiceRegions.js"
 import { contains } from "../utils/ophiceShapes.js"
@@ -1639,13 +1639,14 @@ const perimeterList = computed(() => {
 })
 
 function perimeterStyle(chip) {
-	const size = PERIMETER_RADIUS * 2 * tile.value
+	const span = PERIMETER_RADIUS * 2
+	const size = span * tile.value
 	// Centred on the chip's tile centre.
-	const offset = (0.5 - PERIMETER_RADIUS) * tile.value
+	const offset = 0.5 - PERIMETER_RADIUS
 	return {
 		width: `${size}px`,
 		height: `${size}px`,
-		transform: `translate(${chip.x * tile.value + offset}px, ${chip.y * tile.value + offset}px)`,
+		transform: atTile(chip.x + offset, chip.y + offset, span),
 	}
 }
 
@@ -1727,7 +1728,7 @@ function chipStyle(chip) {
 	return {
 		width: `${tile.value}px`,
 		height: `${tile.value}px`,
-		transform: `translate(${chip.x * tile.value}px, ${chip.y * tile.value}px)`,
+		transform: atTile(chip.x, chip.y),
 	}
 }
 
@@ -3559,7 +3560,7 @@ function pinStyle(pin) {
 	return {
 		width: `${tile.value}px`,
 		height: `${tile.value}px`,
-		transform: `translate(${pin.x * tile.value}px, ${pin.y * tile.value}px)`,
+		transform: atTile(pin.x, pin.y),
 		"--pin-hue": ringHue(pin.by),
 	}
 }
@@ -4396,7 +4397,7 @@ function tick(now) {
 	if (jump) {
 		moving.value = true
 		jumpStep(dt)
-		camera().followChip(me.value.x, me.value.y)
+		camera().followChip(me.value.x, me.value.y, { dt })
 		scheduleSave()
 		queueMove()
 		checkEncounters()
@@ -4421,7 +4422,7 @@ function tick(now) {
 		me.value.y = spot.y
 		// The view follows my chip near its edge (#2089); after a wrap it jumps to the other side.
 		if (wrapped) camera().place(me.value.x, me.value.y)
-		else camera().followChip(me.value.x, me.value.y)
+		else camera().followChip(me.value.x, me.value.y, { dt })
 		scheduleSave()
 		queueMove()
 		checkEncounters()
@@ -4443,7 +4444,7 @@ function walkFrame(dt) {
 	moveTo(result.x, result.y)
 	// Ran into a closed area (#2442): the walk ends at its wall.
 	if (!result.arrived && me.value.x === before.x && me.value.y === before.y) result.arrived = true
-	camera().followChip(me.value.x, me.value.y)
+	camera().followChip(me.value.x, me.value.y, { dt })
 	scheduleSave()
 	queueMove()
 	checkEncounters()
@@ -4849,7 +4850,8 @@ onBeforeUnmount(() => {
 	border-color: rgba(74, 222, 128, 0.95);
 	background: rgba(34, 197, 94, 0.24);
 }
-/* Other chips arrive about 8 times a second: glide between the updates. */
+/* Other chips arrive about 8 times a second: glide between the updates. Their transform is in
+   tiles (atTile), so zooming starts no glide. */
 .ophice-chip--remote {
 	transition: transform 130ms linear;
 }

@@ -21,6 +21,20 @@ export const RUBBER_FACTOR = 0.35
 // which is the same for everyone.
 export const MY_CHIP_FACTOR = 1.4
 
+// Tiles are whole 1/64 px: browsers lay boxes out in these steps, so a tile, and a chip placed in
+// tiles (`atTile`), is drawn exactly where the map puts it, also 100 tiles from the corner.
+export const TILE_STEPS = 64
+
+/**
+ * The transform that puts a box `span` tiles wide and high at (x, y), in tiles. In percent of the
+ * box, not in px: when the map zooms, only the box's size changes and the chip is in place at once.
+ * A chip that glides to where it moved (a CSS transition on `transform`) then glides only when it
+ * walks; in px every zoom step started a glide, and the chips trailed behind the map.
+ */
+export function atTile(x, y, span = 1) {
+	return `translate(${(x / span) * 100}%, ${(y / span) * 100}%)`
+}
+
 /** The width of a chip's avatar on a tile of `tile` px; `mine`: my own chip. */
 export function chipPx(tile, mine = false) {
 	return tile * 0.8 * (mine ? MY_CHIP_FACTOR : 1)
@@ -84,11 +98,11 @@ export function fitTile(width, height, cols, rows, pad = 16, min = 4) {
 
 /**
  * The tile that makes the whole map (canvas rows) exactly as tall as the view, rounded up to the
- * next 1/100 px so no dark line is left at the bottom: the map always fills top to bottom.
+ * next 1/64 px so no dark line is left at the bottom: the map always fills top to bottom.
  */
 export function fillHeightTile(height, rows, min = 4) {
 	if (!height || !rows) return 0
-	return Math.max(min, Math.ceil((height / rows) * 100) / 100)
+	return Math.max(min, Math.ceil((height / rows) * TILE_STEPS) / TILE_STEPS)
 }
 
 /** An image of this ratio covering the grid, centred: { left, top, width, height } in tiles. */

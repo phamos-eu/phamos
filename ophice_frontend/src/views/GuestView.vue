@@ -191,7 +191,7 @@
 								<ChipFigure :user="other.user" :label="other.full_name || '?'" :image="other.user_image" :staff="Boolean(other.staff)" />
 							</span>
 						</div>
-						<div class="guest-chip absolute flex items-center justify-center" :style="chipStyle(me)" :title="me.full_name" data-testid="guest-me">
+						<div class="guest-chip guest-chip--me absolute flex items-center justify-center" :style="chipStyle(me)" :title="me.full_name" data-testid="guest-me">
 							<span v-if="beaming" class="guest-beam" aria-hidden="true" />
 							<span class="inline-flex" :class="{ 'guest-drop': beaming }" :style="{ '--chip-scale': chipScale, transform: `scale(${chipScale})` }">
 								<ChipFigure :user="me.user" :label="me.full_name" ring :moving="moving" />
@@ -374,7 +374,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue"
-import { imagePlacement } from "../utils/ophiceView.js"
+import { atTile, imagePlacement } from "../utils/ophiceView.js"
 import { layer } from "../utils/ophiceLayers.js"
 import { visitLeft } from "../utils/guestVisit.js"
 import { useMapCamera } from "../composables/useMapCamera.js"
@@ -593,7 +593,7 @@ function chipStyle(chip) {
 	return {
 		width: `${tile.value}px`,
 		height: `${tile.value}px`,
-		transform: `translate(${chip.x * tile.value}px, ${chip.y * tile.value}px)`,
+		transform: atTile(chip.x, chip.y),
 	}
 }
 
@@ -725,7 +725,7 @@ function tickFrame(now) {
 		me.x = next.x
 		me.y = next.y
 		// My step brings the view back to my chip, also after looking around by hand.
-		cam.followChip(me.x, me.y)
+		cam.followChip(me.x, me.y, { dt })
 		if (now - lastSent > MOVE_EVERY_MS) {
 			lastSent = now
 			call(`${API}.guest_move`, { x: me.x, y: me.y }).catch(() => {})
@@ -1011,6 +1011,10 @@ onBeforeUnmount(() => {
 	left: 0;
 	transition: transform 160ms linear;
 	will-change: transform;
+}
+/* My own chip moves every frame, and the map with it: a glide would trail behind both. */
+.guest-chip--me {
+	transition: none;
 }
 .guest-beam {
 	position: absolute;

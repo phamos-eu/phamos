@@ -501,8 +501,10 @@ function chipStyle(chip, color, mine = false) {
 	return {
 		width: `${size}px`,
 		height: `${size}px`,
-		left: `${(chip.x + 0.5) * t - size / 2}px`,
-		top: `${(chip.y + 0.5) * t - size / 2}px`,
+		// In percent of the grid: zooming moves the dots with the map, without a glide (atTile).
+		left: `${((chip.x + 0.5) / props.cols) * 100}%`,
+		top: `${((chip.y + 0.5) / props.rows) * 100}%`,
+		margin: `${-size / 2}px 0 0 ${-size / 2}px`,
 		background: color,
 	}
 }
@@ -822,6 +824,8 @@ function onContextMenu(event) {
 	transition: left 160ms linear, top 160ms linear;
 }
 .mini-map__chip--me {
+	/* The map moves with my own chip: a glide would trail behind it. */
+	transition: none;
 	box-shadow: 0 0 0 2px #fff, 0 0 6px 2px rgba(59, 130, 246, 0.8);
 	z-index: 1;
 }
