@@ -546,9 +546,9 @@
   {
    "fieldname": "employee",
    "fieldtype": "Link",
-   "label": "Paid by Employee",
+   "label": "Employee",
    "options": "Employee",
-   "description": "The employee who paid privately; an Expense Claim reimburses them."
+   "description": "The employee who handed this receipt in or paid it privately. They see it in the Personal Cockpit, and an Expense Claim made from it reimburses them."
   },
   {
    "fieldname": "expense_claim",

@@ -39,8 +39,16 @@ LIST_FIELDS = (
 	"currency",
 )
 LAYOUT_FIELDTYPES = ("Section Break", "Column Break", "Tab Break", "HTML", "Button", "Heading", "Fold")
-# Shown at the top of the page, or needed only by the form.
-OWN_PLACE_FIELDS = ("title", "status", "cancel_reason", "attachment", "pdf_attachment_choice")
+# Shown elsewhere on the page, or needed only by the form. `employee` is always the reader.
+OWN_PLACE_FIELDS = (
+	"title",
+	"status",
+	"cancel_reason",
+	"employee",
+	"receipt_attached",
+	"attachment",
+	"pdf_attachment_choice",
+)
 MAX_COMMENT = 2000
 # Types a browser may show inside the cockpit. Anything else is offered as a download.
 INLINE_TYPES = ("application/pdf", "image/jpeg", "image/png")
