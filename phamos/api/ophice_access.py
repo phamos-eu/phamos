@@ -14,6 +14,7 @@ edge and sends nothing of what happens inside. Everything here runs on the serve
 draws what it gets.
 """
 
+import hashlib
 import math
 
 import frappe
@@ -338,6 +339,15 @@ OUTSIDE_FIELDS = (
 )
 
 
+def _hide_room(row):
+	"""The call's room name stays on the server (#2445): the page asks join_call for it when it
+	steps in. `call_id` tells the page the room changed, without naming it."""
+	room = row.pop("jitsi_room", None)
+	row.pop("meeting_url", None)
+	row["has_call"] = 1 if room else 0
+	row["call_id"] = hashlib.sha256(f"{row.get('jitsi_domain')}/{room}".encode()).hexdigest()[:12] if room else ""
+
+
 def view_for(areas, user, names=None):
 	"""The areas as this user gets them: whole if they may enter, else only from outside. Each says
 	whether this user may change who may enter it."""
@@ -351,6 +361,7 @@ def view_for(areas, user, names=None):
 		if may_enter(area, user):
 			row = dict(area)
 			row["closed"] = 0
+			_hide_room(row)
 		else:
 			row = {k: area.get(k) for k in OUTSIDE_FIELDS}
 			row["closed"] = 1

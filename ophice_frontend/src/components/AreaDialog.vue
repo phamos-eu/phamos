@@ -296,6 +296,7 @@ const busy = ref("")
 
 // Kinds that need a meeting; a cockpit space's meeting stays optional and empty (#2094).
 const MEETING_KINDS = ["Meeting", "Guest", "Customer meeting"]
+const urlKnown = ref(true)
 const readyUrl = ref("")
 watch(kind, (value) => {
 	if (!readyUrl.value) return
@@ -324,13 +325,28 @@ watch(
 		startDate.value = area?.start_date || ""
 		endDate.value = area?.end_date || ""
 		url.value = area?.meeting_url || ""
+		// An existing call's link loads on its own (#2445); until then a save leaves it alone.
+		urlKnown.value = !(area?.name && area.has_call)
 		chatMode.value = area?.chat_mode || "Saved"
 		error.value = ""
 		readyUrl.value = ""
 		if (area && !area.name) prefillMeetingUrl(area)
+		if (area?.name && area.has_call) loadMeetingUrl(area)
 	},
 	{ immediate: true }
 )
+
+/** The map carries no room names (#2445): the link of an existing area comes on its own. */
+async function loadMeetingUrl(area) {
+	try {
+		const link = await call("phamos.api.ophice.area_meeting_url", { area: area.name })
+		if (props.area !== area) return
+		if (!url.value) url.value = link || ""
+		urlKnown.value = true
+	} catch {
+		// Not mine to see: the field stays empty and the meeting stays as it is.
+	}
+}
 
 /** A new space comes with a ready meeting URL with a random room (#2094); it stays editable. */
 async function prefillMeetingUrl(area) {
@@ -353,7 +369,7 @@ async function save() {
 			...props.area,
 			kind: kind.value,
 			title: title.value,
-			meeting_url: kind.value === "Start" || kind.value === "Phriend" ? "" : url.value,
+			meeting_url: kind.value === "Start" || kind.value === "Phriend" ? "" : urlKnown.value ? url.value : undefined,
 			chat_mode: chatMode.value,
 			cockpit: kind.value === "Cockpit" ? cockpit.value : "",
 			...(channelLoaded.value ? { raven_channel: channel.value } : {}),

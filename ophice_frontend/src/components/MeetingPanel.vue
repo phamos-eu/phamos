@@ -215,7 +215,7 @@
 			</div>
 		</div>
 		<VideoCall
-			v-else
+			v-else-if="area.jitsi_room"
 			class="min-h-0 flex-1"
 			fill
 			:domain="area.jitsi_domain"
@@ -253,7 +253,7 @@ const props = defineProps({
 	snapped: { type: Boolean, default: false },
 	/** In the big tile (no "make big" button then). */
 	big: { type: Boolean, default: true },
-	/** { title, jitsi_domain, jitsi_room } */
+	/** { title, jitsi_domain, jitsi_room } (the room once join_call answered, #2445) */
 	area: { type: Object, required: true },
 	displayName: { type: String, default: "" },
 	/** Size of the stage the window lives in, px */

@@ -157,7 +157,8 @@ class OphiceAccessTestCase(FrappeTestCase):
 		# The owner gets it whole.
 		frappe.set_user(OWNER)
 		[mine] = [a for a in ophice._public_areas() if a["name"] == self.vault]
-		self.assertEqual((mine["closed"], mine["jitsi_room"], mine["can_set_access"]), (0, "VaultRoom", 1))
+		# Inside it whole, but the call's room comes from join_call (#2445).
+		self.assertEqual((mine["closed"], mine["has_call"], mine["can_set_access"]), (0, 1, 1))
 
 	def test_stepping_in_tells_outsiders_the_chip_is_gone(self):
 		ophice._store_view(PLAIN, (0, 0, 1, 1))

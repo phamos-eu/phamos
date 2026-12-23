@@ -2629,7 +2629,7 @@ function areaAt(chip) {
 				MEETING_KINDS.includes(a.kind || "Meeting") &&
 				// A cockpit or meeting space only has a meeting when it has a link (#2076); a meeting
 				// space may just hold a channel's chat.
-				(!["Cockpit", "Meeting"].includes(a.kind || "Meeting") || a.jitsi_room) &&
+				(!["Cockpit", "Meeting"].includes(a.kind || "Meeting") || a.has_call) &&
 				contains(a, cx, cy)
 		) || null
 	)
@@ -2637,7 +2637,7 @@ function areaAt(chip) {
 
 /** Inside a meeting space with a call (Jitsi link): no encounters there, the space's call and chat collide with them. */
 function inCallArea(chip) {
-	return !!areaAt(chip)?.jitsi_room
+	return !!areaAt(chip)?.has_call
 }
 
 // Who stands in which area, from the chips on the map (#2067): the sidebar groups and colours by it.
@@ -2706,6 +2706,21 @@ function joinAreaIfInside() {
 	const area = areaAt(me.value)
 	if (!area || meetingArea.value?.name === area.name || meetingLeftHere === area.name) return
 	meetingArea.value = area
+	if (area.has_call) fetchCallRoom(area)
+}
+
+/** The room of the call I step into comes from the server, only for someone inside (#2445). */
+async function fetchCallRoom(area) {
+	try {
+		// The server checks where it last saw me: tell it first, as for an encounter.
+		await call(`${API}.move`, { x: round(me.value.x), y: round(me.value.y) })
+		const room = await call(`${API}.join_call`, { area: area.name })
+		// Still in that area, and it was not changed meanwhile.
+		if (meetingArea.value?.name !== area.name || meetingArea.value.call_id !== area.call_id) return
+		meetingArea.value = { ...meetingArea.value, jitsi_domain: room.jitsi_domain, jitsi_room: room.jitsi_room }
+	} catch (e) {
+		if (meetingArea.value?.name === area.name) toast.error(errorText(e) || __("The call could not be joined."))
+	}
 }
 
 function leaveMeetingIfOutside() {
@@ -3658,9 +3673,9 @@ function setAreas(list) {
 	// The area I am meeting in was changed or deleted by someone.
 	if (meetingArea.value) {
 		const same = areas.value.find((a) => a.name === meetingArea.value.name)
-		if (!same || same.jitsi_room !== meetingArea.value.jitsi_room || same.jitsi_domain !== meetingArea.value.jitsi_domain) {
+		if (!same || same.call_id !== meetingArea.value.call_id || same.jitsi_domain !== meetingArea.value.jitsi_domain) {
 			meetingArea.value = null
-		} else meetingArea.value = same
+		} else meetingArea.value = { ...same, jitsi_room: meetingArea.value.jitsi_room }
 	}
 }
 
