@@ -82,6 +82,8 @@ class _Draft(_Record):
 		self.to_time = None
 		self.actual_time = hours * 3600
 		self.percent_billable = percent_billable
+		# 100 %: the billable hours are the same with Value Add in billing on or off (#1746).
+		self.value_add = 100
 		self.docstatus = docstatus
 		self.flags = frappe._dict()
 		self.submitted = False
@@ -111,7 +113,7 @@ class TestTimeLimitDialogActions(FrappeTestCase):
 	def test_available_hours_lowers_the_billable_share(self):
 		record = _Draft(hours=4, percent_billable="100")
 		self._call(tr.submit_at_available_hours, record, used_hours=7)
-		self.assertEqual((record.percent_billable, record.submitted), ("75", True))
+		self.assertEqual((record.percent_billable, record.submitted), (75, True))
 
 	def test_available_hours_never_raises_a_record_within_the_limit(self):
 		record = _Draft(hours=4, percent_billable="50")

@@ -87,7 +87,7 @@
 				</div>
 				<div class="flex items-center justify-between gap-2 border-t border-outline-gray-2 pt-2 text-xs">
 					<span class="text-ink-gray-6">{{ __("Starting zoom for everyone: {0} %", [Math.round((backgroundLayout.zoom || 1) * 100)]) }}</span>
-					<Button size="sm" variant="ghost" :disabled="!background" data-testid="zoom-for-everyone" @click="setLayout({ zoom: mainCam.zoom.value })">
+					<Button size="sm" variant="ghost" :disabled="!background" data-testid="zoom-for-everyone" @click="setLayout({ zoom: Math.round(mainCam.zoom.value * 100) / 100 })">
 						{{ __("Use mine") }}
 					</Button>
 				</div>
@@ -115,6 +115,7 @@
 				:window-closed="meetingWindowClosed"
 				@update:rect="(rect) => (cockpitOpen ? setFloatRect(rect) : setMeetingRect(rect))"
 				@leave="leaveMeeting(true)"
+				@retry-call="retryCallRoom"
 				@popout="popOut"
 				@bring-back="bringBack"
 				@float="floatMeeting"
@@ -131,6 +132,8 @@
 				:on-save="saveStatus"
 				:auto-cockpit="autoCockpit"
 				:hide-details="hideDetails"
+				:name-to-guests="nameToGuests"
+				:on-name-to-guests="guestsOpenFloor ? setNameToGuests : null"
 				@auto-cockpit="setAutoCockpit"
 				@hide="setHideDetails"
 				@close="statusOpen = false"
@@ -234,7 +237,7 @@
 				/>
 			</div>
 			</Teleport>
-			<AreaDialog :area="areaDraft" :can-edit-map="canEditMap" :on-save="saveArea" :on-delete="deleteArea" @close="areaDraft = null" />
+			<AreaDialog :area="areaDraft" :can-edit-map="canEditMap" :can-set-access="canSetAccess" :on-save="saveArea" :on-delete="deleteArea" @close="areaDraft = null" />
 			<!-- Claiming my space (#2437): the suggested spot pulses on the map until I confirm. -->
 			<div
 				v-if="claimSpot"
@@ -977,10 +980,11 @@ import { useCardInsets } from "../composables/useCardInsets.js"
 import { visibleRect } from "../utils/cardInsets.js"
 import { layer } from "../utils/ophiceLayers.js"
 import { meetingPlaces } from "../utils/meetingPlaces.js"
-import { chipPx, detailLevel, dotPx, imagePlacement, spaceImages } from "../utils/ophiceView.js"
+import { atTile, chipPx, detailLevel, dotPx, imagePlacement, spaceImages } from "../utils/ophiceView.js"
 import FarLayer from "../components/FarLayer.vue"
 import { covered, inLoaded, visibleTiles } from "../utils/ophiceRegions.js"
 import { contains } from "../utils/ophiceShapes.js"
+import { inWall, throughWalls } from "../utils/ophiceWalls.js"
 import { myZone } from "../utils/ophiceTime.js"
 import { ringHue } from "../utils/ophiceColor.js"
 import { openFloatingWindow } from "../utils/pip.js"
@@ -989,6 +993,7 @@ import { areaUnder, isTyping, isWalkKey, walkedOut } from "../utils/ophiceWalkOu
 import { opensSearch } from "../utils/personSearch.js"
 import { readBubbleSize } from "../utils/bubbleSize.js"
 import { slideOff } from "../utils/ophiceStep.js"
+import { edgeOrigin, edgeSpot, isInside } from "../utils/edgeMarkers.js"
 import { clampSpot, isDoubleClick, keepsContextMenu, spotAt, walkGesture, walkStep } from "../utils/ophiceWalk.js"
 import { bellState, createEncounterAlert } from "../utils/encounterAlert.js"
 import {
@@ -997,6 +1002,7 @@ import {
 	encounterCallWindowName,
 	encounterOpening,
 	jitsiCallUrl,
+	joinCallFailure,
 	resizeCall,
 	splitCall,
 } from "../utils/ophiceCall.js"
@@ -1634,13 +1640,14 @@ const perimeterList = computed(() => {
 })
 
 function perimeterStyle(chip) {
-	const size = PERIMETER_RADIUS * 2 * tile.value
+	const span = PERIMETER_RADIUS * 2
+	const size = span * tile.value
 	// Centred on the chip's tile centre.
-	const offset = (0.5 - PERIMETER_RADIUS) * tile.value
+	const offset = 0.5 - PERIMETER_RADIUS
 	return {
 		width: `${size}px`,
 		height: `${size}px`,
-		transform: `translate(${chip.x * tile.value + offset}px, ${chip.y * tile.value + offset}px)`,
+		transform: atTile(chip.x + offset, chip.y + offset, span),
 	}
 }
 
@@ -1722,7 +1729,7 @@ function chipStyle(chip) {
 	return {
 		width: `${tile.value}px`,
 		height: `${tile.value}px`,
-		transform: `translate(${chip.x * tile.value}px, ${chip.y * tile.value}px)`,
+		transform: atTile(chip.x, chip.y),
 	}
 }
 
@@ -2083,9 +2090,10 @@ const awayOver = (o) => !o.status?.until || Date.parse(o.status.until) + AWAY_GR
 function onRemoteMove(message) {
 	const other = others.value.find((o) => o.user === message?.user)
 	// A move from someone not on my grid yet (missed their join): ask for the full picture.
-	if (!other) return message?.user && message.user !== me.value?.user ? refreshOthers() : null
-	// Walked out of my regions (#2432): their next moves won't come, so the chip goes now.
-	if (!inLoaded(loadedRegions.value, message.x, message.y, regionSize)) {
+	if (!other) return message?.user && message.user !== me.value?.user && !message.gone ? refreshOthers() : null
+	// Walked out of my regions (#2432), or into an area closed to me (#2442, `gone`): their next
+	// moves won't come, so the chip goes now.
+	if (message.gone || !inLoaded(loadedRegions.value, message.x, message.y, regionSize)) {
 		others.value = others.value.filter((o) => o !== other)
 		lastSeen.delete(other.user)
 		return checkEncounters()
@@ -2510,10 +2518,24 @@ function errorText(e) {
 // --- Meeting areas (#2060).
 
 const areas = ref([])
+// The areas I may not enter (#2442): the server sends them as outline and name only.
+const walls = computed(() => areas.value.filter((a) => a.closed))
 const editingAreas = ref(false)
 const areaDraft = ref(null)
 // Spaces (#2436): land with owners that areas lie in; map editors draw them in edit mode.
 const spaces = ref([])
+// Who may enter (#2442): Map Editors and the owners of the area's space change it. A stored area
+// says so itself; a new one goes by the space its middle lies in.
+const canSetAccess = computed(() => {
+	const draft = areaDraft.value
+	if (!draft) return false
+	if (draft.name) return Boolean(draft.can_set_access)
+	if (canEditMap.value) return true
+	const cx = draft.x + draft.width / 2
+	const cy = draft.y + draft.height / 2
+	const space = spaces.value.find((sp) => cx >= sp.x && cx <= sp.x + sp.width && cy >= sp.y && cy <= sp.y + sp.height)
+	return Boolean(space?.owners?.some((o) => o.user === me.value?.user))
+})
 const spaceSizes = ref({})
 const spaceDraft = ref(null)
 // My space I ask more room for (#2438), or null.
@@ -2617,10 +2639,11 @@ function areaAt(chip) {
 	return (
 		areas.value.find(
 			(a) =>
+				!a.closed &&
 				MEETING_KINDS.includes(a.kind || "Meeting") &&
 				// A cockpit or meeting space only has a meeting when it has a link (#2076); a meeting
 				// space may just hold a channel's chat.
-				(!["Cockpit", "Meeting"].includes(a.kind || "Meeting") || a.jitsi_room) &&
+				(!["Cockpit", "Meeting"].includes(a.kind || "Meeting") || a.has_call) &&
 				contains(a, cx, cy)
 		) || null
 	)
@@ -2628,7 +2651,7 @@ function areaAt(chip) {
 
 /** Inside a meeting space with a call (Jitsi link): no encounters there, the space's call and chat collide with them. */
 function inCallArea(chip) {
-	return !!areaAt(chip)?.jitsi_room
+	return !!areaAt(chip)?.has_call
 }
 
 // Who stands in which area, from the chips on the map (#2067): the sidebar groups and colours by it.
@@ -2658,7 +2681,7 @@ function cockpitSpaceAt(chip) {
 	if (!chip) return null
 	const cx = chip.x + 0.5
 	const cy = chip.y + 0.5
-	return areas.value.find((a) => a.kind === "Cockpit" && contains(a, cx, cy)) || null
+	return areas.value.find((a) => a.kind === "Cockpit" && !a.closed && contains(a, cx, cy)) || null
 }
 
 function openCockpitSpace() {
@@ -2697,6 +2720,36 @@ function joinAreaIfInside() {
 	const area = areaAt(me.value)
 	if (!area || meetingArea.value?.name === area.name || meetingLeftHere === area.name) return
 	meetingArea.value = area
+	if (area.has_call) fetchCallRoom(area)
+}
+
+/** The room of the call I step into comes from the server, only for someone inside (#2445). A
+ * refusal or a failure shows in the panel with "Try again"; a failure (network, server) is retried
+ * twice by itself, a refusal never: it would only be refused again. */
+let callRetry = null
+async function fetchCallRoom(area, attempt = 0) {
+	clearTimeout(callRetry)
+	const stillHere = () => meetingArea.value?.name === area.name && meetingArea.value.call_id === area.call_id
+	if (stillHere() && meetingArea.value.call_error) meetingArea.value = { ...meetingArea.value, call_error: "" }
+	try {
+		// The server checks where it sees me: my spot goes with the request.
+		const room = await call(`${API}.join_call`, { area: area.name, x: round(me.value.x), y: round(me.value.y) })
+		// Still in that area, and it was not changed meanwhile.
+		if (!stillHere()) return
+		meetingArea.value = { ...meetingArea.value, jitsi_domain: room.jitsi_domain, jitsi_room: room.jitsi_room, call_error: "" }
+	} catch (e) {
+		if (!stillHere()) return
+		const { retryIn } = joinCallFailure(e, attempt)
+		if (retryIn) {
+			callRetry = setTimeout(() => stillHere() && fetchCallRoom(meetingArea.value, attempt + 1), retryIn)
+			return
+		}
+		meetingArea.value = { ...meetingArea.value, call_error: errorText(e) || __("The call could not be joined.") }
+	}
+}
+
+function retryCallRoom() {
+	if (meetingArea.value?.has_call && !meetingArea.value.jitsi_room) fetchCallRoom(meetingArea.value)
 }
 
 function leaveMeetingIfOutside() {
@@ -2707,6 +2760,7 @@ function leaveMeetingIfOutside() {
 
 function leaveMeeting(byChoice) {
 	const left = meetingArea.value
+	clearTimeout(callRetry)
 	closeMeetingPip()
 	// Leaving the space ends the call, also in its own window (PM, 2026-11-22).
 	if (poppedOut.value) closeMeetingWindow()
@@ -3256,7 +3310,7 @@ function onChipContextMenu(other, event) {
 
 // Edge markers: everyone off the visible map (PM, 2026-11-23), and the meeting points. The
 // selected and the ones glowing right now stand out. The farther away, the smaller the marker.
-const EDGE_MARGIN = 24
+// They lie on the line from my chip (utils/edgeMarkers.js).
 const EDGE_GROUP_PX = 30
 // Tiles beyond the edge at which a marker reaches its smallest size.
 const EDGE_FAR_TILES = 30
@@ -3278,23 +3332,17 @@ const edgeMarkers = computed(() => {
 	for (const pin of visiblePins.value) {
 		targets.push({ key: `pin:${pin.by}`, kind: "pin", x: pin.x + 0.5, y: pin.y + 0.5, hue: ringHue(pin.by), title: __("Meeting point · {0}", [pin.by_name]) })
 	}
-	const cx = part.left + width / 2
-	const cy = part.top + height / 2
+	const origin = edgeOrigin(part, mainCam.toView(me.value.x + 0.5, me.value.y + 0.5))
 	const placed = []
 	for (const target of targets) {
 		const at = mainCam.toView(target.x, target.y)
-		if (at.x >= part.left && at.x <= part.left + width && at.y >= part.top && at.y <= part.top + height) continue
-		const dx = at.x - cx
-		const dy = at.y - cy
-		// Along the line from the middle of the view to them, up to the edge.
-		const reach = Math.min((width / 2 - EDGE_MARGIN) / Math.max(Math.abs(dx), 1e-6), (height / 2 - EDGE_MARGIN) / Math.max(Math.abs(dy), 1e-6))
-		const x = cx + dx * reach
-		const y = cy + dy * reach
+		if (isInside(part, at)) continue
+		const { x, y, angle } = edgeSpot(part, origin, at)
 		// How far beyond the edge, in tiles: the farther, the smaller.
 		const far = Math.hypot(at.x - x, at.y - y) / tile.value
 		const min = target.picked || target.kind === "pin" ? EDGE_MIN_SCALE_PICKED : EDGE_MIN_SCALE
 		const scale = Math.max(min, 1 - ((1 - min) * far) / EDGE_FAR_TILES)
-		placed.push({ ...target, at: { x, y }, angle: (Math.atan2(dy, dx) * 180) / Math.PI, far, scale })
+		placed.push({ ...target, at: { x, y }, angle, far, scale })
 	}
 	// The picked and the nearest first: they lead a group of markers that meet at the edge.
 	placed.sort((a, b) => Number(Boolean(b.picked)) - Number(Boolean(a.picked)) || a.far - b.far)
@@ -3383,6 +3431,11 @@ function goToPin(pin) {
 
 function travelTo(spot, mode) {
 	if (!me.value || lifting) return
+	// Someone inside an area closed to me (#2442): no way in, so no flight that stops at its wall.
+	if (inWall(walls.value, spot.x, spot.y)) {
+		toast({ title: __("You may not enter this area."), icon: "lock" })
+		return
+	}
 	chatWith.value = null
 	stopTravel()
 	stopWalk()
@@ -3502,7 +3555,7 @@ function pinStyle(pin) {
 	return {
 		width: `${tile.value}px`,
 		height: `${tile.value}px`,
-		transform: `translate(${pin.x * tile.value}px, ${pin.y * tile.value}px)`,
+		transform: atTile(pin.x, pin.y),
 		"--pin-hue": ringHue(pin.by),
 	}
 }
@@ -3639,12 +3692,19 @@ function nameOf(user) {
 
 function setAreas(list) {
 	areas.value = list || []
+	// An area just closed to me (#2442): the people inside are no longer mine to see.
+	if (walls.value.length) others.value = others.value.filter((o) => o.dummy || !inWall(walls.value, o.x, o.y))
 	// The area I am meeting in was changed or deleted by someone.
 	if (meetingArea.value) {
 		const same = areas.value.find((a) => a.name === meetingArea.value.name)
-		if (!same || same.jitsi_room !== meetingArea.value.jitsi_room || same.jitsi_domain !== meetingArea.value.jitsi_domain) {
+		if (!same || same.call_id !== meetingArea.value.call_id || same.jitsi_domain !== meetingArea.value.jitsi_domain) {
+			// A popped-out call would stay in the old room.
+			if (poppedOut.value) {
+				closeMeetingWindow()
+				poppedOut.value = null
+			}
 			meetingArea.value = null
-		} else meetingArea.value = same
+		} else meetingArea.value = { ...same, jitsi_room: meetingArea.value.jitsi_room, call_error: meetingArea.value.call_error }
 	}
 }
 
@@ -3667,6 +3727,8 @@ async function saveArea(values) {
 			...("raven_channel" in values ? { raven_channel: values.raven_channel || "" } : {}),
 			// Only from the dialog (#2439): moving or resizing keeps the dates.
 			...("start_date" in values ? { start_date: values.start_date || "", end_date: values.end_date || "" } : {}),
+			// Only from the dialog, for who may change it (#2442): moving or resizing keeps who may enter.
+			...(values.access ? { who_may_enter: values.access.who, enter_roles: JSON.stringify(values.access.roles || []) } : {}),
 		})
 	} catch (e) {
 		throw new Error(errorText(e) || __("The area could not be saved."))
@@ -3776,6 +3838,20 @@ watch(
 	() => channelChats.reload()
 )
 onBeforeUnmount(() => channelChats.stop())
+
+// Whether guests see my name and photo (#2443): off by default, from the status menu.
+const nameToGuests = ref(false)
+// Only offered while guests walk the open floor (Ophice Settings).
+const guestsOpenFloor = ref(false)
+async function setNameToGuests(on) {
+	nameToGuests.value = on
+	try {
+		await call(`${API}.set_name_to_guests`, { on: on ? 1 : 0 })
+	} catch (e) {
+		nameToGuests.value = !on
+		toast.error(errorText(e) || __("The setting could not be saved."))
+	}
+}
 
 async function saveStatus(values) {
 	try {
@@ -3963,11 +4039,20 @@ function heartbeat() {
 	if (!me.value) return
 	const first = !beatOnce
 	beatOnce = true
-	call(`${API}.heartbeat`, { x: round(me.value.x), y: round(me.value.y) })
+	const sent = { x: round(me.value.x), y: round(me.value.y) }
+	call(`${API}.heartbeat`, sent)
 		.then((chip) => {
 			// Back on the map after dropping off (sleep, lost connection): beamed in again. The
 			// first beat after loading is the beam the page already showed.
 			if (chip?.beam && !first && me.value && !beams[me.value.user]) playBeam(me.value.user)
+			// The server put my chip elsewhere: an area closed to me while I stood in it (#2442).
+			// Compared with what was sent, not where the chip is now: it may have walked on meanwhile.
+			if (chip && me.value && (Math.abs(chip.x - sent.x) > 0.01 || Math.abs(chip.y - sent.y) > 0.01)) {
+				me.value.x = chip.x
+				me.value.y = chip.y
+				camera().followChip(me.value.x, me.value.y)
+				leaveMeetingIfOutside()
+			}
 		})
 		.catch(() => {})
 	pruneOthers()
@@ -4274,9 +4359,13 @@ function jumpStep(dt) {
 }
 
 function moveTo(x, y) {
-	me.value.x = Math.max(0, Math.min(me.value.cols - 1, x))
-	me.value.y = Math.max(0, Math.min(me.value.rows - 1, y))
+	const to = { x: Math.max(0, Math.min(me.value.cols - 1, x)), y: Math.max(0, Math.min(me.value.rows - 1, y)) }
+	// Areas closed to me (#2442) are walls: the chip stops at their edge or slides along it.
+	const spot = throughWalls(walls.value, me.value, to)
+	me.value.x = spot.x
+	me.value.y = spot.y
 }
+
 
 function tick(now) {
 	let dt = Math.min(0.05, (now - lastTime) / 1000)
@@ -4303,6 +4392,7 @@ function tick(now) {
 	if (jump) {
 		moving.value = true
 		jumpStep(dt)
+		camera().followChip(me.value.x, me.value.y, { dt })
 		scheduleSave()
 		queueMove()
 		checkEncounters()
@@ -4320,12 +4410,14 @@ function tick(now) {
 		const x = rawX < 0 ? maxX : rawX > maxX ? 0 : rawX
 		const y = rawY < 0 ? maxY : rawY > maxY ? 0 : rawY
 		const wrapped = x !== rawX || y !== rawY
-		// Other chips are no obstacle (#2356): walk over them.
-		me.value.x = x
-		me.value.y = y
+		// Other chips are no obstacle (#2356): walk over them. Closed areas are (#2442).
+		// A wrap into a wall does not happen: the chip stays at the edge.
+		const spot = wrapped && inWall(walls.value, x, y) ? { x: me.value.x, y: me.value.y } : throughWalls(walls.value, me.value, { x, y })
+		me.value.x = spot.x
+		me.value.y = spot.y
 		// The view follows my chip near its edge (#2089); after a wrap it jumps to the other side.
 		if (wrapped) camera().place(me.value.x, me.value.y)
-		else camera().followChip(me.value.x, me.value.y)
+		else camera().followChip(me.value.x, me.value.y, { dt })
 		scheduleSave()
 		queueMove()
 		checkEncounters()
@@ -4343,8 +4435,11 @@ function walkFrame(dt) {
 	// Other chips are no obstacle (#2356): the walk goes over them.
 	const result = walkStep(me.value, target, (walkRun ? SHIFT_SPEED : SPEED) * dt)
 	moving.value = !result.arrived
+	const before = { x: me.value.x, y: me.value.y }
 	moveTo(result.x, result.y)
-	camera().followChip(me.value.x, me.value.y)
+	// Ran into a closed area (#2442): the walk ends at its wall.
+	if (!result.arrived && me.value.x === before.x && me.value.y === before.y) result.arrived = true
+	camera().followChip(me.value.x, me.value.y, { dt })
 	scheduleSave()
 	queueMove()
 	checkEncounters()
@@ -4420,6 +4515,8 @@ onMounted(async () => {
 		canEditMap.value = Boolean(data.can_edit_map)
 		autoCockpit.value = data.auto_cockpit !== false
 		encounterDelay = encounterDelayMs(data.encounter_delay)
+		nameToGuests.value = Boolean(data.name_to_guests)
+		guestsOpenFloor.value = Boolean(data.guests_open_floor)
 		for (const notice of data.notices || []) upsertNotice(notice)
 		pins.value = data.pins || []
 		flags.value = data.flags || []
@@ -4748,7 +4845,8 @@ onBeforeUnmount(() => {
 	border-color: rgba(74, 222, 128, 0.95);
 	background: rgba(34, 197, 94, 0.24);
 }
-/* Other chips arrive about 8 times a second: glide between the updates. */
+/* Other chips arrive about 8 times a second: glide between the updates. Their transform is in
+   tiles (atTile), so zooming starts no glide. */
 .ophice-chip--remote {
 	transition: transform 130ms linear;
 }

@@ -204,7 +204,7 @@ def reuse(kind, name, start_date=None, end_date=None, x=None, y=None):
 		doc.save(ignore_permissions=True)
 		if dx or dy:
 			ophice_spaces.move_areas_along(doc.name, dx, dy)
-	ophice._publish(ophice.EVENT_AREAS, {"areas": ophice._public_areas()})
+	ophice._publish_areas()
 	return doc.name
 
 
@@ -250,5 +250,5 @@ def publish_day():
 	"""Daily, just after midnight: planned areas and spaces turn up, ended ones leave, on every
 	open map without a reload (hooks.py scheduler)."""
 	ophice = _ophice()
-	frappe.publish_realtime(ophice.EVENT_AREAS, {"areas": ophice._public_areas()}, after_commit=True)
+	ophice._publish_areas(after_commit=True)
 	ophice_spaces.publish()

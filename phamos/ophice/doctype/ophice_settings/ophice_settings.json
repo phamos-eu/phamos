@@ -19,7 +19,9 @@
   "section_department",
   "department_width",
   "column_break_department",
-  "department_height"
+  "department_height",
+  "section_guests",
+  "guests_open_floor"
  ],
  "fields": [
   {
@@ -122,11 +124,23 @@
    "default": "25",
    "non_negative": 1,
    "reqd": 1
+  },
+  {
+   "fieldname": "section_guests",
+   "fieldtype": "Section Break",
+   "label": "Guests"
+  },
+  {
+   "fieldname": "guests_open_floor",
+   "fieldtype": "Check",
+   "label": "Guests walk the open floor",
+   "default": "0",
+   "description": "On: guests walk everywhere that is open to everyone, not only in the guest area; employees stay anonymous to them unless they show their name (#2443). Two guests can also talk privately if both agree (#2444). Keep it off on production until the privacy questions of #2418 are answered."
   }
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-21 10:00:00.000000",
+ "modified": "2026-12-23 19:00:00.000000",
  "modified_by": "Administrator",
  "module": "Ophice",
  "name": "Ophice Settings",

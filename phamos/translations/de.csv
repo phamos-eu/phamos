@@ -2914,7 +2914,9 @@ Drag your chip to the entrance to come in,"Ziehen Sie Ihren Chip zum Eingang, um
 Your chip: drag it to the entrance,Ihr Chip: zum Eingang ziehen
 Tell us your name first.,Bitte zuerst Ihren Namen angeben.
 Coming in…,Sie kommen herein …
+"Privacy: we use your name and where your chip stands only for this visit. Chats are not stored for long. Another visitor sees your name only if you both agree to talk; that chat is between the two of you, phamos does not read it, and it is deleted when one of you ends it or leaves. Video runs through Jitsi. Your visit ends when you close this page or click “End my visit”, after 12 hours at the latest.","Datenschutz: Ihren Namen und den Ort Ihres Chips verwenden wir nur für diesen Besuch. Chats werden nicht lange gespeichert. Ein anderer Besucher sieht Ihren Namen nur, wenn Sie beide einem Gespräch zustimmen; dieser Chat ist nur zwischen Ihnen beiden, phamos liest ihn nicht, und er wird gelöscht, sobald einer von Ihnen ihn beendet oder geht. Video läuft über Jitsi. Ihr Besuch endet, wenn Sie diese Seite schließen oder auf „Besuch beenden“ klicken, spätestens nach 12 Stunden."
 "Privacy: we use your name and where your chip stands only for this visit. Chats are not stored for long. Video runs through Jitsi. Your visit ends when you close this page or click “End my visit”, after 12 hours at the latest.","Datenschutz: Ihren Namen und den Ort Ihres Chips verwenden wir nur für diesen Besuch. Chats werden nicht lange gespeichert. Video läuft über Jitsi. Ihr Besuch endet, wenn Sie diese Seite schließen oder auf „Besuch beenden“ klicken, spätestens nach 12 Stunden."
+Visitors cannot talk to each other here.,Besucher können hier nicht miteinander sprechen.
 Something went wrong. Please try again.,Etwas ist schiefgegangen. Bitte versuchen Sie es noch einmal.
 Almost: drop your chip right on the entrance.,Fast: Lassen Sie Ihren Chip genau auf dem Eingang los.
 Guest · {0},Gast · {0}
@@ -4794,3 +4796,74 @@ Invalid view.,Ungültiger Kartenausschnitt.
 Give this space a meeting link or a Raven channel.,Bitte für diesen Bereich einen Meeting-Link oder einen Raven-Kanal angeben.
 Pick a Raven channel.,Bitte einen Raven-Kanal auswählen.
 This message is not in a chat on the map.,Diese Nachricht gehört zu keinem Chat auf der Karte.
+{0} key results are due for an update,{0} Key Results brauchen ein Update
+All key results are up to date,Alle Key Results sind aktuell
+All OKRs,Alle OKRs
+Review my OKRs,Meine OKRs prüfen
+Due for an update,Update fällig
+All up to date,Alles aktuell
+Look at these first,Zuerst ansehen
+Most urgent first,Dringendste zuerst
+Company first (tree),Unternehmen zuerst (Baum)
+Nobody responsible,Niemand verantwortlich
+{0} of {1} reviewed,{0} von {1} geprüft
+No OKRs in this review.,Keine OKRs in dieser Prüfung.
+part of {0},Teil von {0}
+Progress,Fortschritt
+Only {0} or an OKR Manager can update this,Nur {0} oder ein OKR Manager kann das aktualisieren
+Only an OKR Manager can update this,Nur ein OKR Manager kann das aktualisieren
+Last check-in {0},Letzter Check-in {0}
+Never checked in,Noch kein Check-in
+This OKR has no key results.,Dieses OKR hat keine Key Results.
+Save and next,Speichern und weiter
+That was the last OKR of this review.,Das war das letzte OKR dieser Prüfung.
+KR '{0}': no change,KR '{0}': keine Änderung
+Progress {0} %,Fortschritt {0} %
+Confidence {0} %,Zuversicht {0} %
+No confidence yet,Noch keine Zuversicht
+Target {0},Ziel {0}
+Who may enter,Wer darf eintreten
+Employees only,Nur Mitarbeitende
+This space's people,Die Leute dieses Bereichs
+Selected roles,Ausgewählte Rollen
+{0} only,Nur {0}
+Who may enter: {0},Wer darf eintreten: {0}
+Roles that may enter,Rollen mit Zutritt
+Add a role,Rolle hinzufügen
+Access,Zutritt
+Unknown choice for who may enter.,Unbekannte Auswahl für „Wer darf eintreten“.
+Unknown role: {0},Unbekannte Rolle: {0}
+Pick at least one role that may enter.,Wählen Sie mindestens eine Rolle mit Zutritt.
+You may not enter this area.,Diesen Bereich dürfen Sie nicht betreten.
+Only Ophice map editors and the owners of this space can change who may enter.,"Nur Ophice-Kartenbearbeiter und die Besitzer dieses Bereichs können ändern, wer eintreten darf."
+Open to everyone on the map.,Offen für alle auf der Karte.
+Only employees go in; anyone else sees its outline and name.,Nur Mitarbeitende gehen hinein; alle anderen sehen Umriss und Namen.
+"Only the owners and people of this space go in; everyone else sees its outline and name. A Raven channel's members still read it in Raven.","Nur die Besitzer und Leute dieses Bereichs gehen hinein; alle anderen sehen Umriss und Namen. Mitglieder eines Raven-Kanals lesen ihn weiterhin in Raven."
+"Only people with one of these roles go in; everyone else sees its outline and name. A Raven channel's members still read it in Raven.","Nur Personen mit einer dieser Rollen gehen hinein; alle anderen sehen Umriss und Namen. Mitglieder eines Raven-Kanals lesen ihn weiterhin in Raven."
+"You may not enter this area, so its meeting and chat are not shown here. They stay as they are.","Diesen Bereich dürfen Sie nicht betreten, deshalb werden sein Meeting und Chat hier nicht gezeigt. Sie bleiben, wie sie sind."
+Only Ophice map editors and the owners of this space can change an area you may not enter.,"Nur Ophice-Kartenbearbeiter und die Besitzer dieses Bereichs können einen Bereich ändern, den Sie nicht betreten dürfen."
+Show my name and photo to guests,Meinen Namen und mein Foto für Gäste anzeigen
+Website visitors without an account see them while you are near them on the map.,"Besucher der Website ohne Konto sehen sie, wenn Sie auf der Karte in ihrer Nähe sind."
+Not open to guests,Nicht für Gäste geöffnet
+Someone from phamos,Jemand von phamos
+Another visitor,Ein anderer Besucher
+"Only who sent the invite, or an Ophice map editor, can take it back.","Nur wer die Einladung geschickt hat oder ein Ophice-Kartenbearbeiter kann sie zurücknehmen."
+Guests walk the open floor,Gäste bewegen sich frei auf der Karte
+"On: guests walk everywhere that is open to everyone, not only in the guest area; employees stay anonymous to them unless they show their name (#2443). Two guests can also talk privately if both agree (#2444). Keep it off on production until the privacy questions of #2418 are answered.","An: Gäste bewegen sich überall, wo alle eintreten dürfen, nicht nur im Gästebereich; Mitarbeitende bleiben für sie anonym, außer sie zeigen ihren Namen (#2443). Zwei Gäste können auch privat miteinander sprechen, wenn beide zustimmen (#2444). Auf Produktion aus lassen, bis die Datenschutzfragen aus #2418 beantwortet sind."
+This space has no call.,Dieser Bereich hat keinen Anruf.
+Step into the area to join its call.,"Treten Sie in den Bereich, um an seinem Anruf teilzunehmen."
+The call could not be joined.,Dem Anruf konnte nicht beigetreten werden.
+Ask to talk,Gespräch anfragen
+"Another visitor (not a phamos employee) would like to talk with you.","Ein anderer Besucher (kein phamos-Mitarbeiter) möchte mit Ihnen sprechen."
+Waiting for the other visitor to answer.,Warten auf die Antwort des anderen Besuchers.
+End the talk,Gespräch beenden
+{0} (another visitor),{0} (anderer Besucher)
+This visitor is no longer here.,Dieser Besucher ist nicht mehr da.
+You cannot ask this visitor again during this visit.,Sie können diesen Besucher während dieses Besuchs nicht noch einmal fragen.
+You have already asked this visitor.,Sie haben diesen Besucher bereits gefragt.
+This request is no longer open.,Diese Anfrage ist nicht mehr offen.
+This talk has ended.,Dieses Gespräch ist beendet.
+"If they say yes, you both see each other's names and can write to each other.","Wenn die Person zustimmt, sehen Sie beide Ihre Namen und können sich schreiben."
+"If you say yes, you both see each other's names and can write to each other. Don't share anything sensitive: the other visitor can copy the chat.","Wenn Sie zustimmen, sehen Sie beide Ihre Namen und können sich schreiben. Teilen Sie nichts Vertrauliches: Der andere Besucher kann den Chat kopieren."
+End your talk first.,Beenden Sie zuerst Ihr Gespräch.
+This visitor is talking with someone else.,Dieser Besucher spricht gerade mit jemand anderem.

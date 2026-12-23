@@ -301,3 +301,90 @@ describe("Ophice camera on a map that grows (#2437)", () => {
 		expect(cam.toView(25, 4).x).toBeLessThan(400)
 	})
 })
+
+// The map starts moving well before the edge, so I see where I am heading.
+describe("Ophice camera look-ahead (#2449)", () => {
+	// 60 px a tile in a 400 px view.
+	function zoomedCamera() {
+		const cam = useMapCamera({ view: { width: 400, height: 400 }, grid: () => ({ cols: 20, rows: 20 }), image: () => null, storageKey: "test-ahead", pad: 0 })
+		cam.place()
+		cam.setZoom(3)
+		cam.centerOn(10, 10)
+		return cam
+	}
+	const walk = (cam, from, to, step) => {
+		for (let x = from; step > 0 ? x <= to : x >= to; x += step) cam.followChip(x, 9.5)
+	}
+
+	it("keeps more than a third of the view ahead of a walking chip, in both directions", () => {
+		const right = zoomedCamera()
+		walk(right, 9.5, 14, 0.1)
+		expect(right.toView(14.5, 10).x).toBeLessThan(400 * 0.67)
+		const left = zoomedCamera()
+		walk(left, 9.5, 5, -0.1)
+		expect(left.toView(5.5, 10).x).toBeGreaterThan(400 * 0.33)
+	})
+
+	it("stays still while the chip moves around the middle", () => {
+		const cam = zoomedCamera()
+		const before = { ...cam.pan }
+		cam.followChip(10, 9.5)
+		expect({ ...cam.pan }).toEqual(before)
+	})
+
+	it("glides instead of jumping when the chip is off the middle, away from the edge", () => {
+		const cam = zoomedCamera()
+		// Looked around by hand: my chip now sits 100 px right of the middle.
+		cam.panBy(100, 0)
+		const before = cam.pan.x
+		cam.followChip(9.5, 9.5)
+		expect(before - cam.pan.x).toBeGreaterThan(0)
+		expect(before - cam.pan.x).toBeLessThan(20)
+	})
+
+	it("moves as far in one long frame as in two short ones, so the chip does not jitter", () => {
+		const one = zoomedCamera()
+		const two = zoomedCamera()
+		one.panBy(100, 0)
+		two.panBy(100, 0)
+		one.followChip(9.5, 9.5, { dt: 1 / 30 })
+		two.followChip(9.5, 9.5, { dt: 1 / 60 })
+		two.followChip(9.5, 9.5, { dt: 1 / 60 })
+		expect(one.pan.x).toBeCloseTo(two.pan.x)
+	})
+})
+
+describe("Ophice smooth zoom (#2431)", () => {
+	const wheel = (deltaY) => ({
+		ctrlKey: true,
+		deltaY,
+		deltaMode: 0,
+		clientX: 200,
+		clientY: 200,
+		currentTarget: { getBoundingClientRect: () => ({ left: 0, top: 0 }) },
+	})
+
+	it("zooms with every small step of a trackpad pinch", () => {
+		const cam = camera()
+		cam.onWheel(wheel(-1.5))
+		expect(cam.zoom.value).toBeGreaterThan(1)
+		for (let i = 0; i < 29; i++) cam.onWheel(wheel(-1.5))
+		// As far as one step of the same length.
+		expect(cam.zoom.value).toBeCloseTo(Math.exp(45 * 0.0025))
+	})
+
+	it("draws tiles in whole 1/64 px, as browsers lay them out", () => {
+		const cam = camera()
+		cam.onWheel(wheel(-37))
+		expect(Number.isInteger(cam.tile.value * 64)).toBe(true)
+	})
+
+	it("stops springing back from an edge when a zoom starts", () => {
+		const cam = camera()
+		cam.panBy(500, 0)
+		cam.springBack()
+		expect(cam.springing.value).toBe(true)
+		cam.onWheel(wheel(-20))
+		expect(cam.springing.value).toBe(false)
+	})
+})

@@ -23,8 +23,11 @@ class OphiceSpace(Document):
 		validate_space(self)
 
 	def on_update(self):
+		from phamos.api.ophice_access import clear_cache
 		from phamos.api.ophice_spaces import publish
 
+		# Owners decide who may enter "This space's people" areas (#2442).
+		clear_cache()
 		publish()
 
 	def on_trash(self):

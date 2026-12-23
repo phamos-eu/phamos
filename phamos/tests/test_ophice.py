@@ -225,6 +225,8 @@ class OphiceRegionTestCase(FrappeTestCase):
 			patch.object(ophice, "_rows", return_value=80),
 			patch.object(ophice, "_away_offline", return_value=[]),
 			patch.dict(frappe.conf, {ophice.DUMMIES_CONF_KEY: None}),
+			# The site's own areas are closed to the made-up viewers here (#2442): not what this tests.
+			patch.object(ophice.access, "closed_areas", return_value=[]),
 		]
 		for p in self.patches:
 			p.start()
@@ -855,9 +857,13 @@ class OphiceAreaTestCase(FrappeTestCase):
 	def test_save_reads_the_room_from_the_url_and_shows_in_the_space(self):
 		name = ophice.save_area("Standup", " https://meet.systemli.org/FullTimeDefencesRejectOverly ", 2, 3, 4, 2)
 		area = next(a for a in ophice.get_space()["areas"] if a.name == name)
-		self.assertEqual((area.jitsi_domain, area.jitsi_room), ("meet.systemli.org", "FullTimeDefencesRejectOverly"))
+		# The room stays on the server (#2445): the map says there is a call, not its name.
+		self.assertEqual((area.jitsi_domain, area.has_call), ("meet.systemli.org", 1))
+		self.assertNotIn("jitsi_room", area)
 		self.assertEqual((area.x, area.y, area.width, area.height), (2, 3, 4, 2))
-		self.assertEqual(area.meeting_url, "https://meet.systemli.org/FullTimeDefencesRejectOverly")
+		stored = frappe.db.get_value("Ophice Area", name, ["jitsi_room", "meeting_url"], as_dict=True)
+		self.assertEqual(stored.jitsi_room, "FullTimeDefencesRejectOverly")
+		self.assertEqual(stored.meeting_url, "https://meet.systemli.org/FullTimeDefencesRejectOverly")
 
 	def test_an_old_meet_jit_si_link_keeps_its_room_on_the_site_server(self):
 		"""#2108: meet.jit.si links still work; only the server changes."""
@@ -1651,6 +1657,8 @@ class _OphiceGuestBase(_OphiceRoomBase):
 		from phamos.api import ophice_guest
 
 		self.g = ophice_guest
+		# Confined to the guest area: the open floor (#2443) has tests of its own.
+		frappe.db.set_single_value("Ophice Settings", "guests_open_floor", 0)
 		frappe.db.delete(ophice.AREA_DOCTYPE)
 		# Spaces too (#2436): areas lie inside them; rolled back like the areas.
 		frappe.db.delete("Ophice Space Owner")
@@ -1661,7 +1669,7 @@ class _OphiceGuestBase(_OphiceRoomBase):
 		frappe.local.ophice_guest_token = None
 
 	# Only the sessions these tests made: real guests on the site stay in (PM tests as a guest).
-	TEST_GUESTS = ("Ada Guest", "Bob Guest")
+	TEST_GUESTS = ("Ada Guest", "Bob Guest", "Cleo Guest")
 
 	def tearDown(self):
 		frappe.local.ophice_guest_token = None

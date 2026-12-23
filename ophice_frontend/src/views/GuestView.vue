@@ -77,7 +77,7 @@
 						<p v-if="entering" class="text-sm text-ink-gray-6">{{ __("Coming in…") }}</p>
 
 						<p class="border-t border-outline-gray-1 pt-3 text-xs text-ink-gray-5">
-							{{ __("Privacy: we use your name and where your chip stands only for this visit. Chats are not stored for long. Video runs through Jitsi. Your visit ends when you close this page or click “End my visit”, after 12 hours at the latest.") }}
+							{{ privacyText }}
 						</p>
 					</template>
 					<p v-else class="text-sm text-ink-gray-5">{{ __("Loading…") }}</p>
@@ -110,7 +110,19 @@
 				>
 					<div class="absolute overflow-hidden rounded-lg" :style="gridStyle" data-testid="guest-map">
 						<!-- The office, blurred -->
-						<div class="guest-map__layer guest-map__layer--blur" aria-hidden="true" />
+						<div class="guest-map__layer" :class="{ 'guest-map__layer--blur': !space.open_floor }" aria-hidden="true" />
+						<!-- Areas closed to me on the open floor (#2443): outline and lock (no title for guests); walls. -->
+						<div
+							v-for="wall in space.walls || []"
+							:key="`wall-${wall.name}`"
+							class="guest-wall absolute flex flex-col items-center justify-center gap-1 rounded-md"
+							:style="rectStyle(wall)"
+							:title="__('Who may enter: {0}', [wall.enter_label])"
+							data-testid="guest-wall"
+						>
+							<FeatherIcon name="lock" class="h-4 w-4 text-white/80" />
+							<span v-if="wall.title" class="truncate rounded-full bg-black/70 px-2 py-0.5 text-xs text-white">{{ wall.title }}</span>
+						</div>
 						<!-- Where I may be, sharp -->
 						<div
 							v-for="area in space.areas"
@@ -169,14 +181,17 @@
 							:key="other.user"
 							class="guest-chip absolute flex items-center justify-center"
 							:style="chipStyle(other)"
-							:title="other.full_name"
+							:class="{ 'cursor-pointer': canAsk(other) }"
+							:title="other.full_name || (other.staff ? __('Someone from phamos') : __('Another visitor'))"
 							data-testid="guest-other"
+							@click.stop="canAsk(other) && (askFor = other)"
 						>
 							<span class="inline-flex" :style="{ transform: `scale(${chipScale})` }">
-								<ChipFigure :user="other.user" :label="other.full_name" :image="other.user_image" />
+								<!-- Anonymous unless shown (#2443): no name, no photo; staff carry the phamos mark. -->
+								<ChipFigure :user="other.user" :label="other.full_name || '?'" :image="other.user_image" :staff="Boolean(other.staff)" />
 							</span>
 						</div>
-						<div class="guest-chip absolute flex items-center justify-center" :style="chipStyle(me)" :title="me.full_name" data-testid="guest-me">
+						<div class="guest-chip guest-chip--me absolute flex items-center justify-center" :style="chipStyle(me)" :title="me.full_name" data-testid="guest-me">
 							<span v-if="beaming" class="guest-beam" aria-hidden="true" />
 							<span class="inline-flex" :class="{ 'guest-drop': beaming }" :style="{ '--chip-scale': chipScale, transform: `scale(${chipScale})` }">
 								<ChipFigure :user="me.user" :label="me.full_name" ring :moving="moving" />
@@ -216,6 +231,7 @@
 			<div
 				v-if="space.room"
 				:ref="cardInsets.track('chat', 'auto')"
+				:class="{ 'max-sm:hidden': openTalk }"
 				class="ophice-z-cards absolute inset-x-3 bottom-3 flex h-[38%] flex-col rounded-xl shadow-lg sm:inset-x-auto sm:left-3 sm:top-16 sm:h-auto sm:w-[360px] [&>section]:flex-1"
 				data-no-pan
 			>
@@ -261,6 +277,70 @@
 					{{ __("Fit") }}
 				</button>
 			</div>
+			<!-- Another visitor (#2444): ask to talk; nothing happens until they say yes. -->
+			<div
+				v-if="askFor && !incomingTalk"
+				class="guest-free-band ophice-card absolute w-72 max-w-[calc(100vw-1.5rem)] -translate-x-1/2 space-y-2 p-3 text-sm"
+				:style="{ zIndex: layer('cards', 3) }"
+				data-no-pan
+				data-testid="guest-ask"
+			>
+				<p class="font-medium">{{ __("Another visitor") }}</p>
+				<p class="text-xs text-ink-gray-6">{{ __("If they say yes, you both see each other's names and can write to each other.") }}</p>
+				<div class="flex justify-end gap-2">
+					<Button variant="ghost" @click="askFor = null">{{ __("Cancel") }}</Button>
+					<Button variant="solid" :loading="talkBusy" data-testid="guest-ask-talk" @click="askToTalk(askFor)">
+						{{ __("Ask to talk") }}
+					</Button>
+				</div>
+			</div>
+			<div
+				v-if="incomingTalk"
+				class="guest-free-band ophice-card absolute w-80 max-w-[calc(100vw-1.5rem)] -translate-x-1/2 space-y-2 p-3 text-sm"
+				:style="{ zIndex: layer('cards', 3) }"
+				data-no-pan
+				role="alertdialog"
+				data-testid="guest-talk-request"
+			>
+				<p class="font-medium">{{ __("Another visitor (not a phamos employee) would like to talk with you.") }}</p>
+				<p class="text-xs text-ink-gray-6">{{ __("If you say yes, you both see each other's names and can write to each other. Don't share anything sensitive: the other visitor can copy the chat.") }}</p>
+				<div class="flex justify-end gap-2">
+					<Button variant="ghost" :loading="talkBusy" data-testid="guest-talk-decline" @click="answerTalk(incomingTalk, 0)">
+						{{ __("Decline") }}
+					</Button>
+					<Button variant="solid" :loading="talkBusy" data-testid="guest-talk-accept" @click="answerTalk(incomingTalk, 1)">
+						{{ __("Accept") }}
+					</Button>
+				</div>
+			</div>
+			<p
+				v-else-if="outgoingTalk"
+				class="guest-free-band absolute flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-2 rounded-full bg-black/75 py-1 pl-3 pr-1 text-xs text-white"
+				:style="{ zIndex: layer('cards', 3) }"
+				data-no-pan
+				data-testid="guest-talk-waiting"
+			>
+				{{ __("Waiting for the other visitor to answer.") }}
+				<button type="button" class="rounded-full px-2 py-0.5 hover:bg-white/20" @click="endTalk(outgoingTalk)">{{ __("Cancel") }}</button>
+			</p>
+			<!-- A private chat with another visitor (#2444): only the two of them; gone when one ends it. -->
+			<div
+				v-if="openTalk"
+				class="ophice-z-cards absolute inset-x-3 bottom-3 flex h-[38%] flex-col gap-1 sm:inset-x-auto sm:bottom-14 sm:right-3 sm:h-[50%] sm:w-[320px] [&>section]:flex-1 [&>section]:rounded-xl [&>section]:shadow-lg"
+				data-no-pan
+				data-testid="guest-talk"
+			>
+				<div class="flex justify-end">
+					<Button size="sm" variant="subtle" data-testid="guest-talk-end" @click="endTalk(openTalk)">{{ __("End the talk") }}</Button>
+				</div>
+				<GuestChat
+					:title="__('{0} (another visitor)', [openTalk.other_name])"
+					:messages="openTalk.messages"
+					:me="me.user"
+					:on-send="(text) => sendTalk(openTalk, text)"
+					ophice-path="/ophice/guest"
+				/>
+			</div>
 			<!-- An invite to a customer meeting (#2084) -->
 			<div
 				v-if="space.invite?.status === 'pending'"
@@ -294,12 +374,13 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue"
-import { imagePlacement } from "../utils/ophiceView.js"
+import { atTile, imagePlacement } from "../utils/ophiceView.js"
 import { layer } from "../utils/ophiceLayers.js"
 import { visitLeft } from "../utils/guestVisit.js"
 import { useMapCamera } from "../composables/useMapCamera.js"
 import { useCardInsets } from "../composables/useCardInsets.js"
 import { clipPath, nearestInside, shapeOf, svgPoints } from "../utils/ophiceShapes.js"
+import { throughWalls } from "../utils/ophiceWalls.js"
 import { Button, call, FeatherIcon, FormControl, toast } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
 import ChipFigure from "../components/ChipFigure.vue"
@@ -316,6 +397,12 @@ const MOVE_EVERY_MS = 150
 const GUEST_ZOOM_KEY = "phamos_ophice_guest_zoom"
 
 const info = ref(null)
+/** What we do with their data. Talks between visitors (#2444) come with the open floor only. */
+const privacyText = computed(() =>
+	info.value?.open_floor
+		? __("Privacy: we use your name and where your chip stands only for this visit. Chats are not stored for long. Another visitor sees your name only if you both agree to talk; that chat is between the two of you, phamos does not read it, and it is deleted when one of you ends it or leaves. Video runs through Jitsi. Your visit ends when you close this page or click “End my visit”, after 12 hours at the latest.")
+		: __("Privacy: we use your name and where your chip stands only for this visit. Chats are not stored for long. Video runs through Jitsi. Your visit ends when you close this page or click “End my visit”, after 12 hours at the latest.")
+)
 const check = ref(null)
 const name = ref("")
 const error = ref("")
@@ -512,14 +599,25 @@ function chipStyle(chip) {
 	return {
 		width: `${tile.value}px`,
 		height: `${tile.value}px`,
-		transform: `translate(${chip.x * tile.value}px, ${chip.y * tile.value}px)`,
+		transform: atTile(chip.x, chip.y),
 	}
 }
 
 /** The nearest spot whose chip centre lies inside one of my areas (the server does the same). */
 function clamp(x, y) {
+	// The open floor (#2443): anywhere on the grid, but never into an area closed to me.
 	const px = x + 0.5
 	const py = y + 0.5
+	if (space.value?.open_floor) {
+		const to = { x: Math.max(0, Math.min(space.value.cols - 1, x)), y: Math.max(0, Math.min(space.value.rows - 1, y)) }
+		// On the way to an invite's pin the corridor goes through walls, as on the server.
+		const way = space.value.invite?.status === "accepted" ? space.value.invite.corridor : null
+		if (way) {
+			const [bx, by] = ontoBand(way, to.x + 0.5, to.y + 0.5)
+			if (bx === to.x + 0.5 && by === to.y + 0.5) return to
+		}
+		return throughWalls(space.value.walls || [], me, to)
+	}
 	const candidates = (space.value?.areas || []).map((area) => nearestInside(area, px, py))
 	// The way to the pin (#2084), while it is open: a band along the line.
 	const corridor = space.value?.invite?.status === "accepted" ? space.value.invite.corridor : null
@@ -633,7 +731,7 @@ function tickFrame(now) {
 		me.x = next.x
 		me.y = next.y
 		// My step brings the view back to my chip, also after looking around by hand.
-		cam.followChip(me.x, me.y)
+		cam.followChip(me.x, me.y, { dt })
 		if (now - lastSent > MOVE_EVERY_MS) {
 			lastSent = now
 			call(`${API}.guest_move`, { x: me.x, y: me.y }).catch(() => {})
@@ -643,6 +741,43 @@ function tickFrame(now) {
 }
 
 /** Write into my area's chat; it shows at once, the next poll brings everyone's. */
+// Talks with other visitors (#2444): the server keeps them; the page shows what guest_space says.
+const askFor = ref(null)
+const talkBusy = ref(false)
+const talks = computed(() => space.value?.talks || [])
+const incomingTalk = computed(() => talks.value.find((t) => t.status === "pending" && !t.mine) || null)
+const outgoingTalk = computed(() => talks.value.find((t) => t.status === "pending" && t.mine) || null)
+const openTalk = computed(() => talks.value.find((t) => t.status === "accepted") || null)
+
+/** Another visitor, on the open floor, I am not already talking with (staff are reached through the guest area). */
+function canAsk(other) {
+	// One talk at a time (the server says the same).
+	return Boolean(space.value?.open_floor) && other.guest && !talks.value.length
+}
+
+async function talkCall(method, args) {
+	talkBusy.value = true
+	try {
+		return await call(`${API}.${method}`, args)
+	} catch (e) {
+		toast({ title: errorText(e), icon: "alert-circle" })
+		return undefined
+	} finally {
+		talkBusy.value = false
+		askFor.value = null
+		poll()
+	}
+}
+
+const askToTalk = (other) => talkCall("ask_to_talk", { other: other.user })
+const answerTalk = (talk, accept) => talkCall("answer_talk", { talk: talk.id, accept })
+const endTalk = (talk) => talkCall("end_talk", { talk: talk.id })
+
+async function sendTalk(talk, text) {
+	const message = await call(`${API}.talk_send`, { talk: talk.id, text })
+	if (!talk.messages.some((m) => m.name === message.name)) talk.messages = [...talk.messages, message]
+}
+
 async function sendChat(text) {
 	const message = await call(`${API}.guest_send`, { text })
 	const room = space.value?.room
@@ -657,6 +792,8 @@ async function poll() {
 		// The visit ended while this was on its way (End my visit): an old answer brings nothing back.
 		if (visit !== visitNo || !space.value) return
 		space.value = { ...space.value, ...data, me: undefined }
+		// The visitor I was about to ask walked out of sight.
+		if (askFor.value && !(data.others || []).some((o) => o.user === askFor.value.user)) askFor.value = null
 		// The server keeps me inside my areas: follow it when it disagrees (an invite may also widen them).
 		if (Math.hypot(data.me.x - me.x, data.me.y - me.y) > 0.75 && !moving.value) {
 			me.x = data.me.x
@@ -798,6 +935,11 @@ onBeforeUnmount(() => {
 	stroke-linejoin: round;
 	filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.7));
 }
+.guest-wall {
+	border: 2px dashed rgba(255, 255, 255, 0.7);
+	background: rgba(0, 0, 0, 0.35);
+	backdrop-filter: blur(6px);
+}
 .guest-map__layer {
 	position: absolute;
 	inset: 0;
@@ -875,6 +1017,10 @@ onBeforeUnmount(() => {
 	left: 0;
 	transition: transform 160ms linear;
 	will-change: transform;
+}
+/* My own chip moves every frame, and the map with it: a glide would trail behind both. */
+.guest-chip--me {
+	transition: none;
 }
 .guest-beam {
 	position: absolute;
