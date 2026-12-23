@@ -4996,7 +4996,7 @@ Confidence {0} %,Zuversicht {0} %
 No confidence yet,Noch keine Zuversicht
 Target {0},Ziel {0}
 Offline,Offline
-Go to their flag,Zu ihrer Flagge
+Go to their flag,Zu ihrer Fahne
 End my visit,Besuch beenden
 Click again to end,Zum Beenden nochmal klicken
 Raven channel (optional),Raven-Kanal (optional)
@@ -5188,3 +5188,7 @@ Could not connect to Mailcow CalDAV.,Keine Verbindung zu Mailcow (CalDAV).
 Invalid XML returned by Mailcow.,Mailcow hat ungültiges XML geliefert.
 Earlier appointments,Frühere Termine
 Later appointments,Spätere Termine
+You can only open your own calendar.,Sie können nur Ihren eigenen Kalender öffnen.
+This calendar is not shared with you in SOGo.,Dieser Kalender ist in SOGo nicht für Sie freigegeben.
+No DAV app password is configured for {0},Für {0} ist kein DAV-App-Passwort hinterlegt
+This Email Account has no email address.,Dieses E-Mail-Konto hat keine E-Mail-Adresse.

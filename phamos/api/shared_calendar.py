@@ -21,7 +21,7 @@ import pytz
 import requests
 from frappe import _
 from frappe.query_builder import DocType
-from frappe.utils import cint, get_url_to_form, getdate, strip_html
+from frappe.utils import cint, get_absolute_url, getdate, strip_html
 
 from phamos.api.personal_cockpit import check_app_permission
 from phamos.cockpits.workdays import _employee
@@ -336,7 +336,9 @@ def _plain_text(description: str | None, record: dict | None) -> str:
 		text = html.unescape(HTML_TAG.sub("", HTML_LINE_END.sub("\n", text)))
 	text = SYNC_MARKERS.sub("", text)
 	if record:
-		text = text.replace(get_url_to_form(record["doctype"], record["name"]), "")
+		# whatever the site was called when the Event was written
+		path = re.escape(get_absolute_url(record["doctype"], record["name"]))
+		text = re.sub(rf"https?://[^\s/]+{path}(?!\S)", "", text)
 	return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 

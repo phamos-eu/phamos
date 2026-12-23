@@ -176,7 +176,7 @@ class TestMyCalendar(FrappeTestCase):
 		(entry,) = self._calendar()["entries"]
 		self.assertEqual(entry["description"], "Agenda\nJoin https://meet.example.com/a & talk")
 		record = {"doctype": "Event", "name": event.name}
-		link = frappe.utils.get_url_to_form(**{"doctype": "Event", "name": event.name})
+		link = f"https://an-old-name.example.com:8443/app/event/{event.name}"
 		self.assertEqual(shared_calendar._plain_text(f"***** Auto Generated *****\n{link}", record), "")
 		self.assertEqual(
 			shared_calendar._plain_text("Join <https://meet.example.com/b>", None),

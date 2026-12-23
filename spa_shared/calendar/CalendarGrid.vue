@@ -2,7 +2,9 @@
 	<!-- Days side by side with their hours (#2479). Only this box scrolls; day names and whole-day
 	     entries stay at its top. 07:00 to 19:00 fill its height, the rest is one scroll away. -->
 	<div class="relative isolate">
-		<div ref="box" class="h-full overflow-y-auto" :style="{ scrollPaddingTop: `${headHeight}px` }" @scroll.passive="onScroll">
+		<!-- fit() keeps the place itself; the browser's own scroll anchoring would shift it when the
+		     whole-day row appears -->
+		<div ref="box" class="h-full overflow-y-auto [overflow-anchor:none]" :style="{ scrollPaddingTop: `${headHeight}px` }" @scroll.passive="onScroll">
 			<div ref="head" class="sticky top-0 z-20 border-b border-outline-gray-2 bg-surface-white">
 				<div class="grid" :style="columns">
 					<span />
@@ -40,7 +42,7 @@
 				</div>
 			</div>
 
-			<div class="grid" :style="{ ...columns, height: `${24 * hourHeight}px` }">
+			<div ref="hours" class="grid" :style="{ ...columns, height: `${24 * hourHeight}px` }">
 				<div class="relative" aria-hidden="true">
 					<span
 						v-for="hour in 23"
@@ -152,6 +154,7 @@ const isWeekend = (day) => [0, 6].includes(fromIso(day).getDay())
 
 const box = ref(null)
 const head = ref(null)
+const hours = ref(null)
 const headHeight = ref(0)
 const hourHeight = ref(48)
 const view = ref({ from: 0, to: 24 * 60 }) // minutes of the day
@@ -211,7 +214,7 @@ watch(
 		if (!id) return
 		await nextTick()
 		await fit()
-		box.value?.querySelector('[aria-expanded="true"]')?.scrollIntoView({ block: "nearest" })
+		hours.value?.querySelector('[aria-expanded="true"]')?.scrollIntoView({ block: "nearest" })
 	}
 )
 

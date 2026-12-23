@@ -80,7 +80,18 @@ class OphiceMapSearchTestCase(FrappeTestCase):
 		self.assertEqual(self.found("BURO zebra"), [("space", "Zebra Büro")])
 		self.assertEqual(self.found("zebra nowhere"), [])
 		# What it is counts too.
-		self.assertEqual(self.found("cockpit zebra"), [("area", "Quiet zebra room")])
+		self.assertEqual(self.found("meeting zebra"), [("area", "Zebra Kitchen")])
+
+	def test_what_a_closed_area_is_for_is_not_told(self):
+		# Only areas: the site may have people with that name.
+		self.assertNotIn("area", [kind for kind, _title in self.found("cockpit")])
+		room = next(r for r in ophice_search.search_map("quiet") if r["type"] == "area")
+		self.assertEqual((room["title"], room["kind"]), ("Quiet zebra room", ""))
+		self.assertNotIn("Cockpit", room["detail"])
+		# Once I may enter, the same area is found by what it is for.
+		opened = frappe._dict(AREAS[1], closed=0, cockpit_title="Sales Cockpit")
+		with patch.object(ophice, "_public_areas", lambda user=None: [opened]):
+			self.assertEqual(self.found("sales cockpit"), [("area", "Quiet zebra room")])
 
 	def test_a_meeting_point_is_found_only_by_its_people(self):
 		self.assertIn("pin", [kind for kind, _title in self.found("meeting point")])
