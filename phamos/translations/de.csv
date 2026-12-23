@@ -2801,7 +2801,6 @@ Unknown chat mode.,Unbekannter Chat-Modus.
 Step into the area to use its chat.,"Betreten Sie den Bereich, um seinen Chat zu nutzen."
 Ophice area chat: {0},Ophice-Bereichschat: {0}
 You can't chat: no Raven access.,Sie können nicht chatten: kein Zugang zu Raven.
-Find a person,Person suchen
 you,Sie
 Hide my details,Meine Details ausblenden
 "Others then only see that you are online, not where or on what.","Andere sehen dann nur, dass Sie online sind, nicht wo oder woran."
@@ -4761,7 +4760,6 @@ No code found for the page {0}.,Kein Code für die Seite {0} gefunden.,
 The AI model wrote no guide for the page {0}.,Das KI-Modell hat keine Beschreibung für die Seite {0} geschrieben.,
 
 Offline,Offline
-No one found,Niemand gefunden
 Go to their flag,Zu ihrer Flagge
 End my visit,Besuch beenden
 Click again to end,Zum Beenden nochmal klicken
@@ -4971,3 +4969,6 @@ Join the Raven chat about this receipt,Dem Raven-Chat zu diesem Beleg beitreten
 Read the chat of this finished receipt,Chat dieses abgeschlossenen Belegs lesen
 Open the Raven chat about this receipt,Raven-Chat zu diesem Beleg öffnen
 Only accounting and the employee can join this chat.,Nur die Buchhaltung und die einreichende Person können diesem Chat beitreten.
+Search the map,Karte durchsuchen
+Flags,Fahnen
+Meeting points,Treffpunkte

@@ -1,7 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { createSearch, moveActive, opensSearch, resultLine, resultPlace, SEARCH_MIN_CHARS, searchShortcut } from "./personSearch.js"
+import {
+	createSearch,
+	headingAt,
+	moveActive,
+	opensSearch,
+	placeIcon,
+	resultLine,
+	resultPlace,
+	SEARCH_MIN_CHARS,
+	searchShortcut,
+	zoomToShow,
+} from "./mapSearch.js"
 
-describe("person search (#2448)", () => {
+describe("search on the map (#2448)", () => {
 	it("opens on Cmd+F on the Mac, on Ctrl+F elsewhere, also while typing", () => {
 		expect(opensSearch({ key: "f", metaKey: true }, "MacIntel")).toBe(true)
 		expect(opensSearch({ key: "F", ctrlKey: true }, "Win32")).toBe(true)
@@ -41,6 +52,37 @@ describe("person search (#2448)", () => {
 		expect(resultPlace({ presence: "online" })).toBe("")
 		expect(resultPlace({ presence: "offline", place: "Kitchen" })).toBe("")
 		expect(resultPlace(null)).toBe("")
+	})
+
+	it("heads each kind once, guests with the people", () => {
+		const rows = ["person", "guest", "space", "area", "area", "pin"].map((type) => ({ type }))
+		expect(rows.map((_, i) => headingAt(rows, i))).toEqual(["People", "", "Spaces", "Meeting areas", "", "Meeting points"])
+	})
+
+	it("shows what a place is, a closed area as locked, an unknown kind as a plain square", () => {
+		expect(placeIcon({ type: "space", kind: "Team" })).toBe("users")
+		expect(placeIcon({ type: "area", kind: "Cockpit" })).toBe("grid")
+		expect(placeIcon({ type: "area", kind: "Cockpit", closed: 1 })).toBe("lock")
+		expect(placeIcon({ type: "area", kind: "Something new" })).toBe("square")
+		expect(placeIcon({ type: "pin" })).toBe("map-pin")
+	})
+
+	it("zooms only as far as a place needs", () => {
+		const view = { width: 1000, height: 800 }
+		// 20 px per tile at zoom 1.
+		const at = (zoom, drawn = true) => ({ zoom, tile: 20 * zoom, view, drawn })
+		const room = { type: "area", width: 10, height: 6 }
+		expect(zoomToShow(room, at(1.5))).toBe(1.5)
+		// Zoomed far out areas are not drawn: closer, to the standard view.
+		expect(zoomToShow(room, at(0.3, false))).toBe(1)
+		// A space is drawn there too.
+		expect(zoomToShow({ ...room, type: "space" }, at(0.3, false))).toBe(0.3)
+		// Larger than the window: a space is zoomed out to until it fits, an area not past the standard view.
+		const office = { type: "space", width: 100, height: 20 }
+		expect(zoomToShow(office, at(1))).toBeCloseTo(0.425)
+		expect(zoomToShow({ ...office, type: "area" }, at(2))).toBe(1)
+		// Before the map has a size.
+		expect(zoomToShow(room, { zoom: 1, tile: 0, view })).toBe(1)
 	})
 
 	describe("as one types", () => {
