@@ -490,6 +490,8 @@ doc_events = {
 			"phamos.events.raven_bot.handle_lead_option_reply",
 			# channel spaces on the Ophice map: a channel's messages to the map
 			"phamos.api.ophice_channel.on_raven_message",
+			# test people answer in a cockpit chat (local trials only, site config)
+			"phamos.cockpits.cockpit_chat.on_raven_message",
 		],
 	},
     "Accounting Receipt": {

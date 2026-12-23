@@ -44,8 +44,7 @@
 <script setup>
 import { computed } from "vue"
 import { __ } from "@spa/utils/i18n.js"
-import { ringHue } from "../utils/ophiceColor.js"
-import { messageTime } from "../composables/useChannelSpaces.js"
+import { messageTime, ringHue } from "@spa/utils/channelChat.js"
 
 const props = defineProps({
 	message: { type: Object, required: true },
