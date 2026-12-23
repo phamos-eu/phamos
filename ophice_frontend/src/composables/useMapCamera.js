@@ -14,6 +14,7 @@ import {
 	follow,
 	panBounds,
 	rubber,
+	TILE_STEPS,
 	ZOOM_FLOOR,
 	ZOOM_MIN,
 	zoomAround,
@@ -26,9 +27,10 @@ const WHEEL_SETTLE_MS = 150
 // glides along, so I see where I am heading; closer than EDGE_SHARE the chip never gets.
 const LOOK_AHEAD_SHARE = 0.4
 const EDGE_SHARE = 0.2
-// How much of the way to the look-ahead each step glides: soft, so the map does not jump on my
-// first step after zooming or looking around by hand.
+// How much of the way to the look-ahead the map glides in one frame (1/60 s): soft, so it does not
+// jump on my first step after zooming or looking around by hand.
 const GLIDE = 0.25
+const FRAME = 1 / 60
 
 function prefersReducedMotion() {
 	return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
@@ -118,7 +120,7 @@ export function useMapCamera({
 	const zoom = computed(() => clampZoom(chosen.value, minZoom.value))
 	const tile = computed(() =>
 		baseTile.value
-			? Math.max(zoom.value < ZOOM_MIN ? floorTile : minTile, Math.round(baseTile.value * zoom.value * 100) / 100)
+			? Math.max(zoom.value < ZOOM_MIN ? floorTile : minTile, Math.round(baseTile.value * zoom.value * TILE_STEPS) / TILE_STEPS)
 			: 0
 	)
 	const canvas = computed(() => {
@@ -178,6 +180,8 @@ export function useMapCamera({
 			return
 		}
 		const oldTile = tile.value
+		// Still springing back from an edge: the map would glide to its new place, not zoom there.
+		springing.value = false
 		chosen.value = next
 		remember()
 		const newTile = tile.value
@@ -186,6 +190,7 @@ export function useMapCamera({
 		clampPan()
 	}
 
+	/** The zoom buttons: whole percents. */
 	function zoomBy(factor, point) {
 		setZoom(Math.round(zoom.value * factor * 100) / 100, point)
 	}
@@ -293,9 +298,9 @@ export function useMapCamera({
 			if (!pinch.ids.includes(event.pointerId)) return
 			const { dist, mid } = twoFingers(pinch.box, pinch.ids)
 			// The map under the fingers moves with them, then zooms around their middle. The zoom
-			// counts from the start, not step by step: small steps would round away.
+			// counts from the start, so it always matches how far apart the fingers are.
 			panBy(mid.x - pinch.mid.x, mid.y - pinch.mid.y)
-			setZoom(Math.round(pinch.zoom * (dist / pinch.dist) * 100) / 100, mid)
+			setZoom(pinch.zoom * (dist / pinch.dist), mid)
 			pinch.mid = mid
 			return
 		}
@@ -356,7 +361,8 @@ export function useMapCamera({
 			const box = event.currentTarget.getBoundingClientRect()
 			// A mouse notch (~100) is about ×1.3; a trackpad pinch sends many small steps.
 			const delta = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY
-			zoomBy(Math.exp(-delta * 0.0025), { x: event.clientX - box.left, y: event.clientY - box.top })
+			// Not rounded: at whole percents the small steps did nothing or came as jumps.
+			setZoom(zoom.value * Math.exp(-delta * 0.0025), { x: event.clientX - box.left, y: event.clientY - box.top })
 			return
 		}
 		const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? view.height : 1
@@ -371,20 +377,25 @@ export function useMapCamera({
 	}
 
 	/** The next pan on one axis: at once out of the edge, softly towards the look-ahead. */
-	function glide(from, target, length) {
+	function glide(from, target, length, share) {
 		const held = follow(from, target, length, length * EDGE_SHARE)
 		const ahead = follow(from, target, length, length * LOOK_AHEAD_SHARE)
-		return held + (ahead - held) * GLIDE
+		return held + (ahead - held) * share
 	}
 
-	/** My chip moved: keep it inside the view, unless I am looking around by hand. */
-	function followChip(x, y, { resume = true } = {}) {
+	/**
+	 * My chip moved: keep it inside the view, unless I am looking around by hand. `dt`: the seconds
+	 * since the last step. After a long frame my chip has moved further, so the map does too;
+	 * otherwise my chip jitters against the window.
+	 */
+	function followChip(x, y, { resume = true, dt = FRAME } = {}) {
 		if (resume) followPaused.value = false
 		if (followPaused.value || dragging.value || !tile.value) return
 		const at = toView(x + 0.5, y + 0.5)
 		const part = visible()
-		pan.x = glide(pan.x, at.x - part.left, part.width)
-		pan.y = glide(pan.y, at.y - part.top, part.height)
+		const share = 1 - (1 - GLIDE) ** (dt / FRAME)
+		pan.x = glide(pan.x, at.x - part.left, part.width, share)
+		pan.y = glide(pan.y, at.y - part.top, part.height, share)
 		clampPan()
 	}
 
