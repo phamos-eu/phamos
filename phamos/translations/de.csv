@@ -5141,3 +5141,22 @@ You have direct messages,Sie haben Direktnachrichten
 Search the map,Karte durchsuchen
 Flags,Fahnen
 Meeting points,Treffpunkte
+"Your invoices and expenses, and where accounting stands with them.",Ihre Rechnungen und Auslagen und der Stand in der Buchhaltung.
+Loading your receipts…,Ihre Belege werden geladen …
+Could not load your receipts,Ihre Belege konnten nicht geladen werden
+Could not load the receipt,Der Beleg konnte nicht geladen werden
+"Your user has no active Employee record, so there are no receipts to show.","Ihrem Benutzer ist kein aktiver Mitarbeiter zugeordnet, daher gibt es keine Belege."
+Accounting Receipts are not switched on in the Personal Cockpit.,Accounting Receipts sind im persönlichen Cockpit nicht eingeschaltet.
+There are no receipts of yours yet.,Von Ihnen gibt es noch keine Belege.
+Receipt details,Belegdetails
+Accounting has the receipt and has not started on it yet.,Der Beleg liegt der Buchhaltung vor; die Bearbeitung hat noch nicht begonnen.
+The receipt has been read; accounting decides what happens next.,"Der Beleg ist ausgelesen; die Buchhaltung entscheidet, wie es weitergeht."
+Accounting approved the receipt; the payment follows.,Die Buchhaltung hat den Beleg freigegeben; die Zahlung folgt.
+Accounting will not pay this receipt.,Die Buchhaltung zahlt diesen Beleg nicht.
+The receipt went to the tax advisor for booking.,Der Beleg ging zur Buchung an die Steuerberatung.
+The receipt is paid.,Der Beleg ist bezahlt.
+Accounting cancelled this receipt; nothing more happens with it.,Die Buchhaltung hat diesen Beleg storniert; er wird nicht weiter bearbeitet.
+You took this receipt back; accounting does not work on it.,Sie haben diesen Beleg zurückgezogen; die Buchhaltung bearbeitet ihn nicht.
+This receipt is not available to you.,Dieser Beleg ist für Sie nicht verfügbar.
+This receipt has no file.,Zu diesem Beleg gibt es keine Datei.
+Accounting Receipts in the Personal Cockpit,Accounting Receipts im persönlichen Cockpit

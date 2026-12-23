@@ -7,6 +7,7 @@ import CheckinsHome from "./views/CheckinsHome.vue"
 import CheckinsList from "./views/CheckinsList.vue"
 import MyContract from "./views/MyContract.vue"
 import MyLeave from "./views/MyLeave.vue"
+import MyReceipts from "./views/MyReceipts.vue"
 import Ideas from "./views/Ideas.vue"
 import IdeaDetail from "./views/IdeaDetail.vue"
 import IdeaWrite from "./views/IdeaWrite.vue"
@@ -36,6 +37,9 @@ const router = createSpaRouter({
 		// My Leave (#1714)
 		{ path: "/leave", name: "MyLeave", component: MyLeave },
 		{ path: "/leave/:name", name: "MyLeaveDetail", component: MyLeave, props: true },
+		// My Accounting Receipts (#2297)
+		{ path: "/receipts", name: "MyReceipts", component: MyReceipts },
+		{ path: "/receipts/:name", name: "MyReceiptDetail", component: MyReceipts, props: true },
 		// Ideas (#1771)
 		{ path: "/ideas", name: "Ideas", component: Ideas },
 		// Hand in for vote (#1842); before /ideas/:name so "vote" is never read as an idea.
