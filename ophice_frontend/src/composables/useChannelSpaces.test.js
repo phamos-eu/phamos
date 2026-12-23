@@ -73,3 +73,19 @@ describe("channel spaces: polling", () => {
 		chats.stop()
 	})
 })
+
+describe("channel spaces: another channel", () => {
+	it("nothing of the old channel stays when the space gets another one", async () => {
+		const at = (name, time) => ({ name, owner: "a@x", text: name, creation: `2026-12-20 10:00:${time}` })
+		let answer = { area: "kitchen", channel: "A", title: "Kitchen", messages: [at("a1", "09")] }
+		call.mockReset()
+		call.mockImplementation(async () => [answer])
+		const chats = useChannelSpaces({ on: vi.fn(), off: vi.fn() })
+		chats.start()
+		await vi.waitFor(() => expect(chats.spaces.value.kitchen).toBeTruthy())
+		answer = { area: "kitchen", channel: "B", title: "Kitchen", messages: [at("b1", "01")] }
+		await chats.reload()
+		expect(chats.spaces.value.kitchen.messages.map((m) => m.name)).toEqual(["b1"])
+		chats.stop()
+	})
+})

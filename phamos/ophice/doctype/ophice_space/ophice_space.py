@@ -32,8 +32,12 @@ class OphiceSpace(Document):
 
 	def on_trash(self):
 		from phamos.api.ophice_space_requests import on_space_trash
-		from phamos.api.ophice_spaces import publish
 
 		# Requests for more room (#2438) link here: handled before Frappe checks the links.
 		on_space_trash(self)
+
+	def after_delete(self):
+		from phamos.api.ophice_spaces import publish
+
+		# Only now: in on_trash the space would still be in the list sent to every map.
 		publish()

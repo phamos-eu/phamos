@@ -4999,6 +4999,37 @@ No one found,Niemand gefunden
 Go to their flag,Zu ihrer Flagge
 End my visit,Besuch beenden
 Click again to end,Zum Beenden nochmal klicken
+Raven channel (optional),Raven-Kanal (optional)
+No channel,Kein Kanal
+"A Raven channel needs the chat to be ""Saved"": a channel is stored and readable by its members, not only by who is in the room.","Mit einem Raven-Kanal muss der Chat auf „Gespeichert“ stehen: Ein Kanal wird gespeichert und ist für seine Mitglieder lesbar, nicht nur für die, die gerade im Raum sind."
+"Whoever stands here sees the channel's chat and can write in it, if Raven lets them read it.","Wer hier steht, sieht den Chat des Kanals und kann mitschreiben, sofern er den Kanal in Raven lesen darf."
+Without a link there is no video meeting here.,Ohne Link gibt es hier kein Videomeeting.
+Give it a meeting link or a Raven channel.,Bitte einen Meeting-Link oder einen Raven-Kanal angeben.
+Go to,Hingehen
+Drag to move the chat,"Ziehen, um den Chat zu verschieben"
+Nothing said here yet.,Hier wurde noch nichts geschrieben.
+No replies yet. Write the first one below.,Noch keine Antworten. Schreiben Sie unten die erste.
+Replying to {0},Antwort an {0}
+Esc: back,Esc: zurück
+Fold the thread,Thread einklappen
+Reply in the thread… (Enter),Im Thread antworten … (Enter)
+Say something to everyone here… (Enter),Allen hier etwas schreiben … (Enter)
+"Enter sends, Esc goes back to the channel","Enter sendet, Esc führt zurück zum Kanal"
+"Enter sends, Esc closes the chat","Enter sendet, Esc schließt den Chat"
+Drag to resize the chat,"Ziehen, um die Größe des Chats zu ändern"
+Approve,Genehmigen
+Could not be saved.,Konnte nicht gespeichert werden.
+Click to close the thread,"Klicken, um den Thread zu schließen"
+Click to reply in a thread,"Klicken, um in einem Thread zu antworten"
+1 reply,1 Antwort
+{0} replies,{0} Antworten
+Drag to make the chat wider or narrower,"Ziehen, um den Chat breiter oder schmaler zu machen"
+This space's chat is a Raven channel you cannot read.,"Der Chat dieses Bereichs ist ein Raven-Kanal, den Sie nicht lesen dürfen."
+Invalid view.,Ungültiger Kartenausschnitt.
+"A Raven channel needs the chat to be ""Saved"". Switch the chat to Saved first.",Mit einem Raven-Kanal muss der Chat auf „Gespeichert“ stehen. Bitte zuerst umstellen.
+Give this space a meeting link or a Raven channel.,Bitte für diesen Bereich einen Meeting-Link oder einen Raven-Kanal angeben.
+Pick a Raven channel.,Bitte einen Raven-Kanal auswählen.
+This message is not in a chat on the map.,Diese Nachricht gehört zu keinem Chat auf der Karte.
 {0} key results are due for an update,{0} Key Results brauchen ein Update
 All key results are up to date,Alle Key Results sind aktuell
 All OKRs,Alle OKRs
