@@ -47,6 +47,6 @@ describe("status menu settings (#2448)", () => {
 		expect(menu).toContain(':hide-details="hideDetails"')
 		expect(page).not.toMatch(/PeopleSidebar/)
 		expect(existsSync(join(HERE, "PeopleSidebar.vue"))).toBe(false)
-		expect(page).toContain("<PersonSearch")
+		expect(page).toContain("<MapSearch")
 	})
 })

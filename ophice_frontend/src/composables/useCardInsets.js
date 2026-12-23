@@ -40,7 +40,7 @@ export function useCardInsets(viewSize) {
 		return (target) => {
 			const el = elementOf(target)
 			const old = cards.get(key)
-			if (old?.el === el) return
+			if (old?.el === el && old?.side === side) return
 			if (old?.el) observer?.unobserve(old.el)
 			if (el) {
 				cards.set(key, { el, side })
