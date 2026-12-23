@@ -61,7 +61,7 @@ describe("MiniMap setup (Ophice over a cockpit, #2109)", () => {
 			const s = state.chipStyle({ x: 3, y: 4 }, "red", mine)
 			return { size: parseFloat(s.width), middle: parseFloat(s.left) + parseFloat(s.width) / 2 }
 		}
-		expect(box(true).size).toBeCloseTo(box(false).size * 1.25)
+		expect(box(true).size).toBeCloseTo(box(false).size * 1.4)
 		expect(box(true).middle).toBeCloseTo(box(false).middle)
 		scope.stop()
 	})

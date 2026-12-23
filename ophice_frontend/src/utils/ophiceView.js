@@ -17,8 +17,9 @@ export const RUBBER_MAX = 80
 export const RUBBER_FACTOR = 0.35
 
 // My own chip is this much bigger than everyone else's, at every zoom (PM, 2026-12-23): I find
-// myself at a glance.
-export const MY_CHIP_FACTOR = 1.25
+// myself at a glance. The ring around it still fits the conversation circle (2 tiles, #2056),
+// which is the same for everyone.
+export const MY_CHIP_FACTOR = 1.4
 
 /** The width of a chip's avatar on a tile of `tile` px; `mine`: my own chip. */
 export function chipPx(tile, mine = false) {

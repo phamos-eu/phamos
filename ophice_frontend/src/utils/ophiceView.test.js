@@ -145,8 +145,9 @@ describe("my own chip (#2431)", () => {
 			}
 		}
 	})
-	it("leaves everyone else as they were, and mine within its own tile up close", () => {
+	it("leaves everyone else as they were, and mine with its ring within the conversation circle", () => {
 		expect([chipPx(50), dotPx(40), dotPx(4), miniChipPx(20), miniChipPx(3)]).toEqual([40, 22, 6, 18, 7])
-		expect(chipPx(50, true)).toBeLessThanOrEqual(50)
+		// The ring adds 7 px on each side of the 40 px avatar; the circle is 2 tiles wide (#2056).
+		expect(chipPx(50, true) * (54 / 40)).toBeLessThan(2 * 50)
 	})
 })
