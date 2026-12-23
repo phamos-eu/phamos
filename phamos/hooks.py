@@ -551,7 +551,9 @@ doc_events = {
         "after_insert": [
             "phamos.phamos.doctype.accounting_receipt.accounting_receipt.sync_attachment_from_files",
             "phamos.phamos.doctype.accounting_receipt.mistral_pdf.run_auto_extract_if_attachment",
-        ]
+        ],
+        # Status changes show up in the receipt's chat; Paid / Cancelled archive it (#2300).
+        "on_update": "phamos.api.issue_chat.on_record_update",
     },
     "Timesheet": {
         # MIS of the running month fills up as timesheets are saved (draft), submitted or cancelled

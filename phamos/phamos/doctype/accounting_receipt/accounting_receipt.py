@@ -26,6 +26,14 @@ class ReceiptRevokedError(RunStopped):
 	"""The employee took the receipt back (#2299). An AI run ends here instead of failing."""
 
 
+def ai_users():
+	"""The users the AI works on receipts as."""
+	from phamos.accounting.library import ai_user
+
+	agents = frappe.get_all("AI Agent", filters={"applies_to_doctype": "Accounting Receipt"}, pluck="user")
+	return {ai_user(), *agents} - {None, ""}
+
+
 def submitted_purchase_invoice(doc):
 	"""The receipt's Purchase Invoice if it is submitted, else None."""
 	if doc.get("purchase_invoice") and frappe.db.get_value("Purchase Invoice", doc.purchase_invoice, "docstatus") == 1:

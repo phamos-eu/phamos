@@ -779,6 +779,18 @@ def get_my_receipt_file(name):
 	return personal_receipts.get_my_receipt_file(name)
 
 
+@frappe.whitelist()
+def get_receipt_chat(name):
+	"""The Raven chat of one of my receipts (#2300)."""
+	return personal_receipts.get_chat(name)
+
+
+@frappe.whitelist(methods=["POST"])
+def ensure_receipt_chat(name):
+	"""Start or join the Raven chat of one of my receipts."""
+	return personal_receipts.ensure_chat(name)
+
+
 @frappe.whitelist(methods=["POST"])
 def revoke_receipt(name):
 	"""Take one of my receipts back, while accounting has not started on it (#2299)."""
