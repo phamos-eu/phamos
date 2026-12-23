@@ -9,12 +9,13 @@ describe("useFog (#2090)", () => {
 	let state, sent, scope, fog
 	beforeEach(() => {
 		vi.useFakeTimers()
-		state = reactive({ me: { user: "me@x", x: 10, y: 10 }, air: false, spaces: [], areas: [] })
+		state = reactive({ me: { user: "me@x", x: 10, y: 10 }, air: false, home: [], spaces: [], areas: [] })
 		sent = []
 		scope = effectScope()
 		fog = scope.run(() =>
 			useFog({
 				me: () => state.me,
+				home: () => state.home,
 				spaces: () => state.spaces,
 				areas: () => state.areas,
 				airborne: () => state.air,
@@ -66,8 +67,8 @@ describe("useFog (#2090)", () => {
 
 	it("stepping into a space or an area clears all of it, but not the whole Office", async () => {
 		state.spaces = [
-			{ space_type: "Office", x: 0, y: 0, width: 60, height: 40, owners: [{ user: "me@x" }] },
-			{ space_type: "Team", x: 60, y: 0, width: 40, height: 20, owners: [] },
+			{ space_type: "Office", x: 0, y: 0, width: 60, height: 40 },
+			{ space_type: "Team", x: 60, y: 0, width: 40, height: 20 },
 		]
 		state.areas = [{ x: 20, y: 24, width: 30, height: 8 }]
 		fog.start(START)
@@ -100,7 +101,7 @@ describe("useFog (#2090)", () => {
 	})
 
 	it("my own space is clear from the start; lifted fog hides and records nothing", async () => {
-		state.spaces = [{ space_type: "Personal", x: 80, y: 60, width: 10, height: 8, owners: [{ user: "me@x" }] }]
+		state.home = [{ x: 80, y: 60, width: 10, height: 8 }]
 		fog.start(START)
 		expect(clearAt(88, 66)).toBe(true)
 		await vi.advanceTimersByTimeAsync(2100)

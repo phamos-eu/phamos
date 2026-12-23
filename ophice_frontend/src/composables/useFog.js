@@ -9,12 +9,13 @@ const SEND_AFTER_MS = 2000
 /**
  * @param {object} options
  * @param {() => {x:number, y:number, user?:string}|null} options.me  my chip
- * @param {() => object[]} [options.spaces]  the map's spaces, with their owners
+ * @param {() => object[]} [options.home]  places ({x, y, width, height}) that are always clear
+ * @param {() => object[]} [options.spaces]  the map's spaces
  * @param {() => object[]} [options.areas]  the map's areas
  * @param {() => boolean} [options.airborne]  flying: only the landing place clears
  * @param {(blocks:number[]) => Promise|null} [options.send]  keeps cleared blocks
  */
-export function useFog({ me, spaces = () => [], areas = () => [], airborne = () => false, send = null }) {
+export function useFog({ me, home = () => [], spaces = () => [], areas = () => [], airborne = () => false, send = null }) {
 	const on = ref(false)
 	const lifted = ref(false)
 	const radius = ref(5)
@@ -28,8 +29,11 @@ export function useFog({ me, spaces = () => [], areas = () => [], airborne = () 
 	const unsent = new Set()
 	let sendTimer = null
 
-	/** The page's data came: {cleared, lifted, radius}, or null while the fog is off. */
+	/** The page's data came: {cleared, met, lifted, radius}, or null while the fog is off. Starts over. */
 	function start(data) {
+		clearTimeout(sendTimer)
+		sendTimer = null
+		unsent.clear()
 		on.value = Boolean(data)
 		if (!data) return
 		radius.value = data.radius || radius.value
@@ -68,13 +72,12 @@ export function useFog({ me, spaces = () => [], areas = () => [], airborne = () 
 
 	/**
 	 * What I clear from here: the circle around me, all of the area and the space I stand in, and
-	 * my own spaces wherever they are. Not all of the Office: it is the whole old map.
+	 * what is my home wherever it is. Not all of the Office: it is the whole old map.
 	 */
 	function look() {
 		const chip = me()
 		if (!active.value || !chip) return
-		const own = spaces().filter((s) => s.space_type !== "Office" && s.owners?.some((o) => o.user === chip.user))
-		const blocks = own.flatMap(landBlocks)
+		const blocks = home().flatMap(landBlocks)
 		if (!airborne()) {
 			const [cx, cy] = [chip.x + 0.5, chip.y + 0.5]
 			blocks.push(...circleBlocks(chip.x, chip.y, radius.value))
@@ -91,7 +94,7 @@ export function useFog({ me, spaces = () => [], areas = () => [], airborne = () 
 		const chip = me()
 		return chip ? `${Math.round(chip.x * 2)}:${Math.round(chip.y * 2)}` : ""
 	})
-	watch([spot, () => airborne(), spaces, areas, active], look)
+	watch([spot, () => airborne(), home, spaces, areas, active], look)
 	onScopeDispose(() => clearTimeout(sendTimer))
 
 	/** All of a place's ground is clear. */

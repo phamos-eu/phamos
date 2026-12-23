@@ -191,6 +191,16 @@ def meet(*users):
 		)
 
 
+def for_guest(x, y):
+	"""The fog for a guest at x, y (#2486), or None while it is off. What a guest has cleared and whom
+	they met stays in their page and ends with the visit; nothing about it is stored here. `land`: the
+	space they stand in (its box only), which clears as a whole."""
+	if not is_on():
+		return None
+	space = ophice_spaces.land_at(x, y)
+	return {"radius": radius(), "land": dict(zip(("x", "y", "width", "height"), ophice_spaces.box(space))) if space else None}
+
+
 def for_page(spaces):
 	"""The session user's fog for the map, or None while the fog is off. Call it before the chip's
 	stored position changes: the first time, the ground around it is clear."""

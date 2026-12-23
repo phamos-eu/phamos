@@ -181,3 +181,43 @@ class OphiceFogPeopleTestCase(_FogBase):
 		fog.meet(self.A, self.C)
 		fog.forget(self.B)
 		self.assertEqual(self._met(self.A), [self.C])
+
+
+class OphiceFogGuestTestCase(test_ophice._OphiceGuestBase):
+	"""Guests under the fog (#2486): the page keeps what they cleared, the server only says how."""
+
+	def setUp(self):
+		super().setUp()
+		frappe.db.set_single_value(ophice_spaces.SETTINGS_DOCTYPE, {"fog": 1, "fog_radius": 6})
+
+	def test_off_there_is_no_fog(self):
+		frappe.db.set_single_value(ophice_spaces.SETTINGS_DOCTYPE, "fog", 0)
+		self.assertIsNone(self._enter()["fog"])
+
+	def test_arrival_and_invited_area_are_home_and_nothing_is_stored(self):
+		space = self._enter()
+		self.assertEqual(space["fog"], {"radius": 6, "land": None})
+		self.assertEqual([(a["title"], a["home"]) for a in space["areas"]], [("Lobby", True)])
+		frappe.set_user(self.A)
+		room = ophice.save_area("Room 1", "https://jitsi.example.org/Room1", 28, 18, 4, 4, kind="Customer meeting")
+		self.g.invite_guest(space["me"]["user"], room)
+		frappe.set_user("Guest")
+		self.g.answer_invite(1)
+		self.assertEqual([(a["title"], a["home"]) for a in self.g.guest_space()["areas"]], [("Lobby", True), ("Room 1", True)])
+		self.assertFalse(frappe.db.exists(fog.FOG_DOCTYPE, {"user": "Guest"}))
+		# A visitor has no way to the stored fog of employees.
+		for method in (fog.clear_fog, fog.set_fog_lifted):
+			with self.assertRaises(frappe.PermissionError):
+				method(1)
+
+	def test_the_space_they_stand_in_comes_as_a_box_without_its_name(self):
+		chip = self._enter()["me"]
+		row = frappe._dict(space_type="Team", space_name="Secret", x=8, y=8, width=10, height=9, start_date="", end_date="")
+		with patch.object(ophice_spaces, "_space_rows", return_value=[row]):
+			land = fog.for_guest(chip["x"], chip["y"])["land"]
+			self.assertIsNone(fog.for_guest(30, 30)["land"])
+		self.assertEqual(land, {"x": 8, "y": 8, "width": 10, "height": 9})
+
+
+for _name in [n for n in dir(test_ophice._OphiceGuestBase) if n.startswith("test_")]:
+	setattr(OphiceFogGuestTestCase, _name, None)

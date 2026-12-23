@@ -4536,8 +4536,11 @@ const flying = ref(false)
 // my chip, stepping into a space or area all of it; a flight only where it lands.
 
 const FOG_API = "phamos.api.ophice_fog"
+const ownLand = computed(() => spaces.value.filter((s) => s.space_type !== "Office" && s.owners?.some((o) => o.user === me.value?.user)))
 const fog = useFog({
 	me: () => me.value,
+	// My own spaces; my team's come clear from the server.
+	home: () => ownLand.value,
 	spaces: () => spaces.value,
 	areas: () => areas.value,
 	airborne: () => flying.value,

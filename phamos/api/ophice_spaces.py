@@ -97,6 +97,20 @@ def land_spaces():
 	return [s for s in _space_rows() if not dates.is_ended(s)]
 
 
+def land_at(x, y):
+	"""The live space a chip at x, y stands in, or None. Not the Office, which is the whole old map."""
+	cx, cy = x + 0.5, y + 0.5
+	for row in _space_rows():
+		if (
+			row.space_type != "Office"
+			and dates.is_live(row)
+			and row.x <= cx < row.x + row.width
+			and row.y <= cy < row.y + row.height
+		):
+			return row
+	return None
+
+
 def spaces(include_all=False):
 	"""The live spaces with their owners, oldest first: `owners` (user ids, each once) and
 	`owner_rows` ({user, full_name, source}). Disabled users (people who left) are no owners any
