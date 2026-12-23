@@ -1500,8 +1500,9 @@ async function loadRegions() {
 	applyRegions(data)
 }
 
-// A user picked in the person search whose region is still loading (#2432).
+// A user picked in the person search whose region is still loading (#2432), for GLOW_WAIT_MS.
 let glowWhenLoaded = null
+const GLOW_WAIT_MS = 5000
 function applyRegions(data) {
 	loadedRegions.value = data.regions || null
 	// Areas are added, not swapped: the one I meet in, or one being edited, must not drop out.
@@ -3152,6 +3153,8 @@ function onPersonClick(person, event, order = null, options = {}) {
  * them here (a message, their flag).
  */
 function onSearchPick(person, at) {
+	// A far pick still loading is replaced by this one: only the latest pick glows.
+	glowWhenLoaded = null
 	searched[person.user] = { user: person.user, full_name: person.full_name, user_image: person.user_image }
 	const chip = chipOnMap(person.user)
 	if (chip) lookAt({ x: chip.x + 0.5, y: chip.y + 0.5, person: chip })
@@ -3163,6 +3166,8 @@ function onSearchPick(person, at) {
 		mainCam.followPaused.value = true
 		mainCam.centerOn(person.x + 0.5, person.y + 0.5)
 		glowWhenLoaded = person.user
+		// Not here within a few seconds (gone offline, request failed): no glow later out of nowhere.
+		setTimeout(() => glowWhenLoaded === person.user && (glowWhenLoaded = null), GLOW_WAIT_MS)
 	}
 	onPersonClick({ ...chip, ...person }, at)
 }
