@@ -2792,15 +2792,16 @@ The image can be at most {0} MB.,Das Bild darf höchstens {0} MB groß sein.
 "This file is not an image Ophice can show (PNG, JPEG, WebP or GIF).","Diese Datei ist kein Bild, das Ophice zeigen kann (PNG, JPEG, WebP oder GIF)."
 Background,Hintergrund
 Kept,Behalten
-Moved to your Raven chat with {0}.,In Ihren Raven-Chat mit {0} verschoben.
-Burned,Verbrannt
 The chat with {0} is gone.,Der Chat mit {0} ist gelöscht.
-Chat with {0} burns in {1},Chat mit {0} verbrennt in {1}
 Saved,Gespeichert
-"You want to keep it. Waiting for {0}.","Sie möchten ihn behalten. Warten auf {0}."
-"{0} wants to keep it. Save to keep it.","{0} möchte ihn behalten. Speichern Sie, um ihn zu behalten."
-Kept only if you both save it.,"Er bleibt nur, wenn Sie beide speichern."
-The chat could not be saved.,Der Chat konnte nicht gespeichert werden.
+{0} would like to burn your last chat,{0} möchte Ihren letzten Chat verbrennen
+Burn your chat with {0}?,Ihren Chat mit {0} verbrennen?
+Without an answer the chat stays in your direct messages.,Ohne Antwort bleibt der Chat in Ihren Direktnachrichten.
+"Deleted for good, only if you both want it. Otherwise it stays in your direct messages.","Endgültig gelöscht, aber nur, wenn Sie es beide möchten. Sonst bleibt er in Ihren Direktnachrichten."
+Your chat with {0} is kept. You can still burn it together for {1} min.,Ihr Chat mit {0} wird behalten. Sie können ihn noch {1} Min. gemeinsam verbrennen.
+Close: the chat is kept unless you both burn it,"Schließen: Der Chat bleibt, außer Sie verbrennen ihn beide"
+Your chat with {0} is kept.,Ihr Chat mit {0} wird behalten.
+Your answer could not be saved.,Ihre Antwort konnte nicht gespeichert werden.
 The video call could not be started.,Der Videoanruf konnte nicht gestartet werden.
 Joining the call…,Anruf wird verbunden…
 The chat is just being opened. Please try again.,Der Chat wird gerade geöffnet. Bitte versuchen Sie es noch einmal.

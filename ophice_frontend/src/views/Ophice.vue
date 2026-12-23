@@ -318,8 +318,7 @@
 					class="pointer-events-auto"
 					:notice="notice"
 					:now="now"
-					:saving="notice.saving"
-					@save="saveEncounter(notice)"
+					@answer="(burn) => answerBurn(notice, burn)"
 				/>
 			</div>
 			<!-- Placing a meeting point (PM, 2026-11-22): the next click on the map sets it. -->
@@ -710,7 +709,7 @@
 				<!--
 					Chat notices at their space (#2066): they pop up for a moment, then shrink to a small
 					bubble on the space's top right corner; a click opens them again (PM, 2026-11-22).
-					Burn notices next to my chip (#2057). Whatever was clicked last is in front.
+					Chats I can still burn: a small flame at my chip (#2057). Whatever was clicked last is in front.
 				-->
 				<template v-if="!meetingArea && !middle">
 					<template v-for="notice in batchNoticeList" :key="`batch-${notice.name}`">
@@ -770,8 +769,7 @@
 							:key="notice.encounter"
 							:notice="notice"
 							:now="now"
-							:saving="notice.saving"
-							@save="saveEncounter(notice)"
+							@answer="(burn) => answerBurn(notice, burn)"
 						/>
 					</div>
 				</template>
@@ -1005,7 +1003,7 @@
 			:background-layout="backgroundLayout"
 			:background-ratio="backgroundRatio"
 			:pings="pings"
-			:notice-count="noticeList.length + batchNoticeList.length"
+			:notice-count="burnQuestions.length + batchNoticeList.length"
 			:meeting="Boolean(meetingArea)"
 			:float-target="pipBody"
 			@slots="(slots) => (dockRects = slots)"
@@ -1737,16 +1735,7 @@ function perimeterStyle(chip) {
 // Notices on the map (#2066): a card 320 px wide, kept inside the map.
 const NOTICE_W = 320
 const NOTICE_H = 110
-function noticeBox(left, top, bottomEdge) {
-	const width = tile.value * (me.value?.cols || 0)
-	const height = tile.value * (me.value?.rows || 0)
-	// Below the place; above it when there is no room below.
-	const y = top + NOTICE_H > height ? Math.max(0, bottomEdge - NOTICE_H) : top
-	return {
-		left: `${Math.max(4, Math.min(width - NOTICE_W - 4, left))}px`,
-		top: `${Math.max(4, y)}px`,
-	}
-}
+
 // --- Which pop-up on the map is in front (PM, 2026-11-22): the one clicked or opened last.
 // Chat bubbles, chat notices and burn notices share one order (z 21–39, below menus and dialogs).
 
@@ -1802,10 +1791,20 @@ function noticeAtArea(notice) {
 		top: `${above >= 4 ? above : area.y * t + 6}px`,
 	}
 }
+// The flames next to my chip: on its other side where the opened card (BURN_W × BURN_H) would leave the map.
+const BURN_W = 260
+const BURN_H = 150
 const noticeAtMe = computed(() => {
 	if (!me.value) return {}
 	const t = tile.value
-	return noticeBox(me.value.x * t + t * 1.2, me.value.y * t - t * 0.5, me.value.y * t - 6)
+	const { x, y, cols, rows } = me.value
+	const toLeft = (x + 1.15) * t + BURN_W > cols * t
+	const upwards = (y - 0.3) * t + BURN_H > rows * t
+	return {
+		alignItems: toLeft ? "flex-end" : "flex-start",
+		...(toLeft ? { right: `${(cols - x + 0.15) * t}px` } : { left: `${(x + 1.15) * t}px` }),
+		...(upwards ? { bottom: `${(rows - y - 1) * t}px` } : { top: `${(y - 0.3) * t}px` }),
+	}
 })
 
 function chipStyle(chip) {
@@ -3873,10 +3872,12 @@ async function deleteArea(area) {
 	}
 }
 
-// --- Burn notices (#2057).
+// --- Chats that can still be burned (#2057): kept unless both burn them (PM, 2026-12-23).
 
 const notices = reactive({})
 const noticeList = computed(() => Object.values(notices))
+// Only these wait for me: the other one wants to burn the chat.
+const burnQuestions = computed(() => noticeList.value.filter((n) => n.burn_by_peer && !n.burn_by_me && !n.state))
 const now = ref(Date.now())
 let nowTimer = null
 
@@ -4052,62 +4053,81 @@ function partFrom(user) {
 function upsertNotice(notice) {
 	if (!notice?.encounter) return
 	const existing = notices[notice.encounter]
-	if (existing?.state) return // already saved or burned
+	if (existing?.state) return // already burned
 	const fields = {
 		encounter: notice.encounter,
 		with: notice.with,
 		full_name: notice.full_name,
 		user_image: notice.user_image,
 		deadline: Date.now() + notice.burn_in * 1000,
-		total: 60,
-		saved_by_me: notice.saved_by_me,
-		saved_by_peer: notice.saved_by_peer,
+		total: notice.total,
+		burn_by_me: notice.burn_by_me,
+		burn_by_peer: notice.burn_by_peer,
 	}
 	if (existing) Object.assign(existing, fields)
-	else notices[notice.encounter] = reactive({ ...fields, state: "", saving: false, burnAsked: false })
+	else notices[notice.encounter] = reactive({ ...fields, state: "", busy: false, finishAsked: false })
 	startClock()
 }
 
+/** The chat is settled: "kept" (nothing to see any more), "burned" (said for a moment), or not known. */
 function finishNotice(encounter, state) {
 	const notice = notices[encounter]
 	for (const [user, open] of encounterByUser) if (open === encounter) encounterByUser.delete(user)
 	for (const bubble of Object.values(bubbles)) if (bubble.encounter === encounter) delete bubbles[bubble.user]
-	if (!notice) return
-	notice.state = state
-	setTimeout(() => delete notices[encounter], state === "saved" ? 5000 : 4000)
+	if (!notice || notice.state) return
+	if (state === "burned") {
+		notice.state = state
+		setTimeout(() => delete notices[encounter], 4000)
+		return
+	}
+	// I wanted to burn it and the answer was no, or none came: I should know it still exists.
+	if (state === "kept" && notice.burn_by_me) toast({ title: __("Your chat with {0} is kept.", [notice.full_name]), icon: "message-circle" })
+	delete notices[encounter]
 }
 
-async function saveEncounter(notice) {
-	notice.saving = true
+async function answerBurn(notice, burn) {
+	notice.busy = true
+	const wanted = notice.burn_by_me
+	// Before the call: the "kept" event can be faster than its reply, and my own "Keep" needs no message.
+	if (!burn) notice.burn_by_me = false
 	try {
-		const result = await call(`${API}.save_encounter`, { encounter: notice.encounter })
-		notice.saved_by_me = true
-		if (result?.saved) finishNotice(notice.encounter, "saved")
+		const result = await call(`${API}.answer_burn`, { encounter: notice.encounter, burn: burn ? 1 : 0 })
+		if (result?.state === "asked") notice.burn_by_me = true
+		else finishNotice(notice.encounter, result?.state)
 	} catch (e) {
-		toast.error(errorText(e) || __("The chat could not be saved."))
+		notice.burn_by_me = wanted
+		toast({ title: errorText(e) || __("Your answer could not be saved."), icon: "alert-circle" })
+		// Settled meanwhile, and the page missed it: nothing left to answer.
+		if (e?.exc_type === "ValidationError") finishNotice(notice.encounter, null)
 	} finally {
-		notice.saving = false
+		notice.busy = false
 	}
 }
 
-// The countdown: at zero the page asks the server to burn (the scheduler does it for closed tabs).
+// The countdown: at zero the page asks the server to keep the chat (the scheduler does it for closed tabs).
 function startClock() {
 	if (nowTimer) return
+	now.value = Date.now()
 	nowTimer = setInterval(() => {
 		now.value = Date.now()
 		for (const notice of Object.values(notices)) {
-			if (!notice.state && !notice.burnAsked && notice.deadline <= now.value) {
-				notice.burnAsked = true
-				call(`${API}.burn_if_due`, { encounter: notice.encounter })
-					.then((r) => r?.burned && finishNotice(notice.encounter, "burned"))
-					.catch(() => {})
+			if (!notice.state && !notice.finishAsked && notice.deadline <= now.value) {
+				notice.finishAsked = true
+				// Whatever the answer: nothing left to decide here. A failed try is the scheduler's.
+				call(`${API}.finish_if_due`, { encounter: notice.encounter })
+					.catch(() => null)
+					.then((result) => {
+						// Not done: we met again, and that chat is open.
+						if (result?.done === false) delete notices[notice.encounter]
+						else finishNotice(notice.encounter, result?.state)
+					})
 			}
 		}
 		if (!Object.keys(notices).length) {
 			clearInterval(nowTimer)
 			nowTimer = null
 		}
-	}, 250)
+	}, 1000)
 }
 
 // --- Meeting chats waiting for me elsewhere on the map (#2066): grace time or a vote.
@@ -4163,9 +4183,9 @@ const NOTICE_EVENTS = [
 	["ophice_guest_chat", (payload) => onGuestChat(payload)],
 	["ophice_area_batches", onAreaBatches],
 	["ophice_burn_notice", upsertNotice],
-	["ophice_save_vote", upsertNotice],
+	["ophice_burn_vote", upsertNotice],
 	["ophice_burn_cancel", (m) => delete notices[m?.encounter]],
-	["ophice_saved", (m) => finishNotice(m?.encounter, "saved")],
+	["ophice_kept", (m) => finishNotice(m?.encounter, "kept")],
 	["ophice_burned", (m) => finishNotice(m?.encounter, "burned")],
 ]
 
