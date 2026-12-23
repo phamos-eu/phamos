@@ -22,7 +22,7 @@
 					</div>
 
 					<p v-if="info && !info.open" class="rounded-lg bg-surface-amber-1 p-3 text-sm text-ink-amber-4" data-testid="guest-closed">
-						{{ __("Nobody can welcome guests at the moment. Please come back later.") }}
+						{{ __("The Ophice is not open to guests at the moment. If someone from phamos invited you, please get in touch with them.") }}
 					</p>
 
 					<template v-else-if="info">
