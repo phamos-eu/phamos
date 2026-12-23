@@ -82,6 +82,7 @@ def _end_visit(guest_id, publish=True):
 	frappe.cache.hdel(GUEST_CACHE_KEY, guest_id)
 	frappe.cache.hdel(INVITE_CACHE_KEY, guest_id)
 	frappe.cache.hdel(ophice.PRESENCE_CACHE_KEY, GUEST_PREFIX + guest_id)
+	_end_talks_of(guest_id)
 	if publish:
 		ophice._publish(ophice.EVENT_LEAVE, {"user": GUEST_PREFIX + guest_id})
 
@@ -107,6 +108,12 @@ def purge_guests():
 		guest_id = frappe.safe_decode(guest_id)
 		if guest_id not in live:
 			frappe.cache.hdel(INVITE_CACHE_KEY, guest_id)
+	# Talks between guests (#2444): none outlives a visit.
+	_talks(live)
+	for guest_id in list((frappe.cache.hgetall(NO_ASK_CACHE_KEY) or {}).keys()):
+		guest_id = frappe.safe_decode(guest_id)
+		if guest_id not in live:
+			frappe.cache.hdel(NO_ASK_CACHE_KEY, guest_id)
 
 
 def _current_guest():
@@ -421,7 +428,9 @@ def guest_space():
 		event = ophice.EVENT_PRESENCE
 	chip = _put(guest_id, entry, x, y, publish_event=event)
 	_check_arrival(guest_id, x, y, live)
-	others = _others_for_guest(guest_id, chip, areas)
+	talks = _talks_of(guest_id)
+	partners = {GUEST_PREFIX + t["other_id"] for t in talks if t["status"] == "accepted"}
+	others = _others_for_guest(guest_id, chip, areas, partners)
 	background = ophice._background()
 	return {
 		"cols": ophice._cols(),
@@ -431,6 +440,8 @@ def guest_space():
 		# The open floor (#2443): walk everywhere but into these.
 		"open_floor": open_floor(),
 		"walls": _walls(guest_id),
+		# Talks with other guests (#2444): asked, answered, private chats.
+		"talks": [_talk_view(t) for t in talks],
 		"others": others,
 		"background": background.get("url") or "",
 		"background_layout": ophice._background_layout(background),
@@ -468,7 +479,7 @@ def guest_leave():
 	return True
 
 
-def _others_for_guest(guest_id, chip, areas):
+def _others_for_guest(guest_id, chip, areas, partners=()):
 	"""The people a guest sees, under opaque ids (never an employee's user id, their e-mail).
 
 	Without the open floor: the chips inside the guest's areas, by name as before. On the open
@@ -497,7 +508,8 @@ def _others_for_guest(guest_id, chip, areas):
 	for c in chips:
 		staff = not c.get("guest")
 		together = any(_inside(a, c["x"], c["y"]) for a in mine)
-		named = together or (staff and c["user"] in opted_in)
+		# A guest I talk with (#2444, both said yes) is named too.
+		named = together or (staff and c["user"] in opted_in) or (not staff and c["user"] in partners)
 		others.append(
 			{
 				# Anonymous: an id of its own for this viewer, so it never links to the same
@@ -657,10 +669,8 @@ def _chat_for_guest(guest_id, chip, areas):
 def guest_send(text):
 	"""A guest writes into the chat of the area they stand in."""
 	guest_id, entry = _require_guest()
-	key = frappe.cache.make_key(f"phamos_ophice_guest_sends:{guest_id}")
-	if frappe.cache.incrby(key, 1) > 5:
+	if _limited("sends", guest_id, SEND_LIMIT, SEND_WINDOW):
 		frappe.throw(_("Not so fast, please."))
-	frappe.cache.expire(key, 5)
 	me = frappe.cache.hget(ophice.PRESENCE_CACHE_KEY, GUEST_PREFIX + guest_id)
 	area = _guest_chat_area_of(me["x"], me["y"], allowed_areas(guest_id)) if isinstance(me, dict) else None
 	if not area:
@@ -813,3 +823,184 @@ def _check_arrival(guest_id, x, y, live=None):
 		frappe.cache.hset(INVITE_CACHE_KEY, guest_id, invite)
 	elif invite["status"] == "arrived" and not inside:
 		frappe.cache.hdel(INVITE_CACHE_KEY, guest_id)
+
+
+# --- Guest to guest (#2444, #2418 Decision 10): a guest asks another guest to talk; nothing
+# happens until the other says yes, and the request says it comes from another visitor, not from
+# phamos. Accepted: both see each other's names and share a private chat. Redis only; it ends when
+# either ends it or leaves. phamos has no way to read it. After a no or an end, nobody asks the
+# same guest again during this visit.
+
+TALK_CACHE_KEY = "phamos_ophice_guest_talks"
+NO_ASK_CACHE_KEY = "phamos_ophice_guest_no_ask"
+TALK_KEEP = 200
+SEND_LIMIT, SEND_WINDOW = 10, 10
+ASK_LIMIT, ASK_WINDOW = 3, 60
+
+
+def _talk_key(talk_id):
+	return f"phamos_ophice_guest_talk:{talk_id}"
+
+
+def _drop_talk(talk_id):
+	frappe.cache.hdel(TALK_CACHE_KEY, talk_id)
+	frappe.cache.delete_value(_talk_key(talk_id))
+
+
+def _limited(kind, guest_id, limit, window):
+	"""True once a guest did `kind` more than `limit` times in the window (fixed, from the first)."""
+	key = frappe.cache.make_key(f"phamos_ophice_guest_{kind}:{guest_id}")
+	count = frappe.cache.incrby(key, 1)
+	if count == 1:
+		frappe.cache.expire(key, window)
+	return count > limit
+
+
+def _talks(live=None):
+	"""Every talk {id: talk}; one whose guest left is removed on the way."""
+	live = _sessions() if live is None else live
+	talks = {}
+	for talk_id, talk in (frappe.cache.hgetall(TALK_CACHE_KEY) or {}).items():
+		talk_id = frappe.safe_decode(talk_id)
+		if not isinstance(talk, dict) or talk.get("from") not in live or talk.get("to") not in live:
+			_drop_talk(talk_id)
+			continue
+		talks[talk_id] = talk
+	return talks
+
+
+def _end_talks_of(guest_id):
+	for talk_id, talk in (frappe.cache.hgetall(TALK_CACHE_KEY) or {}).items():
+		if not isinstance(talk, dict) or guest_id in (talk.get("from"), talk.get("to")):
+			_drop_talk(frappe.safe_decode(talk_id))
+	frappe.cache.hdel(NO_ASK_CACHE_KEY, guest_id)
+
+
+def _no_ask(guest_id):
+	return frappe.cache.hget(NO_ASK_CACHE_KEY, guest_id) or []
+
+
+def _block(asker, other):
+	"""`asker` may not ask `other` again during this visit."""
+	blocked = _no_ask(asker)
+	if other not in blocked:
+		frappe.cache.hset(NO_ASK_CACHE_KEY, asker, [*blocked, other])
+
+
+def _talks_of(guest_id):
+	"""My talks, each with `mine` (I asked) and `other_id` (the other guest's id, server side only)."""
+	result = []
+	for talk in _talks().values():
+		if guest_id in (talk["from"], talk["to"]):
+			other = talk["to"] if talk["from"] == guest_id else talk["from"]
+			result.append({**talk, "me": guest_id, "mine": talk["from"] == guest_id, "other_id": other})
+	return result
+
+
+def _talk_view(talk):
+	"""A talk as my page gets it: the other one anonymous until both said yes."""
+	accepted = talk["status"] == "accepted"
+	other = GUEST_PREFIX + talk["other_id"]
+	view = {
+		"id": talk["id"],
+		"status": talk["status"],
+		"mine": talk["mine"],
+		"other": other if accepted else _anonymous_id(talk["me"], other),
+		"other_name": "",
+		"messages": [],
+	}
+	if accepted:
+		entry = frappe.cache.hget(GUEST_CACHE_KEY, talk["other_id"]) or {}
+		view["other_name"] = entry.get("name") or ""
+		# Frappe's list calls add the site prefix themselves (as for area chats).
+		view["messages"] = [json.loads(m) for m in frappe.cache.lrange(_talk_key(talk["id"]), 0, -1)]
+	return view
+
+
+def _seen_guest(guest_id, seen):
+	"""The guest behind an id as this guest's page shows it ("guest:<id>" or "anon:…"), if online."""
+	for chip in ophice._online(exclude=GUEST_PREFIX + guest_id):
+		if chip.get("guest") and seen in (chip["user"], _anonymous_id(guest_id, chip["user"])):
+			return chip["user"].removeprefix(GUEST_PREFIX)
+	return None
+
+
+def _my_talk(guest_id, talk_id):
+	talk = frappe.cache.hget(TALK_CACHE_KEY, talk_id) if isinstance(talk_id, str) else None
+	if not isinstance(talk, dict) or guest_id not in (talk.get("from"), talk.get("to")):
+		frappe.throw(_("This talk has ended."))
+	return talk
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+def ask_to_talk(other):
+	"""Ask another guest to talk. They are told it is another visitor, not phamos."""
+	guest_id, _entry = _require_guest()
+	if _limited("asks", guest_id, ASK_LIMIT, ASK_WINDOW):
+		frappe.throw(_("Not so fast, please."))
+	target = _seen_guest(guest_id, other) if isinstance(other, str) else None
+	if not target or target == guest_id:
+		frappe.throw(_("This visitor is no longer here."))
+	if target in _no_ask(guest_id):
+		frappe.throw(_("You cannot ask this visitor again during this visit."))
+	for talk in _talks().values():
+		if {talk["from"], talk["to"]} == {guest_id, target}:
+			frappe.throw(_("You have already asked this visitor."))
+	talk = {"id": frappe.generate_hash(length=16), "from": guest_id, "to": target, "status": "pending"}
+	frappe.cache.hset(TALK_CACHE_KEY, talk["id"], talk)
+	return _talk_view({**talk, "me": guest_id, "mine": True, "other_id": target})
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+def answer_talk(talk, accept):
+	"""Yes: names and a private chat for both. No: gone, and they cannot ask me again."""
+	guest_id, _entry = _require_guest()
+	found = _my_talk(guest_id, talk)
+	if found["to"] != guest_id or found["status"] != "pending":
+		frappe.throw(_("This request is no longer open."))
+	if frappe.utils.cint(accept):
+		found["status"] = "accepted"
+		frappe.cache.hset(TALK_CACHE_KEY, found["id"], found)
+		return _talk_view({**found, "me": guest_id, "mine": False, "other_id": found["from"]})
+	_drop_talk(found["id"])
+	_block(found["from"], guest_id)
+	return None
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+def end_talk(talk):
+	"""Either side ends it (or takes back a request): gone for both; neither asks the other again."""
+	guest_id, _entry = _require_guest()
+	found = _my_talk(guest_id, talk)
+	_drop_talk(found["id"])
+	_block(found["from"], found["to"])
+	_block(found["to"], found["from"])
+	return True
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+def talk_send(talk, text):
+	"""A message in a talk both said yes to. Shares the guest's message limit."""
+	guest_id, entry = _require_guest()
+	if _limited("sends", guest_id, SEND_LIMIT, SEND_WINDOW):
+		frappe.throw(_("Not so fast, please."))
+	found = _my_talk(guest_id, talk)
+	if found["status"] != "accepted":
+		frappe.throw(_("This request is no longer open."))
+	text = strip_html(text or "").strip()
+	if not text:
+		frappe.throw(_("Write something first."))
+	message = {
+		"name": frappe.generate_hash(length=12),
+		"owner": GUEST_PREFIX + guest_id,
+		"author": entry["name"],
+		"guest": True,
+		"text": text[:CHAT_TEXT_LENGTH],
+		"ts": time.time(),
+	}
+	key = _talk_key(found["id"])
+	frappe.cache.rpush(key, json.dumps(message))
+	frappe.cache.ltrim(key, -TALK_KEEP, -1)
+	# Never longer than a visit (12 h); ending the talk deletes it at once. expire needs the prefix.
+	frappe.cache.expire(frappe.cache.make_key(key), SESSION_SECONDS)
+	return message
