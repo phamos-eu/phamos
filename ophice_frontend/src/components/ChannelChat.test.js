@@ -44,6 +44,13 @@ describe("the chat over the map", () => {
 		expect(html).not.toContain("channel-chat--solid")
 	})
 
+	it("stays beside the toolbar, also where it was dragged on a wider screen", async () => {
+		const stored = { phamos_ophice_channel_chat_place: '{"left":900,"top":40}', phamos_ophice_channel_chat_window_size: '{"width":600,"height":400}' }
+		vi.stubGlobal("localStorage", { getItem: (key) => stored[key] ?? null, setItem: () => {} })
+		const html = await render({ coveredRight: 76 })
+		expect(html).toContain("left:max(4px, min(900px, 100% - 80px - min(600px, max(220px, 100% - 76px - 8px))))")
+	})
+
 	it("docked, it is only the chat", async () => {
 		const html = await render({ docked: true })
 		expect(html).toContain("Lunch?")

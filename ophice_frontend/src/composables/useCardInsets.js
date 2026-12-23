@@ -13,11 +13,18 @@ export function useCardInsets(viewSize) {
 	// One callback per card: a new function on every render would make Vue call it again each time.
 	const callbacks = new Map()
 	const insets = reactive({ left: 0, right: 0, top: 0, bottom: 0 })
+	/** What each card on the right covers, by key: px from the map's right edge. */
+	const coveredRight = reactive({})
 	const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => measure())
 
 	function measure() {
 		const list = []
-		for (const { el, side } of cards.values()) if (el?.isConnected) list.push({ side, rect: el.getBoundingClientRect() })
+		for (const [key, { el, side }] of cards) {
+			if (!el?.isConnected) continue
+			const rect = el.getBoundingClientRect()
+			list.push({ side, rect })
+			if (side === "right") coveredRight[key] = Math.max(0, viewSize().width - rect.left)
+		}
 		Object.assign(insets, insetsFrom(list, viewSize()))
 		return { ...insets }
 	}
@@ -38,7 +45,10 @@ export function useCardInsets(viewSize) {
 			if (el) {
 				cards.set(key, { el, side })
 				observer?.observe(el)
-			} else cards.delete(key)
+			} else {
+				cards.delete(key)
+				delete coveredRight[key]
+			}
 			measure()
 		}
 	}
@@ -54,5 +64,5 @@ export function useCardInsets(viewSize) {
 	}
 
 	onBeforeUnmount(() => observer?.disconnect())
-	return { insets, track, measure }
+	return { insets, coveredRight, track, measure }
 }

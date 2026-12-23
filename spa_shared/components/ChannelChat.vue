@@ -25,13 +25,7 @@
 			docked
 				? { '--area-h': hue ?? 210 }
 				: {
-						...(place
-							? { left: `${place.left}px`, top: `${place.top}px` }
-							: corner === 'right'
-								? { right: '12px', bottom: '56px' }
-								: { left: '12px', bottom: '56px' }),
-						width: `${size.width}px`,
-						height: `${size.height}px`,
+						...windowBox,
 						'--area-h': hue ?? 210,
 						zIndex: 'var(--ophice-z-cards, 30)',
 					}
@@ -172,7 +166,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue"
 import { FeatherIcon } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
 import ChannelChatMessage from "@spa/components/ChannelChatMessage.vue"
@@ -209,6 +203,8 @@ const props = defineProps({
 	ravenUrl: { type: String, default: "" },
 	/** Where it sits before it is dragged: the corner bottom left or bottom right. */
 	corner: { type: String, default: "left" },
+	/** Window only: px at the map's right edge that something else covers (the toolbar): it stays off them. */
+	coveredRight: { type: Number, default: 0 },
 	/** Its own remembered place and size, so two chats do not sit on top of each other. */
 	storageKey: { type: String, default: "channel_chat" },
 })
@@ -250,12 +246,27 @@ function readPlace() {
 	}
 }
 
+// Where the window is drawn: as placed, but on the map and beside the toolbar, whatever the size of
+// the browser window now. What is remembered stays, for when there is room again.
+const windowBox = computed(() => {
+	const room = `100% - ${props.coveredRight}px - ${2 * MARGIN}px`
+	const width = `min(${size.value.width}px, max(${MIN_SIZE.width}px, ${room}))`
+	const height = `min(${size.value.height}px, 100% - ${2 * MARGIN}px)`
+	const box = { width, height }
+	if (!place.value) return { ...box, bottom: "56px", ...(props.corner === "right" ? { right: `${Math.max(12, props.coveredRight + MARGIN)}px` } : { left: "12px" }) }
+	return {
+		...box,
+		left: `max(${MARGIN}px, min(${place.value.left}px, 100% - ${props.coveredRight + MARGIN}px - ${width}))`,
+		top: `max(${MARGIN}px, min(${place.value.top}px, 100% - ${MARGIN}px - ${height}))`,
+	}
+})
+
 function clamp(left, top) {
 	const el = box.value
 	const parent = el?.offsetParent
 	if (!parent) return { left, top }
 	return {
-		left: Math.max(MARGIN, Math.min(parent.clientWidth - el.offsetWidth - MARGIN, left)),
+		left: Math.max(MARGIN, Math.min(parent.clientWidth - props.coveredRight - el.offsetWidth - MARGIN, left)),
 		top: Math.max(MARGIN, Math.min(parent.clientHeight - el.offsetHeight - MARGIN, top)),
 	}
 }
@@ -297,7 +308,7 @@ function onResize(event) {
 	// Up to the map's edges, so the opposite side never has to move.
 	const dx = edge.includes("w")
 		? Math.max(MARGIN - from.left, event.clientX - x)
-		: Math.min(parent.clientWidth - MARGIN - from.left - from.width, event.clientX - x)
+		: Math.min(parent.clientWidth - props.coveredRight - MARGIN - from.left - from.width, event.clientX - x)
 	const dy = edge.includes("n")
 		? Math.max(MARGIN - from.top, event.clientY - y)
 		: Math.min(parent.clientHeight - MARGIN - from.top - from.height, event.clientY - y)
@@ -312,16 +323,7 @@ function endResize() {
 	localStorage.setItem(PLACE_KEY, JSON.stringify(place.value))
 	toBottom()
 }
-// The map got smaller (window, sidebars): keep the chat on it, as Phriend stays in the window.
-function keepInView() {
-	if (place.value) place.value = clamp(place.value.left, place.value.top)
-}
-onMounted(() => {
-	keepInView()
-	window.addEventListener("resize", keepInView)
-})
 onBeforeUnmount(() => {
-	window.removeEventListener("resize", keepInView)
 	window.removeEventListener("pointermove", onDrag)
 	window.removeEventListener("pointermove", onResize)
 })
@@ -438,10 +440,7 @@ watch(
 .channel-chat--dragging .channel-chat__handle {
 	cursor: grabbing;
 }
-/* A window on a small screen: never larger than the map. */
 .channel-chat--window {
-	max-width: calc(100% - 8px);
-	max-height: calc(100% - 8px);
 	container-type: size;
 }
 /* The people need room beside the chat; the map shows them anyway. */
