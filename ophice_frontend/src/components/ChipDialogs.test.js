@@ -7,10 +7,12 @@ import { renderToString } from "@vue/server-renderer"
 
 // The second round of #2468: no bar at the bottom any more. Everything it did is in the dialog at
 // the chip (one person, a guest) or in the one in the middle (several people).
+const server = vi.hoisted(() => ({ answer: null }))
 vi.mock("frappe-ui", () => ({
 	Button: { props: ["disabled"], setup: (props, { slots }) => () => h("button", { disabled: props.disabled }, slots.default?.()) },
 	FeatherIcon: { setup: () => () => h("i") },
-	call: () => new Promise(() => {}),
+	// No answer yet, unless a test gives one.
+	call: () => (server.answer ? Promise.resolve(server.answer) : new Promise(() => {})),
 	toast: () => {},
 }))
 vi.mock("@spa/utils/i18n.js", () => ({
@@ -107,6 +109,37 @@ describe("the dialog of several people (#2468)", () => {
 		const html = await render("PeopleDialog", { people: [GUEST, { ...GUEST, user: "guest:2" }], chatUsers: [], anyOnMap: true })
 		expect(ACTIONS.filter((id) => enabled(html, id))).toEqual(["go-to", "selection-clear"])
 		expect(tag(html, "shared-chats")).toBe("")
+	})
+})
+
+describe("who is left out of the shared chats (#2468)", () => {
+	afterEach(() => (server.answer = null))
+
+	/** The list as it looks once the server has answered. */
+	async function listWith(skipped) {
+		const rows = [{ channel: "c1", label: "Celia", type: "DM", unread: 0, others: { count: 0, people: [] } }]
+		server.answer = { only_us: rows, with_others: [], total_only_us: 1, total_with_others: 0, skipped }
+		const { default: component } = await import("./SharedChats.vue")
+		const scope = effectScope()
+		vi.spyOn(console, "warn").mockImplementation(() => {})
+		const state = scope.run(() => component.setup(reactive({ users: ["celia", "ben"] }), { emit() {}, expose() {}, attrs: {}, slots: {} }))
+		await vi.waitFor(() => expect(state.data.value).toBeTruthy())
+		const html = await renderToString(createSSRApp({ ...component, setup: () => state }, { users: ["celia", "ben"] }))
+		scope.stop()
+		vi.restoreAllMocks()
+		return html
+	}
+
+	it("names everyone without Raven above the list", async () => {
+		const html = await listWith(["Ben", "Cara"])
+		expect(html.replaceAll("&#39;", "'")).toContain("Ben, Cara can't chat: no Raven access.")
+		expect(html.indexOf("shared-chats-skipped")).toBeLessThan(html.indexOf(">Only us<"))
+	})
+
+	it("says nothing when everyone can chat", async () => {
+		const html = await listWith([])
+		expect(html).toContain("Only us")
+		expect(html).not.toContain("shared-chats-skipped")
 	})
 })
 
