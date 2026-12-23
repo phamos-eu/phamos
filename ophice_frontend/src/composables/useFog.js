@@ -1,0 +1,100 @@
+// Fog of war (#2090) for a map page: the ground I have cleared, cleared further as my chip walks.
+// The fog is only for looks; the server keeps what I cleared, in coarse blocks without times.
+import { computed, onScopeDispose, ref, shallowRef, watch } from "vue"
+import { blockAt, circleBlocks, decode, landBlocks, landShows } from "../utils/fog.js"
+import { contains } from "../utils/ophiceShapes.js"
+
+const SEND_AFTER_MS = 2000
+
+/**
+ * @param {object} options
+ * @param {() => {x:number, y:number, user?:string}|null} options.me  my chip
+ * @param {() => object[]} [options.spaces]  the map's spaces, with their owners
+ * @param {() => object[]} [options.areas]  the map's areas
+ * @param {() => boolean} [options.airborne]  flying: only the landing place clears
+ * @param {(blocks:number[]) => Promise|null} [options.send]  keeps cleared blocks
+ */
+export function useFog({ me, spaces = () => [], areas = () => [], airborne = () => false, send = null }) {
+	const on = ref(false)
+	const lifted = ref(false)
+	const radius = ref(5)
+	const cleared = shallowRef(decode(""))
+	/** There is fog on my map right now. */
+	const active = computed(() => on.value && !lifted.value)
+
+	// Cleared here and not yet kept by the server.
+	const unsent = new Set()
+	let sendTimer = null
+
+	/** The page's data came: {cleared, lifted, radius}, or null while the fog is off. */
+	function start(data) {
+		on.value = Boolean(data)
+		if (!data) return
+		radius.value = data.radius || radius.value
+		lifted.value = Boolean(data.lifted)
+		cleared.value = decode(data.cleared)
+		look()
+	}
+
+	function clear(blocks) {
+		const fresh = blocks.filter((block) => !cleared.value[block])
+		if (!fresh.length) return
+		// A new array: the map draws again only when something changed.
+		const next = cleared.value.slice()
+		for (const block of fresh) {
+			next[block] = 1
+			unsent.add(block)
+		}
+		cleared.value = next
+		if (send && !sendTimer) sendTimer = setTimeout(flush, SEND_AFTER_MS)
+	}
+
+	async function flush() {
+		clearTimeout(sendTimer)
+		sendTimer = null
+		if (!send || !unsent.size) return
+		const blocks = [...unsent]
+		unsent.clear()
+		try {
+			await send(blocks)
+		} catch {
+			// The next step sends them again.
+			blocks.forEach((block) => unsent.add(block))
+		}
+	}
+
+	/**
+	 * What I clear from here: the circle around me, all of the area and the space I stand in, and
+	 * my own spaces wherever they are. Not all of the Office: it is the whole old map.
+	 */
+	function look() {
+		const chip = me()
+		if (!active.value || !chip) return
+		const own = spaces().filter((s) => s.space_type !== "Office" && s.owners?.some((o) => o.user === chip.user))
+		const blocks = own.flatMap(landBlocks)
+		if (!airborne()) {
+			const [cx, cy] = [chip.x + 0.5, chip.y + 0.5]
+			blocks.push(...circleBlocks(chip.x, chip.y, radius.value))
+			for (const s of spaces()) {
+				if (s.space_type !== "Office" && cx >= s.x && cx < s.x + s.width && cy >= s.y && cy < s.y + s.height) blocks.push(...landBlocks(s))
+			}
+			for (const area of areas()) if (!area.closed && contains(area, cx, cy)) blocks.push(...landBlocks(area))
+		}
+		clear(blocks)
+	}
+
+	// Half a tile at a time: walking redraws the chip 60 times a second, the fog needs less.
+	const spot = computed(() => {
+		const chip = me()
+		return chip ? `${Math.round(chip.x * 2)}:${Math.round(chip.y * 2)}` : ""
+	})
+	watch([spot, () => airborne(), spaces, areas, active], look)
+	onScopeDispose(() => clearTimeout(sendTimer))
+
+	/** A place ({x, y, width, height}) of which I have seen at least a bit, or no fog at all. */
+	const shows = (rect) => !active.value || landShows(cleared.value, rect)
+	/** The ground under a point (tiles) is clear. */
+	const isClear = (px, py) => !active.value || Boolean(cleared.value[blockAt(px, py)])
+
+	return { on, lifted, active, radius, cleared, start, clear, flush, unsent, shows, isClear }
+}

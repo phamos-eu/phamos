@@ -138,6 +138,8 @@
 				:on-name-to-guests="guestsOpenFloor ? setNameToGuests : null"
 				:timer-reminders="timerReminders"
 				:on-timer-reminders="timer.state?.available ? setTimerReminders : null"
+				:fog-lifted="fog.lifted.value"
+				:on-fog-lifted="fog.on.value ? setFogLifted : null"
 				@auto-cockpit="setAutoCockpit"
 				@hide="setHideDetails"
 				:flag="myFlag"
@@ -429,7 +431,6 @@
 					:canvas="camera().canvas.value"
 					:tile="tile"
 				/>
-				<!-- No fog around the grid any more (#2139): the image is the world, its own edges fade out. -->
 			<div
 				class="ophice-grid absolute"
 				:class="{
@@ -444,7 +445,7 @@
 			>
 				<!-- Backgrounds per space (#2433): each fills its space; the floor between shows a pattern. -->
 				<img
-					v-for="space in ownImages"
+					v-for="space in foggy ? ownImages.filter(fog.shows) : ownImages"
 					:key="`bg-${space.name}`"
 					:src="space.background_image"
 					alt=""
@@ -452,10 +453,10 @@
 					:style="{ left: `${space.x * tile}px`, top: `${space.y * tile}px`, width: `${space.width * tile}px`, height: `${space.height * tile}px` }"
 					data-testid="space-image"
 				/>
-				<FarLayer v-if="far" :spaces="farTiles" :tile="tile" />
+				<FarLayer v-if="far" :spaces="foggy ? farTiles.filter(fog.shows) : farTiles" :tile="tile" />
 				<SpaceLayer
 					v-if="!far"
-					:spaces="spaces"
+					:spaces="shownSpaces"
 					:tile="tile"
 					:cols="me.cols"
 					:rows="me.rows"
@@ -470,7 +471,7 @@
 				/>
 				<AreaLayer
 					v-if="!far"
-					:areas="areas"
+					:areas="shownAreas"
 					:tile="tile"
 					:cols="me.cols"
 					:rows="me.rows"
@@ -481,11 +482,20 @@
 					@pick="(area) => (areaDraft = { ...area })"
 					@change="reshapeArea"
 				/>
+				<!-- Fog of war (#2090): over the ground I have not been to; under flags, chips and pins. -->
+				<MapFog
+					v-if="foggy && tile"
+					:cleared="fog.cleared.value"
+					:canvas="camera().canvas.value"
+					:cols="me.cols"
+					:rows="me.rows"
+					:tile="tile"
+				/>
 				<!-- Flags (#2130): everyone's, my own to drag and dress. Under the chips. Not at the
 				     middle level of detail (#2431), nor the perimeters. -->
 				<FlagLayer
 					v-if="!middle"
-					:flags="flags"
+					:flags="shownFlags"
 					:tile="tile"
 					:user="me.user"
 					:ghost="flagGhost"
@@ -934,7 +944,8 @@
 			:rows="me.rows"
 			:me="me"
 			:others="others"
-			:areas="areas"
+			:areas="shownAreas"
+			:fog="fog.active.value ? fog.cleared.value : null"
 			:background="background"
 			:background-layout="backgroundLayout"
 			:background-ratio="backgroundRatio"
@@ -1001,6 +1012,8 @@ import { layer } from "../utils/ophiceLayers.js"
 import { meetingPlaces } from "../utils/meetingPlaces.js"
 import { atTile, chipPx, detailLevel, dotPx, imagePlacement, spaceImages } from "../utils/ophiceView.js"
 import FarLayer from "../components/FarLayer.vue"
+import MapFog from "../components/MapFog.vue"
+import { useFog } from "../composables/useFog.js"
 import { covered, inLoaded, visibleTiles } from "../utils/ophiceRegions.js"
 import { contains } from "../utils/ophiceShapes.js"
 import { inWall, throughWalls } from "../utils/ophiceWalls.js"
@@ -1093,9 +1106,10 @@ async function loadCockpits() {
 }
 
 // A cockpit with its own space on the map is reached there, so it leaves the shortcut bar
-// (PM, 2026-11-22). The full list stays: stopping in a space still checks it.
+// (PM, 2026-11-22). The full list stays: stopping in a space still checks it. A space still under
+// the fog (#2090) is no way in yet: until I find it, its cockpit stays in the bar.
 const barCockpits = computed(() => {
-	const placed = new Set(areas.value.filter((a) => a.kind === "Cockpit" && a.cockpit).map((a) => a.cockpit))
+	const placed = new Set(areas.value.filter((a) => a.kind === "Cockpit" && a.cockpit && fog.shows(a)).map((a) => a.cockpit))
 	return cockpits.value.filter((c) => !placed.has(c.route))
 })
 
@@ -4292,6 +4306,15 @@ function leaveOnPagehide() {
 			headers: { "X-Frappe-CSRF-Token": window.csrf_token || "", "Content-Type": "application/json" },
 			body: JSON.stringify(me.value ? { x: round(me.value.x), y: round(me.value.y) } : {}),
 		})
+		// The ground cleared in the last moments (#2090).
+		if (fog.unsent.size) {
+			fetch(`/api/method/${FOG_API}.clear_fog`, {
+				method: "POST",
+				keepalive: true,
+				headers: { "X-Frappe-CSRF-Token": window.csrf_token || "", "Content-Type": "application/json" },
+				body: JSON.stringify({ blocks: [...fog.unsent] }),
+			})
+		}
 	} catch {
 		// The presence TTL removes the chip anyway.
 	}
@@ -4500,6 +4523,37 @@ const jumping = ref(false)
 const doubleJumped = ref(false)
 // Space still held when the jump lands: hovering with wings, over everyone, until it's let go.
 const flying = ref(false)
+
+// --- Fog of war (#2090): places I have not been to stay covered. Walking clears the ground around
+// my chip, stepping into a space or area all of it; a flight only where it lands.
+
+const FOG_API = "phamos.api.ophice_fog"
+const fog = useFog({
+	me: () => me.value,
+	spaces: () => spaces.value,
+	areas: () => areas.value,
+	airborne: () => flying.value,
+	send: (blocks) => call(`${FOG_API}.clear_fog`, { blocks: JSON.stringify(blocks) }),
+})
+// Not while I change the map or pick the spot for my space: there I need to see all of it.
+const foggy = computed(() => fog.active.value && !editingAreas.value && !adjustingBackground.value && !claimSpot.value)
+const shownSpaces = computed(() => (foggy.value ? spaces.value.filter(fog.shows) : spaces.value))
+const shownAreas = computed(() => (foggy.value ? areas.value.filter(fog.shows) : areas.value))
+const shownFlags = computed(() =>
+	foggy.value ? flags.value.filter((f) => f.user === me.value?.user || fog.isClear(f.x + 0.5, f.y + 0.5)) : flags.value
+)
+/** "Lift the fog" in my menu: the whole map, or back to how far I got. */
+async function setFogLifted(on) {
+	// What I cleared until now is kept first: lifted, the server takes nothing.
+	if (on) await fog.flush()
+	fog.lifted.value = on
+	try {
+		await call(`${FOG_API}.set_fog_lifted`, { lifted: on ? 1 : 0 })
+	} catch (e) {
+		fog.lifted.value = !on
+		notify.error(errorText(e) || __("The setting could not be saved."))
+	}
+}
 
 // Walked into a channel space (PM, 2026-12-19): the chat opens after the same pause as a stop next to
 // someone (the encounter delay, Cockpit Settings), so walking through one opens nothing.
@@ -4750,6 +4804,7 @@ onMounted(async () => {
 		flags.value = data.flags || []
 		flagLook.value = data.flag_look || flagLook.value
 		for (const chip of data.others || []) upsertOther(chip)
+		fog.start(data.fog)
 	} catch (e) {
 		error.value = __("Ophice could not be loaded.")
 		return
@@ -4822,6 +4877,7 @@ onBeforeUnmount(() => {
 	for (const timer of movingTimers.values()) clearTimeout(timer)
 	// A flight still running would send moves after the leave (AI review of !1303).
 	stopTravel()
+	fog.flush()
 	if (me.value) call(`${API}.leave`, { x: round(me.value.x), y: round(me.value.y) }).catch(() => {})
 	if (frame) cancelAnimationFrame(frame)
 	resizeObserver?.disconnect()

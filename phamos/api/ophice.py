@@ -39,6 +39,7 @@ from frappe.utils import add_to_date, escape_html, flt, get_datetime, now_dateti
 from phamos.api import ophice_shapes as shapes
 from phamos.api import ophice_access as access
 from phamos.api import ophice_dates
+from phamos.api import ophice_fog
 from phamos.api import ophice_spaces
 from phamos.cockpits.settings import COCKPITS as _COCKPITS
 
@@ -661,6 +662,8 @@ def get_space(view=None):
 	arriving = _arriving(user)
 	# Spaces read once for "where may I build / move" below (#2437).
 	space_rows = ophice_spaces.spaces()
+	# The fog (#2090), before the stored position changes: its first clear ground is around it.
+	fog = ophice_fog.for_page(space_rows)
 	if arriving:
 		# Came in: the chip lands in the start space.
 		position = _start_spot(user)
@@ -719,6 +722,8 @@ def get_space(view=None):
 		# Whether guests see my name and photo (#2443).
 		"name_to_guests": bool(names_shown_to_guests([user])),
 		"guests_open_floor": bool(frappe.db.get_single_value("Ophice Settings", "guests_open_floor")),
+		# The places I have been to (#2090), or None while the fog of war is off.
+		"fog": fog,
 	}
 
 

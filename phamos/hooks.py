@@ -439,6 +439,11 @@ doc_events = {
 		"validate": "phamos.api.issue_chat.guard_receipt_channel",
 		"on_trash": "phamos.api.ophice_channel.on_channel_trash",
 	},
+	# Ophice's fog of war (#2090): what someone has discovered goes when they leave.
+	"User": {
+		"on_update": "phamos.api.ophice_fog.on_user_update",
+		"on_trash": "phamos.api.ophice_fog.on_user_trash",
+	},
 	# Configurator follow-ups (#1787): Sent may start the chain, Won / Lost / Cancelled end it.
 	"Implementation Configuration": {
 		"on_update": "phamos.configurator.followups.engine.on_configuration_update",

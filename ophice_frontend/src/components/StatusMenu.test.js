@@ -145,6 +145,12 @@ describe("status menu settings (#2448)", () => {
 		expect(existsSync(join(HERE, "OphiceSidebar.vue"))).toBe(false)
 	})
 
+	it("offers to lift the fog only where there is fog (#2484)", async () => {
+		expect(await render({})).not.toContain("Lift the fog")
+		expect(checked(await render({ onFogLifted: () => {}, fogLifted: true }), "status-fog-lifted")).toBe(true)
+		expect(checked(await render({ onFogLifted: () => {} }), "status-fog-lifted")).toBe(false)
+	})
+
 	it("is wired to the same setters as before, and the people list is gone", () => {
 		const page = readFileSync(join(HERE, "../views/Ophice.vue"), "utf8")
 		const menu = page.slice(page.indexOf("<StatusMenu"), page.indexOf("</StatusMenu>"))

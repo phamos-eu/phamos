@@ -1,0 +1,127 @@
+# Copyright (c) 2026, phamos.eu and contributors
+# For license information, please see license.txt
+"""Fog of war on the Ophice map (#2090): what a person has discovered."""
+
+import json
+from unittest.mock import patch
+
+import frappe
+
+from phamos.api import ophice
+from phamos.api import ophice_access as access
+from phamos.api import ophice_fog as fog
+from phamos.api import ophice_spaces
+
+# The module, not its classes: their own tests would run here a second time.
+from phamos.tests import test_ophice
+
+
+class _FogBase(test_ophice.OphiceEncounterTestCase):
+	"""Two people on an empty map, the fog on."""
+
+	def setUp(self):
+		super().setUp()
+		frappe.db.delete(fog.FOG_DOCTYPE)
+		frappe.db.set_single_value(ophice_spaces.SETTINGS_DOCTYPE, {"fog": 1, "fog_radius": 5})
+		self.addCleanup(access.clear_cache)
+		access.clear_cache()
+		# Each arrival from where they stood last, not beamed to the start area.
+		for user, x, y in ((self.A, 20, 20), (self.B, 60, 20)):
+			frappe.defaults.set_user_default(ophice.POSITION_KEY, json.dumps({"x": x, "y": y}), user)
+		self.grid = patch.multiple(ophice, _cols=lambda: 120, _rows=lambda: 80, _grid=lambda: (120, 80))
+		self.grid.start()
+		self.addCleanup(self.grid.stop)
+
+	def _fog(self, user=None):
+		if user:
+			frappe.set_user(user)
+		return ophice.get_space()["fog"]
+
+	def _clear_at(self, data, x, y):
+		return bool(fog.decode(data["cleared"]) & fog._bit(int(x // fog.BLOCK), int(y // fog.BLOCK)))
+
+	def _space(self, title, x, y, width=10, height=8, owners=(), **more):
+		frappe.set_user("Administrator")
+		return frappe.get_doc(
+			{
+				"doctype": "Ophice Space",
+				"space_name": title,
+				"space_type": "Personal",
+				"x": x,
+				"y": y,
+				"width": width,
+				"height": height,
+				"owners": [{"user": user} for user in owners],
+				**more,
+			}
+		).insert(ignore_permissions=True)
+
+
+# Only the helpers of the base class: its tests run in test_ophice.py.
+for _name in [n for n in dir(test_ophice.OphiceEncounterTestCase) if n.startswith("test_")]:
+	setattr(_FogBase, _name, None)
+
+
+class OphiceFogTestCase(_FogBase):
+	def test_off_nothing_is_sent_or_stored(self):
+		frappe.db.set_single_value(ophice_spaces.SETTINGS_DOCTYPE, "fog", 0)
+		self.assertIsNone(self._fog(self.A))
+		self.assertFalse(fog.clear_fog([1]))
+		self.assertFalse(fog.set_fog_lifted(1))
+		self.assertEqual(frappe.db.count(fog.FOG_DOCTYPE), 0)
+
+	def test_starts_clear_only_around_the_last_position(self):
+		data = self._fog(self.A)
+		self.assertTrue(self._clear_at(data, 20, 20))
+		self.assertFalse(self._clear_at(data, 60, 20))
+		self.assertEqual((data["lifted"], data["radius"]), (False, 5))
+
+	def test_cleared_ground_stays_and_is_only_mine(self):
+		self._fog(self.A)
+		block = 10 * fog.BLOCK_COLS + 40  # tile 80, 20
+		self.assertTrue(fog.clear_fog(json.dumps([block, -1, 99999, True])))
+		fog.clear_fog([block + 1])
+		mine = self._fog(self.A)
+		self.assertTrue(self._clear_at(mine, 80, 20) and self._clear_at(mine, 82, 20) and self._clear_at(mine, 20, 20))
+		self.assertFalse(self._clear_at(self._fog(self.B), 80, 20))
+		# Nobody reads the rows, not even through the list or the form.
+		self.assertFalse(frappe.has_permission(fog.FOG_DOCTYPE, "read", user=self.A))
+
+	def test_junk_is_refused(self):
+		self._fog(self.A)
+		for junk in ("no json", "{}", json.dumps(list(range(fog.BLOCKS + 1)))):
+			with self.assertRaises(frappe.ValidationError):
+				fog.clear_fog(junk)
+		frappe.set_user("Guest")
+		with self.assertRaises(frappe.PermissionError):
+			fog.clear_fog([1])
+
+	def test_own_space_is_clear_someone_elses_is_not(self):
+		self._space("Mine", 90, 50, owners=[self.A])
+		data = self._fog(self.A)
+		self.assertTrue(self._clear_at(data, 98, 56))
+		self.assertFalse(self._clear_at(self._fog(self.B), 98, 56))
+
+	def test_lifted_shows_all_and_records_nothing(self):
+		self._fog(self.A)
+		before = frappe.db.get_value(fog.FOG_DOCTYPE, {"user": self.A}, "cleared")
+		self.assertTrue(fog.set_fog_lifted(1))
+		self.assertFalse(fog.clear_fog([7]))
+		self.assertTrue(self._fog(self.A)["lifted"])
+		self.assertFalse(fog.set_fog_lifted("0"))
+		self.assertFalse(self._fog(self.A)["lifted"])
+		self.assertEqual(frappe.db.get_value(fog.FOG_DOCTYPE, {"user": self.A}, "cleared"), before)
+
+	def test_who_leaves_is_forgotten(self):
+		for user in (self.A, self.B):
+			self._fog(user)
+		frappe.set_user("Administrator")
+		doc = frappe.get_doc("User", self.A)
+		doc.enabled = 0
+		fog_hooks = frappe.get_hooks("doc_events")["User"]
+		self.assertIn("phamos.api.ophice_fog.on_user_update", fog_hooks["on_update"])
+		doc.save(ignore_permissions=True)
+		self.assertEqual(frappe.get_all(fog.FOG_DOCTYPE, pluck="user"), [self.B])
+		self.assertIn("phamos.api.ophice_fog.on_user_trash", fog_hooks["on_trash"])
+		fog.on_user_trash(frappe.get_doc("User", self.B))
+		self.assertEqual(frappe.db.count(fog.FOG_DOCTYPE), 0)

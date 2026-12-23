@@ -1,0 +1,53 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-12-24 00:00:00.000000",
+ "description": "What one person has discovered on the Ophice map (fog of war, #2090). Kept by the map itself; nobody but the person gets it, so no role may read it.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "user",
+  "lifted",
+  "cleared"
+ ],
+ "fields": [
+  {
+   "fieldname": "user",
+   "fieldtype": "Link",
+   "label": "User",
+   "options": "User",
+   "read_only": 1,
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "default": "0",
+   "description": "This person sees the whole map; nothing is recorded meanwhile.",
+   "fieldname": "lifted",
+   "fieldtype": "Check",
+   "label": "Fog lifted",
+   "read_only": 1
+  },
+  {
+   "description": "Blocks of 2 x 2 tiles this person has cleared, one bit each (hex). No times, no order.",
+   "fieldname": "cleared",
+   "fieldtype": "Long Text",
+   "label": "Cleared",
+   "read_only": 1
+  }
+ ],
+ "in_create": 1,
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-24 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Ophice",
+ "name": "Ophice Fog",
+ "naming_rule": "Random",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0
+}
