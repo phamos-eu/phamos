@@ -1,5 +1,5 @@
 <template>
-	<Dialog
+	<TimerPanel
 		:model-value="modelValue"
 		:options="{ title: __('Pause for a break'), size: 'md' }"
 		@update:model-value="emit('update:modelValue', $event)"
@@ -18,7 +18,7 @@
 				</div>
 			</form>
 		</template>
-	</Dialog>
+	</TimerPanel>
 </template>
 
 <script setup>
@@ -27,6 +27,7 @@ import { call } from "frappe-ui"
 import { MIN_BREAK_MINUTES, minutesToSeconds } from "@spa/utils/timerClock.js"
 import { __ } from "@spa/utils/i18n.js"
 import spaConfig from "@/config"
+import TimerPanel from "./TimerPanel.vue"
 
 const props = defineProps({
 	modelValue: { type: Boolean, default: false },

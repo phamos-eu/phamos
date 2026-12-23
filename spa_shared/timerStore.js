@@ -13,6 +13,8 @@ export const timer = reactive({
 	stopRequest: null,
 	// Bumped by requestTimerStart(): the control opens its start dialog (e.g. from a Create menu).
 	startRequest: 0,
+	// What that dialog is filled in with: { project, project_name, task, goal }, or null.
+	startPreset: null,
 })
 
 let inflight = null
@@ -47,5 +49,12 @@ export function requestTimerStop() {
 }
 
 export function requestTimerStart() {
+	timer.startPreset = null
+	timer.startRequest += 1
+}
+
+/** The start dialog for a piece of work (a ToDo on the "Today" menu, #2489), filled in. */
+export function requestTimerStartFor(preset) {
+	timer.startPreset = preset
 	timer.startRequest += 1
 }

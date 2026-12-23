@@ -1,5 +1,5 @@
 <template>
-	<div v-if="state?.available" class="flex items-center gap-1">
+	<div v-if="state?.available" class="flex items-center gap-1" :class="{ 'flex-wrap': narrow }">
 		<!-- Idle -->
 		<template v-if="!session">
 			<Button
@@ -8,7 +8,7 @@
 				variant="ghost"
 				:disabled="!state.can_start"
 				:title="blockTitle"
-				@click="showStart = true"
+				@click="startEmpty"
 			>
 				<template #prefix><FeatherIcon name="play" class="h-4 w-4" /></template>
 				{{ __("Start timer") }}
@@ -26,7 +26,7 @@
 		</template>
 
 		<!-- Waiting for the time-limit decision -->
-		<Button v-else-if="session.state === 'limit_exceeded'" size="sm" variant="subtle" theme="orange" @click="showLimit = true">
+		<Button v-else-if="session.state === 'limit_exceeded'" size="sm" variant="subtle" theme="orange" @click="showLimit = !showLimit">
 			<template #prefix><FeatherIcon name="alert-triangle" class="h-4 w-4" /></template>
 			{{ __("Time limit") }}
 		</Button>
@@ -42,7 +42,7 @@
 						@click="togglePopover"
 					>
 						<span class="font-mono tabular-nums" :class="clockClass" role="timer">{{ clock }}</span>
-						<span class="hidden max-w-[12rem] truncate text-ink-gray-7 md:inline">{{ session.project_name }}</span>
+						<span class="truncate text-ink-gray-7" :class="narrow ? 'max-w-[6.5rem]' : 'hidden max-w-[12rem] md:inline'">{{ session.project_name }}</span>
 					</button>
 				</template>
 				<template #body-main>
@@ -71,19 +71,19 @@
 				class="flex h-7 w-7 items-center justify-center rounded text-ink-gray-6 hover:bg-surface-gray-2 hover:text-ink-gray-9 disabled:opacity-50"
 				:aria-label="__('Pause the timer')"
 				:title="__('Pause')"
-				@click="showPause = true"
+				@click="showPause = !showPause"
 			>
 				<FeatherIcon name="pause" class="h-4 w-4" />
 			</button>
-			<button v-else type="button" class="flex h-7 w-7 items-center justify-center rounded text-ink-gray-6 hover:bg-surface-gray-2 hover:text-ink-gray-9 disabled:opacity-50" :aria-label="__('Resume the timer')" :title="__('Resume')" @click="showBreak = true">
+			<button v-else type="button" class="flex h-7 w-7 items-center justify-center rounded text-ink-gray-6 hover:bg-surface-gray-2 hover:text-ink-gray-9 disabled:opacity-50" :aria-label="__('Resume the timer')" :title="__('Resume')" @click="showBreak = !showBreak">
 				<FeatherIcon name="play" class="h-4 w-4" />
 			</button>
-			<button type="button" class="flex h-7 w-7 items-center justify-center rounded text-ink-gray-6 hover:bg-surface-gray-2 hover:text-ink-gray-9 disabled:opacity-50" :aria-label="__('Stop the timer')" :title="__('Stop')" @click="showStop = true">
+			<button type="button" class="flex h-7 w-7 items-center justify-center rounded text-ink-gray-6 hover:bg-surface-gray-2 hover:text-ink-gray-9 disabled:opacity-50" :aria-label="__('Stop the timer')" :title="__('Stop')" @click="showStop = !showStop">
 				<FeatherIcon name="square" class="h-4 w-4" />
 			</button>
 		</template>
 
-		<StartTimerDialog v-model="showStart" @started="onStarted" />
+		<StartTimerDialog v-model="showStart" :preset="timer.startPreset" @started="onStarted" />
 		<StopTimerDialog
 			v-model="showStop"
 			:session="session"
@@ -97,7 +97,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue"
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from "vue"
 import { call, Popover } from "frappe-ui"
 import { openDesk } from "@spa/utils/appWindow.js"
 import { formatTime as formatTimeFull } from "@spa/utils/datetime.js"
@@ -112,10 +112,13 @@ import StartTimerDialog from "./StartTimerDialog.vue"
 import StopTimerDialog from "./StopTimerDialog.vue"
 import TimeLimitDialog from "./TimeLimitDialog.vue"
 
-defineProps({
+const props = defineProps({
 	// Show "Start timer" while idle. Off when the cockpit starts timers from a Create menu
 	// (requestTimerStart); running, paused and blocked states are always shown.
 	startButton: { type: Boolean, default: true },
+	// In a narrow card (Ophice's "Today" menu): a short project name at every window width, and
+	// the steps open below the timer instead of as dialogs (TimerPanel).
+	narrow: { type: Boolean, default: false },
 })
 
 const API = spaConfig.api
@@ -127,6 +130,13 @@ const showBreak = ref(false)
 const showPause = ref(false)
 const showLimit = ref(false)
 let ticker = null
+
+provide("timerInline", props.narrow)
+// Below the timer there is room for one step at a time; dialogs cover each other anyway.
+const steps = [showStart, showStop, showBreak, showPause, showLimit]
+if (props.narrow) {
+	for (const step of steps) watch(step, (open) => open && steps.forEach((other) => other !== step && (other.value = false)))
+}
 
 const formatTime = (value) => formatTimeFull(value).slice(0, 5)
 const state = computed(() => timer.state)
@@ -185,6 +195,11 @@ function settleStopRequest(stopped) {
 	}
 }
 
+function startEmpty() {
+	timer.startPreset = null
+	showStart.value = !showStart.value
+}
+
 function onStarted(next) {
 	setTimer(next)
 	notify.success(next.session?.project_name ? __("Timer started on {0}", [next.session.project_name]) : __("Timer started"))
@@ -215,8 +230,15 @@ function onResumed(next, withBreak) {
 // A request from elsewhere (a Create menu) to start a timer.
 watch(
 	() => timer.startRequest,
-	() => {
-		if (state.value?.can_start) showStart.value = true
+	async () => {
+		if (state.value?.can_start) {
+			// Open already, for something else: it is filled in anew.
+			if (showStart.value) {
+				showStart.value = false
+				await nextTick()
+			}
+			showStart.value = true
+		}
 		else if (session.value) notify.error(__("A timer is already running. Stop it first."))
 		else if (state.value?.blocking_drafts?.length) notify.error(blockTitle.value)
 		else notify.error(__("Timers need an active Employee linked to your user."))

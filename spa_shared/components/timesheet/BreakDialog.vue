@@ -1,5 +1,5 @@
 <template>
-	<Dialog
+	<TimerPanel
 		:model-value="modelValue"
 		:options="{ title: logging ? __('Track the break') : __('Track this break?'), size: logging ? 'lg' : 'md' }"
 		@update:model-value="emit('update:modelValue', $event)"
@@ -33,7 +33,7 @@
 				</div>
 			</form>
 		</template>
-	</Dialog>
+	</TimerPanel>
 </template>
 
 <script setup>
@@ -44,6 +44,7 @@ import { formatMinutes } from "@spa/utils/timerClock.js"
 import { billablePreset, invalidRating, VALUE_ADD_DEFAULT, VALUE_ADD_HELP } from "@spa/utils/timesheetRating.js"
 import PercentInput from "./PercentInput.vue"
 import spaConfig from "@/config"
+import TimerPanel from "./TimerPanel.vue"
 import WorkingModePicker from "./WorkingModePicker.vue"
 
 const props = defineProps({

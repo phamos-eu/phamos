@@ -1,5 +1,5 @@
 <template>
-	<Dialog
+	<TimerPanel
 		:model-value="modelValue"
 		:options="{ title: __('Stop timer'), size: 'lg' }"
 		@update:model-value="emit('update:modelValue', $event)"
@@ -26,19 +26,19 @@
 				<FormControl v-model="endTime" type="datetime-local" size="sm" :label="__('End')" @input="endEdited = true" />
 				<ErrorMessage :message="error" />
 				<div class="flex items-center justify-between gap-2">
-					<span class="text-xs text-ink-gray-5">{{ __("Ctrl+Enter stops") }}</span>
-					<div class="flex gap-2">
+					<span v-if="!inline" class="text-xs text-ink-gray-5">{{ __("Ctrl+Enter stops") }}</span>
+					<div class="ml-auto flex gap-2">
 						<Button variant="ghost" @click="emit('update:modelValue', false)">{{ __("Cancel") }}</Button>
 						<Button variant="solid" type="submit" :loading="saving">{{ __("Stop and submit") }}</Button>
 					</div>
 				</div>
 			</form>
 		</template>
-	</Dialog>
+	</TimerPanel>
 </template>
 
 <script setup>
-import { onBeforeUnmount, ref, watch } from "vue"
+import { inject, onBeforeUnmount, ref, watch } from "vue"
 import { call } from "frappe-ui"
 import { formatForApi, parseDatetimeLocalValue, parseSystemDatetimeToUserDate, toDatetimeLocalValue } from "@spa/utils/datetime.js"
 import { __ } from "@spa/utils/i18n.js"
@@ -46,6 +46,7 @@ import { billablePreset, invalidRating, VALUE_ADD_DEFAULT, VALUE_ADD_HELP } from
 import PercentInput from "./PercentInput.vue"
 import { presetWorkingMode } from "@spa/utils/workingMode.js"
 import spaConfig from "@/config"
+import TimerPanel from "./TimerPanel.vue"
 import WorkingModePicker from "./WorkingModePicker.vue"
 
 const props = defineProps({
@@ -55,6 +56,8 @@ const props = defineProps({
 const emit = defineEmits(["update:modelValue", "stopped", "limit"])
 
 const API = spaConfig.api
+// In a narrow card instead of a dialog (TimerPanel).
+const inline = inject("timerInline", false)
 const result = ref("")
 const workingMode = ref("")
 const workingModes = ref([])
