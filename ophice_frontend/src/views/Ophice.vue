@@ -4302,6 +4302,7 @@ function tick(now) {
 	if (jump) {
 		moving.value = true
 		jumpStep(dt)
+		camera().followChip(me.value.x, me.value.y)
 		scheduleSave()
 		queueMove()
 		checkEncounters()

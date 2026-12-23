@@ -22,7 +22,13 @@ import { visibleRect } from "../utils/cardInsets.js"
 
 const DRAG_THRESHOLD = 4
 const WHEEL_SETTLE_MS = 150
-const FOLLOW_SHARE = 0.2
+// Following my chip, as shares of the visible part: from LOOK_AHEAD_SHARE off an edge on the map
+// glides along, so I see where I am heading; closer than EDGE_SHARE the chip never gets.
+const LOOK_AHEAD_SHARE = 0.4
+const EDGE_SHARE = 0.2
+// How much of the way to the look-ahead each step glides: soft, so the map does not jump on my
+// first step after zooming or looking around by hand.
+const GLIDE = 0.25
 
 function prefersReducedMotion() {
 	return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
@@ -364,14 +370,21 @@ export function useMapCamera({
 		wheelTimer = setTimeout(springBack, WHEEL_SETTLE_MS)
 	}
 
+	/** The next pan on one axis: at once out of the edge, softly towards the look-ahead. */
+	function glide(from, target, length) {
+		const held = follow(from, target, length, length * EDGE_SHARE)
+		const ahead = follow(from, target, length, length * LOOK_AHEAD_SHARE)
+		return held + (ahead - held) * GLIDE
+	}
+
 	/** My chip moved: keep it inside the view, unless I am looking around by hand. */
 	function followChip(x, y, { resume = true } = {}) {
 		if (resume) followPaused.value = false
 		if (followPaused.value || dragging.value || !tile.value) return
 		const at = toView(x + 0.5, y + 0.5)
 		const part = visible()
-		pan.x = follow(pan.x, at.x - part.left, part.width, part.width * FOLLOW_SHARE)
-		pan.y = follow(pan.y, at.y - part.top, part.height, part.height * FOLLOW_SHARE)
+		pan.x = glide(pan.x, at.x - part.left, part.width)
+		pan.y = glide(pan.y, at.y - part.top, part.height)
 		clampPan()
 	}
 
