@@ -17,7 +17,7 @@
 		<button
 			v-if="size === 'icon'"
 			type="button"
-			class="ophice-menu__handle flex h-10 min-w-10 items-center justify-center text-ink-gray-7 hover:bg-surface-gray-2 hover:text-ink-gray-9"
+			class="ophice-menu__handle flex h-10 w-10 items-center justify-center text-ink-gray-7 hover:bg-surface-gray-2 hover:text-ink-gray-9"
 			:title="title"
 			:aria-label="title"
 			aria-expanded="false"
