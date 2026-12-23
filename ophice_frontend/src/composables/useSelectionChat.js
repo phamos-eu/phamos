@@ -217,9 +217,10 @@ export function useSelectionChat(socket, { me }) {
 		clearInterval(timer)
 		lastLoad = Date.now()
 		timer = setInterval(() => {
-			// Often while realtime is down and the page is looked at, else now and then.
-			const fast = !socket?.connected && !globalThis.document?.hidden
-			if (fast || Date.now() - lastLoad >= POLL_MS) reload()
+			// Loading a chat marks it read, so not while nobody looks at the page.
+			if (globalThis.document?.hidden) return
+			// Often while realtime is down, else now and then.
+			if (!socket?.connected || Date.now() - lastLoad >= POLL_MS) reload()
 		}, FAST_POLL_MS)
 	}
 

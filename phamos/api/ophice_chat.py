@@ -17,6 +17,7 @@ Messages in a DM or Private channel (and their threads) are sent live to the box
 an open channel's box catches up by polling.
 """
 
+import re
 import unicodedata
 
 import frappe
@@ -75,7 +76,9 @@ def _require_raven():
 
 
 def _exact_channel(members):
-	"""The newest Private group channel whose members are exactly `members` (raven users)."""
+	"""The newest Private group channel whose members are exactly `members` (raven users).
+
+	Never a record's chat (Issue, Task, Team, cockpit …): others may join it later and read all."""
 	member = frappe.qb.DocType("Raven Channel Member")
 	channel = frappe.qb.DocType("Raven Channel")
 	from frappe.query_builder import Case
@@ -92,6 +95,7 @@ def _exact_channel(members):
 		.where(channel.is_thread == 0)
 		.where(channel.is_archived == 0)
 		.where(channel.channel_name.not_like("encounter-%"))
+		.where(channel.linked_doctype.isnull() | (channel.linked_doctype == ""))
 		.groupby(channel.name, channel.last_message_timestamp, channel.creation)
 		.having(Count(member.user_id) == len(members))
 		.having(Sum(in_set) == len(members))
@@ -125,7 +129,7 @@ def _new_channel(people):
 	# Raven wants a unique name per workspace and makes it lower case with dashes; the title stays
 	# readable in the description, which the map shows. ASCII only: the name is part of the address.
 	ascii_title = unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode()
-	base = frappe.scrub(ascii_title.replace(",", "")).replace("_", "-")[:60].strip("-") or "chat"
+	base = re.sub(r"[^a-z0-9]+", "-", ascii_title.lower())[:60].strip("-") or "chat"
 	slug, number = base, 1
 	# Raven's record name is "<workspace>-<name>"; a renamed channel can still hold it.
 	while frappe.db.exists(

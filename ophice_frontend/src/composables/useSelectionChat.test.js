@@ -106,6 +106,25 @@ describe("chat with the people selected", () => {
 		chat.stop()
 	})
 
+	it("a chat is not loaded, and so not marked read, while the page is hidden", async () => {
+		vi.useFakeTimers()
+		vi.stubGlobal("document", { hidden: true })
+		try {
+			const { chat } = setup()
+			await chat.openChannel("ws-x")
+			call.mockClear()
+			await vi.advanceTimersByTimeAsync(60000)
+			expect(call).not.toHaveBeenCalled()
+			globalThis.document.hidden = false
+			await vi.advanceTimersByTimeAsync(4000)
+			expect(call).toHaveBeenCalledWith("phamos.api.ophice_chat.get_chat", { channel: "ws-x" })
+			chat.stop()
+		} finally {
+			vi.unstubAllGlobals()
+			vi.useRealTimers()
+		}
+	})
+
 	it("closing empties the box and its thread", async () => {
 		const { chat } = setup()
 		await chat.openChannel("ws-team")

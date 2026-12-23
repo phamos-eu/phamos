@@ -137,6 +137,21 @@ class OphiceChatTestCase(FrappeTestCase):
 		self.assertTrue(name.isascii() and "jurgen" in name, name)
 		self.assertEqual(title, "Ben, Jürgen, Wolf")
 
+	def test_a_name_has_only_letters_digits_and_dashes(self):
+		from unittest.mock import patch
+
+		with patch.object(chat, "chat_title", return_value="Anna, Ben O'Neil, Wolf +2"):
+			opened = chat.new_chat([self.A, self.B])
+		name = frappe.db.get_value("Raven Channel", opened["channel"], "channel_name")
+		self.assertRegex(name, r"^[a-z0-9]+(-[a-z0-9]+)*$")
+
+	def test_a_records_chat_with_exactly_us_is_not_reused(self):
+		record_chat = chat.new_chat([self.A, self.B])["channel"]
+		frappe.db.set_value(
+			"Raven Channel", record_chat, {"linked_doctype": "User", "linked_document": self.A}
+		)
+		self.assertNotEqual(chat.open_chat([self.A, self.B])["channel"], record_chat)
+
 	def test_new_chat_with_one_person_is_a_channel_not_the_dm(self):
 		other = chat.new_chat([self.A])
 		self.assertFalse(frappe.db.get_value("Raven Channel", other["channel"], "is_direct_message"))
