@@ -76,7 +76,7 @@ def get_cockpit_chat_conversation(cockpit, channel):
 @frappe.whitelist(methods=["POST"])
 @_require_chat
 def send_cockpit_chat_conversation_message(cockpit, text, channel=None, user=None):
-	return cc.send_to_conversation(text, channel=channel, user=user)
+	return cc.send_to_conversation(cockpit, text, channel=channel, user=user)
 
 
 @frappe.whitelist()

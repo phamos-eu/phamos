@@ -164,6 +164,12 @@ def open_chat(key):
 		return {"enabled": False}
 	doctype = _cockpit(key)["doctype"]
 	doc = frappe.get_doc(doctype, _record(key))
+	if doctype == COCKPIT_CHAT:
+		# A cockpit moved back to a department whose chat was archived (on_cockpit_settings_update):
+		# the chat and its history come back.
+		old = issue_chat.find_channel(COCKPIT_CHAT, doc.name)
+		if old and old.is_archived:
+			issue_chat._set_archived(old.name, False)
 	if doctype == TEAM_CHAT:
 		# The team chat of #1978, made and named as the team's chat button makes it.
 		channel = issue_chat.ensure_chat(doc)["channel_id"]
@@ -303,14 +309,16 @@ def get_conversation(channel):
 	return {"channel": row.name, "url": issue_chat.channel_url(workspace, row.name), "messages": oc._messages(row.name)}
 
 
-def send_to_conversation(text, channel=None, user=None):
-	"""Write in a chat I am in; or, with `user` and no channel, start our direct message with it."""
+def send_to_conversation(key, text, channel=None, user=None):
+	"""Write in a chat I am in; or, with `user` (someone in the cockpit's chat) and no channel, start
+	our direct message with it."""
 	text = oc._clean_text(text)
 	if not channel:
 		from raven.api.raven_channel import create_direct_message_channel
 
 		if not user:
 			frappe.throw(_("Pick a chat first."))
+		_person_in_chat(key, user)
 		channel = create_direct_message_channel(user)
 	_my_chat(channel)
 	return {"channel": channel, "message": oc._row(oc._post(channel, text))}
@@ -342,6 +350,24 @@ def send_conversation_reply(message, text):
 		create_thread(root.name)
 	oc._join(root.name)
 	return oc._row(oc._post(root.name, text))
+
+
+def on_cockpit_settings_update(doc):
+	"""A cockpit now points at another department (Cockpit Settings): the old department's chat is
+	archived, read-only in Raven, unless another cockpit still uses that department (#2472). Opening
+	the cockpit's chat again on that department restores it (open_chat)."""
+	before = doc.get_doc_before_save()
+	if not before or not issue_chat.is_raven_installed():
+		return
+	fields = [c["department_field"] for c in CHAT_COCKPITS.values() if c.get("department_field")]
+	in_use = {doc.get(field) for field in fields}
+	for field in fields:
+		old = before.get(field)
+		if not old or old == doc.get(field) or old in in_use:
+			continue
+		channel = issue_chat.find_channel(COCKPIT_CHAT, old)
+		if channel and not channel.is_archived:
+			issue_chat._set_archived(channel.name, True)
 
 
 def cockpits_of_department(department):

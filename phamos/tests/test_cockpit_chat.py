@@ -181,6 +181,14 @@ class TestCockpitChat(FrappeTestCase):
 			with self.assertRaises(frappe.PermissionError):
 				api.get_cockpit_chat_conversation(GM, foreign)
 
+	def test_a_direct_message_starts_only_with_someone_in_the_cockpit_chat(self):
+		for user in (COLLEAGUE, MANAGER):
+			frappe.set_user(user)
+			api.open_cockpit_chat(GM)
+		with self.assertRaises(frappe.PermissionError):
+			api.send_cockpit_chat_conversation_message(GM, "Hi", user=OUTSIDER)
+		self.assertTrue(api.send_cockpit_chat_conversation_message(GM, "Hi", user=COLLEAGUE)["channel"])
+
 	def test_test_people_answer_only_with_the_site_config(self):
 		from unittest.mock import patch
 
@@ -253,3 +261,22 @@ class TestCockpitChat(FrappeTestCase):
 
 		with self.assertRaises(frappe.ValidationError):
 			api.open_cockpit_chat("no-such-cockpit")
+
+	def test_a_department_chat_is_archived_when_its_cockpit_moves_to_another_department(self):
+		frappe.set_user(SELLER)
+		channel = api.open_cockpit_chat("sales")["channel"]
+		frappe.set_user("Administrator")
+		other = self._department("Cockpit Chat Sales Test 2", frappe.db.get_value("Department", self.sales_department, "company"))
+
+		def move_sales_to(department):
+			settings = frappe.get_doc("Cockpit Settings")
+			settings.sales_department = department
+			settings.save()
+
+		move_sales_to(other)
+		self.assertTrue(frappe.db.get_value("Raven Channel", channel, "is_archived"))
+		# back on the old department: opening the chat restores it, with its history
+		move_sales_to(self.sales_department)
+		frappe.set_user(SELLER)
+		self.assertEqual(api.open_cockpit_chat("sales")["channel"], channel)
+		self.assertFalse(frappe.db.get_value("Raven Channel", channel, "is_archived"))

@@ -5,8 +5,8 @@
 written from the map. Standing in the space opens the channel's chat; in a space with a meeting
 the channel is the meeting's chat.
 
-Raven decides who may read and write: whoever cannot read a channel in Raven gets no chat on the
-map either. Writing from the map makes the writer a member, as writing in Raven does.
+Both must allow it (#2442, #2418 Decision 7): you read and write an area's channel only if you may
+enter the area and Raven lets you read the channel. An open area never widens Raven's rights. Writing from the map makes the writer a member, as writing in Raven does.
 
 Threads work as in Raven: a reply to a message goes into that message's thread (a channel of its
 own, named after the message), started on the first reply.
@@ -23,6 +23,7 @@ from frappe import _
 from frappe.utils import escape_html
 
 from phamos.api import ophice
+from phamos.api import ophice_access as access
 from phamos.api.ophice import _message_row, _require_user
 
 EVENT_MESSAGE = "ophice_channel_message"
@@ -123,17 +124,22 @@ def _messages(channel, limit=MESSAGES_SHOWN):
 @frappe.whitelist()
 def get_channel_spaces():
 	"""Every space with a channel I may read, with its latest messages (oldest first)."""
+	from phamos.api.issue_chat import channel_url
+
 	_require_user()
 	spaces = []
+	user = frappe.session.user
 	for area, channel in _channels():
-		if not _can_read(channel):
+		if not access.may_enter(area, user) or not _can_read(channel):
 			continue
+		row = frappe.db.get_value("Raven Channel", channel, ["channel_name", "workspace"], as_dict=True)
 		spaces.append(
 			{
 				"area": area.name,
 				"title": area.title,
 				"channel": channel,
-				"channel_name": frappe.db.get_value("Raven Channel", channel, "channel_name"),
+				"channel_name": row.channel_name,
+				"url": channel_url(row.workspace, channel),
 				"messages": _messages(channel),
 			}
 		)
@@ -152,7 +158,8 @@ def _clean_text(text):
 @frappe.whitelist(methods=["POST"])
 def send_channel_message(area, text):
 	_require_user()
-	channel = next((ch for a, ch in _channels() if a.name == area), None)
+	space = next(((a, ch) for a, ch in _channels() if a.name == area), None)
+	channel = space[1] if space and access.may_enter(space[0], frappe.session.user) else None
 	if not channel or not _can_read(channel):
 		frappe.throw(_("This space has no chat."))
 	text = _clean_text(text)
@@ -163,7 +170,10 @@ def send_channel_message(area, text):
 def _thread_root(message):
 	"""The message a thread hangs on, if it is in a space's channel I may read."""
 	root = frappe.db.get_value("Raven Message", message, ["name", "owner", "text", "creation", "channel_id", "message_type"], as_dict=True)
-	if not root or root.channel_id not in {ch for _a, ch in _channels()} or not _can_read(root.channel_id):
+	# A channel some area I may enter shows (#2442).
+	user = frappe.session.user
+	mine = {ch for a, ch in _channels() if access.may_enter(a, user)}
+	if not root or root.channel_id not in mine or not _can_read(root.channel_id):
 		frappe.throw(_("This message is not in a chat on the map."), frappe.PermissionError)
 	return root
 
@@ -245,6 +255,13 @@ def on_raven_message(doc, method=None):
 		_publish_message(doc)
 	except Exception:
 		frappe.log_error(title="Ophice: channel message not sent to the map")
+	# Chats opened from a selection (#2467): DMs and Private channels, to their members' boxes.
+	try:
+		from phamos.api.ophice_chat import publish_message
+
+		publish_message(doc)
+	except Exception:
+		frappe.log_error(title="Ophice: chat message not sent to the map")
 
 
 def _publish_message(doc):
@@ -266,7 +283,8 @@ def _publish_message(doc):
 	row = _row(doc)
 	for area in areas:
 		payload = {"area": area.name, "thread": thread, "message": row}
-		for user in readers:
+		# Only to readers who may enter the area too (#2442).
+		for user in (r for r in readers if access.may_enter(area, r)):
 			frappe.publish_realtime(EVENT_MESSAGE, payload, user=user, after_commit=True)
 	_ask_test_people(doc, areas, thread or channel)
 

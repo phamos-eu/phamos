@@ -441,7 +441,7 @@ def ensure_office():
 
 def publish():
 	"""Send the spaces to every map, once the change is committed. OphiceSpace.on_update and
-	on_trash call it, so map, Desk and record syncs are all covered."""
+	after_delete call it, so map, Desk and record syncs are all covered."""
 	frappe.publish_realtime(EVENT_SPACES, {"spaces": public_spaces()}, after_commit=True)
 
 
@@ -858,7 +858,7 @@ def move_space(name, x, y):
 	doc.flags.areas_move_along = True
 	doc.save(ignore_permissions=True)
 	move_areas_along(name, dx, dy)
-	ophice._publish(ophice.EVENT_AREAS, {"areas": ophice._public_areas()})
+	ophice._publish_areas()
 	return name
 
 

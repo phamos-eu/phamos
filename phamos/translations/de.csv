@@ -2878,7 +2878,6 @@ Unknown chat mode.,Unbekannter Chat-Modus.
 Step into the area to use its chat.,"Betreten Sie den Bereich, um seinen Chat zu nutzen."
 Ophice area chat: {0},Ophice-Bereichschat: {0}
 You can't chat: no Raven access.,Sie können nicht chatten: kein Zugang zu Raven.
-Find a person,Person suchen
 you,Sie
 Hide my details,Meine Details ausblenden
 "Others then only see that you are online, not where or on what.","Andere sehen dann nur, dass Sie online sind, nicht wo oder woran."
@@ -2985,13 +2984,15 @@ phamos Ophice,phamos Ophice
 Move with WASD or the arrow keys,Mit WASD oder den Pfeiltasten bewegen
 Welcome to the phamos Ophice,Willkommen im phamos Ophice
 Come in and meet us in {0}.,Kommen Sie herein und treffen Sie uns in {0}.
-Nobody can welcome guests at the moment. Please come back later.,Gerade kann niemand Gäste empfangen. Bitte kommen Sie später wieder.
+"The Ophice is not open to guests at the moment. If someone from phamos invited you, please get in touch with them.","Das Ophice ist im Moment nicht für Gäste geöffnet. Wenn Sie jemand von phamos eingeladen hat, melden Sie sich bitte dort."
 First and last name,Vor- und Nachname
 Drag your chip to the entrance to come in,"Ziehen Sie Ihren Chip zum Eingang, um hereinzukommen"
 Your chip: drag it to the entrance,Ihr Chip: zum Eingang ziehen
 Tell us your name first.,Bitte zuerst Ihren Namen angeben.
 Coming in…,Sie kommen herein …
-"Privacy: we use your name and where your chip stands only for this visit. Chats are not stored for long. Video runs through Jitsi. Your visit ends when you close this page, after 12 hours at the latest.","Datenschutz: Ihren Namen und den Ort Ihres Chips verwenden wir nur für diesen Besuch. Chats werden nicht lange gespeichert. Video läuft über Jitsi. Ihr Besuch endet, wenn Sie diese Seite schließen, spätestens nach 12 Stunden."
+"Privacy: we use your name and where your chip stands only for this visit. Chats are not stored for long. Another visitor sees your name only if you both agree to talk; that chat is between the two of you, phamos does not read it, and it is deleted when one of you ends it or leaves. Video runs through Jitsi. Your visit ends when you close this page or click “End my visit”, after 12 hours at the latest.","Datenschutz: Ihren Namen und den Ort Ihres Chips verwenden wir nur für diesen Besuch. Chats werden nicht lange gespeichert. Ein anderer Besucher sieht Ihren Namen nur, wenn Sie beide einem Gespräch zustimmen; dieser Chat ist nur zwischen Ihnen beiden, phamos liest ihn nicht, und er wird gelöscht, sobald einer von Ihnen ihn beendet oder geht. Video läuft über Jitsi. Ihr Besuch endet, wenn Sie diese Seite schließen oder auf „Besuch beenden“ klicken, spätestens nach 12 Stunden."
+"Privacy: we use your name and where your chip stands only for this visit. Chats are not stored for long. Video runs through Jitsi. Your visit ends when you close this page or click “End my visit”, after 12 hours at the latest.","Datenschutz: Ihren Namen und den Ort Ihres Chips verwenden wir nur für diesen Besuch. Chats werden nicht lange gespeichert. Video läuft über Jitsi. Ihr Besuch endet, wenn Sie diese Seite schließen oder auf „Besuch beenden“ klicken, spätestens nach 12 Stunden."
+Visitors cannot talk to each other here.,Besucher können hier nicht miteinander sprechen.
 Something went wrong. Please try again.,Etwas ist schiefgegangen. Bitte versuchen Sie es noch einmal.
 Almost: drop your chip right on the entrance.,Fast: Lassen Sie Ihren Chip genau auf dem Eingang los.
 Guest · {0},Gast · {0}
@@ -4994,3 +4995,151 @@ Progress {0} %,Fortschritt {0} %
 Confidence {0} %,Zuversicht {0} %
 No confidence yet,Noch keine Zuversicht
 Target {0},Ziel {0}
+Offline,Offline
+Go to their flag,Zu ihrer Flagge
+End my visit,Besuch beenden
+Click again to end,Zum Beenden nochmal klicken
+Raven channel (optional),Raven-Kanal (optional)
+No channel,Kein Kanal
+"A Raven channel needs the chat to be ""Saved"": a channel is stored and readable by its members, not only by who is in the room.","Mit einem Raven-Kanal muss der Chat auf „Gespeichert“ stehen: Ein Kanal wird gespeichert und ist für seine Mitglieder lesbar, nicht nur für die, die gerade im Raum sind."
+"Whoever stands here sees the channel's chat and can write in it, if Raven lets them read it.","Wer hier steht, sieht den Chat des Kanals und kann mitschreiben, sofern er den Kanal in Raven lesen darf."
+Without a link there is no video meeting here.,Ohne Link gibt es hier kein Videomeeting.
+Give it a meeting link or a Raven channel.,Bitte einen Meeting-Link oder einen Raven-Kanal angeben.
+Go to,Hingehen
+Drag to move the chat,"Ziehen, um den Chat zu verschieben"
+Nothing said here yet.,Hier wurde noch nichts geschrieben.
+No replies yet. Write the first one below.,Noch keine Antworten. Schreiben Sie unten die erste.
+Replying to {0},Antwort an {0}
+Esc: back,Esc: zurück
+Fold the thread,Thread einklappen
+Reply in the thread… (Enter),Im Thread antworten … (Enter)
+Say something to everyone here… (Enter),Allen hier etwas schreiben … (Enter)
+"Enter sends, Esc goes back to the channel","Enter sendet, Esc führt zurück zum Kanal"
+"Enter sends, Esc closes the chat","Enter sendet, Esc schließt den Chat"
+Drag to resize the chat,"Ziehen, um die Größe des Chats zu ändern"
+Approve,Genehmigen
+Could not be saved.,Konnte nicht gespeichert werden.
+Click to close the thread,"Klicken, um den Thread zu schließen"
+Click to reply in a thread,"Klicken, um in einem Thread zu antworten"
+1 reply,1 Antwort
+{0} replies,{0} Antworten
+Drag to make the chat wider or narrower,"Ziehen, um den Chat breiter oder schmaler zu machen"
+This space's chat is a Raven channel you cannot read.,"Der Chat dieses Bereichs ist ein Raven-Kanal, den Sie nicht lesen dürfen."
+Invalid view.,Ungültiger Kartenausschnitt.
+"A Raven channel needs the chat to be ""Saved"". Switch the chat to Saved first.",Mit einem Raven-Kanal muss der Chat auf „Gespeichert“ stehen. Bitte zuerst umstellen.
+Give this space a meeting link or a Raven channel.,Bitte für diesen Bereich einen Meeting-Link oder einen Raven-Kanal angeben.
+Pick a Raven channel.,Bitte einen Raven-Kanal auswählen.
+This message is not in a chat on the map.,Diese Nachricht gehört zu keinem Chat auf der Karte.
+{0} key results are due for an update,{0} Key Results brauchen ein Update
+All key results are up to date,Alle Key Results sind aktuell
+All OKRs,Alle OKRs
+Review my OKRs,Meine OKRs prüfen
+Due for an update,Update fällig
+All up to date,Alles aktuell
+Look at these first,Zuerst ansehen
+Most urgent first,Dringendste zuerst
+Company first (tree),Unternehmen zuerst (Baum)
+Nobody responsible,Niemand verantwortlich
+{0} of {1} reviewed,{0} von {1} geprüft
+No OKRs in this review.,Keine OKRs in dieser Prüfung.
+part of {0},Teil von {0}
+Progress,Fortschritt
+Only {0} or an OKR Manager can update this,Nur {0} oder ein OKR Manager kann das aktualisieren
+Only an OKR Manager can update this,Nur ein OKR Manager kann das aktualisieren
+Last check-in {0},Letzter Check-in {0}
+Never checked in,Noch kein Check-in
+This OKR has no key results.,Dieses OKR hat keine Key Results.
+Save and next,Speichern und weiter
+That was the last OKR of this review.,Das war das letzte OKR dieser Prüfung.
+KR '{0}': no change,KR '{0}': keine Änderung
+Progress {0} %,Fortschritt {0} %
+Confidence {0} %,Zuversicht {0} %
+No confidence yet,Noch keine Zuversicht
+Target {0},Ziel {0}
+Who may enter,Wer darf eintreten
+Employees only,Nur Mitarbeitende
+This space's people,Die Leute dieses Bereichs
+Selected roles,Ausgewählte Rollen
+{0} only,Nur {0}
+Who may enter: {0},Wer darf eintreten: {0}
+Roles that may enter,Rollen mit Zutritt
+Add a role,Rolle hinzufügen
+Access,Zutritt
+Unknown choice for who may enter.,Unbekannte Auswahl für „Wer darf eintreten“.
+Unknown role: {0},Unbekannte Rolle: {0}
+Pick at least one role that may enter.,Wählen Sie mindestens eine Rolle mit Zutritt.
+You may not enter this area.,Diesen Bereich dürfen Sie nicht betreten.
+Only Ophice map editors and the owners of this space can change who may enter.,"Nur Ophice-Kartenbearbeiter und die Besitzer dieses Bereichs können ändern, wer eintreten darf."
+Open to everyone on the map.,Offen für alle auf der Karte.
+Only employees go in; anyone else sees its outline and name.,Nur Mitarbeitende gehen hinein; alle anderen sehen Umriss und Namen.
+"Only the owners and people of this space go in; everyone else sees its outline and name. A Raven channel's members still read it in Raven.","Nur die Besitzer und Leute dieses Bereichs gehen hinein; alle anderen sehen Umriss und Namen. Mitglieder eines Raven-Kanals lesen ihn weiterhin in Raven."
+"Only people with one of these roles go in; everyone else sees its outline and name. A Raven channel's members still read it in Raven.","Nur Personen mit einer dieser Rollen gehen hinein; alle anderen sehen Umriss und Namen. Mitglieder eines Raven-Kanals lesen ihn weiterhin in Raven."
+"You may not enter this area, so its meeting and chat are not shown here. They stay as they are.","Diesen Bereich dürfen Sie nicht betreten, deshalb werden sein Meeting und Chat hier nicht gezeigt. Sie bleiben, wie sie sind."
+Only Ophice map editors and the owners of this space can change an area you may not enter.,"Nur Ophice-Kartenbearbeiter und die Besitzer dieses Bereichs können einen Bereich ändern, den Sie nicht betreten dürfen."
+Show my name and photo to guests,Meinen Namen und mein Foto für Gäste anzeigen
+Website visitors without an account see them while you are near them on the map.,"Besucher der Website ohne Konto sehen sie, wenn Sie auf der Karte in ihrer Nähe sind."
+Not open to guests,Nicht für Gäste geöffnet
+Someone from phamos,Jemand von phamos
+Another visitor,Ein anderer Besucher
+"Only who sent the invite, or an Ophice map editor, can take it back.","Nur wer die Einladung geschickt hat oder ein Ophice-Kartenbearbeiter kann sie zurücknehmen."
+Guests walk the open floor,Gäste bewegen sich frei auf der Karte
+"On: guests walk everywhere that is open to everyone, not only in the guest area; employees stay anonymous to them unless they show their name (#2443). Two guests can also talk privately if both agree (#2444). Keep it off on production until the privacy questions of #2418 are answered.","An: Gäste bewegen sich überall, wo alle eintreten dürfen, nicht nur im Gästebereich; Mitarbeitende bleiben für sie anonym, außer sie zeigen ihren Namen (#2443). Zwei Gäste können auch privat miteinander sprechen, wenn beide zustimmen (#2444). Auf Produktion aus lassen, bis die Datenschutzfragen aus #2418 beantwortet sind."
+This space has no call.,Dieser Bereich hat keinen Anruf.
+Step into the area to join its call.,"Treten Sie in den Bereich, um an seinem Anruf teilzunehmen."
+The call could not be joined.,Dem Anruf konnte nicht beigetreten werden.
+Ask to talk,Gespräch anfragen
+"Another visitor (not a phamos employee) would like to talk with you.","Ein anderer Besucher (kein phamos-Mitarbeiter) möchte mit Ihnen sprechen."
+Waiting for the other visitor to answer.,Warten auf die Antwort des anderen Besuchers.
+End the talk,Gespräch beenden
+{0} (another visitor),{0} (anderer Besucher)
+This visitor is no longer here.,Dieser Besucher ist nicht mehr da.
+You cannot ask this visitor again during this visit.,Sie können diesen Besucher während dieses Besuchs nicht noch einmal fragen.
+You have already asked this visitor.,Sie haben diesen Besucher bereits gefragt.
+This request is no longer open.,Diese Anfrage ist nicht mehr offen.
+This talk has ended.,Dieses Gespräch ist beendet.
+"If they say yes, you both see each other's names and can write to each other.","Wenn die Person zustimmt, sehen Sie beide Ihre Namen und können sich schreiben."
+"If you say yes, you both see each other's names and can write to each other. Don't share anything sensitive: the other visitor can copy the chat.","Wenn Sie zustimmen, sehen Sie beide Ihre Namen und können sich schreiben. Teilen Sie nichts Vertrauliches: Der andere Besucher kann den Chat kopieren."
+End your talk first.,Beenden Sie zuerst Ihr Gespräch.
+This visitor is talking with someone else.,Dieser Besucher spricht gerade mit jemand anderem.
+New chat,Neuer Chat
+Guests have no Raven chat,Gäste haben keinen Raven-Chat
+None of them can chat in Raven.,Keiner von ihnen kann in Raven chatten.
+Chat with the people selected,Mit den ausgewählten Personen chatten
+"New chat: another chat with the same people, for a separate topic","Neuer Chat: ein weiterer Chat mit denselben Personen, für ein eigenes Thema"
+Write to {0}… (Enter),An {0} schreiben… (Enter)
+Close the chat (Esc),Chat schließen (Esc)
+You can't read this chat.,Sie können diesen Chat nicht lesen.
+Choose the people to chat with.,Wählen Sie die Personen für den Chat aus.
+Here now,Jetzt hier
+In this chat,In diesem Chat
+Shared chats,Gemeinsame Chats
+Only us,Nur wir
+Also with others,Auch mit anderen
+Show all ({0}),Alle anzeigen ({0})
+No chats together yet.,Noch keine gemeinsamen Chats.
+Every chat you share with the people selected,Alle Chats mit den ausgewählten Personen
+Too many records for chat states: {0},Zu viele Datensätze für den Chat-Status: {0}
+This cockpit has no chat.,Dieses Cockpit hat keinen Chat.
+Set the {0} department in Cockpit Settings first.,Bitte zuerst die Abteilung für {0} in den Cockpit Settings eintragen.
+Chat of the {0} Cockpit,Chat des {0} Cockpits
+Open the chat first.,Bitte zuerst den Chat öffnen.
+This message is not in the cockpit's chat.,Diese Nachricht gehört nicht zum Chat des Cockpits.
+{0} is not in this chat.,{0} ist nicht in diesem Chat.
+You are not in this chat.,Sie sind nicht in diesem Chat.
+Pick a chat first.,Bitte zuerst einen Chat auswählen.
+This message is gone.,Diese Nachricht gibt es nicht mehr.
+Only those who may open the cockpit can join its chat.,"Nur wer das Cockpit öffnen darf, kann seinem Chat beitreten."
+Chats with {0},Chats mit {0}
+Chats,Chats
+Chats together,Gemeinsame Chats
+Write in this chat… (Enter),In diesen Chat schreiben… (Enter)
+Direct message with {0},Direktnachricht mit {0}
+The chat is off on this site (Raven or Issue Chat in phamos Settings).,Der Chat ist auf dieser Site ausgeschaltet (Raven oder Issue Chat in den phamos Settings).
+People in this chat,Personen in diesem Chat
+In this chat ({0}),In diesem Chat ({0})
+You have direct messages,Sie haben Direktnachrichten
+Search the map,Karte durchsuchen
+Flags,Fahnen
+Meeting points,Treffpunkte
+Chat of team {0},Chat von Team {0}
+You may not use this chat.,Sie dürfen diesen Chat nicht nutzen.

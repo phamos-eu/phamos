@@ -99,7 +99,13 @@
 						{{ __("{0} asks for {1} × {2}", [request.full_name, request.width, request.height]) }}<span v-if="request.reason">: {{ request.reason }}</span>
 					</p>
 					<div class="mt-2 flex items-center gap-2">
-						<FormControl v-model="declineReason" class="flex-1" :placeholder="__('Reason, to decline')" />
+						<!-- Enter here declines; without this it would save the whole form. -->
+						<FormControl
+							v-model="declineReason"
+							class="flex-1"
+							:placeholder="__('Reason, to decline')"
+							@keydown.enter.prevent="declineReason.trim() && !busy && decide(request, 0)"
+						/>
 						<Button :loading="busy === `decline-${request.name}`" :disabled="!declineReason.trim()" @click="decide(request, 0)">{{ __("Decline") }}</Button>
 						<Button variant="solid" :loading="busy === `approve-${request.name}`" data-testid="space-room-approve" @click="decide(request, 1)">{{ __("Approve") }}</Button>
 					</div>
