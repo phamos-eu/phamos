@@ -89,7 +89,8 @@ class TestCockpitChat(FrappeTestCase):
 		state = api.open_cockpit_chat(GM)
 		channel = frappe.get_doc("Raven Channel", state["channel"])
 		self.assertEqual(channel.type, "Private")
-		self.assertEqual(channel.channel_name, "general-management-cockpit")
+		# "-<department>" added when the site already has a chat of that name
+		self.assertTrue(channel.channel_name.startswith("general-management-cockpit"))
 		self.assertEqual((channel.linked_doctype, channel.linked_document), ("Department", self.department))
 		self.assertEqual(_members(channel.name), {MANAGER})
 		self.assertEqual([m["text"] for m in state["messages"]], ["Chat of the General Management Cockpit"])
@@ -242,7 +243,7 @@ class TestCockpitChat(FrappeTestCase):
 		state = api.open_cockpit_chat("sales")
 		channel = frappe.get_doc("Raven Channel", state["channel"])
 		self.assertEqual((channel.linked_doctype, channel.linked_document), ("Department", self.sales_department))
-		self.assertEqual(channel.channel_name, "sales-cockpit")
+		self.assertTrue(channel.channel_name.startswith("sales-cockpit"))
 		self.assertEqual(state["title"], "Chat of the Sales Cockpit")
 		api.send_cockpit_chat_message("sales", "Pipeline review at 10?")
 		self.assertEqual(api.get_cockpit_chat_messages("sales")["messages"][-1]["text"], "Pipeline review at 10?")
@@ -275,6 +276,12 @@ class TestCockpitChat(FrappeTestCase):
 
 		move_sales_to(other)
 		self.assertTrue(frappe.db.get_value("Raven Channel", channel, "is_archived"))
+		# the new department gets its own chat, though the old one still holds "sales-cockpit"
+		frappe.set_user(SELLER)
+		new = frappe.get_doc("Raven Channel", api.open_cockpit_chat("sales")["channel"])
+		self.assertNotEqual(new.name, channel)
+		self.assertEqual(new.linked_document, other)
+		frappe.set_user("Administrator")
 		# back on the old department: opening the chat restores it, with its history
 		move_sales_to(self.sales_department)
 		frappe.set_user(SELLER)

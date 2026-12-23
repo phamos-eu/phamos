@@ -18,6 +18,7 @@ step. Another cockpit gets its chat with an entry in CHAT_COCKPITS and a Chat it
 """
 
 import random
+import re
 import time
 
 import frappe
@@ -174,8 +175,18 @@ def open_chat(key):
 		# The team chat of #1978, made and named as the team's chat button makes it.
 		channel = issue_chat.ensure_chat(doc)["channel_id"]
 	else:
-		channel = issue_chat.ensure_chat(doc, intro=_title(key), channel_name=f"{key}-cockpit")["channel_id"]
+		channel = issue_chat.ensure_chat(doc, intro=_title(key), channel_name=_channel_name(key, doc.name))["channel_id"]
 	return _state(key, channel)
+
+
+def _channel_name(key, department):
+	"""The name of a new department chat: "<key>-cockpit", or with the department in it when an
+	earlier department of the cockpit still holds that name (its chat is archived, not deleted:
+	Raven names channels "<workspace>-<name>", so a second one would clash)."""
+	name = f"{key}-cockpit"
+	if frappe.db.exists("Raven Channel", {"channel_name": name, "is_direct_message": 0}):
+		name = f"{name}-{re.sub(r'[^a-z0-9]+', '-', department.lower()).strip('-')}"
+	return name
 
 
 def _channel(key):
