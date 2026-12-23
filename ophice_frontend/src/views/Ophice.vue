@@ -547,7 +547,7 @@
 						v-if="middle"
 						class="ophice-dot"
 						:class="{ 'ophice-dot--offline': other.offline, 'ophice-dot--picked': selectedSet.has(other.user) }"
-						:style="{ '--ring-hue': ringHue(other.user) }"
+						:style="{ '--ring-hue': ringHue(other.user), width: `${dotPx(tile)}px` }"
 						data-testid="chip-dot"
 					/>
 					<template v-else>
@@ -629,7 +629,7 @@
 					data-testid="my-chip"
 					@click="toggleStatus($event)"
 				>
-					<span v-if="middle" class="ophice-dot ophice-dot--me" :style="{ '--ring-hue': ringHue(me.user) }" data-testid="my-dot" />
+					<span v-if="middle" class="ophice-dot ophice-dot--me" :style="{ '--ring-hue': ringHue(me.user), width: `${dotPx(tile, true)}px` }" data-testid="my-dot" />
 					<template v-else>
 					<span v-if="beams[me.user]" :key="beams[me.user]" class="ophice-beam" aria-hidden="true" data-testid="beam" />
 					<span v-if="lifts[me.user]" :key="`shadow-${lifts[me.user]}`" class="ophice-lift-shadow" aria-hidden="true" />
@@ -638,7 +638,7 @@
 						class="inline-flex"
 						:class="{ 'ophice-beam-drop': beams[me.user], 'ophice-lift': lifts[me.user] }"
 						:data-testid="lifts[me.user] ? 'my-chip-lifted' : undefined"
-						:style="{ '--chip-scale': chipScale, transform: `scale(${chipScale})` }"
+						:style="{ '--chip-scale': myChipScale, transform: `scale(${myChipScale})` }"
 					>
 						<ChipFigure
 							:user="me.user"
@@ -977,7 +977,7 @@ import { useCardInsets } from "../composables/useCardInsets.js"
 import { visibleRect } from "../utils/cardInsets.js"
 import { layer } from "../utils/ophiceLayers.js"
 import { meetingPlaces } from "../utils/meetingPlaces.js"
-import { detailLevel, imagePlacement, spaceImages } from "../utils/ophiceView.js"
+import { chipPx, detailLevel, dotPx, imagePlacement, spaceImages } from "../utils/ophiceView.js"
 import FarLayer from "../components/FarLayer.vue"
 import { covered, inLoaded, visibleTiles } from "../utils/ophiceRegions.js"
 import { contains } from "../utils/ophiceShapes.js"
@@ -1222,7 +1222,8 @@ function setMeetingRect(rect) {
 		// private window: the placement lasts until the reload
 	}
 }
-const chipScale = computed(() => (tile.value * 0.8) / AVATAR_PX)
+const chipScale = computed(() => chipPx(tile.value) / AVATAR_PX)
+const myChipScale = computed(() => chipPx(tile.value, true) / AVATAR_PX)
 
 // The walkable grid inside the canvas: its tile (0,0) sits at the camera's origin.
 const gridStyle = computed(() => ({
@@ -4618,11 +4619,10 @@ onBeforeUnmount(() => {
 	left: 0;
 	will-change: transform;
 }
-/* The middle level of detail (#2431): a chip is a dot in the person's colour, at least 6 px. */
+/* The middle level of detail (#2431): a chip is a dot in the person's colour (width: dotPx). */
 .ophice-dot {
 	/* The chip may be only 2 px wide here: the dot keeps its size and stays round. */
 	flex: none;
-	width: max(6px, 55%);
 	aspect-ratio: 1;
 	border-radius: 999px;
 	background: hsl(var(--ring-hue, 210) 65% 45%);
