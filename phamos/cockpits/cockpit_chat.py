@@ -33,6 +33,10 @@ COCKPIT_CHAT = issue_chat.COCKPIT_CHAT
 
 TEAM_CHAT = issue_chat.TEAM_CHAT
 
+# A cockpit that shows a channel picked in Cockpit Settings (the Personal Cockpit's Town Square,
+# #2473) rather than one it makes for a record.
+CHANNEL = "Raven Channel"
+
 
 def _department_cockpit(label, field, module):
 	"""A department cockpit: its chat is linked to the department in Cockpit Settings. Its people
@@ -57,6 +61,13 @@ CHAT_COCKPITS = {
 	"software-development": _department_cockpit(
 		"Software Development", "software_development_department", "software_development_spa"
 	),
+	# A channel picked in Cockpit Settings, e.g. the Town Square, for everyone (#2473)
+	"personal": {
+		"label": "Personal",
+		"doctype": CHANNEL,
+		"channel_field": "personal_chat_channel",
+		"can_open": "phamos.api.personal_cockpit.can_open_chat",
+	},
 	# The team the Team Cockpit shows (the user's active team); its chat is the team chat of #1978.
 	"team": {"label": "Team", "doctype": TEAM_CHAT, "can_open": "phamos.api.team_cockpit.can_open_chat"},
 }
@@ -81,7 +92,21 @@ def _record(key):
 		from phamos.cockpits import teams
 
 		return teams.require_active_team()
+	if cockpit["doctype"] == CHANNEL:
+		return linked_channel(key)
 	return cockpit_department(key)
+
+
+def linked_channel(key, throw=True):
+	"""The channel picked for the cockpit in Cockpit Settings, while it is a live chat (not archived,
+	not a direct message); else refuses, or None with throw=False."""
+	name = frappe.db.get_single_value(COCKPIT_SETTINGS, _cockpit(key)["channel_field"])
+	row = name and frappe.db.get_value(CHANNEL, name, ["is_archived", "is_direct_message"], as_dict=True)
+	if row and not row.is_archived and not row.is_direct_message:
+		return name
+	if throw:
+		frappe.throw(_("No chat is linked to this cockpit yet."))
+	return None
 
 
 def cockpit_department(key):
@@ -99,6 +124,8 @@ def cockpit_department(key):
 def _title(key):
 	if _cockpit(key)["doctype"] == TEAM_CHAT:
 		return _("Chat of team {0}").format(_record(key))
+	if _cockpit(key)["doctype"] == CHANNEL:
+		return frappe.db.get_value(CHANNEL, _record(key), "channel_name")
 	return _("Chat of the {0} Cockpit").format(_(_cockpit(key)["label"]))
 
 
@@ -164,6 +191,11 @@ def open_chat(key):
 	if not issue_chat.is_enabled():
 		return {"enabled": False}
 	doctype = _cockpit(key)["doctype"]
+	if doctype == CHANNEL:
+		# An existing channel: opening the page joins it, as Raven's "Join" does for an open one.
+		channel = frappe.db.get_value(CHANNEL, _record(key), ["name", "workspace"], as_dict=True)
+		issue_chat._ensure_members(channel, [frappe.session.user])
+		return _state(key, channel.name)
 	doc = frappe.get_doc(doctype, _record(key))
 	if doctype == COCKPIT_CHAT:
 		# A cockpit moved back to a department whose chat was archived (on_cockpit_settings_update):
@@ -194,7 +226,10 @@ def _channel(key):
 	from raven.utils import is_channel_member
 
 	issue_chat._require_enabled()
-	channel = issue_chat.find_channel(_cockpit(key)["doctype"], _record(key))
+	if _cockpit(key)["doctype"] == CHANNEL:
+		channel = frappe._dict(name=_record(key))
+	else:
+		channel = issue_chat.find_channel(_cockpit(key)["doctype"], _record(key))
 	if not channel or not is_channel_member(channel.name):
 		frappe.throw(_("Open the chat first."), frappe.PermissionError)
 	return channel.name

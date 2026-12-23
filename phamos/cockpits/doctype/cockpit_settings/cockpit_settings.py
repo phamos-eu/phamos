@@ -65,6 +65,12 @@ class CockpitSettings(Document):
 			frappe.throw(
 				frappe._("Privacy mode must show data for at least {0} seconds.").format(MIN_PRIVACY_REVEAL_SECONDS)
 			)
+		# The Personal Cockpit's chat (#2473): a channel people join by opening it, never a direct
+		# message between two people.
+		if self.personal_chat_channel and frappe.db.get_value(
+			"Raven Channel", self.personal_chat_channel, "is_direct_message"
+		):
+			frappe.throw(frappe._("The Personal Cockpit's chat cannot be a direct message."))
 		delay = self.ophice_encounter_delay
 		if delay is not None and not 0 <= delay <= MAX_ENCOUNTER_DELAY:
 			frappe.throw(

@@ -5143,3 +5143,7 @@ Flags,Fahnen
 Meeting points,Treffpunkte
 Chat of team {0},Chat von Team {0}
 You may not use this chat.,Sie dürfen diesen Chat nicht nutzen.
+Chat Channel,Chat-Kanal
+"The Raven channel the Personal Cockpit shows under Chat, for example the Town Square. Everyone who opens it there joins it. Empty: no Chat item.","Der Raven-Kanal, den das Personal Cockpit unter Chat zeigt, zum Beispiel der Town Square. Wer ihn dort öffnet, tritt ihm bei. Leer: kein Chat-Eintrag."
+The Personal Cockpit's chat cannot be a direct message.,Der Chat des Personal Cockpits kann keine Direktnachricht sein.
+No chat is linked to this cockpit yet.,Mit diesem Cockpit ist noch kein Chat verknüpft.

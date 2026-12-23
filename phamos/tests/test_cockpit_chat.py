@@ -50,6 +50,7 @@ class TestCockpitChat(FrappeTestCase):
 				("phamos Settings", "issue_chat_workspace"),
 				("Cockpit Settings", "general_management_department"),
 				("Cockpit Settings", "sales_department"),
+				("Cockpit Settings", "personal_chat_channel"),
 			)
 		}
 		if not frappe.db.exists("Raven Workspace", WORKSPACE):
@@ -310,3 +311,59 @@ class TestCockpitChat(FrappeTestCase):
 		frappe.set_user(SELLER)
 		self.assertEqual(api.open_cockpit_chat("sales")["channel"], channel)
 		self.assertFalse(frappe.db.get_value("Raven Channel", channel, "is_archived"))
+
+	def _open_channel(self, name):
+		return (
+			frappe.get_doc(
+				{"doctype": "Raven Channel", "channel_name": name, "type": "Open", "workspace": WORKSPACE}
+			)
+			.insert(ignore_permissions=True)
+			.name
+		)
+
+	def test_the_personal_cockpit_shows_the_channel_linked_in_its_settings(self):
+		from phamos.api import personal_cockpit
+
+		# nothing linked: no Chat item, and the chat refuses
+		frappe.db.set_single_value("Cockpit Settings", "personal_chat_channel", None)
+		frappe.set_user(OUTSIDER)
+		self.assertFalse(personal_cockpit.has_chat())
+		self.assertRaises(frappe.ValidationError, api.open_cockpit_chat, "personal")
+
+		frappe.set_user("Administrator")
+		square = self._open_channel("cockpit-chat-town-square")
+		frappe.db.set_single_value("Cockpit Settings", "personal_chat_channel", square)
+		# any System User, without a cockpit role: opening the page joins the channel
+		frappe.set_user(OUTSIDER)
+		self.assertTrue(personal_cockpit.has_chat())
+		state = api.open_cockpit_chat("personal")
+		self.assertEqual(state["channel"], square)
+		self.assertEqual(state["title"], "cockpit-chat-town-square")
+		self.assertIn(OUTSIDER, _members(square))
+		message = api.send_cockpit_chat_message("personal", "Hello square")
+		self.assertEqual(message["text"], "Hello square")
+		self.assertIn(message["name"], [m["name"] for m in api.get_cockpit_chat_messages("personal")["messages"]])
+
+	def test_the_personal_cockpit_chat_is_never_a_direct_message_or_for_customers(self):
+		from phamos.api import personal_cockpit
+
+		self.assertFalse(personal_cockpit.can_open_chat("Guest"))
+		website_user = "cockpit-chat-customer@example.com"
+		if not frappe.db.exists("User", website_user):
+			frappe.get_doc(
+				{"doctype": "User", "email": website_user, "first_name": "Customer", "user_type": "Website User", "send_welcome_email": 0}
+			).insert(ignore_permissions=True)
+		self.assertFalse(personal_cockpit.can_open_chat(website_user))
+		self.assertTrue(personal_cockpit.can_open_chat(OUTSIDER))
+
+		from raven.api.raven_channel import create_direct_message_channel
+
+		frappe.set_user(MANAGER)
+		dm = create_direct_message_channel(COLLEAGUE)
+		frappe.set_user("Administrator")
+		settings = frappe.get_doc("Cockpit Settings")
+		settings.personal_chat_channel = dm
+		self.assertRaises(frappe.ValidationError, settings.validate)
+		# linked by hand anyway: the cockpit treats it as no chat
+		frappe.db.set_single_value("Cockpit Settings", "personal_chat_channel", dm)
+		self.assertFalse(personal_cockpit.has_chat())

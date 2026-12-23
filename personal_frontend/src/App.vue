@@ -44,6 +44,7 @@ import { focus, loadFocus } from "./focusStore.js"
 import { checkin, loadCheckin } from "./checkinStore.js"
 import { hasContracts, loadMyContracts } from "./contractStore.js"
 import { hasLeaveAccess, loadMyLeave } from "./leaveStore.js"
+import { hasChat, loadChat } from "./chatStore.js"
 import CheckinButton from "./components/CheckinButton.vue"
 import CheckoutGuardDialog from "./components/CheckoutGuardDialog.vue"
 import CockpitShortcuts from "./components/CockpitShortcuts.vue"
@@ -110,6 +111,7 @@ onMounted(() => {
 	loadCheckin()
 	loadMyContracts()
 	loadMyLeave()
+	loadChat()
 	loadTimer()
 	document.addEventListener("visibilitychange", onVisible)
 })
@@ -127,8 +129,11 @@ const CHECKIN_ITEM = {
 const CONTRACT_ITEM = { name: "MyContract", label: "My Contract", icon: "file-text", match: ["MyContract"] }
 // My Leave (#1714) appears for users with an active Employee record.
 const LEAVE_ITEM = { name: "MyLeave", label: "My Leave", icon: "umbrella", match: ["MyLeave", "MyLeaveDetail"] }
+// Chat (#2473) appears once a channel is linked in Cockpit Settings; first, as in the other cockpits.
+const CHAT_ITEM = { name: "Chat", label: "Chat", icon: "message-circle", match: ["Chat"] }
 const navItems = computed(() => {
 	const items = [...BASE_ITEMS]
+	if (hasChat.value) items.unshift(CHAT_ITEM)
 	if (checkin.state?.available && checkin.state.employee) items.splice(1, 0, CHECKIN_ITEM)
 	if (hasLeaveAccess()) items.push(LEAVE_ITEM)
 	if (hasContracts()) items.push(CONTRACT_ITEM)
@@ -225,6 +230,6 @@ const PAGE_TITLES = {
 	ChecklistDetail: ["My Checklists", "List"],
 }
 const pageTitle = computed(
-	() => (PAGE_TITLES[route.name] || ["Personal Cockpit"]).map((part) => __(part)).join(" · ")
+	() => (PAGE_TITLES[route.name] || (route.name === "Chat" ? ["Chat"] : ["Personal Cockpit"])).map((part) => __(part)).join(" · ")
 )
 </script>
