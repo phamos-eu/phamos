@@ -4947,3 +4947,4 @@ Your comment,Ihr Kommentar
 Handed in to accounting,Bei der Buchhaltung eingereicht
 {0} receipts handed in to accounting,{0} Belege bei der Buchhaltung eingereicht
 Receipt,Beleg
+"The employee who handed this receipt in or paid it privately. They see it in the Personal Cockpit, and an Expense Claim made from it reimburses them.","Der Mitarbeiter, der diesen Beleg eingereicht oder privat bezahlt hat. Er sieht ihn im persönlichen Cockpit, und eine daraus erstellte Auslagenabrechnung erstattet ihm den Betrag."
