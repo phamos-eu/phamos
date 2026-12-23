@@ -20,6 +20,7 @@ from phamos.api import personal_checkin
 from phamos.api import personal_contracts
 from phamos.api import personal_ideas
 from phamos.api import personal_leave
+from phamos.api import personal_receipts
 from phamos.api import personal_timer
 from phamos.api import personal_timeline
 from phamos.api import personal_work_dashboard
@@ -746,6 +747,27 @@ def update_leave(name, leave_type, from_date, to_date, half_day=0, half_day_date
 def withdraw_leave(name):
 	"""Withdraw (delete) my own leave while it is Open."""
 	return personal_leave.withdraw_leave(name)
+
+
+# My Accounting Receipts (phamos/phamos#2297) — logic in phamos.api.personal_receipts.
+
+
+@frappe.whitelist()
+def get_my_receipts():
+	"""My Accounting Receipts, newest first; tells the sidebar whether the page is available."""
+	return personal_receipts.get_my_receipts()
+
+
+@frappe.whitelist()
+def get_my_receipt(name):
+	"""One of my Accounting Receipts with every filled field."""
+	return personal_receipts.get_my_receipt(name)
+
+
+@frappe.whitelist()
+def get_my_receipt_file(name):
+	"""The file of one of my Accounting Receipts, shown in the browser."""
+	return personal_receipts.get_my_receipt_file(name)
 
 
 @frappe.whitelist()
