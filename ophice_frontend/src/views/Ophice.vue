@@ -13,24 +13,9 @@
 			@change="uploadBackground"
 		/>
 
-		<!-- People (#2063): everyone with Raven, online first; click one to chat. A card (#2447). -->
-		<PeopleSidebar
-			v-if="me"
-			ref="peopleSidebar"
-			:pinned="showPeople"
-			@pin="setPeoplePinned"
-			:people="people"
-			:me="me.user"
-			:hide-details="hideDetails"
-			:now="clock"
-			:meeting="meetingArea"
-			:area-of="areaOfUser"
-			:auto-cockpit="autoCockpit"
-			:selected="selectedUsers"
-			@auto-cockpit="setAutoCockpit"
-			@pick="onPersonClick"
-			@hide="setHideDetails"
-		/>
+		<!-- Find a person (#2448): no people list; online people are their chips, anyone is found by
+		     name. Not in a meeting's tiles: the chat has the top left there. -->
+		<PersonSearch v-if="me && !inTiles" :ref="setPersonSearch" @pick="onSearchPick" />
 		<!-- The stage has no z-index on purpose (#2447): its cards stack with the sidebars by the
 		     layer scale, not inside the map's layer. -->
 		<div
@@ -44,7 +29,7 @@
 			-->
 			<div
 				v-if="adjustingBackground && me"
-				class="ophice-card ophice-z-cards absolute top-3 w-72 space-y-3 p-3 text-sm text-ink-gray-9"
+				class="ophice-card ophice-z-cards absolute top-16 w-72 space-y-3 p-3 text-sm text-ink-gray-9"
 				:style="{ left: 'var(--ophice-left-inset)' }"
 				data-no-pan
 				data-testid="background-adjust"
@@ -139,10 +124,15 @@
 			     cockpit (#2447), like ChatWithMenu. Opened from the sidebar: a card. -->
 			<StatusMenu
 				v-if="statusOpen && me"
+				:ref="statusAt ? null : cardInsets.track('status', 'right')"
 				:class="statusAt ? 'fixed' : 'ophice-z-cards absolute top-3'"
 				:style="statusAt ? { ...statusMenuStyle, zIndex: layer('over-cockpit', 2) } : { right: 'var(--ophice-right-inset)' }"
 				:status="me.status"
 				:on-save="saveStatus"
+				:auto-cockpit="autoCockpit"
+				:hide-details="hideDetails"
+				@auto-cockpit="setAutoCockpit"
+				@hide="setHideDetails"
 				@close="statusOpen = false"
 			>
 				<!-- From my own chip: my timesheet timer first, as in the Personal Cockpit (#2101). -->
@@ -372,6 +362,7 @@
 				v-if="me && selectedUsers.length && !placingPin"
 				class="ophice-card ophice-z-cards absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-2 px-2 py-1.5 text-sm text-ink-gray-9"
 				data-no-pan
+				:ref="cardInsets.track('selection', 'bottom')"
 				data-testid="selection-bar"
 			>
 				<span class="flex -space-x-1.5">
@@ -836,6 +827,7 @@
 			</div>
 			<ChannelChat
 				v-if="me && !meetingArea && iAmInChannelSpace && channelOpen === myChannelSpace?.name"
+				:ref="cardInsets.track('channel-chat', 'auto')"
 				:messages="shownMessages"
 				:title="shownTitle"
 				:me="me.user"
@@ -856,6 +848,7 @@
 				:class="meetingArea ? 'right-1.5 top-1.5' : 'bottom-3'"
 				:style="meetingArea ? null : { left: 'var(--ophice-left-inset)' }"
 				data-no-pan
+				:ref="meetingArea ? null : cardInsets.track('zoom', 'bottom')"
 				data-testid="map-zoom"
 			>
 				<button type="button" class="ophice-zoom__button" :title="__('Zoom out')" data-testid="zoom-out" @click="camera().zoomBy(1 / 1.25)">
@@ -883,6 +876,7 @@
 		     unfolding it opens it as a card over the map without changing the stored choice. -->
 		<OphiceSidebar
 			v-if="me"
+			:ref="cardInsets.track('sidebar', 'right')"
 			:collapsed="sideShownCollapsed"
 			@update:collapsed="setSideCollapsed"
 			:icon="OPHICE_ICON"
@@ -956,9 +950,11 @@
 			:person="chatWith.person"
 			:at="chatWith.at"
 			:on-map="isOnMap(chatWith.person.user)"
+			:flag="flagOf(chatWith.person.user)"
 			:style="{ zIndex: layer('over-cockpit', 2) }"
 			@close="chatWith = null"
 			@go="(mode) => goTo([chatWith.person.user], mode)"
+			@flag="(mode) => goToFlag(chatWith.person.user, mode)"
 			@pin="startPinPlacing([chatWith.person.user])"
 		/>
 	</div>
@@ -977,6 +973,8 @@ import GuestInviteMenu from "../components/GuestInviteMenu.vue"
 import MiniMap from "../components/MiniMap.vue"
 import BackgroundImage from "../components/BackgroundImage.vue"
 import { useMapCamera } from "../composables/useMapCamera.js"
+import { useCardInsets } from "../composables/useCardInsets.js"
+import { visibleRect } from "../utils/cardInsets.js"
 import { layer } from "../utils/ophiceLayers.js"
 import { meetingPlaces } from "../utils/meetingPlaces.js"
 import { detailLevel, imagePlacement, spaceImages } from "../utils/ophiceView.js"
@@ -989,6 +987,7 @@ import { ringHue } from "../utils/ophiceColor.js"
 import { openFloatingWindow } from "../utils/pip.js"
 import { dropSpotOutside } from "../utils/ophiceDrop.js"
 import { areaUnder, isTyping, isWalkKey, walkedOut } from "../utils/ophiceWalkOut.js"
+import { opensSearch } from "../utils/personSearch.js"
 import { readBubbleSize } from "../utils/bubbleSize.js"
 import { slideOff } from "../utils/ophiceStep.js"
 import { clampSpot, isDoubleClick, keepsContextMenu, spotAt, walkGesture, walkStep } from "../utils/ophiceWalk.js"
@@ -1016,7 +1015,7 @@ import SpaceLayer from "../components/SpaceLayer.vue"
 import { placeDefault } from "../utils/ophiceSpaces.js"
 import MeetingPanel from "../components/MeetingPanel.vue"
 import AreaChat from "../components/AreaChat.vue"
-import PeopleSidebar from "../components/PeopleSidebar.vue"
+import PersonSearch from "../components/PersonSearch.vue"
 import ChatWithMenu from "../components/ChatWithMenu.vue"
 import GoToButton from "../components/GoToButton.vue"
 import UserAvatar from "@spa/components/UserAvatar.vue"
@@ -1119,6 +1118,8 @@ const moving = ref(false)
 const error = ref("")
 // The map's stage: the whole window (#2447).
 const view = reactive({ width: 0, height: 0 })
+// What the floating cards cover of it (#2449): the big map centres in the rest.
+const cardInsets = useCardInsets(() => view)
 
 // The largest square tile that fits the whole grid into the page; in a meeting (#2061) into
 // the mini map at the bottom left.
@@ -1385,6 +1386,9 @@ const mainCam = useMapCamera({
 	floorTile: 2,
 	// Zoom 1 fills the window's height with the map, which is the image (#2224, #2139).
 	fillHeight: true,
+	// Centring keeps things out from under the cards (#2449). The ResizeObserver keeps these
+	// current; following my chip reads them on every step, so no layout read here.
+	insets: () => cardInsets.insets,
 	// Zooming out goes on until the whole world fits the window (#2431).
 	fitWorld: true,
 })
@@ -1497,6 +1501,9 @@ async function loadRegions() {
 	applyRegions(data)
 }
 
+// A user picked in the person search whose region is still loading (#2432), for GLOW_WAIT_MS.
+let glowWhenLoaded = null
+const GLOW_WAIT_MS = 5000
 function applyRegions(data) {
 	loadedRegions.value = data.regions || null
 	// Areas are added, not swapped: the one I meet in, or one being edited, must not drop out.
@@ -1506,6 +1513,11 @@ function applyRegions(data) {
 		setAreas([...areas.value.map((a) => fresh.get(a.name) || a), ...data.areas.filter((a) => !areas.value.some((b) => b.name === a.name))])
 	}
 	for (const chip of data.others || []) upsertOther(chip)
+	// Someone picked in the search far away (#2432): their chip glows once it is here.
+	if (glowWhenLoaded && chipOnMap(glowWhenLoaded)) {
+		glow(glowWhenLoaded)
+		glowWhenLoaded = null
+	}
 	// Chips that are no longer in the loaded regions: their moves stop coming, so they go.
 	others.value = others.value.filter((o) => o.dummy || inLoaded(loadedRegions.value, o.x, o.y, regionSize))
 	checkEncounters()
@@ -1735,7 +1747,6 @@ function walkTo(spot, run) {
 	stopTravel(true)
 	chatWith.value = null
 	backFromStatus()
-	peopleSidebar.value?.fold()
 	held.clear()
 	tapped.clear()
 	heldCount.value = 0
@@ -1763,10 +1774,10 @@ function onKeydown(event) {
 	// clicked into the cockpit: right after a cockpit space opened it, or with the pointer on the
 	// mini map. So a cockpit space never locks me in; walking out of it brings the map back.
 	if (props.cockpitOpen && !isWalkKey(event, DIRECTIONS)) return
-	// Cmd/Ctrl+F: find a person (#2091), instead of the browser's find while Ophice is in front.
-	if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key?.toLowerCase() === "f" && me.value) {
+	// Cmd/Ctrl+F: find a person (#2448), instead of the browser's find while Ophice is in front.
+	if (me.value && opensSearch(event)) {
 		event.preventDefault()
-		peopleSidebar.value?.openSearch()
+		personSearch.value?.focus()
 		return
 	}
 	// Adjust (#2089): arrow keys move the image (1 px, with Shift half a tile), not the chip.
@@ -1828,8 +1839,6 @@ function onKeydown(event) {
 		stopTravel(true)
 		stopWalk()
 		backFromStatus()
-		// Moving my chip folds the people list back (#2091).
-		peopleSidebar.value?.fold()
 		if (!jump && !flying.value) startJump()
 		else if (jump && !jump.doubled) doubleJump()
 		return
@@ -1841,7 +1850,6 @@ function onKeydown(event) {
 	stopTravel(true)
 	stopWalk()
 	backFromStatus()
-	peopleSidebar.value?.fold()
 	held.add(key)
 	// Walking on: the stop before opens nothing (#2171).
 	pendingStop.cancel()
@@ -2950,7 +2958,6 @@ const areaChatStyle = computed(() => (tileRects.value?.chat ? rectStyle(tileRect
 
 // --- People list (#2063) and "chat with" (list or map).
 
-const PEOPLE_KEY = "phamos_ophice_people_open"
 const SIDEBAR_KEY = "phamos_ophice_sidebar_open"
 const PEOPLE_REFRESH_MS = 15000
 const people = ref([])
@@ -2994,9 +3001,13 @@ watch(
 	{ immediate: true }
 )
 
-// Kept open (#2091); folded to the chips by default.
-const showPeople = ref(readFlag(PEOPLE_KEY, false))
-const peopleSidebar = ref(null)
+// Find a person (#2448): its methods (focus) and its card's room at the top (#2449).
+const personSearch = ref(null)
+const trackSearchCard = cardInsets.track("search", "top")
+function setPersonSearch(component) {
+	personSearch.value = component
+	trackSearchCard(component)
+}
 let peopleTimer = null
 let peopleSoon = null
 
@@ -3024,7 +3035,7 @@ function setSideCollapsed(value) {
 }
 // The cards' room at the window's sides (#2447): controls anchored left or right sit beside them.
 const rootStyle = computed(() => ({
-	"--ophice-left-inset": `${me.value ? CARD_GAP_PX * 2 + SIDE_STRIP_PX : CARD_GAP_PX}px`,
+	"--ophice-left-inset": `${CARD_GAP_PX}px`,
 	"--ophice-right-inset": `${CARD_GAP_PX * 2 + (sideShownCollapsed.value ? SIDE_STRIP_PX : SIDE_OPEN_PX)}px`,
 }))
 watch(sideCollapsed, (value) => {
@@ -3035,17 +3046,7 @@ watch(sideCollapsed, (value) => {
 	}
 })
 
-/** Keep the people list open, or fold it back to its chips (#2091). */
-function setPeoplePinned(value) {
-	showPeople.value = Boolean(value)
-	try {
-		localStorage.setItem(PEOPLE_KEY, showPeople.value ? "1" : "0")
-	} catch {
-		// private window: back to the default after a reload
-	}
-}
-
-// The strip shows everyone too (#2091), so the list is always loaded.
+// Who is online and what they show (#2063): chip details, chat menus. No list any more (#2448).
 async function loadPeople() {
 	if (!me.value) return
 	try {
@@ -3113,8 +3114,12 @@ function isOnMap(user) {
 	return Boolean(chipOnMap(user))
 }
 
+// People picked in the person search (#2448): name and picture for the selection bar, also offline.
+const searched = reactive({})
 const selectedPeople = computed(() =>
-	selectedUsers.value.map((user) => people.value.find((p) => p.user === user) || others.value.find((o) => o.user === user) || { user, full_name: user })
+	selectedUsers.value.map(
+		(user) => people.value.find((p) => p.user === user) || others.value.find((o) => o.user === user) || searched[user] || { user, full_name: user }
+	)
 )
 const selectedOnMap = computed(() => selectedUsers.value.filter(isOnMap))
 
@@ -3157,6 +3162,43 @@ function onPersonClick(person, event, order = null, options = {}) {
 	selectAnchor = person.user
 	glow(person.user)
 	if (options.menu !== false) openChatWith(person, event)
+}
+
+/**
+ * A result of the person search (#2448). Online with a chip on the map: the map glides to them
+ * and their menu opens, as a click on them does. Anyone else: their menu with what works without
+ * them here (a message, their flag).
+ */
+function onSearchPick(person, at) {
+	// A far pick still loading is replaced by this one: only the latest pick glows.
+	glowWhenLoaded = null
+	searched[person.user] = { user: person.user, full_name: person.full_name, user_image: person.user_image }
+	const chip = chipOnMap(person.user)
+	if (chip) lookAt({ x: chip.x + 0.5, y: chip.y + 0.5, person: chip })
+	else if (person.presence === "online" && Number.isFinite(person.x) && Number.isFinite(person.y)) {
+		// Online, but in a part of the map this page hasn't loaded (#2432): the main map jumps
+		// there (also while I meet, when the mini map is the camera), the region watch loads that
+		// region with their chip and, from now on, their moves; applyRegions lets the chip glow.
+		cardInsets.measure()
+		mainCam.followPaused.value = true
+		mainCam.centerOn(person.x + 0.5, person.y + 0.5)
+		glowWhenLoaded = person.user
+		// Not here within a few seconds (gone offline, request failed): no glow later out of nowhere.
+		setTimeout(() => glowWhenLoaded === person.user && (glowWhenLoaded = null), GLOW_WAIT_MS)
+	}
+	onPersonClick({ ...chip, ...person }, at)
+}
+
+/** Someone's flag on the map (#2129), or null. */
+function flagOf(user) {
+	return flags.value.find((f) => f.user === user) || null
+}
+/** Fly (or beam) next to someone's flag: where to find them when they are not here. */
+function goToFlag(user, mode = "fly") {
+	const flag = flagOf(user)
+	if (!me.value || !flag) return
+	chatWith.value = null
+	travelTo(spotNear([{ x: flag.x + 0.5, y: flag.y + 0.5 }]), mode)
 }
 
 function clearSelection() {
@@ -3230,8 +3272,9 @@ const EDGE_MIN_SCALE_PICKED = 0.75
 
 const edgeMarkers = computed(() => {
 	if (!me.value || meetingArea.value || !tile.value) return []
-	const width = view.width
-	const height = view.height
+	// Along the edge of the part no card covers (#2449), so a marker never hides under the sidebar.
+	const part = visibleRect(view, cardInsets.insets)
+	const { width, height } = part
 	if (!width || !height) return []
 	const targets = []
 	for (const chip of others.value) {
@@ -3242,16 +3285,16 @@ const edgeMarkers = computed(() => {
 	for (const pin of visiblePins.value) {
 		targets.push({ key: `pin:${pin.by}`, kind: "pin", x: pin.x + 0.5, y: pin.y + 0.5, hue: ringHue(pin.by), title: __("Meeting point · {0}", [pin.by_name]) })
 	}
-	const cx = width / 2
-	const cy = height / 2
+	const cx = part.left + width / 2
+	const cy = part.top + height / 2
 	const placed = []
 	for (const target of targets) {
 		const at = mainCam.toView(target.x, target.y)
-		if (at.x >= 0 && at.x <= width && at.y >= 0 && at.y <= height) continue
+		if (at.x >= part.left && at.x <= part.left + width && at.y >= part.top && at.y <= part.top + height) continue
 		const dx = at.x - cx
 		const dy = at.y - cy
 		// Along the line from the middle of the view to them, up to the edge.
-		const reach = Math.min((cx - EDGE_MARGIN) / Math.max(Math.abs(dx), 1e-6), (cy - EDGE_MARGIN) / Math.max(Math.abs(dy), 1e-6))
+		const reach = Math.min((width / 2 - EDGE_MARGIN) / Math.max(Math.abs(dx), 1e-6), (height / 2 - EDGE_MARGIN) / Math.max(Math.abs(dy), 1e-6))
 		const x = cx + dx * reach
 		const y = cy + dy * reach
 		// How far beyond the edge, in tiles: the farther, the smaller.
@@ -3290,6 +3333,8 @@ const edgeMarkers = computed(() => {
 
 /** Look at someone (or a pin) off the visible map: the view glides there; my next step brings it back. */
 function lookAt(target) {
+	// A card may have been dragged since it last changed size: read where the cards are now.
+	cardInsets.measure()
 	const cam = camera()
 	cam.followPaused.value = true
 	cam.springing.value = true
@@ -3354,7 +3399,6 @@ function travelTo(spot, mode) {
 	stopTravel()
 	stopWalk()
 	backFromStatus()
-	peopleSidebar.value?.fold()
 	held.clear()
 	tapped.clear()
 	jump = null
@@ -3679,7 +3723,8 @@ const statusOpen = ref(false)
 const statusAt = ref(null)
 const statusMenuStyle = computed(() => ({
 	left: `${Math.max(8, Math.min(window.innerWidth - 336, statusAt.value.x + 12))}px`,
-	top: `${Math.max(8, Math.min(window.innerHeight - 480, statusAt.value.y + 12))}px`,
+	// Taller with the two settings below (#2448): it scrolls inside when the window is short.
+	top: `${Math.max(8, Math.min(window.innerHeight - 600, statusAt.value.y + 12))}px`,
 }))
 
 function toggleStatus(event) {

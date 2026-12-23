@@ -2930,16 +2930,20 @@ def _in_encounter(users):
 
 @frappe.whitelist()
 def get_people():
-	"""All Raven users, online in Ophice first, with their status (as far as they show it)."""
+	"""The Raven users online in Ophice (and me), with their status (as far as they show it).
+
+	Only those online (#2448): the people list is gone, their chips need the details. Anyone
+	else is found by name with search_people, so no list of everyone goes to every page.
+	"""
 	_require_user()
 	me = frappe.session.user
+	online = {c["user"]: c for c in _online()}
 	users = frappe.get_all(
 		"Raven User",
-		filters={"type": "User", "enabled": 1},
+		filters={"type": "User", "enabled": 1, "user": ("in", [*online, me])},
 		fields=["user", "full_name", "user_image"],
 		limit=500,
 	)
-	online = {c["user"]: c for c in _online()}
 	# Only meeting spaces say where someone is; standing in the start space is just "around".
 	# Only areas I may enter (#2442): who stands in a closed one is not mine to know.
 	areas = [a for a in _areas() if a.kind in MEETING_KINDS and access.may_enter(a, me)]
@@ -2976,6 +2980,90 @@ def get_people():
 	from phamos.api.ophice_guest import online_guests
 
 	return {"people": online_guests() + people, "hide_details": _hides_details(me)}
+
+
+SEARCH_MIN_CHARS = 2
+SEARCH_LIMIT = 8
+
+
+@frappe.whitelist()
+def search_people(query="", limit=SEARCH_LIMIT):
+	"""Find a person by name (#2448): enabled System Users, online or not.
+
+	Replaces the people list: nobody gets everyone up front, only the matches for what they typed.
+	An online match carries its status (as far as they show it); anyone else is "offline". The
+	session user is left out.
+
+	#2432: an online match also carries where its chip stands (`x`, `y`), so the page can jump
+	there even when that part of the map isn't loaded, and the place it stands in (`place`: the
+	meeting space, else the space; not for people who hide their details).
+	"""
+	_require_user()
+	query = (query or "").strip()
+	if len(query) < SEARCH_MIN_CHARS:
+		return []
+	limit = max(1, min(frappe.utils.cint(limit) or SEARCH_LIMIT, 20))
+	# `%` and `_` in a name are taken literally. Through frappe.qb, as get_all escapes the
+	# backslash of a LIKE value once more and would turn `\_` into "a backslash, then any char".
+	pattern = "%{}%".format(query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_"))
+	User = frappe.qb.DocType("User")
+	users = (
+		frappe.qb.from_(User)
+		.select(User.name, User.full_name, User.user_image)
+		.where(User.enabled == 1)
+		.where(User.user_type == "System User")
+		.where(User.name.notin(["Guest", "Administrator", frappe.session.user]))
+		.where(User.full_name.like(pattern))
+		.orderby(User.full_name)
+		.limit(limit)
+	).run(as_dict=True)
+	online = {c["user"]: c for c in _online()}
+	places = None
+	people = []
+	for row in users:
+		chip = online.get(row.name)
+		hidden = bool(chip) and _hides_details(row.name)
+		person = {
+			"user": row.name,
+			"full_name": row.full_name or row.name,
+			"user_image": row.user_image or "",
+			"presence": "online" if chip else "offline",
+			"status": _status_of(row.name) if chip and not hidden else None,
+		}
+		if chip:
+			person["x"], person["y"] = chip["x"], chip["y"]
+			if not hidden:
+				places = places if places is not None else _places()
+				person["place"] = _place_at(places, chip["x"], chip["y"])
+		people.append(person)
+	# Online first, then by name.
+	people.sort(key=lambda p: (p["presence"] != "online", (p["full_name"] or "").lower()))
+	return people
+
+
+def _places():
+	"""Where people can be said to be (#2432): the meeting spaces, then the live spaces.
+
+	Only a label: area and space land is on every map, so a spot already tells the place. Left
+	out for people who hide their details, as in get_people."""
+	return (
+		[a for a in _areas() if a.kind in MEETING_KINDS],
+		[s for s in ophice_spaces._space_rows() if ophice_dates.is_live(s)],
+	)
+
+
+def _place_at(places, x, y):
+	"""The name of the meeting space the chip at x, y stands in, else of its space, else ""."""
+	areas, spaces = places
+	cx, cy = x + 0.5, y + 0.5
+	area = next((a for a in areas if shapes.contains(a, cx, cy)), None)
+	if area:
+		return area.title
+	space = next(
+		(s for s in spaces if flt(s.x) <= cx < flt(s.x) + flt(s.width) and flt(s.y) <= cy < flt(s.y) + flt(s.height)),
+		None,
+	)
+	return space.space_name if space else ""
 
 
 @frappe.whitelist(methods=["POST"])
