@@ -5,13 +5,15 @@
 		(text size, meeting areas, background, debug). It replaced the top bar, so the map gets the
 		height. Folded it is a column of icons; unfolded it shows the names and what each one does.
 		Scrolls when the window is too small. Folded or not is remembered in this browser.
+		A solid card floating over the full-window map (#2447): folding it never moves the map.
 	-->
 	<aside
-		class="ophice-side flex h-full flex-shrink-0 flex-col overflow-y-auto overflow-x-hidden border-l border-outline-gray-2 bg-surface-white text-ink-gray-9"
+		class="ophice-side ophice-card ophice-z-cards absolute bottom-3 right-3 top-3 flex flex-col overflow-y-auto overflow-x-hidden text-ink-gray-9"
 		:class="collapsed ? 'w-16 items-center' : 'w-72'"
 		:aria-label="__('Ophice')"
 		data-testid="ophice-sidebar"
 		:data-collapsed="collapsed ? '1' : '0'"
+		data-no-pan
 	>
 		<!-- Head: unfold / fold -->
 		<div class="flex flex-shrink-0 items-center gap-2 pb-1 pt-3" :class="collapsed ? 'justify-center' : 'px-3'">
@@ -75,6 +77,37 @@
 				<span v-if="!collapsed" class="truncate">{{ statusLabel }}</span>
 			</button>
 			<p v-if="!collapsed" class="ophice-side__hint">{{ __("Be right back, or away until a time. Shown above your chip.") }}</p>
+			<!-- My flag (#2130): waits here until I plant it; click then click the map, or drag it there. -->
+			<button
+				v-if="!flag"
+				type="button"
+				class="ophice-side__row ophice-side__flag"
+				:class="{ 'ophice-side__row--on': placingFlag, 'ophice-side__row--icon': collapsed }"
+				draggable="true"
+				:title="__('Plant your flag: click it, then click on the map, or drag it onto the map')"
+				:aria-label="collapsed ? __('Plant your flag: click it, then click on the map, or drag it onto the map') : undefined"
+				:aria-pressed="placingFlag"
+				data-testid="flag-button"
+				@click="$emit('flag-place')"
+				@dragstart="onFlagDragStart"
+				@dragend="$emit('flag-drag', false)"
+			>
+				<span class="h-5 w-5 flex-shrink-0"><FlagIcon :color="flagLook.color" :pattern="flagLook.pattern" /></span>
+				<span v-if="!collapsed" class="truncate">{{ placingFlag ? __("Click on the map") : __("Plant your flag") }}</span>
+			</button>
+			<div
+				v-else
+				class="ophice-side__row ophice-side__row--static"
+				:class="{ 'ophice-side__row--icon': collapsed }"
+				:title="__('Your flag is planted. Drag it on the map to move it; click it for colour, pattern or to take it down.')"
+				data-testid="flag-planted"
+			>
+				<span class="h-5 w-5 flex-shrink-0"><FlagIcon :color="flag.color" :pattern="flag.pattern" /></span>
+				<span v-if="!collapsed" class="truncate">{{ __("Your flag is planted") }}</span>
+			</div>
+			<p v-if="!collapsed" class="ophice-side__hint">
+				{{ flag ? __("Drag it on the map to move it; click it for colour, pattern or to take it down.") : __("Click it, then click on the map, or drag it onto the map.") }}
+			</p>
 			<!-- Encounter alert (#2135): asks for browser notifications, mutes chime and notification. -->
 			<button
 				type="button"
@@ -118,8 +151,24 @@
 			</div>
 			<p v-if="!collapsed" class="ophice-side__hint">{{ __("Text size of Ophice and the cockpits in it. The map has its own zoom.") }}</p>
 
-			<template v-if="canEditMap">
-				<!-- Meeting areas (#2060, #2071) -->
+			<!-- My own space (#2437): claimed once, without the map editor role. -->
+			<template v-if="canClaim">
+				<button
+					type="button"
+					class="ophice-side__row"
+					:class="{ 'ophice-side__row--icon': collapsed }"
+					:title="__('Claim my space')"
+					:aria-label="collapsed ? __('Claim my space') : undefined"
+					data-testid="claim-space-button"
+					@click="$emit('claim')"
+				>
+					<FeatherIcon name="plus-square" class="h-4 w-4 flex-shrink-0" />
+					<span v-if="!collapsed" class="truncate">{{ __("Claim my space") }}</span>
+				</button>
+				<p v-if="!collapsed" class="ophice-side__hint">{{ __("A piece of land of your own, next to your team. You see the spot before you confirm.") }}</p>
+			</template>
+			<template v-if="canEditMap || canBuild">
+				<!-- Meeting areas (#2060, #2071); in your own spaces without the map editor role (#2437) -->
 				<button
 					type="button"
 					class="ophice-side__row"
@@ -133,7 +182,9 @@
 					<FeatherIcon name="video" class="h-4 w-4 flex-shrink-0" />
 					<span v-if="!collapsed" class="truncate">{{ editingAreas ? __("Done") : __("Meeting areas") }}</span>
 				</button>
-				<p v-if="!collapsed" class="ophice-side__hint">{{ __("Drag on the map to draw an area, click an area to edit it. Everyone sees the changes.") }}</p>
+				<p v-if="!collapsed" class="ophice-side__hint">{{ __("Drag on the map to draw an area, or click corner by corner for a polygon; click an area to edit it. Everyone sees the changes.") }}</p>
+			</template>
+			<template v-if="canEditMap">
 
 				<!-- Background (#2053, #2058, #2089) -->
 				<button
@@ -213,6 +264,7 @@
 import { computed } from "vue"
 import { Dropdown, FeatherIcon } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
+import FlagIcon from "./FlagIcon.vue"
 
 const props = defineProps({
 	collapsed: { type: Boolean, default: true },
@@ -227,6 +279,9 @@ const props = defineProps({
 	uiScale: { type: Number, default: 1 },
 	scales: { type: Array, required: true },
 	canEditMap: { type: Boolean, default: false },
+	/** I may build in at least one space (#2437) / may still claim my own */
+	canBuild: { type: Boolean, default: false },
+	canClaim: { type: Boolean, default: false },
 	editingAreas: { type: Boolean, default: false },
 	adjustingBackground: { type: Boolean, default: false },
 	hasBackground: { type: Boolean, default: false },
@@ -235,18 +290,25 @@ const props = defineProps({
 	/** the encounter alert (#2135): "ask", "on", "blocked" or "muted", and its tooltip */
 	bell: { type: String, default: "ask" },
 	bellTitle: { type: String, default: "" },
+	/** my planted flag (#2130), or null; how it looks while it waits here; placing it right now */
+	flag: { type: Object, default: null },
+	flagLook: { type: Object, default: () => ({ color: "red", pattern: "plain" }) },
+	placingFlag: { type: Boolean, default: false },
 })
-defineEmits([
+const emit = defineEmits([
 	"update:collapsed",
 	"open",
 	"status",
 	"text-step",
 	"text-reset",
 	"areas",
+	"claim",
 	"background",
 	"adjust",
 	"remove-background",
 	"bell",
+	"flag-place",
+	"flag-drag",
 ])
 
 const statusIcon = computed(() => (props.status?.kind === "away" ? "moon" : props.status ? "coffee" : "check-circle"))
@@ -262,6 +324,12 @@ const bellLabel = computed(
 			muted: __("Chat notifications muted"),
 		})[props.bell]
 )
+// Dragging my flag onto the map (#2130): the map takes it on drop.
+function onFlagDragStart(event) {
+	event.dataTransfer?.setData("text/x-ophice-flag", "1")
+	if (event.dataTransfer) event.dataTransfer.effectAllowed = "move"
+	emit("flag-drag", true)
+}
 const moveHint = __("Move with WASD, the arrow keys or a right click on the map, Shift to go faster, Space to jump (twice: double jump, hold: fly)")
 </script>
 
@@ -299,6 +367,13 @@ const moveHint = __("Move with WASD, the arrow keys or a right click on the map,
 .ophice-side__row:hover:not(:disabled) {
 	background: var(--surface-gray-2);
 	color: var(--ink-gray-9);
+}
+.ophice-side__row--static:hover:not(:disabled) {
+	background: none;
+	color: var(--ink-gray-8);
+}
+.ophice-side__flag {
+	cursor: grab;
 }
 .ophice-side__row:disabled {
 	opacity: 0.5;

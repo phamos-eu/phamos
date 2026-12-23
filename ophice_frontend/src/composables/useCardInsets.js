@@ -1,0 +1,58 @@
+// The cards over the map report what they cover (#2449). A card registers with `track(key, side)`
+// as its ref; a ResizeObserver keeps `insets` current (a card opens, closes or changes size), and
+// `measure()` reads the cards afresh before an explicit centring (a card may have been dragged).
+// Opening or closing a card never moves the map: only the next centring uses the new insets.
+import { onBeforeUnmount, reactive } from "vue"
+import { insetsFrom } from "../utils/cardInsets.js"
+
+/**
+ * @param {() => {width:number, height:number}} viewSize  the map's view; it starts at the window's top left
+ */
+export function useCardInsets(viewSize) {
+	const cards = new Map()
+	// One callback per card: a new function on every render would make Vue call it again each time.
+	const callbacks = new Map()
+	const insets = reactive({ left: 0, right: 0, top: 0, bottom: 0 })
+	const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => measure())
+
+	function measure() {
+		const list = []
+		for (const { el, side } of cards.values()) if (el?.isConnected) list.push({ side, rect: el.getBoundingClientRect() })
+		Object.assign(insets, insetsFrom(list, viewSize()))
+		return { ...insets }
+	}
+
+	/** A ref callback for a card (an element or a component) on that side of the map. */
+	function track(key, side) {
+		const id = `${key}:${side}`
+		if (!callbacks.has(id)) callbacks.set(id, attach(key, side))
+		return callbacks.get(id)
+	}
+
+	function attach(key, side) {
+		return (target) => {
+			const el = elementOf(target)
+			const old = cards.get(key)
+			if (old?.el === el) return
+			if (old?.el) observer?.unobserve(old.el)
+			if (el) {
+				cards.set(key, { el, side })
+				observer?.observe(el)
+			} else cards.delete(key)
+			measure()
+		}
+	}
+
+	/**
+	 * The card's element. A component whose template starts with a comment has a fragment root when
+	 * comments are kept (development builds): its `$el` is then that comment, the card comes after it.
+	 */
+	function elementOf(target) {
+		let node = target?.$el ?? target ?? null
+		while (node && !(node instanceof Element)) node = node.nextSibling ?? null
+		return node
+	}
+
+	onBeforeUnmount(() => observer?.disconnect())
+	return { insets, track, measure }
+}

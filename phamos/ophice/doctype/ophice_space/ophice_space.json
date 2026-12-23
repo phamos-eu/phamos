@@ -1,0 +1,178 @@
+{
+ "actions": [],
+ "creation": "2026-12-21 10:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "space_name",
+  "space_type",
+  "link_doctype",
+  "link_name",
+  "column_break_land",
+  "x",
+  "y",
+  "width",
+  "height",
+  "section_dates",
+  "start_date",
+  "column_break_dates",
+  "end_date",
+  "section_background",
+  "background_image",
+  "section_owners",
+  "owners"
+ ],
+ "fields": [
+  {
+   "fieldname": "space_name",
+   "fieldtype": "Data",
+   "label": "Space Name",
+   "reqd": 1,
+   "in_list_view": 1,
+   "length": 60
+  },
+  {
+   "fieldname": "space_type",
+   "fieldtype": "Select",
+   "label": "Space Type",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "options": "Personal\nTeam\nDepartment\nImplementation\nOffice",
+   "default": "Personal"
+  },
+  {
+   "fieldname": "link_doctype",
+   "fieldtype": "Link",
+   "label": "Linked Type",
+   "options": "DocType",
+   "read_only": 1,
+   "depends_on": "eval:['Team','Department','Implementation'].includes(doc.space_type)",
+   "description": "Set from the space type: Team, Department or Implementation."
+  },
+  {
+   "fieldname": "link_name",
+   "fieldtype": "Dynamic Link",
+   "label": "Linked Record",
+   "options": "link_doctype",
+   "in_list_view": 1,
+   "depends_on": "eval:['Team','Department','Implementation'].includes(doc.space_type)",
+   "mandatory_depends_on": "eval:['Team','Department','Implementation'].includes(doc.space_type)"
+  },
+  {
+   "fieldname": "column_break_land",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "x",
+   "fieldtype": "Float",
+   "label": "X",
+   "description": "Left edge on the grid, in tiles."
+  },
+  {
+   "fieldname": "y",
+   "fieldtype": "Float",
+   "label": "Y",
+   "description": "Top edge on the grid, in tiles."
+  },
+  {
+   "fieldname": "width",
+   "fieldtype": "Float",
+   "label": "Width",
+   "default": "10"
+  },
+  {
+   "fieldname": "height",
+   "fieldtype": "Float",
+   "label": "Height",
+   "default": "8"
+  },
+  {
+   "fieldname": "section_dates",
+   "fieldtype": "Section Break",
+   "label": "Dates",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "start_date",
+   "fieldtype": "Date",
+   "label": "Start Date",
+   "description": "Empty: on the map from now. Later: planned until then (#2439)."
+  },
+  {
+   "fieldname": "column_break_dates",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "end_date",
+   "fieldtype": "Date",
+   "label": "End Date",
+   "description": "Empty: stays. After this day it leaves the map with its areas and goes into the history; nothing is deleted."
+  },
+  {
+   "fieldname": "section_background",
+   "fieldtype": "Section Break",
+   "label": "Background"
+  },
+  {
+   "fieldname": "background_image",
+   "fieldtype": "Attach Image",
+   "label": "Background Image",
+   "description": "Fills the space on the map. Set by its owners on the map (#2433). The Office space shows the map's own background.",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_owners",
+   "fieldtype": "Section Break",
+   "label": "Owners"
+  },
+  {
+   "fieldname": "owners",
+   "fieldtype": "Table",
+   "label": "Owners",
+   "options": "Ophice Space Owner",
+   "description": "Rows from the linked record (Team lead and co-lead, Implementation account manager) follow that record. Manual rows are set by Map Editors. No owners: only Map Editors can change the space."
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-21 19:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Ophice",
+ "name": "Ophice Space",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 0,
+   "email": 0,
+   "share": 0
+  },
+  {
+   "role": "Ophice Map Editor",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 0,
+   "email": 0,
+   "share": 0
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "autoname": "hash",
+ "title_field": "space_name",
+ "show_title_field_in_link": 1,
+ "search_fields": "space_name,space_type",
+ "description": "A piece of land on the Ophice map with owners (phamos/phamos#2422): areas belong to a space and lie inside it. Changed through the map (phamos.api.ophice_spaces) or here by Map Editors."
+}

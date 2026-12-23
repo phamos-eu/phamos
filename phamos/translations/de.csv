@@ -2817,7 +2817,7 @@ The chats could not be loaded.,Die Chats konnten nicht geladen werden.
 The setting could not be saved.,Die Einstellung konnte nicht gespeichert werden.
 Open the Implementation,Implementation öffnen
 Working on,Arbeitet an
-"{0}: click to set your availability","{0}: Klicken, um Ihre Verfügbarkeit festzulegen"
+"{0}: click for your timesheet timer and availability","{0}: Klicken für Ihren Zeiterfassungs-Timer und Ihre Verfügbarkeit"
 Burn chats: pick which meetings to delete,Chats verbrennen: Besprechungen zum Löschen auswählen
 Tick the meetings whose chat should be burned. The people who were there vote; a tie keeps it.,"Kreuzen Sie die Besprechungen an, deren Chat verbrannt werden soll. Die Teilnehmenden stimmen ab; bei Gleichstand bleibt er erhalten."
 Only the people who were in this meeting can burn its chat.,"Nur wer bei dieser Besprechung dabei war, kann ihren Chat verbrennen."
@@ -2908,13 +2908,13 @@ phamos Ophice,phamos Ophice
 Move with WASD or the arrow keys,Mit WASD oder den Pfeiltasten bewegen
 Welcome to the phamos Ophice,Willkommen im phamos Ophice
 Come in and meet us in {0}.,Kommen Sie herein und treffen Sie uns in {0}.
-Nobody can welcome guests at the moment. Please come back later.,Gerade kann niemand Gäste empfangen. Bitte kommen Sie später wieder.
+"The Ophice is not open to guests at the moment. If someone from phamos invited you, please get in touch with them.","Das Ophice ist im Moment nicht für Gäste geöffnet. Wenn Sie jemand von phamos eingeladen hat, melden Sie sich bitte dort."
 First and last name,Vor- und Nachname
 Drag your chip to the entrance to come in,"Ziehen Sie Ihren Chip zum Eingang, um hereinzukommen"
 Your chip: drag it to the entrance,Ihr Chip: zum Eingang ziehen
 Tell us your name first.,Bitte zuerst Ihren Namen angeben.
 Coming in…,Sie kommen herein …
-"Privacy: we use your name and where your chip stands only for this visit. Chats are not stored for long. Video runs through Jitsi. Your visit ends when you close this page, after 12 hours at the latest.","Datenschutz: Ihren Namen und den Ort Ihres Chips verwenden wir nur für diesen Besuch. Chats werden nicht lange gespeichert. Video läuft über Jitsi. Ihr Besuch endet, wenn Sie diese Seite schließen, spätestens nach 12 Stunden."
+"Privacy: we use your name and where your chip stands only for this visit. Chats are not stored for long. Video runs through Jitsi. Your visit ends when you close this page or click “End my visit”, after 12 hours at the latest.","Datenschutz: Ihren Namen und den Ort Ihres Chips verwenden wir nur für diesen Besuch. Chats werden nicht lange gespeichert. Video läuft über Jitsi. Ihr Besuch endet, wenn Sie diese Seite schließen oder auf „Besuch beenden“ klicken, spätestens nach 12 Stunden."
 Something went wrong. Please try again.,Etwas ist schiefgegangen. Bitte versuchen Sie es noch einmal.
 Almost: drop your chip right on the entrance.,Fast: Lassen Sie Ihren Chip genau auf dem Eingang los.
 Guest · {0},Gast · {0}
@@ -3061,6 +3061,7 @@ Not on the map right now.,Gerade nicht auf der Karte.
 The meeting point could not be set.,Der Treffpunkt konnte nicht gesetzt werden.
 {0} set a meeting point,{0} hat einen Treffpunkt gesetzt
 Choose the people to meet.,"Wählen Sie die Personen aus, die Sie treffen möchten."
+Availability,Verfügbarkeit
 A meeting point was just set. Please wait a moment.,Gerade wurde ein Treffpunkt gesetzt. Bitte warten Sie einen Moment.
 Call window,Anruffenster
 Open the video call with {0} in its own window,Den Videoanruf mit {0} im eigenen Fenster öffnen
@@ -3243,6 +3244,41 @@ Sign in to send {0},"Anmelden, um {0} zu senden"
 "Your text goes to the bottom of this idea, with date and time.","Ihr Text kommt unten an diese Idee, mit Datum und Uhrzeit."
 Grew out of this idea,Aus dieser Idee entstanden
 {0} grew out of this idea. Link it instead of adding it.,"{0} ist aus dieser Idee entstanden. Verknüpfen Sie sie, statt sie zu ergänzen."
+"Your flag: drag it to move it, click it for colour, pattern or to take it down","Ihre Fahne: ziehen, um sie zu versetzen; anklicken für Farbe, Muster oder zum Einholen"
+Flag of {0},Fahne von {0}
+Your flag,Ihre Fahne
+Pattern,Muster
+Red,Rot
+Orange,Orange
+Green,Grün
+Teal,Petrol
+Blue,Blau
+Violet,Violett
+Pink,Pink
+Plain,Schlicht
+Dots,Punkte
+Stripes,Streifen
+Waves,Wellen
+Take down,Einholen
+Back to the sidebar. Drag the flag on the map to move it.,"Zurück in die Seitenleiste. Ziehen Sie die Fahne auf der Karte, um sie zu versetzen."
+"Plant your flag: click it, then click on the map, or drag it onto the map","Fahne aufstellen: anklicken, dann auf die Karte klicken, oder auf die Karte ziehen"
+Click on the map,Auf die Karte klicken
+Plant your flag,Fahne aufstellen
+"Your flag is planted. Drag it on the map to move it; click it for colour, pattern or to take it down.","Ihre Fahne steht. Ziehen Sie sie auf der Karte, um sie zu versetzen; klicken Sie darauf für Farbe, Muster oder zum Einholen."
+Your flag is planted,Ihre Fahne steht
+"Drag it on the map to move it; click it for colour, pattern or to take it down.","Auf der Karte ziehen, um sie zu versetzen; anklicken für Farbe, Muster oder zum Einholen."
+"Click it, then click on the map, or drag it onto the map.","Anklicken, dann auf die Karte klicken, oder auf die Karte ziehen."
+Click on the map where your flag should stand · Esc to cancel,"Klicken Sie auf die Karte, wo Ihre Fahne stehen soll · Esc zum Abbrechen"
+A flag can't stand inside an area.,Eine Fahne kann nicht in einem Bereich stehen.
+There is already a flag on this spot.,Hier steht schon eine Fahne.
+Your flag could not be planted.,Ihre Fahne konnte nicht aufgestellt werden.
+Your flag could not be taken down.,Ihre Fahne konnte nicht eingeholt werden.
+Choose a spot on the map.,Wählen Sie einen Platz auf der Karte.
+Plant your flag on the map first.,Stellen Sie zuerst Ihre Fahne auf der Karte auf.
+Unknown colour.,Unbekannte Farbe.
+Unknown pattern.,Unbekanntes Muster.
+Click on the map where your flag should stand,"Klicken Sie auf die Karte, wo Ihre Fahne stehen soll"
+Esc to cancel,Esc zum Abbrechen
 Install app,App installieren
 "Add to your Home Screen: tap Share, then 'Add to Home Screen'.","Zum Home-Bildschirm hinzufügen: auf Teilen tippen, dann „Zum Home-Bildschirm“."
 Too late to undo. Change the idea in the Personal Cockpit instead.,Zu spät zum Rückgängigmachen. Ändern Sie die Idee stattdessen im Personal Cockpit.
@@ -4530,3 +4566,231 @@ Progress {0} %,Fortschritt {0} %
 Confidence {0} %,Zuversicht {0} %
 No confidence yet,Noch keine Zuversicht
 Target {0},Ziel {0}
+Show the whole image,Ganzes Bild zeigen
+Unknown shape.,Unbekannte Form.
+A polygon needs its corner points.,Ein Vieleck braucht seine Eckpunkte.
+A corner point is not a number.,Ein Eckpunkt ist keine Zahl.
+A polygon needs at least 3 corners.,Ein Vieleck braucht mindestens 3 Ecken.
+A polygon can have at most {0} corners.,Ein Vieleck kann höchstens {0} Ecken haben.
+The polygon is too small.,Das Vieleck ist zu klein.
+The edges of the polygon cross each other.,Die Kanten des Vielecks kreuzen sich.
+Shape,Form
+Rectangle,Rechteck
+Ellipse,Ellipse
+Polygon,Vieleck
+"On the map: drag a corner to move it, click an edge to add a corner, double-click a corner to remove it.","Auf der Karte: Ecke ziehen, um sie zu verschieben, auf eine Kante klicken, um eine Ecke hinzuzufügen, Ecke doppelklicken, um sie zu entfernen."
+Click to set corners · click the first corner or press Enter to close · Backspace: last corner back · Esc: cancel,Klicken setzt Ecken · erste Ecke anklicken oder Enter schließt · Rücktaste: letzte Ecke zurück · Esc: abbrechen
+"Drag on the map to draw an area, or click corner by corner for a polygon; click an area to edit it. Everyone sees the changes.","Auf der Karte ziehen, um einen Bereich zu zeichnen, oder Ecke für Ecke klicken für ein Vieleck; auf einen Bereich klicken, um ihn zu bearbeiten. Alle sehen die Änderungen."
+"Drag on the grid to mark a meeting area, or click corner by corner for a polygon; click an area to edit it","Auf dem Raster ziehen, um einen Besprechungsbereich zu markieren, oder Ecke für Ecke klicken für ein Vieleck; auf einen Bereich klicken, um ihn zu bearbeiten"
+Space,Bereich
+Spaces,Bereiche
+Owners,Verantwortliche
+No owner,Ohne Verantwortliche
+Office,Büro
+Personal,Persönlich
+Team,Team
+Space Name,Name des Bereichs
+Space Type,Art des Bereichs
+Linked Type,Verknüpfte Art
+Linked Record,Verknüpfter Datensatz
+Ophice Space,Ophice-Bereich
+Ophice Space Owner,Verantwortliche des Ophice-Bereichs
+Ophice Settings,Ophice-Einstellungen
+Personal space,Persönlicher Bereich
+Implementation space,Implementierungsbereich
+Team space,Teambereich
+Department space,Abteilungsbereich
+Height,Höhe
+Give the space a name.,Geben Sie dem Bereich einen Namen.
+Unknown type of space.,Unbekannte Art von Bereich.
+Pick the {0} this space belongs to.,"Wählen Sie, zu welchem {0} dieser Bereich gehört."
+A space is at least one tile wide and high.,Ein Bereich ist mindestens ein Feld breit und hoch.
+The space must lie on the map ({0} × {1} tiles).,Der Bereich muss auf der Karte liegen ({0} × {1} Felder).
+This overlaps the space {0}.,Das überschneidet den Bereich {0}.
+The area {0} would end up outside the space. Move it first.,Der Besprechungsbereich {0} läge dann außerhalb des Bereichs. Verschieben Sie ihn zuerst.
+The space {0} no longer exists.,Den Bereich {0} gibt es nicht mehr.
+The area {0} must lie inside its space {1}.,Der Besprechungsbereich {0} muss in seinem Bereich {1} liegen.
+Owners must be a list of users.,Verantwortliche müssen eine Liste von Benutzern sein.
+{0} cannot own a space.,{0} kann nicht für einen Bereich verantwortlich sein.
+This space no longer exists.,Diesen Bereich gibt es nicht mehr.
+Ophice has room for at most {0} spaces.,Ophice hat Platz für höchstens {0} Bereiche.
+Move or delete the areas of this space first.,Verschieben oder löschen Sie zuerst die Besprechungsbereiche dieses Bereichs.
+Draw the area inside a space.,Zeichnen Sie den Besprechungsbereich innerhalb eines Bereichs.
+{0} must be at least one tile.,{0} muss mindestens ein Feld sein.
+"Drag on free land to mark a space, or click for the default size; click a space to edit it","Auf freiem Land ziehen, um einen Bereich zu markieren, oder klicken für die Standardgröße; auf einen Bereich klicken, um ihn zu bearbeiten"
+Pick one,Bitte wählen
+"Default size for this type, from Ophice Settings","Standardgröße dieser Art, aus den Ophice-Einstellungen"
+Default size,Standardgröße
+From the linked record; follows it,Aus dem verknüpften Datensatz; folgt ihm
+Add an owner,Verantwortliche hinzufügen
+The team lead and co-lead are owners and follow the team.,Teamleitung und Co-Leitung sind verantwortlich und folgen dem Team.
+The account manager is owner and follows the implementation.,Der Account Manager ist verantwortlich und folgt der Implementierung.
+"Owners set here. Without owners, only map editors can change the space.",Verantwortliche werden hier gesetzt. Ohne Verantwortliche können nur Kartenbearbeiter den Bereich ändern.
+The space could not be saved.,Der Bereich konnte nicht gespeichert werden.
+The space could not be deleted.,Der Bereich konnte nicht gelöscht werden.
+"+ the team lead and co-lead, when saved","+ Teamleitung und Co-Leitung, beim Speichern"
+"+ the account manager, when saved","+ der Account Manager, beim Speichern"
+New meeting area,Neuer Besprechungsbereich
+Edit meeting area,Besprechungsbereich bearbeiten
+Claim my space,Meinen Bereich anlegen
+Move space,Bereich verschieben
+"A piece of land of your own, next to your team. You see the spot before you confirm.","Ein eigenes Stück Land, neben Ihrem Team. Sie sehen den Platz, bevor Sie bestätigen."
+Your space,Ihr Bereich
+"Your space, next to your team","Ihr Bereich, neben Ihrem Team"
+"Your space, where the map grows","Ihr Bereich, dort wo die Karte wächst"
+Claim,Anlegen
+No spot found for your space.,Kein Platz für Ihren Bereich gefunden.
+Your space could not be claimed.,Ihr Bereich konnte nicht angelegt werden.
+The space could not be moved.,Der Bereich konnte nicht verschoben werden.
+"Drag on free land to mark a space, or click for the default size; click a space to edit it; drag a space to move it","Auf freiem Land ziehen, um einen Bereich zu markieren, oder klicken für die Standardgröße; auf einen Bereich klicken, um ihn zu bearbeiten; einen Bereich ziehen, um ihn zu verschieben"
+Only Ophice map editors can place this kind of area.,Nur Ophice-Kartenbearbeiter können diese Art von Besprechungsbereich anlegen.
+You can only build inside your own spaces.,Sie können nur in Ihren eigenen Bereichen bauen.
+There is no free land left on the map. Ask a map editor.,Auf der Karte ist kein freies Land mehr. Fragen Sie einen Kartenbearbeiter.
+You already have a personal space.,Sie haben schon einen persönlichen Bereich.
+This spot is not on the map.,Dieser Platz liegt nicht auf der Karte.
+Only the space's owners can move it.,Nur die Verantwortlichen können den Bereich verschieben.
+Only Ophice map editors can give an area a Raven channel.,Nur Ophice-Kartenbearbeiter können einem Besprechungsbereich einen Raven-Kanal geben.
+"This spot is no longer free. Look at the new suggestion.","Dieser Platz ist nicht mehr frei. Sehen Sie sich den neuen Vorschlag an."
+"The area {0} has broken corner points. Ask a map editor.","Der Besprechungsbereich {0} hat fehlerhafte Eckpunkte. Fragen Sie einen Kartenbearbeiter."
+Only the space's owners can ask for more room.,Nur die Verantwortlichen des Bereichs können mehr Platz anfragen.
+Ask for a size bigger than {0} × {1}.,Fragen Sie eine Größe über {0} × {1} an.
+A space can be at most {0} × {1}.,Ein Bereich kann höchstens {0} × {1} groß sein.
+There is already an open request for this space.,Für diesen Bereich gibt es schon eine offene Anfrage.
+{0} asks for more room for the space {1}: {2} × {3} tiles (now {4} × {5}).,{0} fragt mehr Platz für den Bereich {1} an: {2} × {3} Felder (jetzt {4} × {5}).
+Reason: {0},Grund: {0}
+This request was already decided.,Über diese Anfrage wurde schon entschieden.
+Your space {0} now has {1} × {2} tiles.,Ihr Bereich {0} hat jetzt {1} × {2} Felder.
+Your request for more room for {0} was declined: {1},Ihre Anfrage nach mehr Platz für {0} wurde abgelehnt: {1}
+Give a reason for declining.,Geben Sie einen Grund für die Ablehnung an.
+Ask for more room,Mehr Platz anfragen
+now {0} × {1},jetzt {0} × {1}
+You asked for {0} × {1}. A map editor decides; you get a notification.,Sie haben {0} × {1} angefragt. Ein Kartenbearbeiter entscheidet; Sie bekommen eine Benachrichtigung.
+What do you need the room for?,Wofür brauchen Sie den Platz?
+The request could not be sent.,Die Anfrage konnte nicht gesendet werden.
+{0} asks for {1} × {2},{0} fragt {1} × {2} an
+"Reason, to decline","Grund, zum Ablehnen"
+Drag your space to other free land; its areas move along. Click it to ask for more room,"Ziehen Sie Ihren Bereich auf anderes freies Land; seine Besprechungsbereiche wandern mit. Klicken Sie darauf, um mehr Platz anzufragen"
+Ophice Space Request,Ophice Bereichsanfrage
+Wanted Width (tiles),Gewünschte Breite (Felder)
+Wanted Height (tiles),Gewünschte Höhe (Felder)
+Requested By,Angefragt von
+Decided By,Entschieden von
+Reason for the Decision,Grund der Entscheidung
+"Nobody can decide on it yet: no one has the Ophice Map Editor role.","Noch kann niemand darüber entscheiden: Niemand hat die Rolle Ophice Map Editor."
+Your request for more room for {0} ended: the space was removed.,Ihre Anfrage nach mehr Platz für {0} ist beendet: Der Bereich wurde entfernt.
+"{0} Move the space or grow the map first, then approve again.","{0} Verschieben Sie zuerst den Bereich oder vergrößern Sie die Karte, dann genehmigen Sie erneut."
+No room here,Hier ist kein Platz
+The space doesn't fit here.,Der Bereich passt hier nicht hin.
+{0} asked for {1} × {2}. A map editor decides.,{0} hat {1} × {2} angefragt. Ein Kartenbearbeiter entscheidet.
+The end date lies before the start date.,Das Enddatum liegt vor dem Startdatum.
+The space {0} has ended. Reuse it first.,Der Bereich {0} ist beendet. Verwenden Sie ihn zuerst wieder.
+The land is taken at these dates. Reuse it at another free spot.,Das Land ist an diesen Tagen belegt. Verwenden Sie es an einem anderen freien Platz wieder.
+Only the space's owners can reuse it.,Nur die Verantwortlichen des Bereichs können ihn wiederverwenden.
+Unknown kind.,Unbekannte Art.
+Pick an end date from today on.,Wählen Sie ein Enddatum ab heute.
+Empty: on the map from now. Later: planned until then (#2439).,Leer: ab jetzt auf der Karte. Später: bis dahin geplant (#2439).
+Empty: stays. After this day it leaves the map and goes into the history; nothing is deleted.,Leer: bleibt. Nach diesem Tag verschwindet er von der Karte und kommt in den Verlauf; nichts wird gelöscht.
+Empty: stays. After this day it leaves the map with its areas and goes into the history; nothing is deleted.,Leer: bleibt. Nach diesem Tag verschwindet er mit seinen Besprechungsbereichen von der Karte und kommt in den Verlauf; nichts wird gelöscht.
+End date,Enddatum
+Both optional. Before the start it is planned; after the end it leaves the map and stays in the history.,Beides optional. Vor dem Start ist es geplant; nach dem Ende verschwindet es von der Karte und bleibt im Verlauf.
+Planned and history,Geplant und Verlauf
+Nothing planned and nothing ended yet. Give an area or a space a start or end date in its dialog.,Noch nichts geplant und nichts beendet. Geben Sie einem Besprechungsbereich oder Bereich in seinem Dialog ein Start- oder Enddatum.
+Planned,Geplant
+Reuse,Wiederverwenden
+Reuse at the free spot nearby,Am freien Platz in der Nähe wiederverwenden
+ended {0},beendet {0}
+It could not be reused.,Das konnte nicht wiederverwendet werden.
+No free spot at these dates. Try other dates.,An diesen Tagen ist kein Platz frei. Versuchen Sie andere Tage.
+Change dates,Daten ändern
+It is on the map now. Change its dates in its dialog.,Es ist jetzt auf der Karte. Ändern Sie die Daten in seinem Dialog.
+There is already an area of this kind: {0}.,Es gibt schon einen Besprechungsbereich dieser Art: {0}.
+This area is not on the map today.,Dieser Besprechungsbereich ist heute nicht auf der Karte.
+Change image,Bild ändern
+Uploading…,Lädt hoch…
+Only the space's owners can change its background.,Nur die Verantwortlichen des Bereichs können seinen Hintergrund ändern.
+"The office shows the map's background. Change it under ""Background"".",Das Büro zeigt den Hintergrund der Karte. Ändern Sie ihn unter „Hintergrund“.
+Background Image,Hintergrundbild
+The background image must be an uploaded public file.,Das Hintergrundbild muss eine hochgeladene öffentliche Datei sein.
+Visible to everyone with the link: no photos of people.,Für alle mit dem Link sichtbar: keine Fotos von Personen.
+Should it be removed completely or only hidden?,Soll es ganz entfernt oder nur ausgeblendet werden?,
+Removed completely,Ganz entfernt,
+Only hidden,Nur ausgeblendet,
+Hidden for some roles,Für einige Rollen ausgeblendet,
+What should happen to the values already saved in it?,Was soll mit den schon gespeicherten Werten passieren?,
+Keep them,Behalten,
+Delete them,Löschen,
+Is it used anywhere else?,Wird es noch woanders verwendet?,
+In reports,In Berichten,
+On the print,Im Druck,
+In other documents,In anderen Dokumenten,
+Not that I know,Nicht dass ich wüsste,
+Why should it go?,Warum soll es weg?,
+Nobody uses it,Niemand nutzt es,
+It confuses people,Es verwirrt die Leute,
+It is wrong,Es ist falsch,
+Which records does it concern?,Welche Datensätze betrifft es?,
+Only new ones,Nur neue,
+"All, also old ones","Alle, auch alte",
+Who may change it?,Wer darf es ändern?,
+Only some roles,Nur einige Rollen,
+"Nobody, it fills itself","Niemand, es füllt sich selbst",
+Where else should it show?,Wo soll es noch erscheinen?,
+Only in the form,Nur im Formular,
+Why is it needed?,Wofür wird es gebraucht?,
+Who will use it?,Wer wird es nutzen?,
+Did it work before?,Hat es vorher funktioniert?,
+"Yes, until recently","Ja, bis vor Kurzem",
+"No, never","Nein, nie",
+What did you do just before?,Was haben Sie direkt davor gemacht?,
+What have you tried so far?,Was haben Sie bisher versucht?,
+Where did you get stuck?,Wo kommen Sie nicht weiter?,
+Phriend Page Guide,Phriend-Seitenbeschreibung,
+Use for the questions,Für die Fragen verwenden,
+Checked by a person,Von einer Person geprüft,
+Set when you change the text. Then a new run doesn't overwrite it: it is only marked as out of date.,"Wird gesetzt, wenn Sie den Text ändern. Ein neuer Lauf überschreibt ihn dann nicht, er wird nur als veraltet markiert.",
+"The page's code changed since the text was written. Generate again, or check the text.","Der Code der Seite hat sich geändert, seit der Text geschrieben wurde. Neu erstellen oder den Text prüfen.",
+Written on,Geschrieben am,
+What the page is,Was die Seite ist,
+Sent to the AI model with every report from this page. Correct it if it is wrong.,"Wird mit jeder Meldung von dieser Seite an das KI-Modell gesendet. Korrigieren Sie ihn, wenn er falsch ist.",
+Generate again,Neu erstellen,
+Reading the page's code...,Der Code der Seite wird gelesen...,
+This replaces the checked text. Go on?,Das ersetzt den geprüften Text. Fortfahren?,
+No code found for the page {0}.,Kein Code für die Seite {0} gefunden.,
+The AI model wrote no guide for the page {0}.,Das KI-Modell hat keine Beschreibung für die Seite {0} geschrieben.,
+
+Offline,Offline
+No one found,Niemand gefunden
+Go to their flag,Zu ihrer Flagge
+End my visit,Besuch beenden
+Click again to end,Zum Beenden nochmal klicken
+Raven channel (optional),Raven-Kanal (optional)
+No channel,Kein Kanal
+"A Raven channel needs the chat to be ""Saved"": a channel is stored and readable by its members, not only by who is in the room.","Mit einem Raven-Kanal muss der Chat auf „Gespeichert“ stehen: Ein Kanal wird gespeichert und ist für seine Mitglieder lesbar, nicht nur für die, die gerade im Raum sind."
+"Whoever stands here sees the channel's chat and can write in it, if Raven lets them read it.","Wer hier steht, sieht den Chat des Kanals und kann mitschreiben, sofern er den Kanal in Raven lesen darf."
+Without a link there is no video meeting here.,Ohne Link gibt es hier kein Videomeeting.
+Give it a meeting link or a Raven channel.,Bitte einen Meeting-Link oder einen Raven-Kanal angeben.
+Go to,Hingehen
+Drag to move the chat,"Ziehen, um den Chat zu verschieben"
+Nothing said here yet.,Hier wurde noch nichts geschrieben.
+No replies yet. Write the first one below.,Noch keine Antworten. Schreiben Sie unten die erste.
+Replying to {0},Antwort an {0}
+Esc: back,Esc: zurück
+Fold the thread,Thread einklappen
+Reply in the thread… (Enter),Im Thread antworten … (Enter)
+Say something to everyone here… (Enter),Allen hier etwas schreiben … (Enter)
+"Enter sends, Esc goes back to the channel","Enter sendet, Esc führt zurück zum Kanal"
+"Enter sends, Esc closes the chat","Enter sendet, Esc schließt den Chat"
+Drag to resize the chat,"Ziehen, um die Größe des Chats zu ändern"
+Approve,Genehmigen
+Could not be saved.,Konnte nicht gespeichert werden.
+Click to close the thread,"Klicken, um den Thread zu schließen"
+Click to reply in a thread,"Klicken, um in einem Thread zu antworten"
+1 reply,1 Antwort
+{0} replies,{0} Antworten
+Drag to make the chat wider or narrower,"Ziehen, um den Chat breiter oder schmaler zu machen"
+This space's chat is a Raven channel you cannot read.,"Der Chat dieses Bereichs ist ein Raven-Kanal, den Sie nicht lesen dürfen."
+Invalid view.,Ungültiger Kartenausschnitt.
+"A Raven channel needs the chat to be ""Saved"". Switch the chat to Saved first.",Mit einem Raven-Kanal muss der Chat auf „Gespeichert“ stehen. Bitte zuerst umstellen.
+Give this space a meeting link or a Raven channel.,Bitte für diesen Bereich einen Meeting-Link oder einen Raven-Kanal angeben.
+Pick a Raven channel.,Bitte einen Raven-Kanal auswählen.
+This message is not in a chat on the map.,Diese Nachricht gehört zu keinem Chat auf der Karte.

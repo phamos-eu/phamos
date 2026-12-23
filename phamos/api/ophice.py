@@ -34,8 +34,11 @@ from zoneinfo import ZoneInfo
 
 import frappe
 from frappe import _
-from frappe.utils import add_to_date, escape_html, get_datetime, now_datetime, strip_html
+from frappe.utils import add_to_date, escape_html, flt, get_datetime, now_datetime, strip_html
 
+from phamos.api import ophice_shapes as shapes
+from phamos.api import ophice_dates
+from phamos.api import ophice_spaces
 from phamos.cockpits.settings import COCKPITS as _COCKPITS
 
 # One shared world for everyone; the frontend draws exactly this grid.
@@ -43,7 +46,7 @@ from phamos.cockpits.settings import COCKPITS as _COCKPITS
 COLS = 40
 ROWS = 25
 GRID_KEY = "phamos_ophice_grid"
-GRID_LIMITS = ((10, 120), (10, 80))
+GRID_LIMITS = ((5, 120), (5, 80))
 EVENT_GRID = "ophice_grid"
 POSITION_KEY = "phamos_ophice_position"
 DUMMIES_CONF_KEY = "ophice_dummies"
@@ -272,16 +275,30 @@ def set_grid(cols, rows):
 	(cmin, cmax), (rmin, rmax) = GRID_LIMITS
 	cols = max(cmin, min(cmax, frappe.utils.cint(cols)))
 	rows = max(rmin, min(rmax, frappe.utils.cint(rows)))
-	for area in _areas():
+	for area in _land_areas():
 		if area.x + area.width > cols + 1e-9 or area.y + area.height > rows + 1e-9:
 			frappe.throw(
 				_("The space {0} would be cut off. Move or shrink it first.").format(area.title),
 				title=_("Grid too small"),
 			)
+	for space in ophice_spaces.land_spaces():
+		if space.x + space.width > cols + ophice_spaces.EPS or space.y + space.height > rows + ophice_spaces.EPS:
+			frappe.throw(
+				_("The space {0} would be cut off. Move or shrink it first.").format(space.space_name),
+				title=_("Grid too small"),
+			)
+	_store_grid(cols, rows)
+	return {"cols": cols, "rows": rows}
+
+
+def _store_grid(cols, rows, after_commit=False):
+	"""Store the grid size and tell every map (also when a claimed space grows it, #2437: then
+	only after commit, so a failed claim doesn't show a bigger grid)."""
 	frappe.db.set_default(GRID_KEY, json.dumps({"cols": cols, "rows": rows}, separators=(",", ":")))
 	frappe.local.ophice_grid = None
-	_publish(EVENT_GRID, {"cols": cols, "rows": rows, "by": frappe.session.user})
-	return {"cols": cols, "rows": rows}
+	frappe.publish_realtime(
+		EVENT_GRID, {"cols": cols, "rows": rows, "by": frappe.session.user}, after_commit=after_commit
+	)
 
 
 def _clamp(value, cells):
@@ -358,6 +375,134 @@ def _publish(event, message):
 	frappe.publish_realtime(event, message, after_commit=False)
 
 
+# --- Regions (#2432): the map is cut into REGION_SIZE × REGION_SIZE tiles. Every open map tells the
+# server which tiles it shows (its view); get_space and get_regions send only the areas and chips of
+# those regions plus REGION_MARGIN around them, and moves and presence reach only the maps that show
+# them. Frappe's Socket.IO server has no handler for joining app-defined rooms (and its task rooms
+# take anyone, guests included), so the views are kept here and each message goes to its users.
+
+REGION_SIZE = 20
+REGION_MARGIN = 1
+VIEW_CACHE_KEY = "phamos_ophice_views"
+# A view the page has not refreshed for this long belongs to a closed tab: dropped on the next read.
+# The heartbeat refreshes it.
+VIEW_TTL = 5 * 60
+# Spaces every map gets wherever it looks: the start space (arrivals beam in there), the guest
+# space and Phriend's place (found by kind), and the cockpit spaces (which cockpits are placed).
+GLOBAL_AREA_KINDS = ("Start", "Guest", "Phriend", "Cockpit")
+
+
+def _region_of(x, y):
+	return int(max(0.0, x) // REGION_SIZE), int(max(0.0, y) // REGION_SIZE)
+
+
+def _regions_around(x0, y0, x1, y1):
+	"""The regions covering the tiles x0..x1, y0..y1, plus REGION_MARGIN around, inside the grid:
+	(rx0, ry0, rx1, ry1), both ends included."""
+	last_x, last_y = (_cols() - 1) // REGION_SIZE, (_rows() - 1) // REGION_SIZE
+	rx0, ry0 = _region_of(x0, y0)
+	rx1, ry1 = _region_of(x1, y1)
+	return (
+		min(last_x, max(0, rx0 - REGION_MARGIN)),
+		min(last_y, max(0, ry0 - REGION_MARGIN)),
+		min(last_x, rx1 + REGION_MARGIN),
+		min(last_y, ry1 + REGION_MARGIN),
+	)
+
+
+def _parse_view(view):
+	"""The regions of a view the page sent: {x0, y0, x1, y1} in tiles (a dict or JSON). None when
+	missing or broken, so the caller falls back to the regions around the chip."""
+	if isinstance(view, str):
+		try:
+			view = json.loads(view)
+		except ValueError:
+			return None
+	if not isinstance(view, dict):
+		return None
+	try:
+		x0, y0, x1, y1 = (float(view[k]) for k in ("x0", "y0", "x1", "y1"))
+	except (KeyError, TypeError, ValueError):
+		return None
+	if not all(math.isfinite(v) for v in (x0, y0, x1, y1)) or x1 < x0 or y1 < y0:
+		return None
+	return _regions_around(x0, y0, x1, y1)
+
+
+def _covers(rect, x, y):
+	rx, ry = _region_of(x, y)
+	return rect[0] <= rx <= rect[2] and rect[1] <= ry <= rect[3]
+
+
+def _area_near(rect, area):
+	"""The area's box overlaps the regions, or it is one every map needs."""
+	if area.kind in GLOBAL_AREA_KINDS:
+		return True
+	left, top = rect[0] * REGION_SIZE, rect[1] * REGION_SIZE
+	right, bottom = (rect[2] + 1) * REGION_SIZE, (rect[3] + 1) * REGION_SIZE
+	ax, ay = flt(area.x), flt(area.y)
+	return ax < right and ax + flt(area.width) > left and ay < bottom and ay + flt(area.height) > top
+
+
+def _store_view(user, rect):
+	frappe.cache.hset(VIEW_CACHE_KEY, user, {"rect": list(rect), "ts": time.time()})
+
+
+def _viewers():
+	"""{user: regions} of every open map; views of closed tabs are dropped on the way."""
+	now = time.time()
+	viewers = {}
+	for user, entry in (frappe.cache.hgetall(VIEW_CACHE_KEY) or {}).items():
+		user = frappe.safe_decode(user)
+		rect = entry.get("rect") if isinstance(entry, dict) else None
+		if not isinstance(rect, list) or len(rect) != 4 or now - entry.get("ts", 0) > VIEW_TTL:
+			frappe.cache.hdel(VIEW_CACHE_KEY, user)
+			continue
+		viewers[user] = tuple(rect)
+	return viewers
+
+
+def _publish_presence(chip):
+	"""A chip joined or is still here: to every map that shows its spot (not its own)."""
+	for viewer, rect in _viewers().items():
+		if viewer != chip["user"] and _covers(rect, chip["x"], chip["y"]):
+			frappe.publish_realtime(EVENT_PRESENCE, chip, user=viewer, after_commit=False)
+
+
+def _publish_move(message, old, chip):
+	"""A chip moved from `old` (x, y) to the spot in `message`.
+
+	Maps that showed the old spot get the move: also the step out of their regions, after which
+	they drop the chip. Maps that only show the new spot have not had the chip yet: they get it
+	whole, as a presence, and its moves from then on. A step across a region border so reaches
+	the maps of both regions.
+	"""
+	for viewer, rect in _viewers().items():
+		if viewer == message["user"]:
+			continue
+		if _covers(rect, *old):
+			frappe.publish_realtime(EVENT_MOVE, message, user=viewer, after_commit=False)
+		elif _covers(rect, message["x"], message["y"]):
+			arrival = {**chip, "x": message["x"], "y": message["y"]}
+			if message.get("beam"):
+				arrival["beam"] = True
+			frappe.publish_realtime(EVENT_PRESENCE, arrival, user=viewer, after_commit=False)
+
+
+def _chips_near(rect, user):
+	"""The other chips in these regions: online ones and the away chips of closed pages."""
+	dummies = _dummies(user)
+	dummy_users = {d["user"] for d in dummies}
+	online = [c for c in _online(exclude=user) if c["user"] not in dummy_users]
+	present = dummy_users | {c["user"] for c in online} | {user}
+	chips = dummies + online + [c for c in _away_offline() if c["user"] not in present]
+	return [c for c in chips if _covers(rect, c["x"], c["y"])]
+
+
+def _areas_near(rect):
+	return [a for a in _public_areas() if _area_near(rect, a)]
+
+
 def _throttled():
 	"""True when this user sent more than MOVE_LIMIT moves in the current window."""
 	# incrby/expire are plain redis calls: the key needs the site prefix itself.
@@ -412,17 +557,18 @@ def _free_spot(start, user):
 	while y + 1 <= start.y + start.height + 1e-9:
 		x = start.x
 		while x + 1 <= start.x + start.width + 1e-9:
-			if all(math.hypot(x - tx, y - ty) >= START_SPOT_GAP for tx, ty in taken):
+			if shapes.contains(start, x + 0.5, y + 0.5) and all(
+				math.hypot(x - tx, y - ty) >= START_SPOT_GAP for tx, ty in taken
+			):
 				spots.append({"x": float(x), "y": float(y)})
 			x += 1
 		y += 1
 	if spots:
 		return random.choice(spots)
-	# Too small or full: the middle of it (chips are drawn one tile wide).
-	return {
-		"x": _clamp(start.x + start.width / 2 - 0.5, _cols()),
-		"y": _clamp(start.y + start.height / 2 - 0.5, _rows()),
-	}
+	# Too small or full: the middle of it (chips are drawn one tile wide), moved into the shape
+	# when the middle lies outside (an L-shaped polygon, #2144).
+	mx, my = shapes.nearest_inside(start, start.x + start.width / 2, start.y + start.height / 2)
+	return {"x": _clamp(mx - 0.5, _cols()), "y": _clamp(my - 0.5, _rows())}
 
 
 def _clear_spot(position, user):
@@ -475,15 +621,19 @@ def _present(user):
 
 
 @frappe.whitelist()
-def get_space():
-	"""The grid size, my chip (where it stands, or the spawn) and the other chips."""
+def get_space(view=None):
+	"""The grid size, my chip (where it stands, or the spawn), and the areas and other chips near
+	my view (#2432).
+
+	`view`: the tiles the page shows, {x0, y0, x1, y1}. Without it (the page does not know its view
+	before it knows where my chip stands) the regions around my chip; the page sends its real view
+	with get_regions once the map is drawn.
+	"""
 	_require_user()
 	user = frappe.session.user
-	dummies = _dummies(user)
-	dummy_users = {d["user"] for d in dummies}
-	online = [c for c in _online(exclude=user) if c["user"] not in dummy_users]
-	present = dummy_users | {c["user"] for c in online} | {user}
 	arriving = _arriving(user)
+	# Spaces read once for "where may I build / move" below (#2437).
+	space_rows = ophice_spaces.spaces()
 	if arriving:
 		# Came in: the chip lands in the start space.
 		position = _start_spot(user)
@@ -499,12 +649,17 @@ def get_space():
 	if beam_in:
 		frappe.cache.set_value(_beam_key(user), 1, expires_in_sec=60)
 	_touch(user)
+	rect = _parse_view(view) or _regions_around(position["x"], position["y"], position["x"], position["y"])
+	_store_view(user, rect)
 	return {
 		"cols": _cols(),
 		"rows": _rows(),
 		"me": {**_chip(user, position), "cols": _cols(), "rows": _rows()},
 		"beam_in": beam_in,
-		"others": dummies + online + [c for c in _away_offline() if c["user"] not in present],
+		"others": _chips_near(rect, user),
+		# Which regions the areas and chips are of (#2432): the page asks for more when its view leaves them.
+		"regions": list(rect),
+		"region_size": REGION_SIZE,
 		"presence_ttl": PRESENCE_TTL,
 		# Meeting points set for me (or by me), e.g. after a reload.
 		"pins": _my_pins(user),
@@ -513,7 +668,17 @@ def get_space():
 		"background": _background().get("url") or "",
 		"background_layout": _background_layout(_background()),
 		"background_ratio": _background_ratio(_background()),
-		"areas": _areas(),
+		"areas": _areas_near(rect),
+		# Spaces with owners (#2436), and the default size of each type (Ophice Settings).
+		"spaces": ophice_spaces.public_spaces(),
+		"space_sizes": ophice_spaces.default_sizes(),
+		# Where I may build and which spaces I may move (#2437); whether I can still claim my own.
+		"buildable_spaces": ophice_spaces.buildable(user, rows=space_rows),
+		"movable_spaces": ophice_spaces.movable(user, rows=space_rows),
+		"can_claim_space": not ophice_spaces.personal_space_of(user),
+		# Everyone's flags (#2130), and how mine looks while it waits in the sidebar.
+		"flags": _flags(),
+		"flag_look": _my_flag_look(user),
 		# The map tools and the Debug menu are only shown to map editors (#2071).
 		"can_edit_map": can_edit_map(user),
 		# Cockpit spaces open their cockpit when I stop inside (#2076), unless I switched it off.
@@ -521,6 +686,19 @@ def get_space():
 		# The pause after a stop before an encounter opens, in ms (#2303).
 		"encounter_delay": _encounter_delay(),
 	}
+
+
+@frappe.whitelist(methods=["POST"])
+def get_regions(view):
+	"""The map moved to other regions (#2432): its areas and other chips, and from now on the moves
+	there. `view`: the tiles the page shows, {x0, y0, x1, y1}."""
+	_require_user()
+	user = frappe.session.user
+	rect = _parse_view(view)
+	if not rect:
+		frappe.throw(_("Invalid view."))
+	_store_view(user, rect)
+	return {"regions": list(rect), "areas": _areas_near(rect), "others": _chips_near(rect, user)}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -536,8 +714,19 @@ def heartbeat(x, y):
 	_touch(user)
 	if beam:
 		frappe.cache.delete_value(_beam_key(user))
-	_publish(EVENT_PRESENCE, {**chip, "beam": True} if beam else chip)
+	_keep_view(user, chip)
+	_publish_presence({**chip, "beam": True} if beam else chip)
 	return {**chip, "beam": True} if beam else chip
+
+
+def _keep_view(user, chip):
+	"""The page is still open: its view stays. A page from before #2432 never sends one; it gets
+	the regions around its chip, so it still sees the moves nearby."""
+	entry = frappe.cache.hget(VIEW_CACHE_KEY, user)
+	rect = entry.get("rect") if isinstance(entry, dict) else None
+	if not isinstance(rect, list) or len(rect) != 4:
+		rect = _regions_around(chip["x"], chip["y"], chip["x"], chip["y"])
+	_store_view(user, rect)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -552,6 +741,7 @@ def move(x, y, lift=0, beam=0):
 	entry = frappe.cache.hget(PRESENCE_CACHE_KEY, user)
 	if not isinstance(entry, dict):
 		return None
+	old = (entry.get("x", 0.0), entry.get("y", 0.0))
 	entry.update({"x": _clamp(x, _cols()), "y": _clamp(y, _rows()), "ts": time.time()})
 	frappe.cache.hset(PRESENCE_CACHE_KEY, user, entry)
 	# Over the limit only the broadcast is dropped: the spot is kept, so the distance check of
@@ -563,7 +753,7 @@ def move(x, y, lift=0, beam=0):
 		message["lift"] = 1
 	if frappe.utils.cint(beam):
 		message["beam"] = 1
-	_publish(EVENT_MOVE, message)
+	_publish_move(message, old, {k: v for k, v in entry.items() if k != "ts"})
 	return message
 
 
@@ -579,6 +769,7 @@ def leave(x=None, y=None):
 	if x is not None and y is not None:
 		save_my_position(x, y)
 	frappe.cache.hdel(PRESENCE_CACHE_KEY, user)
+	frappe.cache.hdel(VIEW_CACHE_KEY, user)
 	status = _status_of(user)
 	if status and status["kind"] == "away":
 		# Away chips stay on the map, greyed out, so the others see when I am back.
@@ -685,6 +876,147 @@ def save_my_position(x, y):
 	position = {"x": _clamp(x, _cols()), "y": _clamp(y, _rows())}
 	frappe.defaults.set_user_default(POSITION_KEY, json.dumps(position, separators=(",", ":")))
 	return position
+
+
+# --- My flag (#2129, #2130): one flag per person, planted on a cell of the map.
+#
+# Stored per user as a user default (JSON): the cell (x, y), the cloth's colour and pattern. Not
+# a desk: the owner moves it or takes it down whenever they like. Not inside an area (spaces stay
+# free), not on a cell that already has a flag.
+
+FLAG_KEY = "phamos_ophice_flag"
+EVENT_FLAG = "ophice_flag"
+EVENT_FLAG_REMOVED = "ophice_flag_removed"
+# The same keys as FLAG_COLORS / FLAG_PATTERNS in ophice_frontend/src/utils/ophiceFlag.js.
+FLAG_COLORS = ("red", "orange", "amber", "green", "teal", "blue", "violet", "pink")
+FLAG_PATTERNS = ("plain", "dots", "stripes", "grid", "waves")
+
+
+def _default_flag_color(user):
+	"""A steady first colour per person, so a new flag does not need a choice before it is planted."""
+	return FLAG_COLORS[int(hashlib.md5(user.encode()).hexdigest(), 16) % len(FLAG_COLORS)]
+
+
+def _parse_flag(raw):
+	try:
+		data = json.loads(raw) if raw else None
+	except (TypeError, ValueError):
+		return None
+	if not isinstance(data, dict):
+		return None
+	try:
+		x, y = int(data.get("x")), int(data.get("y"))
+	except (TypeError, ValueError):
+		return None
+	return {
+		"x": max(0, min(_cols() - 1, x)),
+		"y": max(0, min(_rows() - 1, y)),
+		"color": data.get("color") if data.get("color") in FLAG_COLORS else FLAG_COLORS[0],
+		"pattern": data.get("pattern") if data.get("pattern") in FLAG_PATTERNS else FLAG_PATTERNS[0],
+	}
+
+
+def _flags():
+	"""Every planted flag of an enabled System User, with the owner's name."""
+	# Straight from the table, as for the status: the defaults' cache can outlive a test rollback.
+	rows = frappe.db.get_all(
+		"DefaultValue",
+		filters={"defkey": FLAG_KEY, "parent": ["not like", "\\_\\_%"]},
+		fields=["parent", "defvalue"],
+	)
+	if not rows:
+		return []
+	users = {
+		u.name: u.full_name
+		for u in frappe.get_all(
+			"User",
+			filters={"name": ["in", [r.parent for r in rows]], "enabled": 1, "user_type": "System User"},
+			fields=["name", "full_name"],
+		)
+	}
+	flags = []
+	for row in rows:
+		flag = _parse_flag(row.defvalue) if row.parent in users else None
+		if flag:
+			flags.append({**flag, "user": row.parent, "full_name": users[row.parent] or row.parent})
+	return flags
+
+
+def _flag_blocked(x, y, user):
+	"""Why a flag can't stand on cell x, y, or "" when it can."""
+	cx, cy = x + 0.5, y + 0.5
+	for area in frappe.get_all(AREA_DOCTYPE, fields=["x", "y", "width", "height"], limit=MAX_AREAS):
+		ax, ay = flt(area.x), flt(area.y)
+		if ax <= cx < ax + flt(area.width) and ay <= cy < ay + flt(area.height):
+			return _("A flag can't stand inside an area.")
+	if any(f["user"] != user and (f["x"], f["y"]) == (x, y) for f in _flags()):
+		return _("There is already a flag on this spot.")
+	return ""
+
+
+def _my_flag_raw(user):
+	return frappe.db.get_value("DefaultValue", {"parent": user, "defkey": FLAG_KEY}, "defvalue")
+
+
+def _my_flag(user):
+	return _parse_flag(_my_flag_raw(user))
+
+
+def _my_flag_look(user):
+	"""My flag's colour and pattern, also while it is taken down (it keeps its look)."""
+	try:
+		data = json.loads(_my_flag_raw(user) or "{}")
+	except (TypeError, ValueError):
+		data = {}
+	data = data if isinstance(data, dict) else {}
+	return {
+		"color": data.get("color") if data.get("color") in FLAG_COLORS else _default_flag_color(user),
+		"pattern": data.get("pattern") if data.get("pattern") in FLAG_PATTERNS else FLAG_PATTERNS[0],
+	}
+
+
+@frappe.whitelist(methods=["POST"])
+def set_my_flag(x=None, y=None, color=None, pattern=None):
+	"""Plant or move my flag (x, y: a cell), or change its colour or pattern.
+
+	Without x and y the flag stays where it is; a flag that is not planted yet needs them.
+	"""
+	_require_user()
+	user = frappe.session.user
+	flag = _my_flag(user)
+	if x is not None or y is not None:
+		try:
+			x, y = int(float(x)), int(float(y))
+		# OverflowError: "inf" / "1e999" pass float() but not int().
+		except (TypeError, ValueError, OverflowError):
+			frappe.throw(_("Choose a spot on the map."))
+		if not (0 <= x < _cols() and 0 <= y < _rows()):
+			frappe.throw(_("Choose a spot on the map."))
+		reason = _flag_blocked(x, y, user)
+		if reason:
+			frappe.throw(reason)
+		flag = {**(flag or _my_flag_look(user)), "x": x, "y": y}
+	elif not flag:
+		frappe.throw(_("Plant your flag on the map first."))
+	if color is not None and color not in FLAG_COLORS:
+		frappe.throw(_("Unknown colour."))
+	if pattern is not None and pattern not in FLAG_PATTERNS:
+		frappe.throw(_("Unknown pattern."))
+	flag["color"] = color or flag["color"]
+	flag["pattern"] = pattern or flag["pattern"]
+	frappe.defaults.set_user_default(FLAG_KEY, json.dumps(flag, separators=(",", ":")), user)
+	flag = {**flag, "user": user, "full_name": frappe.db.get_value("User", user, "full_name") or user}
+	_publish(EVENT_FLAG, flag)
+	return flag
+
+
+@frappe.whitelist(methods=["POST"])
+def take_down_my_flag():
+	"""Take my flag off the map; it waits in the sidebar again, in the same colour and pattern."""
+	_require_user()
+	user = frappe.session.user
+	frappe.defaults.set_user_default(FLAG_KEY, json.dumps(_my_flag_look(user), separators=(",", ":")), user)
+	_publish(EVENT_FLAG_REMOVED, {"user": user})
 
 
 # --- Status (#2053): "Be right back" and "Away", with a note and a return time.
@@ -844,11 +1176,18 @@ def _background():
 	return value if isinstance(value, dict) else {}
 
 
-# How the image lies on the map (#2089): "fit" (covers the grid), or a place and width in grid
-# tiles; the height follows the image's ratio. It may reach beyond the grid: those parts are
-# shown dimmed. "zoom" is everyone's starting zoom (1 = the whole grid fits the window).
+# Where the grid lies on the image (#2139): the image is the world, the grid is placed on it.
+# Stored as "grid": {"x", "y", "tile"}, all in image widths: the grid's top left corner and the
+# size of one square. Changing the number of squares keeps their size: the grid grows or shrinks.
+# The API still answers in squares ("layout": where the image lies, seen from the grid), so the
+# maps draw as before. The image may reach beyond the grid; its own edges fade out (BackgroundImage).
+# "zoom" is everyone's starting zoom (1 = the whole map fills the window's height, #2224).
+# The legacy conversion below (_legacy_box, _legacy_zoom) also serves the patch
+# ophice_grid_on_background and values stored before it ran: keep it while sites may not have migrated.
 BACKGROUND_MIN_WIDTH = 5
 ZOOM_RANGE = (1.0, 3.0)
+# The window size the old starting zoom (1 = the whole grid fits) is converted for (#2139).
+ZOOM_REFERENCE_VIEW = (1600, 1000)
 
 
 def _background_ratio(value):
@@ -869,15 +1208,29 @@ def _background_ratio(value):
 	return round(width / height, 6) if height else None
 
 
-def _background_layout(value):
-	layout = value.get("layout") if isinstance(value.get("layout"), dict) else {}
-	cols, rows = _grid()
-	zoom = round(max(ZOOM_RANGE[0], min(ZOOM_RANGE[1], frappe.utils.flt(layout.get("zoom")) or 1)), 2)
+def _clamp_zoom(zoom):
+	return round(max(ZOOM_RANGE[0], min(ZOOM_RANGE[1], frappe.utils.flt(zoom) or 1)), 2)
+
+
+def _cover_box(ratio, cols, rows):
+	"""The image covering the grid, centred: (left, top, width) in squares."""
+	if ratio >= cols / rows:
+		width = rows * ratio
+		return (cols - width) / 2, 0.0, width
+	return 0.0, (rows - cols / ratio) / 2, float(cols)
+
+
+def _clamp_box(left, top, width, ratio, cols, rows):
+	width = max(BACKGROUND_MIN_WIDTH, min(4 * cols, width))
+	height = width / ratio
+	return max(-width, min(cols, left)), max(-height, min(rows, top)), width
+
+
+def _legacy_box(layout, ratio, cols, rows):
+	"""Where the image lay before #2139, in squares: "fit", the first % layout (#2058) or tiles (#2089)."""
 	if layout.get("fit", True):
-		return {"fit": True, "left": 0, "top": 0, "width": cols, "zoom": zoom}
-	ratio = _background_ratio(value) or cols / rows
+		return _cover_box(ratio, cols, rows)
 	if "width" not in layout:
-		# The first layout (#2058): size in % of the grid width, CSS background-position in %.
 		width = frappe.utils.flt(layout.get("scale") or 100) / 100 * cols
 		height = width / ratio
 		left = (cols - width) * frappe.utils.flt(layout.get("x", 50)) / 100
@@ -886,40 +1239,97 @@ def _background_layout(value):
 		width = frappe.utils.flt(layout.get("width")) or cols
 		left = frappe.utils.flt(layout.get("left"))
 		top = frappe.utils.flt(layout.get("top"))
-	width = max(BACKGROUND_MIN_WIDTH, min(4 * cols, width))
-	height = width / ratio
-	left = max(-width, min(cols, left))
-	top = max(-height, min(rows, top))
-	return {"fit": False, "left": round(left, 3), "top": round(top, 3), "width": round(width, 3), "zoom": zoom}
+	return _clamp_box(left, top, width, ratio, cols, rows)
 
 
-@frappe.whitelist(methods=["POST"])
-def set_background_layout(fit=1, left=0, top=0, width=None, zoom=1):
-	"""Place and size of the background image on the map, and the starting zoom, for everyone."""
-	_require_map_editor()
-	value = _background()
+def _grid_from_box(left, top, width):
+	"""The image at (left, top), width squares wide, seen the other way round: the grid on the image."""
+	return {"x": round(-left / width, 6), "y": round(-top / width, 6), "tile": round(1 / width, 8)}
+
+
+def _legacy_zoom(zoom, box, ratio, cols, rows):
+	"""The old starting zoom (1 = the grid fits) as the new one (1 = the image fits), for a typical window.
+
+	Approximate: it assumes a 1600 x 1000 window and is clamped to ZOOM_RANGE, so a map whose image
+	is much larger or smaller than the grid may start at a slightly different zoom than before."""
+	view_w, view_h = ZOOM_REFERENCE_VIEW
+	width = box[2]
+	grid_fit = min(view_w / cols, view_h / rows)
+	image_fit = min(view_w / width, view_h / (width / ratio))
+	return _clamp_zoom((frappe.utils.flt(zoom) or 1) * grid_fit / image_fit)
+
+
+def _grid_on_image(value, cols=None, rows=None):
+	"""(grid, zoom) of a background value: stored since #2139, else converted from the old layout."""
+	if cols is None:
+		cols, rows = _grid()
+	ratio = _background_ratio(value) or cols / rows
+	grid = value.get("grid")
+	if isinstance(grid, dict) and frappe.utils.flt(grid.get("tile")) > 0:
+		grid = {key: frappe.utils.flt(grid.get(key)) for key in ("x", "y", "tile")}
+		return grid, _clamp_zoom(value.get("zoom"))
+	layout = value.get("layout") if isinstance(value.get("layout"), dict) else {}
+	box = _legacy_box(layout, ratio, cols, rows)
+	return _grid_from_box(*box), _legacy_zoom(layout.get("zoom"), box, ratio, cols, rows)
+
+
+def _background_layout(value):
+	"""Where the image lies, seen from the grid, in squares: what the maps draw."""
+	cols, rows = _grid()
 	if not value.get("url"):
-		frappe.throw(_("Upload a background first."))
-	value["layout"] = {
-		"fit": bool(frappe.utils.cint(fit)),
-		"left": frappe.utils.flt(left),
-		"top": frappe.utils.flt(top),
-		"width": frappe.utils.flt(width) or _cols(),
-		"zoom": frappe.utils.flt(zoom) or 1,
-	}
-	layout = _background_layout(value)
-	value["layout"] = layout
+		return {"fit": True, "left": 0, "top": 0, "width": cols, "zoom": 1.0}
+	ratio = _background_ratio(value) or cols / rows
+	grid, zoom = _grid_on_image(value, cols, rows)
+	# Not clamped to the grid: the grid lies on the image, so growing or shrinking the grid keeps
+	# the squares' size on the image. Limits apply where an editor places the image.
+	width = 1 / grid["tile"]
+	left, top = -grid["x"] * width, -grid["y"] * width
+	cover = _cover_box(ratio, cols, rows)
+	fit = all(abs(a - b) < 1e-3 for a, b in zip((left, top, width), cover))
+	return {"fit": fit, "left": round(left, 3), "top": round(top, 3), "width": round(width, 3), "zoom": zoom}
+
+
+def _save_background(value):
+	value.pop("layout", None)
 	frappe.db.set_default(BACKGROUND_KEY, json.dumps(value, separators=(",", ":")))
+	layout = _background_layout(value)
 	_publish(EVENT_BACKGROUND, {"url": value["url"], "layout": layout, "ratio": _background_ratio(value), "by": frappe.session.user})
 	return layout
 
 
+@frappe.whitelist(methods=["POST"])
+def set_background_layout(fit=1, left=0, top=0, width=None, zoom=1):
+	"""Place and size of the background image on the map, and the starting zoom, for everyone.
+	Given in squares as the image seen from the grid; stored as the grid on the image (#2139)."""
+	_require_map_editor()
+	value = _background()
+	if not value.get("url"):
+		frappe.throw(_("Upload a background first."))
+	cols, rows = _grid()
+	ratio = _background_ratio(value) or cols / rows
+	if frappe.utils.cint(fit):
+		box = _cover_box(ratio, cols, rows)
+	else:
+		box = _clamp_box(frappe.utils.flt(left), frappe.utils.flt(top), frappe.utils.flt(width) or cols, ratio, cols, rows)
+	value["grid"] = _grid_from_box(*box)
+	value["zoom"] = _clamp_zoom(zoom)
+	return _save_background(value)
+
+
 def _set_background(value):
 	previous = _background().get("file")
+	if value:
+		# A new image: the grid lies on it as large as fits, centred; zoom 1 shows the whole image.
+		cols, rows = _grid()
+		value["grid"] = _grid_from_box(*_cover_box(_background_ratio(value) or cols / rows, cols, rows))
+		value["zoom"] = 1.0
 	frappe.db.set_default(BACKGROUND_KEY, json.dumps(value, separators=(",", ":")) if value else "")
+	# The map's background is the Office space's (#2433): its record says so too.
+	office = ophice_spaces.office()
+	if office:
+		frappe.db.set_value(ophice_spaces.SPACE_DOCTYPE, office, "background_image", value.get("url") or None)
 	if previous and previous != value.get("file") and frappe.db.exists("File", previous):
 		frappe.delete_doc("File", previous, ignore_permissions=True, delete_permanently=True)
-	# A new image starts fitted to the grid.
 	_publish(
 		EVENT_BACKGROUND,
 		{
@@ -934,6 +1344,14 @@ def _set_background(value):
 def _store_background(content, filename):
 	"""Check that the bytes are a real image of an allowed format, save them as a public File and
 	make it the background. Returns the URL."""
+	file_doc, (width, height) = _image_file(content, filename)
+	# The ratio places the image in grid tiles (#2089).
+	_set_background({"url": file_doc.file_url, "file": file_doc.name, "ratio": round(width / height, 6) if height else None})
+	return file_doc.file_url
+
+
+def _image_file(content, filename, attach=None):
+	"""A public File from the bytes, if they are a real image of an allowed format, and its size."""
 	from io import BytesIO
 
 	from PIL import Image, UnidentifiedImageError
@@ -961,11 +1379,11 @@ def _store_background(content, filename):
 			# Public: every Ophice user loads it as a CSS background (see "Verify before production").
 			"is_private": 0,
 			"folder": "Home",
+			# A space's own image belongs to the space (#2433): only its own File is ever removed.
+			**(attach or {}),
 		}
 	).insert(ignore_permissions=True)
-	# The ratio places the image in grid tiles (#2089).
-	_set_background({"url": file_doc.file_url, "file": file_doc.name, "ratio": round(width / height, 6) if height else None})
-	return file_doc.file_url
+	return file_doc, (width, height)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -1644,11 +2062,32 @@ def _parse_meeting_url(url):
 
 
 def _areas():
+	"""The live areas: on today by their own dates and their space's (#2439). Everything on the
+	map (chips, meetings, chats, the start spot) goes by these."""
+	hidden = {s.name for s in ophice_spaces._space_rows() if not ophice_dates.is_live(s)}
+	return [a for a in _all_areas() if ophice_dates.is_live(a) and a.space not in hidden]
+
+
+def _land_areas():
+	"""The areas that hold land: live and planned ones; ended areas free theirs (#2439). Dates are
+	narrowed to their space's, so the areas of an ended space hold nothing either."""
+	by_name = {s.name: s for s in ophice_spaces._space_rows()}
+	result = []
+	for area in _all_areas():
+		area.update(ophice_dates.narrowed(area, by_name.get(area.space)))
+		if not ophice_dates.is_ended(area):
+			result.append(area)
+	return result
+
+
+def _all_areas():
+	"""Every area, ended and planned ones too (#2439), dates as "YYYY-MM-DD" or ""."""
 	areas = frappe.get_all(
 		AREA_DOCTYPE,
 		fields=[
 			"name", "title", "x", "y", "width", "height", "meeting_url", "jitsi_domain", "jitsi_room",
-			"color_hue", "chat_mode", "kind", "cockpit",
+			"color_hue", "chat_mode", "kind", "cockpit", "shape", "points", "raven_channel", "space",
+			"start_date", "end_date",
 		],
 		order_by="creation asc",
 		limit=MAX_AREAS,
@@ -1657,7 +2096,11 @@ def _areas():
 	# name: this runs on reads, which Frappe does not commit, so nothing random here.
 	tiles = None
 	for area in areas:
+		area.start_date, area.end_date = ophice_dates.day(area.start_date), ophice_dates.day(area.end_date)
 		area.chat_mode = area.chat_mode or "Saved"
+		# Shapes (#2144): the points as a list for the page; a broken polygon falls back to its box.
+		area.points = [list(p) for p in shapes.points_of(area)]
+		area.shape = shapes.shape_of(area) if area.points or shapes.shape_of(area) != "Polygon" else "Rectangle"
 		area.kind = area.kind or "Meeting"
 		if area.cockpit:
 			# The cockpit's app icon, shown on its space (#2076).
@@ -1696,23 +2139,46 @@ def _clean_rect(x, y, width, height):
 	return x, y, width, height
 
 
-def _overlaps(name, x, y, width, height):
-	for area in _areas():
-		if area.name == name:
+def _overlaps(name, candidate, land=None):
+	"""The title of an area the candidate shares ground with (#2144: by shape, not by box), at the
+	same time (#2439: ended areas free their land, planned ones hold it from their start)."""
+	for area in _land_areas() if land is None else land:
+		if area.name == name or not ophice_dates.meet(candidate, area):
 			continue
-		if x < area.x + area.width and area.x < x + width and y < area.y + area.height and area.y < y + height:
+		if shapes.overlaps(candidate, area):
 			return area.title
 	return None
 
 
 @frappe.whitelist(methods=["POST"])
 def save_area(
-	title, meeting_url="", x=0, y=0, width=1, height=1, name=None, chat_mode="Saved", kind="Meeting", cockpit=""
+	title,
+	meeting_url="",
+	x=0,
+	y=0,
+	width=1,
+	height=1,
+	name=None,
+	chat_mode="Saved",
+	kind="Meeting",
+	cockpit="",
+	shape="Rectangle",
+	points=None,
+	raven_channel=None,
+	start_date=None,
+	end_date=None,
 ):
 	"""Create or change a space, for everyone (map editors only, #2071). A meeting space has a
 	Jitsi meeting and a chat; the start space (#2072, only one) has neither; a cockpit space
-	(#2076) belongs to a cockpit and may have a meeting."""
-	_require_map_editor()
+	(#2076) belongs to a cockpit and may have a meeting. Shape (#2144): a rectangle, an ellipse
+	filling the box, or a polygon whose corner points set the box. Map editors build anywhere;
+	everyone else meeting areas inside the spaces they may build in (#2437)."""
+	_require_user()
+	ophice_spaces.require_may_build(kind, area=name)
+	# Raven channels stay with map editors (they pick from every channel of the site): nobody
+	# else sets or clears one.
+	if raven_channel is not None and not can_edit_map():
+		frappe.throw(_("Only Ophice map editors can give an area a Raven channel."), frappe.PermissionError)
 	if chat_mode not in CHAT_MODES:
 		frappe.throw(_("Unknown chat mode."))
 	if kind not in AREA_KINDS:
@@ -1720,26 +2186,58 @@ def save_area(
 	title = (title or "").strip()[:AREA_TITLE_LENGTH]
 	if not title:
 		frappe.throw(_("Give the area a name."))
-	if kind in SINGLE_KINDS:
-		other = frappe.db.get_value(AREA_DOCTYPE, {"kind": kind, "name": ("!=", name or "")}, "title")
+	# Dates (#2439): not sent, they stay; "" removes one.
+	stored = frappe.db.get_value(AREA_DOCTYPE, name, ["start_date", "end_date"], as_dict=True) if name else None
+	start_date, end_date = ophice_dates.clean(
+		stored.start_date if start_date is None and stored else start_date,
+		stored.end_date if end_date is None and stored else end_date,
+	)
+	cockpit = (cockpit or "").strip() if kind == "Cockpit" else ""
+	if kind == "Cockpit" and cockpit not in _cockpit_tiles():
+		frappe.throw(_("Pick the cockpit this space belongs to."))
+	# No meeting: the start space, Phriend's place (#2053), a cockpit or meeting space without a
+	# link (a meeting space may just hold a Raven channel's chat).
+	if kind in ("Start", "Phriend") or (kind in ("Cockpit", "Meeting") and not (meeting_url or "").strip()):
+		domain = room = ""
+	else:
+		domain, room = _parse_meeting_url(meeting_url)
+	shape = shape or "Rectangle"
+	if shape not in shapes.SHAPES:
+		frappe.throw(_("Unknown shape."))
+	corners = shapes.clean_points(points, _cols(), _rows()) if shape == "Polygon" else []
+	if corners:
+		x, y, width, height = shapes.box_of(corners)
+	else:
+		x, y, width, height = _clean_rect(x, y, width, height)
+	candidate = {
+		"x": x, "y": y, "width": width, "height": height, "shape": shape, "points": corners,
+		"start_date": start_date, "end_date": end_date,
+	}
+	# Every area lies inside a space (#2436). A site without any space gets "phamos office" over
+	# the whole grid first, as the release patch does.
+	space = ophice_spaces.space_for(candidate)
+	if not space and can_edit_map() and ophice_spaces.ensure_office():
+		space = ophice_spaces.space_for(candidate)
+	# An ended area needs no free land (#2439); the area is on only while its space is.
+	on = {**candidate, **ophice_dates.narrowed(candidate, space)}
+	if kind in SINGLE_KINDS and not ophice_dates.is_ended(on):
+		# Ended ones don't count (they are history), nor do those on the map at other dates (#2439).
+		other = next(
+			(a.title for a in _land_areas() if a.kind == kind and a.name != (name or "") and ophice_dates.meet(on, a)),
+			None,
+		)
 		if other:
 			if kind == "Start":
 				frappe.throw(_("There is already a start space: {0}.").format(other))
 			if kind == "Phriend":
 				frappe.throw(_("Phriend already has a place on the map: {0}.").format(other))
 			frappe.throw(_("There is already a guest area: {0}.").format(other))
-	cockpit = (cockpit or "").strip() if kind == "Cockpit" else ""
-	if kind == "Cockpit" and cockpit not in _cockpit_tiles():
-		frappe.throw(_("Pick the cockpit this space belongs to."))
-	# No meeting: the start space, Phriend's place (#2053), a cockpit space without a link.
-	if kind in ("Start", "Phriend") or (kind == "Cockpit" and not (meeting_url or "").strip()):
-		domain = room = ""
-	else:
-		domain, room = _parse_meeting_url(meeting_url)
-	x, y, width, height = _clean_rect(x, y, width, height)
-	clash = _overlaps(name, x, y, width, height)
+	clash = None if ophice_dates.is_ended(on) else _overlaps(name, on)
 	if clash:
 		frappe.throw(_("This overlaps the area {0}.").format(clash))
+	ophice_spaces.require_builder(space, kind, area=name)
+	if not space:
+		frappe.throw(_("Draw the area inside a space."))
 	values = {
 		"title": title,
 		"kind": kind,
@@ -1750,9 +2248,32 @@ def save_area(
 		"y": y,
 		"width": width,
 		"height": height,
+		"shape": shape,
+		"points": json.dumps(corners, separators=(",", ":")) if corners else None,
 		"chat_mode": chat_mode,
 		"cockpit": cockpit,
+		"space": space.name,
+		"start_date": start_date,
+		"end_date": end_date,
 	}
+	# Not sent (moving or resizing a space): the channel stays; "" removes it.
+	if raven_channel is not None:
+		current = frappe.db.get_value(AREA_DOCTYPE, name, "raven_channel") if name else None
+		values["raven_channel"] = _clean_channel(raven_channel, keep=current)
+	# A channel replaces the meeting's own chat; a "Not saved" or "Confidential" room must not end up
+	# in a stored channel others can read (decision on #2415).
+	channel_now = values["raven_channel"] if "raven_channel" in values else (
+		frappe.db.get_value(AREA_DOCTYPE, name, "raven_channel") if name else ""
+	)
+	if channel_now and kind == "Meeting" and chat_mode != "Saved":
+		frappe.throw(_("A Raven channel needs the chat to be \"Saved\". Switch the chat to Saved first."))
+	# A meeting space without a link is there for a channel's chat; with neither it has no purpose.
+	if kind == "Meeting" and not room:
+		channel = values["raven_channel"] if "raven_channel" in values else (
+			frappe.db.get_value(AREA_DOCTYPE, name, "raven_channel") if name else ""
+		)
+		if not channel:
+			frappe.throw(_("Give this space a meeting link or a Raven channel."))
 	if name:
 		if not frappe.db.exists(AREA_DOCTYPE, name):
 			frappe.throw(_("This area no longer exists."))
@@ -1764,20 +2285,23 @@ def save_area(
 			frappe.throw(_("Ophice has room for at most {0} meeting areas.").format(MAX_AREAS))
 		values["color_hue"] = _random_hue([a.color_hue for a in _areas()])
 		doc = frappe.get_doc({"doctype": AREA_DOCTYPE, **values}).insert(ignore_permissions=True)
-	_publish(EVENT_AREAS, {"areas": _areas()})
+	_publish(EVENT_AREAS, {"areas": _public_areas()})
 	return doc.name
 
 
 @frappe.whitelist(methods=["POST"])
 def delete_area(name):
-	"""Remove a meeting area, for everyone."""
-	_require_map_editor()
+	"""Remove a meeting area, for everyone. Map editors, or who may build in its space (#2437)."""
+	_require_user()
 	if frappe.db.exists(AREA_DOCTYPE, name):
+		kind = frappe.db.get_value(AREA_DOCTYPE, name, "kind") or "Meeting"
+		space = frappe.db.get_value(AREA_DOCTYPE, name, "space")
+		ophice_spaces.require_builder(ophice_spaces.with_owners(space) if space else None, kind, area=name)
 		# Its chat goes with it: the batches only make sense inside the area.
 		for batch in frappe.get_all(BATCH_DOCTYPE, filters={"area": name}, pluck="name"):
 			_burn_batch(frappe.get_doc(BATCH_DOCTYPE, batch))
 		frappe.delete_doc(AREA_DOCTYPE, name, ignore_permissions=True)
-	_publish(EVENT_AREAS, {"areas": _areas()})
+	_publish(EVENT_AREAS, {"areas": _public_areas()})
 
 
 # --- Area chat (#2062, #2066): every meeting area has a chat, for whoever stands in it.
@@ -1794,11 +2318,7 @@ def _inside_area(area, user):
 	position = _position_of(user)
 	if not position:
 		return False
-	cx, cy = position[0] + 0.5, position[1] + 0.5
-	return (
-		area.x - AREA_SLACK <= cx < area.x + area.width + AREA_SLACK
-		and area.y - AREA_SLACK <= cy < area.y + area.height + AREA_SLACK
-	)
+	return shapes.contains(area, position[0] + 0.5, position[1] + 0.5, AREA_SLACK)
 
 
 def _call_area_at(position):
@@ -1829,6 +2349,30 @@ def _people_in(area, exclude=None):
 	]
 
 
+def _public_areas():
+	"""The spaces as every map gets them: whether a space has a Raven channel, not which one
+	(a private channel's name is not everyone's business; the chat comes from ophice_channel)."""
+	areas = _areas()
+	for a in areas:
+		a["has_channel"] = 1 if a.pop("raven_channel", None) else 0
+	return areas
+
+
+def _clean_channel(channel, keep=None):
+	"""A Raven channel for a space: an existing channel, not a DM, a thread or archived. The space's
+	current channel (`keep`) stays as it is, even if archived since: saving the space again must
+	not fail over it."""
+	channel = (channel or "").strip()
+	if not channel:
+		return ""
+	if keep and channel == keep:
+		return channel
+	row = frappe.db.get_value("Raven Channel", channel, ["is_direct_message", "is_thread", "is_archived"], as_dict=True)
+	if not row or row.is_direct_message or row.is_thread or row.is_archived:
+		frappe.throw(_("Pick a Raven channel."))
+	return channel
+
+
 def _area(name):
 	if not name or not frappe.db.exists(AREA_DOCTYPE, name):
 		frappe.throw(_("This area no longer exists."))
@@ -1840,10 +2384,18 @@ def _area(name):
 def _require_inside(name):
 	"""The area, if I stand in it: being there is the permission to read and write its chat."""
 	area = _area(name)
-	if (area.kind or "Meeting") not in AREA_CHAT_KINDS or not area.jitsi_room and area.kind == "Cockpit":
+	# A space with a Raven channel chats there (phamos.api.ophice_channel), not in meeting batches.
+	if (
+		(area.kind or "Meeting") not in AREA_CHAT_KINDS
+		or not area.jitsi_room and (area.kind or "Meeting") in ("Cockpit", "Meeting")
+		or area.get("raven_channel")
+	):
 		frappe.throw(_("This space has no chat."))
 	if not _inside_area(area, frappe.session.user):
 		frappe.throw(_("Step into the area to use its chat."), frappe.PermissionError)
+	# Ended or planned (#2439): no new messages; a kept chat stays readable in Raven.
+	if name not in {a.name for a in _areas()}:
+		frappe.throw(_("This area is not on the map today."))
 	return area
 
 
@@ -2200,13 +2752,16 @@ def _settle_batches():
 	"""Scheduler: start the grace time of meetings nobody is in any more (tabs closed), end grace
 	times and decide votes that are due."""
 	now = now_datetime()
+	# An ended (or not yet started) area is empty for its chat (#2439): its batch ends as when the
+	# room empties; a saved chat is kept and stays readable.
+	live = {a.name for a in _areas()}
 
 	def check_open(name):
 		batch = frappe.get_doc(BATCH_DOCTYPE, name, for_update=True)
 		if not frappe.db.exists(AREA_DOCTYPE, batch.area):
 			_burn_batch(batch)
 			return
-		people = _people_in(_area(batch.area))
+		people = _people_in(_area(batch.area)) if batch.area in live else []
 		if _sync_inside(batch, people):
 			batch.save(ignore_permissions=True)
 			_notify_batch(batch)
@@ -2216,7 +2771,7 @@ def _settle_batches():
 	def end_grace(name):
 		batch = frappe.get_doc(BATCH_DOCTYPE, name, for_update=True)
 		area = _area(batch.area) if frappe.db.exists(AREA_DOCTYPE, batch.area) else None
-		if area and _people_in(area):
+		if area and batch.area in live and _people_in(area):
 			return  # somebody is back; their page continues the batch
 		if area and (area.chat_mode == "Saved" or batch.saved):
 			batch.status = "Kept"
@@ -2273,16 +2828,20 @@ def _in_encounter(users):
 
 @frappe.whitelist()
 def get_people():
-	"""All Raven users, online in Ophice first, with their status (as far as they show it)."""
+	"""The Raven users online in Ophice (and me), with their status (as far as they show it).
+
+	Only those online (#2448): the people list is gone, their chips need the details. Anyone
+	else is found by name with search_people, so no list of everyone goes to every page.
+	"""
 	_require_user()
 	me = frappe.session.user
+	online = {c["user"]: c for c in _online()}
 	users = frappe.get_all(
 		"Raven User",
-		filters={"type": "User", "enabled": 1},
+		filters={"type": "User", "enabled": 1, "user": ("in", [*online, me])},
 		fields=["user", "full_name", "user_image"],
 		limit=500,
 	)
-	online = {c["user"]: c for c in _online()}
 	# Only meeting spaces say where someone is; standing in the start space is just "around".
 	areas = [a for a in _areas() if a.kind in MEETING_KINDS]
 	working = _working_on([u.user for u in users if u.user == me or not _hides_details(u.user)])
@@ -2309,7 +2868,7 @@ def get_people():
 		}
 		if chip and (not hidden or row.user == me):
 			cx, cy = chip["x"] + 0.5, chip["y"] + 0.5
-			area = next((a for a in areas if a.x <= cx < a.x + a.width and a.y <= cy < a.y + a.height), None)
+			area = next((a for a in areas if shapes.contains(a, cx, cy)), None)
 			person["area"] = area.title if area else ""
 			person["in_chat"] = row.user in chatting
 		people.append(person)
@@ -2318,6 +2877,96 @@ def get_people():
 	from phamos.api.ophice_guest import online_guests
 
 	return {"people": online_guests() + people, "hide_details": _hides_details(me)}
+
+
+SEARCH_MIN_CHARS = 2
+SEARCH_LIMIT = 8
+
+
+@frappe.whitelist()
+def search_people(query="", limit=SEARCH_LIMIT):
+	"""Find a person by name (#2448): enabled System Users, online or not.
+
+	Replaces the people list: nobody gets everyone up front, only the matches for what they typed.
+	An online match carries its status (as far as they show it); anyone else is "offline". The
+	session user is left out.
+
+	#2432: an online match also carries where its chip stands (`x`, `y`), so the page can jump
+	there even when that part of the map isn't loaded, and the place it stands in (`place`: the
+	meeting space, else the space; not for people who hide their details).
+	"""
+	_require_user()
+	query = (query or "").strip()
+	if len(query) < SEARCH_MIN_CHARS:
+		return []
+	limit = max(1, min(frappe.utils.cint(limit) or SEARCH_LIMIT, 20))
+	# `%` and `_` in a name are taken literally. Through frappe.qb, as get_all escapes the
+	# backslash of a LIKE value once more and would turn `\_` into "a backslash, then any char".
+	pattern = "%{}%".format(query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_"))
+	online = {c["user"]: c for c in _online()}
+	User = frappe.qb.DocType("User")
+	matches = (
+		frappe.qb.from_(User)
+		.select(User.name, User.full_name, User.user_image)
+		.where(User.enabled == 1)
+		.where(User.user_type == "System User")
+		.where(User.name.notin(["Guest", "Administrator", frappe.session.user]))
+		.where(User.full_name.like(pattern))
+		.orderby(User.full_name)
+		.limit(limit)
+	)
+	# People online come first, also when more offline people match than the list holds: they are
+	# asked for on their own, the rest fills up.
+	users = matches.where(User.name.isin(list(online))).run(as_dict=True) if online else []
+	if len(users) < limit:
+		rest = matches.where(User.name.notin(list(online))) if online else matches
+		users += rest.run(as_dict=True)[: limit - len(users)]
+	places = None
+	people = []
+	for row in users:
+		chip = online.get(row.name)
+		hidden = bool(chip) and _hides_details(row.name)
+		person = {
+			"user": row.name,
+			"full_name": row.full_name or row.name,
+			"user_image": row.user_image or "",
+			"presence": "online" if chip else "offline",
+			"status": _status_of(row.name) if chip and not hidden else None,
+		}
+		if chip:
+			person["x"], person["y"] = chip["x"], chip["y"]
+			if not hidden:
+				places = places if places is not None else _places()
+				person["place"] = _place_at(places, chip["x"], chip["y"])
+		people.append(person)
+	# Online first, then by name.
+	people.sort(key=lambda p: (p["presence"] != "online", (p["full_name"] or "").lower()))
+	return people
+
+
+def _places():
+	"""Where people can be said to be (#2432): the meeting spaces, then the live spaces.
+
+	Only a label: area and space land is on every map, so a spot already tells the place. Left
+	out for people who hide their details, as in get_people."""
+	return (
+		[a for a in _areas() if a.kind in MEETING_KINDS],
+		[s for s in ophice_spaces._space_rows() if ophice_dates.is_live(s)],
+	)
+
+
+def _place_at(places, x, y):
+	"""The name of the meeting space the chip at x, y stands in, else of its space, else ""."""
+	areas, spaces = places
+	cx, cy = x + 0.5, y + 0.5
+	area = next((a for a in areas if shapes.contains(a, cx, cy)), None)
+	if area:
+		return area.title
+	space = next(
+		(s for s in spaces if flt(s.x) <= cx < flt(s.x) + flt(s.width) and flt(s.y) <= cy < flt(s.y) + flt(s.height)),
+		None,
+	)
+	return space.space_name if space else ""
 
 
 @frappe.whitelist(methods=["POST"])
@@ -2357,6 +3006,18 @@ def cockpit_choices():
 	"""Map editors: the cockpits a space can belong to (all of them, not only mine)."""
 	_require_map_editor()
 	return sorted(_cockpit_tiles().values(), key=lambda c: c["title"])
+
+
+@frappe.whitelist()
+def new_meeting_url():
+	"""Map editors: a ready meeting URL for a new space (#2094), on the site's Jitsi server with an
+	unguessable room like the encounters get. The space creator fills it in; it stays editable.
+	Also for people who build in their own spaces (#2437)."""
+	_require_user()
+	if not can_edit_map() and not ophice_spaces.buildable():
+		frappe.throw(_("Only Ophice map editors can change the map."), frappe.PermissionError)
+	# The same domain save_area checks against, so the ready URL always passes.
+	return f"https://{_jitsi_domain()}/{_new_jitsi_room()}"
 
 
 @frappe.whitelist(methods=["POST"])

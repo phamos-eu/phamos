@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { ref } from "vue"
 import { useMapCamera } from "./useMapCamera.js"
 
 // The view is 400×400 px at the page's top left; the grid 20×20 tiles, so 20 px a tile at zoom 1.
@@ -156,5 +157,147 @@ describe("Ophice map: a touch on a chip (#2213, review of !1372)", () => {
 		const cam = camera()
 		cam.onChipPointerDown({ pointerId: 1, pointerType: "mouse", button: 0, clientX: 0, clientY: 0, currentTarget: box })
 		expect(cam.isPressed()).toBe(false)
+	})
+})
+
+describe("Ophice big map zooms out to the whole world (#2431)", () => {
+	// A 120 × 80 grid, 1440 × 900 window, zoom 1 = the map's height fills the window.
+	function bigMap(stored) {
+		const store = new Map(stored === undefined ? [] : [["big", String(stored)]])
+		globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) }
+		const cam = useMapCamera({
+			view: { width: 1440, height: 900 },
+			grid: () => ({ cols: 120, rows: 80 }),
+			image: () => null,
+			storageKey: "big",
+			minTile: 8,
+			floorTile: 2,
+			fillHeight: true,
+			fitWorld: true,
+		})
+		cam.place()
+		return { cam, store }
+	}
+
+	it("zooms out until the whole grid fits the window, not further", () => {
+		const { cam } = bigMap()
+		expect(cam.zoom.value).toBe(1)
+		cam.setZoom(0.01)
+		expect(cam.zoom.value).toBe(cam.minZoom.value)
+		expect(cam.zoom.value).toBeLessThan(1)
+		expect(cam.size.value.width).toBeLessThanOrEqual(1440)
+		expect(cam.size.value.height).toBeLessThanOrEqual(900)
+	})
+
+	it("opens a zoom remembered before the release unchanged", () => {
+		const { cam } = bigMap(1.5)
+		expect(cam.zoom.value).toBe(1.5)
+	})
+
+	it("keeps a remembered zoom-out within what this window allows", () => {
+		const { cam } = bigMap(0.06)
+		expect(cam.zoom.value).toBe(cam.minZoom.value)
+	})
+
+	it("keeps the standard view's smallest tile in a short window", () => {
+		globalThis.localStorage = { getItem: () => null, setItem() {} }
+		const cam = useMapCamera({
+			view: { width: 800, height: 300 },
+			grid: () => ({ cols: 120, rows: 80 }),
+			image: () => null,
+			storageKey: "short",
+			minTile: 8,
+			floorTile: 2,
+			fillHeight: true,
+			fitWorld: true,
+		})
+		expect(cam.tile.value).toBe(8)
+		cam.setZoom(0.01)
+		expect(cam.tile.value).toBeLessThan(8)
+		expect(cam.tile.value).toBeGreaterThanOrEqual(2)
+	})
+
+	it("a camera without fitWorld stops at 1, as before", () => {
+		const cam = camera()
+		cam.setZoom(0.4)
+		expect(cam.zoom.value).toBe(1)
+	})
+})
+
+// Cards cover parts of the full-window map (#2449): centring uses the visible part.
+describe("Ophice camera insets (#2449)", () => {
+	function zoomedCamera(insets) {
+		const cam = useMapCamera({
+			view: { width: 400, height: 400 },
+			grid: () => ({ cols: 20, rows: 20 }),
+			image: () => null,
+			storageKey: "test-insets",
+			pad: 0,
+			insets: () => insets,
+		})
+		cam.place()
+		// Zoomed in, so the map is bigger than the view and the pan is not held by its edges.
+		cam.setZoom(3)
+		return cam
+	}
+
+	it("centres a point in the middle of the visible part", () => {
+		const insets = { left: 0, right: 100, top: 40, bottom: 0 }
+		const cam = zoomedCamera(insets)
+		cam.centerOn(10, 10)
+		const at = cam.toView(10, 10)
+		// Visible: x 0–300, y 40–400.
+		expect(at.x).toBeCloseTo(150)
+		expect(at.y).toBeCloseTo(220)
+	})
+
+	it("does not move the map when the insets change alone", () => {
+		const insets = { left: 0, right: 0, top: 0, bottom: 0 }
+		const cam = zoomedCamera(insets)
+		cam.centerOn(10, 10)
+		const before = { ...cam.pan }
+		insets.right = 288
+		insets.left = 76
+		expect({ ...cam.pan }).toEqual(before)
+		// Only the next centring uses them.
+		cam.centerOn(10, 10)
+		expect(cam.toView(10, 10).x).toBeCloseTo(76 + (400 - 76 - 288) / 2)
+	})
+
+	it("keeps my chip out from under a card while following it", () => {
+		const insets = { left: 0, right: 150, top: 0, bottom: 0 }
+		const cam = zoomedCamera(insets)
+		cam.centerOn(10, 10)
+		// Walk right until the chip would be under the card.
+		cam.followChip(13, 10)
+		const at = cam.toView(13.5, 10.5)
+		expect(at.x).toBeLessThanOrEqual(400 - 150 - (400 - 150) * 0.2 + 0.01)
+	})
+
+	it("pans edge to edge: the bounds ignore the insets", () => {
+		const cam = zoomedCamera({ left: 0, right: 200, top: 0, bottom: 0 })
+		cam.centerOn(19.9, 10)
+		// The map's right edge may reach the window's right edge, not the card's.
+		expect(cam.pan.x + cam.size.value.width).toBeCloseTo(400)
+	})
+})
+
+describe("Ophice camera on a map that grows (#2437)", () => {
+	it("reaches a spot beyond the grid once the grid includes it", () => {
+		const spot = ref(null)
+		const cam = useMapCamera({
+			view: { width: 400, height: 400 },
+			grid: () => ({ cols: Math.max(20, spot.value?.cols || 0), rows: 20 }),
+			image: () => null,
+			storageKey: "test-claim",
+			fillHeight: true,
+			pad: 0,
+		})
+		cam.place()
+		cam.place(25, 4)
+		expect(cam.toView(25, 4).x).toBeGreaterThan(400)
+		spot.value = { cols: 30 }
+		cam.place(25, 4)
+		expect(cam.toView(25, 4).x).toBeLessThan(400)
 	})
 })

@@ -9,7 +9,23 @@ from frappe.model.document import Document
 
 
 class OphiceArea(Document):
+	# The Raven hook asks a cached set of the channels spaces show (ophice_channel): every change
+	# to a space, from the map or the Desk, clears it.
+	def on_update(self):
+		from phamos.api.ophice_channel import clear_space_channels
+
+		clear_space_channels()
+
+	def on_trash(self):
+		from phamos.api.ophice_channel import clear_space_channels
+
+		clear_space_channels()
+
 	def validate(self):
+		# An area lies inside its space (#2436).
+		from phamos.api.ophice_spaces import validate_area
+
+		validate_area(self)
 		# Every page in the space loads https://<jitsi_domain>/external_api.js into the site's own
 		# origin. The API only accepts trusted servers; this keeps an edit in Desk to the same list
 		# (review of the release).

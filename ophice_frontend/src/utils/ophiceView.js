@@ -1,8 +1,17 @@
 // The Ophice map's camera and image placement (#2089): pure maths, no DOM, so it can be tested.
 // Map units are grid tiles; screen units are px. The walkable grid always spans (0,0)-(cols,rows).
 
+// Zoom 1 is the standard view (the big map: its height fills the window). The big map may zoom
+// out further, until the whole world fits (#2431): that minimum is computed, see fitZoom.
 export const ZOOM_MIN = 1
 export const ZOOM_MAX = 3
+// The lowest zoom a browser keeps remembered, whatever the window; the camera clamps it further.
+export const ZOOM_FLOOR = 0.05
+// Below this tile size, once zoomed out past the standard view, the map draws the middle level of
+// detail (#2421 Decision 3): dots, outlines and names. Tuned with the load test (#2430).
+export const DETAIL_TILE_PX = 24
+// Below this tile size the map draws the far level (#2433): one tile per space, no areas or chips.
+export const FAR_TILE_PX = 10
 // Past the edge the map follows the hand with resistance, at most this far (px).
 export const RUBBER_MAX = 80
 export const RUBBER_FACTOR = 0.35
@@ -12,14 +21,54 @@ export function snapHalf(value) {
 	return Math.round(value * 2) / 2
 }
 
-export function clampZoom(zoom) {
-	return Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, Number(zoom) || 1))
+export function clampZoom(zoom, min = ZOOM_MIN) {
+	return Math.max(min, Math.min(ZOOM_MAX, Number(zoom) || 1))
+}
+
+/**
+ * The zoom at which the whole map (canvas, w × h tiles) fits the view with `pad` px around it,
+ * when zoom 1 draws a tile of `baseTile` px; never above `max` (#2431). Rounded down to 1/100, so
+ * the map at that zoom really fits.
+ */
+export function fitZoom(viewWidth, viewHeight, canvasWidth, canvasHeight, baseTile, pad = 0, max = ZOOM_MIN) {
+	if (!viewWidth || !viewHeight || !canvasWidth || !canvasHeight || !baseTile) return max
+	const fit = Math.min((viewWidth - 2 * pad) / (canvasWidth * baseTile), (viewHeight - 2 * pad) / (canvasHeight * baseTile))
+	return Math.max(ZOOM_FLOOR, Math.min(max, Math.floor(fit * 100) / 100))
+}
+
+/**
+ * How much the map draws (#2431): "close" (everything, as before) or "middle" (chips as dots,
+ * spaces as outlines with their names; no flags, bubbles or notices). Only past the standard view:
+ * a window that shows today's map with small tiles keeps it as it was.
+ */
+export function detailLevel(tile, zoom) {
+	if (!(zoom < ZOOM_MIN && tile > 0)) return "close"
+	if (tile < FAR_TILE_PX) return "far"
+	return tile < DETAIL_TILE_PX ? "middle" : "close"
+}
+
+/**
+ * The spaces that draw their own background image (#2433): every space with one, except the
+ * Office, which shows the map's own background as placed by map editors. The rest shows the floor
+ * pattern.
+ */
+export function spaceImages(spaces) {
+	return (spaces || []).filter((s) => s.background_image && s.space_type !== "Office")
 }
 
 /** The largest whole-px tile that fits the whole grid into a box, with a padding around it. */
 export function fitTile(width, height, cols, rows, pad = 16, min = 4) {
 	if (!width || !height || !cols || !rows) return 0
 	return Math.max(min, Math.floor(Math.min((width - 2 * pad) / cols, (height - 2 * pad) / rows)))
+}
+
+/**
+ * The tile that makes the whole map (canvas rows) exactly as tall as the view, rounded up to the
+ * next 1/100 px so no dark line is left at the bottom: the map always fills top to bottom.
+ */
+export function fillHeightTile(height, rows, min = 4) {
+	if (!height || !rows) return 0
+	return Math.max(min, Math.ceil((height / rows) * 100) / 100)
 }
 
 /** An image of this ratio covering the grid, centred: { left, top, width, height } in tiles. */
@@ -86,4 +135,9 @@ export function follow(pan, target, view, margin) {
 	if (target < margin) return pan + (margin - target)
 	if (target > view - margin) return pan - (target - (view - margin))
 	return pan
+}
+
+/** True when a label's text is cut off (truncated with an ellipsis), so its full text is worth showing (#2096). */
+export function isCutOff(element) {
+	return Boolean(element) && element.scrollWidth > element.clientWidth + 1
 }

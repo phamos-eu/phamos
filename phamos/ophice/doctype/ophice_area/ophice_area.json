@@ -11,16 +11,24 @@
   "cockpit",
   "meeting_url",
   "column_break_main",
+  "space",
   "x",
   "y",
   "width",
   "height",
+  "shape",
+  "points",
+  "section_dates",
+  "start_date",
+  "column_break_dates",
+  "end_date",
   "section_jitsi",
   "jitsi_domain",
   "jitsi_room",
   "color_hue",
   "section_chat",
-  "chat_mode"
+  "chat_mode",
+  "raven_channel"
  ],
  "fields": [
   {
@@ -62,6 +70,15 @@
    "fieldtype": "Column Break"
   },
   {
+   "fieldname": "space",
+   "fieldtype": "Link",
+   "label": "Space",
+   "options": "Ophice Space",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "The space this area lies in (phamos/phamos#2436). Set by the map from where the area is drawn."
+  },
+  {
    "description": "Left edge, in tiles (half steps).",
    "fieldname": "x",
    "fieldtype": "Float",
@@ -92,6 +109,43 @@
    "reqd": 1,
    "precision": "1",
    "description": "In tiles (half steps)."
+  },
+  {
+   "default": "Rectangle",
+   "fieldname": "shape",
+   "fieldtype": "Select",
+   "label": "Shape",
+   "options": "Rectangle\nEllipse\nPolygon",
+   "description": "An ellipse fills X, Y, Width and Height; a polygon's box is computed from its points (#2144)."
+  },
+  {
+   "depends_on": "eval:doc.shape=='Polygon'",
+   "fieldname": "points",
+   "fieldtype": "JSON",
+   "label": "Points",
+   "description": "Corner points of a polygon, in tiles (half steps): [[x, y], ...]."
+  },
+  {
+   "fieldname": "section_dates",
+   "fieldtype": "Section Break",
+   "label": "Dates",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "start_date",
+   "fieldtype": "Date",
+   "label": "Start Date",
+   "description": "Empty: on the map from now. Later: planned until then (#2439)."
+  },
+  {
+   "fieldname": "column_break_dates",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "end_date",
+   "fieldtype": "Date",
+   "label": "End Date",
+   "description": "Empty: stays. After this day it leaves the map and goes into the history; nothing is deleted."
   },
   {
    "fieldname": "section_jitsi",
@@ -134,11 +188,18 @@
    "label": "Chat mode",
    "options": "Saved\nNot saved\nConfidential",
    "depends_on": "eval:doc.kind == 'Meeting'"
+  },
+  {
+   "fieldname": "raven_channel",
+   "fieldtype": "Link",
+   "options": "Raven Channel",
+   "label": "Raven channel",
+   "description": "The Raven channel whose chat shows in this space. In a space with a meeting it is the meeting's chat."
   }
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-11-22 21:30:00.000000",
+ "modified": "2026-12-21 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Ophice",
  "name": "Ophice Area",

@@ -2,7 +2,7 @@
 	<!-- Chat with someone (#2063): our direct message, or the channels we share. Opens Raven. -->
 	<div
 		ref="root"
-		class="fixed z-50 w-72 rounded-xl border border-outline-gray-2 bg-surface-white p-2 text-sm text-ink-gray-9 shadow-2xl"
+		class="fixed w-72 rounded-xl border border-outline-gray-2 bg-surface-white p-2 text-sm text-ink-gray-9 shadow-2xl"
 		:style="position"
 		role="dialog"
 		:aria-label="__('Chat with {0}', [person.full_name])"
@@ -25,6 +25,10 @@
 				<template #prefix><FeatherIcon name="map-pin" class="h-3.5 w-3.5" /></template>
 				{{ __("Meeting point") }}
 			</Button>
+		</div>
+		<!-- Not here (#2448): their flag is where to find them; Go to flies next to it. -->
+		<div v-else-if="flag" class="flex items-center gap-1.5 px-1.5 pb-2" data-testid="chat-with-flag">
+			<GoToButton :label="__('Go to their flag')" @go="(mode) => $emit('flag', mode)" />
 		</div>
 		<div v-if="person.working_on" class="px-1.5 pb-2">
 			<p class="pb-1 text-xs font-medium text-ink-gray-5">{{ __("Working on") }}</p>
@@ -80,8 +84,10 @@ const props = defineProps({
 	at: { type: Object, required: true },
 	/** Their chip is on the map: Go to and Meeting point. */
 	onMap: { type: Boolean, default: false },
+	/** Their flag (#2129) when their chip is not on the map: Go to flies next to it (#2448). */
+	flag: { type: Object, default: null },
 })
-const emit = defineEmits(["close", "go", "pin"])
+const emit = defineEmits(["close", "go", "pin", "flag"])
 
 const API = "phamos.api.ophice"
 const root = ref(null)

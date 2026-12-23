@@ -7,6 +7,7 @@
 	-->
 	<section
 		class="flex min-h-0 flex-col overflow-hidden rounded-xl border border-outline-gray-2 bg-surface-white text-ink-gray-9 shadow-xl"
+		:style="areaTint(area.color_hue)"
 		:aria-label="__('Chat of {0}', [area.title])"
 		data-testid="area-chat"
 	>
@@ -199,6 +200,8 @@
 
 <script setup>
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
+import { keepTypingFocus } from "../utils/keepTypingFocus.js"
+import { areaTint } from "../utils/ophiceColor.js"
 import { Button, call, FeatherIcon } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
 import { clockTime, relativeTime, withinMinutes } from "../utils/ophiceTime.js"
@@ -460,12 +463,16 @@ watch(
 )
 watch(() => props.area.name, load)
 
+// The chat keeps the cursor until I leave it myself (#2414): Jitsi taking it on join gives it back.
+let stopKeeping = null
 onMounted(() => {
+	stopKeeping = keepTypingFocus(() => input.value)
 	load()
 	props.socket?.on?.("ophice_area_message", onMessage)
 	props.socket?.on?.("ophice_area_batches", onBatches)
 })
 onBeforeUnmount(() => {
+	stopKeeping?.()
 	clearInterval(ticker)
 	clearTimeout(reloadTimer)
 	props.socket?.off?.("ophice_area_message", onMessage)

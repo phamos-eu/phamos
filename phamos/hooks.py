@@ -408,6 +408,8 @@ has_permission = {
 raven_document_link_override = "phamos.api.issue_chat.document_link"
 
 doc_events = {
+	# Ophice channel spaces (#2415): deleting a Raven channel frees the spaces that show it.
+	"Raven Channel": {"on_trash": "phamos.api.ophice_channel.on_channel_trash"},
 	# Configurator follow-ups (#1787): Sent may start the chain, Won / Lost / Cancelled end it.
 	"Implementation Configuration": {
 		"on_update": "phamos.configurator.followups.engine.on_configuration_update",
@@ -452,6 +454,8 @@ doc_events = {
             "phamos.web_profile.mirror.push_to_profiles",
             # the team chat's members follow the team (#1978)
             "phamos.cockpits.team_chat.on_team_update",
+            # its Ophice spaces' owners follow the lead and co-lead (#2436)
+            "phamos.api.ophice_spaces.on_record_update",
         ],
         "on_trash": "phamos.events.team_daily_schedule.cleanup_events_on_parent_trash"
     },
@@ -484,6 +488,8 @@ doc_events = {
 			"phamos.api.issue_chat.keep_mention_unread",
 			"phamos.api.issue_chat.assign_mentioned",
 			"phamos.events.raven_bot.handle_lead_option_reply",
+			# channel spaces on the Ophice map: a channel's messages to the map
+			"phamos.api.ophice_channel.on_raven_message",
 		],
 	},
     "Accounting Receipt": {
@@ -549,6 +555,8 @@ doc_events = {
             "phamos.web_profile.mirror.push_to_profiles",
             # direct edits of agreed plan values wait for the customer's confirmation (#1971)
             "phamos.phamos.doctype.implementation_change.implementation_change.record_direct_edits",
+            # its Ophice spaces' owners follow the account manager (#2436)
+            "phamos.api.ophice_spaces.on_record_update",
         ],
     },
     "Implementation Release": {
@@ -688,6 +696,11 @@ scheduler_events = {
         "phamos.api.send_monthly_comment_summary"
     ],
     "cron": {
+        # Ophice (#2439): just after midnight, planned areas and spaces turn up and ended ones leave
+        # every open map, without a reload.
+        "1 0 * * *": [
+            "phamos.api.ophice_history.publish_day",
+        ],
         # Configurator follow-ups (#1787): send what is due, remind, pause. Working days at 08:00, never at night.
         "0 8 * * 1-5": [
             "phamos.configurator.followups.engine.send_due_followups",
@@ -816,6 +829,8 @@ user_data_fields = [
 	},
 	{"doctype": "Idea Writing Session", "filter_by": "user"},
 	{"doctype": "Idea Vote", "filter_by": "user"},
+	# Requests for more room on the Ophice map (#2438)
+	{"doctype": "Ophice Space Request", "filter_by": "requested_by", "redact_fields": ["reason", "decision_reason"]},
 	# Phriend's rating questions and answers (#2014)
 	{"doctype": "Phriend Feedback", "filter_by": "user", "redact_fields": ["comment"]},
 	# Configurator follow-ups and their answers, by the prospect's address (#1787)
