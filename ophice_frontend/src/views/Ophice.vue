@@ -238,7 +238,7 @@
 			<!-- Claiming my space (#2437): the suggested spot pulses on the map until I confirm. -->
 			<div
 				v-if="claimSpot"
-				class="absolute left-1/2 top-3 ophice-z-map-overlay flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/75 py-1 pl-3 pr-1 text-xs text-white"
+				class="ophice-edit-bar absolute top-3 ophice-z-map-overlay flex items-center gap-2 rounded-full bg-black/75 py-1 pl-3 pr-1 text-xs text-white"
 				data-testid="claim-bar"
 			>
 				<span>{{ claimSpot.grows ? __("Your space, where the map grows") : __("Your space, next to your team") }}</span>
@@ -252,7 +252,7 @@
 			<SpaceDialog :space="spaceDraft" :sizes="spaceSizes" :cols="me?.cols || 0" :rows="me?.rows || 0" @close="spaceDraft = null" @saved="reloadSpaces" />
 			<div
 				v-if="editingAreas"
-				class="absolute left-1/2 top-3 ophice-z-map-overlay flex w-max max-w-[90%] -translate-x-1/2 items-center gap-2 rounded-full bg-black/75 py-1 pl-1 pr-1 text-xs text-white"
+				class="ophice-edit-bar absolute top-3 ophice-z-map-overlay flex items-center gap-2 rounded-full bg-black/75 py-1 pl-1 pr-1 text-xs text-white"
 			>
 				<!-- What edit mode draws (#2436): areas inside spaces, or the spaces themselves. -->
 				<div v-if="canEditMap || movableSpaces.length" class="flex rounded-full bg-white/15 p-0.5" role="radiogroup" :aria-label="__('Edit')">
@@ -270,7 +270,7 @@
 						{{ target === "areas" ? __("Meeting areas") : __("Spaces") }}
 					</button>
 				</div>
-				<span class="pointer-events-none">
+				<span class="ophice-edit-hint pointer-events-none">
 					{{
 						editTarget === "spaces" && !canEditMap
 							? __("Drag your space to other free land; its areas move along. Click it to ask for more room")
@@ -1373,9 +1373,16 @@ const miniView = computed(() => {
 	const r = fixedPlaces.value.map
 	return { width: Math.max(0, r.width), height: Math.max(0, r.height) }
 })
+// The spot suggested for my own space (#2437), or null. Up here as the camera reads it: the spot can
+// lie where the map only grows once I confirm, and the camera must reach it before.
+const claimSpot = ref(null)
+const claimGrid = () => {
+	const { cols, rows } = gridSize()
+	return { cols: Math.max(cols, claimSpot.value?.cols || 0), rows: Math.max(rows, claimSpot.value?.rows || 0) }
+}
 const mainCam = useMapCamera({
 	view,
-	grid: gridSize,
+	grid: claimGrid,
 	image: () => imageBox.value,
 	// A new key (#2139): zooms remembered before counted from the whole grid, not the image.
 	storageKey: "phamos_ophice_zoom_image",
@@ -2517,7 +2524,6 @@ const editTarget = ref("areas")
 const buildableSpaces = ref([])
 const movableSpaces = ref([])
 const canClaimSpace = ref(false)
-const claimSpot = ref(null)
 const claimBusy = ref(false)
 async function startClaim() {
 	try {
@@ -2532,10 +2538,12 @@ async function startClaim() {
 async function confirmClaim() {
 	claimBusy.value = true
 	try {
-		await call("phamos.api.ophice_spaces.claim_space", { x: claimSpot.value.x, y: claimSpot.value.y })
-		claimSpot.value = null
+		const spot = claimSpot.value
+		await call("phamos.api.ophice_spaces.claim_space", { x: spot.x, y: spot.y })
 		canClaimSpace.value = false
+		// The map has its new size before the suggestion goes: the camera stays on my space.
 		await reloadSpaces()
+		claimSpot.value = null
 		// Straight into building: edit mode, areas.
 		editTarget.value = "areas"
 		editingAreas.value = true
@@ -3764,7 +3772,7 @@ const sendToChannel = (text) => (shownChannel.value ? channelChats.send(shownCha
 // not the loaded chats: a new one isn't among those yet.
 watch(
 	() => areas.value.filter((a) => a.has_channel).map((a) => `${a.name}:${a.title}`).join(),
-	(now, before) => before !== undefined && channelChats.reload()
+	() => channelChats.reload()
 )
 onBeforeUnmount(() => channelChats.stop())
 
@@ -4499,6 +4507,27 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+/* The bars at the top while building or claiming (#2436, #2437): between the person search (16rem)
+   and the sidebar, never under them. */
+.ophice-edit-bar {
+	--bar-left: calc(var(--ophice-left-inset) * 2 + 16rem);
+	left: var(--bar-left);
+	right: var(--ophice-right-inset);
+	margin-inline: auto;
+	width: max-content;
+	max-width: calc(100% - var(--bar-left) - var(--ophice-right-inset));
+}
+@media (max-width: 799px) {
+	/* No room beside the search: below it. */
+	.ophice-edit-bar {
+		--bar-left: var(--ophice-left-inset);
+		top: 3.75rem;
+	}
+	/* Beside its buttons the hint would be a column of single words. */
+	.ophice-edit-hint {
+		display: none;
+	}
+}
 /* The chat column's resize edge (#2414): shows on hover. */
 .meeting-column-resize {
 	border-radius: 9999px;

@@ -2192,19 +2192,6 @@ def save_area(
 		stored.start_date if start_date is None and stored else start_date,
 		stored.end_date if end_date is None and stored else end_date,
 	)
-	if kind in SINGLE_KINDS:
-		# Ended ones don't count (they are history), nor do those on the map at other dates (#2439).
-		on = {"start_date": start_date, "end_date": end_date}
-		other = next(
-			(a.title for a in _land_areas() if a.kind == kind and a.name != (name or "") and ophice_dates.meet(on, a)),
-			None,
-		)
-		if other:
-			if kind == "Start":
-				frappe.throw(_("There is already a start space: {0}.").format(other))
-			if kind == "Phriend":
-				frappe.throw(_("Phriend already has a place on the map: {0}.").format(other))
-			frappe.throw(_("There is already a guest area: {0}.").format(other))
 	cockpit = (cockpit or "").strip() if kind == "Cockpit" else ""
 	if kind == "Cockpit" and cockpit not in _cockpit_tiles():
 		frappe.throw(_("Pick the cockpit this space belongs to."))
@@ -2233,6 +2220,18 @@ def save_area(
 		space = ophice_spaces.space_for(candidate)
 	# An ended area needs no free land (#2439); the area is on only while its space is.
 	on = {**candidate, **ophice_dates.narrowed(candidate, space)}
+	if kind in SINGLE_KINDS and not ophice_dates.is_ended(on):
+		# Ended ones don't count (they are history), nor do those on the map at other dates (#2439).
+		other = next(
+			(a.title for a in _land_areas() if a.kind == kind and a.name != (name or "") and ophice_dates.meet(on, a)),
+			None,
+		)
+		if other:
+			if kind == "Start":
+				frappe.throw(_("There is already a start space: {0}.").format(other))
+			if kind == "Phriend":
+				frappe.throw(_("Phriend already has a place on the map: {0}.").format(other))
+			frappe.throw(_("There is already a guest area: {0}.").format(other))
 	clash = None if ophice_dates.is_ended(on) else _overlaps(name, on)
 	if clash:
 		frappe.throw(_("This overlaps the area {0}.").format(clash))
