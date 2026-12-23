@@ -111,7 +111,7 @@
 					<div class="absolute overflow-hidden rounded-lg" :style="gridStyle" data-testid="guest-map">
 						<!-- The office, blurred -->
 						<div class="guest-map__layer" :class="{ 'guest-map__layer--blur': !space.open_floor }" aria-hidden="true" />
-						<!-- Areas closed to me on the open floor (#2443): outline, lock and name; walls. -->
+						<!-- Areas closed to me on the open floor (#2443): outline and lock (no title for guests); walls. -->
 						<div
 							v-for="wall in space.walls || []"
 							:key="`wall-${wall.name}`"
@@ -121,7 +121,7 @@
 							data-testid="guest-wall"
 						>
 							<FeatherIcon name="lock" class="h-4 w-4 text-white/80" />
-							<span class="truncate rounded-full bg-black/70 px-2 py-0.5 text-xs text-white">{{ wall.title }}</span>
+							<span v-if="wall.title" class="truncate rounded-full bg-black/70 px-2 py-0.5 text-xs text-white">{{ wall.title }}</span>
 						</div>
 						<!-- Where I may be, sharp -->
 						<div

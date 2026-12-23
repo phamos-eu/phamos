@@ -149,8 +149,9 @@ def _set_cookie(token, seconds):
 # --- Where a guest may be
 
 
-def guest_area():
-	return next((a for a in ophice._areas() if a.kind == "Guest"), None)
+def guest_area(live=None):
+	"""`live`: the live areas when the caller has read them already (guest_space, each second)."""
+	return next((a for a in (ophice._areas() if live is None else live) if a.kind == "Guest"), None)
 
 
 def open_floor():
@@ -165,27 +166,30 @@ def _invited_area(guest_id):
 	return invite["area"] if invite and invite["status"] in ("accepted", "arrived") else None
 
 
-def allowed_areas(guest_id):
+def allowed_areas(guest_id, live=None):
 	"""The areas this guest may stand in: the guest area first, plus the customer meeting area of an
 	accepted invite (#2084); on the open floor (#2443) also every area open to everyone."""
-	area = guest_area()
+	live = ophice._areas() if live is None else live
+	area = guest_area(live)
 	areas = [area] if area else []
 	invited = _invited_area(guest_id)
-	if invited or open_floor():
+	floor = open_floor()
+	if invited or floor:
 		user = GUEST_PREFIX + guest_id
-		for other in ophice._areas():
+		for other in live:
 			if area and other.name == area.name:
 				continue
-			if other.name == invited or (open_floor() and access.may_enter(other, user)):
+			if other.name == invited or (floor and access.may_enter(other, user)):
 				areas.append(other)
 	return areas
 
 
-def _place(guest_id, x, y, old=None):
-	"""Where the guest's chip may stand when it wants to go to x, y: inside their areas; on the
-	open floor (#2443) anywhere but in an area closed to them, which stops it at its edge."""
+def _place(guest_id, x, y, old=None, areas=None):
+	"""Where the guest's chip may stand when it wants to go to x, y: inside their areas (`areas`
+	when the caller has them); on the open floor (#2443) anywhere but in an area closed to them,
+	which stops it at its edge."""
 	if not open_floor():
-		return clamp_to(allowed_areas(guest_id), x, y, _corridor(guest_id))
+		return clamp_to(allowed_areas(guest_id) if areas is None else areas, x, y, _corridor(guest_id))
 	cols, rows = ophice._cols(), ophice._rows()
 	x, y = ophice._clamp(x, cols), ophice._clamp(y, rows)
 	invited = _invited_area(guest_id)
@@ -394,7 +398,9 @@ def enter(name, challenge, x, path):
 def guest_space():
 	"""My chip, where I may go, and the chips there. Also my heartbeat (the page asks every second)."""
 	guest_id, entry = _require_guest()
-	areas = allowed_areas(guest_id)
+	# Read once for the whole call: the page asks every second.
+	live = ophice._areas()
+	areas = allowed_areas(guest_id, live)
 	# allowed_areas puts the guest area first; on the open floor other areas come without it.
 	if not areas or (areas[0].kind != "Guest" and not _invited_area(guest_id)):
 		# The guest area was removed: there is nowhere a guest may stand, so the visit ends.
@@ -406,7 +412,7 @@ def guest_space():
 		frappe.cache.hset(GUEST_CACHE_KEY, guest_id, entry)
 	me = frappe.cache.hget(ophice.PRESENCE_CACHE_KEY, GUEST_PREFIX + guest_id)
 	if isinstance(me, dict):
-		x, y = _place(guest_id, me["x"], me["y"])
+		x, y = _place(guest_id, me["x"], me["y"], areas=areas)
 		# Pulled back (invite taken back, area changed): the employees see it at once.
 		event = ophice.EVENT_MOVE if (x, y) != (me["x"], me["y"]) else None
 	else:
@@ -414,7 +420,7 @@ def guest_space():
 		x, y = spot["x"], spot["y"]
 		event = ophice.EVENT_PRESENCE
 	chip = _put(guest_id, entry, x, y, publish_event=event)
-	_check_arrival(guest_id, x, y)
+	_check_arrival(guest_id, x, y, live)
 	others = _others_for_guest(guest_id, chip, areas)
 	background = ophice._background()
 	return {
@@ -793,13 +799,13 @@ def answer_invite(accept):
 	return _invite_for_guest(guest_id) if accepted else None
 
 
-def _check_arrival(guest_id, x, y):
+def _check_arrival(guest_id, x, y, live=None):
 	"""Arrived in the customer meeting area: the corridor closes. Walked out again after arriving:
 	the invite is over, so the guest cannot come back later into someone else's meeting."""
 	invite = _invite(guest_id)
 	if not invite or invite["status"] not in ("accepted", "arrived"):
 		return
-	room = next((a for a in ophice._areas() if a.name == invite["area"]), None)
+	room = next((a for a in (ophice._areas() if live is None else live) if a.name == invite["area"]), None)
 	inside = bool(room and _inside(room, x, y))
 	if invite["status"] == "accepted" and inside:
 		invite["status"] = "arrived"
