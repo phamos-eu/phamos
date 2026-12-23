@@ -22,6 +22,7 @@
 				'area--phriend': area.kind === 'Phriend',
 				'area--ellipse': shapeOf(area) === 'Ellipse',
 				'area--polygon': shapeOf(area) === 'Polygon',
+				'area--closed': area.closed,
 			}"
 			:style="{ ...rectStyle(area), '--area-h': area.color_hue ?? 265, '--tile-px': `${tile}px` }"
 			:title="area.title"
@@ -40,7 +41,9 @@
 			<div :style="contentStyle(area)">
 			<!-- Phriend's place (#2053): the ball itself stands on it (Ophice.vue); while editing, a
 				 dashed frame to move it by. The anchor in the middle tells Ophice where to pin the ball. -->
-			<template v-if="area.kind === 'Phriend'">
+			<!-- Closed to me (#2442): outline, name and a lock; nothing of what is inside. -->
+			<FeatherIcon v-if="area.closed" name="lock" class="area__start-icon" data-testid="area-closed-icon" />
+			<template v-else-if="area.kind === 'Phriend'">
 				<span class="area__phriend-anchor" data-phriend-anchor />
 				<span v-if="editing" class="area__title truncate">{{ __("Phriend") }}</span>
 			</template>
@@ -72,6 +75,7 @@
 			<span
 				v-if="area.kind !== 'Phriend'"
 				class="area__title truncate"
+				:title="area.enter_label ? __('Who may enter: {0}', [area.enter_label]) : undefined"
 				data-testid="area-title"
 				@mouseenter="peekTitle(area, $event)"
 				@mouseleave="peek = null"
@@ -796,6 +800,11 @@ function cancel() {
 	text-shadow: 0 0 3px rgba(0, 0, 0, 0.8);
 }
 /* Takes the mouse (the layer does not) so a cut-off name can show in full (#2096). */
+/* An area closed to me (#2442): a dashed wall, hardly any fill. */
+.area--closed {
+	border-style: dashed;
+	background: hsl(var(--area-h) 20% 50% / 0.08);
+}
 .area__title {
 	pointer-events: auto;
 	max-width: 95%;

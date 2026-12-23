@@ -256,3 +256,38 @@ class OphiceChannelTestCase(FrappeTestCase):
 		frappe.set_user("Administrator")
 		frappe.delete_doc("Raven Channel", self.channel, ignore_permissions=True)
 		self.assertFalse(frappe.db.get_value(ophice.AREA_DOCTYPE, self.area, "raven_channel"))
+
+	def _close_to_accountants(self):
+		"""The space is for "Accounts User" only (#2442); A has the role, B does not."""
+		from phamos.api import ophice_access
+
+		frappe.set_user("Administrator")
+		frappe.get_doc("User", self.A).add_roles("Accounts User")
+		frappe.get_doc("User", self.B).remove_roles("Accounts User")
+		doc = frappe.get_doc(ophice.AREA_DOCTYPE, self.area)
+		doc.who_may_enter = ophice_access.ROLES
+		doc.set("enter_roles", [{"role": "Accounts User"}])
+		doc.save(ignore_permissions=True)
+		ophice_access.clear_cache()
+
+	def test_a_closed_space_needs_both_area_and_raven(self):
+		root = self._say(self.A, "Good morning")
+		self._close_to_accountants()
+		# B may read the channel in Raven but may not enter the space: nothing of it on the map.
+		frappe.set_user(self.B)
+		self.assertEqual(channels.get_channel_spaces(), [])
+		with self.assertRaises(frappe.ValidationError):
+			channels.send_channel_message(self.area, "Hello?")
+		with self.assertRaises(frappe.PermissionError):
+			channels.get_thread(root["name"])
+		frappe.set_user(self.A)
+		self.assertEqual([s["area"] for s in channels.get_channel_spaces()], [self.area])
+
+	def test_messages_of_a_closed_space_reach_only_who_may_enter(self):
+		self._close_to_accountants()
+		with patch.object(channels.frappe, "publish_realtime") as publish:
+			self._say(self.A, "Only for us")
+			channels._publish_message(frappe.get_last_doc("Raven Message", filters={"channel_id": self.channel}))
+		reached = {c.kwargs["user"] for c in publish.call_args_list if c.args[0] == channels.EVENT_MESSAGE}
+		self.assertIn(self.A, reached)
+		self.assertNotIn(self.B, reached)
