@@ -2992,6 +2992,8 @@ Your chip: drag it to the entrance,Ihr Chip: zum Eingang ziehen
 Tell us your name first.,Bitte zuerst Ihren Namen angeben.
 Coming in…,Sie kommen herein …
 "Privacy: we use your name and where your chip stands only for this visit. Chats are not stored for long. Another visitor sees your name only if you both agree to talk; that chat is between the two of you, phamos does not read it, and it is deleted when one of you ends it or leaves. Video runs through Jitsi. Your visit ends when you close this page or click “End my visit”, after 12 hours at the latest.","Datenschutz: Ihren Namen und den Ort Ihres Chips verwenden wir nur für diesen Besuch. Chats werden nicht lange gespeichert. Ein anderer Besucher sieht Ihren Namen nur, wenn Sie beide einem Gespräch zustimmen; dieser Chat ist nur zwischen Ihnen beiden, phamos liest ihn nicht, und er wird gelöscht, sobald einer von Ihnen ihn beendet oder geht. Video läuft über Jitsi. Ihr Besuch endet, wenn Sie diese Seite schließen oder auf „Besuch beenden“ klicken, spätestens nach 12 Stunden."
+"Privacy: we use your name and where your chip stands only for this visit. Chats are not stored for long. Video runs through Jitsi. Your visit ends when you close this page or click “End my visit”, after 12 hours at the latest.","Datenschutz: Ihren Namen und den Ort Ihres Chips verwenden wir nur für diesen Besuch. Chats werden nicht lange gespeichert. Video läuft über Jitsi. Ihr Besuch endet, wenn Sie diese Seite schließen oder auf „Besuch beenden“ klicken, spätestens nach 12 Stunden."
+Visitors cannot talk to each other here.,Besucher können hier nicht miteinander sprechen.
 Something went wrong. Please try again.,Etwas ist schiefgegangen. Bitte versuchen Sie es noch einmal.
 Almost: drop your chip right on the entrance.,Fast: Lassen Sie Ihren Chip genau auf dem Eingang los.
 Guest · {0},Gast · {0}
@@ -5083,7 +5085,7 @@ Someone from phamos,Jemand von phamos
 Another visitor,Ein anderer Besucher
 "Only who sent the invite, or an Ophice map editor, can take it back.","Nur wer die Einladung geschickt hat oder ein Ophice-Kartenbearbeiter kann sie zurücknehmen."
 Guests walk the open floor,Gäste bewegen sich frei auf der Karte
-"On: guests walk everywhere that is open to everyone, not only in the guest area; employees stay anonymous to them unless they show their name (#2443). Keep it off on production until the privacy questions of #2418 are answered.","An: Gäste bewegen sich überall, wo alle eintreten dürfen, nicht nur im Gästebereich; Mitarbeitende bleiben für sie anonym, außer sie zeigen ihren Namen (#2443). Auf Produktion aus lassen, bis die Datenschutzfragen aus #2418 beantwortet sind."
+"On: guests walk everywhere that is open to everyone, not only in the guest area; employees stay anonymous to them unless they show their name (#2443). Two guests can also talk privately if both agree (#2444). Keep it off on production until the privacy questions of #2418 are answered.","An: Gäste bewegen sich überall, wo alle eintreten dürfen, nicht nur im Gästebereich; Mitarbeitende bleiben für sie anonym, außer sie zeigen ihren Namen (#2443). Zwei Gäste können auch privat miteinander sprechen, wenn beide zustimmen (#2444). Auf Produktion aus lassen, bis die Datenschutzfragen aus #2418 beantwortet sind."
 This space has no call.,Dieser Bereich hat keinen Anruf.
 Step into the area to join its call.,"Treten Sie in den Bereich, um an seinem Anruf teilzunehmen."
 The call could not be joined.,Dem Anruf konnte nicht beigetreten werden.

@@ -1072,6 +1072,7 @@ import { areaUnder, isTyping, isWalkKey, walkedOut } from "../utils/ophiceWalkOu
 import { opensSearch } from "../utils/personSearch.js"
 import { readBubbleSize } from "../utils/bubbleSize.js"
 import { slideOff } from "../utils/ophiceStep.js"
+import { edgeOrigin, edgeSpot, isInside } from "../utils/edgeMarkers.js"
 import { clampSpot, isDoubleClick, keepsContextMenu, spotAt, walkGesture, walkStep } from "../utils/ophiceWalk.js"
 import { bellState, createEncounterAlert } from "../utils/encounterAlert.js"
 import {
@@ -3392,7 +3393,7 @@ function onChipContextMenu(other, event) {
 
 // Edge markers: everyone off the visible map (PM, 2026-11-23), and the meeting points. The
 // selected and the ones glowing right now stand out. The farther away, the smaller the marker.
-const EDGE_MARGIN = 24
+// They lie on the line from my chip (utils/edgeMarkers.js).
 const EDGE_GROUP_PX = 30
 // Tiles beyond the edge at which a marker reaches its smallest size.
 const EDGE_FAR_TILES = 30
@@ -3414,23 +3415,17 @@ const edgeMarkers = computed(() => {
 	for (const pin of visiblePins.value) {
 		targets.push({ key: `pin:${pin.by}`, kind: "pin", x: pin.x + 0.5, y: pin.y + 0.5, hue: ringHue(pin.by), title: __("Meeting point · {0}", [pin.by_name]) })
 	}
-	const cx = part.left + width / 2
-	const cy = part.top + height / 2
+	const origin = edgeOrigin(part, mainCam.toView(me.value.x + 0.5, me.value.y + 0.5))
 	const placed = []
 	for (const target of targets) {
 		const at = mainCam.toView(target.x, target.y)
-		if (at.x >= part.left && at.x <= part.left + width && at.y >= part.top && at.y <= part.top + height) continue
-		const dx = at.x - cx
-		const dy = at.y - cy
-		// Along the line from the middle of the view to them, up to the edge.
-		const reach = Math.min((width / 2 - EDGE_MARGIN) / Math.max(Math.abs(dx), 1e-6), (height / 2 - EDGE_MARGIN) / Math.max(Math.abs(dy), 1e-6))
-		const x = cx + dx * reach
-		const y = cy + dy * reach
+		if (isInside(part, at)) continue
+		const { x, y, angle } = edgeSpot(part, origin, at)
 		// How far beyond the edge, in tiles: the farther, the smaller.
 		const far = Math.hypot(at.x - x, at.y - y) / tile.value
 		const min = target.picked || target.kind === "pin" ? EDGE_MIN_SCALE_PICKED : EDGE_MIN_SCALE
 		const scale = Math.max(min, 1 - ((1 - min) * far) / EDGE_FAR_TILES)
-		placed.push({ ...target, at: { x, y }, angle: (Math.atan2(dy, dx) * 180) / Math.PI, far, scale })
+		placed.push({ ...target, at: { x, y }, angle, far, scale })
 	}
 	// The picked and the nearest first: they lead a group of markers that meet at the edge.
 	placed.sort((a, b) => Number(Boolean(b.picked)) - Number(Boolean(a.picked)) || a.far - b.far)
