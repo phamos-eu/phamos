@@ -127,7 +127,7 @@
 							:style="chipStyle(chip, chip.guest ? 'rgb(217,119,6)' : `hsl(${ringHue(chip.user)} 80% 45%)`)"
 							:title="chip.full_name"
 						/>
-						<span v-if="me" class="mini-map__chip mini-map__chip--me absolute rounded-full" :style="chipStyle(me, 'rgb(37,99,235)')" :title="__('You')" />
+						<span v-if="me" class="mini-map__chip mini-map__chip--me absolute rounded-full" :style="chipStyle(me, 'rgb(37,99,235)', true)" :title="__('You')" />
 					</div>
 				</div>
 				<!-- Back to the map by a double click (PM, 2026-11-22); a faint hint says so. -->
@@ -301,7 +301,7 @@ import { __ } from "@spa/utils/i18n.js"
 import { ringHue } from "../utils/ophiceColor.js"
 import { canFloat } from "../utils/pip.js"
 import { useMapCamera } from "../composables/useMapCamera.js"
-import { imagePlacement } from "../utils/ophiceView.js"
+import { imagePlacement, miniChipPx } from "../utils/ophiceView.js"
 import { cornerBox, dropZone, isOverCorner } from "../utils/miniMapCorner.js"
 import { pointsOf, shapeOf } from "../utils/ophiceShapes.js"
 import { keepsContextMenu } from "../utils/ophiceWalk.js"
@@ -495,14 +495,16 @@ function shapeStyle(area, h) {
 	return { border: "none", background: `hsl(${h} 70% 45% / 0.4)`, clipPath: `polygon(${corners.join(", ")})` }
 }
 
-function chipStyle(chip, color) {
+function chipStyle(chip, color, mine = false) {
 	const t = cam.tile.value
-	const size = Math.max(7, t * 0.9)
+	const size = miniChipPx(t, mine)
 	return {
 		width: `${size}px`,
 		height: `${size}px`,
-		left: `${(chip.x + 0.5) * t - size / 2}px`,
-		top: `${(chip.y + 0.5) * t - size / 2}px`,
+		// In percent of the grid: zooming moves the dots with the map, without a glide (atTile).
+		left: `${((chip.x + 0.5) / props.cols) * 100}%`,
+		top: `${((chip.y + 0.5) / props.rows) * 100}%`,
+		margin: `${-size / 2}px 0 0 ${-size / 2}px`,
 		background: color,
 	}
 }
@@ -822,6 +824,8 @@ function onContextMenu(event) {
 	transition: left 160ms linear, top 160ms linear;
 }
 .mini-map__chip--me {
+	/* The map moves with my own chip: a glide would trail behind it. */
+	transition: none;
 	box-shadow: 0 0 0 2px #fff, 0 0 6px 2px rgba(59, 130, 246, 0.8);
 	z-index: 1;
 }

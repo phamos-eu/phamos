@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { ref } from "vue"
 import { useMapCamera } from "./useMapCamera.js"
 
 // The view is 400×400 px at the page's top left; the grid 20×20 tiles, so 20 px a tile at zoom 1.
@@ -220,5 +221,170 @@ describe("Ophice big map zooms out to the whole world (#2431)", () => {
 		const cam = camera()
 		cam.setZoom(0.4)
 		expect(cam.zoom.value).toBe(1)
+	})
+})
+
+// Cards cover parts of the full-window map (#2449): centring uses the visible part.
+describe("Ophice camera insets (#2449)", () => {
+	function zoomedCamera(insets) {
+		const cam = useMapCamera({
+			view: { width: 400, height: 400 },
+			grid: () => ({ cols: 20, rows: 20 }),
+			image: () => null,
+			storageKey: "test-insets",
+			pad: 0,
+			insets: () => insets,
+		})
+		cam.place()
+		// Zoomed in, so the map is bigger than the view and the pan is not held by its edges.
+		cam.setZoom(3)
+		return cam
+	}
+
+	it("centres a point in the middle of the visible part", () => {
+		const insets = { left: 0, right: 100, top: 40, bottom: 0 }
+		const cam = zoomedCamera(insets)
+		cam.centerOn(10, 10)
+		const at = cam.toView(10, 10)
+		// Visible: x 0–300, y 40–400.
+		expect(at.x).toBeCloseTo(150)
+		expect(at.y).toBeCloseTo(220)
+	})
+
+	it("does not move the map when the insets change alone", () => {
+		const insets = { left: 0, right: 0, top: 0, bottom: 0 }
+		const cam = zoomedCamera(insets)
+		cam.centerOn(10, 10)
+		const before = { ...cam.pan }
+		insets.right = 288
+		insets.left = 76
+		expect({ ...cam.pan }).toEqual(before)
+		// Only the next centring uses them.
+		cam.centerOn(10, 10)
+		expect(cam.toView(10, 10).x).toBeCloseTo(76 + (400 - 76 - 288) / 2)
+	})
+
+	it("keeps my chip out from under a card while following it", () => {
+		const insets = { left: 0, right: 150, top: 0, bottom: 0 }
+		const cam = zoomedCamera(insets)
+		cam.centerOn(10, 10)
+		// Walk right until the chip would be under the card.
+		cam.followChip(13, 10)
+		const at = cam.toView(13.5, 10.5)
+		expect(at.x).toBeLessThanOrEqual(400 - 150 - (400 - 150) * 0.2 + 0.01)
+	})
+
+	it("pans edge to edge: the bounds ignore the insets", () => {
+		const cam = zoomedCamera({ left: 0, right: 200, top: 0, bottom: 0 })
+		cam.centerOn(19.9, 10)
+		// The map's right edge may reach the window's right edge, not the card's.
+		expect(cam.pan.x + cam.size.value.width).toBeCloseTo(400)
+	})
+})
+
+describe("Ophice camera on a map that grows (#2437)", () => {
+	it("reaches a spot beyond the grid once the grid includes it", () => {
+		const spot = ref(null)
+		const cam = useMapCamera({
+			view: { width: 400, height: 400 },
+			grid: () => ({ cols: Math.max(20, spot.value?.cols || 0), rows: 20 }),
+			image: () => null,
+			storageKey: "test-claim",
+			fillHeight: true,
+			pad: 0,
+		})
+		cam.place()
+		cam.place(25, 4)
+		expect(cam.toView(25, 4).x).toBeGreaterThan(400)
+		spot.value = { cols: 30 }
+		cam.place(25, 4)
+		expect(cam.toView(25, 4).x).toBeLessThan(400)
+	})
+})
+
+// The map starts moving well before the edge, so I see where I am heading.
+describe("Ophice camera look-ahead (#2449)", () => {
+	// 60 px a tile in a 400 px view.
+	function zoomedCamera() {
+		const cam = useMapCamera({ view: { width: 400, height: 400 }, grid: () => ({ cols: 20, rows: 20 }), image: () => null, storageKey: "test-ahead", pad: 0 })
+		cam.place()
+		cam.setZoom(3)
+		cam.centerOn(10, 10)
+		return cam
+	}
+	const walk = (cam, from, to, step) => {
+		for (let x = from; step > 0 ? x <= to : x >= to; x += step) cam.followChip(x, 9.5)
+	}
+
+	it("keeps more than a third of the view ahead of a walking chip, in both directions", () => {
+		const right = zoomedCamera()
+		walk(right, 9.5, 14, 0.1)
+		expect(right.toView(14.5, 10).x).toBeLessThan(400 * 0.67)
+		const left = zoomedCamera()
+		walk(left, 9.5, 5, -0.1)
+		expect(left.toView(5.5, 10).x).toBeGreaterThan(400 * 0.33)
+	})
+
+	it("stays still while the chip moves around the middle", () => {
+		const cam = zoomedCamera()
+		const before = { ...cam.pan }
+		cam.followChip(10, 9.5)
+		expect({ ...cam.pan }).toEqual(before)
+	})
+
+	it("glides instead of jumping when the chip is off the middle, away from the edge", () => {
+		const cam = zoomedCamera()
+		// Looked around by hand: my chip now sits 100 px right of the middle.
+		cam.panBy(100, 0)
+		const before = cam.pan.x
+		cam.followChip(9.5, 9.5)
+		expect(before - cam.pan.x).toBeGreaterThan(0)
+		expect(before - cam.pan.x).toBeLessThan(20)
+	})
+
+	it("moves as far in one long frame as in two short ones, so the chip does not jitter", () => {
+		const one = zoomedCamera()
+		const two = zoomedCamera()
+		one.panBy(100, 0)
+		two.panBy(100, 0)
+		one.followChip(9.5, 9.5, { dt: 1 / 30 })
+		two.followChip(9.5, 9.5, { dt: 1 / 60 })
+		two.followChip(9.5, 9.5, { dt: 1 / 60 })
+		expect(one.pan.x).toBeCloseTo(two.pan.x)
+	})
+})
+
+describe("Ophice smooth zoom (#2431)", () => {
+	const wheel = (deltaY) => ({
+		ctrlKey: true,
+		deltaY,
+		deltaMode: 0,
+		clientX: 200,
+		clientY: 200,
+		currentTarget: { getBoundingClientRect: () => ({ left: 0, top: 0 }) },
+	})
+
+	it("zooms with every small step of a trackpad pinch", () => {
+		const cam = camera()
+		cam.onWheel(wheel(-1.5))
+		expect(cam.zoom.value).toBeGreaterThan(1)
+		for (let i = 0; i < 29; i++) cam.onWheel(wheel(-1.5))
+		// As far as one step of the same length.
+		expect(cam.zoom.value).toBeCloseTo(Math.exp(45 * 0.0025))
+	})
+
+	it("draws tiles in whole 1/64 px, as browsers lay them out", () => {
+		const cam = camera()
+		cam.onWheel(wheel(-37))
+		expect(Number.isInteger(cam.tile.value * 64)).toBe(true)
+	})
+
+	it("stops springing back from an edge when a zoom starts", () => {
+		const cam = camera()
+		cam.panBy(500, 0)
+		cam.springBack()
+		expect(cam.springing.value).toBe(true)
+		cam.onWheel(wheel(-20))
+		expect(cam.springing.value).toBe(false)
 	})
 })

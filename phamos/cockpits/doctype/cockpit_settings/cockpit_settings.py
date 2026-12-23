@@ -42,6 +42,10 @@ class CockpitSettings(Document):
 		# was chosen some other way (review of the release).
 		if self.has_value_changed("ophice_start_page"):
 			sync_ophice_start_page(bool(self.ophice_start_page))
+		# A cockpit on another department: its old department chat is archived (#2472).
+		from phamos.cockpits import cockpit_chat
+
+		cockpit_chat.on_cockpit_settings_update(self)
 		# Company events of #1814 move once the General Management Department is known (#1949).
 		# A site getting this release has no such department at migrate time, so the patch leaves
 		# them for this save.

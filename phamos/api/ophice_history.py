@@ -157,12 +157,13 @@ def _offset(doc, x, y, snap):
 	return snap(x) - snap(doc.x), snap(y) - snap(doc.y)
 
 
-def _require_single_kind_free(doc, start, end, land):
+def _require_single_kind_free(doc, on, land):
+	"""`on`: its dates within its space's, as `land` has them."""
 	ophice = _ophice()
 	if (doc.kind or "Meeting") not in ophice.SINGLE_KINDS:
 		return
 	other = next(
-		(a.title for a in land if a.kind == doc.kind and a.name != doc.name and dates.meet({"start_date": start, "end_date": end}, a)),
+		(a.title for a in land if a.kind == doc.kind and a.name != doc.name and dates.meet(on, a)),
 		None,
 	)
 	if other:
@@ -184,7 +185,7 @@ def reuse(kind, name, start_date=None, end_date=None, x=None, y=None):
 		candidate, values = _area_candidate(doc, start, end, dx, dy)
 		if not _area_fits(doc, candidate, space, land):
 			_land_taken()
-		_require_single_kind_free(doc, start, end, land)
+		_require_single_kind_free(doc, dates.narrowed(candidate, space), land)
 		doc.update(values)
 		doc.start_date, doc.end_date = start, end
 		doc.save(ignore_permissions=True)
@@ -192,7 +193,10 @@ def reuse(kind, name, start_date=None, end_date=None, x=None, y=None):
 		dx, dy = _offset(doc, x, y, frappe.utils.cint)
 		rect = {"x": int(doc.x) + dx, "y": int(doc.y) + dy, "width": doc.width, "height": doc.height}
 		at = {"start_date": start, "end_date": end}
-		if any(ophice_spaces.overlap(rect, s) and dates.meet(at, s) for s in ophice_spaces.land_spaces() if s.name != doc.name):
+		cols, rows = ophice._grid()
+		# Off the map (it was made smaller meanwhile) counts as taken: a free spot is offered.
+		off_map = rect["x"] < 0 or rect["y"] < 0 or rect["x"] + rect["width"] > cols or rect["y"] + rect["height"] > rows
+		if off_map or any(ophice_spaces.overlap(rect, s) and dates.meet(at, s) for s in ophice_spaces.land_spaces() if s.name != doc.name):
 			_land_taken()
 		doc.start_date, doc.end_date = start, end
 		doc.x, doc.y = rect["x"], rect["y"]
@@ -200,7 +204,7 @@ def reuse(kind, name, start_date=None, end_date=None, x=None, y=None):
 		doc.save(ignore_permissions=True)
 		if dx or dy:
 			ophice_spaces.move_areas_along(doc.name, dx, dy)
-	ophice._publish(ophice.EVENT_AREAS, {"areas": ophice._public_areas()})
+	ophice._publish_areas()
 	return doc.name
 
 
@@ -246,5 +250,5 @@ def publish_day():
 	"""Daily, just after midnight: planned areas and spaces turn up, ended ones leave, on every
 	open map without a reload (hooks.py scheduler)."""
 	ophice = _ophice()
-	frappe.publish_realtime(ophice.EVENT_AREAS, {"areas": ophice._public_areas()}, after_commit=True)
+	ophice._publish_areas(after_commit=True)
 	ophice_spaces.publish()

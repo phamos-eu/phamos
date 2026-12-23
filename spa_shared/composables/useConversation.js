@@ -4,18 +4,13 @@
 import { computed, onBeforeUnmount, ref } from "vue"
 import { toast } from "frappe-ui"
 import { useDocRealtime } from "@spa/composables/useDocRealtime.js"
+import { pendingMessage, settle } from "@spa/utils/outbox.js"
 
 // Realtime may be down (it is on the local bench): poll as well, so the chat still catches up.
 const POLL_MS = 10000
-let pendingId = 0
 
 function failed(e) {
 	toast({ title: e?.messages?.[0] || e?.message || String(e), icon: "alert-circle" })
-}
-
-function swap(list, from, to) {
-	const without = list.filter((m) => m.name !== from && m.name !== to?.name)
-	return to ? [...without, to] : without
 }
 
 /**
@@ -38,13 +33,6 @@ export function useConversation(api, me) {
 		return map
 	})
 	const nameOf = (user) => names.value[user] || user
-
-	function pendingMessage(text) {
-		const now = new Date()
-		const pad = (n) => String(n).padStart(2, "0")
-		const creation = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
-		return { name: `pending-${++pendingId}`, owner: me, full_name: nameOf(me), text, creation, replies: 0, pending: true }
-	}
 
 	/** Take what the server says, keeping bubbles still on their way. */
 	function show(data) {
@@ -91,17 +79,17 @@ export function useConversation(api, me) {
 		text = (text || "").trim()
 		if (!text) return false
 		const asked = generation
-		const pending = pendingMessage(text)
+		const pending = pendingMessage({ user: me, full_name: nameOf(me) }, text)
 		messages.value = [...messages.value, pending]
 		try {
 			const answer = await api.send(text)
 			const message = answer?.message || answer
 			if (asked !== generation) return true
 			if (answer?.channel) channel.value = answer.channel
-			messages.value = swap(messages.value, pending.name, message)
+			messages.value = settle(messages.value, pending.name, message)
 			return true
 		} catch (e) {
-			messages.value = swap(messages.value, pending.name, null)
+			messages.value = settle(messages.value, pending.name, null)
 			failed(e)
 			return false
 		}
@@ -132,7 +120,7 @@ export function useConversation(api, me) {
 		text = (text || "").trim()
 		if (!open || !text) return false
 		const root = open.root.name
-		const pending = pendingMessage(text)
+		const pending = pendingMessage({ user: me, full_name: nameOf(me) }, text)
 		const inThread = (fn) => {
 			if (thread.value?.root.name === root) thread.value = { ...thread.value, messages: fn(thread.value.messages) }
 		}
@@ -140,10 +128,10 @@ export function useConversation(api, me) {
 		countReply(root, 1)
 		try {
 			const message = await api.reply(root, text)
-			inThread((list) => swap(list, pending.name, message))
+			inThread((list) => settle(list, pending.name, message))
 			return true
 		} catch (e) {
-			inThread((list) => swap(list, pending.name, null))
+			inThread((list) => settle(list, pending.name, null))
 			countReply(root, -1)
 			failed(e)
 			return false

@@ -89,7 +89,8 @@ class TestCockpitChat(FrappeTestCase):
 		state = api.open_cockpit_chat(GM)
 		channel = frappe.get_doc("Raven Channel", state["channel"])
 		self.assertEqual(channel.type, "Private")
-		self.assertEqual(channel.channel_name, "general-management-cockpit")
+		# "-<department>" added when the site already has a chat of that name
+		self.assertTrue(channel.channel_name.startswith("general-management-cockpit"))
 		self.assertEqual((channel.linked_doctype, channel.linked_document), ("Department", self.department))
 		self.assertEqual(_members(channel.name), {MANAGER})
 		self.assertEqual([m["text"] for m in state["messages"]], ["Chat of the General Management Cockpit"])
@@ -181,6 +182,14 @@ class TestCockpitChat(FrappeTestCase):
 			with self.assertRaises(frappe.PermissionError):
 				api.get_cockpit_chat_conversation(GM, foreign)
 
+	def test_a_direct_message_starts_only_with_someone_in_the_cockpit_chat(self):
+		for user in (COLLEAGUE, MANAGER):
+			frappe.set_user(user)
+			api.open_cockpit_chat(GM)
+		with self.assertRaises(frappe.PermissionError):
+			api.send_cockpit_chat_conversation_message(GM, "Hi", user=OUTSIDER)
+		self.assertTrue(api.send_cockpit_chat_conversation_message(GM, "Hi", user=COLLEAGUE)["channel"])
+
 	def test_test_people_answer_only_with_the_site_config(self):
 		from unittest.mock import patch
 
@@ -234,7 +243,7 @@ class TestCockpitChat(FrappeTestCase):
 		state = api.open_cockpit_chat("sales")
 		channel = frappe.get_doc("Raven Channel", state["channel"])
 		self.assertEqual((channel.linked_doctype, channel.linked_document), ("Department", self.sales_department))
-		self.assertEqual(channel.channel_name, "sales-cockpit")
+		self.assertTrue(channel.channel_name.startswith("sales-cockpit"))
 		self.assertEqual(state["title"], "Chat of the Sales Cockpit")
 		api.send_cockpit_chat_message("sales", "Pipeline review at 10?")
 		self.assertEqual(api.get_cockpit_chat_messages("sales")["messages"][-1]["text"], "Pipeline review at 10?")
@@ -276,3 +285,28 @@ class TestCockpitChat(FrappeTestCase):
 			frappe.set_user(OUTSIDER)
 			with self.assertRaises(frappe.PermissionError):
 				api.open_cockpit_chat("team")
+
+	def test_a_department_chat_is_archived_when_its_cockpit_moves_to_another_department(self):
+		frappe.set_user(SELLER)
+		channel = api.open_cockpit_chat("sales")["channel"]
+		frappe.set_user("Administrator")
+		other = self._department("Cockpit Chat Sales Test 2", frappe.db.get_value("Department", self.sales_department, "company"))
+
+		def move_sales_to(department):
+			settings = frappe.get_doc("Cockpit Settings")
+			settings.sales_department = department
+			settings.save()
+
+		move_sales_to(other)
+		self.assertTrue(frappe.db.get_value("Raven Channel", channel, "is_archived"))
+		# the new department gets its own chat, though the old one still holds "sales-cockpit"
+		frappe.set_user(SELLER)
+		new = frappe.get_doc("Raven Channel", api.open_cockpit_chat("sales")["channel"])
+		self.assertNotEqual(new.name, channel)
+		self.assertEqual(new.linked_document, other)
+		frappe.set_user("Administrator")
+		# back on the old department: opening the chat restores it, with its history
+		move_sales_to(self.sales_department)
+		frappe.set_user(SELLER)
+		self.assertEqual(api.open_cockpit_chat("sales")["channel"], channel)
+		self.assertFalse(frappe.db.get_value("Raven Channel", channel, "is_archived"))

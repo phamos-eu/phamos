@@ -13,24 +13,9 @@
 			@change="uploadBackground"
 		/>
 
-		<!-- People (#2063): everyone with Raven, online first; click one to chat. A card (#2447). -->
-		<PeopleSidebar
-			v-if="me"
-			ref="peopleSidebar"
-			:pinned="showPeople"
-			@pin="setPeoplePinned"
-			:people="people"
-			:me="me.user"
-			:hide-details="hideDetails"
-			:now="clock"
-			:meeting="meetingArea"
-			:area-of="areaOfUser"
-			:auto-cockpit="autoCockpit"
-			:selected="selectedUsers"
-			@auto-cockpit="setAutoCockpit"
-			@pick="onPersonClick"
-			@hide="setHideDetails"
-		/>
+		<!-- Search: people, spaces, meeting areas, flags and meeting points by name. Not in a
+		     meeting's tiles: the chat has the top left there. -->
+		<MapSearch v-if="me && !inTiles" ref="mapSearch" @pick="onSearchPick" @moved="cardInsets.measure()" />
 		<!-- The stage has no z-index on purpose (#2447): its cards stack with the sidebars by the
 		     layer scale, not inside the map's layer. -->
 		<div
@@ -44,7 +29,7 @@
 			-->
 			<div
 				v-if="adjustingBackground && me"
-				class="ophice-card ophice-z-cards absolute top-3 w-72 space-y-3 p-3 text-sm text-ink-gray-9"
+				class="ophice-card ophice-z-cards absolute top-16 w-72 space-y-3 p-3 text-sm text-ink-gray-9"
 				:style="{ left: 'var(--ophice-left-inset)' }"
 				data-no-pan
 				data-testid="background-adjust"
@@ -102,7 +87,7 @@
 				</div>
 				<div class="flex items-center justify-between gap-2 border-t border-outline-gray-2 pt-2 text-xs">
 					<span class="text-ink-gray-6">{{ __("Starting zoom for everyone: {0} %", [Math.round((backgroundLayout.zoom || 1) * 100)]) }}</span>
-					<Button size="sm" variant="ghost" :disabled="!background" data-testid="zoom-for-everyone" @click="setLayout({ zoom: mainCam.zoom.value })">
+					<Button size="sm" variant="ghost" :disabled="!background" data-testid="zoom-for-everyone" @click="setLayout({ zoom: Math.round(mainCam.zoom.value * 100) / 100 })">
 						{{ __("Use mine") }}
 					</Button>
 				</div>
@@ -130,6 +115,7 @@
 				:window-closed="meetingWindowClosed"
 				@update:rect="(rect) => (cockpitOpen ? setFloatRect(rect) : setMeetingRect(rect))"
 				@leave="leaveMeeting(true)"
+				@retry-call="retryCallRoom"
 				@popout="popOut"
 				@bring-back="bringBack"
 				@float="floatMeeting"
@@ -139,10 +125,17 @@
 			     cockpit (#2447), like ChatWithMenu. Opened from the sidebar: a card. -->
 			<StatusMenu
 				v-if="statusOpen && me"
+				:ref="statusAt ? null : cardInsets.track('status', 'right')"
 				:class="statusAt ? 'fixed' : 'ophice-z-cards absolute top-3'"
 				:style="statusAt ? { ...statusMenuStyle, zIndex: layer('over-cockpit', 2) } : { right: 'var(--ophice-right-inset)' }"
 				:status="me.status"
 				:on-save="saveStatus"
+				:auto-cockpit="autoCockpit"
+				:hide-details="hideDetails"
+				:name-to-guests="nameToGuests"
+				:on-name-to-guests="guestsOpenFloor ? setNameToGuests : null"
+				@auto-cockpit="setAutoCockpit"
+				@hide="setHideDetails"
 				@close="statusOpen = false"
 			>
 				<!-- From my own chip: my timesheet timer first, as in the Personal Cockpit (#2101). -->
@@ -221,7 +214,6 @@
 					:messages="channelChats.spaces.value[meetingArea.name]?.messages || []"
 					:title="meetingArea.title"
 					:me="me.user"
-					:sending="channelChats.sending.value"
 					:name-of="nameOf"
 					:on-send="(text) => channelChats.send(meetingArea.name, text)"
 					:thread="threadIn(meetingArea.name)"
@@ -244,11 +236,11 @@
 				/>
 			</div>
 			</Teleport>
-			<AreaDialog :area="areaDraft" :can-edit-map="canEditMap" :on-save="saveArea" :on-delete="deleteArea" @close="areaDraft = null" />
+			<AreaDialog :area="areaDraft" :can-edit-map="canEditMap" :can-set-access="canSetAccess" :on-save="saveArea" :on-delete="deleteArea" @close="areaDraft = null" />
 			<!-- Claiming my space (#2437): the suggested spot pulses on the map until I confirm. -->
 			<div
 				v-if="claimSpot"
-				class="absolute left-1/2 top-3 ophice-z-map-overlay flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/75 py-1 pl-3 pr-1 text-xs text-white"
+				class="ophice-edit-bar absolute top-3 ophice-z-map-overlay flex items-center gap-2 rounded-full bg-black/75 py-1 pl-3 pr-1 text-xs text-white"
 				data-testid="claim-bar"
 			>
 				<span>{{ claimSpot.grows ? __("Your space, where the map grows") : __("Your space, next to your team") }}</span>
@@ -262,7 +254,7 @@
 			<SpaceDialog :space="spaceDraft" :sizes="spaceSizes" :cols="me?.cols || 0" :rows="me?.rows || 0" @close="spaceDraft = null" @saved="reloadSpaces" />
 			<div
 				v-if="editingAreas"
-				class="absolute left-1/2 top-3 ophice-z-map-overlay flex w-max max-w-[90%] -translate-x-1/2 items-center gap-2 rounded-full bg-black/75 py-1 pl-1 pr-1 text-xs text-white"
+				class="ophice-edit-bar absolute top-3 ophice-z-map-overlay flex items-center gap-2 rounded-full bg-black/75 py-1 pl-1 pr-1 text-xs text-white"
 			>
 				<!-- What edit mode draws (#2436): areas inside spaces, or the spaces themselves. -->
 				<div v-if="canEditMap || movableSpaces.length" class="flex rounded-full bg-white/15 p-0.5" role="radiogroup" :aria-label="__('Edit')">
@@ -280,7 +272,7 @@
 						{{ target === "areas" ? __("Meeting areas") : __("Spaces") }}
 					</button>
 				</div>
-				<span class="pointer-events-none">
+				<span class="ophice-edit-hint pointer-events-none">
 					{{
 						editTarget === "spaces" && !canEditMap
 							? __("Drag your space to other free land; its areas move along. Click it to ask for more room")
@@ -372,6 +364,7 @@
 				v-if="me && selectedUsers.length && !placingPin"
 				class="ophice-card ophice-z-cards absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-2 px-2 py-1.5 text-sm text-ink-gray-9"
 				data-no-pan
+				:ref="cardInsets.track('selection', 'bottom')"
 				data-testid="selection-bar"
 			>
 				<span class="flex -space-x-1.5">
@@ -383,6 +376,55 @@
 					{{ selectedUsers.length === 1 ? selectedPeople[0]?.full_name : __("{0} people", [selectedUsers.length]) }}
 				</span>
 				<GoToButton up :disabled="!selectedOnMap.length" @go="(mode) => goTo(selectedOnMap, mode)" />
+				<!-- Chat with the people selected (#2467): our DM, or the channel of exactly us. Guests have
+				     no Raven; they are left out. -->
+				<span class="flex items-center" data-testid="selection-chat-group">
+					<Button
+						size="sm"
+						variant="subtle"
+						:disabled="!selectedChatUsers.length || selectionChat.opening.value"
+						:title="selectedChatUsers.length ? __('Chat with the people selected') : __('Guests have no Raven chat')"
+						class="whitespace-nowrap rounded-r-none"
+						data-testid="selection-chat"
+						@click="selectionChat.open(selectedChatUsers)"
+					>
+						<template #prefix><FeatherIcon name="message-circle" class="h-3.5 w-3.5" /></template>
+						{{ __("Chat") }}
+					</Button>
+					<Button
+						size="sm"
+						variant="subtle"
+						:disabled="!selectedChatUsers.length || selectionChat.opening.value"
+						:title="__('New chat: another chat with the same people, for a separate topic')"
+						:aria-label="__('New chat')"
+						class="rounded-l-none border-l border-outline-gray-2"
+						data-testid="selection-new-chat"
+						@click="selectionChat.openNew(selectedChatUsers)"
+					>
+						<FeatherIcon name="plus" class="h-3.5 w-3.5" />
+					</Button>
+				</span>
+				<!-- Every chat shared with them (#2468), in a list above the bar. -->
+				<Button
+					size="sm"
+					:variant="sharedChatsOpen ? 'solid' : 'subtle'"
+					:disabled="!selectedChatUsers.length"
+					:title="__('Every chat you share with the people selected')"
+					class="whitespace-nowrap"
+					data-testid="selection-shared-chats"
+					@click="sharedChatsOpen = !sharedChatsOpen"
+				>
+					<template #prefix><FeatherIcon name="list" class="h-3.5 w-3.5" /></template>
+					{{ __("Shared chats") }}
+				</Button>
+				<SharedChats
+					v-if="sharedChatsOpen && selectedChatUsers.length"
+					:users="selectedChatUsers"
+					class="absolute bottom-full left-1/2 mb-2 -translate-x-1/2"
+					@open="openSharedChat"
+					@chat="openSharedChat(null)"
+					@close="sharedChatsOpen = false"
+				/>
 				<Button
 					size="sm"
 					variant="subtle"
@@ -518,6 +560,7 @@
 					@look="setFlagLook"
 					@take-down="takeDownFlag"
 				/>
+				<FoundMark v-if="foundPlace" :key="foundPlace.key" :place="foundPlace" :tile="tile" />
 				<!-- Perimeters (#2056): touching circles = in conversation. Below the chips, no clicks. -->
 				<div
 					v-for="chip in middle ? [] : perimeterList"
@@ -556,7 +599,7 @@
 						v-if="middle"
 						class="ophice-dot"
 						:class="{ 'ophice-dot--offline': other.offline, 'ophice-dot--picked': selectedSet.has(other.user) }"
-						:style="{ '--ring-hue': ringHue(other.user) }"
+						:style="{ '--ring-hue': ringHue(other.user), width: `${dotPx(tile)}px` }"
 						data-testid="chip-dot"
 					/>
 					<template v-else>
@@ -638,7 +681,7 @@
 					data-testid="my-chip"
 					@click="toggleStatus($event)"
 				>
-					<span v-if="middle" class="ophice-dot ophice-dot--me" :style="{ '--ring-hue': ringHue(me.user) }" data-testid="my-dot" />
+					<span v-if="middle" class="ophice-dot ophice-dot--me" :style="{ '--ring-hue': ringHue(me.user), width: `${dotPx(tile, true)}px` }" data-testid="my-dot" />
 					<template v-else>
 					<span v-if="beams[me.user]" :key="beams[me.user]" class="ophice-beam" aria-hidden="true" data-testid="beam" />
 					<span v-if="lifts[me.user]" :key="`shadow-${lifts[me.user]}`" class="ophice-lift-shadow" aria-hidden="true" />
@@ -647,7 +690,7 @@
 						class="inline-flex"
 						:class="{ 'ophice-beam-drop': beams[me.user], 'ophice-lift': lifts[me.user] }"
 						:data-testid="lifts[me.user] ? 'my-chip-lifted' : undefined"
-						:style="{ '--chip-scale': chipScale, transform: `scale(${chipScale})` }"
+						:style="{ '--chip-scale': myChipScale, transform: `scale(${myChipScale})` }"
 					>
 						<ChipFigure
 							:user="me.user"
@@ -836,19 +879,49 @@
 			</div>
 			<ChannelChat
 				v-if="me && !meetingArea && iAmInChannelSpace && channelOpen === myChannelSpace?.name"
+				:ref="cardInsets.track('channel-chat', 'auto')"
 				:messages="shownMessages"
 				:title="shownTitle"
 				:me="me.user"
-				:sending="channelChats.sending.value"
 				:name-of="nameOf"
+				:people="peopleHere"
+				:people-label="__('Here now')"
+				:covered-right="cardInsets.coveredRight.sidebar"
+				:raven-url="shownChannel?.url || ''"
 				:on-send="sendToChannel"
 				:thread="threadIn(myChannelSpace?.name)"
 				:on-reply="channelChats.reply"
 				:focus-token="channelFocus"
 				:hue="myChannelSpace?.color_hue ?? null"
 				@close="closeChannelChat"
+				@pick="onChatPersonClick"
 				@open-thread="(m) => channelChats.openThread(myChannelSpace.name, m)"
 				@close-thread="channelChats.closeThread"
+			/>
+			<!-- The chat with the people selected (#2467), bottom right until dragged. -->
+			<ChannelChat
+				v-if="me && selectionChat.chat.value"
+				:key="selectionChat.chat.value.channel"
+				:messages="selectionChat.chat.value.messages"
+				:title="selectionChat.chat.value.label"
+				:people="selectionChat.chat.value.people.map(chatPerson)"
+				:people-label="__('In this chat')"
+				:covered-right="cardInsets.coveredRight.sidebar"
+				:raven-url="selectionChat.chat.value.url"
+				:me="me.user"
+				:name-of="nameOf"
+				:on-send="selectionChat.send"
+				:thread="selectionChat.thread.value"
+				:on-reply="selectionChat.reply"
+				:focus-token="selectionChat.focusToken.value"
+				:placeholder="__('Write to {0}… (Enter)', [selectionChat.chat.value.label])"
+				corner="right"
+				storage-key="selection_chat"
+				data-testid="selection-chat-box"
+				@close="selectionChat.close"
+				@pick="onChatPersonClick"
+				@open-thread="selectionChat.openThread"
+				@close-thread="selectionChat.closeThread"
 			/>
 			<!-- Zoom (#2089): per person, remembered in this browser. -->
 			<div
@@ -856,6 +929,7 @@
 				:class="meetingArea ? 'right-1.5 top-1.5' : 'bottom-3'"
 				:style="meetingArea ? null : { left: 'var(--ophice-left-inset)' }"
 				data-no-pan
+				:ref="meetingArea ? null : cardInsets.track('zoom', 'bottom')"
 				data-testid="map-zoom"
 			>
 				<button type="button" class="ophice-zoom__button" :title="__('Zoom out')" data-testid="zoom-out" @click="camera().zoomBy(1 / 1.25)">
@@ -883,6 +957,7 @@
 		     unfolding it opens it as a card over the map without changing the stored choice. -->
 		<OphiceSidebar
 			v-if="me"
+			:ref="cardInsets.track('sidebar', 'right')"
 			:collapsed="sideShownCollapsed"
 			@update:collapsed="setSideCollapsed"
 			:icon="OPHICE_ICON"
@@ -956,10 +1031,14 @@
 			:person="chatWith.person"
 			:at="chatWith.at"
 			:on-map="isOnMap(chatWith.person.user)"
+			:flag="flagOf(chatWith.person.user)"
 			:style="{ zIndex: layer('over-cockpit', 2) }"
 			@close="chatWith = null"
 			@go="(mode) => goTo([chatWith.person.user], mode)"
+			@flag="(mode) => goToFlag(chatWith.person.user, mode)"
 			@pin="startPinPlacing([chatWith.person.user])"
+			@open-dm="selectionChat.open([chatWith.person.user])"
+			@open-channel="selectionChat.openChannel"
 		/>
 	</div>
 </template>
@@ -977,19 +1056,24 @@ import GuestInviteMenu from "../components/GuestInviteMenu.vue"
 import MiniMap from "../components/MiniMap.vue"
 import BackgroundImage from "../components/BackgroundImage.vue"
 import { useMapCamera } from "../composables/useMapCamera.js"
+import { useCardInsets } from "../composables/useCardInsets.js"
+import { visibleRect } from "../utils/cardInsets.js"
 import { layer } from "../utils/ophiceLayers.js"
 import { meetingPlaces } from "../utils/meetingPlaces.js"
-import { detailLevel, imagePlacement, spaceImages } from "../utils/ophiceView.js"
+import { atTile, chipPx, detailLevel, dotPx, imagePlacement, spaceImages } from "../utils/ophiceView.js"
 import FarLayer from "../components/FarLayer.vue"
 import { covered, inLoaded, visibleTiles } from "../utils/ophiceRegions.js"
 import { contains } from "../utils/ophiceShapes.js"
+import { inWall, throughWalls } from "../utils/ophiceWalls.js"
 import { myZone } from "../utils/ophiceTime.js"
 import { ringHue } from "../utils/ophiceColor.js"
 import { openFloatingWindow } from "../utils/pip.js"
 import { dropSpotOutside } from "../utils/ophiceDrop.js"
 import { areaUnder, isTyping, isWalkKey, walkedOut } from "../utils/ophiceWalkOut.js"
+import { opensSearch, zoomToShow } from "../utils/mapSearch.js"
 import { readBubbleSize } from "../utils/bubbleSize.js"
 import { slideOff } from "../utils/ophiceStep.js"
+import { edgeOrigin, edgeSpot, isInside } from "../utils/edgeMarkers.js"
 import { clampSpot, isDoubleClick, keepsContextMenu, spotAt, walkGesture, walkStep } from "../utils/ophiceWalk.js"
 import { bellState, createEncounterAlert } from "../utils/encounterAlert.js"
 import {
@@ -998,6 +1082,7 @@ import {
 	encounterCallWindowName,
 	encounterOpening,
 	jitsiCallUrl,
+	joinCallFailure,
 	resizeCall,
 	splitCall,
 } from "../utils/ophiceCall.js"
@@ -1015,13 +1100,16 @@ import SpaceLayer from "../components/SpaceLayer.vue"
 import { placeDefault } from "../utils/ophiceSpaces.js"
 import MeetingPanel from "../components/MeetingPanel.vue"
 import AreaChat from "../components/AreaChat.vue"
-import PeopleSidebar from "../components/PeopleSidebar.vue"
+import FoundMark from "../components/FoundMark.vue"
+import MapSearch from "../components/MapSearch.vue"
 import ChatWithMenu from "../components/ChatWithMenu.vue"
 import GoToButton from "../components/GoToButton.vue"
 import UserAvatar from "@spa/components/UserAvatar.vue"
 import StatusTag from "../components/StatusTag.vue"
 import ChannelChat from "@spa/components/ChannelChat.vue"
+import SharedChats from "../components/SharedChats.vue"
 import { useChannelSpaces } from "../composables/useChannelSpaces.js"
+import { useSelectionChat } from "../composables/useSelectionChat.js"
 import StatusMenu from "../components/StatusMenu.vue"
 import MyTimesheet from "../components/MyTimesheet.vue"
 import { __ } from "@spa/utils/i18n.js"
@@ -1118,6 +1206,8 @@ const moving = ref(false)
 const error = ref("")
 // The map's stage: the whole window (#2447).
 const view = reactive({ width: 0, height: 0 })
+// What the floating cards cover of it (#2449): the big map centres in the rest.
+const cardInsets = useCardInsets(() => view)
 
 // The largest square tile that fits the whole grid into the page; in a meeting (#2061) into
 // the mini map at the bottom left.
@@ -1221,7 +1311,8 @@ function setMeetingRect(rect) {
 		// private window: the placement lasts until the reload
 	}
 }
-const chipScale = computed(() => (tile.value * 0.8) / AVATAR_PX)
+const chipScale = computed(() => chipPx(tile.value) / AVATAR_PX)
+const myChipScale = computed(() => chipPx(tile.value, true) / AVATAR_PX)
 
 // The walkable grid inside the canvas: its tile (0,0) sits at the camera's origin.
 const gridStyle = computed(() => ({
@@ -1372,9 +1463,16 @@ const miniView = computed(() => {
 	const r = fixedPlaces.value.map
 	return { width: Math.max(0, r.width), height: Math.max(0, r.height) }
 })
+// The spot suggested for my own space (#2437), or null. Up here as the camera reads it: the spot can
+// lie where the map only grows once I confirm, and the camera must reach it before.
+const claimSpot = ref(null)
+const claimGrid = () => {
+	const { cols, rows } = gridSize()
+	return { cols: Math.max(cols, claimSpot.value?.cols || 0), rows: Math.max(rows, claimSpot.value?.rows || 0) }
+}
 const mainCam = useMapCamera({
 	view,
-	grid: gridSize,
+	grid: claimGrid,
 	image: () => imageBox.value,
 	// A new key (#2139): zooms remembered before counted from the whole grid, not the image.
 	storageKey: "phamos_ophice_zoom_image",
@@ -1384,6 +1482,9 @@ const mainCam = useMapCamera({
 	floorTile: 2,
 	// Zoom 1 fills the window's height with the map, which is the image (#2224, #2139).
 	fillHeight: true,
+	// Centring keeps things out from under the cards (#2449). The ResizeObserver keeps these
+	// current; following my chip reads them on every step, so no layout read here.
+	insets: () => cardInsets.insets,
 	// Zooming out goes on until the whole world fits the window (#2431).
 	fitWorld: true,
 })
@@ -1496,6 +1597,9 @@ async function loadRegions() {
 	applyRegions(data)
 }
 
+// A user picked in the search whose region is still loading (#2432), for GLOW_WAIT_MS.
+let glowWhenLoaded = null
+const GLOW_WAIT_MS = 5000
 function applyRegions(data) {
 	loadedRegions.value = data.regions || null
 	// Areas are added, not swapped: the one I meet in, or one being edited, must not drop out.
@@ -1505,6 +1609,11 @@ function applyRegions(data) {
 		setAreas([...areas.value.map((a) => fresh.get(a.name) || a), ...data.areas.filter((a) => !areas.value.some((b) => b.name === a.name))])
 	}
 	for (const chip of data.others || []) upsertOther(chip)
+	// Someone picked in the search far away (#2432): their chip glows once it is here.
+	if (glowWhenLoaded && chipOnMap(glowWhenLoaded)) {
+		glow(glowWhenLoaded)
+		glowWhenLoaded = null
+	}
 	// Chips that are no longer in the loaded regions: their moves stop coming, so they go.
 	others.value = others.value.filter((o) => o.dummy || inLoaded(loadedRegions.value, o.x, o.y, regionSize))
 	checkEncounters()
@@ -1614,13 +1723,14 @@ const perimeterList = computed(() => {
 })
 
 function perimeterStyle(chip) {
-	const size = PERIMETER_RADIUS * 2 * tile.value
+	const span = PERIMETER_RADIUS * 2
+	const size = span * tile.value
 	// Centred on the chip's tile centre.
-	const offset = (0.5 - PERIMETER_RADIUS) * tile.value
+	const offset = 0.5 - PERIMETER_RADIUS
 	return {
 		width: `${size}px`,
 		height: `${size}px`,
-		transform: `translate(${chip.x * tile.value + offset}px, ${chip.y * tile.value + offset}px)`,
+		transform: atTile(chip.x + offset, chip.y + offset, span),
 	}
 }
 
@@ -1702,7 +1812,7 @@ function chipStyle(chip) {
 	return {
 		width: `${tile.value}px`,
 		height: `${tile.value}px`,
-		transform: `translate(${chip.x * tile.value}px, ${chip.y * tile.value}px)`,
+		transform: atTile(chip.x, chip.y),
 	}
 }
 
@@ -1734,7 +1844,6 @@ function walkTo(spot, run) {
 	stopTravel(true)
 	chatWith.value = null
 	backFromStatus()
-	peopleSidebar.value?.fold()
 	held.clear()
 	tapped.clear()
 	heldCount.value = 0
@@ -1762,10 +1871,11 @@ function onKeydown(event) {
 	// clicked into the cockpit: right after a cockpit space opened it, or with the pointer on the
 	// mini map. So a cockpit space never locks me in; walking out of it brings the map back.
 	if (props.cockpitOpen && !isWalkKey(event, DIRECTIONS)) return
-	// Cmd/Ctrl+F: find a person (#2091), instead of the browser's find while Ophice is in front.
-	if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key?.toLowerCase() === "f" && me.value) {
+	// Cmd/Ctrl+F: the search (#2448), instead of the browser's find while Ophice is in front.
+	// In a meeting's tiles there is no search card: the browser's find stays.
+	if (me.value && mapSearch.value && opensSearch(event)) {
 		event.preventDefault()
-		peopleSidebar.value?.openSearch()
+		mapSearch.value.focus()
 		return
 	}
 	// Adjust (#2089): arrow keys move the image (1 px, with Shift half a tile), not the chip.
@@ -1827,8 +1937,6 @@ function onKeydown(event) {
 		stopTravel(true)
 		stopWalk()
 		backFromStatus()
-		// Moving my chip folds the people list back (#2091).
-		peopleSidebar.value?.fold()
 		if (!jump && !flying.value) startJump()
 		else if (jump && !jump.doubled) doubleJump()
 		return
@@ -1840,7 +1948,6 @@ function onKeydown(event) {
 	stopTravel(true)
 	stopWalk()
 	backFromStatus()
-	peopleSidebar.value?.fold()
 	held.add(key)
 	// Walking on: the stop before opens nothing (#2171).
 	pendingStop.cancel()
@@ -2066,9 +2173,10 @@ const awayOver = (o) => !o.status?.until || Date.parse(o.status.until) + AWAY_GR
 function onRemoteMove(message) {
 	const other = others.value.find((o) => o.user === message?.user)
 	// A move from someone not on my grid yet (missed their join): ask for the full picture.
-	if (!other) return message?.user && message.user !== me.value?.user ? refreshOthers() : null
-	// Walked out of my regions (#2432): their next moves won't come, so the chip goes now.
-	if (!inLoaded(loadedRegions.value, message.x, message.y, regionSize)) {
+	if (!other) return message?.user && message.user !== me.value?.user && !message.gone ? refreshOthers() : null
+	// Walked out of my regions (#2432), or into an area closed to me (#2442, `gone`): their next
+	// moves won't come, so the chip goes now.
+	if (message.gone || !inLoaded(loadedRegions.value, message.x, message.y, regionSize)) {
 		others.value = others.value.filter((o) => o !== other)
 		lastSeen.delete(other.user)
 		return checkEncounters()
@@ -2493,10 +2601,24 @@ function errorText(e) {
 // --- Meeting areas (#2060).
 
 const areas = ref([])
+// The areas I may not enter (#2442): the server sends them as outline and name only.
+const walls = computed(() => areas.value.filter((a) => a.closed))
 const editingAreas = ref(false)
 const areaDraft = ref(null)
 // Spaces (#2436): land with owners that areas lie in; map editors draw them in edit mode.
 const spaces = ref([])
+// Who may enter (#2442): Map Editors and the owners of the area's space change it. A stored area
+// says so itself; a new one goes by the space its middle lies in.
+const canSetAccess = computed(() => {
+	const draft = areaDraft.value
+	if (!draft) return false
+	if (draft.name) return Boolean(draft.can_set_access)
+	if (canEditMap.value) return true
+	const cx = draft.x + draft.width / 2
+	const cy = draft.y + draft.height / 2
+	const space = spaces.value.find((sp) => cx >= sp.x && cx <= sp.x + sp.width && cy >= sp.y && cy <= sp.y + sp.height)
+	return Boolean(space?.owners?.some((o) => o.user === me.value?.user))
+})
 const spaceSizes = ref({})
 const spaceDraft = ref(null)
 // My space I ask more room for (#2438), or null.
@@ -2508,7 +2630,6 @@ const editTarget = ref("areas")
 const buildableSpaces = ref([])
 const movableSpaces = ref([])
 const canClaimSpace = ref(false)
-const claimSpot = ref(null)
 const claimBusy = ref(false)
 async function startClaim() {
 	try {
@@ -2523,10 +2644,12 @@ async function startClaim() {
 async function confirmClaim() {
 	claimBusy.value = true
 	try {
-		await call("phamos.api.ophice_spaces.claim_space", { x: claimSpot.value.x, y: claimSpot.value.y })
-		claimSpot.value = null
+		const spot = claimSpot.value
+		await call("phamos.api.ophice_spaces.claim_space", { x: spot.x, y: spot.y })
 		canClaimSpace.value = false
+		// The map has its new size before the suggestion goes: the camera stays on my space.
 		await reloadSpaces()
+		claimSpot.value = null
 		// Straight into building: edit mode, areas.
 		editTarget.value = "areas"
 		editingAreas.value = true
@@ -2599,10 +2722,11 @@ function areaAt(chip) {
 	return (
 		areas.value.find(
 			(a) =>
+				!a.closed &&
 				MEETING_KINDS.includes(a.kind || "Meeting") &&
 				// A cockpit or meeting space only has a meeting when it has a link (#2076); a meeting
 				// space may just hold a channel's chat.
-				(!["Cockpit", "Meeting"].includes(a.kind || "Meeting") || a.jitsi_room) &&
+				(!["Cockpit", "Meeting"].includes(a.kind || "Meeting") || a.has_call) &&
 				contains(a, cx, cy)
 		) || null
 	)
@@ -2610,7 +2734,7 @@ function areaAt(chip) {
 
 /** Inside a meeting space with a call (Jitsi link): no encounters there, the space's call and chat collide with them. */
 function inCallArea(chip) {
-	return !!areaAt(chip)?.jitsi_room
+	return !!areaAt(chip)?.has_call
 }
 
 // Who stands in which area, from the chips on the map (#2067): the sidebar groups and colours by it.
@@ -2640,7 +2764,7 @@ function cockpitSpaceAt(chip) {
 	if (!chip) return null
 	const cx = chip.x + 0.5
 	const cy = chip.y + 0.5
-	return areas.value.find((a) => a.kind === "Cockpit" && contains(a, cx, cy)) || null
+	return areas.value.find((a) => a.kind === "Cockpit" && !a.closed && contains(a, cx, cy)) || null
 }
 
 function openCockpitSpace() {
@@ -2679,6 +2803,36 @@ function joinAreaIfInside() {
 	const area = areaAt(me.value)
 	if (!area || meetingArea.value?.name === area.name || meetingLeftHere === area.name) return
 	meetingArea.value = area
+	if (area.has_call) fetchCallRoom(area)
+}
+
+/** The room of the call I step into comes from the server, only for someone inside (#2445). A
+ * refusal or a failure shows in the panel with "Try again"; a failure (network, server) is retried
+ * twice by itself, a refusal never: it would only be refused again. */
+let callRetry = null
+async function fetchCallRoom(area, attempt = 0) {
+	clearTimeout(callRetry)
+	const stillHere = () => meetingArea.value?.name === area.name && meetingArea.value.call_id === area.call_id
+	if (stillHere() && meetingArea.value.call_error) meetingArea.value = { ...meetingArea.value, call_error: "" }
+	try {
+		// The server checks where it sees me: my spot goes with the request.
+		const room = await call(`${API}.join_call`, { area: area.name, x: round(me.value.x), y: round(me.value.y) })
+		// Still in that area, and it was not changed meanwhile.
+		if (!stillHere()) return
+		meetingArea.value = { ...meetingArea.value, jitsi_domain: room.jitsi_domain, jitsi_room: room.jitsi_room, call_error: "" }
+	} catch (e) {
+		if (!stillHere()) return
+		const { retryIn } = joinCallFailure(e, attempt)
+		if (retryIn) {
+			callRetry = setTimeout(() => stillHere() && fetchCallRoom(meetingArea.value, attempt + 1), retryIn)
+			return
+		}
+		meetingArea.value = { ...meetingArea.value, call_error: errorText(e) || __("The call could not be joined.") }
+	}
+}
+
+function retryCallRoom() {
+	if (meetingArea.value?.has_call && !meetingArea.value.jitsi_room) fetchCallRoom(meetingArea.value)
 }
 
 function leaveMeetingIfOutside() {
@@ -2689,6 +2843,7 @@ function leaveMeetingIfOutside() {
 
 function leaveMeeting(byChoice) {
 	const left = meetingArea.value
+	clearTimeout(callRetry)
 	closeMeetingPip()
 	// Leaving the space ends the call, also in its own window (PM, 2026-11-22).
 	if (poppedOut.value) closeMeetingWindow()
@@ -2933,7 +3088,6 @@ const areaChatStyle = computed(() => (tileRects.value?.chat ? rectStyle(tileRect
 
 // --- People list (#2063) and "chat with" (list or map).
 
-const PEOPLE_KEY = "phamos_ophice_people_open"
 const SIDEBAR_KEY = "phamos_ophice_sidebar_open"
 const PEOPLE_REFRESH_MS = 15000
 const people = ref([])
@@ -2977,9 +3131,14 @@ watch(
 	{ immediate: true }
 )
 
-// Kept open (#2091); folded to the chips by default.
-const showPeople = ref(readFlag(PEOPLE_KEY, false))
-const peopleSidebar = ref(null)
+// The search: its methods (focus) and its card's room at the top (#2449).
+const mapSearch = ref(null)
+// Dragged onto the map it covers no side of it any more.
+watch(
+	() => [mapSearch.value, mapSearch.value?.moved],
+	([card, moved]) => cardInsets.track("search", moved ? "free" : "top")(card),
+	{ flush: "post" }
+)
 let peopleTimer = null
 let peopleSoon = null
 
@@ -3007,7 +3166,7 @@ function setSideCollapsed(value) {
 }
 // The cards' room at the window's sides (#2447): controls anchored left or right sit beside them.
 const rootStyle = computed(() => ({
-	"--ophice-left-inset": `${me.value ? CARD_GAP_PX * 2 + SIDE_STRIP_PX : CARD_GAP_PX}px`,
+	"--ophice-left-inset": `${CARD_GAP_PX}px`,
 	"--ophice-right-inset": `${CARD_GAP_PX * 2 + (sideShownCollapsed.value ? SIDE_STRIP_PX : SIDE_OPEN_PX)}px`,
 }))
 watch(sideCollapsed, (value) => {
@@ -3018,17 +3177,7 @@ watch(sideCollapsed, (value) => {
 	}
 })
 
-/** Keep the people list open, or fold it back to its chips (#2091). */
-function setPeoplePinned(value) {
-	showPeople.value = Boolean(value)
-	try {
-		localStorage.setItem(PEOPLE_KEY, showPeople.value ? "1" : "0")
-	} catch {
-		// private window: back to the default after a reload
-	}
-}
-
-// The strip shows everyone too (#2091), so the list is always loaded.
+// Who is online and what they show (#2063): chip details, chat menus. No list any more (#2448).
 async function loadPeople() {
 	if (!me.value) return
 	try {
@@ -3096,10 +3245,16 @@ function isOnMap(user) {
 	return Boolean(chipOnMap(user))
 }
 
+// People picked in the person search (#2448): name and picture for the selection bar, also offline.
+const searched = reactive({})
 const selectedPeople = computed(() =>
-	selectedUsers.value.map((user) => people.value.find((p) => p.user === user) || others.value.find((o) => o.user === user) || { user, full_name: user })
+	selectedUsers.value.map(
+		(user) => people.value.find((p) => p.user === user) || others.value.find((o) => o.user === user) || searched[user] || { user, full_name: user }
+	)
 )
 const selectedOnMap = computed(() => selectedUsers.value.filter(isOnMap))
+// Who of them a chat can take: no guests (they have no Raven); the server leaves out the rest.
+const selectedChatUsers = computed(() => selectedPeople.value.filter((p) => !p.guest).map((p) => p.user))
 
 /**
  * A person was clicked. `order`: the users in the list's order (for Shift ranges);
@@ -3140,6 +3295,77 @@ function onPersonClick(person, event, order = null, options = {}) {
 	selectAnchor = person.user
 	glow(person.user)
 	if (options.menu !== false) openChatWith(person, event)
+}
+
+/** A result of the search: a person's chip and menu, or a place on the map. */
+function onSearchPick(result, at) {
+	// A far pick still loading is replaced by this one: only the latest pick glows.
+	glowWhenLoaded = null
+	if (result.type === "person" || result.type === "guest") showPerson(result, at)
+	else showPlace(result)
+}
+
+// The place just picked in the search, framed for a moment.
+const foundPlace = ref(null)
+const FOUND_MS = 2600
+let foundTimer = null
+let foundCount = 0
+onBeforeUnmount(() => clearTimeout(foundTimer))
+
+/** A space, meeting area, flag or meeting point: the map glides there, zoomed so it can be seen. */
+function showPlace(place) {
+	const x = place.x + place.width / 2
+	const y = place.y + place.height / 2
+	cardInsets.measure()
+	const cam = camera()
+	const drawn = place.type === "area" ? !far.value : !middle.value
+	const zoom = zoomToShow(place, { zoom: cam.zoom.value, tile: cam.tile.value, view: cam.visible(), drawn })
+	if (zoom !== cam.zoom.value) cam.setZoom(zoom)
+	lookAt({ x, y })
+	// While I meet, the mini map is the camera; the main map goes along, as its view decides which
+	// regions are loaded (#2432).
+	if (cam !== mainCam) {
+		mainCam.followPaused.value = true
+		mainCam.centerOn(x, y)
+	}
+	foundPlace.value = { ...place, key: ++foundCount }
+	clearTimeout(foundTimer)
+	foundTimer = setTimeout(() => (foundPlace.value = null), FOUND_MS)
+}
+
+/**
+ * A person found (#2448). Online with a chip on the map: the map glides to them and their menu
+ * opens, as a click on them does. Anyone else: their menu with what works without them here (a
+ * message, their flag).
+ */
+function showPerson(person, at) {
+	searched[person.user] = { user: person.user, full_name: person.full_name, user_image: person.user_image }
+	const chip = chipOnMap(person.user)
+	if (chip) lookAt({ x: chip.x + 0.5, y: chip.y + 0.5, person: chip })
+	else if (person.presence === "online" && Number.isFinite(person.x) && Number.isFinite(person.y)) {
+		// Online, but in a part of the map this page hasn't loaded (#2432): the main map jumps
+		// there (also while I meet, when the mini map is the camera), the region watch loads that
+		// region with their chip and, from now on, their moves; applyRegions lets the chip glow.
+		cardInsets.measure()
+		mainCam.followPaused.value = true
+		mainCam.centerOn(person.x + 0.5, person.y + 0.5)
+		glowWhenLoaded = person.user
+		// Not here within a few seconds (gone offline, request failed): no glow later out of nowhere.
+		setTimeout(() => glowWhenLoaded === person.user && (glowWhenLoaded = null), GLOW_WAIT_MS)
+	}
+	onPersonClick({ ...chip, ...person }, at)
+}
+
+/** Someone's flag on the map (#2129), or null. */
+function flagOf(user) {
+	return flags.value.find((f) => f.user === user) || null
+}
+/** Fly (or beam) next to someone's flag: where to find them when they are not here. */
+function goToFlag(user, mode = "fly") {
+	const flag = flagOf(user)
+	if (!me.value || !flag) return
+	chatWith.value = null
+	travelTo(spotNear([{ x: flag.x + 0.5, y: flag.y + 0.5 }]), mode)
 }
 
 function clearSelection() {
@@ -3204,7 +3430,7 @@ function onChipContextMenu(other, event) {
 
 // Edge markers: everyone off the visible map (PM, 2026-11-23), and the meeting points. The
 // selected and the ones glowing right now stand out. The farther away, the smaller the marker.
-const EDGE_MARGIN = 24
+// They lie on the line from my chip (utils/edgeMarkers.js).
 const EDGE_GROUP_PX = 30
 // Tiles beyond the edge at which a marker reaches its smallest size.
 const EDGE_FAR_TILES = 30
@@ -3213,8 +3439,9 @@ const EDGE_MIN_SCALE_PICKED = 0.75
 
 const edgeMarkers = computed(() => {
 	if (!me.value || meetingArea.value || !tile.value) return []
-	const width = view.width
-	const height = view.height
+	// Along the edge of the part no card covers (#2449), so a marker never hides under the sidebar.
+	const part = visibleRect(view, cardInsets.insets)
+	const { width, height } = part
 	if (!width || !height) return []
 	const targets = []
 	for (const chip of others.value) {
@@ -3225,23 +3452,17 @@ const edgeMarkers = computed(() => {
 	for (const pin of visiblePins.value) {
 		targets.push({ key: `pin:${pin.by}`, kind: "pin", x: pin.x + 0.5, y: pin.y + 0.5, hue: ringHue(pin.by), title: __("Meeting point · {0}", [pin.by_name]) })
 	}
-	const cx = width / 2
-	const cy = height / 2
+	const origin = edgeOrigin(part, mainCam.toView(me.value.x + 0.5, me.value.y + 0.5))
 	const placed = []
 	for (const target of targets) {
 		const at = mainCam.toView(target.x, target.y)
-		if (at.x >= 0 && at.x <= width && at.y >= 0 && at.y <= height) continue
-		const dx = at.x - cx
-		const dy = at.y - cy
-		// Along the line from the middle of the view to them, up to the edge.
-		const reach = Math.min((cx - EDGE_MARGIN) / Math.max(Math.abs(dx), 1e-6), (cy - EDGE_MARGIN) / Math.max(Math.abs(dy), 1e-6))
-		const x = cx + dx * reach
-		const y = cy + dy * reach
+		if (isInside(part, at)) continue
+		const { x, y, angle } = edgeSpot(part, origin, at)
 		// How far beyond the edge, in tiles: the farther, the smaller.
 		const far = Math.hypot(at.x - x, at.y - y) / tile.value
 		const min = target.picked || target.kind === "pin" ? EDGE_MIN_SCALE_PICKED : EDGE_MIN_SCALE
 		const scale = Math.max(min, 1 - ((1 - min) * far) / EDGE_FAR_TILES)
-		placed.push({ ...target, at: { x, y }, angle: (Math.atan2(dy, dx) * 180) / Math.PI, far, scale })
+		placed.push({ ...target, at: { x, y }, angle, far, scale })
 	}
 	// The picked and the nearest first: they lead a group of markers that meet at the edge.
 	placed.sort((a, b) => Number(Boolean(b.picked)) - Number(Boolean(a.picked)) || a.far - b.far)
@@ -3273,6 +3494,8 @@ const edgeMarkers = computed(() => {
 
 /** Look at someone (or a pin) off the visible map: the view glides there; my next step brings it back. */
 function lookAt(target) {
+	// A card may have been dragged since it last changed size: read where the cards are now.
+	cardInsets.measure()
 	const cam = camera()
 	cam.followPaused.value = true
 	cam.springing.value = true
@@ -3328,11 +3551,15 @@ function goToPin(pin) {
 
 function travelTo(spot, mode) {
 	if (!me.value || lifting) return
+	// Someone inside an area closed to me (#2442): no way in, so no flight that stops at its wall.
+	if (inWall(walls.value, spot.x, spot.y)) {
+		toast({ title: __("You may not enter this area."), icon: "lock" })
+		return
+	}
 	chatWith.value = null
 	stopTravel()
 	stopWalk()
 	backFromStatus()
-	peopleSidebar.value?.fold()
 	held.clear()
 	tapped.clear()
 	jump = null
@@ -3448,7 +3675,7 @@ function pinStyle(pin) {
 	return {
 		width: `${tile.value}px`,
 		height: `${tile.value}px`,
-		transform: `translate(${pin.x * tile.value}px, ${pin.y * tile.value}px)`,
+		transform: atTile(pin.x, pin.y),
 		"--pin-hue": ringHue(pin.by),
 	}
 }
@@ -3585,12 +3812,19 @@ function nameOf(user) {
 
 function setAreas(list) {
 	areas.value = list || []
+	// An area just closed to me (#2442): the people inside are no longer mine to see.
+	if (walls.value.length) others.value = others.value.filter((o) => o.dummy || !inWall(walls.value, o.x, o.y))
 	// The area I am meeting in was changed or deleted by someone.
 	if (meetingArea.value) {
 		const same = areas.value.find((a) => a.name === meetingArea.value.name)
-		if (!same || same.jitsi_room !== meetingArea.value.jitsi_room || same.jitsi_domain !== meetingArea.value.jitsi_domain) {
+		if (!same || same.call_id !== meetingArea.value.call_id || same.jitsi_domain !== meetingArea.value.jitsi_domain) {
+			// A popped-out call would stay in the old room.
+			if (poppedOut.value) {
+				closeMeetingWindow()
+				poppedOut.value = null
+			}
 			meetingArea.value = null
-		} else meetingArea.value = same
+		} else meetingArea.value = { ...same, jitsi_room: meetingArea.value.jitsi_room, call_error: meetingArea.value.call_error }
 	}
 }
 
@@ -3613,6 +3847,8 @@ async function saveArea(values) {
 			...("raven_channel" in values ? { raven_channel: values.raven_channel || "" } : {}),
 			// Only from the dialog (#2439): moving or resizing keeps the dates.
 			...("start_date" in values ? { start_date: values.start_date || "", end_date: values.end_date || "" } : {}),
+			// Only from the dialog, for who may change it (#2442): moving or resizing keeps who may enter.
+			...(values.access ? { who_may_enter: values.access.who, enter_roles: JSON.stringify(values.access.roles || []) } : {}),
 		})
 	} catch (e) {
 		throw new Error(errorText(e) || __("The area could not be saved."))
@@ -3653,7 +3889,8 @@ const statusOpen = ref(false)
 const statusAt = ref(null)
 const statusMenuStyle = computed(() => ({
 	left: `${Math.max(8, Math.min(window.innerWidth - 336, statusAt.value.x + 12))}px`,
-	top: `${Math.max(8, Math.min(window.innerHeight - 480, statusAt.value.y + 12))}px`,
+	// Taller with the two settings below (#2448): it scrolls inside when the window is short.
+	top: `${Math.max(8, Math.min(window.innerHeight - 600, statusAt.value.y + 12))}px`,
 }))
 
 function toggleStatus(event) {
@@ -3688,7 +3925,10 @@ function tagStyle(chip) {
 
 // --- Channel spaces: a space's Raven channel on the map, in a chat box.
 
-const channelChats = useChannelSpaces(socket)
+const channelChats = useChannelSpaces(socket, {
+	me: () => me.value,
+	watching: () => !document.hidden && Boolean(channelOpen.value || meetingArea.value?.has_channel),
+})
 // Spaces with a Raven channel, of any kind.
 // Only those whose channel I may read (the server lists those): no empty box for the others.
 const channelAreas = computed(() => areas.value.filter((a) => a.has_channel && channelChats.spaces.value[a.name]))
@@ -3703,6 +3943,23 @@ const iAmInChannelSpace = computed(() => Boolean(myChannelSpace.value))
 const shownChannel = computed(() => (myChannelSpace.value && channelChats.spaces.value[myChannelSpace.value.name]) || null)
 const shownMessages = computed(() => shownChannel.value?.messages || [])
 const shownTitle = computed(() => shownChannel.value?.title || "")
+/** Someone in a chat's list of people, as PersonChip shows them: with their status while on the map. */
+function chatPerson(person) {
+	const chip = person.user === me.value?.user ? me.value : others.value.find((o) => o.user === person.user)
+	const online = Boolean(chip) && !chip.offline
+	return { user: person.user, full_name: person.full_name, image: person.user_image, online, status: (online && chip.status) || null }
+}
+// Who stands in the channel space with me, me last.
+const peopleHere = computed(() => {
+	const space = myChannelSpace.value
+	if (!space) return []
+	return [...others.value, me.value].filter((chip) => chip && !chip.offline && channelSpaceOf(chip)?.name === space.name).map(chatPerson)
+})
+/** A click on them in the list: as on their chip on the map. */
+function onChatPersonClick(person, event) {
+	const chip = others.value.find((o) => o.user === person.user)
+	onPersonClick(chip || { user: person.user, full_name: person.full_name, user_image: person.image }, event)
+}
 /** The open thread, if it belongs to this space's chat. */
 const threadIn = (area) => (area && channelChats.thread.value?.area === area ? channelChats.thread.value : null)
 // Out of the space (or into another): its open thread closes with it.
@@ -3714,12 +3971,42 @@ watch(
 	}
 )
 const sendToChannel = (text) => (shownChannel.value ? channelChats.send(shownChannel.value.area, text) : false)
-// A channel space drawn, renamed or removed: load the chats again.
+// A channel space drawn, given a channel, renamed or removed: load the chats again. Asks the areas,
+// not the loaded chats: a new one isn't among those yet.
 watch(
-	() => channelAreas.value.map((a) => `${a.name}:${a.title}`).join(),
-	(now, before) => before !== undefined && channelChats.reload()
+	() => areas.value.filter((a) => a.has_channel).map((a) => `${a.name}:${a.title}`).join(),
+	() => channelChats.reload()
 )
 onBeforeUnmount(() => channelChats.stop())
+// The chat with the people selected (#2467): any Raven channel I may read, in its own box.
+const selectionChat = useSelectionChat(socket, { me: () => me.value })
+onBeforeUnmount(() => selectionChat.stop())
+// The list of chats shared with them (#2468); it goes when the selection goes.
+const sharedChatsOpen = ref(false)
+watch(
+	() => selectedChatUsers.value.length,
+	(count) => !count && (sharedChatsOpen.value = false)
+)
+// A row opens that chat in the box; none (the empty list's button): the chat of exactly us.
+function openSharedChat(channel) {
+	sharedChatsOpen.value = false
+	if (channel) selectionChat.openChannel(channel)
+	else selectionChat.open(selectedChatUsers.value)
+}
+
+// Whether guests see my name and photo (#2443): off by default, from the status menu.
+const nameToGuests = ref(false)
+// Only offered while guests walk the open floor (Ophice Settings).
+const guestsOpenFloor = ref(false)
+async function setNameToGuests(on) {
+	nameToGuests.value = on
+	try {
+		await call(`${API}.set_name_to_guests`, { on: on ? 1 : 0 })
+	} catch (e) {
+		nameToGuests.value = !on
+		toast.error(errorText(e) || __("The setting could not be saved."))
+	}
+}
 
 async function saveStatus(values) {
 	try {
@@ -3907,11 +4194,20 @@ function heartbeat() {
 	if (!me.value) return
 	const first = !beatOnce
 	beatOnce = true
-	call(`${API}.heartbeat`, { x: round(me.value.x), y: round(me.value.y) })
+	const sent = { x: round(me.value.x), y: round(me.value.y) }
+	call(`${API}.heartbeat`, sent)
 		.then((chip) => {
 			// Back on the map after dropping off (sleep, lost connection): beamed in again. The
 			// first beat after loading is the beam the page already showed.
 			if (chip?.beam && !first && me.value && !beams[me.value.user]) playBeam(me.value.user)
+			// The server put my chip elsewhere: an area closed to me while I stood in it (#2442).
+			// Compared with what was sent, not where the chip is now: it may have walked on meanwhile.
+			if (chip && me.value && (Math.abs(chip.x - sent.x) > 0.01 || Math.abs(chip.y - sent.y) > 0.01)) {
+				me.value.x = chip.x
+				me.value.y = chip.y
+				camera().followChip(me.value.x, me.value.y)
+				leaveMeetingIfOutside()
+			}
 		})
 		.catch(() => {})
 	pruneOthers()
@@ -4218,9 +4514,13 @@ function jumpStep(dt) {
 }
 
 function moveTo(x, y) {
-	me.value.x = Math.max(0, Math.min(me.value.cols - 1, x))
-	me.value.y = Math.max(0, Math.min(me.value.rows - 1, y))
+	const to = { x: Math.max(0, Math.min(me.value.cols - 1, x)), y: Math.max(0, Math.min(me.value.rows - 1, y)) }
+	// Areas closed to me (#2442) are walls: the chip stops at their edge or slides along it.
+	const spot = throughWalls(walls.value, me.value, to)
+	me.value.x = spot.x
+	me.value.y = spot.y
 }
+
 
 function tick(now) {
 	let dt = Math.min(0.05, (now - lastTime) / 1000)
@@ -4247,6 +4547,7 @@ function tick(now) {
 	if (jump) {
 		moving.value = true
 		jumpStep(dt)
+		camera().followChip(me.value.x, me.value.y, { dt })
 		scheduleSave()
 		queueMove()
 		checkEncounters()
@@ -4264,12 +4565,14 @@ function tick(now) {
 		const x = rawX < 0 ? maxX : rawX > maxX ? 0 : rawX
 		const y = rawY < 0 ? maxY : rawY > maxY ? 0 : rawY
 		const wrapped = x !== rawX || y !== rawY
-		// Other chips are no obstacle (#2356): walk over them.
-		me.value.x = x
-		me.value.y = y
+		// Other chips are no obstacle (#2356): walk over them. Closed areas are (#2442).
+		// A wrap into a wall does not happen: the chip stays at the edge.
+		const spot = wrapped && inWall(walls.value, x, y) ? { x: me.value.x, y: me.value.y } : throughWalls(walls.value, me.value, { x, y })
+		me.value.x = spot.x
+		me.value.y = spot.y
 		// The view follows my chip near its edge (#2089); after a wrap it jumps to the other side.
 		if (wrapped) camera().place(me.value.x, me.value.y)
-		else camera().followChip(me.value.x, me.value.y)
+		else camera().followChip(me.value.x, me.value.y, { dt })
 		scheduleSave()
 		queueMove()
 		checkEncounters()
@@ -4287,8 +4590,11 @@ function walkFrame(dt) {
 	// Other chips are no obstacle (#2356): the walk goes over them.
 	const result = walkStep(me.value, target, (walkRun ? SHIFT_SPEED : SPEED) * dt)
 	moving.value = !result.arrived
+	const before = { x: me.value.x, y: me.value.y }
 	moveTo(result.x, result.y)
-	camera().followChip(me.value.x, me.value.y)
+	// Ran into a closed area (#2442): the walk ends at its wall.
+	if (!result.arrived && me.value.x === before.x && me.value.y === before.y) result.arrived = true
+	camera().followChip(me.value.x, me.value.y, { dt })
 	scheduleSave()
 	queueMove()
 	checkEncounters()
@@ -4331,6 +4637,7 @@ function measure() {
 
 onMounted(async () => {
 	channelChats.start()
+	selectionChat.start()
 	measure()
 	resizeObserver = new ResizeObserver(measure)
 	if (stage.value) resizeObserver.observe(stage.value)
@@ -4364,6 +4671,8 @@ onMounted(async () => {
 		canEditMap.value = Boolean(data.can_edit_map)
 		autoCockpit.value = data.auto_cockpit !== false
 		encounterDelay = encounterDelayMs(data.encounter_delay)
+		nameToGuests.value = Boolean(data.name_to_guests)
+		guestsOpenFloor.value = Boolean(data.guests_open_floor)
 		for (const notice of data.notices || []) upsertNotice(notice)
 		pins.value = data.pins || []
 		flags.value = data.flags || []
@@ -4452,6 +4761,27 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+/* The bars at the top while building or claiming (#2436, #2437): between the person search (16rem)
+   and the sidebar, never under them. */
+.ophice-edit-bar {
+	--bar-left: calc(var(--ophice-left-inset) * 2 + 16rem);
+	left: var(--bar-left);
+	right: var(--ophice-right-inset);
+	margin-inline: auto;
+	width: max-content;
+	max-width: calc(100% - var(--bar-left) - var(--ophice-right-inset));
+}
+@media (max-width: 799px) {
+	/* No room beside the search: below it. */
+	.ophice-edit-bar {
+		--bar-left: var(--ophice-left-inset);
+		top: 3.75rem;
+	}
+	/* Beside its buttons the hint would be a column of single words. */
+	.ophice-edit-hint {
+		display: none;
+	}
+}
 /* The chat column's resize edge (#2414): shows on hover. */
 .meeting-column-resize {
 	border-radius: 9999px;
@@ -4542,11 +4872,10 @@ onBeforeUnmount(() => {
 	left: 0;
 	will-change: transform;
 }
-/* The middle level of detail (#2431): a chip is a dot in the person's colour, at least 6 px. */
+/* The middle level of detail (#2431): a chip is a dot in the person's colour (width: dotPx). */
 .ophice-dot {
 	/* The chip may be only 2 px wide here: the dot keeps its size and stays round. */
 	flex: none;
-	width: max(6px, 55%);
 	aspect-ratio: 1;
 	border-radius: 999px;
 	background: hsl(var(--ring-hue, 210) 65% 45%);
@@ -4672,7 +5001,8 @@ onBeforeUnmount(() => {
 	border-color: rgba(74, 222, 128, 0.95);
 	background: rgba(34, 197, 94, 0.24);
 }
-/* Other chips arrive about 8 times a second: glide between the updates. */
+/* Other chips arrive about 8 times a second: glide between the updates. Their transform is in
+   tiles (atTile), so zooming starts no glide. */
 .ophice-chip--remote {
 	transition: transform 130ms linear;
 }

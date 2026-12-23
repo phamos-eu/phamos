@@ -16,6 +16,40 @@ export const FAR_TILE_PX = 10
 export const RUBBER_MAX = 80
 export const RUBBER_FACTOR = 0.35
 
+// My own chip is this much bigger than everyone else's, at every zoom (PM, 2026-12-23): I find
+// myself at a glance. The ring around it still fits the conversation circle (2 tiles, #2056),
+// which is the same for everyone.
+export const MY_CHIP_FACTOR = 1.4
+
+// Tiles are whole 1/64 px: browsers lay boxes out in these steps, so a tile, and a chip placed in
+// tiles (`atTile`), is drawn exactly where the map puts it, also 100 tiles from the corner.
+export const TILE_STEPS = 64
+
+/**
+ * The transform that puts a box `span` tiles wide and high at (x, y), in tiles. In percent of the
+ * box, not in px: when the map zooms, only the box's size changes and the chip is in place at once.
+ * A chip that glides to where it moved (a CSS transition on `transform`) then glides only when it
+ * walks; in px every zoom step started a glide, and the chips trailed behind the map.
+ */
+export function atTile(x, y, span = 1) {
+	return `translate(${(x / span) * 100}%, ${(y / span) * 100}%)`
+}
+
+/** The width of a chip's avatar on a tile of `tile` px; `mine`: my own chip. */
+export function chipPx(tile, mine = false) {
+	return tile * 0.8 * (mine ? MY_CHIP_FACTOR : 1)
+}
+
+/** The same at the middle level of detail (#2431): a dot, at least 6 px for the others. */
+export function dotPx(tile, mine = false) {
+	return Math.max(6, tile * 0.55) * (mine ? MY_CHIP_FACTOR : 1)
+}
+
+/** The same on the mini map (#2074): a dot, at least 7 px for the others. */
+export function miniChipPx(tile, mine = false) {
+	return Math.max(7, tile * 0.9) * (mine ? MY_CHIP_FACTOR : 1)
+}
+
 /** Half-tile steps, as the spaces use (#2067). */
 export function snapHalf(value) {
 	return Math.round(value * 2) / 2
@@ -42,7 +76,8 @@ export function fitZoom(viewWidth, viewHeight, canvasWidth, canvasHeight, baseTi
  * a window that shows today's map with small tiles keeps it as it was.
  */
 export function detailLevel(tile, zoom) {
-	if (!(zoom < ZOOM_MIN && tile > 0)) return "close"
+	// In whole percents, as the zoom is shown: "100 %" is always the standard view.
+	if (!(Math.round(zoom * 100) < ZOOM_MIN * 100 && tile > 0)) return "close"
 	if (tile < FAR_TILE_PX) return "far"
 	return tile < DETAIL_TILE_PX ? "middle" : "close"
 }
@@ -64,11 +99,11 @@ export function fitTile(width, height, cols, rows, pad = 16, min = 4) {
 
 /**
  * The tile that makes the whole map (canvas rows) exactly as tall as the view, rounded up to the
- * next 1/100 px so no dark line is left at the bottom: the map always fills top to bottom.
+ * next 1/64 px so no dark line is left at the bottom: the map always fills top to bottom.
  */
 export function fillHeightTile(height, rows, min = 4) {
 	if (!height || !rows) return 0
-	return Math.max(min, Math.ceil((height / rows) * 100) / 100)
+	return Math.max(min, Math.ceil((height / rows) * TILE_STEPS) / TILE_STEPS)
 }
 
 /** An image of this ratio covering the grid, centred: { left, top, width, height } in tiles. */

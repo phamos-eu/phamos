@@ -15,13 +15,7 @@
 		data-testid="person-chats"
 		tabindex="-1"
 	>
-		<div
-			v-for="edge in EDGES"
-			:key="edge"
-			:class="['person-chats__resize', `person-chats__resize--${edge}`]"
-			:data-testid="`person-chats-resize-${edge}`"
-			@pointerdown.prevent="startResize($event, edge)"
-		/>
+		<WindowEdges @start="startResize" />
 		<!-- Which chat -->
 		<nav class="flex w-48 flex-shrink-0 flex-col border-r border-outline-gray-2 p-2" :aria-label="__('Chats')">
 			<div class="flex cursor-move select-none items-center gap-2 px-1.5 pb-2" data-testid="person-chats-drag" @pointerdown="startMove">
@@ -110,8 +104,10 @@ import { computed, onBeforeUnmount, onMounted, ref } from "vue"
 import { call, FeatherIcon } from "frappe-ui"
 import ChannelChat from "@spa/components/ChannelChat.vue"
 import PersonChip from "@spa/components/PersonChip.vue"
+import WindowEdges from "@spa/components/WindowEdges.vue"
 import { useConversation } from "@spa/composables/useConversation.js"
 import { __ } from "@spa/utils/i18n.js"
+import { resizedBox } from "@spa/utils/windowBox.js"
 
 const props = defineProps({
 	/** The cockpit's key (phamos.api.cockpit_chat names it in every call) */
@@ -137,8 +133,7 @@ const RIGHT = 15 * 16 + 24 // the people list and the page's padding
 const LEFT = 16 * 16 // the cockpit's sidebar
 const MIN_W = 420
 const MIN_H = 300
-const STORE = "phamos.cockpitChat.chatsWindow"
-const EDGES = ["n", "s", "e", "w", "ne", "nw", "se", "sw"]
+const STORE = "phamos-cockpit-chats-window"
 
 function firstBox() {
 	const room = window.innerWidth - RIGHT - LEFT
@@ -204,20 +199,7 @@ function startMove(event) {
 }
 function startResize(event, edge) {
 	if (event.button !== 0) return
-	follow(event, (b, dx, dy) => {
-		let { left, top, width, height } = b
-		if (edge.includes("e")) width = Math.max(MIN_W, b.width + dx)
-		if (edge.includes("s")) height = Math.max(MIN_H, b.height + dy)
-		if (edge.includes("w")) {
-			width = Math.max(MIN_W, b.width - dx)
-			left = b.left + b.width - width
-		}
-		if (edge.includes("n")) {
-			height = Math.max(MIN_H, b.height - dy)
-			top = b.top + b.height - height
-		}
-		return { left, top, width, height }
-	})
+	follow(event, (b, dx, dy) => resizedBox(b, edge, dx, dy, { width: MIN_W, height: MIN_H }))
 }
 function onResizeWindow() {
 	box.value = inside(box.value)
@@ -304,39 +286,3 @@ onBeforeUnmount(() => {
 	window.removeEventListener("resize", onResizeWindow)
 })
 </script>
-
-<style scoped>
-.person-chats__resize {
-	position: absolute;
-	z-index: 10;
-}
-.person-chats__resize--n,
-.person-chats__resize--s {
-	left: 8px;
-	right: 8px;
-	height: 6px;
-	cursor: ns-resize;
-}
-.person-chats__resize--e,
-.person-chats__resize--w {
-	top: 8px;
-	bottom: 8px;
-	width: 6px;
-	cursor: ew-resize;
-}
-.person-chats__resize--n { top: 0; }
-.person-chats__resize--s { bottom: 0; }
-.person-chats__resize--e { right: 0; }
-.person-chats__resize--w { left: 0; }
-.person-chats__resize--ne,
-.person-chats__resize--nw,
-.person-chats__resize--se,
-.person-chats__resize--sw {
-	width: 12px;
-	height: 12px;
-}
-.person-chats__resize--ne { top: 0; right: 0; cursor: nesw-resize; }
-.person-chats__resize--sw { bottom: 0; left: 0; cursor: nesw-resize; }
-.person-chats__resize--nw { top: 0; left: 0; cursor: nwse-resize; }
-.person-chats__resize--se { bottom: 0; right: 0; cursor: nwse-resize; }
-</style>
