@@ -1673,6 +1673,8 @@ def open_encounter(with_user):
 			name = doc.name
 	# Locking read again: this transaction's snapshot may predate the other page's commit.
 	payload = _encounter_payload(_require_party(name, for_update=True))
+	# Now they have met (#2485): the fog hides neither from the other any more.
+	ophice_fog.meet(me, with_user)
 	# Chats start on a key press now (standing next to someone), not by walking past: tell the
 	# other page, so its bubble opens without a key press there.
 	frappe.publish_realtime(EVENT_STARTED, {"encounter": name, "with": me}, user=with_user, after_commit=True)

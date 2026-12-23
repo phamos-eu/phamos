@@ -1,16 +1,18 @@
 # Copyright (c) 2026, phamos.eu and contributors
 # For license information, please see license.txt
 
-"""Fog of war on the Ophice map (phamos/phamos#2090): places a person has not been to stay covered.
+"""Fog of war on the Ophice map (phamos/phamos#2090): places a person has not been to stay covered,
+and people they have not met yet stay hidden (#2485).
 
 The page draws the fog and clears it as the chip walks; it sends the newly cleared blocks here now
 and then. The fog is only for looks: who may enter an area is decided by ophice_access.
 
 Personal data (an indirect trace of where someone walked), so as little as possible:
 - one row per person (Ophice Fog), which no role may read; a page only ever gets its own user's;
-- coarse blocks of BLOCK x BLOCK tiles, without times or order;
+- coarse blocks of BLOCK x BLOCK tiles and the names of who they met, without times or order;
 - nothing is recorded while the fog is off (Ophice Settings) or lifted (per person);
-- the row goes when the person leaves (user disabled or deleted).
+- the row, and their name in the others' rows, goes when the person leaves (user disabled or
+  deleted).
 """
 
 import json
@@ -98,13 +100,14 @@ def land(record):
 
 def _row(user, for_update=False):
 	return frappe.db.get_value(
-		FOG_DOCTYPE, {"user": user}, ["name", "cleared", "lifted"], as_dict=True, for_update=for_update
+		FOG_DOCTYPE, {"user": user}, ["name", "cleared", "met", "lifted"], as_dict=True, for_update=for_update
 	)
 
 
 def _first_row(user):
-	"""The first time under the fog: only the ground around where the chip stood last is clear."""
-	at = _ophice()._stored_position()
+	"""The first time under the fog: only the ground around where the chip stood last is clear, and
+	nobody is met (earlier encounters do not count, #2090)."""
+	at = _ophice()._stored_position() if user == frappe.session.user else None
 	doc = {"doctype": FOG_DOCTYPE, "user": user, "cleared": encode(circle(at["x"], at["y"], radius()) if at else 0)}
 	frappe.db.savepoint("ophice_fog")
 	try:
@@ -132,6 +135,62 @@ def _home(user, spaces):
 	return bits
 
 
+def _met(row):
+	try:
+		met = json.loads(row.met or "[]")
+	except ValueError:
+		met = []
+	return set(met) if isinstance(met, list) else set()
+
+
+def _colleagues(user):
+	"""My own team counts as met from the start; looked up each time, so it follows the teams."""
+	teams = ophice_spaces._teams_of(user)
+	if not teams:
+		return set()
+	employees = set(
+		frappe.get_all("Team Members", filters={"parenttype": "Team", "parent": ("in", list(teams))}, pluck="employee")
+	)
+	for team in frappe.get_all("Team", filters={"name": ("in", list(teams))}, fields=["team_lead", "co_team_lead"]):
+		employees.update((team.team_lead, team.co_team_lead))
+	employees.discard(None)
+	if not employees:
+		return set()
+	users = frappe.get_all(
+		"Employee", filters={"name": ("in", list(employees)), "status": "Active", "user_id": ("is", "set")}, pluck="user_id"
+	)
+	return set(users) - {user}
+
+
+def known_people():
+	"""Who the session user may see anywhere on the map, or None when that is everyone (no fog, or
+	lifted). For the search."""
+	if not is_on():
+		return None
+	user = frappe.session.user
+	row = _row(user)
+	if row and row.lifted:
+		return None
+	return (_met(row) if row else set()) | _colleagues(user) | {user}
+
+
+def meet(*users):
+	"""These people stand together and their chat opened: from now on they see each other's chip,
+	flag and edge marker."""
+	if not is_on():
+		return
+	# Always in the same order, so two pages opening the same chat never wait for each other.
+	for user in sorted(users):
+		others = set(users) - {user}
+		row = _row(user) or _first_row(user)
+		if row.lifted or others <= _met(row):
+			continue
+		row = _row(user, for_update=True)
+		frappe.db.set_value(
+			FOG_DOCTYPE, row.name, "met", json.dumps(sorted(_met(row) | others)), update_modified=False
+		)
+
+
 def for_page(spaces):
 	"""The session user's fog for the map, or None while the fog is off. Call it before the chip's
 	stored position changes: the first time, the ground around it is clear."""
@@ -141,6 +200,7 @@ def for_page(spaces):
 	row = _row(user) or _first_row(user)
 	return {
 		"cleared": encode(decode(row.cleared) | _home(user, spaces)),
+		"met": sorted(_met(row) | _colleagues(user)),
 		"lifted": bool(row.lifted),
 		"radius": radius(),
 	}
@@ -194,6 +254,13 @@ def set_fog_lifted(lifted):
 
 def forget(user):
 	frappe.db.delete(FOG_DOCTYPE, {"user": user})
+	# And their name in what the others keep. A rough filter first (`_` matches any character), then
+	# the real check.
+	for name in frappe.get_all(FOG_DOCTYPE, filters={"met": ("like", f"%{user}%")}, pluck="name"):
+		row = frappe.db.get_value(FOG_DOCTYPE, name, ["name", "met"], as_dict=True, for_update=True)
+		met = _met(row) if row else set()
+		if user in met:
+			frappe.db.set_value(FOG_DOCTYPE, name, "met", json.dumps(sorted(met - {user})), update_modified=False)
 
 
 def on_user_update(doc, method=None):

@@ -8,7 +8,8 @@
  "field_order": [
   "user",
   "lifted",
-  "cleared"
+  "cleared",
+  "met"
  ],
  "fields": [
   {
@@ -34,12 +35,19 @@
    "fieldtype": "Long Text",
    "label": "Cleared",
    "read_only": 1
+  },
+  {
+   "description": "The people this person has met on the map (a sorted list of users). No times, no order.",
+   "fieldname": "met",
+   "fieldtype": "Long Text",
+   "label": "Met",
+   "read_only": 1
   }
  ],
  "in_create": 1,
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-24 00:00:00.000000",
+ "modified": "2026-12-24 01:00:00.000000",
  "modified_by": "Administrator",
  "module": "Ophice",
  "name": "Ophice Fog",

@@ -711,15 +711,21 @@ def personal_space_of(user=None):
 	return rows[0] if rows else None
 
 
-def _team_spaces_of(user):
+def _teams_of(user):
+	"""The teams a user is in or leads (names, a set)."""
 	employee = frappe.db.get_value("Employee", {"user_id": user, "status": "Active"}, "name")
 	if not employee:
-		return []
+		return set()
 	teams = set(
 		frappe.get_all("Team Members", filters={"parenttype": "Team", "employee": employee}, pluck="parent")
 	)
 	teams.update(frappe.get_all("Team", filters={"team_lead": employee}, pluck="name"))
 	teams.update(frappe.get_all("Team", filters={"co_team_lead": employee}, pluck="name"))
+	return teams
+
+
+def _team_spaces_of(user):
+	teams = _teams_of(user)
 	if not teams:
 		return []
 	return frappe.get_all(

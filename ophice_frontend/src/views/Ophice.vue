@@ -453,7 +453,7 @@
 					:style="{ left: `${space.x * tile}px`, top: `${space.y * tile}px`, width: `${space.width * tile}px`, height: `${space.height * tile}px` }"
 					data-testid="space-image"
 				/>
-				<FarLayer v-if="far" :spaces="foggy ? farTiles.filter(fog.shows) : farTiles" :tile="tile" />
+				<FarLayer v-if="far" :spaces="shownFarTiles" :tile="tile" />
 				<SpaceLayer
 					v-if="!far"
 					:spaces="shownSpaces"
@@ -524,7 +524,7 @@
 					:data-contact="chip.contact ? '1' : '0'"
 				/>
 				<div
-					v-for="other in others"
+					v-for="other in shownOthers"
 					:key="other.user"
 					class="ophice-chip ophice-chip--remote absolute flex cursor-pointer items-center justify-center"
 					:class="{ 'ophice-chip--lift': lifts[other.user] }"
@@ -943,7 +943,7 @@
 			:cols="me.cols"
 			:rows="me.rows"
 			:me="me"
-			:others="others"
+			:others="shownOthers"
 			:areas="shownAreas"
 			:fog="fog.active.value ? fog.cleared.value : null"
 			:background="background"
@@ -1681,7 +1681,7 @@ function serverMessages(data) {
 // show as touching circles too).
 const perimeterList = computed(() => {
 	if (!me.value) return []
-	const chips = [{ ...me.value, mine: true }, ...others.value.map((o) => ({ ...o, mine: false }))]
+	const chips = [{ ...me.value, mine: true }, ...shownOthers.value.map((o) => ({ ...o, mine: false }))]
 	return chips.map((chip) => ({
 		user: chip.user,
 		x: chip.x,
@@ -2397,6 +2397,8 @@ function checkEncounters() {
 	if (!me.value) return
 	for (const other of others.value) {
 		const distance = distanceTo(other)
+		// Guests have no chat bubble: standing next to one is meeting them, until this page closes.
+		if (other.guest && distance < ENCOUNTER_DISTANCE) fog.meet(other.user)
 		// Chats don't open by walking past: they open when the keys are let go (chatOnStop) or
 		// when the other person starts one (onEncounterStarted).
 		if (distance > PART_DISTANCE) {
@@ -2442,6 +2444,8 @@ async function openBubble(other, { focus = false, fromPeer = false, answer = fal
 		bubble.messages = data.messages || []
 		bubble.video = data.video || null
 		encounterByUser.set(other.user, data.encounter)
+		// We have met (#2485): the fog hides them from me no longer (open_encounter keeps it).
+		fog.meet(other.user)
 		// Met again before the chat burned: it goes on.
 		delete notices[data.encounter]
 	} catch (e) {
@@ -2513,6 +2517,8 @@ const unlockAudio = () => encounterAlert.unlock()
 
 // The other person started the chat (open_encounter tells this page): open it here too.
 function onEncounterStarted(message) {
+	// Met (#2485), also when no chat opens here (in a cockpit): the server keeps it for both.
+	fog.meet(message?.with)
 	// Away or be right back (#2168): nothing opens, no call (the server refuses it too).
 	if (me.value?.status) return
 	const other = others.value.find((o) => o.user === message?.with)
@@ -3282,9 +3288,9 @@ function glow(user) {
 	}, GLOW_MS)
 }
 
-/** The chip of someone on the map right now (not away with the page closed). */
+/** The chip of someone I see on the map right now (not away with the page closed, not in the fog). */
 function chipOnMap(user) {
-	return others.value.find((o) => o.user === user && !o.offline) || null
+	return shownOthers.value.find((o) => o.user === user && !o.offline) || null
 }
 function isOnMap(user) {
 	return Boolean(chipOnMap(user))
@@ -3403,7 +3409,7 @@ function showPerson(person, at) {
 
 /** Someone's flag on the map (#2129), or null. */
 function flagOf(user) {
-	return flags.value.find((f) => f.user === user) || null
+	return shownFlags.value.find((f) => f.user === user) || null
 }
 /** Fly (or beam) next to someone's flag: where to find them when they are not here. */
 function goToFlag(user, mode = "fly") {
@@ -3496,7 +3502,8 @@ const edgeMarkers = computed(() => {
 	const mine = me.value
 	targets.push({ key: mine.user, kind: "me", x: mine.x + 0.5, y: mine.y + 0.5, person: mine, picked: true, title: __("You are over there: click for your menu") })
 	for (const chip of others.value) {
-		if (chip.offline) continue
+		// Never someone I have not met (#2485): the marker would tell where they are.
+		if (chip.offline || !fog.knows(chip.user)) continue
 		const picked = selectedSet.value.has(chip.user) || Boolean(glows[chip.user])
 		targets.push({ key: chip.user, kind: "person", x: chip.x + 0.5, y: chip.y + 0.5, person: chip, picked, title: chip.full_name })
 	}
@@ -3705,7 +3712,8 @@ async function removePin() {
 }
 
 function positionOf(user) {
-	return user === me.value?.user ? me.value : chipOnMap(user)
+	// Also someone I have not met (#2485): the pin counts them as arrived.
+	return user === me.value?.user ? me.value : others.value.find((o) => o.user === user && !o.offline) || null
 }
 function everyoneArrived(pin) {
 	return pin.users.every((user) => {
@@ -3969,7 +3977,7 @@ let statusClearing = null
 
 const statusChips = computed(() => {
 	if (!me.value) return []
-	return [me.value, ...others.value].filter((chip) => chip.status)
+	return [me.value, ...shownOthers.value].filter((chip) => chip.status)
 })
 
 function tagStyle(chip) {
@@ -4539,8 +4547,18 @@ const fog = useFog({
 const foggy = computed(() => fog.active.value && !editingAreas.value && !adjustingBackground.value && !claimSpot.value)
 const shownSpaces = computed(() => (foggy.value ? spaces.value.filter(fog.shows) : spaces.value))
 const shownAreas = computed(() => (foggy.value ? areas.value.filter(fog.shows) : areas.value))
-const shownFlags = computed(() =>
-	foggy.value ? flags.value.filter((f) => f.user === me.value?.user || fog.isClear(f.x + 0.5, f.y + 0.5)) : flags.value
+// People (#2485): whom I have met I see everywhere, also in the fog, and their flag. Anyone else only
+// inside my circle, or in the same area as me (there we meet and talk). Their chips stay in `others`,
+// so chats and walking around them work as ever.
+const shownOthers = computed(() => {
+	if (!fog.active.value) return others.value
+	const mine = me.value && areaAt(me.value)
+	return others.value.filter((o) => fog.sees(o) || (mine && areaAt(o)?.name === mine.name))
+})
+const shownFlags = computed(() => (fog.active.value ? flags.value.filter((f) => f.user === me.value?.user || fog.knows(f.user)) : flags.value))
+// How many people are in a space I have not cleared is not mine to know yet.
+const shownFarTiles = computed(() =>
+	foggy.value ? farTiles.value.filter(fog.shows).map((s) => (fog.isAllClear(s) ? s : { ...s, people: null })) : farTiles.value
 )
 /** "Lift the fog" in my menu: the whole map, or back to how far I got. */
 async function setFogLifted(on) {

@@ -10,6 +10,7 @@ import frappe
 from phamos.api import ophice
 from phamos.api import ophice_access as access
 from phamos.api import ophice_fog as fog
+from phamos.api import ophice_search
 from phamos.api import ophice_spaces
 
 # The module, not its classes: their own tests would run here a second time.
@@ -125,3 +126,58 @@ class OphiceFogTestCase(_FogBase):
 		self.assertIn("phamos.api.ophice_fog.on_user_trash", fog_hooks["on_trash"])
 		fog.on_user_trash(frappe.get_doc("User", self.B))
 		self.assertEqual(frappe.db.count(fog.FOG_DOCTYPE), 0)
+
+
+class OphiceFogPeopleTestCase(_FogBase):
+	"""People stay hidden until we have met (#2485)."""
+
+	def _met(self, user):
+		# Not get_space: coming in moves the chips the base class put next to each other.
+		frappe.set_user(user)
+		return fog.for_page(ophice_spaces.spaces())["met"]
+
+	def _found(self, user, name):
+		frappe.set_user(user)
+		return {(r["type"], r.get("user") or r["name"]): r for r in ophice_search.search_map(name)}
+
+	def test_met_once_the_chat_opened_for_both(self):
+		self.assertEqual((self._met(self.A), self._met(self.B)), ([], []))
+		self._open(self.A, self.B)
+		self.assertEqual((self._met(self.A), self._met(self.B), self._met(self.C)), ([self.B], [self.A], []))
+		# Again: nothing twice.
+		self._open(self.B, self.A)
+		self.assertEqual(self._met(self.A), [self.B])
+
+	def test_off_or_lifted_nothing_is_kept(self):
+		self._met(self.B)
+		fog.set_fog_lifted(1)
+		self._open(self.A, self.B)
+		self.assertEqual((self._met(self.A), self._met(self.B)), ([self.B], []))
+		frappe.db.set_single_value(ophice_spaces.SETTINGS_DOCTYPE, "fog", 0)
+		frappe.db.delete(fog.FOG_DOCTYPE)
+		self._open(self.A, self.B)
+		self.assertEqual(frappe.db.count(fog.FOG_DOCTYPE), 0)
+
+	def test_own_team_counts_as_met_but_is_not_stored(self):
+		with patch.object(fog, "_colleagues", return_value={self.C}):
+			self.assertEqual(self._met(self.A), [self.C])
+		self.assertFalse(frappe.db.get_value(fog.FOG_DOCTYPE, {"user": self.A}, "met"))
+
+	def test_search_finds_unmet_people_without_their_place(self):
+		frappe.set_user(self.B)
+		ophice.set_my_flag(7, 7)
+		row = self._found(self.A, "ophice-b")[("person", self.B)]
+		self.assertEqual((row["met"], row["presence"]), (0, "online"))
+		self.assertFalse({"x", "y", "place"} & set(row))
+		self.assertNotIn(("flag", self.B), self._found(self.A, "ophice-b"))
+		self._open(self.A, self.B)
+		found = self._found(self.A, "ophice-b")
+		self.assertNotIn("met", found[("person", self.B)])
+		self.assertEqual(found[("person", self.B)]["x"], 6)
+		self.assertIn(("flag", self.B), found)
+
+	def test_who_leaves_is_forgotten_by_the_others(self):
+		self._open(self.A, self.B)
+		fog.meet(self.A, self.C)
+		fog.forget(self.B)
+		self.assertEqual(self._met(self.A), [self.C])

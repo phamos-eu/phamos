@@ -81,6 +81,24 @@ describe("useFog (#2090)", () => {
 		expect(clearAt(48, 30)).toBe(true)
 	})
 
+	it("people show inside my circle, and everywhere once we met (#2485)", async () => {
+		fog.start({ ...START, met: ["team@x"] })
+		const far = (user) => ({ user, x: 60, y: 60 })
+		expect(fog.sees(far("team@x"))).toBe(true)
+		expect(fog.sees(far("new@x"))).toBe(false)
+		expect(fog.sees({ user: "new@x", x: 13, y: 12 })).toBe(true)
+		// In my circle is not met yet: no edge marker, no flag.
+		expect(fog.knows("new@x")).toBe(false)
+		fog.meet("new@x")
+		expect(fog.sees(far("new@x"))).toBe(true)
+		fog.lifted.value = true
+		expect(fog.sees(far("other@x"))).toBe(true)
+		// Met while lifted: not kept, like on the server.
+		fog.meet("other@x")
+		fog.lifted.value = false
+		expect(fog.sees(far("other@x"))).toBe(false)
+	})
+
 	it("my own space is clear from the start; lifted fog hides and records nothing", async () => {
 		state.spaces = [{ space_type: "Personal", x: 80, y: 60, width: 10, height: 8, owners: [{ user: "me@x" }] }]
 		fog.start(START)

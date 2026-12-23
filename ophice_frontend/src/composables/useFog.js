@@ -19,6 +19,8 @@ export function useFog({ me, spaces = () => [], areas = () => [], airborne = () 
 	const lifted = ref(false)
 	const radius = ref(5)
 	const cleared = shallowRef(decode(""))
+	/** The people I have met and my team (user ids): I see them wherever they are (#2485). */
+	const met = shallowRef(new Set())
 	/** There is fog on my map right now. */
 	const active = computed(() => on.value && !lifted.value)
 
@@ -33,6 +35,7 @@ export function useFog({ me, spaces = () => [], areas = () => [], airborne = () 
 		radius.value = data.radius || radius.value
 		lifted.value = Boolean(data.lifted)
 		cleared.value = decode(data.cleared)
+		met.value = new Set(data.met || [])
 		look()
 	}
 
@@ -91,10 +94,24 @@ export function useFog({ me, spaces = () => [], areas = () => [], airborne = () 
 	watch([spot, () => airborne(), spaces, areas, active], look)
 	onScopeDispose(() => clearTimeout(sendTimer))
 
+	/** All of a place's ground is clear. */
+	const isAllClear = (rect) => !active.value || landBlocks(rect).every((block) => cleared.value[block])
 	/** A place ({x, y, width, height}) of which I have seen at least a bit, or no fog at all. */
 	const shows = (rect) => !active.value || landShows(cleared.value, rect)
 	/** The ground under a point (tiles) is clear. */
 	const isClear = (px, py) => !active.value || Boolean(cleared.value[blockAt(px, py)])
 
-	return { on, lifted, active, radius, cleared, start, clear, flush, unsent, shows, isClear }
+	/** We have met: the chat between us opened (the server keeps it, except for guests). */
+	function meet(user) {
+		if (active.value && user && !met.value.has(user)) met.value = new Set([...met.value, user])
+	}
+	const knows = (user) => !active.value || met.value.has(user)
+	/** I see this chip: I know them, or they are inside my circle. */
+	function sees(chip) {
+		if (knows(chip.user)) return true
+		const mine = me()
+		return Boolean(mine) && Math.hypot(chip.x - mine.x, chip.y - mine.y) <= radius.value
+	}
+
+	return { on, lifted, active, radius, cleared, met, start, clear, flush, unsent, shows, isClear, isAllClear, meet, knows, sees }
 }
