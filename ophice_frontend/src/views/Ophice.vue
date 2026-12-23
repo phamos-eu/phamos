@@ -683,7 +683,7 @@
 					class="ophice-chip absolute flex cursor-pointer items-center justify-center"
 					:class="{ 'ophice-chip--lift': lifts[me.user] }"
 					:style="chipStyle(me)"
-					:title="__('{0}: click for your timesheet timer, status, flag and notifications', [me.full_name])"
+					:title="__('{0}: click for your timesheet timer, availability, flag and notifications', [me.full_name])"
 					role="button"
 					tabindex="0"
 					data-testid="my-chip"
