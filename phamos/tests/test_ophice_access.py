@@ -131,6 +131,22 @@ class OphiceAccessTestCase(FrappeTestCase):
 		ophice.heartbeat(8, 11)
 		self.assertEqual(ophice.move(12, 11)["x"], 12.0)
 
+	def test_a_closed_polygon_stops_a_chip_at_its_edge(self):
+		# A triangle, stored as the JSON string the dialog saves: [[20, 10], [28, 10], [20, 18]].
+		triangle = self._area(
+			"Triangle", access.SPACE_PEOPLE, x=20, y=10, width=8, height=8, shape="Polygon",
+			points=json.dumps([[20, 10], [28, 10], [20, 18]]),
+		)
+		row = self._row(triangle)
+		frappe.set_user(PLAIN)
+		ophice.heartbeat(16, 11)
+		chip = ophice.move(22, 11)
+		self.assertFalse(ophice.shapes.contains(row, chip["x"] + 0.5, chip["y"] + 0.5))
+		self.assertLess(chip["x"], 20)
+		# Inside the triangle's box but outside the triangle: open floor.
+		ophice.heartbeat(30, 17)
+		self.assertEqual(ophice.move(26, 16), {"user": PLAIN, "x": 26.0, "y": 16.0})
+
 	def test_whoever_stands_inside_when_it_closes_is_put_outside(self):
 		self._stand(PLAIN, 12, 11)
 		frappe.set_user(PLAIN)

@@ -94,6 +94,34 @@ class OphiceGuestTalkTestCase(_OphiceGuestBase):
 		self.assertEqual(self.g.guest_space()["talks"], [])
 		self.assertRaises(frappe.ValidationError, self.g.ask_to_talk, seen["user"])
 
+	def _ada_as_bob_sees_her(self):
+		self._as(self.bob_token)
+		(seen,) = [o for o in self.g.guest_space()["others"] if o["guest"]]
+		return seen
+
+	def test_taking_back_a_request_blocks_only_the_asker(self):
+		bob = self._bob_as_ada_sees_him()["user"]
+		asked = self.g.ask_to_talk(bob)
+		self.g.end_talk(asked["id"])
+		self.assertRaisesRegex(frappe.ValidationError, "cannot ask this visitor again", self.g.ask_to_talk, bob)
+		# Bob did nothing: he may still ask Ada.
+		ada = self._ada_as_bob_sees_her()["user"]
+		self.assertEqual(self.g.ask_to_talk(ada)["status"], "pending")
+
+	def test_ending_a_request_as_the_one_asked_is_a_decline(self):
+		asked = self.g.ask_to_talk(self._bob_as_ada_sees_him()["user"])
+		ada = self._ada_as_bob_sees_her()["user"]
+		self.g.end_talk(asked["id"])
+		self.assertEqual(self.g.ask_to_talk(ada)["status"], "pending")
+
+	def test_ending_an_accepted_talk_blocks_both(self):
+		asked = self.g.ask_to_talk(self._bob_as_ada_sees_him()["user"])
+		self._as(self.bob_token)
+		self.g.answer_talk(asked["id"], 1)
+		self.g.end_talk(asked["id"])
+		ada = self._ada_as_bob_sees_her()["user"]
+		self.assertRaises(frappe.ValidationError, self.g.ask_to_talk, ada)
+
 	def test_leaving_ends_the_talk(self):
 		asked = self.g.ask_to_talk(self._bob_as_ada_sees_him()["user"])
 		self._as(self.bob_token)
