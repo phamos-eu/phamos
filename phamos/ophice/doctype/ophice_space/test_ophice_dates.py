@@ -157,7 +157,14 @@ class OphiceDatesTestCase(FrappeTestCase):
 		self.assertEqual(frappe.db.get_value(ophice.BATCH_DOCTYPE, batch.name, "status"), "Kept")
 
 	def test_the_day_change_reaches_every_map(self):
-		history.publish_day()
+		# An open map (#2442: the areas go to each open map, as its user may see them).
+		frappe.cache.hset(ophice.VIEW_CACHE_KEY, OWNER, {"rect": [0, 0, 1, 1], "ts": ophice.time.time()})
+		try:
+			history.publish_day()
+		finally:
+			frappe.cache.hdel(ophice.VIEW_CACHE_KEY, OWNER)
 		events = [c.args[0] for c in ophice.frappe.publish_realtime.call_args_list]
 		self.assertIn(ophice.EVENT_AREAS, events)
+		sent_to = {c.kwargs.get("user") for c in ophice.frappe.publish_realtime.call_args_list if c.args[0] == ophice.EVENT_AREAS}
+		self.assertIn(OWNER, sent_to)
 		self.assertIn(spaces.EVENT_SPACES, events)
