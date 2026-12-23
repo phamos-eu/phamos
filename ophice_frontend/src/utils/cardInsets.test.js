@@ -23,6 +23,12 @@ describe("insetsFrom (#2449)", () => {
 		expect(edgeCards([{ side: "free", rect }], view)).toEqual({ insets: { left: 0, right: 0, top: 0, bottom: 0 }, blocks: [rect] })
 	})
 
+	it("the markers keep off a dragged menu that is as wide as a phone, too", () => {
+		const phone = { width: 390, height: 800 }
+		const rect = { left: 12, right: 378, top: 300, bottom: 500 }
+		expect(edgeCards([{ side: "free", rect }], phone)).toEqual({ insets: { left: 0, right: 0, top: 0, bottom: 0 }, blocks: [rect] })
+	})
+
 	it("ignores hidden cards and never covers more than 40 % of a side", () => {
 		const insets = insetsFrom(
 			[

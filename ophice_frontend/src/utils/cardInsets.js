@@ -55,7 +55,8 @@ export function edgeCards(cards, view) {
 		if (!rect || rect.right <= rect.left || rect.bottom <= rect.top) continue
 		const at = sideOf(side, rect, view)
 		const share = at === "left" || at === "right" ? (rect.bottom - rect.top) / view.height : (rect.right - rect.left) / view.width
-		if (share >= EDGE_SHARE) along.push({ side: at, rect })
+		// A menu dragged onto the map has no side to move, however wide it is (a phone).
+		if (at !== "free" && share >= EDGE_SHARE) along.push({ side: at, rect })
 		else blocks.push({ left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom })
 	}
 	return { insets: insetsFrom(along, view), blocks }
