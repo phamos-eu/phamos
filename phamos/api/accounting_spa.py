@@ -13,6 +13,7 @@ from frappe.utils import flt, get_fullname
 from phamos.api import department_cockpit as dc
 from phamos.api.accounting_receivables import can_read_receivables
 from phamos.api.issue_common import _parse_assignees, _parse_list
+from phamos.phamos.doctype.accounting_receipt.accounting_receipt import REVOKED
 
 CONFIG = dc.CockpitConfig(
 	label="Accounting",
@@ -497,7 +498,7 @@ RECEIPT_LIST_FIELDS = [
 def _derive_receipt_status(row):
 	"""Map flags + status field to a kanban column."""
 	status = (row.get("status") or "").strip()
-	if status in RECEIPT_KANBAN_STATUSES:
+	if status in RECEIPT_KANBAN_STATUSES or status == REVOKED:
 		return status
 	if row.get("is_paid"):
 		return "Paid"
@@ -549,7 +550,8 @@ def get_receipts():
 		order_by="posting_date desc, modified desc",
 		limit_page_length=500,
 	)
-	return [_serialize_receipt_row(r) for r in rows]
+	# in Python: most receipts have no status, and a filter on it could drop those too
+	return [_serialize_receipt_row(r) for r in rows if r.status != REVOKED]
 
 
 @frappe.whitelist()

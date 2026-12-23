@@ -291,3 +291,175 @@ class TestHandInReceipt(ReceiptCase):
 		self._switch(0)
 		with self.assertRaises(frappe.PermissionError):
 			self._hand_in()
+
+
+class TestRevokeReceipt(ReceiptCase):
+	"""Revoking, and the lock on a revoked receipt (phamos/phamos#2299)."""
+
+	AI = "pr-ai@example.com"
+	ACCOUNTANT = "pr-accounts@example.com"
+
+	def setUp(self):
+		super().setUp()
+		_ensure_user(self.AI)
+		_ensure_user(self.ACCOUNTANT)
+		frappe.get_doc("User", self.ACCOUNTANT).add_roles("Accounts User", "Accounts Manager")
+		frappe.db.set_single_value("phamos Settings", "ai_accountant_user", self.AI)
+		frappe.set_user(ME)
+		self.receipt = self._receipt("PR handed in", self.me).name
+
+	def _as(self, user, change):
+		"""Change the receipt as someone else, then be the employee again."""
+		frappe.set_user(user)
+		doc = frappe.get_doc(pr.DOCTYPE, self.receipt)
+		change(doc)
+		frappe.set_user(ME)
+
+	def _status(self):
+		return frappe.db.get_value(pr.DOCTYPE, self.receipt, "status")
+
+	def _assert_cannot_revoke(self):
+		status = self._status()
+		self.assertFalse(pc.get_my_receipt(self.receipt)["can_revoke"])
+		with self.assertRaisesRegex(frappe.ValidationError, "already started"):
+			pc.revoke_receipt(self.receipt)
+		self.assertEqual(self._status(), status)
+
+	def test_i_can_revoke_a_fresh_receipt(self):
+		self.assertTrue(pc.get_my_receipt(self.receipt)["can_revoke"])
+		detail = pc.revoke_receipt(self.receipt)
+		self.assertEqual((detail["status"], detail["can_revoke"]), ("Revoked", False))
+
+	def test_the_ai_reading_it_is_not_accounting_starting(self):
+		def read(doc):
+			doc.supplier_reference = "INV-1"
+			doc.status = "Needs Decision"
+			doc.save(ignore_permissions=True)
+
+		self._as(self.AI, read)
+		self.assertEqual(pc.revoke_receipt(self.receipt)["status"], "Revoked")
+
+	def test_comments_do_not_count(self):
+		self._as(self.ACCOUNTANT, lambda doc: doc.add_comment("Comment", "Which project?"))
+		self.assertTrue(pc.get_my_receipt(self.receipt)["can_revoke"])
+
+	def test_not_after_accounting_changed_something(self):
+		def change(doc):
+			doc.note = "Project 7"
+			doc.save(ignore_permissions=True)
+
+		self._as(self.ACCOUNTANT, change)
+		self._assert_cannot_revoke()
+
+	def test_not_after_a_booking_that_leaves_no_version(self):
+		self._as(self.ACCOUNTANT, lambda doc: doc.db_set("payment_reference", "X"))
+		self._assert_cannot_revoke()
+
+	def test_not_once_a_record_is_linked_or_it_was_sent(self):
+		for field, value in (("expense_claim", "HR-EXP-TEST"), ("sent_to_datev", 1)):
+			with self.subTest(field):
+				frappe.db.set_value(pr.DOCTYPE, self.receipt, field, value, update_modified=False)
+				self._assert_cannot_revoke()
+				frappe.db.set_value(
+					pr.DOCTYPE, self.receipt, field, None if value != 1 else 0, update_modified=False
+				)
+
+	def test_not_someone_elses_and_not_one_accounting_created(self):
+		with self.assertRaises(frappe.PermissionError):
+			pc.revoke_receipt(self.theirs.name)
+		self.assertFalse(pc.get_my_receipt(self.mine.name)["can_revoke"])  # created by Administrator
+
+	def test_a_revoked_receipt_is_locked_for_accounting(self):
+		pc.revoke_receipt(self.receipt)
+
+		def save(doc):
+			doc.note = "late"
+			doc.save(ignore_permissions=True)
+
+		def reopen(doc):
+			doc.status = "Inbox"
+			doc.save(ignore_permissions=True)
+
+		for change in (save, reopen, lambda doc: doc.db_set("expense_claim", "X")):
+			with self.assertRaisesRegex(frappe.ValidationError, "revoked by the employee"):
+				self._as(self.ACCOUNTANT, change)
+		self.assertEqual(self._status(), "Revoked")
+
+	def test_an_open_document_from_before_cannot_undo_it(self):
+		"""An AI run or an open form holds the receipt as it was before."""
+		from phamos.accounting.decide import DEFAULT_PARAMS, apply_decision
+
+		held = frappe.get_doc(pr.DOCTYPE, self.receipt)
+		pc.revoke_receipt(self.receipt)
+		with self.assertRaisesRegex(frappe.ValidationError, "revoked by the employee"):
+			apply_decision(held, {"decision": "needs_human", "confidence": 50}, DEFAULT_PARAMS)
+		self.assertEqual(self._status(), "Revoked")
+
+	def test_it_is_not_sent_to_datev(self):
+		from phamos.phamos.doctype.accounting_receipt.accounting_receipt import send_to_datev
+
+		pc.revoke_receipt(self.receipt)
+		frappe.set_user("Administrator")
+		with patch("frappe.sendmail") as sendmail:
+			result = send_to_datev(self.receipt, recipient="test@example.com")
+		self.assertFalse(result["ok"])
+		self.assertIn("revoked", result["message"])
+		sendmail.assert_not_called()
+
+	def test_accounting_cannot_set_the_status_itself(self):
+		def revoke(doc):
+			doc.status = "Revoked"
+			doc.save(ignore_permissions=True)
+
+		with self.assertRaisesRegex(frappe.ValidationError, "Only the employee"):
+			self._as(self.ACCOUNTANT, revoke)
+
+	def test_a_waiting_ai_run_ends_without_reading_or_failing(self):
+		from phamos.ai_agents import runner
+
+		frappe.set_user("Administrator")
+		agent = frappe.get_doc(
+			{
+				"doctype": "AI Agent",
+				"agent_name": "PR Test Agent",
+				"applies_to_doctype": pr.DOCTYPE,
+				"handler_module": "phamos.ai_agents.agents.accounting",
+				"user": self.AI,
+			}
+		)
+		agent.insert(ignore_permissions=True, ignore_mandatory=True)
+		run = runner._new_run(agent, pr.DOCTYPE, self.receipt, "Field Change", "Fill Empty")
+		frappe.set_user(ME)
+		pc.revoke_receipt(self.receipt)
+		with patch.object(runner, "_run_phases") as phases:
+			runner.execute(run.name, commit=False)
+		phases.assert_not_called()
+		run.reload()
+		self.assertEqual((run.status, run.error), ("Completed", None))
+		self.assertIn("revoked", run.summary)
+
+	def test_the_same_file_can_be_handed_in_again(self):
+		from phamos.accounting.intake import find_duplicate
+
+		content = blank_pdf()
+		self._attach(self.mine, content=content)
+		self.assertEqual(find_duplicate(content), self.mine.name)
+		frappe.db.set_value(pr.DOCTYPE, self.mine.name, "status", "Revoked")
+		self.assertIsNone(find_duplicate(content))
+
+	def test_accounting_queues_leave_it_out(self):
+		from phamos.api.accounting_receipts import get_receipt_queue
+		from phamos.api.accounting_spa import get_receipts
+
+		def names():
+			frappe.set_user("Administrator")
+			queue = {item["name"] for section in get_receipt_queue()["sections"] for item in section["items"]}
+			board = {row["name"] for row in get_receipts()}
+			frappe.set_user(ME)
+			return queue, board
+
+		for found in names():
+			self.assertIn(self.receipt, found)
+		pc.revoke_receipt(self.receipt)
+		for found in names():
+			self.assertNotIn(self.receipt, found)

@@ -9,6 +9,7 @@ import frappe
 from frappe import _
 from frappe.utils import cstr, get_files_path
 
+from .accounting_receipt import REVOKED, ReceiptRevokedError
 from .data_extract import (
 	get_extraction_key_map,
 	get_extractable_fields_meta,
@@ -174,6 +175,8 @@ def extract_from_pdf_and_update_ar(accounting_receipt_name):
 	"""
 	try:
 		doc = frappe.get_doc("Accounting Receipt", accounting_receipt_name)
+		if doc.status == REVOKED:
+			return {"ok": False, "reason": "revoked"}
 		attachment_url = doc.get("attachment")
 		if not attachment_url:
 			return {"ok": False, "reason": "no_attachment"}
@@ -215,6 +218,9 @@ def extract_from_pdf_and_update_ar(accounting_receipt_name):
 		)
 		result = update_accounting_receipt_from_extracted(accounting_receipt_name, extracted)
 		return {"ok": True, "updated": result.get("updated", []), "skipped": result.get("skipped", [])}
+	except ReceiptRevokedError:
+		# the employee took it back while the PDF was read: nothing went wrong
+		return {"ok": False, "reason": "revoked"}
 	except Exception as e:
 		tb = frappe.get_traceback()
 		frappe.log_error(title=_("Data extract from PDF failed"), message=tb)

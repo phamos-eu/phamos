@@ -34,7 +34,7 @@
 						:label="__('Comment for accounting (optional)')"
 					/>
 				</div>
-				<p class="text-xs text-ink-gray-6">{{ __("After handing in, the receipt cannot be changed.") }}</p>
+				<p class="text-xs text-ink-gray-6">{{ __("After handing in, the receipt cannot be changed. You can revoke it until accounting starts on it.") }}</p>
 				<div class="flex justify-end gap-2">
 					<Button variant="ghost" :disabled="saving" @click="emit('close')">{{ __("Cancel") }}</Button>
 					<Button variant="solid" :loading="saving" :disabled="!ready.length" @click="handIn">{{ __("Hand in") }}</Button>

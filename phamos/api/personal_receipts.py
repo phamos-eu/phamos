@@ -18,9 +18,11 @@ from frappe import _
 from frappe.utils import cint, cstr, escape_html, strip_html
 
 from phamos.accounting.intake import IntakeError, create_receipt_for
+from phamos.accounting.library import ai_user
 from phamos.accounting.receipt_pdf import as_receipt_pdf
 from phamos.cockpits.settings import COCKPIT_SETTINGS
 from phamos.cockpits.workdays import _employee
+from phamos.phamos.doctype.accounting_receipt.accounting_receipt import REVOKED
 
 
 DOCTYPE = "Accounting Receipt"
@@ -50,6 +52,7 @@ OWN_PLACE_FIELDS = (
 	"pdf_attachment_choice",
 )
 MAX_COMMENT = 2000
+LINKED_RECORDS = ("purchase_invoice", "payment_request", "payment_entry", "expense_claim", "journal_entry")
 # Types a browser may show inside the cockpit. Anything else is offered as a download.
 INLINE_TYPES = ("application/pdf", "image/jpeg", "image/png")
 
@@ -101,6 +104,7 @@ def get_my_receipt(name):
 		"fields": _filled_fields(doc),
 		"items": _items(doc),
 		"comments": _my_comments(doc),
+		"can_revoke": _can_revoke(doc),
 	}
 
 
@@ -180,6 +184,45 @@ def hand_in(filename, content, comment=None):
 		text = escape_html(comment).replace("\n", "<br>")
 		frappe.get_doc(DOCTYPE, result["receipt"]).add_comment("Comment", f"<p>{text}</p>")
 	return result
+
+
+def _ai_users():
+	users = frappe.get_all("AI Agent", filters={"applies_to_doctype": DOCTYPE}, pluck="user")
+	return {ai_user(), *users} - {None, ""}
+
+
+def _can_revoke(doc):
+	"""I handed it in and accounting has not started on it. The AI does not count as accounting
+	(PM, 2026-12-04), nor do comments and chat messages."""
+	if doc.owner != frappe.session.user or doc.status not in (None, "", DEFAULT_STATUS, "Needs Decision"):
+		return False
+	if doc.get("sent_to_datev") or any(doc.get(field) for field in LINKED_RECORDS):
+		return False
+	ai_users = _ai_users()
+	# a booking writes without a Version, but it leaves its user as the last one to change the receipt
+	if doc.modified_by not in {doc.owner, *ai_users}:
+		return False
+	return not frappe.db.exists(
+		"Version", {"ref_doctype": DOCTYPE, "docname": doc.name, "owner": ("not in", list(ai_users) or [""])}
+	)
+
+
+def revoke(name):
+	"""Take one of my receipts back. It is then locked for accounting too (PM, 2026-12-04)."""
+	_my_receipt(name)
+	try:
+		# Accounting and the AI lock the row while they save (throw_if_revoked), so whoever comes
+		# second sees what the first did. Not waiting: an AI run can hold the row for a minute.
+		frappe.db.get_value(DOCTYPE, name, "name", for_update=True, wait=False)
+	except (frappe.QueryTimeoutError, frappe.QueryDeadlockError):
+		frappe.throw(_("The receipt is being read right now. Please try again in a minute."))
+	doc = frappe.get_doc(DOCTYPE, name, for_update=True)
+	if not _can_revoke(doc):
+		frappe.throw(_("Accounting has already started on this receipt. Please ask them to stop it."))
+	# Not doc.save(): that would teach the account library from the AI's proposals as if a person had confirmed them.
+	frappe.db.set_value(DOCTYPE, name, "status", REVOKED)
+	doc.add_comment("Info", _("revoked this receipt"))
+	return get_my_receipt(name)
 
 
 def _receipt_file(doc):

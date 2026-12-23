@@ -95,6 +95,16 @@
 					<Badge :label="detail.status" size="sm" variant="subtle" :theme="receiptStatusTheme(detail.status)" />
 					<span class="text-sm text-ink-gray-7">{{ receiptStatusHelp(detail.status) }}</span>
 				</div>
+				<Button
+					v-if="detail.can_revoke"
+					class="mt-3 self-start"
+					variant="subtle"
+					theme="red"
+					:loading="revoking"
+					@click="revoke"
+				>
+					{{ __("Revoke") }}
+				</Button>
 				<p v-if="detail.cancel_reason" class="mt-1 text-sm text-ink-gray-7">
 					{{ __("Reason: {0}", [__(detail.cancel_reason)]) }}
 				</p>
@@ -174,6 +184,7 @@ const router = useRouter()
 const list = ref(null)
 const detail = ref(null)
 const detailError = ref("")
+const revoking = ref(false)
 const picker = ref(null)
 const chosen = ref([])
 const dragging = ref(false)
@@ -246,6 +257,22 @@ function onShow(name) {
 async function onHandedIn(names) {
 	notify.success(names.length === 1 ? __("Handed in to accounting") : __("{0} receipts handed in to accounting", [names.length]))
 	await loadMyReceipts()
+}
+
+async function revoke() {
+	if (!window.confirm(__("Revoke this receipt? Accounting then no longer works on it. This cannot be undone."))) return
+	const name = props.name
+	revoking.value = true
+	try {
+		const data = await call(`${spaConfig.api}.revoke_receipt`, { name })
+		if (props.name === name) detail.value = data
+		notify.success(__("Receipt revoked"))
+	} catch (e) {
+		notify.error(__("Could not revoke the receipt"), e?.messages?.[0] || e?.message || "")
+	} finally {
+		revoking.value = false
+		loadMyReceipts()
+	}
 }
 
 function onListKey(event) {
