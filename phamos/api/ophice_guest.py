@@ -166,8 +166,8 @@ def guest_area(live=None):
 
 
 def open_floor():
-	"""Guests walk the open floor (#2443): a switch in Ophice Settings, off until the privacy
-	questions of #2418 are answered."""
+	"""Guests walk the open floor (#2443) and talk to each other (#2444): a switch in Ophice
+	Settings, off until the privacy questions of #2418 are answered."""
 	return bool(frappe.db.get_single_value("Ophice Settings", "guests_open_floor"))
 
 
@@ -337,7 +337,8 @@ def _throttled(guest_id):
 def guest_info():
 	"""Before the check: is there a guest area to come into?"""
 	area = guest_area()
-	return {"open": bool(area), "title": area.title if area else ""}
+	# `open_floor`: the privacy text names what the page then offers (talks, #2444).
+	return {"open": bool(area), "title": area.title if area else "", "open_floor": open_floor()}
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
@@ -873,8 +874,11 @@ def _limited(kind, guest_id, limit, window):
 
 
 def _talks(live=None):
-	"""Every talk {id: talk}; one whose guest left is removed on the way."""
+	"""Every talk {id: talk}; one whose guest left is removed on the way, and all of them once the
+	open floor is switched off."""
 	live = _sessions() if live is None else live
+	if not open_floor():
+		live = {}
 	talks = {}
 	for talk_id, talk in (frappe.cache.hgetall(TALK_CACHE_KEY) or {}).items():
 		talk_id = frappe.safe_decode(talk_id)
@@ -949,6 +953,8 @@ def _seen_guest(guest_id, seen):
 
 
 def _my_talk(guest_id, talk_id):
+	if not open_floor():
+		frappe.throw(_("This talk has ended."))
 	talk = frappe.cache.hget(TALK_CACHE_KEY, talk_id) if isinstance(talk_id, str) else None
 	if not isinstance(talk, dict) or guest_id not in (talk.get("from"), talk.get("to")):
 		frappe.throw(_("This talk has ended."))
@@ -959,6 +965,8 @@ def _my_talk(guest_id, talk_id):
 def ask_to_talk(other):
 	"""Ask another guest to talk. They are told it is another visitor, not phamos."""
 	guest_id, _entry = _require_guest()
+	if not open_floor():
+		frappe.throw(_("Visitors cannot talk to each other here."))
 	if _limited("asks", guest_id, ASK_LIMIT, ASK_WINDOW):
 		frappe.throw(_("Not so fast, please."))
 	target = _seen_guest(guest_id, other) if isinstance(other, str) else None

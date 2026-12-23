@@ -77,7 +77,7 @@
 						<p v-if="entering" class="text-sm text-ink-gray-6">{{ __("Coming in…") }}</p>
 
 						<p class="border-t border-outline-gray-1 pt-3 text-xs text-ink-gray-5">
-							{{ __("Privacy: we use your name and where your chip stands only for this visit. Chats are not stored for long. Another visitor sees your name only if you both agree to talk; that chat is between the two of you, phamos does not read it, and it is deleted when one of you ends it or leaves. Video runs through Jitsi. Your visit ends when you close this page or click “End my visit”, after 12 hours at the latest.") }}
+							{{ privacyText }}
 						</p>
 					</template>
 					<p v-else class="text-sm text-ink-gray-5">{{ __("Loading…") }}</p>
@@ -397,6 +397,12 @@ const MOVE_EVERY_MS = 150
 const GUEST_ZOOM_KEY = "phamos_ophice_guest_zoom"
 
 const info = ref(null)
+/** What we do with their data. Talks between visitors (#2444) come with the open floor only. */
+const privacyText = computed(() =>
+	info.value?.open_floor
+		? __("Privacy: we use your name and where your chip stands only for this visit. Chats are not stored for long. Another visitor sees your name only if you both agree to talk; that chat is between the two of you, phamos does not read it, and it is deleted when one of you ends it or leaves. Video runs through Jitsi. Your visit ends when you close this page or click “End my visit”, after 12 hours at the latest.")
+		: __("Privacy: we use your name and where your chip stands only for this visit. Chats are not stored for long. Video runs through Jitsi. Your visit ends when you close this page or click “End my visit”, after 12 hours at the latest.")
+)
 const check = ref(null)
 const name = ref("")
 const error = ref("")
@@ -743,10 +749,10 @@ const incomingTalk = computed(() => talks.value.find((t) => t.status === "pendin
 const outgoingTalk = computed(() => talks.value.find((t) => t.status === "pending" && t.mine) || null)
 const openTalk = computed(() => talks.value.find((t) => t.status === "accepted") || null)
 
-/** Another visitor I am not already talking with (staff are reached through the guest area). */
+/** Another visitor, on the open floor, I am not already talking with (staff are reached through the guest area). */
 function canAsk(other) {
 	// One talk at a time (the server says the same).
-	return other.guest && !talks.value.length
+	return Boolean(space.value?.open_floor) && other.guest && !talks.value.length
 }
 
 async function talkCall(method, args) {

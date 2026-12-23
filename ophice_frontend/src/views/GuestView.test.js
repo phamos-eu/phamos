@@ -114,3 +114,30 @@ describe("time left of a visit (#2450)", () => {
 		expect(visitLeft(-3)).toBe("")
 	})
 })
+
+describe("talks between visitors (#2444)", () => {
+	beforeEach(() => {
+		vi.resetModules()
+		vi.spyOn(console, "warn").mockImplementation(() => {})
+		stubBrowser()
+	})
+	afterEach(() => {
+		vi.unstubAllGlobals()
+		vi.restoreAllMocks()
+	})
+
+	it("are offered, and named in the privacy text, on the open floor only", async () => {
+		const { default: GuestView } = await import("./GuestView.vue")
+		const scope = effectScope()
+		const state = scope.run(() => GuestView.setup(reactive({}), { emit() {}, expose() {}, attrs: {}, slots: {} }))
+		const visitor = { user: "guest:b", guest: true }
+		for (const open_floor of [false, true]) {
+			state.info.value = { open: true, title: "Lobby", open_floor }
+			state.space.value = { cols: 40, rows: 25, areas: [], others: [visitor], talks: [], open_floor }
+			expect(state.canAsk(visitor)).toBe(open_floor)
+			expect(state.privacyText.value.includes("both agree to talk")).toBe(open_floor)
+		}
+		expect(state.canAsk({ user: "staff:a", guest: false })).toBe(false)
+		scope.stop()
+	})
+})
