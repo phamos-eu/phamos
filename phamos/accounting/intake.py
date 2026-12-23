@@ -118,7 +118,26 @@ def _render_email_pdf(subject, sender, date, body_text, body_html):
 	return get_pdf(f"<html><body style='font-family:Helvetica'>{header}{body}</body></html>")
 
 
-def _receipt_with_pdf(title, pdf_name, pdf_content, uploaded_by, allow_duplicate):
+def create_receipt_for(employee, title, pdf_name, pdf_content, supplier=None):
+	"""One receipt an employee hands in (#2298). Same result as create_receipts_from_file.
+
+	Employees have no permission on Accounting Receipt, so the insert ignores permissions: the
+	caller has checked that `employee` is the session user's own Employee.
+	"""
+	return _receipt_with_pdf(
+		title,
+		pdf_name,
+		pdf_content,
+		frappe.session.user,
+		allow_duplicate=False,
+		values={"employee": employee, "supplier": supplier},
+		ignore_permissions=True,
+	)
+
+
+def _receipt_with_pdf(
+	title, pdf_name, pdf_content, uploaded_by, allow_duplicate, values=None, ignore_permissions=False
+):
 	duplicate_of = None if allow_duplicate else find_duplicate(pdf_content)
 	if duplicate_of:
 		return {"title": title, "duplicate_of": duplicate_of}
@@ -134,9 +153,10 @@ def _receipt_with_pdf(title, pdf_name, pdf_content, uploaded_by, allow_duplicate
 			"conversion_rate": 1,
 			"receipt_attached": "Yes",
 			"uploaded_by": uploaded_by,
+			**(values or {}),
 		}
 	)
-	receipt.insert()
+	receipt.insert(ignore_permissions=ignore_permissions)
 	save_file(_safe_filename(pdf_name, ".pdf"), pdf_content, DOCTYPE, receipt.name, is_private=1)
 
 	from phamos.phamos.doctype.accounting_receipt.accounting_receipt import _sync_attachment_field

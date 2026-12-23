@@ -5147,7 +5147,6 @@ Could not load your receipts,Ihre Belege konnten nicht geladen werden
 Could not load the receipt,Der Beleg konnte nicht geladen werden
 "Your user has no active Employee record, so there are no receipts to show.","Ihrem Benutzer ist kein aktiver Mitarbeiter zugeordnet, daher gibt es keine Belege."
 Accounting Receipts are not switched on in the Personal Cockpit.,Accounting Receipts sind im persönlichen Cockpit nicht eingeschaltet.
-There are no receipts of yours yet.,Von Ihnen gibt es noch keine Belege.
 Receipt details,Belegdetails
 Accounting has the receipt and has not started on it yet.,Der Beleg liegt der Buchhaltung vor; die Bearbeitung hat noch nicht begonnen.
 The receipt has been read; accounting decides what happens next.,"Der Beleg ist ausgelesen; die Buchhaltung entscheidet, wie es weitergeht."
@@ -5165,3 +5164,27 @@ You can only open your own calendar.,Sie können nur Ihren eigenen Kalender öff
 This calendar is not shared with you in SOGo.,Dieser Kalender ist in SOGo nicht für Sie freigegeben.
 No DAV app password is configured for {0},Für {0} ist kein DAV-App-Passwort hinterlegt
 This Email Account has no email address.,Dieses E-Mail-Konto hat keine E-Mail-Adresse.
+"Please hand in a PDF, JPG or PNG.","Bitte reichen Sie ein PDF, JPG oder PNG ein."
+The file is larger than {0} MB.,Die Datei ist größer als {0} MB.
+The file is empty.,Die Datei ist leer.
+The PDF cannot be read. Please save it again and retry.,Das PDF ist nicht lesbar. Bitte speichern Sie es neu und versuchen Sie es noch einmal.
+The PDF is protected with a password. Please hand in a copy without one.,Das PDF ist mit einem Passwort geschützt. Bitte reichen Sie eine Kopie ohne Passwort ein.
+The PDF has more than {0} pages.,Das PDF hat mehr als {0} Seiten.
+The picture is too large.,Das Bild ist zu groß.
+The picture cannot be read. Please take it again and retry.,Das Bild ist nicht lesbar. Bitte nehmen Sie es neu auf und versuchen Sie es noch einmal.
+You cannot hand in receipts here.,Sie können hier keine Belege einreichen.
+The comment is longer than {0} characters.,Der Kommentar ist länger als {0} Zeichen.
+Could not hand in the file,Die Datei konnte nicht eingereicht werden
+Hand in to accounting,Bei der Buchhaltung einreichen
+Show receipt,Beleg anzeigen
+Each file becomes a receipt of its own.,Jede Datei wird ein eigener Beleg.
+Comment for accounting (optional),Kommentar für die Buchhaltung (optional)
+"After handing in, the receipt cannot be changed.",Nach dem Einreichen lässt sich der Beleg nicht mehr ändern.
+Hand in,Einreichen
+Accounting already has this file.,Die Buchhaltung hat diese Datei bereits.
+Drop to hand in to accounting,"Ablegen, um bei der Buchhaltung einzureichen"
+"Drop an invoice or an expense receipt here, or choose Hand in. PDF, JPG or PNG.","Legen Sie eine Rechnung oder einen Auslagenbeleg hier ab oder wählen Sie Einreichen. PDF, JPG oder PNG."
+Your comment,Ihr Kommentar
+Handed in to accounting,Bei der Buchhaltung eingereicht
+{0} receipts handed in to accounting,{0} Belege bei der Buchhaltung eingereicht
+Receipt,Beleg
