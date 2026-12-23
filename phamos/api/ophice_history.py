@@ -157,12 +157,13 @@ def _offset(doc, x, y, snap):
 	return snap(x) - snap(doc.x), snap(y) - snap(doc.y)
 
 
-def _require_single_kind_free(doc, start, end, land):
+def _require_single_kind_free(doc, on, land):
+	"""`on`: its dates within its space's, as `land` has them."""
 	ophice = _ophice()
 	if (doc.kind or "Meeting") not in ophice.SINGLE_KINDS:
 		return
 	other = next(
-		(a.title for a in land if a.kind == doc.kind and a.name != doc.name and dates.meet({"start_date": start, "end_date": end}, a)),
+		(a.title for a in land if a.kind == doc.kind and a.name != doc.name and dates.meet(on, a)),
 		None,
 	)
 	if other:
@@ -184,7 +185,7 @@ def reuse(kind, name, start_date=None, end_date=None, x=None, y=None):
 		candidate, values = _area_candidate(doc, start, end, dx, dy)
 		if not _area_fits(doc, candidate, space, land):
 			_land_taken()
-		_require_single_kind_free(doc, start, end, land)
+		_require_single_kind_free(doc, dates.narrowed(candidate, space), land)
 		doc.update(values)
 		doc.start_date, doc.end_date = start, end
 		doc.save(ignore_permissions=True)

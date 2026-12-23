@@ -103,6 +103,14 @@ class OphiceDatesTestCase(FrappeTestCase):
 			ophice.save_area("Overlaps", "", 5, 1, 3, 3, kind="Start", start_date="2027-03-31")
 		ophice.save_area("New entrance", "", 5, 1, 3, 3, kind="Start", start_date="2027-04-01")
 
+	def test_a_start_area_ends_with_its_space(self):
+		# Without dates of its own it is on only while its space is: saving it again must not clash
+		# with the one that follows.
+		spaces.save_space("Office", "Office", 0, 0, 30, 20, name=self.office, end_date="2027-03-31")
+		first = ophice.save_area("Entrance", "", 1, 1, 3, 3, kind="Start")
+		ophice.save_area("New entrance", "", 31, 1, 3, 3, kind="Start", start_date="2027-04-01")
+		ophice.save_area("Main entrance", "", 1, 1, 3, 3, name=first, kind="Start")
+
 	def test_a_deleted_space_is_gone_from_what_the_maps_get(self):
 		sent = []
 		with patch.object(ophice.frappe, "publish_realtime", side_effect=lambda *a, **k: sent.append(a)):
