@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
+	atTile,
 	canvasRect,
 	chipPx,
 	clamp,
@@ -32,10 +33,21 @@ describe("Ophice map camera (#2089)", () => {
 		expect(fitTile(0, 500, 40, 25)).toBe(0)
 	})
 
+	it("draws the standard view as long as the zoom shows 100 %", () => {
+		expect(detailLevel(20, 0.997)).toBe("close")
+		expect(detailLevel(20, 0.99)).toBe("middle")
+	})
+
+	it("places a chip in tiles, whatever the zoom: percent of its own box", () => {
+		expect(atTile(3, 2.5)).toBe("translate(300%, 250%)")
+		// A circle two tiles wide: the same spot is half as many of its own widths.
+		expect(atTile(3, 2.5, 2)).toBe("translate(150%, 125%)")
+	})
+
 	it("fills the view's height with the whole map, never short of it", () => {
 		expect(fillHeightTile(800, 25)).toBe(32)
-		// 700 / 30 = 23.333…: rounded up, so the map reaches the bottom edge
-		expect(fillHeightTile(700, 30)).toBe(23.34)
+		// 700 / 30 = 23.333…: rounded up to the next 1/64 px, so the map reaches the bottom edge
+		expect(fillHeightTile(700, 30)).toBe(23.34375)
 		expect(fillHeightTile(700, 30) * 30).toBeGreaterThanOrEqual(700)
 		expect(fillHeightTile(40, 25, 8)).toBe(8)
 		expect(fillHeightTile(0, 25)).toBe(0)
