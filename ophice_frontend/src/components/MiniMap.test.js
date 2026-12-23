@@ -59,10 +59,26 @@ describe("MiniMap setup (Ophice over a cockpit, #2109)", () => {
 		const { state, scope } = await runSetup({ cols: 40, rows: 25, me: { name: "me", x: 3, y: 4 }, meeting: false })
 		const box = (mine) => {
 			const s = state.chipStyle({ x: 3, y: 4 }, "red", mine)
-			return { size: parseFloat(s.width), middle: parseFloat(s.left) + parseFloat(s.width) / 2 }
+			// Half its own size back from the tile's middle: 0 when it is centred there.
+			return { size: parseFloat(s.width), left: s.left, off: parseFloat(s.margin.split(" ")[3]) + parseFloat(s.width) / 2 }
 		}
 		expect(box(true).size).toBeCloseTo(box(false).size * 1.4)
-		expect(box(true).middle).toBeCloseTo(box(false).middle)
+		expect(box(true).left).toBe(box(false).left)
+		expect(box(true).off).toBeCloseTo(0)
+		expect(box(false).off).toBeCloseTo(0)
+		scope.stop()
+	})
+
+	it("keeps the dots' place while zooming, so none glides behind the map (#2431)", async () => {
+		const { state, scope } = await runSetup({ cols: 40, rows: 25, me: { name: "me", x: 3, y: 4 }, meeting: false })
+		const place = () => {
+			const { left, top } = state.chipStyle({ x: 9.5, y: 12 }, "red")
+			return { left, top }
+		}
+		const before = place()
+		expect(before).toEqual({ left: "25%", top: "50%" })
+		state.cam.zoomBy(1.25)
+		expect(place()).toEqual(before)
 		scope.stop()
 	})
 

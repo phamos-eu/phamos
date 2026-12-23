@@ -341,4 +341,50 @@ describe("Ophice camera look-ahead (#2449)", () => {
 		expect(before - cam.pan.x).toBeGreaterThan(0)
 		expect(before - cam.pan.x).toBeLessThan(20)
 	})
+
+	it("moves as far in one long frame as in two short ones, so the chip does not jitter", () => {
+		const one = zoomedCamera()
+		const two = zoomedCamera()
+		one.panBy(100, 0)
+		two.panBy(100, 0)
+		one.followChip(9.5, 9.5, { dt: 1 / 30 })
+		two.followChip(9.5, 9.5, { dt: 1 / 60 })
+		two.followChip(9.5, 9.5, { dt: 1 / 60 })
+		expect(one.pan.x).toBeCloseTo(two.pan.x)
+	})
+})
+
+describe("Ophice smooth zoom (#2431)", () => {
+	const wheel = (deltaY) => ({
+		ctrlKey: true,
+		deltaY,
+		deltaMode: 0,
+		clientX: 200,
+		clientY: 200,
+		currentTarget: { getBoundingClientRect: () => ({ left: 0, top: 0 }) },
+	})
+
+	it("zooms with every small step of a trackpad pinch", () => {
+		const cam = camera()
+		cam.onWheel(wheel(-1.5))
+		expect(cam.zoom.value).toBeGreaterThan(1)
+		for (let i = 0; i < 29; i++) cam.onWheel(wheel(-1.5))
+		// As far as one step of the same length.
+		expect(cam.zoom.value).toBeCloseTo(Math.exp(45 * 0.0025))
+	})
+
+	it("draws tiles in whole 1/64 px, as browsers lay them out", () => {
+		const cam = camera()
+		cam.onWheel(wheel(-37))
+		expect(Number.isInteger(cam.tile.value * 64)).toBe(true)
+	})
+
+	it("stops springing back from an edge when a zoom starts", () => {
+		const cam = camera()
+		cam.panBy(500, 0)
+		cam.springBack()
+		expect(cam.springing.value).toBe(true)
+		cam.onWheel(wheel(-20))
+		expect(cam.springing.value).toBe(false)
+	})
 })
