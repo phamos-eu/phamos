@@ -123,15 +123,16 @@ def _areas(words):
 	ranked = []
 	# As my map gets them: an area closed to me comes as outline and name only (#2442).
 	for area in ophice._public_areas():
-		kind = _(area.kind)
+		# The map draws a lock there, not what the area is for: the search doesn't tell either.
+		kind = "" if area.closed else _(area.kind)
 		lines = [kind, names.get(area.space), area.get("enter_label") if area.closed else None]
 		ranked.append(
 			(
-				_rank(words, area.title, kind, area.get("cockpit_title")),
+				_rank(words, area.title, *([] if area.closed else [kind, area.get("cockpit_title")])),
 				{
 					"type": "area",
 					"name": area.name,
-					"kind": area.kind,
+					"kind": "" if area.closed else area.kind,
 					"title": area.title or kind,
 					"detail": " · ".join(line for line in lines if line),
 					"closed": area.closed,
