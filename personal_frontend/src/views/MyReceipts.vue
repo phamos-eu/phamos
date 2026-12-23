@@ -54,7 +54,7 @@
 								<div class="min-w-0 grow basis-40">
 									<div class="truncate text-sm font-medium text-ink-gray-9">{{ row.title || row.name }}</div>
 									<div class="mt-0.5 truncate text-xs text-ink-gray-6">
-										{{ formatDate(row.posting_date || row.creation) }}
+										{{ formatDate((row.posting_date || row.creation).slice(0, 10)) }}
 										<template v-if="row.supplier_name"> · {{ row.supplier_name }}</template>
 									</div>
 								</div>
