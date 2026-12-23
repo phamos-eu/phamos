@@ -5,7 +5,7 @@ import { call } from "frappe-ui"
 
 const API = "phamos.api.ophice_today"
 
-export const today = reactive({ items: [], suggestions: [], closed: false, loaded: false, failed: false })
+export const today = reactive({ items: [], suggestions: [], others: 0, closed: false, loaded: false, failed: false })
 
 // Only the answer to the newest request counts. A read that is served while a change is being saved
 // may not know it yet: it is dropped, and the day is read again once everything is saved.
@@ -51,6 +51,8 @@ async function change(method, args) {
 	}
 }
 
+/** My open ToDos with these words, also those that are not among `suggestions`. */
+export const findTodos = (text) => call(`${API}.find_todos`, { text })
 export const addPriority = (description) => change("add_priority", { description })
 export const planToday = (todo) => change("plan_today", { todo })
 export const unplanToday = (todo) => change("unplan_today", { todo })

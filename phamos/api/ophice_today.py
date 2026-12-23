@@ -13,6 +13,7 @@ Everything here is about the session user only; no function takes a user.
 import html
 import re
 from datetime import datetime, time, timedelta
+from itertools import islice
 
 import frappe
 from frappe import _
@@ -25,6 +26,9 @@ from phamos.api import ophice, personal_day_plan, personal_todos
 GITLAB = "GitLab Issue"
 GITLAB_LABEL = "working"
 GITLAB_ROWS = 10
+# My other open ToDos in the menu; the search finds all of them.
+SUGGESTIONS = 100
+SUGGESTIONS_FIRST = ("leftovers", "due_today", "this_week", "important")
 NO_PRIORITY = 9
 # Seconds for Mailcow: the dialog is open already and only this part waits.
 CALENDAR_TIMEOUT = 6
@@ -44,10 +48,23 @@ def get_today():
 
 @frappe.whitelist(methods=["POST"])
 def add_priority(description):
-	"""A new ToDo of mine, on today's plan."""
+	"""A new ToDo of mine, on today's plan. An open one with the same text is used instead."""
 	ophice._require_user()
-	todo = personal_todos.create_todo(escape_html((description or "").strip()))
-	return _today(personal_day_plan.add_to_day(todo["name"]))
+	text = (description or "").strip()
+	same = [row.name for row in _my_open_todos() if _plain(row.description).lower() == text.lower()] if text else []
+	todo = same[0] if same else personal_todos.create_todo(escape_html(text))["name"]
+	return _today(personal_day_plan.add_to_day(todo))
+
+
+@frappe.whitelist()
+def find_todos(text):
+	"""My open ToDos that contain every word of `text`, newest first; at most as many as the menu lists."""
+	ophice._require_user()
+	words = str(text or "").lower().split()
+	if not words:
+		return []
+	rows = ({"todo": row.name, "summary": _plain(row.description), "reason": ""} for row in _my_open_todos())
+	return list(islice((row for row in rows if all(word in row["summary"].lower() for word in words)), SUGGESTIONS))
 
 
 @frappe.whitelist(methods=["POST"])
@@ -86,27 +103,57 @@ def _today(plan=None):
 		if row["outcome"] in ("Open", "Done")
 	]
 	closed = plan["status"] == "Closed"
-	suggestions = [] if closed else _other_todos(plan)
+	suggestions, others = ([], 0) if closed else _other_todos(plan)
 	work = _work_of([row["todo"] for row in items])
 	return {
 		"items": [{**row, **work.get(row["todo"], {})} for row in items],
 		"suggestions": suggestions,
+		"others": others,
 		"closed": closed,
 		"cap": plan["cap"],
 	}
 
 
 def _other_todos(plan):
-	"""My open ToDos that are not on today's plan: what is pressing first, then all the others."""
-	groups = [(group["key"], group["items"]) for group in plan["candidates"]]
+	"""({todo, summary, reason} of the first ToDos not on today's plan, how many there are in all).
+
+	Some people have 2,000 open ToDos, hundreds of them overdue for long. So what is due comes before
+	what is overdue, newest first, and only the first ones are sent; find_todos() searches the rest.
+	"""
+	groups = {group["key"]: group["items"] for group in plan["candidates"]}
+	overdue = sorted(groups["overdue"], key=lambda todo: str(todo["date"]), reverse=True)
 	seen = {row["todo"] for row in plan["items"]}
-	rows = []
-	for reason, todos in [*groups, ("", personal_todos.get_my_todos())]:
-		for todo in todos:
-			if todo["name"] not in seen:
-				seen.add(todo["name"])
-				rows.append({"todo": todo["name"], "summary": html.unescape(todo["summary"] or ""), "reason": reason})
-	return rows
+	rows = [
+		{"todo": todo["name"], "summary": html.unescape(todo["summary"] or ""), "reason": reason}
+		for reason, todos in [*((key, groups[key]) for key in SUGGESTIONS_FIRST), ("overdue", overdue)]
+		for todo in todos
+		if todo["name"] not in seen
+	]
+	seen.update(row["todo"] for row in rows)
+	others = [name for name in _my_open_todos(pluck="name") if name not in seen]
+	total = len(rows) + len(others)
+	rows = rows[:SUGGESTIONS]
+	wanted = others[: SUGGESTIONS - len(rows)]
+	if wanted:
+		texts = {row.name: row.description for row in _my_open_todos({"name": ("in", wanted)})}
+		rows += [{"todo": name, "summary": _plain(texts.get(name)), "reason": ""} for name in wanted]
+	return rows, total
+
+
+def _my_open_todos(filters=None, **kwargs):
+	"""name and description of my open ToDos, newest first."""
+	return frappe.get_list(
+		"ToDo",
+		filters={"allocated_to": frappe.session.user, "status": "Open", **(filters or {})},
+		fields=["name", "description"],
+		order_by="creation desc, name desc",
+		limit_page_length=0,
+		**kwargs,
+	)
+
+
+def _plain(description):
+	return html.unescape(personal_todos._summary(description))
 
 
 def _work_of(todos):
