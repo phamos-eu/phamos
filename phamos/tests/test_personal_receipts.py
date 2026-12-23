@@ -9,10 +9,15 @@ from unittest.mock import patch
 import frappe
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils.file_manager import save_file
-from pypdf import PdfWriter
+from PIL import Image
+from pypdf import PdfReader, PdfWriter
 
+from phamos.accounting.receipt_pdf import as_receipt_pdf
 from phamos.api import personal_cockpit as pc
 from phamos.api import personal_receipts as pr
+from phamos.setup.employee_supplier import ensure_employee_supplier_field
+from phamos.tests.test_accounting_receipt_intake import blank_pdf
+from phamos.tests.test_employee_supplier import make_supplier
 from phamos.tests.test_personal_checkin import _ensure_employee, _ensure_user
 
 
@@ -32,7 +37,9 @@ def _pdf():
 PDF = _pdf()
 
 
-class TestPersonalReceipts(FrappeTestCase):
+class ReceiptCase(FrappeTestCase):
+	"""Two employees with a receipt each, one user without an Employee, the switch on."""
+
 	def setUp(self):
 		frappe.set_user("Administrator")
 		for user in (ME, OTHER, NO_EMPLOYEE):
@@ -72,6 +79,8 @@ class TestPersonalReceipts(FrappeTestCase):
 		self.addCleanup(frappe.delete_doc, "File", file.name, force=True, ignore_permissions=True)
 		return file
 
+
+class TestPersonalReceipts(ReceiptCase):
 	def test_the_list_holds_only_my_receipts(self):
 		frappe.set_user(ME)
 		data = pc.get_my_receipts()
@@ -160,3 +169,125 @@ class TestPersonalReceipts(FrappeTestCase):
 		pc.get_my_receipt_file(self.mine.name)
 		self.assertEqual(frappe.local.response.display_content_as, "attachment")
 		self.assertEqual(frappe.local.response.content_type, "application/octet-stream")
+
+
+def _photo(size=(40, 20), color="red", fmt="JPEG", **options):
+	out = BytesIO()
+	Image.new("RGB", size, color).save(out, fmt, **options)
+	return out.getvalue()
+
+
+class TestHandInReceipt(ReceiptCase):
+	"""Handing in (phamos/phamos#2298)."""
+
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		ensure_employee_supplier_field()  # a site that was installed but never migrated lacks it
+
+	def _hand_in(self, content=None, filename="Invoice November.pdf", comment=None, user=ME):
+		"""As the browser does it: upload_file has read the file, then calls the endpoint."""
+		frappe.set_user(user)
+		frappe.local.uploaded_file = blank_pdf() if content is None else content
+		frappe.local.uploaded_filename = filename
+		frappe.local.form_dict = frappe._dict(comment=comment)
+		result = pc.hand_in_receipt()
+		if result.get("receipt"):
+			for file in frappe.get_all("File", {"attached_to_name": result["receipt"]}, pluck="name"):
+				self.addCleanup(frappe.delete_doc, "File", file, force=True, ignore_permissions=True)
+		return result
+
+	def test_a_pdf_becomes_my_receipt_in_the_inbox_and_is_read_by_the_ai(self):
+		with patch("phamos.ai_agents.runner.enqueue_run") as enqueue:
+			result = self._hand_in()
+		doc = frappe.get_doc(pr.DOCTYPE, result["receipt"])
+		self.assertEqual((doc.employee, doc.uploaded_by, doc.status), (self.me, ME, "Inbox"))
+		self.assertEqual(doc.title, "Invoice November")
+		file = frappe.db.get_value(
+			"File", {"attached_to_name": doc.name}, ["file_url", "is_private"], as_dict=True
+		)
+		self.assertEqual((doc.attachment, file.is_private), (file.file_url, 1))
+		enqueue.assert_called_once()
+		self.assertIn(doc.name, [row.name for row in pc.get_my_receipts()["receipts"]])
+
+	def test_the_supplier_comes_only_from_my_employee(self):
+		self.assertFalse(frappe.db.get_value(pr.DOCTYPE, self._hand_in()["receipt"], "supplier"))
+		frappe.set_user("Administrator")
+		supplier = make_supplier("_Test Hand In Firm")
+		frappe.db.set_value("Employee", self.me, "custom_supplier", supplier)
+		self.assertEqual(frappe.db.get_value(pr.DOCTYPE, self._hand_in()["receipt"], "supplier"), supplier)
+
+	def test_another_employee_cannot_read_what_i_handed_in(self):
+		receipt = self._hand_in()["receipt"]
+		frappe.set_user(OTHER)
+		for read in (pc.get_my_receipt, pc.get_my_receipt_file):
+			with self.assertRaises(frappe.PermissionError):
+				read(receipt)
+		file = frappe.get_doc("File", {"attached_to_name": receipt})
+		self.assertFalse(file.has_permission("read", user=OTHER))
+
+	def test_the_comment_is_kept_as_text(self):
+		receipt = self._hand_in(comment="Lunch <b>& more</b>\nsecond line")["receipt"]
+		content = frappe.db.get_value(
+			"Comment", {"reference_name": receipt, "comment_type": "Comment"}, "content"
+		)
+		self.assertNotIn("<b>", content)
+		self.assertEqual(
+			pc.get_my_receipt(receipt)["comments"][0]["text"], "Lunch <b>& more</b>\nsecond line"
+		)
+
+	def test_my_duplicate_is_named_someone_elses_is_not(self):
+		content = blank_pdf()
+		first = self._hand_in(content)["receipt"]
+		self.assertEqual(self._hand_in(content)["duplicate_of"], first)
+		theirs = self._hand_in(content, user=OTHER)
+		self.assertNotIn("receipt", theirs)
+		self.assertIsNone(theirs["duplicate_of"])
+
+	def test_the_same_photo_twice_is_a_duplicate(self):
+		photo = _photo(color="blue")
+		first = self._hand_in(photo, "IMG_1.jpg")["receipt"]
+		self.assertEqual(self._hand_in(photo, "IMG_1 copy.jpg").get("duplicate_of"), first)
+
+	def test_the_pdf_of_a_photo_carries_no_date_of_today(self):
+		# else the same photo handed in a second later would be a new file
+		self.assertIn(b"19700101", as_receipt_pdf(_photo()))
+
+	def test_a_photo_becomes_an_upright_pdf(self):
+		exif = Image.Exif()
+		exif[0x0112] = 6  # rotate a quarter turn
+		page = PdfReader(BytesIO(as_receipt_pdf(_photo(exif=exif)))).pages[0]
+		self.assertGreater(page.mediabox.height, page.mediabox.width)
+
+	def test_unusable_files_are_refused_with_a_reason(self):
+		locked = PdfWriter()
+		locked.add_blank_page(width=100, height=100)
+		locked.encrypt("secret")
+		out = BytesIO()
+		locked.write(out)
+		cases = {
+			"empty": b"",
+			"password": out.getvalue(),
+			"cannot be read": b"%PDF-1.4 broken",
+			"PDF, JPG or PNG": b"<html>invoice.pdf</html>",
+			"more than 50 pages": blank_pdf(pages=51),
+			"larger than": b"%PDF" + b"0" * (20 * 1024 * 1024),
+		}
+		before = frappe.db.count(pr.DOCTYPE)
+		for reason, content in cases.items():
+			with self.subTest(reason), self.assertRaisesRegex(frappe.ValidationError, reason):
+				self._hand_in(content)
+		self.assertEqual(frappe.db.count(pr.DOCTYPE), before)
+
+	def test_a_picture_that_unpacks_to_too_much_is_refused(self):
+		with patch("phamos.accounting.receipt_pdf.MAX_PIXELS", 100):
+			with self.assertRaisesRegex(frappe.ValidationError, "too large"):
+				self._hand_in(_photo())
+
+	def test_without_employee_or_switch_nothing_can_be_handed_in(self):
+		with self.assertRaises(frappe.PermissionError):
+			self._hand_in(user=NO_EMPLOYEE)
+		frappe.set_user("Administrator")
+		self._switch(0)
+		with self.assertRaises(frappe.PermissionError):
+			self._hand_in()

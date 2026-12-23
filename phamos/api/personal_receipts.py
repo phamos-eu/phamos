@@ -9,13 +9,16 @@ an employee from the browser. A receipt is mine when its `employee` is me. `uplo
 count: on e-mailed receipts it is the sender address, which anyone can forge.
 """
 
+import html
 import mimetypes
 import os
 
 import frappe
 from frappe import _
-from frappe.utils import cint, cstr, strip_html
+from frappe.utils import cint, cstr, escape_html, strip_html
 
+from phamos.accounting.intake import IntakeError, create_receipt_for
+from phamos.accounting.receipt_pdf import as_receipt_pdf
 from phamos.cockpits.settings import COCKPIT_SETTINGS
 from phamos.cockpits.workdays import _employee
 
@@ -38,6 +41,7 @@ LIST_FIELDS = (
 LAYOUT_FIELDTYPES = ("Section Break", "Column Break", "Tab Break", "HTML", "Button", "Heading", "Fold")
 # Shown at the top of the page, or needed only by the form.
 OWN_PLACE_FIELDS = ("title", "status", "cancel_reason", "attachment", "pdf_attachment_choice")
+MAX_COMMENT = 2000
 # Types a browser may show inside the cockpit. Anything else is offered as a download.
 INLINE_TYPES = ("application/pdf", "image/jpeg", "image/png")
 
@@ -88,6 +92,7 @@ def get_my_receipt(name):
 		"file": _file_info(doc),
 		"fields": _filled_fields(doc),
 		"items": _items(doc),
+		"comments": _my_comments(doc),
 	}
 
 
@@ -113,6 +118,60 @@ def _filled_fields(doc):
 def _items(doc):
 	fields = ("item_name", "qty", "rate", "amount", "tax_rate", "expense_account")
 	return [{field: row.get(field) for field in fields} for row in doc.get("items") or []]
+
+
+def _my_comments(doc):
+	"""What I wrote on the receipt when handing it in, oldest first, as plain text."""
+	rows = frappe.get_all(
+		"Comment",
+		filters={
+			"reference_doctype": DOCTYPE,
+			"reference_name": doc.name,
+			"comment_type": "Comment",
+			"owner": frappe.session.user,
+		},
+		fields=["content", "creation"],
+		order_by="creation asc",
+	)
+	return [
+		{"text": html.unescape(strip_html(row.content.replace("<br>", "\n"))), "creation": row.creation}
+		for row in rows
+	]
+
+
+def hand_in(filename, content, comment=None):
+	"""Hand one file in to accounting: {"receipt", "title"}, or {"duplicate_of", "title"} when
+	accounting already has this file (`duplicate_of` is None unless that receipt is mine).
+
+	Supplier comes from my Employee and only if set there; what the receipt is, accounting
+	decides (PM, 2026-12-04).
+	"""
+	employee = is_enabled() and _my_employee()
+	if not employee:
+		frappe.throw(_("You cannot hand in receipts here."), frappe.PermissionError)
+	comment = cstr(comment).strip()
+	if len(comment) > MAX_COMMENT:
+		frappe.throw(_("The comment is longer than {0} characters.").format(MAX_COMMENT))
+
+	title = os.path.splitext(os.path.basename(cstr(filename).strip()))[0] or _("Receipt")
+	try:
+		result = create_receipt_for(
+			employee,
+			title,
+			title,
+			as_receipt_pdf(content),
+			supplier=frappe.db.get_value("Employee", employee, "custom_supplier"),
+		)
+	except IntakeError as e:
+		frappe.throw(str(e))
+
+	if duplicate := result.get("duplicate_of"):
+		if frappe.db.get_value(DOCTYPE, duplicate, "employee") != employee:
+			result["duplicate_of"] = None
+	elif comment:
+		text = escape_html(comment).replace("\n", "<br>")
+		frappe.get_doc(DOCTYPE, result["receipt"]).add_comment("Comment", f"<p>{text}</p>")
+	return result
 
 
 def _receipt_file(doc):

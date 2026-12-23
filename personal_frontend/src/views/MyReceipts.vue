@@ -1,11 +1,27 @@
 <template>
-	<div class="flex h-full min-h-0 bg-surface-gray-1">
+	<div
+		class="relative flex h-full min-h-0 bg-surface-gray-1"
+		@dragenter="onDrag"
+		@dragover="onDrag"
+		@dragleave="onDragLeave"
+		@drop="onDrop"
+	>
+		<div
+			v-if="dragging"
+			class="pointer-events-none absolute inset-3 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-outline-gray-4 bg-surface-white/90 text-base font-medium text-ink-gray-8"
+		>
+			{{ __("Drop to hand in to accounting") }}
+		</div>
 		<!-- On a phone the open receipt takes the whole page; from lg on it opens beside the list. -->
 		<div class="h-full min-h-0 flex-1 overflow-y-auto p-5" :class="name ? 'hidden lg:block' : ''">
 			<div class="flex flex-col gap-5">
-				<div>
-					<h1 class="text-lg font-semibold text-ink-gray-9">{{ __("Accounting Receipt") }}</h1>
-					<p class="text-sm text-ink-gray-6">{{ __("Your invoices and expenses, and where accounting stands with them.") }}</p>
+				<div class="flex flex-wrap items-start justify-between gap-3">
+					<div>
+						<h1 class="text-lg font-semibold text-ink-gray-9">{{ __("Accounting Receipt") }}</h1>
+						<p class="text-sm text-ink-gray-6">{{ __("Your invoices and expenses, and where accounting stands with them.") }}</p>
+					</div>
+					<Button v-if="hasReceiptAccess()" variant="solid" @click="picker.click()">{{ __("Hand in") }}</Button>
+					<input ref="picker" type="file" multiple class="hidden" :accept="RECEIPT_ACCEPT" @change="onPicked" />
 				</div>
 
 				<div v-if="myReceipts.error" class="rounded-lg border border-outline-gray-2 bg-surface-red-1 p-4 text-sm text-ink-red-4">
@@ -23,7 +39,7 @@
 				</p>
 				<section v-else class="rounded-lg border border-outline-gray-2 bg-surface-white">
 					<p v-if="!receipts.length" class="px-4 py-6 text-sm text-ink-gray-5">
-						{{ __("There are no receipts of yours yet.") }}
+						{{ __("Drop an invoice or an expense receipt here, or choose Hand in. PDF, JPG or PNG.") }}
 					</p>
 					<ul v-else ref="list" class="divide-y divide-outline-gray-1" @keydown="onListKey">
 						<li v-for="row in receipts" :key="row.name">
@@ -114,6 +130,11 @@
 					</div>
 				</dl>
 
+				<section v-if="detail.comments.length" class="mt-5">
+					<h3 class="text-xs text-ink-gray-5">{{ __("Your comment") }}</h3>
+					<p v-for="(entry, index) in detail.comments" :key="index" class="mt-1 whitespace-pre-line break-words text-sm text-ink-gray-9">{{ entry.text }}</p>
+				</section>
+
 				<section v-if="detail.items.length" class="mt-5">
 					<h3 class="text-xs text-ink-gray-5">{{ __("Items") }}</h3>
 					<ul class="mt-1 divide-y divide-outline-gray-1 text-sm">
@@ -125,11 +146,14 @@
 				</section>
 			</template>
 		</aside>
+
+		<HandInReceiptDialog :files="chosen" @close="chosen = []" @show="onShow" @handed-in="onHandedIn" />
 	</div>
 </template>
 
 <script setup>
-// My Accounting Receipts (#2297): the receipts whose employee is me, read only. The list stays in
+// My Accounting Receipts (#2297): the receipts whose employee is me. Files are handed in by dropping
+// them anywhere on the page or with the button (#2298); after that a receipt is read only. The list stays in
 // place; a receipt opens beside it with its file. Arrow keys move through the list, Esc closes.
 // Status names are not translated: the PM wants the names accounting works with (#2295).
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
@@ -138,7 +162,10 @@ import { Badge, call } from "frappe-ui"
 import { formatMoney } from "@spa/contracts/contractFormat.js"
 import { formatDate, formatDatetime } from "@spa/utils/datetime.js"
 import { __ } from "@spa/utils/i18n.js"
+import { notify } from "@spa/utils/notify.js"
 import spaConfig from "@/config"
+import HandInReceiptDialog from "../components/HandInReceiptDialog.vue"
+import { RECEIPT_ACCEPT, draggedFiles } from "../receiptHandIn.js"
 import { receiptStatusHelp, receiptStatusTheme } from "../receiptStatus.js"
 import { hasReceiptAccess, loadMyReceipts, myReceipts, receiptFileUrl } from "../receiptsStore.js"
 
@@ -147,6 +174,9 @@ const router = useRouter()
 const list = ref(null)
 const detail = ref(null)
 const detailError = ref("")
+const picker = ref(null)
+const chosen = ref([])
+const dragging = ref(false)
 
 const receipts = computed(() => myReceipts.data?.receipts || [])
 const fileUrl = computed(() => receiptFileUrl(props.name))
@@ -183,6 +213,39 @@ function close() {
 
 function focusRow(name) {
 	list.value?.querySelector(`[data-receipt="${CSS.escape(name)}"]`)?.focus()
+}
+
+function onPicked(event) {
+	chosen.value = Array.from(event.target.files)
+	event.target.value = "" // the same file can be chosen again
+}
+
+function onDrag(event) {
+	if (!hasReceiptAccess() || !draggedFiles(event)) return
+	event.preventDefault()
+	dragging.value = !chosen.value.length
+}
+
+function onDragLeave(event) {
+	// moving between elements of the page also leaves one; only leaving the page counts
+	if (!event.currentTarget.contains(event.relatedTarget)) dragging.value = false
+}
+
+function onDrop(event) {
+	if (!hasReceiptAccess() || !draggedFiles(event)) return
+	event.preventDefault()
+	dragging.value = false
+	if (!chosen.value.length) chosen.value = Array.from(event.dataTransfer.files)
+}
+
+function onShow(name) {
+	chosen.value = []
+	open(name)
+}
+
+async function onHandedIn(names) {
+	notify.success(names.length === 1 ? __("Handed in to accounting") : __("{0} receipts handed in to accounting", [names.length]))
+	await loadMyReceipts()
 }
 
 function onListKey(event) {

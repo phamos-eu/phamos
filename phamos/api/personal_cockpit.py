@@ -770,6 +770,15 @@ def get_my_receipt_file(name):
 	return personal_receipts.get_my_receipt_file(name)
 
 
+@frappe.whitelist(methods=["POST"])
+def hand_in_receipt():
+	"""Hand one file in to accounting. Called through /api/method/upload_file?method=...,
+	with an optional `comment`."""
+	return personal_receipts.hand_in(
+		frappe.local.uploaded_filename, frappe.local.uploaded_file, comment=frappe.form_dict.comment
+	)
+
+
 @frappe.whitelist()
 def get_issue_dashboard():
 	"""Numbers about my Issues (#1604)."""
