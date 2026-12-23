@@ -251,6 +251,13 @@ def on_raven_message(doc, method=None):
 		_publish_message(doc)
 	except Exception:
 		frappe.log_error(title="Ophice: channel message not sent to the map")
+	# Chats opened from a selection (#2467): DMs and Private channels, to their members' boxes.
+	try:
+		from phamos.api.ophice_chat import publish_message
+
+		publish_message(doc)
+	except Exception:
+		frappe.log_error(title="Ophice: chat message not sent to the map")
 
 
 def _publish_message(doc):

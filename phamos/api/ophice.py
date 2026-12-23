@@ -3262,6 +3262,7 @@ def get_chat_options(user):
 		{
 			# Issue and area chats describe themselves ("ISS-…: subject"); others go by their name.
 			"label": (r.channel_description or r.channel_name or "").strip()[:80],
+			"channel": r.name,
 			"type": r.type,
 			"last_message_at": _as_instant(r.last_message_timestamp),
 			"url": channel_url(r.workspace, r.name),
@@ -3269,7 +3270,11 @@ def get_chat_options(user):
 		for r in rows
 	]
 	return {
-		"dm": {"url": f"/raven/dm-channel/{dm.name}", "last_message_at": _as_instant(dm.last_message_timestamp)}
+		"dm": {
+			"channel": dm.name,
+			"url": f"/raven/dm-channel/{dm.name}",
+			"last_message_at": _as_instant(dm.last_message_timestamp),
+		}
 		if dm
 		else None,
 		"chats": chats,

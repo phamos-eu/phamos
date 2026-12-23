@@ -1,6 +1,6 @@
 <template>
 	<!--
-		The chat of the channel space I stand in: compact and see-through over the map, my messages
+		The chat of the channel space I stand in, or of the people selected (#2467): compact and see-through over the map, my messages
 		on the right, the others' on the left in their colour. Dragged by its top strip, like Phriend;
 		the place is remembered in this browser. In a meeting's column it sits docked.
 		A click on a message unfolds its thread in place (PM, 2026-12-20): one stays in the same chat,
@@ -13,17 +13,22 @@
 		ref="box"
 		class="channel-chat pointer-events-auto flex flex-col rounded-lg text-xs text-white"
 		:class="[
-			docked ? 'relative min-h-0 w-full' : ['ophice-z-cards absolute', { 'channel-chat--dragging': dragging || resizing }],
+			docked ? 'relative min-h-0 w-full' : ['absolute', { 'channel-chat--dragging': dragging || resizing }],
 			{ 'channel-chat--solid': solid },
 		]"
 		:style="
 			docked
 				? { '--area-h': hue ?? 210 }
 				: {
-						...(place ? { left: `${place.left}px`, top: `${place.top}px` } : { left: '12px', bottom: '56px' }),
+						...(place
+							? { left: `${place.left}px`, top: `${place.top}px` }
+							: corner === 'right'
+								? { right: '12px', bottom: '56px' }
+								: { left: '12px', bottom: '56px' }),
 						width: `${size.width}px`,
 						height: `${size.height}px`,
 						'--area-h': hue ?? 210,
+						zIndex: 'var(--ophice-z-cards, 30)',
 					}
 		"
 		data-no-pan
@@ -35,9 +40,38 @@
 			:title="docked ? '' : __('Drag to move the chat')"
 			@pointerdown="!docked && startDrag($event)"
 		>
-			<FeatherIcon name="message-circle" class="h-3 w-3 flex-shrink-0" />
+			<span v-if="people.length" class="flex flex-shrink-0 -space-x-1" data-testid="channel-chat-people">
+				<span v-for="person in people.slice(0, 4)" :key="person.user" class="rounded-full ring-1 ring-white/40">
+					<UserAvatar :name="person.user" :label="person.full_name" :image="person.user_image" size="xs" />
+				</span>
+			</span>
+			<FeatherIcon v-else name="message-circle" class="h-3 w-3 flex-shrink-0" />
 			<span class="min-w-0 flex-1 truncate">{{ title }}</span>
+			<!-- Files, search and the rest stay in Raven (#2467). -->
+			<a
+				v-if="ravenUrl"
+				:href="ravenUrl"
+				target="_blank"
+				rel="noopener"
+				class="flex-shrink-0 rounded p-0.5 font-normal hover:bg-white/15"
+				:title="__('Open in Raven')"
+				data-testid="channel-chat-raven"
+				@pointerdown.stop
+			>
+				<FeatherIcon name="external-link" class="h-3 w-3" />
+			</a>
 			<FeatherIcon v-if="!docked" name="move" class="h-3 w-3 flex-shrink-0 opacity-50" />
+			<button
+				v-if="closable"
+				type="button"
+				class="flex-shrink-0 rounded p-0.5 hover:bg-white/15"
+				:title="__('Close the chat (Esc)')"
+				data-testid="channel-chat-close"
+				@pointerdown.stop
+				@click="emit('close')"
+			>
+				<FeatherIcon name="x" class="h-3 w-3" />
+			</button>
 		</header>
 		<div ref="list" class="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 py-1.5" @pointerdown="openAtPress = Boolean(thread)" @click="onListClick">
 			<p v-if="!messages.length" class="opacity-70">{{ __("Nothing said here yet.") }}</p>
@@ -118,6 +152,7 @@ import { FeatherIcon } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
 import ChannelChatMessage from "@spa/components/ChannelChatMessage.vue"
 import { ringHue } from "@spa/utils/channelChat.js"
+import UserAvatar from "@spa/components/UserAvatar.vue"
 
 const props = defineProps({
 	messages: { type: Array, required: true },
@@ -140,10 +175,20 @@ const props = defineProps({
 	solid: { type: Boolean, default: false },
 	/** The input's hint outside a thread (default: to everyone here). */
 	placeholder: { type: String, default: "" },
+	/** The chat's people, shown as avatars in the top strip (a chat of the people selected). */
+	people: { type: Array, default: () => [] },
+	/** The channel in Raven: "Open in Raven" in the top strip. */
+	ravenUrl: { type: String, default: "" },
+	/** A × in the top strip (Esc closes it anyway). */
+	closable: { type: Boolean, default: false },
+	/** Where it sits before it is dragged: the corner bottom left or bottom right. */
+	corner: { type: String, default: "left" },
+	/** Its own remembered place and size, so two chats do not sit on top of each other. */
+	storageKey: { type: String, default: "channel_chat" },
 })
 
-const PLACE_KEY = "phamos_ophice_channel_chat_place"
-const SIZE_KEY = "phamos_ophice_channel_chat_size"
+const PLACE_KEY = `phamos_ophice_${props.storageKey}_place`
+const SIZE_KEY = `phamos_ophice_${props.storageKey}_size`
 const DEFAULT_SIZE = { width: 320, height: 300 }
 const MIN_SIZE = { width: 220, height: 150 }
 const MARGIN = 4
