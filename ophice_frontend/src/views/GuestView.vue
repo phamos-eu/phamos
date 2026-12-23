@@ -911,6 +911,7 @@ function releaseKeys() {
 }
 
 onBeforeUnmount(() => {
+	clearTimeout(confirmTimer)
 	window.removeEventListener("blur", releaseKeys)
 	stopLoops()
 	resizeObserver?.disconnect()

@@ -46,7 +46,9 @@ export function useChannelSpaces(socket) {
 			const list = await call(`${API}.get_channel_spaces`)
 			const next = {}
 			for (const s of list) {
-				const known = spaces.value[s.area]?.messages || []
+				// Another channel now: nothing of the old one stays.
+				const before = spaces.value[s.area]
+				const known = before && before.channel === s.channel ? before.messages : []
 				const names = new Set(s.messages.map((m) => m.name))
 				// Keep only what arrived live after the server's newest; older ones it left out are
 				// just past its few, and would land at the bottom.

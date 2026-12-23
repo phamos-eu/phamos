@@ -44,8 +44,8 @@ async function routeBuild(context, buildDir) {
 	const builtTags = entryTags(fs.readFileSync(path.join(buildDir, "index.html"), "utf8"))
 	await context.route(`**${ASSET_PREFIX}**`, (route) => {
 		const rel = new URL(route.request().url()).pathname.slice(ASSET_PREFIX.length)
-		const file = path.join(buildDir, rel)
-		if (!file.startsWith(buildDir) || !fs.existsSync(file)) return route.continue()
+		const file = path.resolve(buildDir, rel)
+		if (!file.startsWith(path.resolve(buildDir) + path.sep) || !fs.existsSync(file)) return route.continue()
 		return route.fulfill({ path: file })
 	})
 	await context.route(/\/ophice(\?.*)?$/, async (route) => {
