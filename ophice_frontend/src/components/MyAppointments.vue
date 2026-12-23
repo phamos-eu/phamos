@@ -21,18 +21,22 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from "vue"
+import { computed, onBeforeUnmount, onMounted, ref } from "vue"
 import { call } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
 import { formatMinutes } from "@spa/utils/timerClock.js"
 import { clockTime } from "../utils/ophiceTime.js"
 import { freeUntil } from "../utils/today.js"
 
-const ROWS = 6
+const ROWS = 10
+// "free until 14:00" turns into "busy" by itself while the dialog is open.
+const now = ref(new Date())
+const ticker = setInterval(() => (now.value = new Date()), 30000)
+onBeforeUnmount(() => clearInterval(ticker))
 const data = ref(null)
 const shown = computed(() => (data.value?.rows || []).slice(0, ROWS))
 const freeText = computed(() => {
-	const { kind, until } = freeUntil(data.value.rows)
+	const { kind, until } = freeUntil(data.value.rows, now.value)
 	if (kind === "busy") return __("busy until {0}", [clockTime(until)])
 	return kind === "free" ? __("free until {0}", [clockTime(until)]) : __("nothing more today")
 })

@@ -1,5 +1,6 @@
 <template>
 	<TimerPanel
+		ref="panel"
 		:model-value="modelValue"
 		:options="{ title: __('Start timer'), size: 'lg' }"
 		@update:model-value="emit('update:modelValue', $event)"
@@ -19,7 +20,7 @@
 						<p v-if="gitlabIssue && !gitlabIssue.project" class="mb-1.5 text-xs text-ink-amber-3" data-testid="start-no-project">
 							{{ __("The GitLab Project of this issue is not linked to a Project. Please pick one.") }}
 						</p>
-						<FormControl v-model="search" type="text" size="sm" :placeholder="__('Search all open projects…')" />
+						<FormControl v-model="search" type="text" size="sm" :placeholder="__('Search all open projects…')" @keydown.enter.exact.stop.prevent="pickFirst" />
 						<div class="mt-2 max-h-56 space-y-3 overflow-y-auto">
 							<div v-for="group in groups" :key="group.label">
 								<div class="mb-1 text-xs font-medium uppercase tracking-wide text-ink-gray-5">{{ __(group.label) }}</div>
@@ -28,7 +29,7 @@
 										<button
 											type="button"
 											class="flex w-full items-center justify-between rounded px-2 py-1 text-left text-sm hover:bg-surface-gray-2"
-											@click="pick(row)"
+											@click="choose(row)"
 										>
 											<span class="truncate text-ink-gray-9">{{ row.project_name || row.name }}</span>
 											<span class="ml-2 truncate text-xs text-ink-gray-5">{{ row.customer }}</span>
@@ -61,6 +62,8 @@
 					:label="__('Goal') + ' *'"
 					:placeholder="__('What will you accomplish? Shared with the customer the next day.')"
 				/>
+				<!-- Filled in from my own note: say who will read it, the placeholder is not to be seen then. -->
+				<p v-if="preset && goal" class="!mt-1.5 text-xs text-ink-gray-5" data-testid="goal-shared">{{ __("Shared with the customer the next day.") }}</p>
 				<p v-if="gitlabIssue" class="text-xs text-ink-gray-5" data-testid="start-gitlab-issue">{{ __("Booked on GitLab issue #{0}", [gitlabIssue.issue_id]) }}</p>
 				<ErrorMessage :message="error" />
 				<div class="flex items-center justify-between gap-2">
@@ -110,6 +113,7 @@ const startEdited = ref(false)
 const error = ref("")
 const saving = ref(false)
 const formEl = ref(null)
+const panel = ref(null)
 let liveTimer = null
 let searchTimer = null
 
@@ -159,6 +163,7 @@ async function open() {
 
 async function fillIn(preset) {
 	goal.value = preset.goal || ""
+	if (preset.minutes) minutes.value = Math.max(15, preset.minutes)
 	if (preset.gitlab_issue) gitlabIssue.value = { name: preset.gitlab_issue, issue_id: preset.issue_id, project: preset.project }
 	if (!preset.project) return
 	await pick({ name: preset.project, project_name: preset.project_name })
@@ -175,10 +180,23 @@ async function pick(row) {
 	}
 }
 
+/** Picked by hand: the row that was clicked is gone, so the keyboard goes on to the next field. */
+async function choose(row) {
+	await pick(row)
+	panel.value?.focus()
+}
+
+/** Enter in the search takes the first hit. */
+function pickFirst() {
+	const row = groups.value[0]?.rows[0]
+	if (row) choose(row)
+}
+
 function clearProject() {
 	project.value = null
 	info.value = null
 	task.value = ""
+	panel.value?.focus()
 }
 
 async function submit() {

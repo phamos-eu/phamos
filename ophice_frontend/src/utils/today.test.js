@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { freeUntil, isRunningFor, matching, sameAs, shortClock, timerPreset } from "./today.js"
+import { freeUntil, isRunningFor, matching, runningTodo, sameAs, shortClock, timerPreset } from "./today.js"
 
 describe("today (#2488)", () => {
 	it("shortens the clock to hours and minutes", () => {
@@ -28,8 +28,37 @@ describe("today (#2488)", () => {
 		expect(isRunningFor({ gitlab_issue: "gl-1" }, { state: "running", goal: "" })).toBe(false)
 	})
 
+	it("marks the ToDo of the issue the timer is booked on, not one with the same title (#2492)", () => {
+		const items = [
+			{ todo: "plain", summary: "Fix login" },
+			{ todo: "issue", summary: "Fix login (#12)", gitlab_issue: "gl-1" },
+		]
+		expect(runningTodo(items, { state: "running", goal: "Fix login", gitlab_issue: "gl-1" })).toBe("issue")
+		expect(runningTodo(items, { state: "running", goal: "Fix login" })).toBe("plain")
+	})
+
+	it("marks one ToDo only, also when several are on the same task", () => {
+		const items = [
+			{ todo: "a", task: "T1", summary: "Test it", done: true },
+			{ todo: "b", task: "T1", summary: "Build it" },
+			{ todo: "c", task: "T1", summary: "Write it down" },
+		]
+		expect(runningTodo(items, { state: "running", task: "T1", goal: "Write it down" })).toBe("c")
+		expect(runningTodo(items, { state: "running", task: "T1", goal: "Something else" })).toBe("b")
+		expect(runningTodo(items, { state: "running", task: "T2", goal: "x" })).toBe(null)
+		expect(runningTodo(items, null)).toBe(null)
+	})
+
 	it("fills the start dialog from the priority", () => {
-		expect(timerPreset({ summary: "Call Ben", project: "P1", project_name: "One", task: "T1" })).toEqual({ project: "P1", project_name: "One", task: "T1", goal: "Call Ben", gitlab_issue: "", issue_id: "" })
+		expect(timerPreset({ summary: "Call Ben", project: "P1", project_name: "One", task: "T1", estimate_minutes: 25 })).toEqual({
+			project: "P1",
+			project_name: "One",
+			task: "T1",
+			goal: "Call Ben",
+			minutes: 25,
+			gitlab_issue: "",
+			issue_id: "",
+		})
 		expect(timerPreset({ summary: "Fix login", gitlab_issue: "gl-1", issue_id: "12" })).toMatchObject({ project: "", goal: "Fix login", gitlab_issue: "gl-1", issue_id: "12" })
 		expect(timerPreset({ summary: "Call Ben" }).project).toBe("")
 	})

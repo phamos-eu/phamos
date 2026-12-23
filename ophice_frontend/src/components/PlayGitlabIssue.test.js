@@ -89,7 +89,7 @@ describe('play in the "Today" menu, from outside', () => {
 	it("asks for the start form, filled in; nothing is started", async () => {
 		await setup(TodayMenu, { size: "open" }).exposed.play(item)
 		expect(timer.startRequest).toBe(1)
-		expect(timer.startPreset).toEqual({ project: "P1", project_name: "One", task: "", goal: "Fix login", gitlab_issue: "gl-1", issue_id: "12" })
+		expect(timer.startPreset).toEqual({ project: "P1", project_name: "One", task: "", goal: "Fix login", minutes: null, gitlab_issue: "gl-1", issue_id: "12" })
 		expect(call).not.toHaveBeenCalled()
 	})
 

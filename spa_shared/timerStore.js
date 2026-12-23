@@ -13,8 +13,8 @@ export const timer = reactive({
 	stopRequest: null,
 	// Bumped by requestTimerStart(): the control opens its start dialog (e.g. from a Create menu).
 	startRequest: 0,
-	// What that dialog is filled in with, or null: { project, project_name, task, goal, gitlab_issue,
-	// issue_id }. The last two: the GitLab issue the time is booked on (#2492).
+	// What that dialog is filled in with, or null: { project, project_name, task, goal, minutes,
+	// gitlab_issue, issue_id }. The last two: the GitLab issue the time is booked on (#2492).
 	startPreset: null,
 })
 
@@ -30,7 +30,8 @@ export async function loadTimer() {
 	if (!inflight) {
 		inflight = call(`${spaConfig.api}.get_timer_state`)
 			.then(setTimer)
-			.catch(() => setTimer(null))
+			// What is known stays: a failed read must not take away a running timer, or a half-written form.
+			.catch(() => timer.state || setTimer(null))
 			.finally(() => (inflight = null))
 	}
 	return inflight

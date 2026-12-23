@@ -24,7 +24,7 @@
 				<span v-if="issue.overdue" class="flex-shrink-0 text-xs text-ink-red-4">{{ __("overdue") }}</span>
 				<FeatherIcon v-if="issue.planned" name="check" class="mx-1 h-3.5 w-3.5 flex-shrink-0 text-ink-gray-5" :title="__('On today\'s priorities')" data-testid="my-gitlab-planned" />
 				<button
-					v-else
+					v-else-if="!today.closed"
 					type="button"
 					class="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded text-ink-gray-6 hover:bg-surface-gray-3 hover:text-ink-gray-9"
 					:title="__('Put it on today')"
@@ -58,7 +58,7 @@ import { call, FeatherIcon } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
 import { notify } from "@spa/utils/notify.js"
 import { activeSession, timer } from "@spa/timerStore.js"
-import { planGitlabIssue } from "../todayStore.js"
+import { planGitlabIssue, today } from "../todayStore.js"
 import { isRunningFor } from "../utils/today.js"
 
 /** play: (item) like a priority of the "Today" menu, for its `play`. */

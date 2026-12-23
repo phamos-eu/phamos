@@ -6,6 +6,10 @@
 		<p v-if="loading && !data" class="px-1.5 py-1 text-xs text-ink-gray-5">{{ __("Loading…") }}</p>
 		<p v-else-if="error" class="px-1.5 py-1 text-xs text-ink-red-4">{{ error }}</p>
 		<template v-else-if="data">
+			<!-- The chats below are without them: say so, or "Only us" would look like everyone selected. -->
+			<p v-if="data.skipped?.length" class="px-1.5 py-1 text-xs text-ink-gray-5" data-testid="shared-chats-skipped">
+				{{ __("{0} can't chat: no Raven access.", [data.skipped.join(", ")]) }}
+			</p>
 			<p v-if="!data.total_only_us && !data.total_with_others" class="px-1.5 py-1.5 text-xs text-ink-gray-6" data-testid="shared-chats-empty">
 				{{ __("No chats together yet.") }}
 			</p>

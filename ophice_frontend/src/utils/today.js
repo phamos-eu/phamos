@@ -18,6 +18,16 @@ export function isRunningFor(item, session) {
 	return Boolean(item.summary) && (session.goal || "").trim() === item.summary.trim()
 }
 
+/** The one priority the timer runs for: with several ToDos on the same task, the one with its goal. */
+export function runningTodo(items, session) {
+	const fitting = items.filter((item) => isRunningFor(item, session))
+	// The issue it is booked on says more than a title another ToDo may share (#2492).
+	const onIssue = fitting.filter((item) => item.gitlab_issue && item.gitlab_issue === session.gitlab_issue)
+	if (onIssue.length) return (onIssue.find((item) => !item.done) || onIssue[0]).todo
+	const goal = (session?.goal || "").trim()
+	return (fitting.find((item) => item.summary.trim() === goal) || fitting.find((item) => !item.done) || fitting[0])?.todo || null
+}
+
 /** The ToDos that contain every word of what is typed; nothing typed: all. */
 export function matching(todos, text) {
 	const words = (text || "").toLowerCase().split(/\s+/).filter(Boolean)
@@ -37,6 +47,7 @@ export function timerPreset(item) {
 		project_name: item.project_name || "",
 		task: item.task || "",
 		goal: item.summary || "",
+		minutes: item.estimate_minutes || null,
 		gitlab_issue: item.gitlab_issue || "",
 		issue_id: item.issue_id || "",
 	}

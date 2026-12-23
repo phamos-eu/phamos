@@ -21,14 +21,15 @@ from pytz import UTC, timezone
 
 from phamos.api import ophice, personal_day_plan, personal_todos
 
-# My other open ToDos in the menu; far more than anyone looks through.
-SUGGESTIONS = 100
+
 GITLAB = "GitLab Issue"
 GITLAB_LABEL = "working"
-GITLAB_ROWS = 3
+GITLAB_ROWS = 10
 NO_PRIORITY = 9
 # Seconds for Mailcow: the dialog is open already and only this part waits.
 CALENDAR_TIMEOUT = 6
+# Seconds not to ask again after it did not answer: each try keeps a web worker waiting.
+CALENDAR_PAUSE = 60
 
 
 # priorities
@@ -46,16 +47,21 @@ def add_priority(description):
 	"""A new ToDo of mine, on today's plan."""
 	ophice._require_user()
 	todo = personal_todos.create_todo(escape_html((description or "").strip()))
-	personal_day_plan.add_to_day(todo["name"])
-	return _today()
+	return _today(personal_day_plan.add_to_day(todo["name"]))
 
 
 @frappe.whitelist(methods=["POST"])
 def plan_today(todo):
 	"""Put one of my open ToDos on today's plan."""
 	ophice._require_user()
-	personal_day_plan.add_to_day(todo)
-	return _today()
+	return _today(personal_day_plan.add_to_day(todo))
+
+
+@frappe.whitelist(methods=["POST"])
+def unplan_today(todo):
+	"""Take a ToDo off my plan for today. The ToDo itself stays open."""
+	ophice._require_user()
+	return _today(personal_day_plan.remove_from_day(todo))
 
 
 @frappe.whitelist(methods=["POST"])
@@ -66,8 +72,8 @@ def set_done(todo, done=1):
 	return _today()
 
 
-def _today():
-	plan = personal_day_plan.get_day_plan()
+def _today(plan=None):
+	plan = plan or personal_day_plan.get_day_plan()
 	items = [
 		{
 			"todo": row["todo"],
@@ -84,7 +90,7 @@ def _today():
 	work = _work_of([row["todo"] for row in items])
 	return {
 		"items": [{**row, **work.get(row["todo"], {})} for row in items],
-		"suggestions": suggestions[:SUGGESTIONS],
+		"suggestions": suggestions,
 		"closed": closed,
 		"cap": plan["cap"],
 	}
@@ -205,8 +211,7 @@ def plan_gitlab_issue(name):
 			.insert()
 			.name
 		)
-	personal_day_plan.add_to_day(todo)
-	return _today()
+	return _today(personal_day_plan.add_to_day(todo))
 
 
 def _gitlab_todo():
@@ -274,6 +279,9 @@ def get_appointments():
 	user = frappe.session.user
 	if user == "Administrator" or not frappe.db.exists("Mailcow DAV Password", {"user": user}):
 		return {"available": False, "reason": "not_connected", "rows": []}
+	paused = f"ophice_calendar_down:{user}"
+	if frappe.cache.get_value(paused, expires=True):
+		return {"available": False, "reason": "unreachable", "rows": []}
 	zone = timezone(get_system_timezone())
 	day = getdate(today())
 	# The whole day, so every look at it today finds the cached copy.
@@ -284,6 +292,7 @@ def get_appointments():
 	except Exception:
 		# The reader logged it; its message must not pop up in Ophice.
 		frappe.clear_messages()
+		frappe.cache.set_value(paused, 1, expires_in_sec=CALENDAR_PAUSE)
 		return {"available": False, "reason": "unreachable", "rows": []}
 	now = zone.localize(now_datetime().replace(tzinfo=None)).astimezone(UTC)
 	return {"available": True, "reason": None, "rows": _rest_of_day(slots, day, now, end)}

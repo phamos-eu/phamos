@@ -14,7 +14,9 @@
 		:aria-label="__('You')"
 		tabindex="-1"
 		data-testid="status-menu"
+		@keydown="spacePresses"
 		@keydown.esc.stop.prevent="$emit('close')"
+		@click="letGo($event, card)"
 	>
 		<header
 			class="flex flex-shrink-0 cursor-grab touch-none select-none items-center gap-2 px-3 pb-2 pt-3"
@@ -57,6 +59,7 @@
 						:placeholder="kind === 'away' ? __('Doctor\'s appointment') : __('Getting a coffee')"
 						:aria-label="__('Note')"
 						data-testid="status-note"
+						@input="typed"
 						@change="save"
 					/>
 					<div v-if="kind === 'away'" class="flex flex-wrap items-center gap-1" :title="__('Your time zone: {0}. Everyone sees the time on their own clock.', [zone || '?'])">
@@ -163,6 +166,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { FeatherIcon } from "frappe-ui"
 import UserAvatar from "@spa/components/UserAvatar.vue"
 import { __ } from "@spa/utils/i18n.js"
+import { letGo, spacePresses } from "../utils/cardKeys.js"
+import { inOrder } from "../utils/inOrder.js"
 import FlagIcon from "./FlagIcon.vue"
 import { useMovable } from "../composables/useMovable.js"
 import { fromLocalInput, myZone, toLocalInput, tomorrowAt } from "../utils/ophiceTime.js"
@@ -286,11 +291,17 @@ function backIn(quick) {
 }
 // A date is typed in parts: only the finished one is sent.
 let soon = null
+let unsaved = false
+function typed() {
+	unsaved = true
+}
 function saveSoon() {
+	typed()
 	clearTimeout(soon)
 	soon = setTimeout(save, 800)
 }
-onBeforeUnmount(() => clearTimeout(soon))
+// Closed right after typing (Esc, X, a click on the map): that counts too.
+onBeforeUnmount(() => (unsaved ? save() : clearTimeout(soon)))
 // Moving my chip, or another tab of mine, can end the status while this is open.
 watch(
 	() => props.status?.kind || "",
@@ -299,8 +310,11 @@ watch(
 // Esc closes it right away.
 onMounted(() => card.value?.focus({ preventScroll: true }))
 
+// One after the other: a note saved by the click on "Away" must not arrive after it.
+const send = inOrder((values) => props.onSave(values))
 async function save() {
 	clearTimeout(soon)
+	unsaved = false
 	error.value = ""
 	let until = ""
 	if (kind.value === "away") {
@@ -313,7 +327,7 @@ async function save() {
 		until = date.toISOString()
 	}
 	try {
-		await props.onSave({ kind: kind.value, note: kind.value ? note.value : "", until, tz: zone })
+		await send({ kind: kind.value, note: kind.value ? note.value : "", until, tz: zone })
 	} catch (e) {
 		error.value = e?.message || __("The status could not be set.")
 		// The buttons show what is stored.
