@@ -115,7 +115,7 @@
    "in_standard_filter": 1,
    "label": "Status",
    "no_copy": 1,
-   "options": "Inbox\nNeeds Decision\nApproved to Pay\nDo Not Pay\nSent to DATEV\nPaid\nCancelled",
+   "options": "Inbox\nNeeds Decision\nApproved to Pay\nDo Not Pay\nSent to DATEV\nPaid\nCancelled\nRevoked",
    "read_only": 1,
    "search_index": 1
   },

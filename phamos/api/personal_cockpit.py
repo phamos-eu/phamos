@@ -780,6 +780,12 @@ def get_my_receipt_file(name):
 
 
 @frappe.whitelist(methods=["POST"])
+def revoke_receipt(name):
+	"""Take one of my receipts back, while accounting has not started on it (#2299)."""
+	return personal_receipts.revoke(name)
+
+
+@frappe.whitelist(methods=["POST"])
 def hand_in_receipt():
 	"""Hand one file in to accounting. Called through /api/method/upload_file?method=...,
 	with an optional `comment`."""

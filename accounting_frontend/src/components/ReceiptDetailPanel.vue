@@ -375,7 +375,7 @@ const emit = defineEmits([
 	"preview-datev",
 ])
 
-const readonly = computed(() => props.receipt?.status === "Cancelled")
+const readonly = computed(() => ["Cancelled", "Revoked"].includes(props.receipt?.status))
 
 const autosave = useAutosaveDoc({
 	doc: () => props.receipt,

@@ -573,7 +573,7 @@ def get_receipts():
 	rows = frappe.get_list(
 		"Accounting Receipt",
 		fields=RECEIPT_LIST_FIELDS,
-		filters={"status": ("!=", "Cancelled")},
+		filters={"status": ("not in", ("Cancelled", "Revoked"))},
 		order_by="posting_date desc, modified desc",
 		limit_page_length=500,
 	)

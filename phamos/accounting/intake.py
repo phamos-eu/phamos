@@ -166,14 +166,14 @@ def _receipt_with_pdf(
 
 
 def find_duplicate(content):
-	"""Receipt (not cancelled) that already holds a file with exactly this content."""
+	"""Receipt (not cancelled or revoked) that already holds a file with exactly this content."""
 	rows = frappe.get_all(
 		"File",
 		filters={"content_hash": get_content_hash(content), "attached_to_doctype": DOCTYPE},
 		pluck="attached_to_name",
 	)
 	for name in rows:
-		if frappe.db.get_value(DOCTYPE, name, "status") not in (None, "Cancelled"):
+		if frappe.db.get_value(DOCTYPE, name, "status") not in (None, "Cancelled", "Revoked"):
 			return name
 	return None
 

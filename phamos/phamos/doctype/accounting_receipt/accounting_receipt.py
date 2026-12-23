@@ -10,9 +10,20 @@ from frappe.model.document import Document
 from frappe.utils import now, today, validate_email_address
 from frappe.utils.file_manager import get_file, save_file
 
+from phamos.ai_agents.context import RunStopped
+
 SETTINGS_DOCTYPE = "phamos Settings"
 # Statuses a successful DATEV send moves on to "Sent to DATEV". Paid and Cancelled stay.
 STATUSES_ADVANCED_BY_DATEV_SEND = ("Inbox", "Needs Decision", "Approved to Pay", "Do Not Pay")
+
+
+REVOKED = "Revoked"
+# Receipts nobody works on: left out of queues, statistics and duplicate checks.
+INACTIVE_STATUSES = ("Cancelled", REVOKED)
+
+
+class ReceiptRevokedError(RunStopped):
+	"""The employee took the receipt back (#2299). An AI run ends here instead of failing."""
 
 
 def submitted_purchase_invoice(doc):
@@ -28,7 +39,7 @@ class AccountingReceipt(Document):
 		self.datev_sent_by = None
 		self.datev_sent_at = None
 		self.datev_email_queue_ref = None
-		if not self.status:
+		if not self.status or self.status == REVOKED:  # also a copy of a revoked receipt
 			self.status = "Inbox"
 
 	def validate(self):
@@ -36,6 +47,7 @@ class AccountingReceipt(Document):
 		Fetch and apply correct exchange rate based on posting_date
 		and compute converted sum in company currency.
 		"""
+		self.validate_revoked()
 		if self.is_return:
 			self.due_date = None
 		if self.status != "Cancelled":
@@ -63,6 +75,30 @@ class AccountingReceipt(Document):
 			self.conversion_rate = rate
 			if self.sum:
 				self.sum_in_company_currency = float(self.sum) * float(rate)
+
+	def validate_revoked(self):
+		if self.is_new():
+			return
+		self.throw_if_revoked()
+		if self.status == REVOKED:
+			frappe.throw(_("Only the employee who handed the receipt in can revoke it, in the Personal Cockpit."))
+
+	def throw_if_revoked(self):
+		"""A revoked receipt is locked for everyone (PM, 2026-12-04).
+
+		Reads the stored status and locks the row: an AI run or an open form still holds the
+		document from before the employee revoked it. The lock keeps a revoke out until this
+		transaction ends.
+		"""
+		if frappe.db.get_value(self.doctype, self.name, "status", for_update=True) == REVOKED:
+			frappe.throw(
+				_("{0} was revoked by the employee and cannot be changed.").format(self.name), ReceiptRevokedError
+			)
+
+	def db_set(self, *args, **kwargs):
+		"""db_set skips validate, and most bookings and the AI write with it."""
+		self.throw_if_revoked()
+		return super().db_set(*args, **kwargs)
 
 	def validate_approval(self):
 		"""Approving to pay needs a submitted Purchase Invoice: that is what gets paid, and
@@ -381,6 +417,11 @@ def send_to_datev(accounting_receipt_name, recipient=None):
 
 	if doc.status == "Cancelled":
 		return {"ok": False, "message": _("This receipt is cancelled and is not sent to DATEV.")}
+	# before the e-mail is queued: marking the receipt as sent afterwards would be too late to stop it
+	try:
+		doc.throw_if_revoked()
+	except ReceiptRevokedError as e:
+		return {"ok": False, "message": str(e)}
 
 	configured = resolve_datev_recipient(doc)
 	test_send = _is_test_recipient(recipient, configured)
