@@ -20,8 +20,10 @@ import json
 
 import frappe
 from frappe import _
+from frappe.query_builder.functions import Max
 from frappe.utils import cint, get_datetime, now_datetime
 
+from phamos.api import personal_checkin
 from phamos.phamos.doctype.timesheet_record.timesheet_record import (
 	compute_time_limit_status,
 	notify_pm_of_time_limit,
@@ -161,6 +163,30 @@ def _blocking_drafts(employee):
 	]
 
 
+def _idle_since(employee):
+	"""Since when I am checked in today without a timer: my check-in, or the end of my last timer after
+	it. None when I am not checked in."""
+	since = personal_checkin.checked_in_since(employee)
+	if not since:
+		return None
+	record, row = frappe.qb.DocType(DOCTYPE), frappe.qb.DocType("Timesheet Record Item")
+	ended = (
+		frappe.qb.from_(row)
+		.inner_join(record)
+		.on(row.parent == record.name)
+		.where(
+			(row.parenttype == DOCTYPE)
+			& (record.employee == employee)
+			& (record.docstatus < 2)
+			# Only what was saved since then can have ended since then; `modified` has an index.
+			& (record.modified >= since)
+			& (row.to_time > since)
+		)
+		.select(Max(row.to_time))
+	).run()[0][0]
+	return ended or since
+
+
 def get_timer_state():
 	employee = _my_employee()
 	if not employee:
@@ -173,6 +199,8 @@ def get_timer_state():
 		"session": session,
 		"blocking_drafts": blocking,
 		"can_start": not session and not blocking,
+		# For the reminder to start one (Ophice, #2494).
+		"idle_since": None if session or blocking else _idle_since(employee.name),
 		"server_now": now_datetime(),
 	}
 
