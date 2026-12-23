@@ -3,8 +3,11 @@ from datetime import datetime, timedelta, timezone
 import frappe
 from frappe.utils import getdate
 
-from phamos.mailcow_integration.availability.caldav_read import fetch_busy_intervals_from_sogo
-from phamos.mailcow_integration.utils import get_site_timezone
+from phamos.mailcow_integration.availability.caldav_read import (
+    fetch_busy_intervals_from_sogo,
+    get_user_calendar_email,
+)
+from phamos.mailcow_integration.utils import check_calendar_access, get_site_timezone
 
 
 @frappe.whitelist()
@@ -24,6 +27,7 @@ def _resolve_calendar_user(employee: str | None) -> str:
         frappe.throw("Employee is required.")
 
     user_id = frappe.db.get_value("Employee", employee, "user_id")
+    check_calendar_access(user_id)
     if not user_id:
         frappe.throw(f"Employee {employee} is not linked to a User.")
     return user_id
@@ -99,8 +103,10 @@ def get_calendar_events(employee: str, from_date: str, to_date: str, work_start:
     range_start_utc, _ = _day_bounds_utc(start_day, tz)
     _, range_end_utc = _day_bounds_utc(end_day, tz)
 
+    calendar_email = get_user_calendar_email(user_id)
     busy_intervals = fetch_busy_intervals_from_sogo(
-        user_id,
+        calendar_email,
+        calendar_email,
         range_start_utc,
         range_end_utc,
         merge_overlaps=False,
