@@ -15,12 +15,14 @@ from frappe import _
 from frappe.utils import add_days, today
 
 from phamos.api import department_cockpit as dc
-from phamos.cockpits import appointments
+from phamos.cockpits import appointments, cockpit_chat
 from phamos.cockpits.settings import COCKPIT_SETTINGS, COCKPITS, cockpit_window
 from phamos.events import team_daily_schedule
 from phamos.setup.general_management import GENERAL_MANAGEMENT_ROLE
 
 ACCESS_ROLES = ("System Manager", GENERAL_MANAGEMENT_ROLE)
+# This cockpit's chat (phamos.cockpits.cockpit_chat.CHAT_COCKPITS)
+CHAT_KEY = "general-management"
 
 CONFIG = dc.CockpitConfig(
 	label="General Management",
@@ -36,7 +38,11 @@ def check_app_permission():
 
 	Deliberately not dc.check_app_permission, which also lets in anyone who can read Issue or Task.
 	"""
-	user = frappe.session.user
+	return can_open(frappe.session.user)
+
+
+def can_open(user):
+	"""Whether `user` may open the cockpit (also guards who joins its chat)."""
 	if user in (None, "Guest"):
 		return False
 	if user == "Administrator":
@@ -171,6 +177,69 @@ def ensure_issue_chat(name):
 def get_issue_chat_states(names):
 	"""Return the chat state per Issue for list views."""
 	return dc.get_issue_chat_states(names)
+
+
+@frappe.whitelist(methods=["POST"])
+@_require_access
+def open_cockpit_chat():
+	"""Start or join the cockpit's chat; its latest messages."""
+	return cockpit_chat.open_chat(CHAT_KEY)
+
+
+@frappe.whitelist()
+@_require_access
+def get_cockpit_chat_messages():
+	"""The cockpit chat's latest messages (the page catches up)."""
+	return cockpit_chat.get_messages(CHAT_KEY)
+
+
+@frappe.whitelist(methods=["POST"])
+@_require_access
+def send_cockpit_chat_message(text):
+	return cockpit_chat.send_message(CHAT_KEY, text)
+
+
+@frappe.whitelist()
+@_require_access
+def get_cockpit_chat_person(user):
+	"""My chats with someone in the cockpit's chat: our direct message and the channels we share."""
+	return cockpit_chat.get_person_chats(CHAT_KEY, user)
+
+
+@frappe.whitelist()
+@_require_access
+def get_cockpit_chat_conversation(channel):
+	return cockpit_chat.get_conversation(channel)
+
+
+@frappe.whitelist(methods=["POST"])
+@_require_access
+def send_cockpit_chat_conversation_message(text, channel=None, user=None):
+	return cockpit_chat.send_to_conversation(text, channel=channel, user=user)
+
+
+@frappe.whitelist()
+@_require_access
+def get_cockpit_chat_conversation_thread(message):
+	return cockpit_chat.get_conversation_thread(message)
+
+
+@frappe.whitelist(methods=["POST"])
+@_require_access
+def send_cockpit_chat_conversation_reply(message, text):
+	return cockpit_chat.send_conversation_reply(message, text)
+
+
+@frappe.whitelist()
+@_require_access
+def get_cockpit_chat_thread(message):
+	return cockpit_chat.get_thread(CHAT_KEY, message)
+
+
+@frappe.whitelist(methods=["POST"])
+@_require_access
+def send_cockpit_chat_reply(message, text):
+	return cockpit_chat.send_thread_reply(CHAT_KEY, message, text)
 
 
 @frappe.whitelist()

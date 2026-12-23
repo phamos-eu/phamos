@@ -12,7 +12,10 @@
 	<section
 		ref="box"
 		class="channel-chat pointer-events-auto flex flex-col rounded-lg text-xs text-white"
-		:class="docked ? 'relative min-h-0 w-full' : ['ophice-z-cards absolute', { 'channel-chat--dragging': dragging || resizing }]"
+		:class="[
+			docked ? 'relative min-h-0 w-full' : ['ophice-z-cards absolute', { 'channel-chat--dragging': dragging || resizing }],
+			{ 'channel-chat--solid': solid },
+		]"
 		:style="
 			docked
 				? { '--area-h': hue ?? 210 }
@@ -92,7 +95,7 @@
 				v-model="draft"
 				class="channel-chat__input"
 				:class="{ 'channel-chat__input--thread': thread }"
-				:placeholder="thread ? __('Reply in the thread… (Enter)') : __('Say something to everyone here… (Enter)')"
+				:placeholder="thread ? __('Reply in the thread… (Enter)') : placeholder || __('Say something to everyone here… (Enter)')"
 				:title="thread ? __('Enter sends, Esc goes back to the channel') : __('Enter sends, Esc closes the chat')"
 				data-testid="channel-chat-input"
 				@keydown.esc.stop.prevent="close($event)"
@@ -113,8 +116,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { FeatherIcon } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
-import ChannelChatMessage from "./ChannelChatMessage.vue"
-import { ringHue } from "../utils/ophiceColor.js"
+import ChannelChatMessage from "@spa/components/ChannelChatMessage.vue"
+import { ringHue } from "@spa/utils/channelChat.js"
 
 const props = defineProps({
 	messages: { type: Array, required: true },
@@ -133,6 +136,10 @@ const props = defineProps({
 	hue: { type: Number, default: null },
 	/** In a meeting's column (a meeting space with a channel): fills it, no moving or resizing. */
 	docked: { type: Boolean, default: false },
+	/** Not over the map (the cockpits' Chat page): an opaque background, the same in light and dark mode. */
+	solid: { type: Boolean, default: false },
+	/** The input's hint outside a thread (default: to everyone here). */
+	placeholder: { type: String, default: "" },
 })
 
 const PLACE_KEY = "phamos_ophice_channel_chat_place"
@@ -283,11 +290,15 @@ function closeThread() {
 }
 
 // One input: in the thread while one is unfolded, else in the channel.
+// The field empties at once (speed, PM 2026-12-22); a send that fails puts the text back, unless
+// something new was typed meanwhile.
 async function submit() {
-	if (props.sending) return
+	const text = draft.value
+	if (!text.trim()) return
 	const send = props.thread && props.onReply ? props.onReply : props.onSend
-	if (await send(draft.value)) draft.value = ""
+	draft.value = ""
 	focus()
+	if (!(await send(text)) && !draft.value) draft.value = text
 }
 
 function toBottom() {
@@ -320,6 +331,12 @@ watch(
 	border: 1px solid hsl(var(--area-h) 55% 55% / 0.45);
 	backdrop-filter: blur(2px);
 	text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6);
+}
+/* Off the map (the cockpits): nothing shows through, so the page behind cannot wash it out. */
+.channel-chat--solid {
+	background: hsl(var(--area-h) 30% 14%);
+	border-color: hsl(var(--area-h) 40% 30%);
+	backdrop-filter: none;
 }
 .channel-chat--dragging {
 	opacity: 0.85;
