@@ -55,6 +55,17 @@ describe("MiniMap setup (Ophice over a cockpit, #2109)", () => {
 		scope.stop()
 	})
 
+	it("draws my own dot bigger than the others', in the middle of its tile (#2431)", async () => {
+		const { state, scope } = await runSetup({ cols: 40, rows: 25, me: { name: "me", x: 3, y: 4 }, meeting: false })
+		const box = (mine) => {
+			const s = state.chipStyle({ x: 3, y: 4 }, "red", mine)
+			return { size: parseFloat(s.width), middle: parseFloat(s.left) + parseFloat(s.width) / 2 }
+		}
+		expect(box(true).size).toBeCloseTo(box(false).size * 1.25)
+		expect(box(true).middle).toBeCloseTo(box(false).middle)
+		scope.stop()
+	})
+
 	// Also guards storedSize(): if SIZE_KEY ever moved below it, its catch would hide the error and
 	// fall back to the default (tall) size, so `wide` would be false here.
 	it("sets up in a meeting with a wide panel, where the panel's height also limits the tile", async () => {
