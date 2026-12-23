@@ -496,6 +496,9 @@
 					@look="setFlagLook"
 					@take-down="takeDownFlag"
 				/>
+				<!-- My ToDo pile in my personal space (#2498); only I see it. Under the chips. The closed
+				stacks belong to the close view; the open piles stay while I zoom out a little. -->
+				<PileLayer v-if="mySpace && !far && (pileOpen || !middle) && !meetingArea && !editingAreas && !adjustingBackground" :space="mySpace" :tile="tile" :cols="me.cols" :rows="me.rows" :view-width="view.width" :open="pileOpen" />
 				<FoundMark v-if="foundPlace" :key="foundPlace.key" :place="foundPlace" :tile="tile" />
 				<!-- Perimeters (#2056): touching circles = in conversation. Below the chips, no clicks. -->
 				<div
@@ -1033,8 +1036,10 @@ import AreaDialog from "../components/AreaDialog.vue"
 import SpaceDialog from "../components/SpaceDialog.vue"
 import RoomRequestDialog from "../components/RoomRequestDialog.vue"
 import HistoryDialog from "../components/HistoryDialog.vue"
+import PileLayer from "../components/PileLayer.vue"
 import SpaceLayer from "../components/SpaceLayer.vue"
-import { placeDefault } from "../utils/ophiceSpaces.js"
+import { placeDefault, spaceAt } from "../utils/ophiceSpaces.js"
+import { mySpaceOf } from "../utils/todoPile.js"
 import MeetingPanel from "../components/MeetingPanel.vue"
 import AreaChat from "../components/AreaChat.vue"
 import FoundMark from "../components/FoundMark.vue"
@@ -2615,6 +2620,19 @@ async function moveSpace(space, to) {
 		toast({ title: errorText(e) || __("The space could not be moved."), icon: "alert-circle" })
 	}
 }
+// My ToDo pile (#2498) opens when I stop in my personal space, not while I walk through it, and
+// closes when I leave it.
+const mySpace = computed(() => mySpaceOf(spaces.value, me.value?.user))
+const atHome = computed(() => Boolean(mySpace.value && me.value && spaceAt([mySpace.value], me.value.x + 0.5, me.value.y + 0.5)))
+const pileOpen = ref(false)
+watch(
+	[atHome, moving],
+	([home, walking]) => {
+		if (!home) pileOpen.value = false
+		else if (!walking) pileOpen.value = true
+	},
+	{ immediate: true }
+)
 watch(editingAreas, (on) => !on && (editTarget.value = "areas"))
 /** After a change in the space dialog: also without realtime (the event brings the same). */
 async function reloadSpaces() {
