@@ -4794,3 +4794,49 @@ Invalid view.,Ungültiger Kartenausschnitt.
 Give this space a meeting link or a Raven channel.,Bitte für diesen Bereich einen Meeting-Link oder einen Raven-Kanal angeben.
 Pick a Raven channel.,Bitte einen Raven-Kanal auswählen.
 This message is not in a chat on the map.,Diese Nachricht gehört zu keinem Chat auf der Karte.
+{0} key results are due for an update,{0} Key Results brauchen ein Update
+All key results are up to date,Alle Key Results sind aktuell
+All OKRs,Alle OKRs
+Review my OKRs,Meine OKRs prüfen
+Due for an update,Update fällig
+All up to date,Alles aktuell
+Look at these first,Zuerst ansehen
+Most urgent first,Dringendste zuerst
+Company first (tree),Unternehmen zuerst (Baum)
+Nobody responsible,Niemand verantwortlich
+{0} of {1} reviewed,{0} von {1} geprüft
+No OKRs in this review.,Keine OKRs in dieser Prüfung.
+part of {0},Teil von {0}
+Progress,Fortschritt
+Only {0} or an OKR Manager can update this,Nur {0} oder ein OKR Manager kann das aktualisieren
+Only an OKR Manager can update this,Nur ein OKR Manager kann das aktualisieren
+Last check-in {0},Letzter Check-in {0}
+Never checked in,Noch kein Check-in
+This OKR has no key results.,Dieses OKR hat keine Key Results.
+Save and next,Speichern und weiter
+That was the last OKR of this review.,Das war das letzte OKR dieser Prüfung.
+KR '{0}': no change,KR '{0}': keine Änderung
+Progress {0} %,Fortschritt {0} %
+Confidence {0} %,Zuversicht {0} %
+No confidence yet,Noch keine Zuversicht
+Target {0},Ziel {0}
+Who may enter,Wer darf eintreten
+Employees only,Nur Mitarbeitende
+This space's people,Die Leute dieses Bereichs
+Selected roles,Ausgewählte Rollen
+{0} only,Nur {0}
+Who may enter: {0},Wer darf eintreten: {0}
+Roles that may enter,Rollen mit Zutritt
+Add a role,Rolle hinzufügen
+Access,Zutritt
+Unknown choice for who may enter.,Unbekannte Auswahl für „Wer darf eintreten“.
+Unknown role: {0},Unbekannte Rolle: {0}
+Pick at least one role that may enter.,Wählen Sie mindestens eine Rolle mit Zutritt.
+You may not enter this area.,Diesen Bereich dürfen Sie nicht betreten.
+Only Ophice map editors and the owners of this space can change who may enter.,"Nur Ophice-Kartenbearbeiter und die Besitzer dieses Bereichs können ändern, wer eintreten darf."
+Open to everyone on the map.,Offen für alle auf der Karte.
+Only employees go in; anyone else sees its outline and name.,Nur Mitarbeitende gehen hinein; alle anderen sehen Umriss und Namen.
+"Only the owners and people of this space go in; everyone else sees its outline and name. A Raven channel's members still read it in Raven.","Nur die Besitzer und Leute dieses Bereichs gehen hinein; alle anderen sehen Umriss und Namen. Mitglieder eines Raven-Kanals lesen ihn weiterhin in Raven."
+"Only people with one of these roles go in; everyone else sees its outline and name. A Raven channel's members still read it in Raven.","Nur Personen mit einer dieser Rollen gehen hinein; alle anderen sehen Umriss und Namen. Mitglieder eines Raven-Kanals lesen ihn weiterhin in Raven."
+"You may not enter this area, so its meeting and chat are not shown here. They stay as they are.","Diesen Bereich dürfen Sie nicht betreten, deshalb werden sein Meeting und Chat hier nicht gezeigt. Sie bleiben, wie sie sind."
+Only Ophice map editors and the owners of this space can change an area you may not enter.,"Nur Ophice-Kartenbearbeiter und die Besitzer dieses Bereichs können einen Bereich ändern, den Sie nicht betreten dürfen."

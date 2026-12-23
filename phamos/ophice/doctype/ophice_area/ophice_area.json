@@ -22,6 +22,10 @@
   "start_date",
   "column_break_dates",
   "end_date",
+  "section_access",
+  "who_may_enter",
+  "column_break_access",
+  "enter_roles",
   "section_jitsi",
   "jitsi_domain",
   "jitsi_room",
@@ -148,6 +152,31 @@
    "description": "Empty: stays. After this day it leaves the map and goes into the history; nothing is deleted."
   },
   {
+   "fieldname": "section_access",
+   "fieldtype": "Section Break",
+   "label": "Access"
+  },
+  {
+   "fieldname": "who_may_enter",
+   "fieldtype": "Select",
+   "label": "Who may enter",
+   "options": "Everyone\nEmployees only\nThis space's people\nSelected roles",
+   "default": "Everyone",
+   "description": "A closed area shows only its outline and name on the map to everyone else; its people, chat, call and channel stay inside on the map. Raven channel members keep reading the channel in Raven (#2442)."
+  },
+  {
+   "fieldname": "column_break_access",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "enter_roles",
+   "fieldtype": "Table MultiSelect",
+   "label": "Roles that may enter",
+   "options": "Has Role",
+   "depends_on": "eval:doc.who_may_enter == 'Selected roles'",
+   "mandatory_depends_on": "eval:doc.who_may_enter == 'Selected roles'"
+  },
+  {
    "fieldname": "section_jitsi",
    "fieldtype": "Section Break",
    "label": "Jitsi",
@@ -199,7 +228,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-21 14:00:00.000000",
+ "modified": "2026-12-22 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Ophice",
  "name": "Ophice Area",

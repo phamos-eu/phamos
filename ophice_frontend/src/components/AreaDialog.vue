@@ -60,6 +60,42 @@
 					<FormControl v-model="endDate" type="date" :label="__('End date')" class="flex-1" />
 				</div>
 				<p class="text-xs text-ink-gray-5">{{ __("Both optional. Before the start it is planned; after the end it leaves the map and stays in the history.") }}</p>
+				<!-- Who may enter (#2442): for Map Editors and the owners of the area's space. -->
+				<template v-if="canSetAccess">
+				<FormControl
+					v-model="who"
+					type="select"
+					:label="__('Who may enter')"
+					:options="WHO_OPTIONS"
+					data-testid="area-who-select"
+				/>
+				<div v-if="who === 'Selected roles'" class="space-y-1.5" data-testid="area-roles">
+					<div class="flex flex-wrap gap-1">
+						<span
+							v-for="role in roles"
+							:key="role"
+							class="inline-flex items-center gap-1 rounded bg-surface-gray-2 px-2 py-0.5 text-sm text-ink-gray-8"
+						>
+							{{ __(role) }}
+							<button type="button" class="text-ink-gray-5 hover:text-ink-gray-8" :aria-label="__('Remove')" @click="roles = roles.filter((r) => r !== role)">
+								<FeatherIcon name="x" class="h-3 w-3" />
+							</button>
+						</span>
+					</div>
+					<FormControl
+						:model-value="''"
+						type="select"
+						:options="[{ label: __('Add a role'), value: '' }, ...roleOptions.filter((o) => !roles.includes(o.value))]"
+						data-testid="area-role-add"
+						@update:model-value="(role) => role && !roles.includes(role) && (roles = [...roles, role])"
+					/>
+				</div>
+				<p class="text-xs text-ink-gray-5">{{ WHO_HINTS[who] }}</p>
+				</template>
+				<!-- Closed to me (#2442): I never got its meeting, chat or channel, so they stay as they are. -->
+				<p v-if="area?.closed" class="text-xs text-ink-gray-5" data-testid="area-closed-hint">
+					{{ __("You may not enter this area, so its meeting and chat are not shown here. They stay as they are.") }}
+				</p>
 				<p v-if="KIND_HINTS[kind]" class="text-xs text-ink-gray-5" data-testid="area-kind-hint">
 					{{ KIND_HINTS[kind] }}
 				</p>
@@ -78,7 +114,7 @@
 				</p>
 				<!-- A Raven channel whose chat shows in this space; in a meeting, it is the meeting's chat.
 				     Map editors only: they pick from every channel of the site (#2437). -->
-				<template v-if="canEditMap">
+				<template v-if="canEditMap && !area?.closed">
 				<FormControl
 					v-model="channel"
 					type="select"
@@ -96,7 +132,7 @@
 				</p>
 				</template>
 				<!-- Every kind but Start and Phriend has a meeting (optional for a meeting or cockpit space). -->
-				<template v-if="kind !== 'Start' && kind !== 'Phriend'">
+				<template v-if="kind !== 'Start' && kind !== 'Phriend' && !area?.closed">
 				<FormControl
 					v-model="url"
 					:label="OPTIONAL_MEETING.includes(kind) ? __('Jitsi meeting URL (optional)') : __('Jitsi meeting URL')"
@@ -157,6 +193,8 @@ const props = defineProps({
 	onDelete: { type: Function, required: true },
 	/** Without the map editor role, people build meeting areas only, in their own spaces (#2437). */
 	canEditMap: { type: Boolean, default: true },
+	/** Map Editors and the owners of the area's space choose who may enter (#2442). */
+	canSetAccess: { type: Boolean, default: false },
 })
 const emit = defineEmits(["close"])
 
@@ -199,6 +237,31 @@ async function loadCockpits() {
 	}
 }
 watch(kind, (value) => value === "Cockpit" && loadCockpits(), { immediate: true })
+const WHO_OPTIONS = [
+	{ label: __("Everyone"), value: "Everyone" },
+	{ label: __("Employees only"), value: "Employees only" },
+	{ label: __("This space's people"), value: "This space's people" },
+	{ label: __("Selected roles"), value: "Selected roles" },
+]
+const WHO_HINTS = {
+	Everyone: __("Open to everyone on the map."),
+	"Employees only": __("Only employees go in; anyone else sees its outline and name."),
+	"This space's people": __("Only the owners and people of this space go in; everyone else sees its outline and name. A Raven channel's members still read it in Raven."),
+	"Selected roles": __("Only people with one of these roles go in; everyone else sees its outline and name. A Raven channel's members still read it in Raven."),
+}
+const who = ref("Everyone")
+const roles = ref([])
+const roleOptions = ref([])
+async function loadRoles() {
+	if (roleOptions.value.length) return
+	try {
+		const rows = await call("phamos.api.ophice_access.role_choices")
+		roleOptions.value = (rows || []).map((r) => ({ label: __(r), value: r }))
+	} catch {
+		roleOptions.value = []
+	}
+}
+watch(who, (value) => value === "Selected roles" && loadRoles(), { immediate: true })
 const title = ref("")
 const startDate = ref("")
 const endDate = ref("")
@@ -256,6 +319,8 @@ watch(
 		// The channel list is for map editors only (#2437).
 		if (area && props.canEditMap) loadChannels()
 		title.value = area?.title || ""
+		who.value = area?.who_may_enter || "Everyone"
+		roles.value = [...(area?.enter_roles || [])]
 		startDate.value = area?.start_date || ""
 		endDate.value = area?.end_date || ""
 		url.value = area?.meeting_url || ""
@@ -295,6 +360,7 @@ async function save() {
 			shape: shape.value,
 			start_date: startDate.value || "",
 			end_date: endDate.value || "",
+			...(props.canSetAccess ? { access: { who: who.value, roles: who.value === "Selected roles" ? roles.value : [] } } : {}),
 			// A polygon keeps its corners; a rectangle or ellipse turned into one starts with its box's.
 			points: shape.value === "Polygon" ? (shapeOf(props.area) === "Polygon" ? pointsOf(props.area) : boxCorners(props.area)) : [],
 		})

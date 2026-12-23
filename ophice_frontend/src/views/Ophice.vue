@@ -234,7 +234,7 @@
 				/>
 			</div>
 			</Teleport>
-			<AreaDialog :area="areaDraft" :can-edit-map="canEditMap" :on-save="saveArea" :on-delete="deleteArea" @close="areaDraft = null" />
+			<AreaDialog :area="areaDraft" :can-edit-map="canEditMap" :can-set-access="canSetAccess" :on-save="saveArea" :on-delete="deleteArea" @close="areaDraft = null" />
 			<!-- Claiming my space (#2437): the suggested spot pulses on the map until I confirm. -->
 			<div
 				v-if="claimSpot"
@@ -981,6 +981,7 @@ import { chipPx, detailLevel, dotPx, imagePlacement, spaceImages } from "../util
 import FarLayer from "../components/FarLayer.vue"
 import { covered, inLoaded, visibleTiles } from "../utils/ophiceRegions.js"
 import { contains } from "../utils/ophiceShapes.js"
+import { inWall, throughWalls } from "../utils/ophiceWalls.js"
 import { myZone } from "../utils/ophiceTime.js"
 import { ringHue } from "../utils/ophiceColor.js"
 import { openFloatingWindow } from "../utils/pip.js"
@@ -2083,9 +2084,10 @@ const awayOver = (o) => !o.status?.until || Date.parse(o.status.until) + AWAY_GR
 function onRemoteMove(message) {
 	const other = others.value.find((o) => o.user === message?.user)
 	// A move from someone not on my grid yet (missed their join): ask for the full picture.
-	if (!other) return message?.user && message.user !== me.value?.user ? refreshOthers() : null
-	// Walked out of my regions (#2432): their next moves won't come, so the chip goes now.
-	if (!inLoaded(loadedRegions.value, message.x, message.y, regionSize)) {
+	if (!other) return message?.user && message.user !== me.value?.user && !message.gone ? refreshOthers() : null
+	// Walked out of my regions (#2432), or into an area closed to me (#2442, `gone`): their next
+	// moves won't come, so the chip goes now.
+	if (message.gone || !inLoaded(loadedRegions.value, message.x, message.y, regionSize)) {
 		others.value = others.value.filter((o) => o !== other)
 		lastSeen.delete(other.user)
 		return checkEncounters()
@@ -2510,10 +2512,24 @@ function errorText(e) {
 // --- Meeting areas (#2060).
 
 const areas = ref([])
+// The areas I may not enter (#2442): the server sends them as outline and name only.
+const walls = computed(() => areas.value.filter((a) => a.closed))
 const editingAreas = ref(false)
 const areaDraft = ref(null)
 // Spaces (#2436): land with owners that areas lie in; map editors draw them in edit mode.
 const spaces = ref([])
+// Who may enter (#2442): Map Editors and the owners of the area's space change it. A stored area
+// says so itself; a new one goes by the space its middle lies in.
+const canSetAccess = computed(() => {
+	const draft = areaDraft.value
+	if (!draft) return false
+	if (draft.name) return Boolean(draft.can_set_access)
+	if (canEditMap.value) return true
+	const cx = draft.x + draft.width / 2
+	const cy = draft.y + draft.height / 2
+	const space = spaces.value.find((sp) => cx >= sp.x && cx <= sp.x + sp.width && cy >= sp.y && cy <= sp.y + sp.height)
+	return Boolean(space?.owners?.some((o) => o.user === me.value?.user))
+})
 const spaceSizes = ref({})
 const spaceDraft = ref(null)
 // My space I ask more room for (#2438), or null.
@@ -2617,6 +2633,7 @@ function areaAt(chip) {
 	return (
 		areas.value.find(
 			(a) =>
+				!a.closed &&
 				MEETING_KINDS.includes(a.kind || "Meeting") &&
 				// A cockpit or meeting space only has a meeting when it has a link (#2076); a meeting
 				// space may just hold a channel's chat.
@@ -2658,7 +2675,7 @@ function cockpitSpaceAt(chip) {
 	if (!chip) return null
 	const cx = chip.x + 0.5
 	const cy = chip.y + 0.5
-	return areas.value.find((a) => a.kind === "Cockpit" && contains(a, cx, cy)) || null
+	return areas.value.find((a) => a.kind === "Cockpit" && !a.closed && contains(a, cx, cy)) || null
 }
 
 function openCockpitSpace() {
@@ -3383,6 +3400,11 @@ function goToPin(pin) {
 
 function travelTo(spot, mode) {
 	if (!me.value || lifting) return
+	// Someone inside an area closed to me (#2442): no way in, so no flight that stops at its wall.
+	if (inWall(walls.value, spot.x, spot.y)) {
+		toast({ title: __("You may not enter this area."), icon: "lock" })
+		return
+	}
 	chatWith.value = null
 	stopTravel()
 	stopWalk()
@@ -3639,6 +3661,8 @@ function nameOf(user) {
 
 function setAreas(list) {
 	areas.value = list || []
+	// An area just closed to me (#2442): the people inside are no longer mine to see.
+	if (walls.value.length) others.value = others.value.filter((o) => o.dummy || !inWall(walls.value, o.x, o.y))
 	// The area I am meeting in was changed or deleted by someone.
 	if (meetingArea.value) {
 		const same = areas.value.find((a) => a.name === meetingArea.value.name)
@@ -3667,6 +3691,8 @@ async function saveArea(values) {
 			...("raven_channel" in values ? { raven_channel: values.raven_channel || "" } : {}),
 			// Only from the dialog (#2439): moving or resizing keeps the dates.
 			...("start_date" in values ? { start_date: values.start_date || "", end_date: values.end_date || "" } : {}),
+			// Only from the dialog, for who may change it (#2442): moving or resizing keeps who may enter.
+			...(values.access ? { who_may_enter: values.access.who, enter_roles: JSON.stringify(values.access.roles || []) } : {}),
 		})
 	} catch (e) {
 		throw new Error(errorText(e) || __("The area could not be saved."))
@@ -3963,11 +3989,20 @@ function heartbeat() {
 	if (!me.value) return
 	const first = !beatOnce
 	beatOnce = true
-	call(`${API}.heartbeat`, { x: round(me.value.x), y: round(me.value.y) })
+	const sent = { x: round(me.value.x), y: round(me.value.y) }
+	call(`${API}.heartbeat`, sent)
 		.then((chip) => {
 			// Back on the map after dropping off (sleep, lost connection): beamed in again. The
 			// first beat after loading is the beam the page already showed.
 			if (chip?.beam && !first && me.value && !beams[me.value.user]) playBeam(me.value.user)
+			// The server put my chip elsewhere: an area closed to me while I stood in it (#2442).
+			// Compared with what was sent, not where the chip is now: it may have walked on meanwhile.
+			if (chip && me.value && (Math.abs(chip.x - sent.x) > 0.01 || Math.abs(chip.y - sent.y) > 0.01)) {
+				me.value.x = chip.x
+				me.value.y = chip.y
+				camera().followChip(me.value.x, me.value.y)
+				leaveMeetingIfOutside()
+			}
 		})
 		.catch(() => {})
 	pruneOthers()
@@ -4274,9 +4309,13 @@ function jumpStep(dt) {
 }
 
 function moveTo(x, y) {
-	me.value.x = Math.max(0, Math.min(me.value.cols - 1, x))
-	me.value.y = Math.max(0, Math.min(me.value.rows - 1, y))
+	const to = { x: Math.max(0, Math.min(me.value.cols - 1, x)), y: Math.max(0, Math.min(me.value.rows - 1, y)) }
+	// Areas closed to me (#2442) are walls: the chip stops at their edge or slides along it.
+	const spot = throughWalls(walls.value, me.value, to)
+	me.value.x = spot.x
+	me.value.y = spot.y
 }
+
 
 function tick(now) {
 	let dt = Math.min(0.05, (now - lastTime) / 1000)
@@ -4320,9 +4359,11 @@ function tick(now) {
 		const x = rawX < 0 ? maxX : rawX > maxX ? 0 : rawX
 		const y = rawY < 0 ? maxY : rawY > maxY ? 0 : rawY
 		const wrapped = x !== rawX || y !== rawY
-		// Other chips are no obstacle (#2356): walk over them.
-		me.value.x = x
-		me.value.y = y
+		// Other chips are no obstacle (#2356): walk over them. Closed areas are (#2442).
+		// A wrap into a wall does not happen: the chip stays at the edge.
+		const spot = wrapped && inWall(walls.value, x, y) ? { x: me.value.x, y: me.value.y } : throughWalls(walls.value, me.value, { x, y })
+		me.value.x = spot.x
+		me.value.y = spot.y
 		// The view follows my chip near its edge (#2089); after a wrap it jumps to the other side.
 		if (wrapped) camera().place(me.value.x, me.value.y)
 		else camera().followChip(me.value.x, me.value.y)
@@ -4343,7 +4384,10 @@ function walkFrame(dt) {
 	// Other chips are no obstacle (#2356): the walk goes over them.
 	const result = walkStep(me.value, target, (walkRun ? SHIFT_SPEED : SPEED) * dt)
 	moving.value = !result.arrived
+	const before = { x: me.value.x, y: me.value.y }
 	moveTo(result.x, result.y)
+	// Ran into a closed area (#2442): the walk ends at its wall.
+	if (!result.arrived && me.value.x === before.x && me.value.y === before.y) result.arrived = true
 	camera().followChip(me.value.x, me.value.y)
 	scheduleSave()
 	queueMove()

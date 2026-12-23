@@ -858,7 +858,7 @@ def move_space(name, x, y):
 	doc.flags.areas_move_along = True
 	doc.save(ignore_permissions=True)
 	move_areas_along(name, dx, dy)
-	ophice._publish(ophice.EVENT_AREAS, {"areas": ophice._public_areas()})
+	ophice._publish_areas()
 	return name
 
 
