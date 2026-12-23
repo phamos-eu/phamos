@@ -1774,9 +1774,10 @@ function onKeydown(event) {
 	// mini map. So a cockpit space never locks me in; walking out of it brings the map back.
 	if (props.cockpitOpen && !isWalkKey(event, DIRECTIONS)) return
 	// Cmd/Ctrl+F: find a person (#2448), instead of the browser's find while Ophice is in front.
-	if (me.value && opensSearch(event)) {
+	// In a meeting's tiles there is no search card: the browser's find stays.
+	if (me.value && personSearch.value && opensSearch(event)) {
 		event.preventDefault()
-		personSearch.value?.focus()
+		personSearch.value.focus()
 		return
 	}
 	// Adjust (#2089): arrow keys move the image (1 px, with Shift half a tile), not the chip.
@@ -3759,9 +3760,10 @@ watch(
 	}
 )
 const sendToChannel = (text) => (shownChannel.value ? channelChats.send(shownChannel.value.area, text) : false)
-// A channel space drawn, renamed or removed: load the chats again.
+// A channel space drawn, given a channel, renamed or removed: load the chats again. Asks the areas,
+// not the loaded chats: a new one isn't among those yet.
 watch(
-	() => channelAreas.value.map((a) => `${a.name}:${a.title}`).join(),
+	() => areas.value.filter((a) => a.has_channel).map((a) => `${a.name}:${a.title}`).join(),
 	(now, before) => before !== undefined && channelChats.reload()
 )
 onBeforeUnmount(() => channelChats.stop())

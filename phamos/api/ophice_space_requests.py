@@ -157,10 +157,12 @@ def decide_room_request(name, approve, reason=""):
 	if request.status != "Open":
 		frappe.throw(_("This request was already decided."))
 	reason = (reason or "").strip()[:REASON_LENGTH]
-	space = frappe.get_doc(ophice_spaces.SPACE_DOCTYPE, request.space)
 	if frappe.utils.cint(approve):
-		# Land is taken one at a time (claims and moves lock the same row, #2437).
+		# Land is taken one at a time (claims and moves lock the same row, #2437). Locked before the
+		# space is read: a move that was just saved is not overwritten with the old spot.
 		ophice_spaces._lock_land()
+	space = frappe.get_doc(ophice_spaces.SPACE_DOCTYPE, request.space, for_update=True)
+	if frappe.utils.cint(approve):
 		# Never smaller: a map editor may have grown the space since the request.
 		width, height = max(request.width, int(space.width)), max(request.height, int(space.height))
 		space.width, space.height = width, height

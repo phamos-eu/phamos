@@ -68,6 +68,19 @@ class OphiceSpaceRequestTestCase(FrappeTestCase):
 		frappe.set_user(OTHER)
 		self.assertEqual(requests.room_requests(), [])
 
+	def test_approving_locks_the_land_before_reading_the_space(self):
+		# A move saved while the approval waits for the lock must survive it: the space is read after.
+		name = self._ask()
+
+		def moved_meanwhile():
+			frappe.db.set_value(spaces.SPACE_DOCTYPE, self.space, "y", 20)
+
+		with patch.object(spaces, "_lock_land", side_effect=moved_meanwhile):
+			requests.decide_room_request(name, 1)
+		self.assertEqual(
+			frappe.db.get_value(spaces.SPACE_DOCTYPE, self.space, ["y", "width"]), (20, 16)
+		)
+
 	def test_a_request_gives_every_map_editor_one_todo(self):
 		name = self._ask()
 		todos = self._todos(name)

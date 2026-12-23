@@ -87,6 +87,31 @@ class OphiceDatesTestCase(FrappeTestCase):
 		with self.assertRaises(frappe.PermissionError):
 			history.reuse("area", name, "2027-04-01", None)
 
+	def test_reuse_of_a_space_on_a_smaller_map_offers_another_spot(self):
+		frappe.set_user("Administrator")
+		name = spaces.save_space("Far out", "Personal", 50, 30, 10, 8, owners=json.dumps([OWNER]), end_date="2027-03-12")
+		with _on("2027-03-13"):
+			frappe.db.set_default(ophice.GRID_KEY, json.dumps({"cols": 52, "rows": 40}))
+			with self.assertRaises(history.LandTaken):
+				history.reuse("space", name, "2027-03-20", None)
+			spot = history.reuse_spot("space", name, "2027-03-20", None)
+			history.reuse("space", name, "2027-03-20", None, spot["x"], spot["y"])
+
+	def test_a_start_area_can_follow_another_one(self):
+		ophice.save_area("Entrance", "", 1, 1, 3, 3, kind="Start", end_date="2027-03-31")
+		with self.assertRaises(frappe.ValidationError):
+			ophice.save_area("Overlaps", "", 5, 1, 3, 3, kind="Start", start_date="2027-03-31")
+		ophice.save_area("New entrance", "", 5, 1, 3, 3, kind="Start", start_date="2027-04-01")
+
+	def test_a_deleted_space_is_gone_from_what_the_maps_get(self):
+		sent = []
+		with patch.object(ophice.frappe, "publish_realtime", side_effect=lambda *a, **k: sent.append(a)):
+			frappe.delete_doc(spaces.SPACE_DOCTYPE, self.mine)
+		lists = [a[1]["spaces"] for a in sent if a and a[0] == spaces.EVENT_SPACES]
+		self.assertTrue(lists)
+		for listed in lists:
+			self.assertNotIn(self.mine, [s["name"] for s in listed])
+
 	def test_ended_land_is_free_and_planned_land_is_held_at_its_dates(self):
 		frappe.set_user(OWNER)
 		ophice.save_area("Ended", URL + "5", 31, 1, 3, 3, end_date="2027-03-01")
