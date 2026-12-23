@@ -17,6 +17,7 @@ const emit = defineEmits(["start"])
 </script>
 
 <style scoped>
+/* A little over the border on both sides, so one also gets hold of it exactly on the edge. */
 .window-edge {
 	position: absolute;
 	z-index: 10;
@@ -26,29 +27,29 @@ const emit = defineEmits(["start"])
 .window-edge--s {
 	left: 8px;
 	right: 8px;
-	height: 6px;
+	height: 9px;
 	cursor: ns-resize;
 }
 .window-edge--e,
 .window-edge--w {
 	top: 8px;
 	bottom: 8px;
-	width: 6px;
+	width: 9px;
 	cursor: ew-resize;
 }
-.window-edge--n { top: 0; }
-.window-edge--s { bottom: 0; }
-.window-edge--e { right: 0; }
-.window-edge--w { left: 0; }
+.window-edge--n { top: -4px; }
+.window-edge--s { bottom: -4px; }
+.window-edge--e { right: -4px; }
+.window-edge--w { left: -4px; }
 .window-edge--ne,
 .window-edge--nw,
 .window-edge--se,
 .window-edge--sw {
-	width: 12px;
-	height: 12px;
+	width: 16px;
+	height: 16px;
 }
-.window-edge--ne { top: 0; right: 0; cursor: nesw-resize; }
-.window-edge--sw { bottom: 0; left: 0; cursor: nesw-resize; }
-.window-edge--nw { top: 0; left: 0; cursor: nwse-resize; }
-.window-edge--se { bottom: 0; right: 0; cursor: nwse-resize; }
+.window-edge--ne { top: -4px; right: -4px; cursor: nesw-resize; }
+.window-edge--sw { bottom: -4px; left: -4px; cursor: nesw-resize; }
+.window-edge--nw { top: -4px; left: -4px; cursor: nwse-resize; }
+.window-edge--se { bottom: -4px; right: -4px; cursor: nwse-resize; }
 </style>
