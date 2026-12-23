@@ -28,6 +28,19 @@ describe("useCardInsets (#2449)", () => {
 		expect(cards.coveredRight.sidebar).toBeUndefined()
 	})
 
+	it("a card dragged onto the map covers no side any more, back in its place it does", () => {
+		const cards = useCardInsets(() => ({ width: 1000, height: 800 }))
+		const search = new FakeElement({ left: 12, right: 268, top: 12, bottom: 50 })
+		cards.track("search", "top")(search)
+		expect(cards.insets.top).toBe(50)
+		search.rect = { left: 400, right: 656, top: 500, bottom: 538 }
+		cards.track("search", "free")(search)
+		expect(cards.insets).toEqual({ left: 0, right: 0, top: 0, bottom: 0 })
+		search.rect = { left: 12, right: 268, top: 12, bottom: 50 }
+		cards.track("search", "top")(search)
+		expect(cards.insets.top).toBe(50)
+	})
+
 	it("gives the same callback for the same card, so a render does not re-register it", () => {
 		const cards = useCardInsets(() => ({ width: 1000, height: 800 }))
 		expect(cards.track("zoom", "bottom")).toBe(cards.track("zoom", "bottom"))

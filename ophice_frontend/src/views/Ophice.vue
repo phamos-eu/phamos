@@ -13,9 +13,9 @@
 			@change="uploadBackground"
 		/>
 
-		<!-- Find a person (#2448): no people list; online people are their chips, anyone is found by
-		     name. Not in a meeting's tiles: the chat has the top left there. -->
-		<PersonSearch v-if="me && !inTiles" :ref="setPersonSearch" @pick="onSearchPick" />
+		<!-- Search: people, spaces, meeting areas, flags and meeting points by name. Not in a
+		     meeting's tiles: the chat has the top left there. -->
+		<MapSearch v-if="me && !inTiles" ref="mapSearch" @pick="onSearchPick" @moved="cardInsets.measure()" />
 		<!-- The stage has no z-index on purpose (#2447): its cards stack with the sidebars by the
 		     layer scale, not inside the map's layer. -->
 		<div
@@ -560,6 +560,7 @@
 					@look="setFlagLook"
 					@take-down="takeDownFlag"
 				/>
+				<FoundMark v-if="foundPlace" :key="foundPlace.key" :place="foundPlace" :tile="tile" />
 				<!-- Perimeters (#2056): touching circles = in conversation. Below the chips, no clicks. -->
 				<div
 					v-for="chip in middle ? [] : perimeterList"
@@ -1069,7 +1070,7 @@ import { ringHue } from "../utils/ophiceColor.js"
 import { openFloatingWindow } from "../utils/pip.js"
 import { dropSpotOutside } from "../utils/ophiceDrop.js"
 import { areaUnder, isTyping, isWalkKey, walkedOut } from "../utils/ophiceWalkOut.js"
-import { opensSearch } from "../utils/personSearch.js"
+import { opensSearch, zoomToShow } from "../utils/mapSearch.js"
 import { readBubbleSize } from "../utils/bubbleSize.js"
 import { slideOff } from "../utils/ophiceStep.js"
 import { edgeOrigin, edgeSpot, isInside } from "../utils/edgeMarkers.js"
@@ -1099,7 +1100,8 @@ import SpaceLayer from "../components/SpaceLayer.vue"
 import { placeDefault } from "../utils/ophiceSpaces.js"
 import MeetingPanel from "../components/MeetingPanel.vue"
 import AreaChat from "../components/AreaChat.vue"
-import PersonSearch from "../components/PersonSearch.vue"
+import FoundMark from "../components/FoundMark.vue"
+import MapSearch from "../components/MapSearch.vue"
 import ChatWithMenu from "../components/ChatWithMenu.vue"
 import GoToButton from "../components/GoToButton.vue"
 import UserAvatar from "@spa/components/UserAvatar.vue"
@@ -1595,7 +1597,7 @@ async function loadRegions() {
 	applyRegions(data)
 }
 
-// A user picked in the person search whose region is still loading (#2432), for GLOW_WAIT_MS.
+// A user picked in the search whose region is still loading (#2432), for GLOW_WAIT_MS.
 let glowWhenLoaded = null
 const GLOW_WAIT_MS = 5000
 function applyRegions(data) {
@@ -1869,11 +1871,11 @@ function onKeydown(event) {
 	// clicked into the cockpit: right after a cockpit space opened it, or with the pointer on the
 	// mini map. So a cockpit space never locks me in; walking out of it brings the map back.
 	if (props.cockpitOpen && !isWalkKey(event, DIRECTIONS)) return
-	// Cmd/Ctrl+F: find a person (#2448), instead of the browser's find while Ophice is in front.
+	// Cmd/Ctrl+F: the search (#2448), instead of the browser's find while Ophice is in front.
 	// In a meeting's tiles there is no search card: the browser's find stays.
-	if (me.value && personSearch.value && opensSearch(event)) {
+	if (me.value && mapSearch.value && opensSearch(event)) {
 		event.preventDefault()
-		personSearch.value.focus()
+		mapSearch.value.focus()
 		return
 	}
 	// Adjust (#2089): arrow keys move the image (1 px, with Shift half a tile), not the chip.
@@ -3129,13 +3131,14 @@ watch(
 	{ immediate: true }
 )
 
-// Find a person (#2448): its methods (focus) and its card's room at the top (#2449).
-const personSearch = ref(null)
-const trackSearchCard = cardInsets.track("search", "top")
-function setPersonSearch(component) {
-	personSearch.value = component
-	trackSearchCard(component)
-}
+// The search: its methods (focus) and its card's room at the top (#2449).
+const mapSearch = ref(null)
+// Dragged onto the map it covers no side of it any more.
+watch(
+	() => [mapSearch.value, mapSearch.value?.moved],
+	([card, moved]) => cardInsets.track("search", moved ? "free" : "top")(card),
+	{ flush: "post" }
+)
 let peopleTimer = null
 let peopleSoon = null
 
@@ -3294,14 +3297,48 @@ function onPersonClick(person, event, order = null, options = {}) {
 	if (options.menu !== false) openChatWith(person, event)
 }
 
-/**
- * A result of the person search (#2448). Online with a chip on the map: the map glides to them
- * and their menu opens, as a click on them does. Anyone else: their menu with what works without
- * them here (a message, their flag).
- */
-function onSearchPick(person, at) {
+/** A result of the search: a person's chip and menu, or a place on the map. */
+function onSearchPick(result, at) {
 	// A far pick still loading is replaced by this one: only the latest pick glows.
 	glowWhenLoaded = null
+	if (result.type === "person" || result.type === "guest") showPerson(result, at)
+	else showPlace(result)
+}
+
+// The place just picked in the search, framed for a moment.
+const foundPlace = ref(null)
+const FOUND_MS = 2600
+let foundTimer = null
+let foundCount = 0
+onBeforeUnmount(() => clearTimeout(foundTimer))
+
+/** A space, meeting area, flag or meeting point: the map glides there, zoomed so it can be seen. */
+function showPlace(place) {
+	const x = place.x + place.width / 2
+	const y = place.y + place.height / 2
+	cardInsets.measure()
+	const cam = camera()
+	const drawn = place.type === "area" ? !far.value : !middle.value
+	const zoom = zoomToShow(place, { zoom: cam.zoom.value, tile: cam.tile.value, view: cam.visible(), drawn })
+	if (zoom !== cam.zoom.value) cam.setZoom(zoom)
+	lookAt({ x, y })
+	// While I meet, the mini map is the camera; the main map goes along, as its view decides which
+	// regions are loaded (#2432).
+	if (cam !== mainCam) {
+		mainCam.followPaused.value = true
+		mainCam.centerOn(x, y)
+	}
+	foundPlace.value = { ...place, key: ++foundCount }
+	clearTimeout(foundTimer)
+	foundTimer = setTimeout(() => (foundPlace.value = null), FOUND_MS)
+}
+
+/**
+ * A person found (#2448). Online with a chip on the map: the map glides to them and their menu
+ * opens, as a click on them does. Anyone else: their menu with what works without them here (a
+ * message, their flag).
+ */
+function showPerson(person, at) {
 	searched[person.user] = { user: person.user, full_name: person.full_name, user_image: person.user_image }
 	const chip = chipOnMap(person.user)
 	if (chip) lookAt({ x: chip.x + 0.5, y: chip.y + 0.5, person: chip })

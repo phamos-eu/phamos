@@ -2878,7 +2878,6 @@ Unknown chat mode.,Unbekannter Chat-Modus.
 Step into the area to use its chat.,"Betreten Sie den Bereich, um seinen Chat zu nutzen."
 Ophice area chat: {0},Ophice-Bereichschat: {0}
 You can't chat: no Raven access.,Sie können nicht chatten: kein Zugang zu Raven.
-Find a person,Person suchen
 you,Sie
 Hide my details,Meine Details ausblenden
 "Others then only see that you are online, not where or on what.","Andere sehen dann nur, dass Sie online sind, nicht wo oder woran."
@@ -4997,7 +4996,6 @@ Confidence {0} %,Zuversicht {0} %
 No confidence yet,Noch keine Zuversicht
 Target {0},Ziel {0}
 Offline,Offline
-No one found,Niemand gefunden
 Go to their flag,Zu ihrer Flagge
 End my visit,Besuch beenden
 Click again to end,Zum Beenden nochmal klicken
@@ -5140,3 +5138,6 @@ The chat is off on this site (Raven or Issue Chat in phamos Settings).,Der Chat 
 People in this chat,Personen in diesem Chat
 In this chat ({0}),In diesem Chat ({0})
 You have direct messages,Sie haben Direktnachrichten
+Search the map,Karte durchsuchen
+Flags,Fahnen
+Meeting points,Treffpunkte
