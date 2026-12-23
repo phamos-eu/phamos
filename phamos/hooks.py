@@ -356,6 +356,7 @@ after_migrate = [
 	"phamos.configurator.setup.after_migrate",  # follow-up consent on Lead, Lead Source "Configurator" (#2247)
 	"phamos.setup.timesheet_working_mode.after_migrate",  # Working Mode on the Timesheet row (#2408)
 	"phamos.setup.activity_cost_privacy.after_migrate",  # costing rates: permlevel 1, Activity Cost for HR/Accounts (#2411)
+	"phamos.setup.employee_supplier.ensure_employee_supplier_field",  # Supplier on Employee (#2296)
 ]
 
 # Uninstallation
@@ -844,6 +845,7 @@ override_doctype_dashboards = {
     "Issue": "phamos.custom_scripts.custom_python.issue_dashboard.get_issue_dashboard_data",
     "Opportunity": "phamos.custom_scripts.custom_python.opportunity_dashboard.get_opportunity_dashboard_data",
     "Lead": "phamos.custom_scripts.custom_python.lead_dashboard.get_lead_dashboard_data",
+    "Supplier": "phamos.custom_scripts.custom_python.supplier_dashboard.get_supplier_dashboard_data",
 }
 
 # exempt linked doctypes from being automatically cancelled
