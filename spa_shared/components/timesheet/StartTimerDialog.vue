@@ -1,5 +1,6 @@
 <template>
 	<TimerPanel
+		ref="panel"
 		:model-value="modelValue"
 		:options="{ title: __('Start timer'), size: 'lg' }"
 		@update:model-value="emit('update:modelValue', $event)"
@@ -16,7 +17,7 @@
 						<button type="button" class="text-xs text-ink-gray-5 hover:underline" @click="clearProject">{{ __("Change") }}</button>
 					</div>
 					<template v-else>
-						<FormControl v-model="search" type="text" size="sm" :placeholder="__('Search all open projects…')" />
+						<FormControl v-model="search" type="text" size="sm" :placeholder="__('Search all open projects…')" @keydown.enter.exact.stop.prevent="pickFirst" />
 						<div class="mt-2 max-h-56 space-y-3 overflow-y-auto">
 							<div v-for="group in groups" :key="group.label">
 								<div class="mb-1 text-xs font-medium uppercase tracking-wide text-ink-gray-5">{{ __(group.label) }}</div>
@@ -25,7 +26,7 @@
 										<button
 											type="button"
 											class="flex w-full items-center justify-between rounded px-2 py-1 text-left text-sm hover:bg-surface-gray-2"
-											@click="pick(row)"
+											@click="choose(row)"
 										>
 											<span class="truncate text-ink-gray-9">{{ row.project_name || row.name }}</span>
 											<span class="ml-2 truncate text-xs text-ink-gray-5">{{ row.customer }}</span>
@@ -58,6 +59,8 @@
 					:label="__('Goal') + ' *'"
 					:placeholder="__('What will you accomplish? Shared with the customer the next day.')"
 				/>
+				<!-- Filled in from my own note: say who will read it, the placeholder is not to be seen then. -->
+				<p v-if="preset && goal" class="!mt-1.5 text-xs text-ink-gray-5" data-testid="goal-shared">{{ __("Shared with the customer the next day.") }}</p>
 				<ErrorMessage :message="error" />
 				<div class="flex items-center justify-between gap-2">
 					<span v-if="!inline" class="text-xs text-ink-gray-5">{{ __("Ctrl+Enter starts") }}</span>
@@ -82,7 +85,7 @@ import TimerPanel from "./TimerPanel.vue"
 
 const props = defineProps({
 	modelValue: { type: Boolean, default: false },
-	/** Filled in at opening: { project, project_name, task, goal }; the user still starts it. */
+	/** Filled in at opening: { project, project_name, task, goal, minutes }; the user still starts it. */
 	preset: { type: Object, default: null },
 })
 const emit = defineEmits(["update:modelValue", "started"])
@@ -104,6 +107,7 @@ const startEdited = ref(false)
 const error = ref("")
 const saving = ref(false)
 const formEl = ref(null)
+const panel = ref(null)
 let liveTimer = null
 let searchTimer = null
 
@@ -152,6 +156,7 @@ async function open() {
 
 async function fillIn(preset) {
 	goal.value = preset.goal || ""
+	if (preset.minutes) minutes.value = Math.max(15, preset.minutes)
 	if (!preset.project) return
 	await pick({ name: preset.project, project_name: preset.project_name })
 	// Only a task the project offers, and only if the project was not changed meanwhile.
@@ -167,10 +172,23 @@ async function pick(row) {
 	}
 }
 
+/** Picked by hand: the row that was clicked is gone, so the keyboard goes on to the next field. */
+async function choose(row) {
+	await pick(row)
+	panel.value?.focus()
+}
+
+/** Enter in the search takes the first hit. */
+function pickFirst() {
+	const row = groups.value[0]?.rows[0]
+	if (row) choose(row)
+}
+
 function clearProject() {
 	project.value = null
 	info.value = null
 	task.value = ""
+	panel.value?.focus()
 }
 
 async function submit() {

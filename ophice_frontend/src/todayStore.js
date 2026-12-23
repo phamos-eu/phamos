@@ -7,25 +7,52 @@ const API = "phamos.api.ophice_today"
 
 export const today = reactive({ items: [], suggestions: [], closed: false, loaded: false, failed: false })
 
-// Only the newest answer counts: a slow read must not undo a tick.
+// Only the answer to the newest request counts. A read that is served while a change is being saved
+// may not know it yet: it is dropped, and the day is read again once everything is saved.
 let asked = 0
+let saving = 0
+let readAgain = false
 
-async function ask(method, args) {
-	const mine = ++asked
-	const day = await call(`${API}.${method}`, args)
-	if (mine === asked) Object.assign(today, day, { loaded: true, failed: false })
-	return day
+function show(day) {
+	Object.assign(today, day, { loaded: true, failed: false })
 }
 
 export async function loadToday() {
+	if (saving) {
+		readAgain = true
+		return
+	}
+	const mine = ++asked
 	try {
-		await ask("get_today")
+		const day = await call(`${API}.get_today`)
+		if (mine === asked) show(day)
 	} catch {
 		today.failed = !today.loaded
 	}
 }
 
-export const addPriority = (description) => ask("add_priority", { description })
-export const planToday = (todo) => ask("plan_today", { todo })
-export const planGitlabIssue = (name) => ask("plan_gitlab_issue", { name })
-export const setDone = (todo, done) => ask("set_done", { todo, done: done ? 1 : 0 })
+async function change(method, args) {
+	if (saving) readAgain = true
+	const mine = ++asked
+	saving += 1
+	try {
+		const day = await call(`${API}.${method}`, args)
+		if (mine === asked) show(day)
+		return day
+	} catch (e) {
+		readAgain = true
+		throw e
+	} finally {
+		saving -= 1
+		if (!saving && readAgain) {
+			readAgain = false
+			loadToday()
+		}
+	}
+}
+
+export const addPriority = (description) => change("add_priority", { description })
+export const planToday = (todo) => change("plan_today", { todo })
+export const unplanToday = (todo) => change("unplan_today", { todo })
+export const planGitlabIssue = (name) => change("plan_gitlab_issue", { name })
+export const setDone = (todo, done) => change("set_done", { todo, done: done ? 1 : 0 })

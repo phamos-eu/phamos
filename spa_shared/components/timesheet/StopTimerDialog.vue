@@ -18,7 +18,7 @@
 					:placeholder="__('Sent to the customer the next day.')"
 				/>
 				<WorkingModePicker v-model="workingMode" :modes="workingModes" :loaded="workingModesLoaded" />
-				<div class="space-y-3">
+				<div :class="inline ? 'flex flex-wrap gap-x-4 gap-y-3' : 'space-y-3'">
 					<PercentInput v-model="valueAdd" :label="__('Value Add (%)')" />
 					<PercentInput v-model="billable" :label="__('Percent Billable')" :buttons="false" />
 				</div>

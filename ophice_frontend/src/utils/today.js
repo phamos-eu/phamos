@@ -16,6 +16,13 @@ export function isRunningFor(item, session) {
 	return Boolean(item.summary) && (session.goal || "").trim() === item.summary.trim()
 }
 
+/** The one priority the timer runs for: with several ToDos on the same task, the one with its goal. */
+export function runningTodo(items, session) {
+	const fitting = items.filter((item) => isRunningFor(item, session))
+	const goal = (session?.goal || "").trim()
+	return (fitting.find((item) => item.summary.trim() === goal) || fitting.find((item) => !item.done) || fitting[0])?.todo || null
+}
+
 /** The ToDos that contain every word of what is typed; nothing typed: all. */
 export function matching(todos, text) {
 	const words = (text || "").toLowerCase().split(/\s+/).filter(Boolean)
@@ -30,7 +37,13 @@ export function sameAs(todos, text) {
 
 /** What the start dialog is filled in with for a priority. */
 export function timerPreset(item) {
-	return { project: item.project || "", project_name: item.project_name || "", task: item.task || "", goal: item.summary || "" }
+	return {
+		project: item.project || "",
+		project_name: item.project_name || "",
+		task: item.task || "",
+		goal: item.summary || "",
+		minutes: item.estimate_minutes || null,
+	}
 }
 
 /**

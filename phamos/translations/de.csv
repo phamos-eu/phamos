@@ -5169,3 +5169,9 @@ On today's priorities,In den heutigen Prioritäten
 Put {0} on today,{0} auf heute setzen
 "{0}: click for your appointments, GitLab issues, status and settings","{0}: Klicken für Termine, GitLab-Issues, Status und Einstellungen"
 "This GitLab issue is not assigned to you, or not in work any more.",Dieses GitLab-Issue ist Ihnen nicht zugewiesen oder nicht mehr in Arbeit.
+Not today,Nicht heute
+Take {0} off today,{0} von heute herunternehmen
+Put it on today and start the timer,Auf heute setzen und den Timer starten
+Shared with the customer the next day.,Wird am nächsten Tag mit dem Kunden geteilt.
+This day is already shut down.,Dieser Tag ist bereits abgeschlossen.
+Only open ToDos can be planned.,Nur offene ToDos können geplant werden.

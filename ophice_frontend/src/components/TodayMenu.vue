@@ -5,14 +5,14 @@
 		planning, sorting and closing the day stay there. Starting, pausing and stopping happen in here
 		too: nothing opens on top of the map (PM, 2026-12-23).
 	-->
-	<FloatingMenu class="flex-shrink-0" name="today" icon="check-square" :title="__('Today')" :size="size" :docked="docked" :on-card="onCard" @update:size="(next) => $emit('size', next)">
+	<FloatingMenu class="flex-shrink-0" name="today" icon="check-square" :title="__('Today')" :size="size" :docked="docked" :on-card="onCard" @update:size="(next) => $emit('size', next)" @keydown="spacePresses" @click="letGo">
 		<template v-if="session" #icon>
 			<span class="px-2 font-mono text-sm tabular-nums" :class="clockClass" data-testid="today-clock">{{ clock }}</span>
 		</template>
 		<template #default="{ open }">
-			<!-- A strip: the time and how far I am; a click shows the rest. -->
+			<!-- A strip: the time (or play, which opens the start form) and how far I am. -->
 			<div v-if="!open" class="flex flex-col items-center gap-1" data-testid="today-strip">
-				<button v-if="timer.state?.available" type="button" class="ophice-today__tile" :title="session ? session.project_name : __('Start timer')" @click="$emit('size', 'open')">
+				<button v-if="timer.state?.available" type="button" class="ophice-today__tile" :title="session ? session.project_name : __('Start timer')" data-testid="today-strip-timer" @click="openTimer">
 					<span v-if="session" class="font-mono text-sm tabular-nums" :class="clockClass" data-testid="today-clock">{{ clock }}</span>
 					<FeatherIcon v-else name="play" class="h-4 w-4" />
 				</button>
@@ -43,7 +43,7 @@
 							v-for="item in today.items"
 							:key="item.todo"
 							class="group flex items-center gap-2 rounded-md px-1.5 py-1"
-							:class="isRunningFor(item, session) ? 'bg-surface-blue-2' : 'hover:bg-surface-gray-2'"
+							:class="item.todo === running ? 'bg-surface-blue-2' : 'hover:bg-surface-gray-2'"
 							data-testid="today-item"
 						>
 							<input
@@ -57,7 +57,20 @@
 							/>
 							<span class="min-w-0 flex-1 truncate" :class="item.done ? 'text-ink-gray-4 line-through' : 'text-ink-gray-9'" :title="item.summary">{{ item.summary }}</span>
 							<span v-if="item.overdue && !item.done" class="flex-shrink-0 text-xs text-ink-red-4">{{ __("overdue") }}</span>
-							<span v-if="isRunningFor(item, session)" class="flex-shrink-0 text-xs text-ink-blue-3" data-testid="today-running">{{ session.state === "paused" ? __("paused") : __("running") }}</span>
+							<!-- One click put it here, so one click takes it off again. -->
+							<button
+								v-if="!item.done && !today.closed && item.todo !== running"
+								type="button"
+								class="ophice-today__button ophice-today__button--quiet"
+								:title="__('Not today')"
+								:aria-label="__('Take {0} off today', [item.summary])"
+								:disabled="Boolean(busy)"
+								data-testid="today-unplan"
+								@click="act(item.todo, () => unplanToday(item.todo))"
+							>
+								<FeatherIcon name="x" class="h-3.5 w-3.5" />
+							</button>
+							<span v-if="item.todo === running" class="flex-shrink-0 text-xs text-ink-blue-3" data-testid="today-running">{{ session.state === "paused" ? __("paused") : __("running") }}</span>
 							<button
 								v-else-if="timer.state?.available && !item.done"
 								type="button"
@@ -73,7 +86,7 @@
 					</ul>
 					<p v-if="today.loaded && !today.items.length" class="py-1 text-xs text-ink-gray-5" data-testid="today-empty">{{ emptyText }}</p>
 					<template v-if="today.loaded && !today.closed">
-						<!-- Always there: typing finds one of my ToDos below, Enter adds a new one. -->
+						<!-- Always there: typing finds one of my ToDos below, the arrows pick it, Enter adds a new one. -->
 						<form class="py-1" @submit.prevent="add">
 							<input
 								v-model="text"
@@ -84,7 +97,10 @@
 								:aria-label="__('Find or add a ToDo')"
 								:readonly="busy === 'add'"
 								data-testid="today-add-input"
+								:aria-activedescendant="marked ? `today-todo-${marked.todo}` : undefined"
 								@keydown.esc.stop.prevent="$event.target.blur()"
+								@keydown.down.prevent="mark(1)"
+								@keydown.up.prevent="mark(-1)"
 							/>
 						</form>
 						<!-- My other open ToDos, one click away, also once something is planned (PM, 2026-12-23). -->
@@ -95,20 +111,39 @@
 							</div>
 							<p v-if="!found.length" class="py-1 text-xs text-ink-gray-5">{{ __("None found. Enter adds it as a new one.") }}</p>
 							<div class="-mx-1 max-h-44 overflow-y-auto px-1">
-								<button
+								<div
 									v-for="todo in found"
+									:id="`today-todo-${todo.todo}`"
 									:key="todo.todo"
+									class="group flex items-center gap-2 rounded-md px-1.5 hover:bg-surface-gray-2"
+									:class="{ 'bg-surface-gray-3': marked === todo }"
+									data-testid="today-suggestion"
+								>
+								<button
 									type="button"
-									class="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left hover:bg-surface-gray-2"
+									class="flex min-w-0 flex-1 items-center gap-2 py-1 text-left"
 									:title="`${__('Put it on today')}: ${todo.summary}`"
 									:disabled="Boolean(busy)"
-									data-testid="today-suggestion"
+									data-testid="today-plan"
 									@click="pick(todo)"
 								>
 									<FeatherIcon name="plus" class="h-3.5 w-3.5 flex-shrink-0 text-ink-gray-5" />
 									<span class="min-w-0 flex-1 truncate text-ink-gray-7">{{ todo.summary }}</span>
 									<span v-if="todo.reason" class="flex-shrink-0 text-xs text-ink-gray-5">{{ reasons[todo.reason] }}</span>
 								</button>
+								<button
+									v-if="timer.state?.available"
+									type="button"
+									class="ophice-today__button ophice-today__button--quiet"
+									:title="__('Put it on today and start the timer')"
+									:aria-label="__('Start the timer for {0}', [todo.summary])"
+									:disabled="Boolean(busy)"
+									data-testid="today-plan-play"
+									@click="playNew(todo)"
+								>
+									<FeatherIcon name="play" class="h-3.5 w-3.5" />
+								</button>
+								</div>
 							</div>
 						</div>
 					</template>
@@ -120,17 +155,18 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from "vue"
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { FeatherIcon } from "frappe-ui"
 import TimerControl from "@spa/components/timesheet/TimerControl.vue"
 import { useUserRealtime } from "@spa/composables/useUserRealtime.js"
 import { __ } from "@spa/utils/i18n.js"
 import { notify } from "@spa/utils/notify.js"
 import { countdown, liveBreak, liveElapsed } from "@spa/utils/timerClock.js"
-import { activeSession, loadTimer, requestTimerStartFor, requestTimerStop, timer } from "@spa/timerStore.js"
+import { activeSession, loadTimer, requestTimerStart, requestTimerStartFor, requestTimerStop, timer } from "@spa/timerStore.js"
 import FloatingMenu from "./FloatingMenu.vue"
-import { addPriority, loadToday, planToday, setDone, today } from "../todayStore.js"
-import { isRunningFor, matching, sameAs, shortClock, timerPreset } from "../utils/today.js"
+import { addPriority, loadToday, planToday, setDone, today, unplanToday } from "../todayStore.js"
+import { letGo, spacePresses } from "../utils/cardKeys.js"
+import { matching, runningTodo, sameAs, shortClock, timerPreset } from "../utils/today.js"
 
 defineProps({
 	/** "icon", "strip" or "open" */
@@ -138,7 +174,7 @@ defineProps({
 	docked: { type: Boolean, default: false },
 	onCard: { type: Function, default: () => {} },
 })
-defineEmits(["size"])
+const emit = defineEmits(["size"])
 
 // The clock as in TimerControl: down from the expected time, or the break's while paused.
 const tick = ref(Date.now())
@@ -155,6 +191,7 @@ const clockClass = computed(() => {
 	return session.value?.state === "running" ? "text-ink-green-3" : "text-ink-amber-3"
 })
 
+const running = computed(() => runningTodo(today.items, session.value))
 const doneCount = computed(() => today.items.filter((item) => item.done).length)
 const openCount = computed(() => today.items.length - doneCount.value)
 const reasons = {
@@ -185,14 +222,42 @@ async function act(key, work, event) {
 // The field keeps the keyboard, so the next one can follow at once.
 const text = ref("")
 const found = computed(() => matching(today.suggestions, text.value))
+/** The one the arrow keys are on; typing starts over. */
+const at = ref(-1)
+const marked = computed(() => found.value[at.value] || null)
+watch(text, () => (at.value = -1))
+function mark(step) {
+	at.value = Math.min(Math.max(at.value + step, -1), found.value.length - 1)
+	nextTick(() => marked.value && document.getElementById(`today-todo-${marked.value.todo}`)?.scrollIntoView({ block: "nearest" }))
+}
 async function add() {
+	// A second Enter while the first is on its way would add it twice.
+	if (busy.value) return
+	if (marked.value) return pick(marked.value)
 	const wanted = text.value.trim()
 	if (!wanted) return
+	// On today already: nothing to add.
+	if (sameAs(today.items.filter((item) => !item.done), wanted)) return (text.value = "")
 	const existing = sameAs(today.suggestions, wanted)
 	if (await act("add", () => (existing ? planToday(existing.todo) : addPriority(wanted)))) text.value = ""
 }
 async function pick(todo) {
-	if (await act(todo.todo, () => planToday(todo.todo))) text.value = ""
+	const done = await act(todo.todo, () => planToday(todo.todo))
+	if (done) text.value = ""
+	return done
+}
+/** Put it on today and start on it, in one click. */
+async function playNew(todo) {
+	if (!(await pick(todo))) return
+	const item = today.items.find((row) => row.todo === todo.todo)
+	if (item) play(item)
+}
+
+/** From the strip: the whole menu, with the start form open when nothing runs. */
+async function openTimer() {
+	emit("size", "open")
+	await nextTick()
+	if (!timer.state?.session) requestTimerStart()
 }
 
 /** Start on this one; what runs is stopped first, in the same place. */
@@ -241,6 +306,16 @@ onBeforeUnmount(() => {
 .ophice-today__button:hover {
 	background: var(--surface-gray-3);
 	color: var(--ink-gray-9);
+}
+/* There with the pointer or the keyboard on the row; always where nothing can hover. */
+@media (hover: hover) {
+	.ophice-today__button--quiet {
+		opacity: 0;
+	}
+	.group:hover > .ophice-today__button--quiet,
+	.group:focus-within > .ophice-today__button--quiet {
+		opacity: 1;
+	}
 }
 .ophice-today__tile {
 	display: flex;
