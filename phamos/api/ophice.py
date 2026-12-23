@@ -2205,7 +2205,7 @@ def _overlaps(name, candidate, land=None):
 @frappe.whitelist(methods=["POST"])
 def save_area(
 	title,
-	meeting_url="",
+	meeting_url=None,
 	x=0,
 	y=0,
 	width=1,
@@ -2234,6 +2234,9 @@ def save_area(
 	_require_user()
 	ophice_spaces.require_may_build(kind, area=name)
 	stored_area = _stored_access(name)
+	# Not sent (#2445: the dialog had no link to show yet): the meeting stays as it is.
+	if meeting_url is None:
+		meeting_url = (stored_area.meeting_url or "") if stored_area else ""
 	if stored_area and not access.may_change_outside(stored_area):
 		frappe.throw(_("Only Ophice map editors and the owners of this space can change an area you may not enter."), frappe.PermissionError)
 	if stored_area and not access.may_enter(stored_area, frappe.session.user):
@@ -2482,6 +2485,38 @@ def _area(name):
 	area = frappe.get_doc(AREA_DOCTYPE, name)
 	area.chat_mode = area.chat_mode or "Saved"
 	return area
+
+
+@frappe.whitelist(methods=["POST"])
+def join_call(area, x=None, y=None):
+	"""The call of the area I stand in (#2445): domain and room, only for someone inside who may
+	enter (inside with the same slack as the area chat). The map itself never carries room names.
+	`x`, `y`: where the page stands now, stored first as a move would (one request, so an older
+	move still on its way cannot make this refuse)."""
+	_require_user()
+	if x is not None and y is not None:
+		move(x, y)
+	if area not in {a.name for a in _areas()}:
+		frappe.throw(_("This area no longer exists."))
+	doc = _area(area)
+	if not access.may_enter(doc, frappe.session.user):
+		frappe.throw(_("You may not enter this area."), frappe.PermissionError)
+	if not doc.get("jitsi_room") or (doc.kind or "Meeting") not in MEETING_KINDS:
+		frappe.throw(_("This space has no call."))
+	if not _inside_area(doc, frappe.session.user):
+		frappe.throw(_("Step into the area to join its call."), frappe.PermissionError)
+	return {"area": doc.name, "jitsi_domain": doc.jitsi_domain, "jitsi_room": doc.jitsi_room}
+
+
+@frappe.whitelist()
+def area_meeting_url(area):
+	"""The meeting link, for the area dialog of someone who may change the area (#2445)."""
+	_require_user()
+	doc = _area(area)
+	ophice_spaces.require_may_build(doc.kind or "Meeting", area=doc.name)
+	if not access.may_enter(doc, frappe.session.user):
+		return ""
+	return doc.get("meeting_url") or ""
 
 
 def _require_inside(name):
