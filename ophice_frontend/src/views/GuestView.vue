@@ -77,7 +77,7 @@
 						<p v-if="entering" class="text-sm text-ink-gray-6">{{ __("Coming in…") }}</p>
 
 						<p class="border-t border-outline-gray-1 pt-3 text-xs text-ink-gray-5">
-							{{ __("Privacy: we use your name and where your chip stands only for this visit. Chats are not stored for long. Video runs through Jitsi. Your visit ends when you close this page or click “End my visit”, after 12 hours at the latest.") }}
+							{{ __("Privacy: we use your name and where your chip stands only for this visit. Chats are not stored for long. Another visitor sees your name only if you both agree to talk; that chat is between the two of you, phamos does not read it, and it is deleted when one of you ends it or leaves. Video runs through Jitsi. Your visit ends when you close this page or click “End my visit”, after 12 hours at the latest.") }}
 						</p>
 					</template>
 					<p v-else class="text-sm text-ink-gray-5">{{ __("Loading…") }}</p>
@@ -231,6 +231,7 @@
 			<div
 				v-if="space.room"
 				:ref="cardInsets.track('chat', 'auto')"
+				:class="{ 'max-sm:hidden': openTalk }"
 				class="ophice-z-cards absolute inset-x-3 bottom-3 flex h-[38%] flex-col rounded-xl shadow-lg sm:inset-x-auto sm:left-3 sm:top-16 sm:h-auto sm:w-[360px] [&>section]:flex-1"
 				data-no-pan
 			>
@@ -285,6 +286,7 @@
 				data-testid="guest-ask"
 			>
 				<p class="font-medium">{{ __("Another visitor") }}</p>
+				<p class="text-xs text-ink-gray-6">{{ __("If they say yes, you both see each other's names and can write to each other.") }}</p>
 				<div class="flex justify-end gap-2">
 					<Button variant="ghost" @click="askFor = null">{{ __("Cancel") }}</Button>
 					<Button variant="solid" :loading="talkBusy" data-testid="guest-ask-talk" @click="askToTalk(askFor)">
@@ -301,6 +303,7 @@
 				data-testid="guest-talk-request"
 			>
 				<p class="font-medium">{{ __("Another visitor (not a phamos employee) would like to talk with you.") }}</p>
+				<p class="text-xs text-ink-gray-6">{{ __("If you say yes, you both see each other's names and can write to each other. Don't share anything sensitive: the other visitor can copy the chat.") }}</p>
 				<div class="flex justify-end gap-2">
 					<Button variant="ghost" :loading="talkBusy" data-testid="guest-talk-decline" @click="answerTalk(incomingTalk, 0)">
 						{{ __("Decline") }}
@@ -742,7 +745,8 @@ const openTalk = computed(() => talks.value.find((t) => t.status === "accepted")
 
 /** Another visitor I am not already talking with (staff are reached through the guest area). */
 function canAsk(other) {
-	return other.guest && !talks.value.some((t) => t.other === other.user)
+	// One talk at a time (the server says the same).
+	return other.guest && !talks.value.length
 }
 
 async function talkCall(method, args) {
@@ -782,6 +786,8 @@ async function poll() {
 		// The visit ended while this was on its way (End my visit): an old answer brings nothing back.
 		if (visit !== visitNo || !space.value) return
 		space.value = { ...space.value, ...data, me: undefined }
+		// The visitor I was about to ask walked out of sight.
+		if (askFor.value && !(data.others || []).some((o) => o.user === askFor.value.user)) askFor.value = null
 		// The server keeps me inside my areas: follow it when it disagrees (an invite may also widen them).
 		if (Math.hypot(data.me.x - me.x, data.me.y - me.y) > 0.75 && !moving.value) {
 			me.x = data.me.x

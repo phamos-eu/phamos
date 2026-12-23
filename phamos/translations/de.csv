@@ -2991,7 +2991,7 @@ Drag your chip to the entrance to come in,"Ziehen Sie Ihren Chip zum Eingang, um
 Your chip: drag it to the entrance,Ihr Chip: zum Eingang ziehen
 Tell us your name first.,Bitte zuerst Ihren Namen angeben.
 Coming in…,Sie kommen herein …
-"Privacy: we use your name and where your chip stands only for this visit. Chats are not stored for long. Video runs through Jitsi. Your visit ends when you close this page or click “End my visit”, after 12 hours at the latest.","Datenschutz: Ihren Namen und den Ort Ihres Chips verwenden wir nur für diesen Besuch. Chats werden nicht lange gespeichert. Video läuft über Jitsi. Ihr Besuch endet, wenn Sie diese Seite schließen oder auf „Besuch beenden“ klicken, spätestens nach 12 Stunden."
+"Privacy: we use your name and where your chip stands only for this visit. Chats are not stored for long. Another visitor sees your name only if you both agree to talk; that chat is between the two of you, phamos does not read it, and it is deleted when one of you ends it or leaves. Video runs through Jitsi. Your visit ends when you close this page or click “End my visit”, after 12 hours at the latest.","Datenschutz: Ihren Namen und den Ort Ihres Chips verwenden wir nur für diesen Besuch. Chats werden nicht lange gespeichert. Ein anderer Besucher sieht Ihren Namen nur, wenn Sie beide einem Gespräch zustimmen; dieser Chat ist nur zwischen Ihnen beiden, phamos liest ihn nicht, und er wird gelöscht, sobald einer von Ihnen ihn beendet oder geht. Video läuft über Jitsi. Ihr Besuch endet, wenn Sie diese Seite schließen oder auf „Besuch beenden“ klicken, spätestens nach 12 Stunden."
 Something went wrong. Please try again.,Etwas ist schiefgegangen. Bitte versuchen Sie es noch einmal.
 Almost: drop your chip right on the entrance.,Fast: Lassen Sie Ihren Chip genau auf dem Eingang los.
 Guest · {0},Gast · {0}
@@ -5067,3 +5067,7 @@ You cannot ask this visitor again during this visit.,Sie können diesen Besucher
 You have already asked this visitor.,Sie haben diesen Besucher bereits gefragt.
 This request is no longer open.,Diese Anfrage ist nicht mehr offen.
 This talk has ended.,Dieses Gespräch ist beendet.
+"If they say yes, you both see each other's names and can write to each other.","Wenn die Person zustimmt, sehen Sie beide Ihre Namen und können sich schreiben."
+"If you say yes, you both see each other's names and can write to each other. Don't share anything sensitive: the other visitor can copy the chat.","Wenn Sie zustimmen, sehen Sie beide Ihre Namen und können sich schreiben. Teilen Sie nichts Vertrauliches: Der andere Besucher kann den Chat kopieren."
+End your talk first.,Beenden Sie zuerst Ihr Gespräch.
+This visitor is talking with someone else.,Dieser Besucher spricht gerade mit jemand anderem.

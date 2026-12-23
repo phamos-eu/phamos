@@ -1669,7 +1669,7 @@ class _OphiceGuestBase(_OphiceRoomBase):
 		frappe.local.ophice_guest_token = None
 
 	# Only the sessions these tests made: real guests on the site stay in (PM tests as a guest).
-	TEST_GUESTS = ("Ada Guest", "Bob Guest")
+	TEST_GUESTS = ("Ada Guest", "Bob Guest", "Cleo Guest")
 
 	def tearDown(self):
 		frappe.local.ophice_guest_token = None

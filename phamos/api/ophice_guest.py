@@ -108,8 +108,12 @@ def purge_guests():
 		guest_id = frappe.safe_decode(guest_id)
 		if guest_id not in live:
 			frappe.cache.hdel(INVITE_CACHE_KEY, guest_id)
-	# Talks between guests (#2444): none outlives a visit.
-	_talks(live)
+	# Talks between guests (#2444): none outlives a visit, nor any of its messages.
+	talk_ids = set(_talks(live))
+	prefix = frappe.safe_decode(frappe.cache.make_key(TALK_KEY_PREFIX))
+	for key in frappe.cache.get_keys(TALK_KEY_PREFIX):
+		if frappe.safe_decode(key).removeprefix(prefix) not in talk_ids:
+			frappe.cache.delete_value(key, make_keys=False)
 	for guest_id in list((frappe.cache.hgetall(NO_ASK_CACHE_KEY) or {}).keys()):
 		guest_id = frappe.safe_decode(guest_id)
 		if guest_id not in live:
@@ -832,6 +836,8 @@ def _check_arrival(guest_id, x, y, live=None):
 # same guest again during this visit.
 
 TALK_CACHE_KEY = "phamos_ophice_guest_talks"
+TALK_KEY_PREFIX = "phamos_ophice_guest_talk:"
+GONE_KEY_PREFIX = "phamos_ophice_guest_talk_gone:"
 NO_ASK_CACHE_KEY = "phamos_ophice_guest_no_ask"
 TALK_KEEP = 200
 SEND_LIMIT, SEND_WINDOW = 10, 10
@@ -839,19 +845,29 @@ ASK_LIMIT, ASK_WINDOW = 3, 60
 
 
 def _talk_key(talk_id):
-	return f"phamos_ophice_guest_talk:{talk_id}"
+	return TALK_KEY_PREFIX + talk_id
 
 
 def _drop_talk(talk_id):
+	# A mark first: an answer or a message written at the same moment sees it and undoes itself
+	# (an ended talk must not come back, nor its messages outlive it).
+	frappe.cache.set_value(GONE_KEY_PREFIX + talk_id, 1, expires_in_sec=SESSION_SECONDS)
 	frappe.cache.hdel(TALK_CACHE_KEY, talk_id)
 	frappe.cache.delete_value(_talk_key(talk_id))
+
+
+def _gone(talk_id):
+	frappe.local.cache.pop(frappe.cache.make_key(GONE_KEY_PREFIX + talk_id), None)
+	return bool(frappe.cache.get_value(GONE_KEY_PREFIX + talk_id))
 
 
 def _limited(kind, guest_id, limit, window):
 	"""True once a guest did `kind` more than `limit` times in the window (fixed, from the first)."""
 	key = frappe.cache.make_key(f"phamos_ophice_guest_{kind}:{guest_id}")
 	count = frappe.cache.incrby(key, 1)
-	if count == 1:
+	# Also when an earlier request died between the two calls: a key without expiry would limit
+	# this guest for the rest of the visit.
+	if count == 1 or frappe.cache.ttl(key) == -1:
 		frappe.cache.expire(key, window)
 	return count > limit
 
@@ -887,10 +903,10 @@ def _block(asker, other):
 		frappe.cache.hset(NO_ASK_CACHE_KEY, asker, [*blocked, other])
 
 
-def _talks_of(guest_id):
+def _talks_of(guest_id, live=None):
 	"""My talks, each with `mine` (I asked) and `other_id` (the other guest's id, server side only)."""
 	result = []
-	for talk in _talks().values():
+	for talk in _talks(live).values():
 		if guest_id in (talk["from"], talk["to"]):
 			other = talk["to"] if talk["from"] == guest_id else talk["from"]
 			result.append({**talk, "me": guest_id, "mine": talk["from"] == guest_id, "other_id": other})
@@ -918,7 +934,14 @@ def _talk_view(talk):
 
 
 def _seen_guest(guest_id, seen):
-	"""The guest behind an id as this guest's page shows it ("guest:<id>" or "anon:…"), if online."""
+	"""The guest behind an id as this guest's page shows it now ("guest:<id>" or "anon:…"): only
+	someone this guest can see at the moment, never staff."""
+	me = frappe.cache.hget(ophice.PRESENCE_CACHE_KEY, GUEST_PREFIX + guest_id)
+	if not isinstance(me, dict):
+		return None
+	visible = {o["user"] for o in _others_for_guest(guest_id, me, allowed_areas(guest_id)) if o["guest"]}
+	if seen not in visible:
+		return None
 	for chip in ophice._online(exclude=GUEST_PREFIX + guest_id):
 		if chip.get("guest") and seen in (chip["user"], _anonymous_id(guest_id, chip["user"])):
 			return chip["user"].removeprefix(GUEST_PREFIX)
@@ -946,7 +969,14 @@ def ask_to_talk(other):
 	for talk in _talks().values():
 		if {talk["from"], talk["to"]} == {guest_id, target}:
 			frappe.throw(_("You have already asked this visitor."))
-	talk = {"id": frappe.generate_hash(length=16), "from": guest_id, "to": target, "status": "pending"}
+		# One talk at a time, asked or open, for both of them.
+		if guest_id in (talk["from"], talk["to"]):
+			frappe.throw(_("End your talk first."))
+		if target in (talk["from"], talk["to"]):
+			frappe.throw(_("This visitor is talking with someone else."))
+	# The same id for a double click (the same pair in the same second): one request, not two.
+	pair = ":".join(sorted((guest_id, target)))
+	talk = {"id": _sign(f"talk:{pair}:{int(time.time())}")[:16], "from": guest_id, "to": target, "status": "pending"}
 	frappe.cache.hset(TALK_CACHE_KEY, talk["id"], talk)
 	return _talk_view({**talk, "me": guest_id, "mine": True, "other_id": target})
 
@@ -961,6 +991,10 @@ def answer_talk(talk, accept):
 	if frappe.utils.cint(accept):
 		found["status"] = "accepted"
 		frappe.cache.hset(TALK_CACHE_KEY, found["id"], found)
+		# Taken back at the same moment: it stays gone.
+		if _gone(found["id"]):
+			frappe.cache.hdel(TALK_CACHE_KEY, found["id"])
+			frappe.throw(_("This talk has ended."))
 		return _talk_view({**found, "me": guest_id, "mine": False, "other_id": found["from"]})
 	_drop_talk(found["id"])
 	_block(found["from"], guest_id)
@@ -999,8 +1033,18 @@ def talk_send(talk, text):
 		"ts": time.time(),
 	}
 	key = _talk_key(found["id"])
-	frappe.cache.rpush(key, json.dumps(message))
-	frappe.cache.ltrim(key, -TALK_KEEP, -1)
-	# Never longer than a visit (12 h); ending the talk deletes it at once. expire needs the prefix.
-	frappe.cache.expire(frappe.cache.make_key(key), SESSION_SECONDS)
+	try:
+		frappe.cache.rpush(key, json.dumps(message))
+		frappe.cache.ltrim(key, -TALK_KEEP, -1)
+		# Never longer than a visit (12 h); ending the talk deletes it at once. expire needs the prefix.
+		frappe.cache.expire(frappe.cache.make_key(key), SESSION_SECONDS)
+	except Exception:
+		# Not into the Error Log with the request: the text is between the two visitors only.
+		frappe.local.form_dict.pop("text", None)
+		frappe.logger("ophice").error("ophice guest talk: a message could not be stored")
+		frappe.throw(_("The message could not be sent."))
+	# Ended at the same moment: the message goes with it.
+	if _gone(found["id"]):
+		frappe.cache.delete_value(key)
+		frappe.throw(_("This talk has ended."))
 	return message

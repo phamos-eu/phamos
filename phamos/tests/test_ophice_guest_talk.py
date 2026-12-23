@@ -127,3 +127,32 @@ class OphiceGuestTalkTestCase(_OphiceGuestBase):
 		self.assertRaises(frappe.ValidationError, self.g.talk_send, asked["id"], "hi")
 		self.assertRaises(frappe.ValidationError, self.g.end_talk, asked["id"])
 		self.assertEqual(self.g.guest_space()["talks"], [])
+
+	def test_a_request_taken_back_meanwhile_stays_gone(self):
+		asked = self.g.ask_to_talk(self._bob_as_ada_sees_him()["user"])
+		self._as(self.bob_token)
+		talk = frappe.cache.hget(self.g.TALK_CACHE_KEY, asked["id"])
+		# Ada takes it back between Bob's read and his write.
+		self.g._drop_talk(asked["id"])
+		frappe.cache.hset(self.g.TALK_CACHE_KEY, asked["id"], talk)
+		self.assertRaises(frappe.ValidationError, self.g.answer_talk, asked["id"], 1)
+		self.assertEqual(self.g.guest_space()["talks"], [])
+
+	def test_no_message_outlives_its_talk(self):
+		asked = self.g.ask_to_talk(self._bob_as_ada_sees_him()["user"])
+		self._as(self.bob_token)
+		self.g.answer_talk(asked["id"], 1)
+		self.g.talk_send(asked["id"], "hello")
+		# A list left behind (a message written as the talk ended): the purge removes it.
+		self.g._drop_talk(asked["id"])
+		frappe.cache.rpush(self.g._talk_key(asked["id"]), json.dumps({"text": "late"}))
+		self.g.purge_guests()
+		self.assertFalse(frappe.cache.lrange(self.g._talk_key(asked["id"]), 0, -1))
+
+	def test_one_talk_at_a_time(self):
+		self.g.ask_to_talk(self._bob_as_ada_sees_him()["user"])
+		frappe.local.ophice_guest_token = None
+		self._enter("Cleo Guest")
+		self.g.guest_move(22, 20)
+		bob = next(o for o in self.g.guest_space()["others"] if o["guest"] and o["x"] == 21)
+		self.assertRaisesRegex(frappe.ValidationError, "someone else", self.g.ask_to_talk, bob["user"])
