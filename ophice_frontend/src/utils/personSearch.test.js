@@ -1,17 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { createSearch, moveActive, opensSearch, resultLine, resultPlace, SEARCH_MIN_CHARS } from "./personSearch.js"
+import { createSearch, moveActive, opensSearch, resultLine, resultPlace, SEARCH_MIN_CHARS, searchShortcut } from "./personSearch.js"
 
 describe("person search (#2448)", () => {
-	it("opens on / (not while typing) and on Cmd/Ctrl+F", () => {
-		expect(opensSearch({ key: "/" })).toBe(true)
-		expect(opensSearch({ key: "/" }, true)).toBe(false)
-		expect(opensSearch({ key: "/", metaKey: true })).toBe(false)
+	it("opens on Cmd/Ctrl+F only, also while typing", () => {
 		expect(opensSearch({ key: "f", metaKey: true })).toBe(true)
-		expect(opensSearch({ key: "F", ctrlKey: true }, true)).toBe(true)
+		expect(opensSearch({ key: "F", ctrlKey: true })).toBe(true)
 		expect(opensSearch({ key: "f", ctrlKey: true, altKey: true })).toBe(false)
+		expect(opensSearch({ key: "f", metaKey: true, isComposing: true })).toBe(false)
 		expect(opensSearch({ key: "f" })).toBe(false)
+		expect(opensSearch({ key: "/" })).toBe(false)
 		expect(opensSearch(null)).toBe(false)
-		expect(opensSearch({ key: "/", isComposing: true })).toBe(false)
+	})
+
+	it("shows the shortcut of the device", () => {
+		expect(searchShortcut("MacIntel")).toBe("⌘F")
+		expect(searchShortcut("Win32")).toBe("Ctrl+F")
+		expect(searchShortcut("")).toBe("Ctrl+F")
 	})
 
 	it("moves the active row around the list", () => {
