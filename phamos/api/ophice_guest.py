@@ -1003,12 +1003,16 @@ def answer_talk(talk, accept):
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 def end_talk(talk):
-	"""Either side ends it (or takes back a request): gone for both; neither asks the other again."""
+	"""Either side ends it: gone for both.
+	- An accepted talk: neither asks the other again.
+	- A request still pending, taken back by the asker or ended by the one asked (then it is a
+	  decline): only the asker may not ask again. The one asked did nothing, so they still may."""
 	guest_id, _entry = _require_guest()
 	found = _my_talk(guest_id, talk)
 	_drop_talk(found["id"])
 	_block(found["from"], found["to"])
-	_block(found["to"], found["from"])
+	if found["status"] == "accepted":
+		_block(found["to"], found["from"])
 	return True
 
 
