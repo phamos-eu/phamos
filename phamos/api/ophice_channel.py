@@ -124,18 +124,22 @@ def _messages(channel, limit=MESSAGES_SHOWN):
 @frappe.whitelist()
 def get_channel_spaces():
 	"""Every space with a channel I may read, with its latest messages (oldest first)."""
+	from phamos.api.issue_chat import channel_url
+
 	_require_user()
 	spaces = []
 	user = frappe.session.user
 	for area, channel in _channels():
 		if not access.may_enter(area, user) or not _can_read(channel):
 			continue
+		row = frappe.db.get_value("Raven Channel", channel, ["channel_name", "workspace"], as_dict=True)
 		spaces.append(
 			{
 				"area": area.name,
 				"title": area.title,
 				"channel": channel,
-				"channel_name": frappe.db.get_value("Raven Channel", channel, "channel_name"),
+				"channel_name": row.channel_name,
+				"url": channel_url(row.workspace, channel),
 				"messages": _messages(channel),
 			}
 		)

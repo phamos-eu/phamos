@@ -13,7 +13,7 @@ const CHAT = { channel: "ws-anna-ben-wolf", label: "Anna, Ben, Wolf", people: []
 function setup() {
 	const handlers = {}
 	const socket = { on: (event, fn) => (handlers[event] = fn), off: vi.fn() }
-	const chat = useSelectionChat(socket)
+	const chat = useSelectionChat(socket, { me: () => ({ user: "w@x", full_name: "Wolf" }) })
 	call.mockImplementation(async (method = "", args = {}) => {
 		if (method.endsWith("open_chat")) return { ...CHAT, skipped: args.users.includes("nora@x") ? ["Nora"] : [] }
 		if (method.endsWith("new_chat")) return { ...CHAT, channel: "ws-anna-ben-wolf-2" }
@@ -113,6 +113,32 @@ describe("chat with the people selected", () => {
 		await chat.openThread(ROOT)
 		chat.close()
 		expect([chat.chat.value, chat.thread.value]).toEqual([null, null])
+		chat.stop()
+	})
+
+	it("a message shows before the server answers, a second one is taken meanwhile", async () => {
+		const { chat } = setup()
+		await chat.open(["anna@x"])
+		const answers = []
+		call.mockImplementation((method, args) => new Promise((resolve) => answers.push({ resolve, args })))
+		const sent = [chat.send("One"), chat.send("Two")]
+		expect(chat.chat.value.messages.map((m) => m.text)).toEqual(["Lunch?", "One", "Two"])
+		for (const [i, name] of ["m2", "m3"].entries()) {
+			await vi.waitFor(() => expect(answers.length).toBe(i + 1))
+			answers[i].resolve({ name, owner: "w@x", text: answers[i].args.text })
+		}
+		expect(await Promise.all(sent)).toEqual([true, true])
+		expect(chat.chat.value.messages.map((m) => m.name)).toEqual(["m1", "m2", "m3"])
+		chat.stop()
+	})
+
+	it("a message for a chat closed meanwhile does not land in the next one", async () => {
+		const { chat } = setup()
+		await chat.open(["anna@x"])
+		const sent = chat.send("For Anna")
+		await chat.openChannel("ws-team")
+		await sent
+		expect(chat.chat.value.messages.map((m) => m.text)).toEqual(["Lunch?"])
 		chat.stop()
 	})
 })

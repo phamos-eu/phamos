@@ -25,3 +25,13 @@ export function statusLine(person) {
 	if (status?.kind === "brb") return [__("Be right back"), status.note].filter(Boolean).join(" · ")
 	return person.online ? __("Online") : __("Offline")
 }
+
+/**
+ * The server's latest messages plus those known here that came after them (live, or on their way).
+ * Older ones the server left out are just past its few, and would land at the bottom: they go.
+ */
+export function mergeNewer(messages, known) {
+	const names = new Set(messages.map((m) => m.name))
+	const last = messages.length ? messageTime(messages[messages.length - 1]) : -Infinity
+	return [...messages, ...known.filter((m) => !names.has(m.name) && (m.pending || messageTime(m) > last))]
+}

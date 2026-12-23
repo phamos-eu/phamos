@@ -214,7 +214,6 @@
 					:messages="channelChats.spaces.value[meetingArea.name]?.messages || []"
 					:title="meetingArea.title"
 					:me="me.user"
-					:sending="channelChats.sending.value"
 					:name-of="nameOf"
 					:on-send="(text) => channelChats.send(meetingArea.name, text)"
 					:thread="threadIn(meetingArea.name)"
@@ -862,14 +861,17 @@
 				:messages="shownMessages"
 				:title="shownTitle"
 				:me="me.user"
-				:sending="channelChats.sending.value"
 				:name-of="nameOf"
+				:people="peopleHere"
+				:people-label="__('Here now')"
+				:raven-url="shownChannel?.url || ''"
 				:on-send="sendToChannel"
 				:thread="threadIn(myChannelSpace?.name)"
 				:on-reply="channelChats.reply"
 				:focus-token="channelFocus"
 				:hue="myChannelSpace?.color_hue ?? null"
 				@close="closeChannelChat"
+				@pick="onChatPersonClick"
 				@open-thread="(m) => channelChats.openThread(myChannelSpace.name, m)"
 				@close-thread="channelChats.closeThread"
 			/>
@@ -879,10 +881,10 @@
 				:key="selectionChat.chat.value.channel"
 				:messages="selectionChat.chat.value.messages"
 				:title="selectionChat.chat.value.label"
-				:people="selectionChat.chat.value.people.filter((p) => p.user !== me.user)"
+				:people="selectionChat.chat.value.people.map(chatPerson)"
+				:people-label="__('In this chat')"
 				:raven-url="selectionChat.chat.value.url"
 				:me="me.user"
-				:sending="selectionChat.sending.value"
 				:name-of="nameOf"
 				:on-send="selectionChat.send"
 				:thread="selectionChat.thread.value"
@@ -891,9 +893,9 @@
 				:placeholder="__('Write to {0}… (Enter)', [selectionChat.chat.value.label])"
 				corner="right"
 				storage-key="selection_chat"
-				closable
 				data-testid="selection-chat-box"
 				@close="selectionChat.close"
+				@pick="onChatPersonClick"
 				@open-thread="selectionChat.openThread"
 				@close-thread="selectionChat.closeThread"
 			/>
@@ -3866,7 +3868,10 @@ function tagStyle(chip) {
 
 // --- Channel spaces: a space's Raven channel on the map, in a chat box.
 
-const channelChats = useChannelSpaces(socket)
+const channelChats = useChannelSpaces(socket, {
+	me: () => me.value,
+	watching: () => !document.hidden && Boolean(channelOpen.value || meetingArea.value?.has_channel),
+})
 // Spaces with a Raven channel, of any kind.
 // Only those whose channel I may read (the server lists those): no empty box for the others.
 const channelAreas = computed(() => areas.value.filter((a) => a.has_channel && channelChats.spaces.value[a.name]))
@@ -3881,6 +3886,23 @@ const iAmInChannelSpace = computed(() => Boolean(myChannelSpace.value))
 const shownChannel = computed(() => (myChannelSpace.value && channelChats.spaces.value[myChannelSpace.value.name]) || null)
 const shownMessages = computed(() => shownChannel.value?.messages || [])
 const shownTitle = computed(() => shownChannel.value?.title || "")
+/** Someone in a chat's list of people, as PersonChip shows them: with their status while on the map. */
+function chatPerson(person) {
+	const chip = person.user === me.value?.user ? me.value : others.value.find((o) => o.user === person.user)
+	const online = Boolean(chip) && !chip.offline
+	return { user: person.user, full_name: person.full_name, image: person.user_image, online, status: (online && chip.status) || null }
+}
+// Who stands in the channel space with me, me last.
+const peopleHere = computed(() => {
+	const space = myChannelSpace.value
+	if (!space) return []
+	return [...others.value, me.value].filter((chip) => chip && !chip.offline && channelSpaceOf(chip)?.name === space.name).map(chatPerson)
+})
+/** A click on them in the list: as on their chip on the map. */
+function onChatPersonClick(person, event) {
+	const chip = others.value.find((o) => o.user === person.user)
+	onPersonClick(chip || { user: person.user, full_name: person.full_name, user_image: person.image }, event)
+}
 /** The open thread, if it belongs to this space's chat. */
 const threadIn = (area) => (area && channelChats.thread.value?.area === area ? channelChats.thread.value : null)
 // Out of the space (or into another): its open thread closes with it.
@@ -3900,7 +3922,7 @@ watch(
 )
 onBeforeUnmount(() => channelChats.stop())
 // The chat with the people selected (#2467): any Raven channel I may read, in its own box.
-const selectionChat = useSelectionChat(socket)
+const selectionChat = useSelectionChat(socket, { me: () => me.value })
 onBeforeUnmount(() => selectionChat.stop())
 
 // Whether guests see my name and photo (#2443): off by default, from the status menu.

@@ -3,12 +3,14 @@
 import { ref } from "vue"
 import { call, toast } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
-import { messageTime } from "./useChannelSpaces.js"
+import { mergeNewer } from "@spa/utils/channelChat.js"
+import { createOutbox, settle } from "@spa/utils/outbox.js"
 
 const API = "phamos.api.ophice_chat"
 const EVENT = "ophice_chat_message"
 // DMs and Private channels come live; open channels (and a missing realtime) catch up by polling.
 const POLL_MS = 15000
+const FAST_POLL_MS = 4000
 const KEPT = 60
 
 // Server messages may carry HTML (<strong>…</strong>); the notice shows text.
@@ -17,17 +19,30 @@ function errorOf(e) {
 	return typeof DOMParser === "undefined" ? first.replace(/<[^>]*>/g, "") : new DOMParser().parseFromString(first, "text/html").body.textContent
 }
 
-export function useSelectionChat(socket) {
+/**
+ * @param {object} socket the page's realtime socket, or null
+ * @param {object} options
+ * @param {() => {user: string, full_name?: string}} options.me
+ */
+export function useSelectionChat(socket, { me }) {
 	/** The open chat: { channel, label, people, url, messages }, or null. */
 	const chat = ref(null)
 	/** Its open thread: { root, messages, loading }, or null. */
 	const thread = ref(null)
-	const sending = ref(false)
 	const opening = ref(false)
 	// Goes up whenever a chat opens, so the box puts the cursor in its field.
 	const focusToken = ref(0)
 	const counted = new Set()
 	let timer = null
+	let lastLoad = 0
+	// A reload was put off while messages were on their way.
+	let again = false
+	const outbox = createOutbox(me, () => {
+		if (!again) return
+		again = false
+		reload()
+	})
+	const whereOf = (channel, root) => `${channel}\n${root || ""}`
 	// Only the last chat asked for opens: a slower answer to an earlier click is dropped.
 	let asked = 0
 
@@ -41,21 +56,35 @@ export function useSelectionChat(socket) {
 		open.messages = [...open.messages, message].slice(-KEPT)
 	}
 
-	function addReply(root, message) {
+	function inThread(root, change) {
 		const open = thread.value
-		if (open && open.root.name === root && !open.messages.some((m) => m.name === message.name)) {
-			open.messages = [...open.messages, message]
-			open.root = { ...open.root, replies: open.messages.length }
-		}
-		if (counted.has(message.name)) return
+		if (open?.root.name !== root) return
+		open.messages = change(open.messages)
+		open.root = { ...open.root, replies: open.messages.length }
+	}
+
+	function countReply(channel, root, by) {
+		const open = chat.value
+		if (open?.channel !== channel) return
+		open.messages = open.messages.map((m) => (m.name === root ? { ...m, replies: Math.max(0, (m.replies || 0) + by) } : m))
+	}
+
+	/** Remember a reply as counted; true if it was already. */
+	function wasCounted(name) {
+		if (counted.has(name)) return true
 		if (counted.size > 2000) counted.clear()
-		counted.add(message.name)
-		const messages = chat.value?.messages
-		const at = messages?.findIndex((m) => m.name === root) ?? -1
-		if (at < 0) return
-		const next = [...messages]
-		next[at] = { ...next[at], replies: (next[at].replies || 0) + 1 }
-		chat.value.messages = next
+		counted.add(name)
+		return false
+	}
+
+	function addReply(channel, root, message) {
+		inThread(root, (list) => (list.some((m) => m.name === message.name) ? list : [...list, message]))
+		if (!wasCounted(message.name)) countReply(channel, root, 1)
+	}
+
+	function showThread(data) {
+		for (const m of data.messages) wasCounted(m.name)
+		thread.value = { root: data.root, messages: mergeNewer(data.messages, thread.value.messages), loading: false }
 	}
 
 	async function show(loading) {
@@ -92,44 +121,58 @@ export function useSelectionChat(socket) {
 	async function reload() {
 		const open = chat.value
 		if (!open) return
+		// What the server says while a message of mine is on its way may not have it yet: ask later.
+		if (outbox.busy) return void (again = true)
+		const stamp = outbox.stamp
+		lastLoad = Date.now()
+		const late = () => {
+			if (chat.value?.channel !== open.channel) return true
+			if (stamp === outbox.stamp) return false
+			if (outbox.busy) again = true
+			else reload()
+			return true
+		}
 		try {
 			const data = await call(`${API}.get_chat`, { channel: open.channel })
-			if (chat.value?.channel !== open.channel) return
-			const names = new Set(data.messages.map((m) => m.name))
-			const last = data.messages.length ? messageTime(data.messages[data.messages.length - 1]) : -Infinity
-			const newer = chat.value.messages.filter((m) => !names.has(m.name) && messageTime(m) > last)
-			chat.value = { ...data, messages: [...data.messages, ...newer].slice(-KEPT) }
+			if (late()) return
+			chat.value = { ...data, messages: mergeNewer(data.messages, chat.value.messages).slice(-KEPT) }
+			const root = thread.value?.loading ? null : thread.value?.root.name
+			if (!root) return
+			const replies = await call(`${API}.get_chat_thread`, { message: root })
+			if (thread.value?.root.name === root && !late()) showThread(replies)
 		} catch {
 			// Shown again on the next try; the box stays as it was.
 		}
 	}
 
+	/** Shown at once; swapped for the server's row when it answers, taken out again if it fails. */
 	async function send(text) {
-		const open = chat.value
+		const channel = chat.value?.channel
 		text = (text || "").trim()
-		if (!open || !text || sending.value) return false
-		sending.value = true
+		if (!channel || !text) return false
+		const entry = outbox.hold(whereOf(channel), text)
+		add(entry.message)
+		const show = (message) => {
+			const open = chat.value
+			if (open?.channel === channel) open.messages = settle(open.messages, entry.message.name, message)
+		}
 		try {
-			const message = await call(`${API}.send_chat_message`, { channel: open.channel, text })
-			if (chat.value?.channel === open.channel) add(message)
+			show(await outbox.deliver(entry, () => call(`${API}.send_chat_message`, { channel, text })))
 			return true
 		} catch (e) {
+			show(null)
 			failed(e)
 			return false
-		} finally {
-			sending.value = false
 		}
 	}
 
 	async function openThread(message) {
+		// Not known to the server yet: no thread to open.
+		if (message.pending) return
 		thread.value = { root: message, messages: [], loading: true }
 		try {
 			const data = await call(`${API}.get_chat_thread`, { message: message.name })
-			if (thread.value?.root.name !== message.name) return
-			for (const m of data.messages) counted.add(m.name)
-			const names = new Set(data.messages.map((m) => m.name))
-			const live = thread.value.messages.filter((m) => !names.has(m.name))
-			thread.value = { root: data.root, messages: [...data.messages, ...live], loading: false }
+			if (thread.value?.root.name === message.name) showThread(data)
 		} catch (e) {
 			if (thread.value?.root.name === message.name) thread.value = null
 			failed(e)
@@ -141,18 +184,25 @@ export function useSelectionChat(socket) {
 	}
 
 	async function reply(text) {
-		const open = thread.value
+		const channel = chat.value?.channel
+		const root = thread.value?.root.name
 		text = (text || "").trim()
-		if (!open || !text || sending.value) return false
-		sending.value = true
+		if (!channel || !root || !text) return false
+		const entry = outbox.hold(whereOf(channel, root), text)
+		inThread(root, (list) => [...list, entry.message])
+		countReply(channel, root, 1)
+		const show = (message) => inThread(root, (list) => settle(list, entry.message.name, message))
 		try {
-			addReply(open.root.name, await call(`${API}.send_chat_thread_reply`, { message: open.root.name, text }))
+			const message = await outbox.deliver(entry, () => call(`${API}.send_chat_thread_reply`, { message: root, text }))
+			show(message)
+			// Counted already by a live message that was not taken for this one.
+			if (wasCounted(message.name) && entry.arrived !== message.name) countReply(channel, root, -1)
 			return true
 		} catch (e) {
+			show(null)
+			countReply(channel, root, -1)
 			failed(e)
 			return false
-		} finally {
-			sending.value = false
 		}
 	}
 
@@ -165,13 +215,26 @@ export function useSelectionChat(socket) {
 
 	function startPolling() {
 		clearInterval(timer)
-		timer = setInterval(reload, POLL_MS)
+		lastLoad = Date.now()
+		timer = setInterval(() => {
+			// Often while realtime is down and the page is looked at, else now and then.
+			const fast = !socket?.connected && !globalThis.document?.hidden
+			if (fast || Date.now() - lastLoad >= POLL_MS) reload()
+		}, FAST_POLL_MS)
 	}
 
 	const onEvent = (data) => {
 		if (!data?.message || !chat.value || data.channel !== chat.value.channel) return
-		if (data.thread) addReply(data.thread, data.message)
-		else add(data.message)
+		const { channel, message } = data
+		const root = data.thread || null
+		// My own message, live before the answer to it: it takes the place of its bubble.
+		const entry = outbox.arrive(whereOf(channel, root), message)
+		if (entry && root) {
+			wasCounted(message.name)
+			inThread(root, (list) => settle(list, entry.message.name, message))
+		} else if (entry) chat.value.messages = settle(chat.value.messages, entry.message.name, message)
+		else if (root) addReply(channel, root, message)
+		else add(message)
 	}
 
 	function start() {
@@ -186,7 +249,6 @@ export function useSelectionChat(socket) {
 	return {
 		chat,
 		thread,
-		sending,
 		opening,
 		focusToken,
 		open,
