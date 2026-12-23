@@ -22,8 +22,10 @@ describe("useCardInsets (#2449)", () => {
 		expect(cards.insets.right).toBe(76)
 		sidebar.rect = { left: 700, right: 988, top: 12, bottom: 788 }
 		expect(cards.measure().right).toBe(300)
+		expect(cards.coveredRight.sidebar).toBe(300)
 		cards.track("sidebar", "right")(null)
 		expect(cards.insets.right).toBe(0)
+		expect(cards.coveredRight.sidebar).toBeUndefined()
 	})
 
 	it("gives the same callback for the same card, so a render does not re-register it", () => {

@@ -7,6 +7,8 @@ import path from "path"
 export default defineConfig({
 	plugins: [vue()],
 	resolve: {
+		// spa_shared is outside this package: its imports resolve from here, like in vite.config.js.
+		dedupe: ["vue", "frappe-ui"],
 		alias: {
 			"@": path.resolve(__dirname, "src"),
 			"@spa": path.resolve(__dirname, "../spa_shared"),

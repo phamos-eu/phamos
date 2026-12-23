@@ -1,5 +1,6 @@
 <template>
-	<!-- Chat with someone (#2063): our direct message, or the channels we share. Opens Raven. -->
+	<!-- Chat with someone (#2063): our direct message, or the channels we share, in the chat box
+	     over the map (#2467). -->
 	<div
 		ref="root"
 		class="fixed w-72 rounded-xl border border-outline-gray-2 bg-surface-white p-2 text-sm text-ink-gray-9 shadow-2xl"
@@ -49,20 +50,19 @@
 			</button>
 			<template v-if="options?.chats?.length">
 				<p class="px-1.5 pb-0.5 pt-2 text-xs font-medium text-ink-gray-5">{{ __("Recent chats together") }}</p>
-				<a
+				<!-- In the chat box over the map (#2467), not in a new Raven tab. -->
+				<button
 					v-for="chat in options.chats"
 					:key="chat.url"
-					:href="chat.url"
-					target="_blank"
-					rel="noopener"
-					class="flex items-center gap-2 rounded-lg px-1.5 py-1.5 hover:bg-surface-gray-2"
+					type="button"
+					class="flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left hover:bg-surface-gray-2"
 					data-testid="chat-with-channel"
-					@click="$emit('close')"
+					@click="openChannel(chat)"
 				>
 					<FeatherIcon :name="chat.type === 'Private' ? 'lock' : 'hash'" class="h-4 w-4 flex-shrink-0 text-ink-gray-6" />
 					<span class="min-w-0 flex-1 truncate">{{ chat.label }}</span>
 					<span v-if="chat.last_message_at" class="flex-shrink-0 text-xs text-ink-gray-5">{{ ago(chat.last_message_at) }}</span>
-				</a>
+				</button>
 			</template>
 		</template>
 	</div>
@@ -87,7 +87,7 @@ const props = defineProps({
 	/** Their flag (#2129) when their chip is not on the map: Go to flies next to it (#2448). */
 	flag: { type: Object, default: null },
 })
-const emit = defineEmits(["close", "go", "pin", "flag"])
+const emit = defineEmits(["close", "go", "pin", "flag", "open-dm", "open-channel"])
 
 const API = "phamos.api.ophice"
 const root = ref(null)
@@ -112,14 +112,15 @@ function ago(value) {
 	return Number.isNaN(date.getTime()) ? "" : relativeTime(date)
 }
 
-async function openDm() {
-	try {
-		const url = options.value?.dm?.url || (await call(`${API}.start_direct_message`, { user: props.person.user })).url
-		window.open(url, "_blank", "noopener")
-		emit("close")
-	} catch (e) {
-		error.value = errorText(e) || __("The chat could not be opened.")
-	}
+// Our direct message (Raven makes it if missing) and the channels open in the chat box (#2467).
+function openDm() {
+	emit("open-dm")
+	emit("close")
+}
+
+function openChannel(chat) {
+	emit("open-channel", chat.channel)
+	emit("close")
 }
 
 function onPointerDown(event) {
