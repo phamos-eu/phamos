@@ -1,8 +1,8 @@
 <template>
 	<!--
 		Flags on the map (#2129, #2130). Everyone's flag with its owner's name on hover. My own: drag
-		it to move it, click it for colour, pattern or "Take down". While I aim (placing from the
-		sidebar or moving), a see-through flag shows where it lands; on a blocked cell it is crossed out.
+		it to move it, click it for colour, pattern or "Take down". While I aim (placing from my
+		dialog or moving), a see-through flag shows where it lands; on a blocked cell it is crossed out.
 	-->
 	<div class="pointer-events-none absolute inset-0" data-testid="flag-layer">
 		<div
@@ -78,7 +78,7 @@
 				<FeatherIcon name="corner-down-left" class="h-4 w-4 text-ink-gray-6" />
 				{{ __("Take down") }}
 			</button>
-			<p class="px-2 pt-0.5 text-xs text-ink-gray-5">{{ __("Back to the sidebar. Drag the flag on the map to move it.") }}</p>
+			<p class="px-2 pt-0.5 text-xs text-ink-gray-5">{{ __("Back to the dialog on your chip. Drag the flag on the map to move it.") }}</p>
 		</div>
 	</div>
 </template>

@@ -2838,7 +2838,6 @@ Upload a background first.,Laden Sie zuerst einen Hintergrund hoch.
 Away,Abwesend
 Be right back,Gleich zurück
 Available,Verfügbar
-"Set a status: be right back, or away until a time","Status setzen: gleich zurück oder abwesend bis zu einer Uhrzeit"
 "{0} (away, page closed)","{0} (abwesend, Seite geschlossen)"
 Was due back at {0},Wollte um {0} zurück sein
 Back at {0},Zurück um {0}
@@ -2893,7 +2892,6 @@ The chats could not be loaded.,Die Chats konnten nicht geladen werden.
 The setting could not be saved.,Die Einstellung konnte nicht gespeichert werden.
 Open the Implementation,Implementation öffnen
 Working on,Arbeitet an
-"{0}: click for your timesheet timer and availability","{0}: Klicken für Ihren Zeiterfassungs-Timer und Ihre Verfügbarkeit"
 Burn chats: pick which meetings to delete,Chats verbrennen: Besprechungen zum Löschen auswählen
 Tick the meetings whose chat should be burned. The people who were there vote; a tie keeps it.,"Kreuzen Sie die Besprechungen an, deren Chat verbrannt werden soll. Die Teilnehmenden stimmen ab; bei Gleichstand bleibt er erhalten."
 Only the people who were in this meeting can burn its chat.,"Nur wer bei dieser Besprechung dabei war, kann ihren Chat verbrennen."
@@ -3100,6 +3098,13 @@ Grid too small,Raster zu klein
 Keep the people list open,Personenliste offen halten
 Fold the list back to the chips,Liste zu den Chips zusammenklappen
 Text size of Ophice and the cockpits in it,Textgröße von Ophice und den Cockpits darin
+Map tools,Kartenwerkzeuge
+Only icons,Nur Symbole
+Names and descriptions,Namen und Beschreibungen
+Fold to one icon,Auf ein Symbol zuklappen
+"Drag to move, double-click to put it back","Ziehen zum Verschieben, Doppelklick setzt es zurück"
+"{0}: click for your timesheet timer, status, flag and notifications","{0}: Klicken für Ihren Zeiterfassungs-Timer, Status, Ihre Fahne und Benachrichtigungen"
+Back to the dialog on your chip. Drag the flag on the map to move it.,"Zurück in den Dialog an Ihrem Chip. Ziehen Sie die Fahne auf der Karte, um sie zu versetzen."
 Smaller text,Kleinere Schrift
 Normal text size,Normale Schriftgröße
 Larger text,Größere Schrift
@@ -3159,11 +3164,7 @@ AI model may be used: customer {0} allows AI processing.,KI-Modell darf genutzt 
 AI model may be used: internal Issue.,KI-Modell darf genutzt werden: interne Anfrage.
 The brief could not be posted in the Issue chat.,Die Kurzinfo konnte nicht im Anfrage-Chat gepostet werden.
 AI model not used: the check could not run.,KI-Modell nicht genutzt: Die Prüfung konnte nicht laufen.
-Test settings,Testeinstellungen
 Remove background,Hintergrund entfernen
-Unfold the sidebar: names and descriptions,Seitenleiste aufklappen: Namen und Beschreibungen
-Fold the sidebar to icons,Seitenleiste auf Symbole zuklappen
-"Be right back, or away until a time. Shown above your chip.","Gleich zurück, oder abwesend bis zu einer Uhrzeit. Wird über Ihrem Chip angezeigt."
 Text size of Ophice and the cockpits in it. The map has its own zoom.,Textgröße von Ophice und den Cockpits darin. Die Karte hat ihren eigenen Zoom.
 "Drag on the map to draw an area, click an area to edit it. Everyone sees the changes.","Auf der Karte ziehen, um einen Bereich zu zeichnen, auf einen Bereich klicken, um ihn zu bearbeiten. Alle sehen die Änderungen."
 "Upload an image as the background of Ophice, for everyone.","Ein Bild als Hintergrund von Ophice hochladen, für alle."
@@ -3345,14 +3346,10 @@ Dots,Punkte
 Stripes,Streifen
 Waves,Wellen
 Take down,Einholen
-Back to the sidebar. Drag the flag on the map to move it.,"Zurück in die Seitenleiste. Ziehen Sie die Fahne auf der Karte, um sie zu versetzen."
 "Plant your flag: click it, then click on the map, or drag it onto the map","Fahne aufstellen: anklicken, dann auf die Karte klicken, oder auf die Karte ziehen"
-Click on the map,Auf die Karte klicken
 Plant your flag,Fahne aufstellen
 "Your flag is planted. Drag it on the map to move it; click it for colour, pattern or to take it down.","Ihre Fahne steht. Ziehen Sie sie auf der Karte, um sie zu versetzen; klicken Sie darauf für Farbe, Muster oder zum Einholen."
 Your flag is planted,Ihre Fahne steht
-"Drag it on the map to move it; click it for colour, pattern or to take it down.","Auf der Karte ziehen, um sie zu versetzen; anklicken für Farbe, Muster oder zum Einholen."
-"Click it, then click on the map, or drag it onto the map.","Anklicken, dann auf die Karte klicken, oder auf die Karte ziehen."
 Click on the map where your flag should stand · Esc to cancel,"Klicken Sie auf die Karte, wo Ihre Fahne stehen soll · Esc zum Abbrechen"
 A flag can't stand inside an area.,Eine Fahne kann nicht in einem Bereich stehen.
 There is already a flag on this spot.,Hier steht schon eine Fahne.

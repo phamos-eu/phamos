@@ -71,7 +71,7 @@ describe("meetingPlaces", () => {
 		expect(big.video).toEqual(small.map)
 	})
 
-	it("opens the status menu from my chip over the cockpit (a menu), from the sidebar as a card", () => {
+	it("opens the status menu from my chip over the cockpit", () => {
 		const page = readFileSync(join(SRC, "views/Ophice.vue"), "utf8")
 		const menu = page.slice(page.indexOf("<StatusMenu"), page.indexOf("</StatusMenu>"))
 		expect(menu).toContain("zIndex: layer('over-cockpit', 2)")
