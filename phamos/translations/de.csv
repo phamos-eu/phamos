@@ -3102,8 +3102,7 @@ Only icons,Nur Symbole
 Names and descriptions,Namen und Beschreibungen
 Fold to one icon,Auf ein Symbol zuklappen
 "Drag to move, double-click to put it back","Ziehen zum Verschieben, Doppelklick setzt es zurück"
-"{0}: click for your timesheet timer, status, flag and notifications","{0}: Klicken für Ihren Zeiterfassungs-Timer, Status, Ihre Fahne und Benachrichtigungen"
-Back to the dialog on your chip. Drag the flag on the map to move it.,"Zurück in den Dialog an Ihrem Chip. Ziehen Sie die Fahne auf der Karte, um sie zu versetzen."
+Back to the menu on your chip. Drag the flag on the map to move it.,"Zurück in das Menü an Ihrem Chip. Ziehen Sie die Fahne auf der Karte, um sie zu versetzen."
 Smaller text,Kleinere Schrift
 Normal text size,Normale Schriftgröße
 Larger text,Größere Schrift
@@ -4992,7 +4991,7 @@ Confidence {0} %,Zuversicht {0} %
 No confidence yet,Noch keine Zuversicht
 Target {0},Ziel {0}
 Offline,Offline
-Go to their flag,Zu ihrer Flagge
+Go to their flag,Zu ihrer Fahne
 End my visit,Besuch beenden
 Click again to end,Zum Beenden nochmal klicken
 Raven channel (optional),Raven-Kanal (optional)
@@ -5169,6 +5168,12 @@ On today's priorities,In den heutigen Prioritäten
 Put {0} on today,{0} auf heute setzen
 "{0}: click for your appointments, GitLab issues, status and settings","{0}: Klicken für Termine, GitLab-Issues, Status und Einstellungen"
 "This GitLab issue is not assigned to you, or not in work any more.",Dieses GitLab-Issue ist Ihnen nicht zugewiesen oder nicht mehr in Arbeit.
+Not today,Nicht heute
+Take {0} off today,{0} von heute herunternehmen
+Put it on today and start the timer,Auf heute setzen und den Timer starten
+Shared with the customer the next day.,Wird am nächsten Tag mit dem Kunden geteilt.
+This day is already shut down.,Dieser Tag ist bereits abgeschlossen.
+Only open ToDos can be planned.,Nur offene ToDos können geplant werden.
 No timer for {0},Seit {0} läuft kein Timer
 "You are away, the timer is running","Sie sind abwesend, der Timer läuft"
 {0} over the expected time,{0} über der geplanten Zeit

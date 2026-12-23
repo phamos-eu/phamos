@@ -10,7 +10,7 @@
 		class="w-full space-y-3 rounded-lg border border-outline-gray-2 p-2.5"
 		:aria-label="options.title"
 		data-testid="timer-panel"
-		@keydown.esc.stop.prevent="emit('update:modelValue', false)"
+		@keydown="onKeydown"
 	>
 		<div class="text-sm font-medium text-ink-gray-9">{{ options.title }}</div>
 		<slot name="body-content" />
@@ -33,16 +33,32 @@ const emit = defineEmits(["update:modelValue"])
 const inline = inject("timerInline", false)
 const panel = ref(null)
 
-// The keyboard goes to the first text that is still empty, else to the button that does it.
+/**
+ * The keyboard goes to the first text that is still empty, else to the button that does it. A step
+ * calls it again when it takes away what had the focus; a dialog keeps its own focus. A question
+ * without either: its last button, which never drops anything.
+ */
+async function focus() {
+	if (!inline) return
+	await nextTick()
+	const box = panel.value
+	const texts = [...(box?.querySelectorAll('input[type="text"], textarea') || [])]
+	const target = texts.find((el) => !el.value) || box?.querySelector('button[type="submit"]') || [...(box?.querySelectorAll("button") || [])].pop()
+	target?.focus({ preventScroll: true })
+	box?.scrollIntoView({ block: "nearest" })
+}
+defineExpose({ focus })
 watch(
 	() => props.modelValue,
-	async (open) => {
-		if (!inline || !open) return
-		await nextTick()
-		const texts = [...(panel.value?.querySelectorAll('input[type="text"], textarea') || [])]
-		const target = texts.find((el) => !el.value) || panel.value?.querySelector('button[type="submit"]')
-		target?.focus({ preventScroll: true })
-		panel.value?.scrollIntoView({ block: "nearest" })
-	}
+	(open) => open && focus()
 )
+
+/** No key pressed in here walks or jumps on the map around it. Cmd/Ctrl shortcuts still reach it. */
+function onKeydown(event) {
+	if (event.key === "Escape") {
+		event.preventDefault()
+		emit("update:modelValue", false)
+	}
+	if (event.key === "Escape" || !(event.metaKey || event.ctrlKey)) event.stopPropagation()
+}
 </script>

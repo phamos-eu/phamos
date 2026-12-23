@@ -17,6 +17,7 @@ from phamos.api import ophice_today
 from phamos.mailcow_integration.caldav import slot_cache
 from phamos.tests.test_cockpits_day_plan import _ensure_user
 
+
 USER = "ot-a@example.com"
 OTHER = "ot-b@example.com"
 
@@ -30,6 +31,9 @@ class TestOphiceToday(FrappeTestCase):
 		_ensure_user(USER)
 		_ensure_user(OTHER)
 		frappe.set_user(USER)
+		# The cache outlives the rollback.
+		frappe.cache.delete_value(f"ophice_calendar_down:{USER}")
+		self.addCleanup(frappe.cache.delete_value, f"ophice_calendar_down:{USER}")
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
@@ -52,6 +56,28 @@ class TestOphiceToday(FrappeTestCase):
 		doc.name = f"ot-{number}"
 		doc.db_insert()
 		return doc.name
+
+	def test_nobody_without_the_ophice_gets_anything(self):
+		"""Not one of the functions answers a guest or a customer's login."""
+		frappe.set_user("Administrator")
+		customer = frappe.get_doc(
+			{"doctype": "User", "email": "ot-web@example.com", "first_name": "OT", "user_type": "Website User", "send_welcome_email": 0}
+		).insert(ignore_permissions=True)
+		calls = [
+			(ophice_today.get_today,),
+			(ophice_today.add_priority, "x"),
+			(ophice_today.plan_today, "x"),
+			(ophice_today.unplan_today, "x"),
+			(ophice_today.set_done, "x"),
+			(ophice_today.get_gitlab_in_work,),
+			(ophice_today.plan_gitlab_issue, "x"),
+			(ophice_today.get_appointments,),
+		]
+		for user in ("Guest", customer.name):
+			frappe.set_user(user)
+			for function, *args in calls:
+				with self.subTest(user=user, function=function.__name__):
+					self.assertRaisesRegex(frappe.PermissionError, "Ophice", function, *args)
 
 	# priorities
 
@@ -83,6 +109,11 @@ class TestOphiceToday(FrappeTestCase):
 		day = ophice_today.plan_today(due)
 		self.assertEqual([i["todo"] for i in day["items"]], [due])
 		self.assertEqual(others(day), [(plain, "")])
+		# And off again; the ToDo itself stays open.
+		day = ophice_today.unplan_today(due)
+		self.assertEqual(day["items"], [])
+		self.assertEqual(others(day), [(due, "due_today"), (plain, "")])
+		self.assertEqual(frappe.db.get_value("ToDo", due, "status"), "Open")
 
 	def test_another_persons_todo_is_refused(self):
 		todo = ophice_today.add_priority("Mine")["items"][0]["todo"]
@@ -120,7 +151,8 @@ class TestOphiceToday(FrappeTestCase):
 		self._gitlab(9, "Working", email=None, gitlab_username="ot-a")
 		result = ophice_today.get_gitlab_in_work()
 		self.assertEqual(result["total"], 5)
-		self.assertEqual([(r["issue_id"], r["priority"]) for r in result["rows"]], [("2", 1), ("4", 2), ("1", 3)])
+		self.assertEqual([(r["issue_id"], r["priority"]) for r in result["rows"][:3]], [("2", 1), ("4", 2), ("1", 3)])
+		self.assertEqual({r["issue_id"] for r in result["rows"][3:]}, {"3", "9"})
 
 	def test_planning_an_issue_twice_makes_one_todo(self):
 		name = self._gitlab(1)
@@ -149,6 +181,10 @@ class TestOphiceToday(FrappeTestCase):
 			self.assertEqual(read.call_args.args[0], USER)
 			read.side_effect = frappe.ValidationError("down")
 			self.assertEqual(ophice_today.get_appointments()["reason"], "unreachable")
+			# Not asked again at once: each try would keep a web worker waiting.
+			read.reset_mock()
+			self.assertEqual(ophice_today.get_appointments()["reason"], "unreachable")
+			read.assert_not_called()
 
 	def test_rest_of_day(self):
 		at = lambda hour, day=14: f"2026-10-{day}T{hour:02d}:00:00+00:00"

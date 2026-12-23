@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { freeUntil, isRunningFor, matching, sameAs, shortClock, timerPreset } from "./today.js"
+import { freeUntil, isRunningFor, matching, runningTodo, sameAs, shortClock, timerPreset } from "./today.js"
 
 describe("today (#2488)", () => {
 	it("shortens the clock to hours and minutes", () => {
@@ -19,8 +19,26 @@ describe("today (#2488)", () => {
 		expect(isRunningFor({ summary: "Call Ben" }, null)).toBe(false)
 	})
 
+	it("marks one ToDo only, also when several are on the same task", () => {
+		const items = [
+			{ todo: "a", task: "T1", summary: "Test it", done: true },
+			{ todo: "b", task: "T1", summary: "Build it" },
+			{ todo: "c", task: "T1", summary: "Write it down" },
+		]
+		expect(runningTodo(items, { state: "running", task: "T1", goal: "Write it down" })).toBe("c")
+		expect(runningTodo(items, { state: "running", task: "T1", goal: "Something else" })).toBe("b")
+		expect(runningTodo(items, { state: "running", task: "T2", goal: "x" })).toBe(null)
+		expect(runningTodo(items, null)).toBe(null)
+	})
+
 	it("fills the start dialog from the priority", () => {
-		expect(timerPreset({ summary: "Call Ben", project: "P1", project_name: "One", task: "T1" })).toEqual({ project: "P1", project_name: "One", task: "T1", goal: "Call Ben" })
+		expect(timerPreset({ summary: "Call Ben", project: "P1", project_name: "One", task: "T1", estimate_minutes: 25 })).toEqual({
+			project: "P1",
+			project_name: "One",
+			task: "T1",
+			goal: "Call Ben",
+			minutes: 25,
+		})
 		expect(timerPreset({ summary: "Call Ben" }).project).toBe("")
 	})
 
