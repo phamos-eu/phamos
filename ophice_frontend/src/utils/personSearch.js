@@ -6,15 +6,18 @@ export const SEARCH_MIN_CHARS = 2
 export const SEARCH_DELAY_MS = 200
 
 /**
- * Whether this key opens the search: `/` (while not typing anywhere), or Cmd/Ctrl+F, which
- * Ophice takes over from the browser's find (#2091). `typing`: the focus is in a text field.
+ * Whether this key opens the search: Cmd+F (Ctrl+F off the Mac), which Ophice takes over from the
+ * browser's find (#2091). Also while typing in a text field.
  */
-export function opensSearch(event, typing = false) {
+export function opensSearch(event) {
 	// No event, or a key that is still composing a character (an input method).
-	if (!event || event.isComposing) return false
-	const key = String(event.key || "").toLowerCase()
-	if ((event.metaKey || event.ctrlKey) && !event.altKey && key === "f") return true
-	return key === "/" && !typing && !event.metaKey && !event.ctrlKey && !event.altKey
+	if (!event || event.isComposing || event.altKey) return false
+	return Boolean(event.metaKey || event.ctrlKey) && String(event.key || "").toLowerCase() === "f"
+}
+
+/** The shortcut as shown in the search field: "⌘F" on Apple devices, "Ctrl+F" elsewhere. */
+export function searchShortcut(platform = globalThis.navigator?.platform) {
+	return /mac|iphone|ipad/i.test(platform || "") ? "⌘F" : "Ctrl+F"
 }
 
 /** The next active row for ArrowUp / ArrowDown: wraps around; -1 with no rows. */

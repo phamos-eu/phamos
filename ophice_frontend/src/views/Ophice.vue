@@ -1773,8 +1773,8 @@ function onKeydown(event) {
 	// clicked into the cockpit: right after a cockpit space opened it, or with the pointer on the
 	// mini map. So a cockpit space never locks me in; walking out of it brings the map back.
 	if (props.cockpitOpen && !isWalkKey(event, DIRECTIONS)) return
-	// `/` or Cmd/Ctrl+F: find a person (#2448), instead of the browser's find while Ophice is in front.
-	if (me.value && opensSearch(event, isTyping(event.target))) {
+	// Cmd/Ctrl+F: find a person (#2448), instead of the browser's find while Ophice is in front.
+	if (me.value && opensSearch(event)) {
 		event.preventDefault()
 		personSearch.value?.focus()
 		return
