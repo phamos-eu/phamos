@@ -358,94 +358,21 @@
 					{{ __("Click on the map where your flag should stand · Esc to cancel") }}
 				</p>
 			</Transition>
-			<!-- Selected people (PM, 2026-11-22): go to them, or set a meeting point for all. -->
-			<div
-				v-if="me && selectedUsers.length && !placingPin"
-				class="ophice-card ophice-z-cards absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-2 px-2 py-1.5 text-sm text-ink-gray-9"
-				data-no-pan
-				:ref="cardInsets.track('selection', 'bottom')"
-				data-testid="selection-bar"
-			>
-				<span class="flex -space-x-1.5">
-					<span v-for="person in selectedPeople.slice(0, 5)" :key="person.user" class="rounded-full ring-2 ring-surface-white">
-						<UserAvatar :name="person.user" :label="person.full_name" :image="person.user_image" size="sm" />
-					</span>
-				</span>
-				<span class="whitespace-nowrap text-ink-gray-7" data-testid="selection-count">
-					{{ selectedUsers.length === 1 ? selectedPeople[0]?.full_name : __("{0} people", [selectedUsers.length]) }}
-				</span>
-				<GoToButton up :disabled="!selectedOnMap.length" @go="(mode) => goTo(selectedOnMap, mode)" />
-				<!-- Chat with the people selected (#2467): our DM, or the channel of exactly us. Guests have
-				     no Raven; they are left out. -->
-				<span class="flex items-center" data-testid="selection-chat-group">
-					<Button
-						size="sm"
-						variant="subtle"
-						:disabled="!selectedChatUsers.length || selectionChat.opening.value"
-						:title="selectedChatUsers.length ? __('Chat with the people selected') : __('Guests have no Raven chat')"
-						class="whitespace-nowrap rounded-r-none"
-						data-testid="selection-chat"
-						@click="selectionChat.open(selectedChatUsers)"
-					>
-						<template #prefix><FeatherIcon name="message-circle" class="h-3.5 w-3.5" /></template>
-						{{ __("Chat") }}
-					</Button>
-					<Button
-						size="sm"
-						variant="subtle"
-						:disabled="!selectedChatUsers.length || selectionChat.opening.value"
-						:title="__('New chat: another chat with the same people, for a separate topic')"
-						:aria-label="__('New chat')"
-						class="rounded-l-none border-l border-outline-gray-2"
-						data-testid="selection-new-chat"
-						@click="selectionChat.openNew(selectedChatUsers)"
-					>
-						<FeatherIcon name="plus" class="h-3.5 w-3.5" />
-					</Button>
-				</span>
-				<!-- Every chat shared with them (#2468), in a list above the bar. -->
-				<Button
-					size="sm"
-					:variant="sharedChatsOpen ? 'solid' : 'subtle'"
-					:disabled="!selectedChatUsers.length"
-					:title="__('Every chat you share with the people selected')"
-					class="whitespace-nowrap"
-					data-testid="selection-shared-chats"
-					@click="sharedChatsOpen = !sharedChatsOpen"
-				>
-					<template #prefix><FeatherIcon name="list" class="h-3.5 w-3.5" /></template>
-					{{ __("Shared chats") }}
-				</Button>
-				<SharedChats
-					v-if="sharedChatsOpen && selectedChatUsers.length"
-					:users="selectedChatUsers"
-					class="absolute bottom-full left-1/2 mb-2 -translate-x-1/2"
-					@open="openSharedChat"
-					@chat="openSharedChat(null)"
-					@close="sharedChatsOpen = false"
-				/>
-				<Button
-					size="sm"
-					variant="subtle"
-					:disabled="!selectedPeople.some((p) => !p.guest)"
-					:title="__('Set a meeting point for you and the people selected')"
-					class="whitespace-nowrap"
-					data-testid="selection-meeting-point"
-					@click="startPinPlacing(selectedUsers)"
-				>
-					<template #prefix><FeatherIcon name="map-pin" class="h-3.5 w-3.5" /></template>
-					{{ __("Meeting point") }}
-				</Button>
-				<button
-					type="button"
-					class="rounded p-1 text-ink-gray-5 hover:bg-surface-gray-2 hover:text-ink-gray-9"
-					:title="__('Clear the selection (Esc)')"
-					data-testid="selection-clear"
-					@click="clearSelection()"
-				>
-					<FeatherIcon name="x" class="h-4 w-4" />
-				</button>
-			</div>
+			<!-- Several people selected with ⌘/Ctrl: a dialog in the middle one can drag away (PM,
+			     2026-12-23). One person has all of this in the dialog at their chip. -->
+			<PeopleDialog
+				v-if="me && selectedUsers.length > 1 && !placingPin"
+				:people="selectedPeople"
+				:chat-users="selectedChatUsers"
+				:any-on-map="selectedOnMap.length > 0"
+				:opening="selectionChat.opening.value"
+				@close="clearSelection()"
+				@go="(mode) => goTo(selectedOnMap, mode)"
+				@chat="selectionChat.open(selectedChatUsers)"
+				@new-chat="selectionChat.openNew(selectedChatUsers)"
+				@pin="startPinPlacing(selectedUsers)"
+				@open-channel="selectionChat.openChannel"
+			/>
 			<!--
 				The map (#2089): a view onto a canvas that can be bigger than the window. Drag or scroll to
 				look around (it bounces at the edges), Ctrl/⌘ + scroll or the buttons to zoom. In a meeting
@@ -1021,8 +948,11 @@
 			:key="guestInvite.guest.user"
 			:guest="guestInvite.guest"
 			:at="guestInvite.at"
+			:on-map="isOnMap(guestInvite.guest.user)"
 			:style="{ zIndex: layer('over-cockpit', 2) }"
 			@close="guestInvite = null"
+			@dismiss="clearSelection"
+			@go="goToGuest"
 		/>
 		<ChatWithMenu
 			v-if="chatWith"
@@ -1033,10 +963,12 @@
 			:flag="flagOf(chatWith.person.user)"
 			:style="{ zIndex: layer('over-cockpit', 2) }"
 			@close="chatWith = null"
+			@dismiss="clearSelection"
 			@go="(mode) => goTo([chatWith.person.user], mode)"
 			@flag="(mode) => goToFlag(chatWith.person.user, mode)"
 			@pin="startPinPlacing([chatWith.person.user])"
 			@open-dm="selectionChat.open([chatWith.person.user])"
+			@new-chat="selectionChat.openNew([chatWith.person.user])"
 			@open-channel="selectionChat.openChannel"
 		/>
 	</div>
@@ -1102,11 +1034,10 @@ import AreaChat from "../components/AreaChat.vue"
 import FoundMark from "../components/FoundMark.vue"
 import MapSearch from "../components/MapSearch.vue"
 import ChatWithMenu from "../components/ChatWithMenu.vue"
-import GoToButton from "../components/GoToButton.vue"
 import UserAvatar from "@spa/components/UserAvatar.vue"
 import StatusTag from "../components/StatusTag.vue"
 import ChannelChat from "@spa/components/ChannelChat.vue"
-import SharedChats from "../components/SharedChats.vue"
+import PeopleDialog from "../components/PeopleDialog.vue"
 import { useChannelSpaces } from "../composables/useChannelSpaces.js"
 import { useSelectionChat } from "../composables/useSelectionChat.js"
 import StatusMenu from "../components/StatusMenu.vue"
@@ -3210,11 +3141,13 @@ function openChatWith(person, event) {
 	if (!person?.user || person.user === me.value?.user) return
 	// A guest (#2082): no Raven; they can be invited to a customer meeting (#2084).
 	if (person.guest) {
+		chatWith.value = null
 		guestInvite.value = { guest: person, at: { x: event?.clientX ?? 200, y: event?.clientY ?? 200 } }
 		return
 	}
 	// A chip on the map: the list knows more (what they work on).
 	const known = people.value.find((p) => p.user === person.user)
+	guestInvite.value = null
 	chatWith.value = { person: known || person, at: { x: event?.clientX ?? 200, y: event?.clientY ?? 200 } }
 }
 
@@ -3245,7 +3178,7 @@ function isOnMap(user) {
 	return Boolean(chipOnMap(user))
 }
 
-// People picked in the person search (#2448): name and picture for the selection bar, also offline.
+// People picked in the person search (#2448): name and picture for the dialog of several people, also offline.
 const searched = reactive({})
 const selectedPeople = computed(() =>
 	selectedUsers.value.map(
@@ -3370,6 +3303,7 @@ function goToFlag(user, mode = "fly") {
 
 function clearSelection() {
 	selectedUsers.value = []
+	guestInvite.value = null
 	selectAnchor = null
 }
 
@@ -3613,6 +3547,13 @@ const ARRIVED_TILES = 2
 const pins = ref([])
 // The people to meet while I choose the spot, or null.
 const placingPin = ref(null)
+
+/** Go to from the guest's dialog, which closes. */
+function goToGuest(mode) {
+	const { user } = guestInvite.value.guest
+	guestInvite.value = null
+	goTo([user], mode)
+}
 
 function startPinPlacing(users) {
 	chatWith.value = null
@@ -3979,18 +3920,6 @@ onBeforeUnmount(() => channelChats.stop())
 // The chat with the people selected (#2467): any Raven channel I may read, in its own box.
 const selectionChat = useSelectionChat(socket, { me: () => me.value })
 onBeforeUnmount(() => selectionChat.stop())
-// The list of chats shared with them (#2468); it goes when the selection goes.
-const sharedChatsOpen = ref(false)
-watch(
-	() => selectedChatUsers.value.length,
-	(count) => !count && (sharedChatsOpen.value = false)
-)
-// A row opens that chat in the box; none (the empty list's button): the chat of exactly us.
-function openSharedChat(channel) {
-	sharedChatsOpen.value = false
-	if (channel) selectionChat.openChannel(channel)
-	else selectionChat.open(selectedChatUsers.value)
-}
 
 // Whether guests see my name and photo (#2443): off by default, from the status menu.
 const nameToGuests = ref(false)
