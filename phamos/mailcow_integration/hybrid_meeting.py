@@ -269,6 +269,11 @@ def create_proposals_and_send_email(payload: str):
     proposals: List[Dict] = data.get("proposals") or []
     if not proposals:
         frappe.throw("No proposals provided")
+    # Checked before the first one is written to SOGo
+    if not isinstance(proposals, list) or not all(
+        isinstance(p, dict) and p.get("start") and p.get("end") for p in proposals
+    ):
+        frappe.throw(frappe._("Every proposal needs a start and an end."))
     recipients = (data.get("recipients") or "").strip()
     if not recipients:
         frappe.throw("Recipients required")
