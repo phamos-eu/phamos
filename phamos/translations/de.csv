@@ -2844,7 +2844,46 @@ Was due back at {0},Wollte um {0} zurück sein
 Back at {0},Zurück um {0}
 {0} local time in {1},{0} Ortszeit in {1}
 My status,Mein Status
-Doctor's appointment,Arzttermin
+Priorities,Prioritäten
+The timer could not be loaded.,Der Timer konnte nicht geladen werden.
+Open again: {0},Wieder öffnen: {0}
+Done: {0},Erledigt: {0}
+paused,pausiert
+Start the timer for this,Timer dafür starten
+Start the timer for {0},Timer für {0} starten
+Find or add a ToDo,ToDo suchen oder anlegen
+Open ToDos,Offene ToDos
+None found. Enter adds it as a new one.,Nichts gefunden. Enter legt es neu an.
+Put it on today,Auf heute setzen
+Your priorities could not be loaded.,Ihre Prioritäten konnten nicht geladen werden.
+left over,übrig geblieben
+due today,heute fällig
+this week,diese Woche
+Nothing planned for today yet.,Für heute ist noch nichts geplant.
+That did not work.,Das hat nicht geklappt.
+Your calendar is not connected.,Ihr Kalender ist nicht verbunden.
+Your calendar does not answer right now.,Ihr Kalender antwortet gerade nicht.
+all day,ganztägig
+(No title),(Ohne Titel)
+and {0} more,und {0} weitere
+busy until {0},belegt bis {0}
+free until {0},frei bis {0}
+nothing more today,heute nichts mehr
+"GitLab, in work","GitLab, in Arbeit"
+Your GitLab issues could not be loaded.,Ihre GitLab-Issues konnten nicht geladen werden.
+No issue of yours has the label Working.,Keines Ihrer Issues hat das Label Working.
+On today's priorities,In den heutigen Prioritäten
+Put {0} on today,{0} auf heute setzen
+"{0}: click for your appointments, GitLab issues, status and settings","{0}: Klicken für Termine, GitLab-Issues, Status und Einstellungen"
+"This GitLab issue is not assigned to you, or not in work any more.",Dieses GitLab-Issue ist Ihnen nicht zugewiesen oder nicht mehr in Arbeit.
+Not today,Nicht heute
+Take {0} off today,{0} von heute herunternehmen
+Put it on today and start the timer,Auf heute setzen und den Timer starten
+Shared with the customer the next day.,Wird am nächsten Tag mit dem Kunden geteilt.
+This day is already shut down.,Dieser Tag ist bereits abgeschlossen.
+Only open ToDos can be planned.,Nur offene ToDos können geplant werden.
+Type to find the other {0}.,"Tippen Sie, um die übrigen {0} zu finden."
+Out for lunch,In der Mittagspause
 Getting a coffee,Hole mir einen Kaffee
 Back at,Zurück um
 30 min,30 Min.
@@ -3103,7 +3142,6 @@ Only icons,Nur Symbole
 Names and descriptions,Namen und Beschreibungen
 Fold to one icon,Auf ein Symbol zuklappen
 "Drag to move, double-click to put it back","Ziehen zum Verschieben, Doppelklick setzt es zurück"
-"{0}: click for your timesheet timer, availability, flag and notifications","{0}: Klicken für Ihren Zeiterfassungs-Timer, Ihre Verfügbarkeit, Fahne und Benachrichtigungen"
 Back to the menu on your chip. Drag the flag on the map to move it.,"Zurück in das Menü an Ihrem Chip. Ziehen Sie die Fahne auf der Karte, um sie zu versetzen."
 Smaller text,Kleinere Schrift
 Normal text size,Normale Schriftgröße
