@@ -46,10 +46,16 @@
 					<dt class="text-xs text-gray-500 dark:text-gray-400">Status</dt>
 					<dd class="font-medium text-gray-900 dark:text-gray-100">{{ receipt.status }}</dd>
 				</div>
-				<div class="sm:col-span-2">
+				<div :class="receipt.employee ? '' : 'sm:col-span-2'">
 					<dt class="text-xs text-gray-500 dark:text-gray-400">Supplier</dt>
 					<dd class="font-medium text-gray-900 dark:text-gray-100">
 						{{ receipt.supplier_name || receipt.supplier || "—" }}
+					</dd>
+				</div>
+				<div v-if="receipt.employee">
+					<dt class="text-xs text-gray-500 dark:text-gray-400">Employee</dt>
+					<dd class="font-medium text-gray-900 dark:text-gray-100" :title="receipt.employee">
+						{{ receipt.employee_name || receipt.employee }}
 					</dd>
 				</div>
 			</dl>
