@@ -24,6 +24,11 @@ from frappe.query_builder.functions import Max, Sum
 from frappe.utils import add_days, cint, get_datetime, now_datetime, today
 
 from phamos.api import personal_checkin, personal_todos
+from phamos.phamos.doctype.timesheet_record.timesheet_record import (
+	compute_time_limit_status,
+	notify_pm_of_time_limit,
+	submit_at_available_hours,
+)
 from phamos.phamos.doctype.working_mode.working_mode import get_working_modes
 from phamos.phamos.page.dev_action_panel import dev_action_panel as dap
 from phamos.phamos.timesheet_utils import billing_context, parse_percent, percent_billable_or_preset
@@ -31,19 +36,6 @@ from phamos.phamos.timesheet_utils import billing_context, parse_percent, percen
 DOCTYPE = "Timesheet Record"
 MIN_EXPECTED_SECONDS = 15 * 60
 RECENT_PROJECTS = 5
-
-
-# version-15 adaptation: booking limits per Implementation (develop b0c043e7) are not released
-# here, so a stop is always submitted directly and the "limit exceeded" decision never comes up.
-# These stand-ins keep the cockpit API identical; the real functions arrive with that release.
-def submit_at_available_hours(name):
-	frappe.throw(_("Booking limits are not available on this site yet."))
-
-
-def notify_pm_of_time_limit(name):
-	frappe.throw(_("Booking limits are not available on this site yet."))
-
-
 TASK_RULE_FIELD = "task_in_timesheet_record"
 TASK_HIDDEN, TASK_OPTIONAL, TASK_MANDATORY = "Task is hidden", "Task is optional", "Task is mandatory"
 MIN_BREAK_SECONDS = 60
@@ -116,11 +108,16 @@ def _session():
 	doc = frappe.get_doc(DOCTYPE, session["name"])
 	rows = list(doc.item)
 	state = session["session_state"]
+	limit = None
 	if rows and all(row.to_time for row in rows) and doc.result:
-		# version-15 adaptation: with booking limits a stop that ran into the time limit ends
-		# here ("limit_exceeded"). Without them, only a record closed in Desk but not submitted
-		# does; the cockpit sends the user to Desk to submit it (#1767).
-		state = "stopped"
+		# A stop that ran into the implementation's time limit: saved, not submitted. A record
+		# closed in Desk and not submitted looks the same but is not over it: the cockpit sends
+		# the user to Desk to submit it (version-15, #1767).
+		status = compute_time_limit_status(doc)
+		if status.get("exceeds"):
+			state, limit = "limit_exceeded", status
+		else:
+			state = "stopped"
 	project = frappe.db.get_value(
 		"Project", doc.project, ["project_name"], as_dict=True
 	) or frappe._dict()
@@ -147,7 +144,7 @@ def _session():
 		"working_mode": doc.working_mode,
 		"gitlab_issue": doc.gitlab_issue,
 		"gitlab_issue_title": frappe.db.get_value("GitLab Issue", doc.gitlab_issue, "title") if doc.gitlab_issue else None,
-		"limit": None,
+		"limit": limit,
 		"break_goal": (plan or {}).get("goal") if state == "paused" else None,
 		"break_expected": cint((plan or {}).get("expected_seconds")) if state == "paused" else 0,
 		"desk_url": f"/app/timesheet-record/{doc.name}",
