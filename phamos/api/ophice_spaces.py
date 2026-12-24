@@ -738,6 +738,18 @@ def _teams_of(user):
 	return teams
 
 
+def users_of_team(team):
+	"""The users who are in this team or lead it (a set); the other way round of _teams_of."""
+	doc = frappe.db.get_value("Team", team, ["team_lead", "co_team_lead"], as_dict=True) if team else None
+	if not doc:
+		return set()
+	employees = set(frappe.get_all("Team Members", filters={"parenttype": "Team", "parent": team}, pluck="employee"))
+	employees |= {doc.team_lead, doc.co_team_lead}
+	employees = [employee for employee in employees if employee]
+	filters = {"name": ("in", employees), "status": "Active", "user_id": ("is", "set")}
+	return set(frappe.get_all("Employee", filters=filters, pluck="user_id")) if employees else set()
+
+
 def _team_spaces_of(user):
 	teams = _teams_of(user)
 	if not teams:

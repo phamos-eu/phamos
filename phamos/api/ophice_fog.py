@@ -291,8 +291,21 @@ def on_space_saved(space):
 		cover(space, moved_from=before)
 
 
+def _covered_key():
+	return f"ophice_fog_covered:{dates.today()}"
+
+
+def _remember_covered():
+	frappe.cache.set_value(_covered_key(), 1, expires_in_sec=2 * 24 * 60 * 60)
+
+
 def cover_starting_today():
-	"""Daily (ophice_history.publish_day): the spaces whose start date is today turn up under fog."""
+	"""Daily (hooks.py scheduler): the spaces whose start date is today turn up under fog. Once a day
+	only: run again, it would take the ground from people who have been there since."""
+	if frappe.cache.get_value(_covered_key(), expires=True):
+		return
+	# Only once it is stored: a run that failed may be repeated.
+	frappe.db.after_commit.add(_remember_covered)
 	for space in ophice_spaces.spaces():
 		if space.start_date == dates.today() and space.space_type != "Office":
 			cover(space)
@@ -300,6 +313,10 @@ def cover_starting_today():
 
 def cover(space, moved_from=None):
 	owners = {o if isinstance(o, str) else o.user for o in (space.get("owners") or [])}
+	# Always clear for the team too (_home): nothing to store, but an open map does not know it yet.
+	team = ophice_spaces.users_of_team(space.link_name) if space.space_type == "Team" else set()
+	x, y, width, height = ophice_spaces.box(space)
+	message = {"x": x, "y": y, "width": width, "height": height}
 	ground = inside(space)
 	was = inside(moved_from) if moved_from else 0
 	# Off, the stored fog still follows (it may be switched on again); open maps show none.
@@ -307,6 +324,10 @@ def cover(space, moved_from=None):
 	# Always by user, like meet(): two requests never wait for each other.
 	for user in frappe.get_all(FOG_DOCTYPE, pluck="user", order_by="user asc"):
 		if user in owners:
+			continue
+		if user in team:
+			if tell:
+				frappe.publish_realtime(EVENT_FOG, {**message, "clear": True, "home": True}, user=user, after_commit=True)
 			continue
 		row = _row(user, for_update=True)
 		if not row:
@@ -320,9 +341,7 @@ def cover(space, moved_from=None):
 		if not tell:
 			continue
 		# An open map follows at once.
-		x, y, width, height = ophice_spaces.box(space)
-		message = {"x": x, "y": y, "width": width, "height": height, "clear": keeps}
-		frappe.publish_realtime(EVENT_FOG, message, user=user, after_commit=True)
+		frappe.publish_realtime(EVENT_FOG, {**message, "clear": keeps}, user=user, after_commit=True)
 
 
 # --- Someone leaves

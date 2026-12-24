@@ -764,6 +764,9 @@ scheduler_events = {
         # every open map, without a reload.
         "1 0 * * *": [
             "phamos.api.ophice_history.publish_day",
+            # Fog of war (#2487): the spaces that start today turn up in fog. A job of its own, so an
+            # error in it never keeps the maps from their update.
+            "phamos.api.ophice_fog.cover_starting_today",
         ],
         # Configurator follow-ups (#1787): send what is due, remind, pause. Working days at 08:00, never at night.
         "0 8 * * 1-5": [

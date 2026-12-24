@@ -56,12 +56,12 @@ export function useFog({ me, home = () => [], spaces = () => [], areas = () => [
 		if (send && !sendTimer) sendTimer = setTimeout(flush, SEND_AFTER_MS)
 	}
 
-	/** A space turned up or moved (#2487; {x, y, width, height, clear}): its ground is in fog again, or
-	 *  clear when I knew it in its old spot. The server has it already. Standing in it clears it. */
+	/** A space turned up or moved (#2487; {x, y, width, height, clear, home}): its ground is in fog again,
+	 *  or clear when I knew it in its old spot or it is my team's (home: up to its edges). The server has it already. Standing in it clears it. */
 	function onSpace(message) {
 		if (!on.value || !message) return
 		const next = cleared.value.slice()
-		for (const block of insideBlocks(message)) {
+		for (const block of message.home ? landBlocks(message) : insideBlocks(message)) {
 			next[block] = message.clear ? 1 : 0
 			unsent.delete(block)
 		}
