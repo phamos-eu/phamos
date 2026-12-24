@@ -5,14 +5,14 @@
 		planning, sorting and closing the day stay there. Starting, pausing and stopping happen in here
 		too: nothing opens on top of the map (PM, 2026-12-23).
 	-->
-	<FloatingMenu class="flex-shrink-0" name="today" icon="check-square" :title="__('Today')" :size="size" :docked="docked" :on-card="onCard" @update:size="(next) => $emit('size', next)" @keydown="spacePresses" @click="letGo">
+	<FloatingMenu class="ophice-today flex-shrink-0" :class="{ 'ophice-today--reminds': reminder }" name="today" icon="check-square" :title="size === 'icon' && reminder ? `${__('Today')}: ${reminder}` : __('Today')" :size="size" :docked="docked" :on-card="onCard" @update:size="(next) => $emit('size', next)" @keydown="spacePresses" @click="letGo">
 		<template v-if="session" #icon>
 			<span class="px-2 font-mono text-sm tabular-nums" :class="clockClass" data-testid="today-clock">{{ clock }}</span>
 		</template>
 		<template #default="{ open }">
 			<!-- A strip: the time (or play, which opens the start form) and how far I am. -->
 			<div v-if="!open" class="flex flex-col items-center gap-1" data-testid="today-strip">
-				<button v-if="timer.state?.available" type="button" class="ophice-today__tile" :title="session ? session.project_name : __('Start timer')" data-testid="today-strip-timer" @click="openTimer">
+				<button v-if="timer.state?.available" type="button" class="ophice-today__tile" :title="reminder || (session ? session.project_name : __('Start timer'))" data-testid="today-strip-timer" @click="openTimer">
 					<span v-if="session" class="font-mono text-sm tabular-nums" :class="clockClass" data-testid="today-clock">{{ clock }}</span>
 					<FeatherIcon v-else name="play" class="h-4 w-4" />
 				</button>
@@ -22,7 +22,10 @@
 				</button>
 			</div>
 			<div v-else class="px-3 text-sm">
-				<div v-if="timer.state?.available" class="-mx-1 pb-2" data-testid="today-timer"><TimerControl narrow /></div>
+				<template v-if="timer.state?.available">
+					<div class="-mx-1 pb-2" data-testid="today-timer"><TimerControl narrow :start-button="reminderAction !== 'start'" @step="(open) => (stepOpen = open)" /></div>
+					<TimerReminder v-if="reminder" :text="reminder" :button="reminderButton" :busy="pausing" @act="react" @not-now="notNow" />
+				</template>
 				<!-- Never just missing: say why there is no timer. -->
 				<p v-else-if="timer.loaded" class="pb-2 text-xs text-ink-gray-5" data-testid="today-no-timer">
 					{{ timer.state ? __("Timers need an active Employee linked to your user.") : __("The timer could not be loaded.") }}
@@ -167,15 +170,20 @@ import { notify } from "@spa/utils/notify.js"
 import { countdown, liveBreak, liveElapsed } from "@spa/utils/timerClock.js"
 import { activeSession, loadTimer, requestTimerStart, requestTimerStartFor, requestTimerStop, timer } from "@spa/timerStore.js"
 import FloatingMenu from "./FloatingMenu.vue"
+import TimerReminder from "./TimerReminder.vue"
+import { useTimerReminder } from "../composables/useTimerReminder.js"
 import { addPriority, findTodos, loadToday, planToday, setDone, today, unplanToday } from "../todayStore.js"
 import { letGo, spacePresses } from "../utils/cardKeys.js"
 import { matching, runningTodo, shortClock, timerPreset } from "../utils/today.js"
 
-defineProps({
+const props = defineProps({
 	/** "icon", "strip" or "open" */
 	size: { type: String, required: true },
 	docked: { type: Boolean, default: false },
 	onCard: { type: Function, default: () => {} },
+	/** Remind me to start, pause or stop my timer (#2494), and my status on the map for it */
+	remind: { type: Boolean, default: false },
+	status: { type: Object, default: null },
 })
 const emit = defineEmits(["size"])
 
@@ -192,6 +200,15 @@ const clock = computed(() => shortClock(clockState.value.text))
 const clockClass = computed(() => {
 	if (clockState.value.over) return "text-ink-red-4"
 	return session.value?.state === "running" ? "text-ink-green-3" : "text-ink-amber-3"
+})
+
+// A soft colour and one line when the timer needs me (#2494).
+const stepOpen = ref(false)
+const { text: reminder, action: reminderAction, button: reminderButton, pausing, react, notNow } = useTimerReminder({
+	on: () => props.remind,
+	status: () => props.status,
+	busy: () => stepOpen.value,
+	tick,
 })
 
 const running = computed(() => runningTodo(today.items, session.value))
@@ -288,6 +305,7 @@ async function play(item) {
 // Changed in the Personal Cockpit, in Desk or in another window: follow it here. My Day itself sends
 // no event, so coming back to the window reads it too, and a slow clock turns the page at midnight.
 useUserRealtime("cockpit_timer_changed", loadTimer, { debounceMs: 300 })
+useUserRealtime("cockpit_checkin_changed", loadTimer, { debounceMs: 300 })
 useUserRealtime("cockpit_todos_changed", loadToday, { debounceMs: 500 })
 function reload() {
 	if (document.hidden) return
@@ -313,6 +331,14 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+/* A tint, no blinking: it comes and goes slowly. */
+.ophice-today {
+	transition: background-color 600ms ease, border-color 600ms ease;
+}
+.ophice-today--reminds {
+	border-color: var(--outline-amber-2);
+	background-color: color-mix(in srgb, var(--surface-amber-2) 65%, var(--surface-white));
+}
 .ophice-today__button {
 	display: flex;
 	flex-shrink: 0;
