@@ -118,7 +118,26 @@ def _render_email_pdf(subject, sender, date, body_text, body_html):
 	return get_pdf(f"<html><body style='font-family:Helvetica'>{header}{body}</body></html>")
 
 
-def _receipt_with_pdf(title, pdf_name, pdf_content, uploaded_by, allow_duplicate):
+def create_receipt_for(employee, title, pdf_name, pdf_content, supplier=None):
+	"""One receipt an employee hands in (#2298). Same result as create_receipts_from_file.
+
+	Employees have no permission on Accounting Receipt, so the insert ignores permissions: the
+	caller has checked that `employee` is the session user's own Employee.
+	"""
+	return _receipt_with_pdf(
+		title,
+		pdf_name,
+		pdf_content,
+		frappe.session.user,
+		allow_duplicate=False,
+		values={"employee": employee, "supplier": supplier},
+		ignore_permissions=True,
+	)
+
+
+def _receipt_with_pdf(
+	title, pdf_name, pdf_content, uploaded_by, allow_duplicate, values=None, ignore_permissions=False
+):
 	duplicate_of = None if allow_duplicate else find_duplicate(pdf_content)
 	if duplicate_of:
 		return {"title": title, "duplicate_of": duplicate_of}
@@ -134,10 +153,14 @@ def _receipt_with_pdf(title, pdf_name, pdf_content, uploaded_by, allow_duplicate
 			"conversion_rate": 1,
 			"receipt_attached": "Yes",
 			"uploaded_by": uploaded_by,
+			**(values or {}),
 		}
 	)
-	receipt.insert()
-	save_file(_safe_filename(pdf_name, ".pdf"), pdf_content, DOCTYPE, receipt.name, is_private=1)
+	receipt.insert(ignore_permissions=ignore_permissions)
+	file = save_file(_safe_filename(pdf_name, ".pdf"), pdf_content, DOCTYPE, receipt.name, is_private=1)
+	# Frappe lets a File's owner delete it or make it public at any time, and an employee's receipt
+	# must stay as it was handed in (#2298).
+	file.db_set("owner", "Administrator", update_modified=False)
 
 	from phamos.phamos.doctype.accounting_receipt.accounting_receipt import _sync_attachment_field
 
@@ -146,14 +169,14 @@ def _receipt_with_pdf(title, pdf_name, pdf_content, uploaded_by, allow_duplicate
 
 
 def find_duplicate(content):
-	"""Receipt (not cancelled) that already holds a file with exactly this content."""
+	"""Receipt (not cancelled or revoked) that already holds a file with exactly this content."""
 	rows = frappe.get_all(
 		"File",
 		filters={"content_hash": get_content_hash(content), "attached_to_doctype": DOCTYPE},
 		pluck="attached_to_name",
 	)
 	for name in rows:
-		if frappe.db.get_value(DOCTYPE, name, "status") not in (None, "Cancelled"):
+		if frappe.db.get_value(DOCTYPE, name, "status") not in (None, "Cancelled", "Revoked"):
 			return name
 	return None
 

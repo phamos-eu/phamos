@@ -5,6 +5,7 @@ import string
 import base64
 import requests
 import pytz
+from frappe import _
 from frappe.utils.password import get_decrypted_password
 
 
@@ -30,8 +31,20 @@ def get_mailbox(username_email):
 	base = frappe.db.get_single_value("Mailcow Settings", "base_url").rstrip("/")
 	url = f"{base}/api/v1/get/mailbox/{username_email}"
 
-	response = requests.request('GET', url, headers=_headers(), data = {})
+	response = requests.request('GET', url, headers=_headers(), data = {}, timeout=15)
 	return response
+
+def check_calendar_access(user_id: str | None):
+	"""Only my own calendar, or any calendar for a System Manager.
+
+	For endpoints that read a calendar with its owner's DAV password, where SOGo's own sharing is
+	not asked (#2478).
+	"""
+	if user_id and user_id == frappe.session.user:
+		return
+	if "System Manager" in frappe.get_roles():
+		return
+	frappe.throw(_("You can only open your own calendar."), frappe.PermissionError)
 
 def convert_to_base64(auth_str):
 	bytes_data = auth_str.encode('utf-8')

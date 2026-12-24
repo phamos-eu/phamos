@@ -12,7 +12,7 @@ from frappe.model.naming import make_autoname
 from frappe.utils import add_to_date, getdate, nowdate
 
 from phamos.mailcow_integration.caldav.sync_event import pull_event_slots as sync_pull_event_slots
-from phamos.mailcow_integration.utils import get_site_timezone
+from phamos.mailcow_integration.utils import check_calendar_access, get_site_timezone
 
 
 WEEKDAYS = [
@@ -363,6 +363,8 @@ def _get_default_company():
 
 def _resolve_employee_calendar_user(employee: str):
 	user_id = frappe.db.get_value("Employee", employee, "user_id")
+	# Before any other message, so nobody learns whether a colleague has a User or a DAV password.
+	check_calendar_access(user_id)
 	if not user_id:
 		frappe.throw(_("Employee {0} has no linked User.").format(frappe.bold(employee)))
 
