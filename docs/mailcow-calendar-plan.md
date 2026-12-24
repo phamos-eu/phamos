@@ -30,7 +30,7 @@ employee's own calendar, later the leave auto-reply from the Leave Application.
 | 0 | Shared sync groundwork: all-day, STATUS, URL, METHOD in `ics.vevent`; owner as organizer; `pull_event_slots` all-day flag and timeout; `slot_cache`; Event field `custom_mailcow_status` | tbd | branch `feat/mailcow-calendar-groundwork` |
 | 1 | SOGo embedded in the cockpit (`/calendar/sogo`), nginx `frame-ancestors` ops task | tbd | in progress (own session) |
 | 2 | Leave Application → all-day Event in the employee's calendar | tbd | planned |
-| 3 | My Calendar week view (read: Frappe Events + SOGo, dedupe by UID, connect banner) | tbd | planned |
+| 3 | My Calendar week view (read: Frappe Events + SOGo, dedupe by UID, connect banner) | #2479 | `phamos.api.shared_calendar`, page `/personal-cockpit/calendar` |
 | 4 | Create, edit, delete from the cockpit; all-day and multi-day | tbd | planned |
 | 5 | Invites, recurrence, reminders | tbd | planned |
 | 6 | Leave auto-reply from the Leave Application (ManageSieve spike first) | tbd | planned |
