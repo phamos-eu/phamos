@@ -5337,3 +5337,8 @@ Fog lifted,Nebel gelichtet
 This person sees the whole map; nothing is recorded meanwhile.,Diese Person sieht die ganze Karte; solange wird nichts gespeichert.
 Not met yet,Noch nicht getroffen
 "The people this person has met on the map (a sorted list of users). No times, no order.","Die Personen, die diese Person auf der Karte getroffen hat (sortierte Liste). Ohne Zeiten, ohne Reihenfolge."
+All others,Alle anderen
+Box with {0} ToDos,Kiste mit {0} ToDos
+"ToDos on the pile: {0} overdue, {1} due today, {2} due this week, {3} others. Boxes with more: {4}","ToDos auf dem Stapel: {0} überfällig, {1} heute fällig, {2} diese Woche fällig, {3} andere. Kisten mit weiteren: {4}"
+ToDo piles,ToDo-Stapel
+Everyone sees how many ToDos others have open,"Alle sehen, wie viele ToDos andere offen haben"

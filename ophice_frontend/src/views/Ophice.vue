@@ -487,6 +487,13 @@
 					@pick="(area) => (areaDraft = { ...area })"
 					@change="reshapeArea"
 				/>
+				<!-- Everyone's ToDo pile in their personal space (#2498): numbers only, under the fog. -->
+				<PileLayer
+					v-if="!middle && !meetingArea && !editingAreas && !adjustingBackground"
+					:spaces="shownSpaces"
+					:tile="tile"
+					:known="fog.active.value ? fog.met.value.size : -1"
+				/>
 				<!-- Fog of war (#2090): over the ground I have not been to; under flags, chips and pins. -->
 				<MapFog
 					v-if="foggy && tile"
@@ -1082,6 +1089,7 @@ import AreaDialog from "../components/AreaDialog.vue"
 import SpaceDialog from "../components/SpaceDialog.vue"
 import RoomRequestDialog from "../components/RoomRequestDialog.vue"
 import HistoryDialog from "../components/HistoryDialog.vue"
+import PileLayer from "../components/PileLayer.vue"
 import SpaceLayer from "../components/SpaceLayer.vue"
 import { calendarHere, namedSpaces, toggled } from "../utils/spaceCalendars.js"
 import { placeDefault } from "../utils/ophiceSpaces.js"
