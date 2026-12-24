@@ -9,7 +9,7 @@ import { __ } from "../utils/i18n.js"
 import { notify } from "../utils/notify.js"
 import { isTypingTarget } from "../utils/shortcuts.js"
 import { toIso } from "../configurator/weeks.js"
-import { createEditor, DRAFT_ID, draftAt, isEmptyDraft, newDraft, timeChanges, withPending } from "./edit.js"
+import { createEditor, DRAFT_ID, draftAt, isEmptyDraft, isMine, newDraft, timeChanges, withPending } from "./edit.js"
 import { weekOf } from "./layout.js"
 import { entryTitle } from "./text.js"
 
@@ -36,11 +36,11 @@ export function useEditing({ entries, selected, select, days, goTo, reload, send
 	const editor = createEditor(state, {
 		send,
 		reload,
-		find: (uid) => entries.value.find((entry) => entry.uid === uid),
+		find: (uid) => entries.value.find((entry) => entry.uid === uid && isMine(entry)),
 		show,
 		follow,
 		keep(entry, uid) {
-			const rest = entries.value.filter((other) => other.uid !== uid)
+			const rest = entries.value.filter((other) => other.uid !== uid || !isMine(other))
 			entries.value = entry ? [...rest, entry] : rest
 		},
 		changedElsewhere: () => notify.error(__("This appointment was changed elsewhere"), __("You see the new version now.")),

@@ -96,11 +96,14 @@ export function withChanges(entry, changes) {
 	return next
 }
 
+/** In a calendar of several people, one meeting has the same uid for each of them; only mine can change. */
+export const isMine = (entry) => entry.read_only !== "other"
+
 /** What the server has, with everything that is on its way already in place. */
 export function withPending(entries, pending) {
 	if (!pending.length) return entries
 	const rows = new Map(pending.map((row) => [row.uid, row]))
-	const shown = entries.filter((entry) => !rows.has(entry.uid))
+	const shown = entries.filter((entry) => !(isMine(entry) && rows.has(entry.uid)))
 	for (const row of rows.values()) {
 		if (row.kind === "delete" && row.status === "sending") continue
 		shown.push({ ...row.entry, state: row.status })

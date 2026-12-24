@@ -129,6 +129,12 @@ describe("on the way to Mailcow", () => {
 		expect(state.pending).toEqual([])
 	})
 
+	it("leaves the same meeting in somebody else's calendar alone", () => {
+		const theirs = entry({ id: "ben:a", read_only: "other" })
+		const pending = [{ uid: "a", kind: "delete", status: "sending", entry: server[0] }]
+		expect(withPending([server[0], theirs], pending)).toEqual([theirs])
+	})
+
 	it("sends nothing when nothing changed", () => {
 		editor.change(server[0], {})
 		expect(sent).toEqual([])
