@@ -154,6 +154,32 @@ class TestBookstackBrokenLinks(FrappeTestCase):
 		with patch.object(assistant.frappe, "get_cached_doc", side_effect=AssertionError("settings read")):
 			assistant.on_issue_insert(doc)  # returns before reading the settings
 
+	def test_a_persons_own_report_on_the_page_is_left_alone(self):
+		self._enable()
+		report = frappe.get_doc({"doctype": "Issue", "subject": "Typo on this page", "description": "<p>mine</p>",
+			"phriend_ref_doctype": REF_DOCTYPE, "phriend_ref_docname": self.page})
+		report.flags.skip_issue_assistant = True
+		report.insert(ignore_permissions=True)
+		check_links(None, INSTANCE)
+		frappe.db.set_value("Bookstack Page", self.page, "html", "")  # page leaves the website
+		check_links(None, INSTANCE)
+
+		report.reload()
+		self.assertEqual(report.description, "<p>mine</p>")
+		self.assertNotEqual(report.status, "Closed")
+		self.assertEqual(self._comments(report.name), [])
+
+	def test_unknown_targets_are_not_called_deleted_when_the_sync_leaves_things_out(self):
+		self._enable()
+		config = frappe.get_doc("Bookstack Configuration", INSTANCE)
+		config.append("sync_exclusions", {"item_type": "Book", "bookstack_id": 3})
+		config.save(ignore_permissions=True)
+		check_links(None, INSTANCE)
+
+		description = self._issues()[0].description
+		self.assertNotIn("Target deleted in BookStack", description)
+		self.assertEqual(description.count("left out of the sync") + description.count("ausgenommen"), 2)
+
 	def test_the_sync_runs_the_check_after_the_website_copy(self):
 		from phamos.bookstack_integration import sync
 

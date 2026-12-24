@@ -5162,3 +5162,4 @@ You can only open your own calendar.,Sie können nur Ihren eigenen Kalender öff
 This calendar is not shared with you in SOGo.,Dieser Kalender ist in SOGo nicht für Sie freigegeben.
 No DAV app password is configured for {0},Für {0} ist kein DAV-App-Passwort hinterlegt
 This Email Account has no email address.,Dieses E-Mail-Konto hat keine E-Mail-Adresse.
+"Deleted in BookStack or left out of the sync: fix the link, or include the target in the sync.",In BookStack gelöscht oder von der Synchronisierung ausgenommen: Link korrigieren oder das Ziel in die Synchronisierung aufnehmen.

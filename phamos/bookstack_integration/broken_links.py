@@ -30,7 +30,12 @@ from frappe.utils import escape_html, get_url
 REF_DOCTYPE = "Bookstack Page"
 DEAD = "deleted"
 UNPUBLISHED = "unpublished"
+NOT_SYNCED = "not synced"
 _OPEN = ["not in", ["Closed", "Resolved"]]
+# Reported DocType/Document is Phriend's generic pair: a person's own report on a Bookstack Page uses it
+# too. Only the job's own Issues (subject prefix it always writes) are updated or closed.
+_SUBJECT_PREFIX = "[Docs] "
+_OWN = {"phriend_ref_doctype": REF_DOCTYPE, "subject": ["like", _SUBJECT_PREFIX + "%"]}
 _BOOKSTACK_PATH = re.compile(r"^/(books/|link/\d)")
 
 
@@ -52,6 +57,7 @@ def check_links(client, instance: str) -> int | str:
 
 	index = docs._load_link_index()  # fresh: the cached one is from before this sync
 	known = _known_targets(instance)
+	known["partial"] = _has_exclusions(instance)
 	pages = _shown_pages(instance)
 	found = 0
 	for page in pages:
@@ -67,7 +73,7 @@ def check_links(client, instance: str) -> int | str:
 			_close_issue(issue, _("All links of this page work on the website now."))
 	# pages that left the website (unpublished, deleted, draft) keep no open Issue
 	shown = {p.name for p in pages}
-	for issue in frappe.get_all("Issue", filters={"phriend_ref_doctype": REF_DOCTYPE, "status": _OPEN},
+	for issue in frappe.get_all("Issue", filters={**_OWN, "status": _OPEN},
 			fields=["name", "phriend_ref_docname"]):
 		if issue.phriend_ref_docname not in shown and _page_of_instance(issue.phriend_ref_docname, instance):
 			_close_issue(issue.name, _("The page is no longer shown on the website."))
@@ -76,7 +82,8 @@ def check_links(client, instance: str) -> int | str:
 
 def broken_links(html, index, known) -> list[dict]:
 	"""[{"text", "href", "kind"}] of the BookStack links in ``html`` that the website can't follow,
-	one per target, in page order. kind: DEAD (target not in BookStack) or UNPUBLISHED."""
+	one per target, in page order. kind: DEAD (target not in BookStack), UNPUBLISHED, or NOT_SYNCED
+	when the target is unknown but the sync leaves things out (it may exist, just not synced)."""
 	from phamos.web_profile.docs import website_href
 
 	out, seen = [], set()
@@ -90,7 +97,7 @@ def broken_links(html, index, known) -> list[dict]:
 			continue
 		seen.add(target)
 		out.append({"text": " ".join(a.get_text(" ").split()) or target, "href": target,
-			"kind": DEAD if not _exists(parts, known) else UNPUBLISHED})
+			"kind": UNPUBLISHED if _exists(parts, known) else (NOT_SYNCED if known.get("partial") else DEAD)})
 	return out
 
 
@@ -106,6 +113,11 @@ def _known_targets(instance):
 		"chapters": {(books.get(c.book), c.slug) for c in chapters},
 		"page_ids": {p.bookstack_id for p in pages},
 	}
+
+
+def _has_exclusions(instance):
+	return bool(frappe.db.exists("Bookstack Sync Exclusion",
+		{"parenttype": "Bookstack Configuration", "parent": instance}))
 
 
 def _exists(parts, known):
@@ -134,12 +146,11 @@ def _page_of_instance(page_name, instance):
 
 
 def _open_issue(page_name):
-	return frappe.db.get_value("Issue", {"phriend_ref_doctype": REF_DOCTYPE, "phriend_ref_docname": page_name,
-		"status": _OPEN}, "name")
+	return frappe.db.get_value("Issue", {**_OWN, "phriend_ref_docname": page_name, "status": _OPEN}, "name")
 
 
 def _subject(page):
-	return f"[Docs] {_('Broken links')}: {page.title or page.slug}"[:140]
+	return f"{_SUBJECT_PREFIX}{_('Broken links')}: {page.title or page.slug}"[:140]
 
 
 def _description(page, broken):
@@ -155,6 +166,7 @@ def _description(page, broken):
 	todo = {
 		DEAD: _("Target deleted in BookStack: fix or remove the link."),
 		UNPUBLISHED: _("Only in an unpublished book: change the link, or publish the target."),
+		NOT_SYNCED: _("Deleted in BookStack or left out of the sync: fix the link, or include the target in the sync."),
 	}
 	rows = "".join(
 		f"<tr><td>{escape_html(b['text'])}</td><td><a href=\"{escape_html(b['href'])}\">{escape_html(b['href'])}</a></td>"
