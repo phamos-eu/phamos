@@ -223,6 +223,7 @@ unit_tests_1:
       phamos.tests.test_calendar_edit
       phamos.tests.test_calendar_access
       phamos.tests.test_people_calendars
+      phamos.tests.test_group_calendars
       phamos.tests.test_fake_sogo
       phamos.tests.test_mailcow_sync_event
       phamos.tests.test_ophice_loadtest

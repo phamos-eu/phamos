@@ -1,5 +1,5 @@
 from __future__ import annotations
-import hmac, hashlib, json, base64
+import hmac, hashlib, json, base64, re
 from datetime import datetime, timedelta, timezone
 from email.utils import getaddresses
 from typing import List, Dict, Tuple
@@ -257,6 +257,23 @@ def _inject_select_links_table(body_html: str, proposals: List[Dict]) -> str:
     return body_html + sep + table_html(proposals)
 
 
+# As the dialog sends it ("2026-12-24 10:00:00"), or with "T", without seconds, or a date alone.
+MOMENT = re.compile(r"\d{4}-\d\d-\d\d([ T]([01]\d|2[0-3]):\d\d(:\d\d(\.\d{1,6})?)?)?")
+
+
+def _moment(value) -> datetime | None:
+    """A proposal's start or end, None if it can't be read. Stricter than the ISO parser of `_ics`:
+    the Event refuses an offset, "24:00" or a week date, and by then SOGo has the entry already."""
+    import dateutil.parser
+
+    if not isinstance(value, str) or not MOMENT.fullmatch(value):
+        return None
+    try:
+        return dateutil.parser.isoparse(value)
+    except ValueError:  # 30 February
+        return None
+
+
 @frappe.whitelist()
 def create_proposals_and_send_email(payload: str):
     """Create one Tentative Event per proposal (ERPNext + SOGo), then send an email with selection links.
@@ -274,6 +291,10 @@ def create_proposals_and_send_email(payload: str):
         isinstance(p, dict) and p.get("start") and p.get("end") for p in proposals
     ):
         frappe.throw(frappe._("Every proposal needs a start and an end."))
+    for number, proposal in enumerate(proposals, 1):
+        start, end = _moment(proposal["start"]), _moment(proposal["end"])
+        if not start or not end or end < start:
+            frappe.throw(frappe._("Please check the start and end of proposal {0}.").format(number))
     recipients = (data.get("recipients") or "").strip()
     if not recipients:
         frappe.throw("Recipients required")
