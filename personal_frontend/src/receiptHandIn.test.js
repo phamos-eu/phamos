@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { fileProblem, handInFile, serverMessage } from "./receiptHandIn.js"
+import { fileProblem, handInFile, receiptToOpen, serverMessage } from "./receiptHandIn.js"
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -18,6 +18,12 @@ describe("handing in receipts (#2298)", () => {
 		const message = JSON.stringify({ message: "The <b>PDF</b> is empty" })
 		expect(serverMessage({ _server_messages: JSON.stringify([message]) })).toBe("The PDF is empty")
 		expect(serverMessage({})).toBe("")
+	})
+
+	it("opens a single receipt, but not several and not while a refused file waits", () => {
+		expect(receiptToOpen(["AR-1"], 0)).toBe("AR-1")
+		expect(receiptToOpen(["AR-1", "AR-2"], 0)).toBe("")
+		expect(receiptToOpen(["AR-1"], 1)).toBe("")
 	})
 
 	it("sends file and comment, and throws the server's reason", async () => {

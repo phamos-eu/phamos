@@ -65,7 +65,7 @@ def on_update(doc, method=None):
 
 
 def on_trash(doc, method=None):
-	"""Remove the ToDo's checklists and focus rows first, so deleting it does not fail on the link."""
+	"""Remove the ToDo's checklists, focus rows and timesheet links first, so deleting it does not fail on the link."""
 	for name in frappe.get_all(
 		"Checklist", filters={"document": "ToDo", "reference_record": doc.name}, pluck="name"
 	):
@@ -76,6 +76,9 @@ def on_trash(doc, method=None):
 		frappe.db.delete("Focus Session Item", {"todo": doc.name})
 	if frappe.db.table_exists("Day Plan Item"):
 		frappe.db.delete("Day Plan Item", {"todo": doc.name})
+	# The time stays on the timesheet (#2495).
+	if frappe.db.has_column("Timesheet Record", "todo"):
+		frappe.db.set_value("Timesheet Record", {"todo": doc.name}, "todo", None, update_modified=False)
 	if doc.allocated_to:
 		frappe.publish_realtime(REALTIME_EVENT, {"name": doc.name}, user=doc.allocated_to, after_commit=True)
 

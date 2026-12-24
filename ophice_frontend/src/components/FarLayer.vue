@@ -18,7 +18,7 @@
 			<span v-if="space.owners.length && space.height * tile > 40" class="truncate px-1 text-2xs text-ink-gray-6">
 				{{ space.owners.join(", ") }}
 			</span>
-			<span v-if="space.height * tile > 24" class="text-2xs text-ink-gray-7" data-testid="far-people">
+			<span v-if="space.people != null && space.height * tile > 24" class="text-2xs text-ink-gray-7" data-testid="far-people">
 				{{ space.people === 1 ? __("1 person") : __("{0} people", [space.people]) }}
 			</span>
 		</div>

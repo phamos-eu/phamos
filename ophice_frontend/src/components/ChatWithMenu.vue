@@ -1,6 +1,6 @@
 <template>
 	<!-- Everything for one person (PM, 2026-12-23: no bar at the bottom any more): go to them, meet,
-	     chat (#2063), and every chat we share (#2468); chats open in the box over the map (#2467). -->
+	     chat (#2063), their day (#2481), and every chat we share (#2468); chats open in the box over the map (#2467). -->
 	<div
 		ref="root"
 		class="fixed w-[22rem] rounded-xl border border-outline-gray-2 bg-surface-white p-2 text-sm text-ink-gray-9 shadow-2xl outline-none"
@@ -48,6 +48,7 @@
 				{{ __("Meeting point") }}
 			</Button>
 		</div>
+		<CalendarStrip v-if="calendars" :person="person" @open="act('open-calendar')" />
 		<div v-if="person.working_on" class="px-1.5 pb-2">
 			<p class="pb-1 text-xs font-medium text-ink-gray-5">{{ __("Working on") }}</p>
 			<WorkingOnCard :card="person.working_on" />
@@ -59,6 +60,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from "vue"
 import { Button, FeatherIcon } from "frappe-ui"
+import CalendarStrip from "./CalendarStrip.vue"
 import GoToButton from "./GoToButton.vue"
 import UserAvatar from "@spa/components/UserAvatar.vue"
 import SharedChats from "./SharedChats.vue"
@@ -74,8 +76,10 @@ const props = defineProps({
 	onMap: { type: Boolean, default: false },
 	/** Their flag (#2129) when their chip is not on the map: Go to flies next to it (#2448). */
 	flag: { type: Object, default: null },
+	/** Calendars of colleagues can be shown here (#2481) */
+	calendars: { type: Boolean, default: false },
 })
-const emit = defineEmits(["close", "dismiss", "go", "pin", "flag", "open-dm", "new-chat", "open-channel"])
+const emit = defineEmits(["close", "dismiss", "go", "pin", "flag", "open-dm", "new-chat", "open-channel", "open-calendar"])
 
 const root = ref(null)
 // As high as it is right now: the list of chats loads after it opened, and grows with "Show all".

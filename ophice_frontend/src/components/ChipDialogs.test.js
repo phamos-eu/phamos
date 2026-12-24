@@ -75,6 +75,11 @@ describe("the dialog of one person (#2468)", () => {
 		for (const id of ["chat-with-dm", "chat-with-new", "meeting-point"]) expect(enabled(html, id), id).toBe(true)
 	})
 
+	it("has their day only where calendars of colleagues are shown (#2481)", async () => {
+		expect(tag(await render("ChatWithMenu", { person: ANNA, at }), "calendar-strip")).toBe("")
+		expect(tag(await render("ChatWithMenu", { person: ANNA, at, calendars: true }), "calendar-strip")).not.toBe("")
+	})
+
 	it("closed by hand ends the selection too; an action keeps it", async () => {
 		expect(await emittedBy("ChatWithMenu", { person: ANNA, at }, (s) => s.dismiss())).toEqual([["dismiss"], ["close"]])
 		expect(await emittedBy("ChatWithMenu", { person: ANNA, at }, (s) => s.act("open-channel", "c1"))).toEqual([["open-channel", "c1"], ["close"]])
@@ -109,6 +114,23 @@ describe("the dialog of several people (#2468)", () => {
 		const html = await render("PeopleDialog", { people: [GUEST, { ...GUEST, user: "guest:2" }], chatUsers: [], anyOnMap: true })
 		expect(ACTIONS.filter((id) => enabled(html, id))).toEqual(["go-to", "selection-clear"])
 		expect(tag(html, "shared-chats")).toBe("")
+	})
+})
+
+describe("Calendar in the dialog of several people (#2481)", () => {
+	const people = (count) => Array.from({ length: count }, (_, i) => ({ user: `p${i}@example.com`, full_name: `P${i}` }))
+	const button = async (chosen, props = {}) => {
+		const chatUsers = chosen.filter((p) => !p.guest).map((p) => p.user)
+		return enabled(await render("PeopleDialog", { people: chosen, chatUsers, calendars: true, ...props }), "selection-calendar")
+	}
+
+	it("is there for two to ten people, not for guests or where calendars are switched off", async () => {
+		expect(await button([ANNA, BEN])).toBe(true)
+		expect(await button([ANNA, GUEST])).toBe(true)
+		expect(await button(people(10))).toBe(true)
+		expect(await button(people(11))).toBe(false)
+		expect(await button([GUEST, { ...GUEST, user: "guest:2" }])).toBe(false)
+		expect(await button([ANNA, BEN], { calendars: false })).toBe(false)
 	})
 })
 
@@ -157,7 +179,7 @@ describe("the page (#2468)", () => {
 	it("has no selection bar; several people get the dialog in the middle", () => {
 		expect(page).not.toContain('data-testid="selection-bar"')
 		expect(page).not.toContain("sharedChatsOpen")
-		expect(page).toMatch(/<PeopleDialog\s+v-if="me && selectedUsers.length > 1 && !placingPin"/)
+		expect(page).toMatch(/<PeopleDialog\s+v-if="me && selectedUsers.length > 1 && !placingPin && !calendarPeople"/)
 		expect(existsSync(join(HERE, "PeopleDialog.vue"))).toBe(true)
 	})
 })
