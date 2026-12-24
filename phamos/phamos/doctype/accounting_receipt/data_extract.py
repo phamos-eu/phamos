@@ -293,12 +293,14 @@ def resolve_link_values(link_list):
 	frappe.has_permission(DOCTYPE, "read", throw=True)
 	if isinstance(link_list, str):
 		link_list = json.loads(link_list or "[]")
+	# only what the dialog asks for: otherwise a receipt reader could look up names in any DocType
+	allowed = {f["options"] for f in get_extractable_fields_meta() if f["fieldtype"] == "Link"}
 	out = {}
 	for item in (link_list or []):
 		fieldname = item.get("fieldname")
 		doctype = item.get("doctype")
 		value = item.get("value")
-		if fieldname and doctype and value:
+		if fieldname and doctype in allowed and value:
 			out[fieldname] = resolve_link_for_extract(doctype, value)
 	return out
 
