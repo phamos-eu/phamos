@@ -9,7 +9,9 @@ import { shiftDays } from "./layout.js"
  * @returns {boolean} whether the key did something
  */
 export function onCalendarKey(event, calendar, more = {}) {
-	if (event.defaultPrevented || !isPlainKey(event) || event.shiftKey || isTypingTarget(event.target)) return false
+	// Nobody types into "Show mine": the keys go on working after a click on it.
+	const typing = isTypingTarget(event.target) && event.target.type !== "checkbox"
+	if (event.defaultPrevented || !isPlainKey(event) || event.shiftKey || typing) return false
 	const actions = {
 		ArrowLeft: () => calendar.goTo(shiftDays(calendar.day, -calendar.step)),
 		ArrowRight: () => calendar.goTo(shiftDays(calendar.day, calendar.step)),
