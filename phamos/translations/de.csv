@@ -5312,6 +5312,7 @@ all day,ganztägig
 "Only colleagues can be invited here.","Hier können nur Kolleginnen und Kollegen eingeladen werden."
 This list of people is not valid.,Diese Liste von Personen ist nicht gültig.
 Every proposal needs a start and an end.,Jeder Vorschlag braucht einen Beginn und ein Ende.
+Please check the start and end of proposal {0}.,Bitte prüfen Sie Beginn und Ende von Vorschlag {0}.
 "This appointment is in someone else's calendar.","Dieser Termin steht im Kalender einer anderen Person."
 "Someone else invited to this appointment. Only they can change it.","Zu diesem Termin hat jemand anderes eingeladen. Nur diese Person kann ihn ändern."
 "Repeating appointments can only be changed in SOGo.","Wiederkehrende Termine lassen sich nur in SOGo ändern."
@@ -5495,6 +5496,7 @@ Show members,Mitglieder zeigen
 Only people you have met,"Nur Personen, denen Sie begegnet sind"
 {0} calendars,{0} Kalender
 Calendar of {0},Kalender von {0}
+Show the calendar of {0},Kalender von {0} zeigen
 Who sees the calendar of {0},Wer den Kalender von {0} sieht
 And all its members,Und alle Mitglieder
 {0} asks to see the calendar of {1},{0} möchte den Kalender von {1} sehen
