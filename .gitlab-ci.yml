@@ -103,6 +103,9 @@ workflow:
     - if: $CI_COMMIT_BRANCH
 
 stages:
+  # The runner takes jobs in this order. The quick checks (seconds to a minute)
+  # come first, so their result does not wait for a free slot behind the tests.
+  - quick
   - test
   - ai-review
 
@@ -113,6 +116,12 @@ variables:
 
 .unit_tests:
   stage: test
+  # Not started when tests_required fails: that MR needs another push anyway.
+  # Optional, because pushes and MRs with "no-tests-needed" do not have the job.
+  # Because of "needs", the tests do not wait for the AI review.
+  needs:
+    - job: tests_required
+      optional: true
   image: $CI_REGISTRY_IMAGE/ci-bench:$CI_BENCH_TAG
   tags: [hetzner]
   timeout: 90 minutes
@@ -132,7 +141,13 @@ variables:
   services:
     # Reachable as "mariadb", the alias GitLab derives from the image name.
     - name: mariadb:10.6
-      command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+      # The last two make writes faster and give up crash safety, which a
+      # database that lives for one job does not need.
+      command:
+        - "--character-set-server=utf8mb4"
+        - "--collation-server=utf8mb4_unicode_ci"
+        - "--innodb-flush-log-at-trx-commit=0"
+        - "--innodb-doublewrite=0"
     - name: redis:7-alpine
       alias: redis-cache
     - name: redis:7-alpine
@@ -254,8 +269,10 @@ variables:
     reports:
       junit: test-results/*.xml
 
-# Same modules as .github/workflows/foundation.yml, split by run time
-# (about 3 minutes each; test_web_profile_events alone takes 2).
+# Same modules as .github/workflows/foundation.yml, split by run time (about 15
+# minutes of tests each on 2026-12-24, plus 4 minutes to set up the site;
+# test_web_profile_events takes 4, test_timesheet_record 3). Two jobs, not more:
+# each job sets up its own site, so more jobs keep the runner busy for longer.
 unit_tests_1:
   extends: .unit_tests
   variables:
@@ -274,7 +291,6 @@ unit_tests_1:
       phamos.tests.test_ai_playbook_prompt
       phamos.tests.test_party_account_settings
       phamos.tests.test_gitlab_issue_dashboard
-      phamos.tests.test_activity_cost
       phamos.tests.test_shared_calendar
       phamos.tests.test_calendar_edit
       phamos.tests.test_calendar_access
@@ -282,12 +298,6 @@ unit_tests_1:
       phamos.tests.test_group_calendars
       phamos.tests.test_fake_sogo
       phamos.tests.test_mailcow_sync_event
-      phamos.tests.test_ophice_loadtest
-      phamos.ophice.doctype.ophice_space.test_ophice_space
-      phamos.ophice.doctype.ophice_space.test_ophice_space_building
-      phamos.ophice.doctype.ophice_space_request.test_ophice_space_request
-      phamos.ophice.doctype.ophice_space.test_ophice_dates
-      phamos.ophice.doctype.ophice_space.test_ophice_space_background
       phamos.tests.test_personal_receipts
 
 unit_tests_2:
@@ -314,10 +324,17 @@ unit_tests_2:
       phamos.tests.test_idea_import
       phamos.tests.test_idea_votes
       phamos.tests.test_ophice
+      phamos.tests.test_ophice_loadtest
+      phamos.ophice.doctype.ophice_space.test_ophice_space
+      phamos.ophice.doctype.ophice_space.test_ophice_space_building
+      phamos.ophice.doctype.ophice_space_request.test_ophice_space_request
+      phamos.ophice.doctype.ophice_space.test_ophice_dates
+      phamos.ophice.doctype.ophice_space.test_ophice_space_background
+      phamos.tests.test_activity_cost
       phamos.tests.test_calendar_endpoints
 
 tests_required:
-  stage: test
+  stage: quick
   # Already on the runner for the unit tests, and it has git.
   image: $CI_REGISTRY_IMAGE/ci-bench:$CI_BENCH_TAG
   tags: [hetzner]
@@ -360,7 +377,7 @@ tests_required:
       echo "OK"
 
 ai_code_review:
-  stage: ai-review
+  stage: quick
   # Not -slim: the review reads its diff with git.
   image: python:3.10
   tags: [hetzner]
