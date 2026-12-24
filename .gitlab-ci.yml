@@ -285,6 +285,7 @@ unit_tests_1:
       phamos.ophice.doctype.ophice_space_request.test_ophice_space_request
       phamos.ophice.doctype.ophice_space.test_ophice_dates
       phamos.ophice.doctype.ophice_space.test_ophice_space_background
+      phamos.tests.test_personal_receipts
 
 unit_tests_2:
   extends: .unit_tests
@@ -304,6 +305,7 @@ unit_tests_2:
       phamos.tests.test_web_page_editing
       phamos.phamos.doctype.timesheet_record.test_timesheet_record
       phamos.tests.test_accounting_receivables
+      phamos.tests.test_employee_supplier
       phamos.tests.test_personal_ideas
       phamos.tests.test_idea_import
       phamos.tests.test_idea_votes
