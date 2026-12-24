@@ -2792,15 +2792,16 @@ The image can be at most {0} MB.,Das Bild darf höchstens {0} MB groß sein.
 "This file is not an image Ophice can show (PNG, JPEG, WebP or GIF).","Diese Datei ist kein Bild, das Ophice zeigen kann (PNG, JPEG, WebP oder GIF)."
 Background,Hintergrund
 Kept,Behalten
-Moved to your Raven chat with {0}.,In Ihren Raven-Chat mit {0} verschoben.
-Burned,Verbrannt
 The chat with {0} is gone.,Der Chat mit {0} ist gelöscht.
-Chat with {0} burns in {1},Chat mit {0} verbrennt in {1}
 Saved,Gespeichert
-"You want to keep it. Waiting for {0}.","Sie möchten ihn behalten. Warten auf {0}."
-"{0} wants to keep it. Save to keep it.","{0} möchte ihn behalten. Speichern Sie, um ihn zu behalten."
-Kept only if you both save it.,"Er bleibt nur, wenn Sie beide speichern."
-The chat could not be saved.,Der Chat konnte nicht gespeichert werden.
+{0} would like to burn your last chat,{0} möchte Ihren letzten Chat verbrennen
+Burn your chat with {0}?,Ihren Chat mit {0} verbrennen?
+Without an answer the chat stays in your direct messages.,Ohne Antwort bleibt der Chat in Ihren Direktnachrichten.
+"Deleted for good, only if you both want it. Otherwise it stays in your direct messages.","Endgültig gelöscht, aber nur, wenn Sie es beide möchten. Sonst bleibt er in Ihren Direktnachrichten."
+Your chat with {0} is kept. You can still burn it together for {1} min.,Ihr Chat mit {0} wird behalten. Sie können ihn noch {1} Min. gemeinsam verbrennen.
+Close: the chat is kept unless you both burn it,"Schließen: Der Chat bleibt, außer Sie verbrennen ihn beide"
+Your chat with {0} is kept.,Ihr Chat mit {0} wird behalten.
+Your answer could not be saved.,Ihre Antwort konnte nicht gespeichert werden.
 The video call could not be started.,Der Videoanruf konnte nicht gestartet werden.
 Joining the call…,Anruf wird verbunden…
 The chat is just being opened. Please try again.,Der Chat wird gerade geöffnet. Bitte versuchen Sie es noch einmal.
@@ -3216,6 +3217,73 @@ Unsigned,Nicht unterschrieben
 Active,Aktiv
 Inactive,Inaktiv
 Supplier,Lieferant
+"Supplier this person invoices through (freelancers, subcontractors)","Lieferant, über den diese Person abrechnet (Freelancer, Subunternehmer)"
+"Your invoices and expenses, and where accounting stands with them.",Ihre Rechnungen und Auslagen und der Stand in der Buchhaltung.
+Loading your receipts…,Ihre Belege werden geladen …
+Could not load your receipts,Ihre Belege konnten nicht geladen werden
+Could not load the receipt,Der Beleg konnte nicht geladen werden
+"Your user has no active Employee record, so there are no receipts to show.","Ihrem Benutzer ist kein aktiver Mitarbeiter zugeordnet, daher gibt es keine Belege."
+Accounting Receipts are not switched on in the Personal Cockpit.,Accounting Receipts sind im persönlichen Cockpit nicht eingeschaltet.
+Receipt details,Belegdetails
+Accounting has the receipt and has not started on it yet.,Der Beleg liegt der Buchhaltung vor; die Bearbeitung hat noch nicht begonnen.
+The receipt has been read; accounting decides what happens next.,"Der Beleg ist ausgelesen; die Buchhaltung entscheidet, wie es weitergeht."
+Accounting approved the receipt; the payment follows.,Die Buchhaltung hat den Beleg freigegeben; die Zahlung folgt.
+Accounting will not pay this receipt.,Die Buchhaltung zahlt diesen Beleg nicht.
+The receipt went to the tax advisor for booking.,Der Beleg ging zur Buchung an die Steuerberatung.
+The receipt is paid.,Der Beleg ist bezahlt.
+Accounting cancelled this receipt; nothing more happens with it.,Die Buchhaltung hat diesen Beleg storniert; er wird nicht weiter bearbeitet.
+You took this receipt back; accounting does not work on it.,Sie haben diesen Beleg zurückgezogen; die Buchhaltung bearbeitet ihn nicht.
+This receipt is not available to you.,Dieser Beleg ist für Sie nicht verfügbar.
+This receipt has no file.,Zu diesem Beleg gibt es keine Datei.
+Accounting Receipts in the Personal Cockpit,Accounting Receipts im persönlichen Cockpit
+"Please hand in a PDF, JPG or PNG.","Bitte reichen Sie ein PDF, JPG oder PNG ein."
+The file is larger than {0} MB.,Die Datei ist größer als {0} MB.
+The file is empty.,Die Datei ist leer.
+The PDF cannot be read. Please save it again and retry.,Das PDF ist nicht lesbar. Bitte speichern Sie es neu und versuchen Sie es noch einmal.
+The PDF is protected with a password. Please hand in a copy without one.,Das PDF ist mit einem Passwort geschützt. Bitte reichen Sie eine Kopie ohne Passwort ein.
+The PDF has more than {0} pages.,Das PDF hat mehr als {0} Seiten.
+The picture is too large.,Das Bild ist zu groß.
+The picture cannot be read. Please take it again and retry.,Das Bild ist nicht lesbar. Bitte nehmen Sie es neu auf und versuchen Sie es noch einmal.
+You cannot hand in receipts here.,Sie können hier keine Belege einreichen.
+The comment is longer than {0} characters.,Der Kommentar ist länger als {0} Zeichen.
+Could not hand in the file,Die Datei konnte nicht eingereicht werden
+Hand in to accounting,Bei der Buchhaltung einreichen
+Show receipt,Beleg anzeigen
+Each file becomes a receipt of its own.,Jede Datei wird ein eigener Beleg.
+Comment for accounting (optional),Kommentar für die Buchhaltung (optional)
+Hand in,Einreichen
+Accounting already has this file.,Die Buchhaltung hat diese Datei bereits.
+Drop to hand in to accounting,"Ablegen, um bei der Buchhaltung einzureichen"
+"Drop an invoice or an expense receipt here, or choose Hand in. PDF, JPG or PNG.","Legen Sie eine Rechnung oder einen Auslagenbeleg hier ab oder wählen Sie Einreichen. PDF, JPG oder PNG."
+Your comment,Ihr Kommentar
+Handed in to accounting,Bei der Buchhaltung eingereicht
+{0} receipts handed in to accounting,{0} Belege bei der Buchhaltung eingereicht
+Receipt,Beleg
+"The employee who handed this receipt in or paid it privately. They see it in the Personal Cockpit, and an Expense Claim made from it reimburses them.","Der Mitarbeiter, der diesen Beleg eingereicht oder privat bezahlt hat. Er sieht ihn im persönlichen Cockpit, und eine daraus erstellte Auslagenabrechnung erstattet ihm den Betrag."
+"After handing in, the receipt cannot be changed. You can revoke it until accounting starts on it.","Nach dem Einreichen lässt sich der Beleg nicht mehr ändern. Sie können ihn zurückziehen, bis die Buchhaltung mit der Bearbeitung beginnt."
+Revoke,Zurückziehen
+Revoke this receipt? Accounting then no longer works on it. This cannot be undone.,Diesen Beleg zurückziehen? Die Buchhaltung bearbeitet ihn dann nicht mehr. Das lässt sich nicht rückgängig machen.
+Receipt revoked,Beleg zurückgezogen
+Could not revoke the receipt,Der Beleg konnte nicht zurückgezogen werden
+revoked this receipt,hat diesen Beleg zurückgezogen
+The receipt is being read right now. Please try again in a minute.,Der Beleg wird gerade ausgelesen. Bitte versuchen Sie es in einer Minute noch einmal.
+Accounting has already started on this receipt. Please ask them to stop it.,Die Buchhaltung bearbeitet diesen Beleg bereits. Bitte wenden Sie sich direkt an die Buchhaltung.
+{0} was revoked by the employee and cannot be changed.,{0} wurde vom Mitarbeiter zurückgezogen und lässt sich nicht ändern.
+{0} was revoked by the employee.,{0} wurde vom Mitarbeiter zurückgezogen.
+"Only the employee who handed the receipt in can revoke it, in the Personal Cockpit.","Nur wer den Beleg eingereicht hat, kann ihn zurückziehen, und zwar im persönlichen Cockpit."
+The employee revoked this receipt. It cannot be changed.,Der Mitarbeiter hat diesen Beleg zurückgezogen. Er lässt sich nicht ändern.
+My receipt,Mein Beleg
+In the Accounting Cockpit,Im Accounting Cockpit
+{0} revoked the receipt.,{0} hat den Beleg zurückgezogen.
+Only accounting and the employee can join the chat of a receipt.,Nur die Buchhaltung und die einreichende Person können dem Chat eines Belegs beitreten.
+The chat of a receipt is private and stays with its receipt.,Der Chat eines Belegs ist privat und bleibt bei seinem Beleg.,
+No chat about this receipt yet.,Zu diesem Beleg gibt es noch keinen Chat.
+Only accounting and the employee are in it. Messages also show up in Raven.,Nur die Buchhaltung und die einreichende Person sind darin. Die Nachrichten erscheinen auch in Raven.
+Start a Raven chat about this receipt,Raven-Chat zu diesem Beleg starten
+Join the Raven chat about this receipt,Dem Raven-Chat zu diesem Beleg beitreten
+Read the chat of this finished receipt,Chat dieses abgeschlossenen Belegs lesen
+Open the Raven chat about this receipt,Raven-Chat zu diesem Beleg öffnen
+Only accounting and the employee can join this chat.,Nur die Buchhaltung und die einreichende Person können diesem Chat beitreten.
 Unknown contract status: {0},Unbekannter Vertragsstatus: {0}
 Days must be a whole number from 0 to {0}.,Die Tage müssen eine ganze Zahl von 0 bis {0} sein.
 Dock in the corner,In der Ecke andocken
@@ -5141,6 +5209,7 @@ You have direct messages,Sie haben Direktnachrichten
 Search the map,Karte durchsuchen
 Flags,Fahnen
 Meeting points,Treffpunkte
+You are over there: click for your menu,Sie sind dort drüben: Klicken für Ihr Menü
 My Calendar,Mein Kalender
 Week {0},KW {0}
 Today (T),Heute (T)

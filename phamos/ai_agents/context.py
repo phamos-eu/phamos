@@ -9,6 +9,10 @@ from frappe.utils import nowdate
 PASSED, FAILED, UNCERTAIN, SKIPPED, ERROR = "Passed", "Failed", "Uncertain", "Skipped", "Error"
 
 
+class RunStopped(frappe.ValidationError):
+	"""The document may no longer be worked on. The run ends without a result, and not as failed."""
+
+
 @dataclass
 class SkillResult:
 	status: str = PASSED
