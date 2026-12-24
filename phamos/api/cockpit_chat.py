@@ -84,8 +84,15 @@ def get_cockpit_chat_conversation(cockpit, channel):
 
 @frappe.whitelist(methods=["POST"])
 @_require_chat
-def send_cockpit_chat_conversation_message(cockpit, text, channel=None, user=None):
-	return cc.send_to_conversation(cockpit, text, channel=channel, user=user)
+def send_cockpit_chat_conversation_message(cockpit, text, channel=None, user=None, reply_to=None, mentions=None):
+	return cc.send_to_conversation(cockpit, text, channel=channel, user=user, reply_to=reply_to, mentions=mentions)
+
+
+@frappe.whitelist(methods=["POST"])
+@_require_chat
+def react_cockpit_chat_conversation_message(cockpit, message, emoji):
+	"""My reaction on a message of a chat with someone (the person window), or of a thread in it."""
+	return cc.react_in_conversation(message, emoji)
 
 
 @frappe.whitelist()
@@ -96,5 +103,5 @@ def get_cockpit_chat_conversation_thread(cockpit, message):
 
 @frappe.whitelist(methods=["POST"])
 @_require_chat
-def send_cockpit_chat_conversation_reply(cockpit, message, text):
-	return cc.send_conversation_reply(message, text)
+def send_cockpit_chat_conversation_reply(cockpit, message, text, mentions=None):
+	return cc.send_conversation_reply(message, text, mentions=mentions)

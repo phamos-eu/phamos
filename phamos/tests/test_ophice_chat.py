@@ -388,3 +388,22 @@ class OphiceChatTestCase(FrappeTestCase):
 		frappe.set_user(self.ME)
 		only_us, with_others, _data = self._shared([self.A, self.B])
 		self.assertNotIn(theirs.name, only_us + with_others)
+
+	def test_quotes_mentions_and_reactions_in_the_chat_box(self):
+		# #2476: as in the cockpit chats, stored as Raven stores them
+		opened = chat.open_chat([self.A, self.B])
+		root = chat.send_chat_message(opened["channel"], "Lunch?")
+		name_a = frappe.utils.get_fullname(self.A)
+		frappe.set_user(self.A)
+		answer = chat.send_chat_message(
+			opened["channel"], f"@{name_a} too", reply_to=root["name"], mentions=frappe.as_json([self.B, self.C])
+		)
+		self.assertEqual(answer["reply_to"]["name"], root["name"])
+		self.assertEqual([m.user for m in frappe.get_doc("Raven Message", answer["name"]).mentions], [])
+		tagged = chat.send_chat_thread_reply(root["name"], f"@{frappe.utils.get_fullname(self.B)} ok?", mentions=[self.B, self.C])
+		self.assertEqual([m.user for m in frappe.get_doc("Raven Message", tagged["name"]).mentions], [self.B])
+		self.assertEqual(chat.react_chat_message(root["name"], "🎉"), [{"emoji": "🎉", "count": 1, "users": [self.A]}])
+		self.assertEqual(chat.react_chat_message(tagged["name"], "👍")[0]["users"], [self.A])  # in the thread
+		frappe.set_user(self.C)
+		with self.assertRaises(frappe.PermissionError):
+			chat.react_chat_message(root["name"], "🎉")

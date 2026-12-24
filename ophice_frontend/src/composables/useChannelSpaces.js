@@ -3,6 +3,7 @@ import { ref } from "vue"
 import { call, toast } from "frappe-ui"
 import { mergeNewer } from "@spa/utils/channelChat.js"
 import { createOutbox, settle } from "@spa/utils/outbox.js"
+import { extraArgs, pendingQuote, toggledReactions, withReactions } from "@spa/utils/chatExtras.js"
 
 const API = "phamos.api.ophice_channel"
 const EVENT = "ophice_channel_message"
@@ -113,18 +114,21 @@ export function useChannelSpaces(socket, { me, watching = () => false }) {
 		toast({ title: e.messages?.[0] || e.message || String(e), icon: "alert-circle" })
 	}
 
-	/** Shown at once; swapped for the server's row when it answers, taken out again if it fails. */
-	async function send(area, text) {
+	/** Shown at once; swapped for the server's row when it answers, taken out again if it fails.
+	 * `extra` (#2476): ChannelChat's quote and the people tagged. */
+	async function send(area, text, extra = null) {
 		text = (text || "").trim()
 		if (!text || !spaces.value[area]) return false
 		const entry = outbox.hold(whereOf(area), text)
+		const quote = pendingQuote(extra)
+		if (quote) entry.message.reply_to = quote
 		add(area, entry.message)
 		const show = (message) => {
 			const space = spaces.value[area]
 			if (space) space.messages = settle(space.messages, entry.message.name, message)
 		}
 		try {
-			show(await outbox.deliver(entry, () => call(`${API}.send_channel_message`, { area, text })))
+			show(await outbox.deliver(entry, () => call(`${API}.send_channel_message`, { area, text, ...extraArgs(extra) })))
 			return true
 		} catch (e) {
 			show(null)
@@ -151,7 +155,7 @@ export function useChannelSpaces(socket, { me, watching = () => false }) {
 		thread.value = null
 	}
 
-	async function reply(text) {
+	async function reply(text, extra = null) {
 		const open = thread.value
 		text = (text || "").trim()
 		if (!open || !text) return false
@@ -162,7 +166,7 @@ export function useChannelSpaces(socket, { me, watching = () => false }) {
 		countReply(area, root, 1)
 		const show = (message) => inThread(area, root, (list) => settle(list, entry.message.name, message))
 		try {
-			const message = await outbox.deliver(entry, () => call(`${API}.send_thread_reply`, { message: root, text }))
+			const message = await outbox.deliver(entry, () => call(`${API}.send_thread_reply`, { message: root, text, ...extraArgs(extra) }))
 			show(message)
 			// Counted already by a live message that was not taken for this one.
 			if (wasCounted(message.name) && entry.arrived !== message.name) countReply(area, root, -1)
@@ -172,6 +176,32 @@ export function useChannelSpaces(socket, { me, watching = () => false }) {
 			countReply(area, root, -1)
 			failed(e)
 			return false
+		}
+	}
+
+	/** My reaction on a message of a space's chat or its open thread (#2476): shown at once, then the
+	 * server's; the old ones again if it fails. Others' reactions come with the next load. */
+	async function react(message, emoji) {
+		if (message.pending) return
+		const user = me()?.user
+		const swap = (fn) => {
+			for (const space of Object.values(spaces.value)) {
+				if (space.messages.some((m) => m.name === message.name)) space.messages = withReactions(space.messages, message.name, fn)
+			}
+			const open = thread.value
+			if (open) {
+				open.messages = withReactions(open.messages, message.name, fn)
+				if (open.root.name === message.name) open.root = { ...open.root, reactions: fn(open.root.reactions) }
+			}
+		}
+		const before = message.reactions || []
+		swap((list) => toggledReactions(list, emoji, user))
+		try {
+			const reactions = await call(`${API}.react_channel_message`, { message: message.name, emoji })
+			if (Array.isArray(reactions)) swap(() => reactions)
+		} catch (e) {
+			swap(() => before)
+			failed(e)
 		}
 	}
 
@@ -206,5 +236,5 @@ export function useChannelSpaces(socket, { me, watching = () => false }) {
 		clearInterval(timer)
 	}
 
-	return { spaces, thread, send, openThread, closeThread, reply, start, stop, reload: load }
+	return { spaces, thread, send, openThread, closeThread, reply, react, start, stop, reload: load }
 }

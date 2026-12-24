@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { insertAt, insertMention, mentionAt, mentionChoices, mentionsIn, toggledReactions } from "@spa/utils/chatExtras.js"
+import { insertAt, insertMention, mentionAt, mentionChoices, mentionsIn, toggledReactions, extraArgs, pendingQuote, withReactions } from "@spa/utils/chatExtras.js"
 
 const people = [
 	{ user: "ann@x", full_name: "Ann Lee" },
@@ -40,5 +40,22 @@ describe("emoji and reactions", () => {
 		const two = toggledReactions([{ emoji: "👍", count: 1, users: ["ann@x"] }], "👍", "me@x")
 		expect(two[0].count).toBe(2)
 		expect(toggledReactions(one, "👍", "me@x")).toEqual([])
+	})
+})
+
+describe("what the server and the bubbles get (#2476)", () => {
+	it("sends a quote and the people tagged, nothing when there is none", () => {
+		expect(extraArgs(null)).toEqual({})
+		expect(extraArgs({ reply_to: "m1", mentions: ["a@x"] })).toEqual({ reply_to: "m1", mentions: '["a@x"]' })
+		expect(extraArgs({ mentions: [] })).toEqual({})
+	})
+	it("shows a short quote while sending", () => {
+		expect(pendingQuote({ quote: { name: "m1", text: "x".repeat(200) } }).text).toHaveLength(140)
+		expect(pendingQuote({})).toBeNull()
+	})
+	it("changes the reactions of one message only", () => {
+		const list = [{ name: "a", reactions: [] }, { name: "b" }]
+		expect(withReactions(list, "a", () => [{ emoji: "👍", count: 1, users: ["me"] }])[0].reactions).toHaveLength(1)
+		expect(withReactions(list, "a", () => [])[1]).toBe(list[1])
 	})
 })

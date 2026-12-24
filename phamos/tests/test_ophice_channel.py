@@ -294,3 +294,16 @@ class OphiceChannelTestCase(FrappeTestCase):
 		reached = {c.kwargs["user"] for c in publish.call_args_list if c.args[0] == channels.EVENT_MESSAGE}
 		self.assertIn(self.A, reached)
 		self.assertNotIn(self.B, reached)
+
+	def test_quotes_and_reactions_in_a_space_chat(self):
+		# #2476: the space chat quotes and reacts with Raven's own replies and reactions
+		root = self._say(self.A, "Lunch?")
+		answer = self._say(self.B, "Yes", )
+		frappe.set_user(self.B)
+		quoted = channels.send_channel_message(self.area, "Where?", reply_to=root["name"])
+		self.assertEqual(quoted["reply_to"]["text"], "Lunch?")
+		self.assertEqual(channels.react_channel_message(root["name"], "👍"), [{"emoji": "👍", "count": 1, "users": [self.B]}])
+		self.assertEqual(channels.react_channel_message(root["name"], "👍"), [])
+		frappe.set_user(self.C)
+		with self.assertRaises(frappe.PermissionError):
+			channels.react_channel_message(answer["name"], "👍")

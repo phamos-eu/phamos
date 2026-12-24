@@ -107,6 +107,7 @@ import ChannelChat from "@spa/components/ChannelChat.vue"
 import PersonChip from "@spa/components/PersonChip.vue"
 import PersonChatsDialog from "@spa/components/PersonChatsDialog.vue"
 import { useConversation } from "@spa/composables/useConversation.js"
+import { extraArgs } from "@spa/utils/chatExtras.js"
 import { statusLine } from "@spa/utils/channelChat.js"
 import { sessionUser } from "@spa/session.js"
 import { __ } from "@spa/utils/i18n.js"
@@ -136,8 +137,7 @@ const chat = useConversation(
 			call(`${API}.send_cockpit_chat_message`, {
 				cockpit: props.cockpit,
 				text,
-				reply_to: extra?.reply_to || null,
-				mentions: extra?.mentions?.length ? JSON.stringify(extra.mentions) : null,
+				...extraArgs(extra),
 			}),
 		loadThread: (message) => call(`${API}.get_cockpit_chat_thread`, { cockpit: props.cockpit, message }),
 		reply: (message, text, extra) =>
@@ -145,7 +145,7 @@ const chat = useConversation(
 				cockpit: props.cockpit,
 				message,
 				text,
-				mentions: extra?.mentions?.length ? JSON.stringify(extra.mentions) : null,
+				...extraArgs(extra),
 			}),
 		react: (message, emoji) => call(`${API}.react_cockpit_chat_message`, { cockpit: props.cockpit, message, emoji }),
 	},

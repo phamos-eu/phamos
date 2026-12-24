@@ -201,15 +201,28 @@ def _clean_text(text):
 
 
 @frappe.whitelist(methods=["POST"])
-def send_channel_message(area, text):
+def send_channel_message(area, text, reply_to=None, mentions=None):
+	"""Write in a space's chat; `reply_to` quotes a message of it, `mentions` tags people (#2476)."""
 	_require_user()
 	space = next(((a, ch) for a, ch in _channels() if a.name == area), None)
 	channel = space[1] if space and access.may_enter(space[0], frappe.session.user) else None
 	if not channel or not _can_read(channel):
 		frappe.throw(_("This space has no chat."))
 	text = _clean_text(text)
+	reply_to = _check_reply_to(channel, reply_to)
 	_join(channel)
-	return _row(_post(channel, text))
+	return _row(_post(channel, text, mentions=_mention_readers(channel, mentions), reply_to=reply_to))
+
+
+@frappe.whitelist(methods=["POST"])
+def react_channel_message(message, emoji):
+	"""Give or take back my reaction on a message of a space's chat, or of a thread in it (#2476)."""
+	_require_user()
+	_channel, main = _main_channel(message)
+	user = frappe.session.user
+	if not main or main not in {ch for a, ch in _channels() if access.may_enter(a, user)} or not _can_read(main):
+		frappe.throw(_("This message is not in a chat on the map."), frappe.PermissionError)
+	return _react(message, emoji)
 
 
 def _thread_root(message):
@@ -234,7 +247,7 @@ def get_thread(message):
 
 
 @frappe.whitelist(methods=["POST"])
-def send_thread_reply(message, text):
+def send_thread_reply(message, text, mentions=None):
 	"""A reply in a message's thread; the first reply starts the thread, as in Raven."""
 	_require_user()
 	root = _thread_root(message)
@@ -246,7 +259,7 @@ def send_thread_reply(message, text):
 
 		create_thread(root.name)
 	_join(root.name)
-	return _row(_post(root.name, text))
+	return _row(_post(root.name, text, mentions=_mention_readers(root.channel_id, mentions)))
 
 
 def _join(channel):
@@ -272,6 +285,54 @@ def _post(channel, text, ignore_permissions=False, mentions=(), reply_to=None):
 		# Raven checks that it is in the same channel and fills in the quote (replied_message_details).
 		doc.update({"is_reply": 1, "linked_message": reply_to})
 	return frappe.get_doc(doc).insert(ignore_permissions=ignore_permissions)
+
+
+def _mention_readers(channel, mentions):
+	"""The users of `mentions` (a list, or JSON of one) who may read the chat: only they are tagged
+	(#2476). An open channel's readers are its workspace's people, as Raven has it."""
+	users = frappe.parse_json(mentions) if isinstance(mentions, str) else mentions
+	if not users:
+		return []
+	readers = set(_readers(channel))
+	return [u for u in users if isinstance(u, str) and u in readers]
+
+
+def _check_reply_to(channel, reply_to):
+	"""A quoted reply answers a message of the same chat (Raven checks it too, with a vaguer error)."""
+	if reply_to and frappe.db.get_value("Raven Message", reply_to, "channel_id") != channel:
+		frappe.throw(_("The message quoted is not in this chat."), frappe.PermissionError)
+	return reply_to or None
+
+
+def _main_channel(message):
+	"""(the message's channel, the chat it belongs to): a reply in a thread belongs to the chat of
+	the message the thread hangs on. (None, None) for a message that is gone."""
+	channel = frappe.db.get_value("Raven Message", message, "channel_id")
+	if not channel:
+		return None, None
+	if frappe.get_cached_value("Raven Channel", channel, "is_thread"):
+		return channel, frappe.db.get_value("Raven Message", channel, "channel_id")
+	return channel, channel
+
+
+# The emoji a reaction may be: one system emoji, maybe with a skin tone or joined (👍🏽, 👨‍💻).
+MAX_REACTION_LENGTH = 12
+
+
+def _react(message, emoji):
+	"""Give or take back my reaction with Raven's own reactions (seen in Raven too, #2476); the
+	caller has checked that I may read the message's chat. Returns its reactions."""
+	emoji = (emoji or "").strip()
+	if not emoji or len(emoji) > MAX_REACTION_LENGTH or any(c.isalnum() or c in "<>&\"'" for c in emoji):
+		frappe.throw(_("Pick an emoji to react with."))
+	channel, main = _main_channel(message)
+	_join(main)
+	if channel != main:
+		_join(channel)  # a thread: Raven wants its readers in it
+	from raven.api.reactions import react as raven_react
+
+	raven_react(message, emoji)
+	return _reactions(frappe.db.get_value("Raven Message", message, "message_reactions"))
 
 
 def _with_mentions(markup, mentions):

@@ -90,6 +90,10 @@
 				:on-send="chat.send"
 				:thread="chat.thread.value"
 				:on-reply="chat.reply"
+				:on-react="chat.react"
+				can-quote
+				emoji-menu
+				:mentionables="[person]"
 				:focus-token="focusToken"
 				:placeholder="picked === DM ? __('Write to {0}… (Enter)', [person.full_name]) : __('Write in this chat… (Enter)')"
 				@open-thread="chat.openThread"
@@ -106,6 +110,7 @@ import ChannelChat from "@spa/components/ChannelChat.vue"
 import PersonChip from "@spa/components/PersonChip.vue"
 import WindowEdges from "@spa/components/WindowEdges.vue"
 import { useConversation } from "@spa/composables/useConversation.js"
+import { extraArgs } from "@spa/utils/chatExtras.js"
 import { __ } from "@spa/utils/i18n.js"
 import { resizedBox } from "@spa/utils/windowBox.js"
 
@@ -220,12 +225,13 @@ const chat = useConversation(
 			url.value = data.url
 			return data
 		},
-		send: async (text) => {
+		send: async (text, extra) => {
 			const answer = await call(API("send_cockpit_chat_conversation_message"), {
 				cockpit: props.cockpit,
 				text,
 				channel: pickedChannel.value,
 				user: pickedChannel.value ? undefined : props.person.user,
+				...extraArgs(extra),
 			})
 			if (picked.value === DM && !options.value?.dm) {
 				// The first message started our direct message.
@@ -235,7 +241,9 @@ const chat = useConversation(
 			return answer
 		},
 		loadThread: (message) => call(API("get_cockpit_chat_conversation_thread"), { cockpit: props.cockpit, message }),
-		reply: (message, text) => call(API("send_cockpit_chat_conversation_reply"), { cockpit: props.cockpit, message, text }),
+		reply: (message, text, extra) =>
+			call(API("send_cockpit_chat_conversation_reply"), { cockpit: props.cockpit, message, text, ...extraArgs(extra) }),
+		react: (message, emoji) => call(API("react_cockpit_chat_conversation_message"), { cockpit: props.cockpit, message, emoji }),
 	},
 	props.me
 )

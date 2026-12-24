@@ -267,12 +267,26 @@ def _my_membership(channel):
 
 
 @frappe.whitelist(methods=["POST"])
-def send_chat_message(channel, text):
+def send_chat_message(channel, text, reply_to=None, mentions=None):
+	"""Write in a chat I may read; `reply_to` quotes a message of it, `mentions` tags people (#2476)."""
 	_require_user()
 	_require_readable(channel)
 	text = channels._clean_text(text)
+	reply_to = channels._check_reply_to(channel, reply_to)
 	channels._join(channel)
-	return channels._row(channels._post(channel, text))
+	return channels._row(
+		channels._post(channel, text, mentions=channels._mention_readers(channel, mentions), reply_to=reply_to)
+	)
+
+
+@frappe.whitelist(methods=["POST"])
+def react_chat_message(message, emoji):
+	"""Give or take back my reaction on a message of a chat I may read, or of a thread in it (#2476)."""
+	_require_user()
+	_channel, main = channels._main_channel(message)
+	if not main or not channels._can_read(main):
+		frappe.throw(_("You can't read this chat."), frappe.PermissionError)
+	return channels._react(message, emoji)
 
 
 def _chat_root(message):
@@ -302,7 +316,7 @@ def get_chat_thread(message):
 
 
 @frappe.whitelist(methods=["POST"])
-def send_chat_thread_reply(message, text):
+def send_chat_thread_reply(message, text, mentions=None):
 	"""A reply in a message's thread; the first reply starts the thread, as in Raven."""
 	_require_user()
 	root = _chat_root(message)
@@ -313,7 +327,7 @@ def send_chat_thread_reply(message, text):
 
 		create_thread(root.name)
 	channels._join(root.name)
-	return channels._row(channels._post(root.name, text))
+	return channels._row(channels._post(root.name, text, mentions=channels._mention_readers(root.channel_id, mentions)))
 
 
 def _kind(channel):

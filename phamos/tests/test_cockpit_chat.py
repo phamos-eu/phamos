@@ -479,3 +479,16 @@ class TestCockpitChat(FrappeTestCase):
 		self.assertRaises(frappe.ValidationError, api.react_cockpit_chat_message, GM, first["name"], "<b>")
 		self.assertRaises(frappe.PermissionError, api.react_cockpit_chat_message, GM, elsewhere.name, "👍")
 		self.assertEqual(channel, frappe.db.get_value("Raven Message", first["name"], "channel_id"))
+
+	def test_the_person_window_quotes_and_reacts_too(self):
+		for user in (COLLEAGUE, MANAGER):
+			frappe.set_user(user)
+			api.open_cockpit_chat(GM)
+		first = api.send_cockpit_chat_conversation_message(GM, "Hi", user=COLLEAGUE)
+		dm = first["channel"]
+		answer = api.send_cockpit_chat_conversation_message(GM, "Still there?", channel=dm, reply_to=first["message"]["name"])
+		self.assertEqual(answer["message"]["reply_to"]["name"], first["message"]["name"])
+		self.assertEqual(api.react_cockpit_chat_conversation_message(GM, first["message"]["name"], "👀")[0]["users"], [MANAGER])
+		frappe.set_user(SELLER)  # not in our direct message
+		with self.assertRaises(frappe.PermissionError):
+			api.react_cockpit_chat_conversation_message(GM, first["message"]["name"], "👀")

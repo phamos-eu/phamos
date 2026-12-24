@@ -62,3 +62,21 @@ export function toggledReactions(reactions, emoji, me) {
 	found.count = found.users.length
 	return list.filter((r) => r.count > 0)
 }
+
+/** The server's arguments for ChannelChat's `extra` (a quote and the people tagged), or none. */
+export function extraArgs(extra) {
+	const args = {}
+	if (extra?.reply_to) args.reply_to = extra.reply_to
+	if (extra?.mentions?.length) args.mentions = JSON.stringify(extra.mentions)
+	return args
+}
+
+/** The quote a bubble shows while it is on its way, from ChannelChat's `extra.quote`. */
+export function pendingQuote(extra) {
+	return extra?.quote ? { ...extra.quote, text: (extra.quote.text || "").slice(0, 140) } : null
+}
+
+/** `messages` with `fn` applied to the reactions of the message called `name`. */
+export function withReactions(messages, name, fn) {
+	return (messages || []).map((m) => (m.name === name ? { ...m, reactions: fn(m.reactions) } : m))
+}
