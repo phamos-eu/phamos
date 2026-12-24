@@ -475,9 +475,12 @@ class TestRevokeReceipt(ReceiptCase):
 			frappe.set_user(ME)
 			return board
 
-		self.assertIn(self.receipt, names())
+		# older receipts on version-15 have no status at all
+		frappe.db.set_value(pr.DOCTYPE, self.theirs.name, "status", None)
+		self.assertLessEqual({self.receipt, self.theirs.name}, names())
 		pc.revoke_receipt(self.receipt)
 		self.assertNotIn(self.receipt, names())
+		self.assertIn(self.theirs.name, names())
 
 
 class TestReceiptAccess(ReceiptCase):
@@ -499,6 +502,18 @@ class TestReceiptAccess(ReceiptCase):
 		self.assertEqual(
 			frappe.db.get_value(pr.DOCTYPE, self.receipt, ["employee", "supplier_reference"]), (mine, "R-1")
 		)
+
+	def test_a_site_without_raven_can_correct_the_employee(self):
+		frappe.set_user("Administrator")
+		doc = frappe.get_doc(pr.DOCTYPE, self.receipt)
+		former, doc.employee = doc.employee, pr._employee(OTHER)
+		doc.save()
+		with (
+			patch.object(frappe, "get_installed_apps", return_value=["frappe", "erpnext", "phamos"]),
+			patch.object(issue_chat, "find_channel", return_value=None) as find_channel,
+		):
+			issue_chat._remove_former_employee(doc, former)
+		find_channel.assert_not_called()
 
 	def test_desk_methods_need_permission_on_the_receipt(self):
 		for user in (OTHER, ME):

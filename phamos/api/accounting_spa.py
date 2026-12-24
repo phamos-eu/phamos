@@ -549,11 +549,12 @@ def get_receipts():
 	rows = frappe.get_list(
 		"Accounting Receipt",
 		fields=RECEIPT_LIST_FIELDS,
+		# Frappe reads an empty status as "" here, so receipts without one stay in the list
+		filters={"status": ("!=", REVOKED)},
 		order_by="posting_date desc, modified desc",
 		limit_page_length=500,
 	)
-	# in Python: most receipts have no status, and a filter on it could drop those too
-	return [_serialize_receipt_row(r) for r in rows if r.status != REVOKED]
+	return [_serialize_receipt_row(r) for r in rows]
 
 
 def _readable_receipt(name):

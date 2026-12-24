@@ -4946,7 +4946,7 @@ Your comment,Ihr Kommentar
 Handed in to accounting,Bei der Buchhaltung eingereicht
 {0} receipts handed in to accounting,{0} Belege bei der Buchhaltung eingereicht
 Receipt,Beleg
-"The employee who handed this receipt in or paid it privately. They see it in the Personal Cockpit, and an Expense Claim made from it reimburses them.","Der Mitarbeiter, der diesen Beleg eingereicht oder privat bezahlt hat. Er sieht ihn im persönlichen Cockpit, und eine daraus erstellte Auslagenabrechnung erstattet ihm den Betrag."
+"The employee who handed this receipt in. They see it in the Personal Cockpit.","Der Mitarbeiter, der diesen Beleg eingereicht hat. Er sieht ihn im persönlichen Cockpit."
 "After handing in, the receipt cannot be changed. You can revoke it until accounting starts on it.","Nach dem Einreichen lässt sich der Beleg nicht mehr ändern. Sie können ihn zurückziehen, bis die Buchhaltung mit der Bearbeitung beginnt."
 Revoke,Zurückziehen
 Revoke this receipt? Accounting then no longer works on it. This cannot be undone.,Diesen Beleg zurückziehen? Die Buchhaltung bearbeitet ihn dann nicht mehr. Das lässt sich nicht rückgängig machen.

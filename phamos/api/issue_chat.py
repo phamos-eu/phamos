@@ -803,7 +803,10 @@ def on_record_update(doc, method=None):
 
 def _remove_former_employee(doc, employee):
 	"""Accounting corrected whose receipt it is: the person named before leaves the chat. Not in a
-	try: the save must not go through while they could still read along."""
+	try: the save must not go through while they could still read along. That holds with the chat
+	switched off too, so only a site without Raven skips it."""
+	if "raven" not in frappe.get_installed_apps():
+		return
 	user = frappe.db.get_value("Employee", employee, "user_id")
 	channel = user and not _can_read(RECEIPT, doc.name, user) and find_channel(RECEIPT, doc.name)
 	if channel:
