@@ -16,6 +16,14 @@ class CalendarNotConnected(CalendarUnavailable):
 class CalendarSlow(CalendarUnavailable):
     reason = "slow"
 
+class CalendarNotShared(CalendarUnavailable):
+    """The owner doesn't share this calendar with the viewer in SOGo (#2480)."""
+    reason = "not_shared"
+
+class SharingRefused(CalendarUnavailable):
+    """SOGo did not carry out a change of a calendar's sharing (#2480)."""
+    reason = "refused"
+
 def settings():
     s = frappe.get_single("Mailcow Settings")
     return s

@@ -3,7 +3,7 @@
 	<aside class="overflow-y-auto border-outline-gray-2 bg-surface-white p-4" :aria-label="__('Appointment details')">
 		<div class="flex items-start justify-between gap-2">
 			<h2 class="min-w-0 break-words text-base font-semibold" :class="entry.cancelled ? 'line-through' : ''">
-				{{ entry.title || __("No title") }}
+				{{ entryTitle(entry) }}
 			</h2>
 			<Button variant="ghost" icon="x" :label="__('Close (Esc)')" :title="__('Close (Esc)')" @click="emit('close')" />
 		</div>
@@ -41,7 +41,7 @@ import { Badge, Button, FeatherIcon } from "frappe-ui"
 import { deskRecordUrl } from "@spa/utils/deskUrl.js"
 import { __ } from "@spa/utils/i18n.js"
 import LinkedText from "./LinkedText.vue"
-import { entryFlags, sogoDayUrl, whenText } from "./text.js"
+import { entryFlags, entryTitle, sogoDayUrl, whenText } from "./text.js"
 
 const props = defineProps({
 	item: { type: Object, required: true },

@@ -5331,3 +5331,73 @@ Fog lifted,Nebel gelichtet
 This person sees the whole map; nothing is recorded meanwhile.,Diese Person sieht die ganze Karte; solange wird nichts gespeichert.
 Not met yet,Noch nicht getroffen
 "The people this person has met on the map (a sorted list of users). No times, no order.","Die Personen, die diese Person auf der Karte getroffen hat (sortierte Liste). Ohne Zeiten, ohne Reihenfolge."
+Sharing,Freigaben
+Sharing (S),Freigaben (S)
+Sharing: who sees my calendar,Freigaben: wer meinen Kalender sieht
+Sharing could not be loaded,Die Freigaben konnten nicht geladen werden
+Open requests,Offene Anfragen
+Busy,Beschäftigt
+{0} asks to see your calendar,{0} möchte Ihren Kalender sehen
+{0} asks to see details of your calendar,{0} möchte Details Ihres Kalenders sehen
+{0} asks to see your calendar.,{0} möchte Ihren Kalender sehen.
+Decide in My Calendar,In „Mein Kalender“ entscheiden
+Busy times only,Nur belegte Zeiten
+"Approve shows title, place and description. Private and confidential appointments show as “Busy”.","Genehmigen zeigt Titel, Ort und Beschreibung. Private und vertrauliche Termine erscheinen als „Beschäftigt“."
+Who sees my calendar,Wer meinen Kalender sieht
+Connect your calendar to share it.,"Verbinden Sie Ihren Kalender, um ihn freizugeben."
+All colleagues can see when I'm busy,"Alle Kolleginnen und Kollegen sehen, wann ich beschäftigt bin"
+"Date and time only, without titles","Nur Datum und Uhrzeit, ohne Titel"
+Everyone with a mailbox sees your appointments with title and place.,Jede Person mit einem Postfach sieht Ihre Termine mit Titel und Ort.
+Everyone with a mailbox sees when you are busy.,"Jede Person mit einem Postfach sieht, wann Sie beschäftigt sind."
+Change in SOGo,In SOGo ändern
+This share was made in SOGo and is changed there,Diese Freigabe wurde in SOGo erstellt und wird dort geändert
+Withdraw access for {0},Zugriff für {0} zurückziehen
+Nobody found,Niemand gefunden
+Calendars of colleagues,Kalender der Kolleginnen und Kollegen
+Search colleagues,Kolleginnen und Kollegen suchen
+Reason for your next request (optional),Begründung für Ihre nächste Anfrage (optional)
+"When I ask, also show them mine",Bei einer Anfrage auch meinen zeigen
+Ask {0},{0} fragen
+Asked,Angefragt
+Ask for access,Zugriff anfragen
+Ask to see details,Details anfragen
+May change appointments,Darf Termine ändern
+Sees details,Sieht Details
+Sees busy times,Sieht belegte Zeiten
+You see details,Sie sehen Details
+You see busy times,Sie sehen belegte Zeiten
+Not shared with you,Nicht für Sie freigegeben
+SOGo did not answer,SOGo hat nicht geantwortet
+Calendars of colleagues are switched off on this site.,Kalender anderer Personen sind auf dieser Site ausgeschaltet.
+There is no calendar to ask for.,"Es gibt keinen Kalender, den Sie anfragen können."
+{0} has not connected their calendar yet.,{0} hat den eigenen Kalender noch nicht verbunden.
+You have already asked {0}.,Sie haben {0} bereits gefragt.
+{0} already shares their calendar with you.,{0} gibt den Kalender bereits für Sie frei.
+Please approve or decline.,Bitte genehmigen oder ablehnen.
+Only the owner of the calendar can decide.,"Nur die Person, der der Kalender gehört, kann entscheiden."
+This person can no longer log in. Please decline the request.,Diese Person kann sich nicht mehr anmelden. Bitte lehnen Sie die Anfrage ab.
+{0} declined your request to see their calendar.,"{0} hat Ihre Anfrage, den Kalender zu sehen, abgelehnt."
+{0} now shares their calendar with you.,{0} gibt den Kalender jetzt für Sie frei.
+{0} now shows you when they are busy.,{0} zeigt Ihnen jetzt die eigenen belegten Zeiten.
+This share was made or changed in SOGo. Please change it there.,Diese Freigabe wurde in SOGo erstellt oder geändert. Bitte ändern Sie sie dort.
+{0} may already change appointments in this calendar. Please change that share in SOGo.,{0} darf in diesem Kalender bereits Termine ändern. Bitte ändern Sie diese Freigabe in SOGo.
+Your calendar is not connected. Connect it in My Calendar first.,Ihr Kalender ist nicht verbunden. Verbinden Sie ihn zuerst in „Mein Kalender“.
+SOGo refused to change who sees this calendar. Nothing was changed.,SOGo hat die Änderung der Freigabe abgelehnt. Es wurde nichts geändert.
+SOGo refused to change who sees this calendar.,SOGo hat die Änderung der Freigabe abgelehnt.
+SOGo answered with an error: {0},SOGo hat mit einem Fehler geantwortet: {0}
+SOGo did not say whether this calendar is shared with you.,"SOGo hat nicht gesagt, ob dieser Kalender für Sie freigegeben ist."
+Mailcow did not answer in time.,Mailcow hat nicht rechtzeitig geantwortet.
+Calendar Access Request,Kalenderanfrage
+Calendar Sharing,Kalenderfreigabe
+Shared Calendar,Gemeinsamer Kalender
+Show Colleagues' Calendars,Kalender anderer Personen zeigen
+Colleagues See Busy Times,Andere sehen belegte Zeiten
+Shares Set by phamos,Von phamos gesetzte Freigaben
+Mailbox of the calendar the person wants to see.,"Postfach des Kalenders, den die Person sehen möchte."
+Who asks to see the calendar.,Wer den Kalender sehen möchte.
+Requested until the calendar's owner decides.,"Angefragt, bis die Person entscheidet, der der Kalender gehört."
+Decided requests are deleted 180 days after this.,Entschiedene Anfragen werden 180 Tage danach gelöscht.
+"Why the person asks, in their own words. Can be empty.","Warum die Person fragt, in eigenen Worten. Kann leer sein."
+"On: people can ask to see each other's calendars, approve requests and manage their sharing in My Calendar. Everyone sees only what the owner shares in SOGo. Off: nobody sees or asks for another person's calendar in phamos; shares that exist in SOGo stay as they are.","An: Personen können gegenseitig ihre Kalender anfragen, Anfragen genehmigen und ihre Freigaben unter „Mein Kalender“ verwalten. Alle sehen nur, was die jeweilige Person in SOGo freigibt. Aus: niemand sieht oder fragt in phamos nach dem Kalender einer anderen Person; bestehende Freigaben in SOGo bleiben, wie sie sind."
+"On: every active colleague with a connected calendar sees when this person is busy, date and time only, without titles. Only the owner turns this on or off, under Sharing in My Calendar.","An: alle aktiven Kolleginnen und Kollegen mit verbundenem Kalender sehen, wann diese Person beschäftigt ist, nur Datum und Uhrzeit, ohne Titel. Nur die Person selbst schaltet das unter „Freigaben“ in „Mein Kalender“ ein oder aus."
+"What phamos set in SOGo for this calendar, so that it changes only its own shares. The rights themselves are in SOGo.","Was phamos in SOGo für diesen Kalender gesetzt hat, damit es nur die eigenen Freigaben ändert. Die Rechte selbst liegen in SOGo."

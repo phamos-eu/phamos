@@ -242,6 +242,15 @@ Confirmation flow:
 
 ---
 
+### Calendars of colleagues (#2480)
+
+- **Mailcow Settings → Show Colleagues' Calendars** (off by default) turns on asking for calendars and the "Sharing" panel in My Calendar. Turning it off hides them in phamos; shares already set stay in SOGo.
+- SOGo's sharing decides who sees what. A colleague's calendar is always read with the login of the person looking. The owner's login only sets shares, after the owner's click, plus once a day for owners who turned on "All colleagues can see when I'm busy".
+- **Check SOGo's default first.** Mailcow's own `sogo.conf` ships with `SOGoCalendarDefaultRoles = ("PublicViewer", "ConfidentialDAndTViewer", "PrivateDAndTViewer")`: every mailbox sees all normal appointments of everyone who changed nothing. With an empty list nobody sees anything until the owner shares it. The Sharing panel warns each owner while everyone sees something.
+- Access is taken away by setting a share without rights, not by removing the person: removing would bring SOGo's default back, and SOGo would mail them.
+
+---
+
 ## 7) Troubleshooting & FAQs
 
 I don’t see “Generate DAV Password” on a User:
