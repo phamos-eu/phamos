@@ -58,7 +58,14 @@
 								:aria-label="item.done ? __('Open again: {0}', [item.summary]) : __('Done: {0}', [item.summary])"
 								@change="act(item.todo, () => setDone(item.todo, $event.target.checked), $event)"
 							/>
-							<span class="min-w-0 flex-1 truncate" :class="item.done ? 'text-ink-gray-4 line-through' : 'text-ink-gray-9'" :title="item.summary">{{ item.summary }}</span>
+							<div class="min-w-0 flex-1">
+								<div class="truncate" :class="item.done ? 'text-ink-gray-4 line-through' : 'text-ink-gray-9'" :title="item.summary">{{ item.summary }}</div>
+								<!-- What it belongs to and my own time on it (#2495); no line without either. -->
+								<div v-if="belongsTo(item) || spent(item)" class="flex gap-2 text-xs text-ink-gray-5" data-testid="today-work">
+									<span v-if="belongsTo(item)" class="truncate" :title="belongsTo(item)">{{ belongsTo(item) }}</span>
+									<span v-if="spent(item)" class="flex-shrink-0 tabular-nums">{{ __("{0} today", [spent(item)]) }}</span>
+								</div>
+							</div>
 							<span v-if="item.overdue && !item.done" class="flex-shrink-0 text-xs text-ink-red-4">{{ __("overdue") }}</span>
 							<!-- One click put it here, so one click takes it off again. -->
 							<button
@@ -174,7 +181,7 @@ import TimerReminder from "./TimerReminder.vue"
 import { useTimerReminder } from "../composables/useTimerReminder.js"
 import { addPriority, findTodos, loadToday, planToday, setDone, today, unplanToday } from "../todayStore.js"
 import { letGo, spacePresses } from "../utils/cardKeys.js"
-import { matching, runningTodo, shortClock, timerPreset } from "../utils/today.js"
+import { belongsTo, matching, runningTodo, shortClock, timerPreset, timeToday } from "../utils/today.js"
 
 const props = defineProps({
 	/** "icon", "strip" or "open" */
@@ -212,6 +219,15 @@ const { text: reminder, action: reminderAction, button: reminderButton, pausing,
 })
 
 const running = computed(() => runningTodo(today.items, session.value))
+// Whole minutes the timer adds to its ToDo's time today; one that began yesterday counts there.
+const runningMinutes = computed(() => {
+	const s = session.value
+	if (!s?.todo || String(s.from_time).slice(0, 10) !== String(timer.state.server_now).slice(0, 10)) return 0
+	return Math.floor(liveElapsed(s, (tick.value - timer.loadedAt) / 1000) / 60)
+})
+const spent = (item) => timeToday(item, item.todo === session.value?.todo ? runningMinutes.value : 0)
+// Stopped, here or elsewhere: its time is booked now.
+watch(() => session.value?.name, (_, before) => before && loadToday())
 const doneCount = computed(() => today.items.filter((item) => item.done).length)
 const openCount = computed(() => today.items.length - doneCount.value)
 const reasons = {

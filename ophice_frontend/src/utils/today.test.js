@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { freeUntil, isRunningFor, matching, runningTodo, shortClock, timerPreset } from "./today.js"
+import { belongsTo, freeUntil, isRunningFor, matching, runningTodo, shortClock, timeToday, timerPreset } from "./today.js"
 
 describe("today (#2488)", () => {
 	it("shortens the clock to hours and minutes", () => {
@@ -37,6 +37,35 @@ describe("today (#2488)", () => {
 		expect(runningTodo(items, { state: "running", goal: "Fix login" })).toBe("plain")
 	})
 
+	it("goes by the ToDo the timer was started from, whatever else fits (#2495)", () => {
+		const items = [
+			{ todo: "a", summary: "Call Ben", task: "T1", gitlab_issue: "gl-1" },
+			{ todo: "b", summary: "Call Ben" },
+		]
+		const session = { state: "running", goal: "Call Ben", task: "T1", gitlab_issue: "gl-1", todo: "b" }
+		expect(runningTodo(items, session)).toBe("b")
+		// It is not on today's list any more: then none of these is it.
+		expect(runningTodo(items, { ...session, todo: "gone" })).toBe(null)
+		// The issue in my dialog has no ToDo of its own; the issue still tells.
+		expect(isRunningFor({ gitlab_issue: "gl-1" }, session)).toBe(true)
+	})
+
+	it("says what a priority belongs to, without repeating its text (#2495)", () => {
+		expect(belongsTo({ summary: "Draw", project_name: "Ophice", task_subject: "The map" })).toBe("Ophice › The map")
+		expect(belongsTo({ summary: "Draw", project_name: "Ophice", issue_id: "12" })).toBe("Ophice › #12")
+		expect(belongsTo({ summary: "Fix login (#12)", project_name: "Ophice", issue_id: "12" })).toBe("Ophice")
+		expect(belongsTo({ summary: "Fix login (#12)", project_name: null, issue_id: "12" })).toBe("")
+		expect(belongsTo({ summary: "Call Ben" })).toBe("")
+	})
+
+	it("shows my time on it today, with what the timer adds (#2495)", () => {
+		expect(timeToday({ seconds_today: 4800 })).toBe("1:20")
+		expect(timeToday({ seconds_today: 4800 }, 45)).toBe("2:05")
+		expect(timeToday({ seconds_today: 0 }, 5)).toBe("0:05")
+		expect(timeToday({ seconds_today: 59 })).toBe("")
+		expect(timeToday({})).toBe("")
+	})
+
 	it("marks one ToDo only, also when several are on the same task", () => {
 		const items = [
 			{ todo: "a", task: "T1", summary: "Test it", done: true },
@@ -58,7 +87,9 @@ describe("today (#2488)", () => {
 			minutes: 25,
 			gitlab_issue: "",
 			issue_id: "",
+			todo: "",
 		})
+		expect(timerPreset({ summary: "Call Ben", todo: "t1" }).todo).toBe("t1")
 		expect(timerPreset({ summary: "Fix login", gitlab_issue: "gl-1", issue_id: "12" })).toMatchObject({ project: "", goal: "Fix login", gitlab_issue: "gl-1", issue_id: "12" })
 		expect(timerPreset({ summary: "Call Ben" }).project).toBe("")
 	})

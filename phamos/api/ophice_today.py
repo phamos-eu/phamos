@@ -20,7 +20,7 @@ from frappe import _
 from frappe.utils import escape_html, get_system_timezone, getdate, now_datetime, today
 from pytz import UTC, timezone
 
-from phamos.api import ophice, personal_day_plan, personal_todos
+from phamos.api import ophice, personal_day_plan, personal_timer, personal_todos
 
 
 GITLAB = "GitLab Issue"
@@ -104,9 +104,11 @@ def _today(plan=None):
 	]
 	closed = plan["status"] == "Closed"
 	suggestions, others = ([], 0) if closed else _other_todos(plan)
-	work = _work_of([row["todo"] for row in items])
+	todos = [row["todo"] for row in items]
+	work = _work_of(todos)
+	seconds = personal_timer.seconds_today(todos)
 	return {
-		"items": [{**row, **work.get(row["todo"], {})} for row in items],
+		"items": [{**row, **work.get(row["todo"], {}), "seconds_today": seconds.get(row["todo"], 0)} for row in items],
 		"suggestions": suggestions,
 		"others": others,
 		"closed": closed,
@@ -157,7 +159,7 @@ def _plain(description):
 
 
 def _work_of(todos):
-	"""{todo: {project, project_name, task, reference_type, gitlab_issue, issue_id}}: what a timer for it is booked on."""
+	"""{todo: {project, project_name, task, task_subject, reference_type, gitlab_issue, issue_id}}: what a timer for it is booked on."""
 	if not todos:
 		return {}
 	rows = frappe.get_all(
@@ -170,6 +172,7 @@ def _work_of(todos):
 		names.setdefault(row.reference_type, set()).add(row.reference_name)
 
 	task_project = _values("Task", "project", names.get("Task", ()))
+	task_subject = _values("Task", "subject", names.get("Task", ()))
 	issue_project = _values("Issue", "project", names.get("Issue", ()))
 	gitlab = _work_of_gitlab_issues(names.get(GITLAB, ()))
 
@@ -184,6 +187,7 @@ def _work_of(todos):
 			"reference_type": row.reference_type,
 			"project": project or None,
 			"task": row.reference_name if row.reference_type == "Task" and project else None,
+			"task_subject": task_subject.get(row.reference_name) if row.reference_type == "Task" else None,
 			**(gitlab.get(row.reference_name, {}) if row.reference_type == GITLAB else {}),
 		}
 	return _with_project_names(work)
