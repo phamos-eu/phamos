@@ -132,7 +132,8 @@ _user_email_cache = {}
 def get_user_email(user_id):
     """
     Try to resolve a GitLab user's email from their user ID.
-    Falls back to None silently if the token doesn't have permission.
+    GitLab shows the address only to an administrator's token, unless the user made it public.
+    Hidden: the ERPNext User whose address starts with the GitLab user name (#2511), else None.
     Results are cached for the lifetime of the current process/sync run.
     """
     if not user_id:
@@ -149,7 +150,7 @@ def get_user_email(user_id):
         if response.status_code == 200:
             data = response.json()
             # GitLab returns public_email if set, otherwise email (admin only)
-            email = data.get("public_email") or data.get("email") or None
+            email = data.get("public_email") or data.get("email") or _email_of_erpnext_user(data.get("username"))
             _user_email_cache[user_id] = email
             return email
     except BaseTimeoutException:
@@ -160,6 +161,21 @@ def get_user_email(user_id):
 
     _user_email_cache[user_id] = None
     return None
+
+
+def _email_of_erpnext_user(username):
+    """The email of the one ERPNext User called `username`@…, None when there is none or several."""
+    if not username:
+        return None
+    username = username.lower()
+    emails = {
+        cstr(email).strip().lower()
+        for email in frappe.get_all("User", filters={"email": ["like", f"{username}@%"]}, pluck="email")
+    }
+    # "_" in a user name is a wildcard for "like"
+    emails = {email for email in emails if email.split("@")[0] == username}
+    return emails.pop() if len(emails) == 1 else None
+
 
 def get_all_projects(page=1, per_page=100):
     settings = frappe.get_single("GitLab Settings")
