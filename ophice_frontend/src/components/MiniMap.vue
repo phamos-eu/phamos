@@ -119,6 +119,7 @@
 							class="absolute rounded-sm"
 							:style="areaStyle(area)"
 						/>
+						<MapFog v-if="fog" :cleared="fog" :canvas="cam.canvas.value" :cols="cols" :rows="rows" :tile="cam.tile.value" />
 						<span
 							v-for="chip in others"
 							:key="chip.user"
@@ -296,6 +297,7 @@
 import { layer } from "../utils/ophiceLayers.js"
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from "vue"
 import { FeatherIcon } from "frappe-ui"
+import MapFog from "./MapFog.vue"
 import PopOutIcon from "./PopOutIcon.vue"
 import { __ } from "@spa/utils/i18n.js"
 import { ringHue } from "../utils/ophiceColor.js"
@@ -312,6 +314,8 @@ const props = defineProps({
 	me: { type: Object, default: null },
 	others: { type: Array, default: () => [] },
 	areas: { type: Array, default: () => [] },
+	/** The ground I have cleared (#2090, utils/fog.js), or null without fog. */
+	fog: { type: Uint8Array, default: null },
 	background: { type: String, default: "" },
 	backgroundLayout: { type: Object, default: () => ({ fit: true }) },
 	/** The image's width / height, to place it in tiles (#2089). */

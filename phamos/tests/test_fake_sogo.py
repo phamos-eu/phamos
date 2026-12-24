@@ -65,7 +65,7 @@ class TestFakeSogo(FrappeTestCase):
 		self._acl(f'<set-roles user="{BEN[0]}"><PublicViewer/></set-roles>')
 		users = self._acl("<user-list/>")
 		self.assertEqual(users.status_code, 207)
-		self.assertEqual([el.text for el in ElementTree.fromstring(users.content).iter("id")], [BEN[0]])
+		self.assertEqual([el.text for el in ElementTree.fromstring(users.content).iterfind("user/id")], [BEN[0]])
 		roles = ElementTree.fromstring(self._acl(f'<roles user="{BEN[0]}"/>').content)
 		self.assertEqual([el.tag for el in roles], ["PublicViewer"])
 		self.assertEqual(
@@ -95,3 +95,13 @@ class TestFakeSogo(FrappeTestCase):
 	def test_the_demo_data_is_complete(self):
 		add_demo_data(self.sogo)
 		self.assertGreater(len(self.sogo.calendars["anna@calendar-test.localhost"]), 10)
+
+	def test_a_change_needs_the_current_version(self):
+		file = "PUBLIC.ics"
+		etag = self._ask("GET", ANNA, file=file).headers["ETag"]
+		self.assertIn(f"<D:getetag>{etag}</D:getetag>", self._ask("REPORT", ANNA, REPORT).text)
+		new = ics("PUBLIC", "20261209T080000Z", "20261209T090000Z", "Moved")
+		self.assertEqual(self._ask("PUT", ANNA, new, file, **{"If-Match": etag}).status_code, 204)
+		for method in ("PUT", "DELETE"):
+			self.assertEqual(self._ask(method, ANNA, new, file, **{"If-Match": etag}).status_code, 412)
+		self.assertIn("Moved", self._ask("GET", ANNA, file=file).text)

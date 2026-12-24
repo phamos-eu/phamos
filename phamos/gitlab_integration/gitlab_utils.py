@@ -1,10 +1,12 @@
 from frappe.auth import get_decrypted_password
 import requests
 import frappe
+from frappe import _
 from frappe.utils import cint, cstr, flt, get_datetime, get_system_timezone, getdate, now_datetime
 import json
 import hashlib
 import hmac
+import re
 import time
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -123,6 +125,46 @@ def get_gitlab_headers():
     settings = frappe.get_single("GitLab Settings")
     return {
         "PRIVATE-TOKEN": get_decrypted_password("GitLab Settings", "GitLab Settings", "access_token")
+    }
+
+
+WEBHOOK_RECEIVER_PATH = "/api/method/phamos.gitlab_integration.gitlab_utils.gitlab_webhook_receiver"
+# Set for an hour after the missing secret was logged: anyone can call the receiver.
+WEBHOOK_SECRET_WARNED_KEY = "gitlab_webhook_secret_warned"
+WEBHOOK_TIMEOUT = 30
+
+
+def get_webhook_secret():
+    """The webhook secret of GitLab Settings; None when it is not set or can't be read, for example
+    after the site's encryption_key was changed (#2507)."""
+    messages = len(frappe.local.message_log)
+    try:
+        return get_decrypted_password(
+            "GitLab Settings", "GitLab Settings", "webhook_secret", raise_exception=False
+        ) or None
+    except Exception:
+        return None
+    finally:
+        # Frappe's hint about the encryption key must not reach a guest with the answer.
+        del frappe.local.message_log[messages:]
+
+
+def require_webhook_secret():
+    secret = get_webhook_secret()
+    if not secret:
+        frappe.throw(_("Enter the Webhook Secret in GitLab Settings first: it is missing or can't be read."))
+    return secret
+
+
+def webhook_payload(webhook_base_url, secret):
+    """What GitLab gets for our webhook, on a new project and on an existing one."""
+    return {
+        "url": webhook_base_url.rstrip("/") + WEBHOOK_RECEIVER_PATH,
+        "token": secret,
+        "issues_events": True,
+        "note_events": True,
+        "merge_requests_events": True,
+        "enable_ssl_verification": False,
     }
 
 
@@ -1025,83 +1067,78 @@ def sync_gitlab_milestones():
 
 @frappe.whitelist()
 def register_webhooks_for_all_projects():
+    """Every GitLab project gets one webhook to this site, with the secret of GitLab Settings. Run it
+    again after changing the secret: existing webhooks get the new one (#2507)."""
+    frappe.has_permission("GitLab Settings", "write", throw=True)
     settings = frappe.get_single("GitLab Settings")
-    
+
     if not settings.gitlab_url:
-        frappe.throw("GitLab URL not set")
+        frappe.throw(_("GitLab URL not set"))
+    if not settings.webhook_base_url:
+        frappe.throw(_("Webhook Base URL not set"))
 
-    # Webhook secret get 
-    try:
-        webhook_secret = get_decrypted_password(
-            "GitLab Settings", "GitLab Settings", "webhook_secret"
-        )
-    except Exception:
-        webhook_secret = None
-
-    # Webhook receiver URL — ngrok/server URL 
-    webhook_url = f"{settings.webhook_base_url}/api/method/phamos.gitlab_integration.gitlab_utils.gitlab_webhook_receiver"
-
+    payload = webhook_payload(settings.webhook_base_url, require_webhook_secret())
     headers = get_gitlab_headers()
-    projects = frappe.get_all(
-        "GitLab Project",
-        fields=["name", "project_id", "title"]
-    )
-
     results = []
 
-    for project in projects:
+    for project in frappe.get_all("GitLab Project", fields=["name", "project_id", "title"]):
+        hooks_url = f"{settings.gitlab_url.rstrip('/')}/api/v4/projects/{project['project_id']}/hooks"
         try:
-            project_id = project["project_id"]
-
-            # ── Step 1: Existing webhooks check (duplicate avoid) ──
-            existing_url = f"{settings.gitlab_url}/api/v4/projects/{project_id}/hooks"
-            existing_resp = requests.get(existing_url, headers=headers)
-            existing_hooks = existing_resp.json() if existing_resp.status_code == 200 else []
-
-            existing_hook = next(
-                (hook for hook in existing_hooks if hook.get("url") == webhook_url),
-                None,
-            )
-
-            if existing_hook:
-                if existing_hook.get("note_events") and existing_hook.get("merge_requests_events"):
-                    results.append(f"⏭ {project['title']} — already registered")
-                    continue
-                # Hook exists from before Note or Merge Request Hook support (#1977) — enable them.
-                update_resp = requests.put(
-                    f"{existing_url}/{existing_hook['id']}",
-                    json={"note_events": True, "merge_requests_events": True, "enable_ssl_verification": False},
-                    headers=headers,
-                )
-                if update_resp.status_code == 200:
-                    results.append(f"🔄 {project['title']} — enabled note and merge request events on existing webhook")
-                else:
-                    results.append(f"❌ {project['title']} — failed to enable note and merge request events: {update_resp.text}")
-                continue
-
-            # ── Step 2: Webhook register ──
-            payload = {
-                "url": webhook_url,
-                "issues_events": True,
-                "note_events": True,
-                "merge_requests_events": True,
-                "enable_ssl_verification": False,
-            }
-
-            if webhook_secret:
-                payload["token"] = webhook_secret
-
-            resp = requests.post(existing_url, json=payload, headers=headers)
-
-            if resp.status_code == 201:
-                results.append(f"✅ {project['title']} — webhook registered")
-            else:
-                results.append(f"❌ {project['title']} — failed: {resp.text}")
-
+            ok, result = _set_project_webhook(hooks_url, payload, headers)
         except Exception as ex:
-            results.append(f"❌ {project['title']} — error: {str(ex)}")
+            ok, result = False, f"error: {ex}"
+        results.append(f"{'✅' if ok else '❌'} {project['title']} — {result}")
 
     return "\n".join(results)
+
+
+def _set_project_webhook(hooks_url, payload, headers):
+    """Create or update the project's webhook to this site. Returns (worked, what happened)."""
+    response = requests.get(hooks_url, headers=headers, params={"per_page": 100}, timeout=WEBHOOK_TIMEOUT)
+    if response.status_code != 200:
+        return False, f"webhooks could not be read: {response.text}"
+
+    # The address was registered with a double slash before, while the base URL ended with one.
+    ours = [hook for hook in response.json() if _same_webhook_url(hook.get("url"), payload["url"])]
+    if not ours:
+        response = requests.post(hooks_url, json=payload, headers=headers, timeout=WEBHOOK_TIMEOUT)
+        if response.status_code == 201:
+            return True, "webhook registered"
+        return False, f"failed: {response.text}"
+
+    ours.sort(key=lambda hook: hook["url"] != payload["url"])
+    kept, *duplicates = ours
+    # GitLab never tells which secret a webhook has, so it is always sent. The TLS check stays as it is
+    # on the webhook: someone may have switched it on.
+    update = {key: value for key, value in payload.items() if key != "enable_ssl_verification"}
+    response = requests.put(f"{hooks_url}/{kept['id']}", json=update, headers=headers, timeout=WEBHOOK_TIMEOUT)
+    if response.status_code != 200:
+        return False, f"failed to update the webhook: {response.text}"
+    result = "webhook updated"
+
+    if kept.get("alert_status") not in (None, "executable"):
+        # GitLab switches a webhook off after some refused events, and on again after a test that
+        # works. The receiver answers a push event without doing anything.
+        test = requests.post(
+            f"{hooks_url}/{kept['id']}/test/push_events", headers=headers, timeout=WEBHOOK_TIMEOUT
+        )
+        result += ", test sent to switch it on again" if test.status_code == 201 else (
+            ", but GitLab has switched it off: send a test event in GitLab"
+        )
+
+    for hook in duplicates:
+        response = requests.delete(f"{hooks_url}/{hook['id']}", headers=headers, timeout=WEBHOOK_TIMEOUT)
+        result += ", duplicate removed" if response.status_code == 204 else ", duplicate could not be removed"
+    return True, result
+
+
+def _same_webhook_url(url, expected):
+    def normal(value):
+        scheme, _sep, rest = cstr(value).partition("://")
+        return scheme, re.sub(r"/{2,}", "/", rest)
+
+    return normal(url) == normal(expected)
+
 
 def _warn_sync_failed():
     # a warning on the Phriend of the warning role (#2012); the job still fails as before
@@ -1184,22 +1221,31 @@ def sync_gitlab_data_incremental_background():
     )
 
 
+def _webhook_token_is_valid():
+    """The request has our secret. Without a readable secret nobody gets in (#2507)."""
+    expected = get_webhook_secret()
+    if not expected:
+        if not frappe.cache.get_value(WEBHOOK_SECRET_WARNED_KEY, expires=True):
+            frappe.cache.set_value(WEBHOOK_SECRET_WARNED_KEY, 1, expires_in_sec=3600)
+            frappe.log_error(
+                title="GitLab Webhook: secret missing or unreadable",
+                message=(
+                    "Events from GitLab are refused. Enter the Webhook Secret in GitLab Settings and save, "
+                    "then click Set Webhooks there. After a change of the site's encryption_key the stored "
+                    "secret can't be read any more."
+                ),
+            )
+        return False
+    # as bytes: compare_digest takes no str with other than ASCII characters
+    token = cstr(frappe.request.headers.get("X-Gitlab-Token"))
+    return hmac.compare_digest(token.encode(), expected.encode())
+
+
 @frappe.whitelist(allow_guest=True)
 def gitlab_webhook_receiver():
-    settings = frappe.get_single("GitLab Settings")
-    
-    try:
-        expected_secret = get_decrypted_password(
-            "GitLab Settings", "GitLab Settings", "webhook_secret"
-        )
-    except Exception:
-        expected_secret = None
-
-    if expected_secret:
-        incoming_token = frappe.request.headers.get("X-Gitlab-Token", "")
-        if incoming_token != expected_secret:
-            frappe.response.http_status_code = 401
-            return {"error": "Unauthorized"}
+    if not _webhook_token_is_valid():
+        frappe.response.http_status_code = 401
+        return {"error": "Unauthorized"}
 
     try:
         payload = json.loads(frappe.request.data)
