@@ -331,8 +331,11 @@ def create_address_for_supplier(supplier, address_data):
 	Returns the new Address name or None if no address fields present.
 	"""
 	frappe.has_permission("Address", "create", throw=True)
+	# everyone may create addresses (role "All"), and this sets the supplier's primary address
+	frappe.has_permission("Supplier", "write", throw=True)
 	if not supplier or not frappe.db.exists("Supplier", supplier):
 		return None
+	frappe.has_permission("Supplier", "write", doc=supplier, throw=True)
 	if isinstance(address_data, str):
 		address_data = json.loads(address_data or "{}")
 	if not address_data or not isinstance(address_data, dict):
