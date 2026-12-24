@@ -83,13 +83,18 @@ ENCOUNTER_DOCTYPE = "Ophice Encounter"
 MAX_MESSAGE_LENGTH = 2000
 MESSAGES_SHOWN = 100
 
-# Burn notice (#2057): after parting, the chat burns this many seconds later unless both save it.
-BURN_SECONDS = 60
+# After parting (#2057; PM, 2026-12-23): for this many seconds the two can burn the chat together;
+# then it is kept in their direct messages. As long as a meeting chat's grace time.
+BURN_SECONDS = 10 * 60
+# A chat that could not be moved to the direct messages waits this long for the next try.
+KEEP_RETRY_HOURS = 24
 EVENT_BURN_NOTICE = "ophice_burn_notice"
 EVENT_BURN_CANCEL = "ophice_burn_cancel"
-EVENT_SAVE_VOTE = "ophice_save_vote"
-EVENT_SAVED = "ophice_saved"
+EVENT_BURN_VOTE = "ophice_burn_vote"
+EVENT_KEPT = "ophice_kept"
 EVENT_BURNED = "ophice_burned"
+# What pages loaded before this change listen to; goes with save_encounter and burn_if_due.
+EVENT_SAVED_OLD = "ophice_saved"
 
 # Video call on encounter (#2059): a Jitsi room per encounter, joined muted with the camera off.
 # Site config: "ophice_jitsi_domain" (default meet.systemli.org), "ophice_video": 0 turns it off.
@@ -687,7 +692,7 @@ def get_space(view=None):
 		"presence_ttl": PRESENCE_TTL,
 		# Meeting points set for me (or by me), e.g. after a reload.
 		"pins": _my_pins(user),
-		# Burn notices still running for me (#2057), e.g. after a reload.
+		# Chats I can still burn (#2057), e.g. after a reload.
 		"notices": _my_notices(user),
 		"background": _background().get("url") or "",
 		"background_layout": _background_layout(_background()),
@@ -1477,20 +1482,20 @@ def _pair_key(user_a, user_b):
 
 
 def _open_encounter_name(pair_key, for_update=False):
-	# Open or Parting: the record exists only until it is saved or burned. `for_update` is a
+	# Open or Parting: the record exists only until it is kept or burned. `for_update` is a
 	# locking read: it sees a row another request committed after this transaction began.
 	return frappe.db.get_value(ENCOUNTER_DOCTYPE, {"pair_key": pair_key}, "name", for_update=for_update)
 
 
 ENCOUNTER_FIELDS = [
-	"name", "user_a", "user_b", "status", "raven_channel", "jitsi_room", "burn_at", "saved_by_a", "saved_by_b"
+	"name", "user_a", "user_b", "status", "raven_channel", "jitsi_room", "burn_at", "burn_by_a", "burn_by_b"
 ]
 
 
 def _require_party(encounter, statuses=("Open",), for_update=False):
 	"""The encounter, if the session user is one of its two people and it is in one of `statuses`.
 
-	A saved or burned encounter no longer exists: "This chat has ended." `for_update` reads the
+	A kept or burned encounter no longer exists: "This chat has ended." `for_update` reads the
 	latest committed row (see open_encounter).
 	"""
 	doc = frappe.db.get_value(ENCOUNTER_DOCTYPE, encounter, ENCOUNTER_FIELDS, as_dict=True, for_update=for_update)
@@ -1631,7 +1636,7 @@ def open_encounter(with_user):
 	# A locking read: it sees what the other request committed while this one waited.
 	name = _open_encounter_name(pair_key, for_update=True)
 	if name:
-		# Met again while the burn notice ran: the chat goes on.
+		# Met again while the countdown ran: the chat goes on.
 		_cancel_burn(_require_party(name, ("Open", "Parting"), for_update=True))
 	else:
 		user_a, user_b = sorted((me, with_user))
@@ -1679,6 +1684,9 @@ def send_encounter_message(encounter, text):
 		frappe.throw(_("Write something first."))
 	if len(text) > MAX_MESSAGE_LENGTH:
 		frappe.throw(_("A message can be at most {0} characters.").format(MAX_MESSAGE_LENGTH))
+	# Not while the other page parts: it would remove a chat it still sees as empty (#2057).
+	_locked(doc)
+	doc = _require_party(encounter, for_update=True)
 	# The party check above is the permission: the sender is a member of this private channel.
 	message = frappe.get_doc(
 		{
@@ -1726,24 +1734,25 @@ def dummy_reply(encounter, dummy):
 		pass
 
 
-# --- Burn notice, save, burn (#2057).
+# --- Keep or burn (#2057; PM, 2026-12-23: kept unless both burn it).
 #
-# Parting starts a countdown (status Parting, burn_at). Meeting again cancels it. When both press
-# Save, the messages move into the two people's Raven DM; otherwise the channel and its messages
-# are deleted for good when the countdown ends (the page asks at zero; burn_due_encounters runs
-# every minute for closed tabs). Either way the encounter record itself is deleted.
+# Parting starts a countdown (status Parting, burn_at). Meeting again cancels it. While it runs, the
+# two can burn the chat: when both say so, the channel and its messages are deleted for good. One
+# "Keep", or the end of the countdown, keeps it: the messages move into the two people's Raven DM
+# (the page asks at zero; burn_due_encounters runs every minute for closed tabs). Either way the
+# encounter record itself is deleted.
 
 
-def _saved_flags(doc, user):
-	"""(I saved, they saved) from `user`'s point of view."""
+def _burn_flags(doc, user):
+	"""(I want to burn it, they want to burn it) from `user`'s point of view."""
 	if user == doc.user_a:
-		return bool(doc.saved_by_a), bool(doc.saved_by_b)
-	return bool(doc.saved_by_b), bool(doc.saved_by_a)
+		return bool(doc.burn_by_a), bool(doc.burn_by_b)
+	return bool(doc.burn_by_b), bool(doc.burn_by_a)
 
 
 def _notice_for(doc, user):
 	peer = doc.user_b if user == doc.user_a else doc.user_a
-	saved_me, saved_peer = _saved_flags(doc, user)
+	burn_me, burn_peer = _burn_flags(doc, user)
 	full_name, user_image = frappe.db.get_value("User", peer, ["full_name", "user_image"]) or ("", "")
 	return {
 		"encounter": doc.name,
@@ -1752,8 +1761,9 @@ def _notice_for(doc, user):
 		"user_image": user_image or "",
 		# Seconds, not a timestamp: browser and server clocks need not agree.
 		"burn_in": max(0, round((get_datetime(doc.burn_at) - now_datetime()).total_seconds(), 1)),
-		"saved_by_me": saved_me,
-		"saved_by_peer": saved_peer,
+		"total": BURN_SECONDS,
+		"burn_by_me": burn_me,
+		"burn_by_peer": burn_peer,
 	}
 
 
@@ -1768,9 +1778,14 @@ def _publish_both(doc, event, message):
 
 
 def _has_messages(doc):
+	if not doc.raven_channel:
+		return False
+	filters = {"channel_id": doc.raven_channel, "message_type": ("!=", "System")}
+	# "Empty" means it gets deleted: ask again with a locking read, which also sees a message
+	# committed after this transaction began.
 	return bool(
-		doc.raven_channel
-		and frappe.db.exists("Raven Message", {"channel_id": doc.raven_channel, "message_type": ("!=", "System")})
+		frappe.db.exists("Raven Message", filters)
+		or frappe.db.get_value("Raven Message", filters, "name", order_by=None, for_update=True)
 	)
 
 
@@ -1785,10 +1800,10 @@ def _start_parting(doc):
 	frappe.db.set_value(
 		ENCOUNTER_DOCTYPE,
 		doc.name,
-		{"status": "Parting", "burn_at": burn_at, "saved_by_a": 0, "saved_by_b": 0},
+		{"status": "Parting", "burn_at": burn_at, "burn_by_a": 0, "burn_by_b": 0},
 		update_modified=False,
 	)
-	doc.update({"status": "Parting", "burn_at": burn_at, "saved_by_a": 0, "saved_by_b": 0})
+	doc.update({"status": "Parting", "burn_at": burn_at, "burn_by_a": 0, "burn_by_b": 0})
 	_publish_notice(doc)
 
 
@@ -1798,7 +1813,7 @@ def _cancel_burn(doc):
 	frappe.db.set_value(
 		ENCOUNTER_DOCTYPE,
 		doc.name,
-		{"status": "Open", "burn_at": None, "saved_by_a": 0, "saved_by_b": 0},
+		{"status": "Open", "burn_at": None, "burn_by_a": 0, "burn_by_b": 0},
 		update_modified=False,
 	)
 	_publish_both(doc, EVENT_BURN_CANCEL, {"encounter": doc.name})
@@ -1837,15 +1852,46 @@ def _burn(doc, silent=False):
 		_publish_both(doc, EVENT_BURNED, {"encounter": doc.name})
 
 
-def _save(doc):
-	"""Both said save: move the messages into the two people's Raven DM, unchanged (sender, time,
-	files, reactions) and without notifying anyone again; then drop the temporary channel."""
+def _up_to_date(dm_channel, users):
+	"""Who of them is on the map and has read their DM so far: for them the messages about to move
+	in are not news. Someone who left may have missed the last ones: those stay unread."""
+	from phamos.api.issue_chat import _raven_user
+
+	read = []
+	for user in users:
+		member = frappe.db.get_value(
+			"Raven Channel Member",
+			{"channel_id": dm_channel, "user_id": _raven_user(user)},
+			["name", "last_visit"],
+			as_dict=True,
+		)
+		if not member or not _present(user):
+			continue
+		unread = {"channel_id": dm_channel, "message_type": ("!=", "System")}
+		if member.last_visit:
+			unread["creation"] = (">", member.last_visit)
+		if not frappe.db.exists("Raven Message", unread):
+			read.append(member.name)
+	return read
+
+
+def _keep(doc):
+	"""Move the messages into the two people's Raven DM, unchanged (sender, time, files,
+	reactions) and without notifying anyone again; then drop the temporary channel."""
 	from raven.api.raven_channel import create_direct_message_channel
 
 	peer = _peer(doc)
 	dm_channel = create_direct_message_channel(peer)
-	messages = frappe.get_all(
-		"Raven Message", filters={"channel_id": doc.raven_channel}, fields=["name", "creation"], order_by="creation"
+	read = _up_to_date(dm_channel, (doc.user_a, doc.user_b))
+	# A locking read, so none is missed: Raven deletes what is left in the channel along with it.
+	message = frappe.qb.DocType("Raven Message")
+	messages = (
+		frappe.qb.from_(message)
+		.select(message.name, message.creation)
+		.where(message.channel_id == doc.raven_channel)
+		.orderby(message.creation)
+		.for_update()
+		.run(as_dict=True)
 	)
 	names = [m.name for m in messages]
 	if names:
@@ -1859,12 +1905,42 @@ def _save(doc):
 		if not current or get_datetime(current) < get_datetime(latest):
 			frappe.db.set_value("Raven Channel", dm_channel, "last_message_timestamp", latest, update_modified=False)
 		_reindex_messages(names)
+	for member in read:
+		frappe.db.set_value("Raven Channel Member", member, "last_visit", now_datetime(), update_modified=False)
 	# The temporary channel is empty now; Raven's on_trash removes its members.
 	if frappe.db.exists("Raven Channel", doc.raven_channel):
 		_delete_permanently("Raven Channel", doc.raven_channel)
 	_delete_permanently(ENCOUNTER_DOCTYPE, doc.name)
-	_publish_both(doc, EVENT_SAVED, {"encounter": doc.name, "dm_channel": dm_channel})
+	for event in (EVENT_KEPT, EVENT_SAVED_OLD):
+		_publish_both(doc, event, {"encounter": doc.name, "dm_channel": dm_channel})
 	return dm_channel
+
+
+def _postpone(doc, burn_at):
+	"""Kept, but not moved yet: the scheduler tries at `burn_at`. An earlier "Burn" no longer counts,
+	or the other person's "Burn" could still delete a chat that was decided to stay."""
+	frappe.db.set_value(
+		ENCOUNTER_DOCTYPE,
+		doc.name,
+		{"burn_at": burn_at, "burn_by_a": 0, "burn_by_b": 0},
+		update_modified=False,
+	)
+
+
+def _keep_from_page(doc):
+	"""Keep, asked by one of the two. If it can't be moved from their side (they lost the Raven
+	role, a deadlock), it stays kept and the scheduler moves it within a minute, or logs why not."""
+	frappe.db.savepoint("ophice_keep")
+	try:
+		return _keep(doc)
+	except Exception as e:
+		# After a deadlock MariaDB has undone the whole transaction, the savepoint too. The pair's
+		# lock is still ours either way.
+		if not isinstance(e, frappe.QueryDeadlockError):
+			frappe.db.rollback(save_point="ophice_keep")
+		frappe.clear_messages()
+		_postpone(doc, now_datetime())
+		return None
 
 
 def _reindex_messages(names):
@@ -1877,7 +1953,7 @@ def _reindex_messages(names):
 			search.index_doc("Raven Message", name)
 	except Exception:  # noqa: BLE001
 		# No index on this site (or another Raven version): search catches up on its next
-		# rebuild. Saving the chat must not fail because of the search index.
+		# rebuild. Keeping the chat must not fail because of the search index.
 		pass
 
 
@@ -1901,7 +1977,7 @@ def _locked(doc):
 
 @frappe.whitelist(methods=["POST"])
 def part_encounter(encounter):
-	"""The two chips walked apart: start the burn notice (both pages call this; once is enough)."""
+	"""The two chips walked apart: start the countdown (both pages call this; once is enough)."""
 	_require_user()
 	doc = _locked(_require_party(encounter, ("Open", "Parting")))
 	if not doc:
@@ -1914,71 +1990,96 @@ def part_encounter(encounter):
 
 
 @frappe.whitelist(methods=["POST"])
-def save_encounter(encounter):
-	"""I want to keep this chat. Saved for real only when the other person says so too."""
+def answer_burn(encounter, burn):
+	"""Burn the chat I just had, or keep it. Burned only when both say so; one "Keep" settles it."""
 	_require_user()
-	# When both press Save at the same moment, the second waits for the first and then sees its
-	# flag, so one of the two requests does the save (review of the release). The pair's lock
-	# keeps a burn from the other page or the scheduler out meanwhile (#2161).
+	# When both answer at the same moment, the second waits for the first and then sees its flag.
+	# The pair's lock keeps the other page and the scheduler out meanwhile (#2161).
 	_locked(_require_party(encounter, ("Parting",)))
 	doc = _require_party(encounter, ("Parting",), for_update=True)
-	field = "saved_by_a" if frappe.session.user == doc.user_a else "saved_by_b"
+	if not frappe.utils.cint(burn):
+		return {"state": "kept", "dm_channel": _keep_from_page(doc)}
+	field = "burn_by_a" if frappe.session.user == doc.user_a else "burn_by_b"
 	frappe.db.set_value(ENCOUNTER_DOCTYPE, doc.name, field, 1, update_modified=False)
 	doc[field] = 1
-	if doc.saved_by_a and doc.saved_by_b:
-		return {"saved": True, "dm_channel": _save(doc)}
-	_publish_notice(doc, EVENT_SAVE_VOTE)
+	if doc.burn_by_a and doc.burn_by_b:
+		_burn(doc)
+		return {"state": "burned"}
+	_publish_notice(doc, EVENT_BURN_VOTE)
 	peer = _peer(doc)
 	if peer in _dummy_users() and frappe.session.user not in _dummy_users():
-		# A test dummy agrees, so the save path can be tried alone.
+		# A test dummy agrees, so burning can be tried alone.
 		frappe.enqueue(
-			"phamos.api.ophice.dummy_save", queue="short", enqueue_after_commit=True, encounter=doc.name, dummy=peer
+			"phamos.api.ophice.dummy_burn", queue="short", enqueue_after_commit=True, encounter=doc.name, dummy=peer
 		)
-	return {"saved": False}
+	return {"state": "asked"}
 
 
-def dummy_save(encounter, dummy):
-	"""Background job: a test dummy (site config only) also presses Save."""
+def dummy_burn(encounter, dummy):
+	"""Background job: a test dummy (site config only) also says Burn."""
 	if dummy not in _dummy_users():
 		return
 	time.sleep(DUMMY_REPLY_DELAY)
 	frappe.set_user(dummy)
 	try:
-		save_encounter(encounter)
+		answer_burn(encounter, 1)
 	except frappe.ValidationError:
-		pass  # burned or met again meanwhile
+		pass  # kept or met again meanwhile
+
+
+@frappe.whitelist(methods=["POST"])
+def finish_if_due(encounter):
+	"""The countdown on the page reached zero: keep the chat now, unless they met again.
+
+	`state` says what became of it ("kept" or "burned") when this call settled it. Without it the
+	chat was settled before: the page then says nothing, it may have missed which way."""
+	_require_user()
+	doc = frappe.db.get_value(ENCOUNTER_DOCTYPE, encounter, ENCOUNTER_FIELDS, as_dict=True)
+	if not doc or frappe.session.user not in (doc.user_a, doc.user_b):
+		return {"done": True}
+	# Both pages reach zero at the same moment: the second finds it gone (#2161).
+	doc = _locked(doc)
+	if not doc:
+		return {"done": True}
+	# One second of slack for the page's clock.
+	if doc.status == "Parting" and get_datetime(doc.burn_at) <= add_to_date(now_datetime(), seconds=1):
+		return {"done": True, "state": _finish(doc)}
+	return {"done": False}
+
+
+# Pages loaded before this change (#2057) still show "Save" and call these two until they are
+# reloaded. Neither deletes a chat unless both answered "Burn". Remove them in a later release.
+
+
+@frappe.whitelist(methods=["POST"])
+def save_encounter(encounter):
+	"""An old page's "Save": keep the chat."""
+	return {"saved": True, "dm_channel": answer_burn(encounter, 0)["dm_channel"]}
 
 
 @frappe.whitelist(methods=["POST"])
 def burn_if_due(encounter):
-	"""The countdown on the page reached zero: burn now, unless it was saved or met again."""
-	_require_user()
-	doc = frappe.db.get_value(ENCOUNTER_DOCTYPE, encounter, ENCOUNTER_FIELDS, as_dict=True)
-	if not doc or frappe.session.user not in (doc.user_a, doc.user_b):
-		return {"burned": True}
-	# Both pages reach zero at the same moment: the second finds it gone (#2161).
-	doc = _locked(doc)
-	if not doc:
-		return {"burned": True}
-	# One second of slack for the page's clock.
-	if doc.status == "Parting" and get_datetime(doc.burn_at) <= add_to_date(now_datetime(), seconds=1):
-		return {"burned": _burn_or_save(doc) == "burned"}
-	return {"burned": False}
+	"""An old page's countdown reached zero."""
+	return {"burned": finish_if_due(encounter).get("state") == "burned"}
 
 
-def _burn_or_save(doc):
-	"""The countdown is over: burned, unless both saved it (a save that raced with the countdown)."""
-	if doc.saved_by_a and doc.saved_by_b:
-		# _save works from one of the two people's side (their DM): act as user_a.
-		user = frappe.session.user
-		frappe.set_user(doc.user_a)
-		try:
-			_save(doc)
-		finally:
-			frappe.set_user(user)
-		return "saved"
-	_burn(doc)
-	return "burned"
+def _finish(doc):
+	"""The countdown is over: kept, unless both burned it (an answer that raced with the countdown)."""
+	if doc.burn_by_a and doc.burn_by_b:
+		_burn(doc)
+		return "burned"
+	if frappe.session.user in (doc.user_a, doc.user_b):
+		_keep_from_page(doc)
+		return "kept"
+	# The scheduler: _keep works from one of the two people's side (their DM). Someone with the
+	# role, because only they may make a new DM.
+	user = frappe.session.user
+	frappe.set_user(doc.user_a if "Raven User" in frappe.get_roles(doc.user_a) else doc.user_b)
+	try:
+		_keep(doc)
+	finally:
+		frappe.set_user(user)
+	return "kept"
 
 
 def _each(rows, step, what):
@@ -2002,15 +2103,28 @@ def _each(rows, step, what):
 
 
 def burn_due_encounters():
-	"""Scheduler, every minute: burn what is overdue, and start the countdown for encounters whose
-	other person has left (tab closed, connection gone) without anyone walking away."""
+	"""Scheduler, every minute: keep (or burn) what is overdue, and start the countdown for
+	encounters whose other person has left (tab closed, connection gone) without anyone walking away."""
 	from phamos.api.ophice_guest import purge_guests
 
-	def burn_if_still_due(doc):
-		# A page may have burned, saved or reopened it since the list was read (#2161).
+	def finish_if_still_due(doc):
+		# A page may have burned, kept or reopened it since the list was read (#2161).
 		doc = _locked(doc)
-		if doc and doc.status == "Parting" and get_datetime(doc.burn_at) <= now_datetime():
-			_burn_or_save(doc)
+		if not (doc and doc.status == "Parting" and get_datetime(doc.burn_at) <= now_datetime()):
+			return
+		try:
+			_finish(doc)
+		except frappe.QueryDeadlockError:
+			raise
+		except Exception:
+			# It can't be moved (say, one of them lost Raven): never deleted for that, and not tried
+			# again every minute. One that both burn is: it should be gone soon.
+			frappe.db.rollback()
+			frappe.log_error(title="Ophice scheduler: finish encounter", reference_doctype=None)
+			# The rollback let go of the lock: they may have met again since.
+			again = _locked(doc)
+			if again and again.status == "Parting" and not (again.burn_by_a and again.burn_by_b):
+				_postpone(again, add_to_date(now_datetime(), hours=KEEP_RETRY_HOURS))
 
 	_each(
 		_by_pair(
@@ -2020,8 +2134,8 @@ def burn_due_encounters():
 				fields=ENCOUNTER_FIELDS,
 			)
 		),
-		burn_if_still_due,
-		"burn encounter",
+		finish_if_still_due,
+		"finish encounter",
 	)
 	def part_if_alone(doc):
 		if not (_position_of(doc.user_a) and _position_of(doc.user_b)):
@@ -2044,7 +2158,8 @@ def burn_due_encounters():
 def _my_notices(user):
 	rows = frappe.get_all(
 		ENCOUNTER_DOCTYPE,
-		filters={"status": "Parting"},
+		# Later than a countdown: kept already, waiting to be moved (_postpone). Nothing to decide.
+		filters={"status": "Parting", "burn_at": ("<=", add_to_date(now_datetime(), seconds=BURN_SECONDS))},
 		or_filters={"user_a": user, "user_b": user},
 		fields=ENCOUNTER_FIELDS,
 	)

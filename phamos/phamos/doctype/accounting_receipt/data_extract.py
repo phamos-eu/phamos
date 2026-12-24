@@ -25,6 +25,7 @@ SKIP_FIELDNAMES = {
 	"title",  # email subject / inbox; do not overwrite from PDF or AI extract
 	"is_paid",  # payment status: not from supplier PDF / AI
 	"total_billing_hours",  # timesheet billing: not from supplier PDF / AI
+	"employee", "uploaded_by",  # who handed it in decides who may see it (#2297): never read from a PDF
 	"note",  # note for the accounting office, written by humans only
 }
 

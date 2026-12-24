@@ -15,7 +15,7 @@
 
 		<!-- Search: people, spaces, meeting areas, flags and meeting points by name. Not in a
 		     meeting's tiles: the chat has the top left there. -->
-		<MapSearch v-if="me && !inTiles" ref="mapSearch" @pick="onSearchPick" @moved="cardInsets.measure()" />
+		<MapSearch v-if="me && !inTiles" ref="mapSearch" :behind="bubbleList.some(isCallBubble)" @pick="onSearchPick" @moved="cardInsets.measure()" />
 		<!-- The stage has no z-index on purpose (#2447): its cards stack with the menus by the
 		     layer scale, not inside the map's layer. -->
 		<div
@@ -329,8 +329,7 @@
 					class="pointer-events-auto"
 					:notice="notice"
 					:now="now"
-					:saving="notice.saving"
-					@save="saveEncounter(notice)"
+					@answer="(burn) => answerBurn(notice, burn)"
 				/>
 			</div>
 			<!-- Placing a meeting point (PM, 2026-11-22): the next click on the map sets it. -->
@@ -651,7 +650,7 @@
 				<!--
 					Chat notices at their space (#2066): they pop up for a moment, then shrink to a small
 					bubble on the space's top right corner; a click opens them again (PM, 2026-11-22).
-					Burn notices next to my chip (#2057). Whatever was clicked last is in front.
+					Chats I can still burn: a small flame at my chip (#2057). Whatever was clicked last is in front.
 				-->
 				<template v-if="!meetingArea && !middle">
 					<template v-for="notice in batchNoticeList" :key="`batch-${notice.name}`">
@@ -711,8 +710,7 @@
 							:key="notice.encounter"
 							:notice="notice"
 							:now="now"
-							:saving="notice.saving"
-							@save="saveEncounter(notice)"
+							@answer="(burn) => answerBurn(notice, burn)"
 						/>
 					</div>
 				</template>
@@ -777,38 +775,39 @@
 			<!--
 				Off the visible map (PM, 2026-11-22, 2026-11-23): a marker at the edge for everyone, in
 				their direction, smaller the farther away; the selected and meeting points glow. A click
-				looks there.
+				on a person opens the same menu as on their chip; on a meeting point it looks there.
 			-->
-			<div
-				v-for="marker in edgeMarkers"
-				:key="marker.key"
-				class="ophice-edge-at ophice-z-map-overlay absolute"
-				:style="{ left: `${marker.x}px`, top: `${marker.y}px`, transform: `scale(${marker.scale})` }"
-			>
-				<button
-					type="button"
-					class="ophice-edge"
-					:class="{ 'ophice-edge--pin': marker.kind === 'pin', 'ophice-edge--picked': marker.picked }"
-					:style="{ '--pin-hue': marker.hue, '--ring-hue': marker.kind === 'person' ? ringHue(marker.items[0].person.user) : 0 }"
-					:title="marker.title"
-					:data-scale="marker.scale.toFixed(2)"
-					data-no-pan
-					data-testid="edge-marker"
-					@click.stop="lookAt(marker.items[0])"
+			<div class="ophice-edges absolute left-0 top-0">
+				<div
+					v-for="marker in edgeMarkers"
+					:key="marker.key"
+					class="ophice-edge-at absolute"
+					:style="{ left: `${marker.spot.x}px`, top: `${marker.spot.y}px`, transform: `scale(${marker.scale})`, '--level': marker.level }"
 				>
-					<span class="ophice-edge__arrow" :style="{ transform: `rotate(${marker.angle}deg)` }" aria-hidden="true" />
-					<span class="ophice-edge__face">
-						<FeatherIcon v-if="marker.kind === 'pin'" name="map-pin" class="h-4 w-4" />
-						<UserAvatar
-							v-else
-							:name="marker.items[0].person.user"
-							:label="marker.items[0].person.full_name"
-							:image="marker.items[0].person.user_image"
-							size="sm"
-						/>
-					</span>
-					<span v-if="marker.items.length > 1" class="ophice-edge__count">{{ marker.items.length }}</span>
-				</button>
+					<button
+						type="button"
+						class="ophice-edge"
+						:class="{ 'ophice-edge--pin': marker.kind === 'pin', 'ophice-edge--picked': marker.picked }"
+						:style="{ '--pin-hue': marker.hue, '--ring-hue': marker.person ? ringHue(marker.person.user) : 0 }"
+						:title="marker.title"
+						:data-scale="marker.scale.toFixed(2)"
+						data-no-pan
+						data-testid="edge-marker"
+						@click.stop="onEdgeMarker(marker, $event)"
+					>
+						<span class="ophice-edge__arrow" :style="{ transform: `rotate(${marker.spot.angle}deg)` }" aria-hidden="true" />
+						<span class="ophice-edge__face">
+							<FeatherIcon v-if="marker.kind === 'pin'" name="map-pin" class="h-4 w-4" />
+							<UserAvatar
+								v-else
+								:name="marker.person.user"
+								:label="marker.person.full_name"
+								:image="marker.person.user_image"
+								size="sm"
+							/>
+						</span>
+					</button>
+				</div>
 			</div>
 			<!-- A small map switches on a double click (#2091); a faint hint says so. -->
 			<div
@@ -940,7 +939,7 @@
 			:background-layout="backgroundLayout"
 			:background-ratio="backgroundRatio"
 			:pings="pings"
-			:notice-count="noticeList.length + batchNoticeList.length"
+			:notice-count="burnQuestions.length + batchNoticeList.length"
 			:meeting="Boolean(meetingArea)"
 			:float-target="pipBody"
 			@slots="(slots) => (dockRects = slots)"
@@ -1013,7 +1012,7 @@ import { areaUnder, isTyping, isWalkKey, walkedOut } from "../utils/ophiceWalkOu
 import { opensSearch, zoomToShow } from "../utils/mapSearch.js"
 import { readBubbleSize } from "../utils/bubbleSize.js"
 import { slideOff } from "../utils/ophiceStep.js"
-import { edgeOrigin, edgeSpot, isInside } from "../utils/edgeMarkers.js"
+import { edgeOrigin, edgeSpot, isInside, lineUpAtEdge, stackAtEdge } from "../utils/edgeMarkers.js"
 import { clampSpot, isDoubleClick, keepsContextMenu, spotAt, walkGesture, walkStep } from "../utils/ophiceWalk.js"
 import { bellState, createEncounterAlert } from "../utils/encounterAlert.js"
 import {
@@ -1697,16 +1696,7 @@ function perimeterStyle(chip) {
 // Notices on the map (#2066): a card 320 px wide, kept inside the map.
 const NOTICE_W = 320
 const NOTICE_H = 110
-function noticeBox(left, top, bottomEdge) {
-	const width = tile.value * (me.value?.cols || 0)
-	const height = tile.value * (me.value?.rows || 0)
-	// Below the place; above it when there is no room below.
-	const y = top + NOTICE_H > height ? Math.max(0, bottomEdge - NOTICE_H) : top
-	return {
-		left: `${Math.max(4, Math.min(width - NOTICE_W - 4, left))}px`,
-		top: `${Math.max(4, y)}px`,
-	}
-}
+
 // --- Which pop-up on the map is in front (PM, 2026-11-22): the one clicked or opened last.
 // Chat bubbles, chat notices and burn notices share one order (z 21–39, below menus and dialogs).
 
@@ -1762,10 +1752,20 @@ function noticeAtArea(notice) {
 		top: `${above >= 4 ? above : area.y * t + 6}px`,
 	}
 }
+// The flames next to my chip: on its other side where the opened card (BURN_W × BURN_H) would leave the map.
+const BURN_W = 260
+const BURN_H = 150
 const noticeAtMe = computed(() => {
 	if (!me.value) return {}
 	const t = tile.value
-	return noticeBox(me.value.x * t + t * 1.2, me.value.y * t - t * 0.5, me.value.y * t - 6)
+	const { x, y, cols, rows } = me.value
+	const toLeft = (x + 1.15) * t + BURN_W > cols * t
+	const upwards = (y - 0.3) * t + BURN_H > rows * t
+	return {
+		alignItems: toLeft ? "flex-end" : "flex-start",
+		...(toLeft ? { right: `${(cols - x + 0.15) * t}px` } : { left: `${(x + 1.15) * t}px` }),
+		...(upwards ? { bottom: `${(rows - y - 1) * t}px` } : { top: `${(y - 0.3) * t}px` }),
+	}
 })
 
 function chipStyle(chip) {
@@ -3461,8 +3461,8 @@ function onChipContextMenu(other, event) {
 
 // Edge markers: everyone off the visible map (PM, 2026-11-23), and the meeting points. The
 // selected and the ones glowing right now stand out. The farther away, the smaller the marker.
-// They lie on the line from my chip (utils/edgeMarkers.js).
-const EDGE_GROUP_PX = 30
+// They lie on the line from my chip (utils/edgeMarkers.js). Everyone keeps their own marker, also
+// when many are in the same direction: a number on a person means messages or tasks (PM, 2026-12-23).
 // Tiles beyond the edge at which a marker reaches its smallest size.
 const EDGE_FAR_TILES = 30
 const EDGE_MIN_SCALE = 0.45
@@ -3470,11 +3470,16 @@ const EDGE_MIN_SCALE_PICKED = 0.75
 
 const edgeMarkers = computed(() => {
 	if (!me.value || meetingArea.value || !tile.value) return []
-	// Along the edge of the part no card covers (#2449), so a marker never hides under the sidebar.
-	const part = visibleRect(view, cardInsets.insets)
+	// Along the window's edge (#2449), beside the small cards there, never further in because of
+	// them (PM, 2026-12-23).
+	const { insets, blocks } = cardInsets.edge.value
+	const part = visibleRect(view, insets)
 	const { width, height } = part
 	if (!width || !height) return []
 	const targets = []
+	// Mine too: the menu on my chip stays one click away when I look around.
+	const mine = me.value
+	targets.push({ key: mine.user, kind: "me", x: mine.x + 0.5, y: mine.y + 0.5, person: mine, picked: true, title: __("You are over there: click for your menu") })
 	for (const chip of others.value) {
 		if (chip.offline) continue
 		const picked = selectedSet.value.has(chip.user) || Boolean(glows[chip.user])
@@ -3488,40 +3493,31 @@ const edgeMarkers = computed(() => {
 	for (const target of targets) {
 		const at = mainCam.toView(target.x, target.y)
 		if (isInside(part, at)) continue
-		const { x, y, angle } = edgeSpot(part, origin, at)
+		const spot = edgeSpot(part, origin, at)
 		// How far beyond the edge, in tiles: the farther, the smaller.
-		const far = Math.hypot(at.x - x, at.y - y) / tile.value
+		const far = Math.hypot(at.x - spot.x, at.y - spot.y) / tile.value
 		const min = target.picked || target.kind === "pin" ? EDGE_MIN_SCALE_PICKED : EDGE_MIN_SCALE
 		const scale = Math.max(min, 1 - ((1 - min) * far) / EDGE_FAR_TILES)
-		placed.push({ ...target, at: { x, y }, angle, far, scale })
+		placed.push({ ...target, at, spot, far, scale })
 	}
-	// The picked and the nearest first: they lead a group of markers that meet at the edge.
-	placed.sort((a, b) => Number(Boolean(b.picked)) - Number(Boolean(a.picked)) || a.far - b.far)
-	const markers = []
-	for (const target of placed) {
-		const near = markers.find((m) => m.kind === target.kind && Math.hypot(m.x - target.at.x, m.y - target.at.y) < EDGE_GROUP_PX * Math.max(m.scale, target.scale))
-		if (near) {
-			near.items.push(target)
-			near.scale = Math.max(near.scale, target.scale)
-			near.picked = near.picked || target.picked
-			near.title = near.items.map((item) => item.title).join(", ")
-			continue
-		}
-		markers.push({
-			key: target.key,
-			kind: target.kind,
-			x: target.at.x,
-			y: target.at.y,
-			angle: target.angle,
-			hue: target.hue,
-			scale: target.scale,
-			picked: Boolean(target.picked),
-			title: target.title,
-			items: [target],
-		})
-	}
-	return markers
+	const spots = lineUpAtEdge(part, placed, blocks)
+	const levels = stackAtEdge(placed)
+	return placed.map((target, i) => ({ ...target, spot: spots[i], level: levels[i] }))
 })
+
+/**
+ * A click on a marker: like a click on the person's chip, the map stays where it is (PM,
+ * 2026-12-23). A meeting point has no menu: the view goes there, and so it does for a person while
+ * I place a pin or my flag, to place it near them.
+ */
+function onEdgeMarker(marker, event) {
+	if (marker.kind === "pin" || placingPin.value || placingFlag.value) return lookAt(marker)
+	// A click by Enter or Space has no place (detail 0, at 0/0): the menu opens at the marker.
+	const { metaKey, ctrlKey } = event
+	const at = event.detail ? event : { clientX: marker.spot.x, clientY: marker.spot.y, metaKey, ctrlKey }
+	if (marker.kind === "me") toggleStatus(at)
+	else onPersonClick(marker.person, at)
+}
 
 /** Look at someone (or a pin) off the visible map: the view glides there; my next step brings it back. */
 function lookAt(target) {
@@ -3752,10 +3748,9 @@ function cellFromPoint(clientX, clientY) {
 	return cellAt(x, y, me.value.cols, me.value.rows)
 }
 
-/** My flag is being dragged out of my chip's dialog; the dialog goes when it is let go. */
+/** My flag is being dragged out of my chip's dialog; the dialog goes when the flag is planted. */
 function onFlagDrag(on) {
 	draggingFlag.value = on
-	if (!on) statusOpen.value = false
 }
 function startFlagPlacing() {
 	statusOpen.value = false
@@ -3787,7 +3782,8 @@ function onFlagDrop(event) {
 	onFlagDrag(false)
 	placingFlag.value = false
 	flagAim.value = null
-	plantFlag(cellFromPoint(event.clientX, event.clientY))
+	// Refused, or the drag was cancelled: the dialog stays, to try again from there.
+	if (plantFlag(cellFromPoint(event.clientX, event.clientY))) statusOpen.value = false
 }
 
 function upsertFlag(flag) {
@@ -3811,17 +3807,19 @@ async function saveFlag(args, { thump = false, previous = null } = {}) {
 	}
 }
 
+// True when the spot is free and the flag stands there.
 function plantFlag(cell) {
-	if (!cell || !me.value) return
+	if (!cell || !me.value) return false
 	const why = flagBlocked(cell, { areas: areas.value, flags: flags.value, user: me.value.user })
 	if (why) {
 		toast({ title: why === "area" ? __("A flag can't stand inside an area.") : __("There is already a flag on this spot."), icon: "alert-circle" })
-		return
+		return false
 	}
 	// Planted where it lands right away; the server's answer (or its refusal) follows.
 	const previous = myFlag.value || null
 	upsertFlag({ ...(myFlag.value || flagLook.value), user: me.value.user, full_name: me.value.full_name, ...cell })
 	saveFlag({ x: cell.x, y: cell.y }, { thump: true, previous })
+	return true
 }
 
 function moveFlag(cell) {
@@ -3921,10 +3919,12 @@ async function deleteArea(area) {
 	}
 }
 
-// --- Burn notices (#2057).
+// --- Chats that can still be burned (#2057): kept unless both burn them (PM, 2026-12-23).
 
 const notices = reactive({})
 const noticeList = computed(() => Object.values(notices))
+// Only these wait for me: the other one wants to burn the chat.
+const burnQuestions = computed(() => noticeList.value.filter((n) => n.burn_by_peer && !n.burn_by_me && !n.state))
 const now = ref(Date.now())
 let nowTimer = null
 
@@ -4098,62 +4098,81 @@ function partFrom(user) {
 function upsertNotice(notice) {
 	if (!notice?.encounter) return
 	const existing = notices[notice.encounter]
-	if (existing?.state) return // already saved or burned
+	if (existing?.state) return // already burned
 	const fields = {
 		encounter: notice.encounter,
 		with: notice.with,
 		full_name: notice.full_name,
 		user_image: notice.user_image,
 		deadline: Date.now() + notice.burn_in * 1000,
-		total: 60,
-		saved_by_me: notice.saved_by_me,
-		saved_by_peer: notice.saved_by_peer,
+		total: notice.total,
+		burn_by_me: notice.burn_by_me,
+		burn_by_peer: notice.burn_by_peer,
 	}
 	if (existing) Object.assign(existing, fields)
-	else notices[notice.encounter] = reactive({ ...fields, state: "", saving: false, burnAsked: false })
+	else notices[notice.encounter] = reactive({ ...fields, state: "", busy: false, finishAsked: false })
 	startClock()
 }
 
+/** The chat is settled: "kept" (nothing to see any more), "burned" (said for a moment), or not known. */
 function finishNotice(encounter, state) {
 	const notice = notices[encounter]
 	for (const [user, open] of encounterByUser) if (open === encounter) encounterByUser.delete(user)
 	for (const bubble of Object.values(bubbles)) if (bubble.encounter === encounter) delete bubbles[bubble.user]
-	if (!notice) return
-	notice.state = state
-	setTimeout(() => delete notices[encounter], state === "saved" ? 5000 : 4000)
+	if (!notice || notice.state) return
+	if (state === "burned") {
+		notice.state = state
+		setTimeout(() => delete notices[encounter], 4000)
+		return
+	}
+	// I wanted to burn it and the answer was no, or none came: I should know it still exists.
+	if (state === "kept" && notice.burn_by_me) toast({ title: __("Your chat with {0} is kept.", [notice.full_name]), icon: "message-circle" })
+	delete notices[encounter]
 }
 
-async function saveEncounter(notice) {
-	notice.saving = true
+async function answerBurn(notice, burn) {
+	notice.busy = true
+	const wanted = notice.burn_by_me
+	// Before the call: the "kept" event can be faster than its reply, and my own "Keep" needs no message.
+	if (!burn) notice.burn_by_me = false
 	try {
-		const result = await call(`${API}.save_encounter`, { encounter: notice.encounter })
-		notice.saved_by_me = true
-		if (result?.saved) finishNotice(notice.encounter, "saved")
+		const result = await call(`${API}.answer_burn`, { encounter: notice.encounter, burn: burn ? 1 : 0 })
+		if (result?.state === "asked") notice.burn_by_me = true
+		else finishNotice(notice.encounter, result?.state)
 	} catch (e) {
-		toast.error(errorText(e) || __("The chat could not be saved."))
+		notice.burn_by_me = wanted
+		toast({ title: errorText(e) || __("Your answer could not be saved."), icon: "alert-circle" })
+		// Settled meanwhile, and the page missed it: nothing left to answer.
+		if (e?.exc_type === "ValidationError") finishNotice(notice.encounter, null)
 	} finally {
-		notice.saving = false
+		notice.busy = false
 	}
 }
 
-// The countdown: at zero the page asks the server to burn (the scheduler does it for closed tabs).
+// The countdown: at zero the page asks the server to keep the chat (the scheduler does it for closed tabs).
 function startClock() {
 	if (nowTimer) return
+	now.value = Date.now()
 	nowTimer = setInterval(() => {
 		now.value = Date.now()
 		for (const notice of Object.values(notices)) {
-			if (!notice.state && !notice.burnAsked && notice.deadline <= now.value) {
-				notice.burnAsked = true
-				call(`${API}.burn_if_due`, { encounter: notice.encounter })
-					.then((r) => r?.burned && finishNotice(notice.encounter, "burned"))
-					.catch(() => {})
+			if (!notice.state && !notice.finishAsked && notice.deadline <= now.value) {
+				notice.finishAsked = true
+				// Whatever the answer: nothing left to decide here. A failed try is the scheduler's.
+				call(`${API}.finish_if_due`, { encounter: notice.encounter })
+					.catch(() => null)
+					.then((result) => {
+						// Not done: we met again, and that chat is open.
+						if (result?.done === false) delete notices[notice.encounter]
+						else finishNotice(notice.encounter, result?.state)
+					})
 			}
 		}
 		if (!Object.keys(notices).length) {
 			clearInterval(nowTimer)
 			nowTimer = null
 		}
-	}, 250)
+	}, 1000)
 }
 
 // --- Meeting chats waiting for me elsewhere on the map (#2066): grace time or a vote.
@@ -4209,9 +4228,9 @@ const NOTICE_EVENTS = [
 	["ophice_guest_chat", (payload) => onGuestChat(payload)],
 	["ophice_area_batches", onAreaBatches],
 	["ophice_burn_notice", upsertNotice],
-	["ophice_save_vote", upsertNotice],
+	["ophice_burn_vote", upsertNotice],
 	["ophice_burn_cancel", (m) => delete notices[m?.encounter]],
-	["ophice_saved", (m) => finishNotice(m?.encounter, "saved")],
+	["ophice_kept", (m) => finishNotice(m?.encounter, "kept")],
 	["ophice_burned", (m) => finishNotice(m?.encounter, "burned")],
 ]
 
@@ -5091,13 +5110,22 @@ onBeforeUnmount(() => {
 	box-shadow: 0 0 0 2px #3b82f6, 0 0 12px 3px rgb(59 130 246 / 0.5);
 }
 /* At the edge of the view: where someone (or a meeting point) is, off the visible map. */
+/* The markers' own layer, a point without size: their levels count only among themselves. */
+.ophice-edges {
+	z-index: calc(var(--ophice-z-map-overlay) + 5);
+}
 /* Placed on the edge and sized by distance; the button inside pulses on its own. */
 .ophice-edge-at {
-	z-index: 25;
+	z-index: var(--level);
 	width: 36px;
 	height: 36px;
 	margin: -18px 0 0 -18px;
 	transition: transform 200ms ease-out;
+}
+/* Neighbours overlap a little: the one I point at comes to the front, above every level. */
+.ophice-edge-at:hover,
+.ophice-edge-at:focus-within {
+	z-index: 10000;
 }
 /* Everyone: a quiet ring in their own colour. */
 .ophice-edge {
@@ -5154,20 +5182,6 @@ onBeforeUnmount(() => {
 	display: flex;
 	overflow: hidden;
 	border-radius: 9999px;
-}
-.ophice-edge__count {
-	position: absolute;
-	top: -6px;
-	right: -6px;
-	min-width: 16px;
-	height: 16px;
-	padding: 0 3px;
-	border-radius: 8px;
-	background: #2563eb;
-	color: #fff;
-	font-size: 10px;
-	line-height: 16px;
-	text-align: center;
 }
 @keyframes ophice-edge {
 	50% { transform: scale(1.1); }

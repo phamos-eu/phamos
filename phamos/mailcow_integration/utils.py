@@ -31,7 +31,7 @@ def get_mailbox(username_email):
 	base = frappe.db.get_single_value("Mailcow Settings", "base_url").rstrip("/")
 	url = f"{base}/api/v1/get/mailbox/{username_email}"
 
-	response = requests.request('GET', url, headers=_headers(), data = {})
+	response = requests.request('GET', url, headers=_headers(), data = {}, timeout=15)
 	return response
 
 def check_calendar_access(user_id: str | None):

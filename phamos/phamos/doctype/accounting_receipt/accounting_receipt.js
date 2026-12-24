@@ -3,6 +3,12 @@
 
 frappe.ui.form.on("Accounting Receipt", {
     refresh(frm) {
+        if (frm.doc.status === "Revoked") {
+            // the server refuses every change (#2299)
+            frm.disable_form();
+            frm.set_intro(__("The employee revoked this receipt. It cannot be changed."), "orange");
+            return;
+        }
         if (!frm.doc.__islocal) {
             frm.add_custom_button(__("Fetch Timesheet"), function() {
                 let d = new frappe.ui.Dialog({

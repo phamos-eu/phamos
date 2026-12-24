@@ -91,8 +91,12 @@ describe("status menu settings (#2448)", () => {
 		for (const part of ["<MyAppointments />", "<MyGitlabIssues @play=\"playFromMyChip\" />"]) expect(menu).toContain(part)
 		expect(page).not.toContain("MyTimesheet")
 		for (const wire of ['@flag-place="startFlagPlacing"', '@flag-drag="onFlagDrag"', '@bell="clickBell"', ':at="statusAt"']) expect(menu).toContain(wire)
-		// Dropped on the map, the dragged row is gone before its `dragend`: the drop closes the dialog.
-		expect(page.slice(page.indexOf("function onFlagDrop("), page.indexOf("function upsertFlag("))).toContain("onFlagDrag(false)")
+		// Planted, the dragged row is gone before its `dragend`: the drop itself ends the drag and
+		// closes the dialog. A cancelled drag or a refused spot leaves it open, to try again.
+		const drop = page.slice(page.indexOf("function onFlagDrop("), page.indexOf("function upsertFlag("))
+		expect(drop).toContain("onFlagDrag(false)")
+		expect(drop).toMatch(/if \(plantFlag\(.*\)\) statusOpen\.value = false/)
+		expect(page.slice(page.indexOf("function onFlagDrag("), page.indexOf("function startFlagPlacing("))).not.toContain("statusOpen")
 		expect(page).not.toMatch(/OphiceSidebar/)
 		expect(existsSync(join(HERE, "OphiceSidebar.vue"))).toBe(false)
 	})

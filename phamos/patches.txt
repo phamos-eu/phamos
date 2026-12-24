@@ -109,3 +109,4 @@ phamos.patches.v1_0.ophice_phamos_office #2436
 phamos.patches.v1_0.ophice_space_background #2433
 phamos.patches.v1_0.ophice_who_may_enter #2442
 phamos.patches.v1_0.ophice_new_call_rooms #2445
+phamos.patches.v1_0.add_employee_supplier #2296
