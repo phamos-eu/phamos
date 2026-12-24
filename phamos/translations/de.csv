@@ -4584,7 +4584,7 @@ Only active entries are read. Suggested entries start inactive.,Nur aktive Eintr
 Lower numbers are read first.,Kleinere Zahlen werden zuerst gelesen.
 Only a trainer can change a playbook entry.,Nur ein Trainer kann einen Leitfaden-Eintrag ändern.
 "Procedures and decisions every AI assistant reads (#2313). Assistants may only suggest entries; a trainer activates them.","Abläufe und Entscheidungen, die jeder KI-Assistent liest (#2313). Assistenten dürfen Einträge nur vorschlagen; ein Trainer aktiviert sie."
-"This entry has {0} characters; the assistant reads at most {1} of playbook at once. It and the entries after it will be left out.","Dieser Eintrag hat {0} Zeichen; der Assistent liest höchstens {1} Leitfaden-Zeichen auf einmal. Er und die folgenden Einträge werden weggelassen."
+"With its title, this entry has {0} characters. The assistant reads at most {1} characters of playbook at once, so it leaves out this entry and all entries after it.","Mit Titel hat dieser Eintrag {0} Zeichen. Der Assistent liest höchstens {1} Zeichen Leitfaden auf einmal und lässt deshalb diesen Eintrag und alle danach weg."
 AI assistant: {0},KI-Assistent: {0}
 No questions answered yet.,Noch keine Fragen beantwortet.
 Not answered,Nicht beantwortet
