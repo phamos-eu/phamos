@@ -29,6 +29,31 @@ export function placeStyle(place, size) {
 	return { [place.x]: at(place.dx, size.width), [place.y]: at(place.dy, size.height) }
 }
 
+/** Px between a card and the name that opened it. */
+const GAP = 8
+
+/**
+ * Where a card opens without covering the name that was clicked for it: a second click there closes it
+ * again. In its usual place if it can be, otherwise below the name or ending above it, on the side with
+ * more room, and lower than usual if it has to be.
+ * @param {{x:"left", dx:number, y:"top", dy:number}} home  its usual place
+ * @param {{left:number, right:number, top:number, bottom:number}|null} name  px inside the room
+ * @param {{width:number, height:number}} size  the card's
+ * @param {{width:number, height:number}} room
+ * @param {number} least  the lowest it may get; with less room it covers the name after all
+ * @returns {object} a place, with `height` if it is lower there
+ */
+export function placeBeside(home, name, size, room, least) {
+	const beside = !name || name.left >= home.dx + size.width || name.right <= home.dx
+	if (beside || name.top >= home.dy + size.height || name.bottom <= home.dy) return home
+	const below = room.height - PLACE_MARGIN - (name.bottom + GAP)
+	const above = name.top - GAP - home.dy
+	if (Math.max(below, above) < least) return home
+	const under = below >= size.height || below >= above
+	const height = Math.floor(Math.min(size.height, under ? below : above))
+	return { ...home, ...(under && { dy: Math.ceil(name.bottom + GAP) }), ...(height < size.height && { height }) }
+}
+
 /** What was stored, or null when it is not a place. */
 export function parsePlace(text) {
 	try {

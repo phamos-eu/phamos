@@ -51,7 +51,8 @@ FOR_REQUEST, FOR_BUSY_TIMES, FOR_MEMBERSHIP = "Request", "Busy Times", "Membersh
 SET_BY = {FOR_REQUEST: "request", FOR_BUSY_TIMES: "busy_times", FOR_MEMBERSHIP: "membership"}
 
 REASON_LENGTH = 500
-KEEP_DECIDED_DAYS = 180
+# Days until a request is deleted: after the decision, or after it was made if nobody decides
+KEEP_REQUEST_DAYS = 180
 # After a change without an answer: seconds until a job looks what came of it, and how long it may take
 SETTLE_AFTER = 10
 SETTLE_TIMEOUT = 15
@@ -394,14 +395,15 @@ def on_settings_update(doc, method=None):
 		frappe.enqueue("phamos.api.calendar_access.update_member_shares", enqueue_after_commit=True)
 
 
-def delete_decided_requests():
-	"""Daily: decided requests go after 180 days, with their ToDos and notifications."""
-	filters = {
-		"status": ["!=", "Requested"],
-		"decided_on": ["<", add_days(now_datetime(), -KEEP_DECIDED_DAYS)],
-	}
-	for name in frappe.get_all(REQUEST, filters, pluck="name"):
-		_delete_request(name)
+def delete_old_requests():
+	"""Daily: requests go after 180 days, with their ToDos and notifications. An unanswered one can be
+	asked again then."""
+	before = add_days(now_datetime(), -KEEP_REQUEST_DAYS)
+	decided = {"status": ["!=", "Requested"], "decided_on": ["<", before]}
+	unanswered = {"status": "Requested", "creation": ["<", before]}
+	for filters in (decided, unanswered):
+		for name in frappe.get_all(REQUEST, filters, pluck="name"):
+			_delete_request(name)
 
 
 # --- changing shares ------------------------------------------------------------------------------
