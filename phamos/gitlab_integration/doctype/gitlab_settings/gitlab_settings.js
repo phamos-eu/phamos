@@ -36,7 +36,9 @@ frappe.ui.form.on("GitLab Settings", {
 
 	async set_webhooks(frm) {
 		if (has_unsaved_changes(frm)) return;
-		const projects = await frappe.db.count("GitLab Project");
+		const { message: projects } = await frappe.call(
+			"phamos.gitlab_integration.doctype.gitlab_settings.gitlab_settings.count_gitlab_projects"
+		);
 		ask_before(
 			__("Set Webhooks"),
 			__("This changes the webhooks of {0} projects on {1}. They will send their events to {2}.", [
@@ -110,9 +112,8 @@ function run_gitlab_action(method, label) {
 		callback: (r) => {
 			// background actions answer {status, message}, the others a text
 			const answer = r.message?.message || r.message;
-			if (answer) {
-				frappe.msgprint({ title: label, message: frappe.utils.escape_html(answer).replace(/\n/g, "<br>") });
-			}
+			const text = answer && typeof answer === "string" ? frappe.utils.escape_html(answer) : __("Done");
+			frappe.msgprint({ title: label, message: text.replace(/\n/g, "<br>") });
 		},
 	});
 }
