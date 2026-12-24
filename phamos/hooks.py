@@ -806,7 +806,7 @@ scheduler_events = {
         "*/5 * * * *": [
             "phamos.api.personal_focus.expire_focus_sessions",
         ],
-        # Ophice: burn encounter chats whose burn notice ran out, also for closed tabs (#2057).
+        # Ophice: keep (or burn) encounter chats whose countdown ran out, also for closed tabs (#2057).
         "* * * * *": [
             "phamos.api.ophice.burn_due_encounters",
         ],
