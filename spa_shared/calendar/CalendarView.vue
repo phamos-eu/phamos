@@ -23,6 +23,8 @@
 					:disabled="loading"
 					@click="emit('refresh')"
 				/>
+				<!-- buttons of the page around it -->
+				<slot name="actions" />
 			</div>
 		</div>
 
@@ -56,6 +58,8 @@
 				:sogo-url="sogoUrl"
 				@close="emit('update:selected', '')"
 			/>
+			<!-- the page's own panel, in the place of the details -->
+			<slot v-else name="panel" :stacked="stacked" />
 		</div>
 	</div>
 </template>

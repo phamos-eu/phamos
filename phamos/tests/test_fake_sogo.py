@@ -65,7 +65,7 @@ class TestFakeSogo(FrappeTestCase):
 		self._acl(f'<set-roles user="{BEN[0]}"><PublicViewer/></set-roles>')
 		users = self._acl("<user-list/>")
 		self.assertEqual(users.status_code, 207)
-		self.assertEqual([el.text for el in ElementTree.fromstring(users.content).iter("id")], [BEN[0]])
+		self.assertEqual([el.text for el in ElementTree.fromstring(users.content).iterfind("user/id")], [BEN[0]])
 		roles = ElementTree.fromstring(self._acl(f'<roles user="{BEN[0]}"/>').content)
 		self.assertEqual([el.tag for el in roles], ["PublicViewer"])
 		self.assertEqual(

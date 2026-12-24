@@ -1,7 +1,7 @@
 # Copyright (c) 2026, phamos.eu and contributors
 # For license information, please see license.txt
 
-"""Short-lived cache of SOGo calendar slots (milestone 68, Phase 0).
+"""Short-lived cache of SOGo calendar slots (milestone 68, Phase 0) and of my rights to see them (#2480).
 
 Reading a calendar costs a CalDAV REPORT round trip, and week navigation hits the same ranges again
 and again, so the result is kept for five minutes per calendar, viewer and range. The viewer is part
@@ -48,7 +48,29 @@ def read(email: str, start: str, end: str, timeout: int = 8, refresh: bool = Fal
 	return result
 
 
+def read_my_roles(calendars: list[str], viewer: str, refresh: bool = False) -> dict[str, list[str] | None]:
+	"""`sharing.read_my_roles` with the same five-minute copy. None (no answer) is not kept."""
+	from .sharing import read_my_roles as ask_sogo
+
+	roles = {}
+	if not refresh:
+		for calendar in calendars:
+			cached = frappe.cache.get_value(_roles_key(calendar, viewer), expires=True)
+			if cached is not None:
+				roles[calendar] = cached
+	missing = [calendar for calendar in calendars if calendar not in roles]
+	for calendar, found in (ask_sogo(missing, viewer) if missing else {}).items():
+		roles[calendar] = found
+		if found is not None:
+			frappe.cache.set_value(_roles_key(calendar, viewer), found, expires_in_sec=TTL_SECONDS)
+	return roles
+
+
+def _roles_key(calendar: str, viewer: str) -> str:
+	return f"{PREFIX}:{calendar}:{viewer}:roles"
+
+
 def invalidate(email: str | None) -> None:
-	"""Forget every cached range of one calendar, for all viewers."""
+	"""Forget every cached range of one calendar and the rights to see it, for all viewers."""
 	if email:
 		frappe.cache.delete_keys(f"{PREFIX}:{email}:")

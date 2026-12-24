@@ -57,6 +57,7 @@ const GROUPS = [
 			{ what: "Week before or after", keys: ["←", "→"] },
 			{ what: "Jump to today", keys: ["T"] },
 			{ what: "Refresh", keys: ["R"] },
+			{ what: "Sharing: who sees my calendar", keys: ["S"] },
 			{ what: "Close the details", keys: ["Esc"] },
 		],
 	},

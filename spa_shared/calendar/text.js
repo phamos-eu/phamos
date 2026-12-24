@@ -62,6 +62,11 @@ export function splitLinks(value) {
 	return parts
 }
 
+/** Title of an appointment. Of a busy time SOGo tells nothing but when it is (#2480). */
+export function entryTitle(entry) {
+	return entry.busy_only ? __("Busy") : entry.title || __("No title")
+}
+
 /** What sets an appointment apart, in words. */
 export function entryFlags(entry) {
 	const flags = []

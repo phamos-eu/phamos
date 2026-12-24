@@ -7,6 +7,7 @@ EVENT Handlers
 
 from __future__ import annotations
 import threading
+import time
 from xml.etree import ElementTree
 
 import frappe
@@ -19,6 +20,7 @@ from email.utils import getaddresses
 from .client import (
 	CalDAVError,
 	CalendarNotConnected,
+	CalendarNotShared,
 	CalendarSlow,
 	CalendarUnavailable,
 	dav_password,
@@ -29,7 +31,7 @@ from .client import (
 )
 from .ics import vevent
 from .ics_read import slots_from_ics
-from . import slot_cache
+from . import sharing, slot_cache
 from ..utils import get_site_timezone
 from frappe.utils import cint, get_datetime, get_url_to_form
 
@@ -455,12 +457,16 @@ def read_slots(calendar: str, viewer: str, start: str, end: str, timeout: int = 
 
 	Each slot has `uid`, `subject`, `start` / `end` (UTC, ISO), `duration_minutes`, `slot`,
 	`description`, `location`, `all_day` with `start_date` / `end_date` (both days included, None
-	for timed ones), `private`, `free` and `cancelled`. Repeats are expanded, see `ics_read`.
+	for timed ones), `private`, `free`, `cancelled` and `busy_only` (SOGo shows the viewer date and
+	time only; subject, description and location are empty). Repeats are expanded, see `ics_read`.
+	Somebody else's calendar comes without free and cancelled appointments (#2480).
 
 	The whole request takes at most `timeout` seconds (1 to 120).
 
-	Raises CalendarNotConnected, CalendarSlow or CalendarUnavailable.
+	Raises CalendarNotConnected, CalendarNotShared, CalendarSlow or CalendarUnavailable.
 	"""
+	started = time.monotonic()
+	others = calendar.lower() != viewer.lower()
 	timeout = min(max(cint(timeout) or 30, 1), 120)
 	range_start, range_end = _utc_moment(start), _utc_moment(end)
 	if (range_end - range_start).days > MAX_SLOT_DAYS:
@@ -486,10 +492,27 @@ def read_slots(calendar: str, viewer: str, start: str, end: str, timeout: int = 
 	)
 	if response.status_code == 401:
 		raise CalendarNotConnected(_("Mailcow no longer accepts the DAV password of {0}").format(viewer))
+	if others and response.status_code in (403, 404):
+		raise CalendarNotShared(_("This calendar is not shared with you in SOGo."))
 	if response.status_code != 207:
 		frappe.log_error(title="Mailcow CalDAV REPORT Failed", message=response.text[:5000])
 		raise CalendarUnavailable(_("Mailcow calendar REPORT failed: {0}").format(response.status_code))
-	return _slots_from_multistatus(response.content, range_start, range_end)
+	slots = _slots_from_multistatus(response.content, range_start, range_end)
+	if not others:
+		return slots
+	if not slots:
+		_make_sure_it_is_shared(calendar, viewer, timeout - (time.monotonic() - started))
+	return [slot for slot in slots if not slot["free"] and not slot["cancelled"]]
+
+
+def _make_sure_it_is_shared(calendar: str, viewer: str, seconds: float):
+	"""An empty answer can also mean that the viewer has no right to see any appointment, for example
+	only the right to add some. That must not look like a free week."""
+	roles = sharing.read_my_roles([calendar], viewer, timeout=max(seconds, 1))[calendar]
+	if roles is None:
+		raise CalendarUnavailable(_("SOGo did not say whether this calendar is shared with you."))
+	if sharing.level(roles) == sharing.NONE:
+		raise CalendarNotShared(_("This calendar is not shared with you in SOGo."))
 
 
 def _utc_moment(value: str) -> datetime:
