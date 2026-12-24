@@ -5158,6 +5158,53 @@ All links of this page work on the website now.,Alle Links dieser Seite funktion
 The page is no longer shown on the website.,Die Seite wird nicht mehr auf der Webseite gezeigt.
 Broken links → Issues,Defekte Links → Issues
 "Opens, updates or closes an Issue per published page with links the website can't follow. Off without an Issue Project.","Öffnet, aktualisiert oder schließt ein Issue pro veröffentlichter Seite mit Links, denen die Webseite nicht folgen kann. Aus ohne Projekt für Issues."
+My Calendar,Mein Kalender
+Week {0},KW {0}
+Today (T),Heute (T)
+Day before (←),Tag davor (←)
+Day after (→),Tag danach (→)
+Week before (←),Woche davor (←)
+Week after (→),Woche danach (→)
+Week before or after,Woche davor oder danach
+Close the details,Details schließen
+Refresh,Aktualisieren
+Refresh (R),Aktualisieren (R)
+all day,ganztägig
+No title,Ohne Titel
+Place,Ort
+Details,Details
+Appointment details,Details zum Termin
+Private appointment,Privater Termin
+Shown as free,Als frei angezeigt
+Open in SOGo,In SOGo öffnen
+Updated just now,Gerade aktualisiert
+Updated 1 minute ago,Vor 1 Minute aktualisiert
+Updated {0} minutes ago,Vor {0} Minuten aktualisiert
+Updated at {0},Um {0} aktualisiert
+Calendar not connected,Kalender nicht verbunden
+Connect my calendar,Meinen Kalender verbinden
+You only see appointments from ERPNext.,Sie sehen nur Termine aus ERPNext.
+You see the last copy.,Sie sehen den letzten Stand.
+Mailcow is slow to answer,Mailcow antwortet langsam
+Mailcow is not answering,Mailcow antwortet nicht
+The calendar could not be loaded,Der Kalender konnte nicht geladen werden
+Could not connect your calendar,Ihr Kalender konnte nicht verbunden werden
+Please ask for 1 to {0} days.,Bitte 1 bis {0} Tage abfragen.
+You do not have permission to open the calendar.,"Sie haben keine Berechtigung, den Kalender zu öffnen."
+Your user has no mailbox to connect.,"Ihr Benutzer hat kein Postfach, das verbunden werden kann."
+Mailcow is not answering. Please try again later.,Mailcow antwortet nicht. Bitte versuchen Sie es später erneut.
+Mailcow could not connect your calendar. Please ask your administrator.,Mailcow konnte Ihren Kalender nicht verbinden. Bitte wenden Sie sich an Ihren Administrator.
+There is no mailbox {0} in Mailcow yet.,In Mailcow gibt es noch kein Postfach {0}.
+Date range too large; max {0} days,Zeitraum zu groß; höchstens {0} Tage
+Missing DAV password for {0},Kein DAV-Passwort für {0}
+Mailcow no longer accepts the DAV password of {0},Mailcow akzeptiert das DAV-Passwort von {0} nicht mehr
+Mailcow Settings have no Base URL.,In den Mailcow Settings fehlt die Base URL.
+Mailcow calendar REPORT failed: {0},Kalenderabfrage bei Mailcow fehlgeschlagen: {0}
+Mailcow did not answer within {0} seconds.,Mailcow hat nicht innerhalb von {0} Sekunden geantwortet.
+Could not connect to Mailcow CalDAV.,Keine Verbindung zu Mailcow (CalDAV).
+Invalid XML returned by Mailcow.,Mailcow hat ungültiges XML geliefert.
+Earlier appointments,Frühere Termine
+Later appointments,Spätere Termine
 You can only open your own calendar.,Sie können nur Ihren eigenen Kalender öffnen.
 This calendar is not shared with you in SOGo.,Dieser Kalender ist in SOGo nicht für Sie freigegeben.
 No DAV app password is configured for {0},Für {0} ist kein DAV-App-Passwort hinterlegt
