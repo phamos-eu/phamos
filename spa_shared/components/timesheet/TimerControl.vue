@@ -103,7 +103,7 @@ const props = defineProps({
 	// Show "Start timer" while idle. Off when the cockpit starts timers from a Create menu
 	// (requestTimerStart); running, paused and blocked states are always shown.
 	startButton: { type: Boolean, default: true },
-	// In a narrow card (Ophice's "Today" menu): a short project name at every window width, and
+	// In a narrow card (Ophice's timer menu): a short project name at every window width, and
 	// the steps open below the timer instead of as dialogs (TimerPanel).
 	narrow: { type: Boolean, default: false },
 })

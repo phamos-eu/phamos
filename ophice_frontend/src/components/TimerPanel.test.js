@@ -19,7 +19,7 @@ describe("where a step of the timer shows", () => {
 		expect(await render(undefined, false)).not.toContain("the form")
 	})
 
-	it("in the Today menu: in the card, nothing on top of the map", async () => {
+	it("in Ophice's timer menu: in the card, nothing on top of the map", async () => {
 		const html = await render(true, true)
 		expect(html).toContain("Stop timer")
 		expect(html).toContain("the form")

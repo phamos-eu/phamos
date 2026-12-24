@@ -1,4 +1,4 @@
-// The reminder of my timesheet timer on the "Today" menu (#2494): what it says now, and what its two
+// The reminder of my timesheet timer on the timer's menu (#2494): what it says now, and what its two
 // buttons do. The rules are in utils/timerReminder.js. That I was reminded stays in this browser:
 // nothing about it goes to the server.
 import { computed, onBeforeUnmount, onMounted, ref } from "vue"
@@ -26,7 +26,7 @@ function readPutAway() {
  * @param {() => object|null} options.status  my status on the map
  * @param {() => boolean} options.busy  a step of the timer is open: I am at it already
  * @param {import("vue").Ref<number>} options.tick  the clock, ms
- * @param {() => void} options.start  opens the start form
+ * @param {() => void|Promise<void>} options.start  opens the start form
  */
 export function useTimerReminder({ on, status, busy, tick, start }) {
 	const answered = ref([])
@@ -63,7 +63,7 @@ export function useTimerReminder({ on, status, busy, tick, start }) {
 		if (!wanted) return
 		// Cancelled there, it does not come back for this moment.
 		answered.value = [...answered.value, key]
-		if (wanted === "start") start()
+		if (wanted === "start") await start()
 		else await requestTimerStop()
 	}
 

@@ -1,4 +1,4 @@
-// When the "Today" menu reminds me of my timesheet timer (#2494), without Vue. It only ever says
+// When the timer's menu reminds me of my timesheet timer (#2494), without Vue. It only ever says
 // something; starting, pausing and stopping take a click.
 import { secondsBetween } from "@spa/utils/focusRules.js"
 import { liveElapsed } from "@spa/utils/timerClock.js"
