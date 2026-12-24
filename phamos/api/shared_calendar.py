@@ -7,7 +7,8 @@ Mailcow (SOGo) is the master. Appointments come from there through the five-minu
 always with the login of the person looking, and are never stored in the database. ERPNext Events
 that are not in SOGo are added, so nothing is missing while a calendar is not connected.
 
-So far only my own calendar, read-only (#2479).
+So far only my own calendar, read-only (#2479). Who may see whose calendar, and asking for it, is in
+`calendar_access` (#2480).
 """
 
 from __future__ import annotations
@@ -71,6 +72,8 @@ def get_my_calendar(start: str, end: str, refresh: int = 0) -> dict:
 		dict: `entries` in order of time; `available` says whether they include my Mailcow
 		calendar, and if not `reason` is "not_connected", "slow" or "down". `updated_at` is the
 		time of the Mailcow copy and `sogo_url` my calendar in SOGo; both None without one.
+		`sharing` is None while the site doesn't show colleagues' calendars, else `requests` in it
+		is the number of people waiting for my answer (`phamos.api.calendar_access`).
 		Times are in the site's time zone, like every Frappe datetime.
 	"""
 	_only_cockpit_users()
@@ -92,6 +95,7 @@ def get_my_calendar(start: str, end: str, refresh: int = 0) -> dict:
 		"reason": reason,
 		"updated_at": _site_string(datetime.fromtimestamp(read_at, pytz.UTC)) if read_at else None,
 		"sogo_url": None if reason == "not_connected" else _sogo_url(mailbox),
+		"sharing": _sharing(mailbox),
 	}
 
 
@@ -127,6 +131,14 @@ def _only_cockpit_users():
 def _my_mailbox() -> str | None:
 	"""The session user's own mailbox; Administrator has none."""
 	return None if frappe.session.user in ("Administrator", "Guest") else frappe.session.user
+
+
+def _sharing(mailbox: str | None) -> dict | None:
+	from phamos.api import calendar_access  # it needs this module too
+
+	if not mailbox or not calendar_access.is_switched_on():
+		return None
+	return {"requests": calendar_access.count_open_requests()}
 
 
 def _user_timezone():
@@ -251,6 +263,7 @@ def _entry_from_slot(slot: dict, event) -> dict:
 		location=slot["location"],
 		record=_record(event) if event else None,
 		in_mailcow=True,
+		busy_only=slot.get("busy_only", False),
 		**{key: slot[key] for key in ("all_day", "start_date", "end_date", "private", "free", "cancelled")},
 	)
 
@@ -293,6 +306,7 @@ def _entries_from_event(event, start: datetime, end: datetime) -> list[dict]:
 				private=False,
 				free=False,
 				cancelled=False,
+				busy_only=False,
 			)
 		)
 	return entries
