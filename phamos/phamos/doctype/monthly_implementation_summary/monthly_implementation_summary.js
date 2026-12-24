@@ -197,7 +197,7 @@ function _mis_qty_text(qty, uom, precision) {
 // "56 h · 7 Arbeitstag" on a day line, "4 h" on an hour line, "3 Nos" on a line that is no time
 function _mis_open_text(row) {
 	if (!row.counts_as_hours) return _mis_qty_text(row.remaining_qty, row.uom, 3);
-	const hours = __("{0} h", [format_number(row.remaining_hours, null, 2)]);
+	const hours = _mis_qty_text(row.remaining_hours, "h", 2);
 	return row.hours_factor === 1 ? hours : `${hours} · ${_mis_qty_text(row.remaining_qty, row.uom, 3)}`;
 }
 
@@ -275,7 +275,8 @@ function _mis_show_create_dn_dialog(frm) {
 
 			const dialog = new frappe.ui.Dialog({
 				title: __("Create Delivery Note(s)"),
-				size: "large",
+				// extra-large: "Open on SO" and "On Delivery Note" show hours and days without cutting them off
+				size: "extra-large",
 				fields: [
 					{
 						fieldname: "project",
@@ -300,18 +301,19 @@ function _mis_show_create_dn_dialog(frm) {
 						data: state.rows_data,
 						get_data: () => state.rows_data,
 						fields: [
-							{ fieldname: "sales_order", fieldtype: "Link", options: "Sales Order", label: __("Sales Order"), in_list_view: 1, read_only: 1, columns: 2 },
+							{ fieldname: "sales_order", fieldtype: "Link", options: "Sales Order", label: __("Sales Order"), in_list_view: 1, read_only: 1, columns: 1 },
 							{ fieldname: "so_detail", fieldtype: "Data", label: __("Sales Order Item"), hidden: 1 },
 							{ fieldname: "item_name", fieldtype: "Data", label: __("Item"), in_list_view: 1, read_only: 1, columns: 2 },
-							{ fieldname: "open_text", fieldtype: "Data", label: __("Open on SO"), in_list_view: 1, read_only: 1, columns: 2 },
+							{ fieldname: "open_text", fieldtype: "Data", label: __("Open on SO"), in_list_view: 1, read_only: 1, columns: 3 },
 							{
 								fieldname: "hours", fieldtype: "Float", label: __("Hours to Deliver"), in_list_view: 1, precision: 2, columns: 2,
-								// Show at once what the hours become on the Delivery Note (#2412)
+								// Show at once what the hours become on the Delivery Note (#2412). Frappe keeps one
+								// change handler per grid column, bound to the first row edited, so `this.doc` can be
+								// another row: refresh every row, the value is already in the row's data.
 								onchange: function() {
-									if (!this.doc) return;
-									this.doc.hours = flt(this.get_value(), 2);
-									this.doc.dn_qty_text = _mis_dn_qty_text(this.doc);
-									this.grid_row && this.grid_row.refresh_field("dn_qty_text");
+									const grid = dialog.fields_dict.allocations.grid;
+									state.rows_data.forEach(row => { row.dn_qty_text = _mis_dn_qty_text(row); });
+									(grid.grid_rows || []).forEach(grid_row => grid_row.refresh_field("dn_qty_text"));
 								},
 							},
 							{ fieldname: "dn_qty_text", fieldtype: "Data", label: __("On Delivery Note"), in_list_view: 1, read_only: 1, columns: 2 },
