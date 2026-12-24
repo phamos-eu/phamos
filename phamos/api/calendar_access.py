@@ -12,9 +12,8 @@ and people who have them are never touched.
 A calendar is named by its mailbox, for a person also the user id. Everything here is off until
 "Show Colleagues' Calendars" is ticked in Mailcow Settings.
 
-For the pages that show other people's calendars (#2481): `require_colleagues_calendars` first, then
-`get_levels` for what I may see and `slot_cache.read` for the appointments. For mailboxes of teams
-(#2482): `calendars_decided_by` and `_deciders` say who decides.
+The pages that show other people's calendars read them through `people_calendars` (#2481). For
+mailboxes of teams (#2482): `calendars_decided_by` and `_deciders` say who decides.
 """
 
 from __future__ import annotations
@@ -26,6 +25,7 @@ from frappe import _
 from frappe.query_builder import DocType
 from frappe.utils import add_days, cint, escape_html, now_datetime
 
+from phamos.api.personal_cockpit import check_app_permission
 from phamos.api.shared_calendar import _my_mailbox, _only_cockpit_users, _sogo_url
 from phamos.mailcow_integration.caldav import sharing, slot_cache
 from phamos.mailcow_integration.caldav.client import (
@@ -54,6 +54,12 @@ SHARING_PAGE = "/personal-cockpit/calendar?sharing=1"
 
 def is_switched_on() -> bool:
 	return bool(cint(frappe.db.get_single_value("Mailcow Settings", "show_colleagues_calendars")))
+
+
+def shows_colleagues_calendars() -> bool:
+	"""Whether the session user gets to see anything about other people's calendars. The same rules
+	as `require_colleagues_calendars`, for pages that leave it out otherwise."""
+	return is_switched_on() and bool(_my_mailbox()) and check_app_permission()
 
 
 def require_colleagues_calendars() -> str:
@@ -267,6 +273,13 @@ def get_levels(calendars: list[str], refresh: bool = False) -> dict[str, dict]:
 		roles = slot_cache.read_my_roles(calendars, mailbox, refresh=refresh)
 	except CalendarUnavailable:
 		roles = {}
+	return describe_levels(calendars, mailbox, roles)
+
+
+def describe_levels(
+	calendars: list[str], mailbox: str, roles: dict[str, list[str] | None]
+) -> dict[str, dict]:
+	"""`get_levels` for rights that are known already."""
 	asked = set(frappe.get_all(REQUEST, {"requested_by": mailbox, "status": "Requested"}, pluck="calendar"))
 	return {
 		calendar: {

@@ -96,7 +96,7 @@ def list_shares(calendar: str) -> dict[str, list[str]]:
 
 def read_roles(calendar: str, people: list[str]) -> dict[str, list[str]]:
 	"""The rights these people have in effect, with the owner's login."""
-	answers = _ask(calendar, [(calendar, f"<roles user={quoteattr(person)}/>") for person in people])
+	answers = _ask(calendar, [(calendar, _roles_of(person)) for person in people])
 	return {person: _names(answer) for person, answer in zip(people, answers, strict=True)}
 
 
@@ -104,15 +104,23 @@ def read_my_roles(
 	calendars: list[str], viewer: str, timeout: float | None = None
 ) -> dict[str, list[str] | None]:
 	"""My own rights in other people's calendars, with my login. None: SOGo gave no answer."""
-	questions = [(calendar, f"<roles user={quoteattr(viewer)}/>") for calendar in calendars]
-	roles = {}
+	questions = [(calendar, _roles_of(viewer)) for calendar in calendars]
 	answers = _ask(viewer, questions, keep_errors=True, timeout=timeout)
-	for calendar, answer in zip(calendars, answers, strict=True):
-		if isinstance(answer, CalendarNotShared):
-			roles[calendar] = []
-		else:
-			roles[calendar] = None if isinstance(answer, Exception) else _names(answer)
-	return roles
+	return {calendar: _my_names(answer) for calendar, answer in zip(calendars, answers, strict=True)}
+
+
+def ask_my_roles(session, url: str, auth: tuple[str, str], timeout: float):
+	"""The question of `read_my_roles` for one calendar's address, to run in a thread (#2481)."""
+	return _post(url, auth, _roles_of(auth[0]), session, timeout)
+
+
+def my_roles(request, viewer: str) -> tuple[list[str] | None, CalendarUnavailable | None]:
+	"""What the Future of `ask_my_roles` has brought: my rights, or None and why there is no answer."""
+	answer = _answer(request, viewer)
+	if isinstance(answer, CalendarNotConnected):
+		raise answer
+	roles = _my_names(answer)
+	return roles, answer if roles is None else None
 
 
 def set_roles(calendar: str, people: list[str], roles) -> None:
@@ -121,6 +129,16 @@ def set_roles(calendar: str, people: list[str], roles) -> None:
 	if people:
 		names = "".join(f"<{role}/>" for role in roles)
 		_ask(calendar, [(calendar, f"<set-roles users={quoteattr(','.join(people))}>{names}</set-roles>")])
+
+
+def _roles_of(person: str) -> str:
+	return f"<roles user={quoteattr(person)}/>"
+
+
+def _my_names(answer) -> list[str] | None:
+	if isinstance(answer, CalendarNotShared):
+		return []
+	return None if isinstance(answer, Exception) else _names(answer)
 
 
 def _names(answer) -> list[str]:
@@ -162,9 +180,9 @@ def _ask(
 	return answers
 
 
-def _post(url: str, auth: tuple[str, str], command: str):
+def _post(url: str, auth: tuple[str, str], command: str, session=requests, timeout: float = TIMEOUT):
 	"""One request. Runs in a thread of its own, so nothing of frappe may be used here."""
-	return requests.post(
+	return session.post(
 		url,
 		auth=auth,
 		headers={"Content-Type": "application/xml; charset=utf-8"},
@@ -172,7 +190,7 @@ def _post(url: str, auth: tuple[str, str], command: str):
 			'<?xml version="1.0" encoding="utf-8"?>'
 			f'<acl-query xmlns="urn:inverse:params:xml:ns:inverse-dav">{command}</acl-query>'
 		).encode(),
-		timeout=TIMEOUT,
+		timeout=timeout,
 		allow_redirects=False,
 	)
 
