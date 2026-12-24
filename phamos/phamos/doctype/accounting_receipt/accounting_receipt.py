@@ -250,6 +250,7 @@ def send_to_datev(accounting_receipt_name):
 	if not frappe.db.exists("Accounting Receipt", accounting_receipt_name):
 		return {"ok": False, "message": _("Accounting Receipt not found")}
 	
+	frappe.has_permission("Accounting Receipt", "write", doc=accounting_receipt_name, throw=True)
 	doc = frappe.get_doc("Accounting Receipt", accounting_receipt_name)
 
 	# before the e-mail is queued: marking the receipt as sent afterwards would be too late to stop it
@@ -387,6 +388,7 @@ def get_datev_send_info(accounting_receipt_name):
 	if not frappe.db.exists("Accounting Receipt", accounting_receipt_name):
 		return {"ok": False, "message": _("Accounting Receipt not found")}
 	
+	frappe.has_permission("Accounting Receipt", "read", doc=accounting_receipt_name, throw=True)
 	doc = frappe.get_doc("Accounting Receipt", accounting_receipt_name)
 	
 	# Determine recipient

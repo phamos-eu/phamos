@@ -18,7 +18,8 @@ from phamos.api import accounting_spa
 from phamos.api import issue_chat
 from phamos.api import personal_cockpit as pc
 from phamos.api import personal_receipts as pr
-from phamos.phamos.doctype.accounting_receipt import mistral_pdf
+from phamos.phamos.doctype.accounting_receipt import accounting_receipt as receipt_module
+from phamos.phamos.doctype.accounting_receipt import data_extract, mistral_pdf
 from phamos.setup.employee_supplier import ensure_employee_supplier_field
 from phamos.tests.test_employee_supplier import make_supplier
 from phamos.tests.test_personal_checkin import _ensure_employee, _ensure_user
@@ -480,6 +481,46 @@ class TestRevokeReceipt(ReceiptCase):
 
 
 @skipUnless("raven" in frappe.get_installed_apps(), "Raven is not installed")
+class TestReceiptAccess(ReceiptCase):
+	"""Ways around the cockpit's own checks."""
+
+	def setUp(self):
+		super().setUp()
+		frappe.set_user(ME)
+		self.receipt = pr.hand_in("access.pdf", blank_pdf(), "")["receipt"]
+		self.addCleanup(frappe.set_user, "Administrator")
+
+	def test_the_employee_is_never_read_from_a_pdf(self):
+		frappe.set_user("Administrator")
+		mine = frappe.db.get_value(pr.DOCTYPE, self.receipt, "employee")
+		theirs = pr._employee(OTHER)
+		data_extract.update_accounting_receipt_from_extracted(
+			self.receipt, {"employee": theirs, "Employee": theirs, "supplier_reference": "R-1"}
+		)
+		self.assertEqual(
+			frappe.db.get_value(pr.DOCTYPE, self.receipt, ["employee", "supplier_reference"]), (mine, "R-1")
+		)
+
+	def test_desk_methods_need_permission_on_the_receipt(self):
+		for user in (OTHER, ME):
+			frappe.set_user(user)
+			for call in (
+				lambda: data_extract.apply_extracted_data(self.receipt, {"employee": pr._employee(OTHER)}),
+				lambda: mistral_pdf.extract_from_pdf_for_review(self.receipt),
+				lambda: mistral_pdf.extract_from_pdf_now(self.receipt),
+				lambda: receipt_module.send_to_datev(self.receipt),
+				lambda: receipt_module.get_datev_send_info(self.receipt),
+			):
+				self.assertRaises(frappe.PermissionError, call)
+
+	def test_i_cannot_delete_or_publish_the_file(self):
+		file = frappe.get_doc("File", {"attached_to_doctype": pr.DOCTYPE, "attached_to_name": self.receipt})
+		for ptype in ("write", "delete"):
+			self.assertFalse(file.has_permission(ptype))
+		self.assertRaises(frappe.PermissionError, frappe.delete_doc, "File", file.name)
+		self.assertTrue(pr.get_my_receipt(self.receipt)["file"])
+
+
 class TestReceiptChat(ReceiptCase):
 	"""One Raven chat per receipt, for the employee and accounting (phamos/phamos#2300)."""
 
@@ -563,6 +604,49 @@ class TestReceiptChat(ReceiptCase):
 		doc = self._hand_in("Two nights")
 		self.assertIsNone(self._channel(doc))
 		self.assertEqual([c["text"] for c in pc.get_my_receipt(doc.name)["comments"]], ["Two nights"])
+
+	def _own_channel(self, **values):
+		channel = frappe.get_doc(
+			{"doctype": "Raven Channel", "channel_name": "planted", "type": "Private", "workspace": self.WORKSPACE, **values}
+		)
+		channel.flags.do_not_add_member = True
+		return channel
+
+	def test_nobody_can_plant_the_chat_of_a_receipt(self):
+		doc = self._hand_in("")
+		link = {"linked_doctype": pr.DOCTYPE, "linked_document": doc.name}
+		with self.assertRaises(frappe.PermissionError):
+			self._own_channel(**link).insert(ignore_permissions=True)
+		channel = self._own_channel().insert(ignore_permissions=True)
+		channel.update(link)
+		with self.assertRaises(frappe.PermissionError):
+			channel.save(ignore_permissions=True)
+		self.assertIsNone(self._channel(doc))
+
+	def test_the_chat_cannot_be_opened_up(self):
+		doc = self._hand_in("Hello")
+		for change in ({"type": "Public"}, {"linked_document": None, "linked_doctype": None}):
+			channel = frappe.get_doc("Raven Channel", self._channel(doc).name)
+			channel.update(change)
+			with self.assertRaises(frappe.PermissionError):
+				channel.save(ignore_permissions=True)
+		channel = frappe.get_doc("Raven Channel", self._channel(doc).name)
+		channel.channel_description = "Still editable"
+		channel.save(ignore_permissions=True)
+
+	def test_a_corrected_employee_changes_who_is_in_the_chat(self):
+		doc = self._hand_in("Hello")
+		self.assertIn(ME, issue_chat.channel_member_users(self._channel(doc)))
+		frappe.set_user("Administrator")
+		doc.reload()
+		doc.employee = pr._employee(OTHER)
+		doc.save()
+		self.assertNotIn(ME, issue_chat.channel_member_users(self._channel(doc)))
+
+	def test_accounting_can_start_the_chat_when_the_employee_left(self):
+		doc = self._hand_in("")
+		with patch.object(pr, "_employee", return_value=None):
+			self.assertNotIn(ME, issue_chat._receipt_users(doc))
 
 	def test_a_comment_nobody_would_read_in_the_chat_stays_a_comment(self):
 		with patch.object(issue_chat, "receipt_accountants", return_value=[]):

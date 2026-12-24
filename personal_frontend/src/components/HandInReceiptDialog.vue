@@ -61,7 +61,7 @@ const saving = ref(false)
 const open = computed(() => props.files.length > 0)
 // Otherwise the dialog focuses its first button, and Enter would close it.
 watch(commentBox, (box) => box && setTimeout(() => box.querySelector("textarea")?.focus(), 50))
-const ready = computed(() => rows.value.filter((row) => !row.problem))
+const ready = computed(() => rows.value.filter((row) => !row.problem || row.retry))
 
 watch(
 	() => props.files,
@@ -83,6 +83,8 @@ async function handIn() {
 	const receipts = []
 	// one after the other, so the same file chosen twice is noticed
 	for (const row of ready.value) {
+		row.problem = null
+		row.retry = false
 		try {
 			const result = await handInFile(row.file, comment.value)
 			if (result.receipt) {
@@ -94,6 +96,7 @@ async function handIn() {
 			}
 		} catch (e) {
 			row.problem = e?.message || __("Could not hand in the file")
+			row.retry = true // a lost connection: "Hand in" tries again
 		}
 	}
 	saving.value = false

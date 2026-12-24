@@ -163,6 +163,8 @@ def _record_users(doc):
 def _receipt_users(doc):
 	"""The employee whose receipt it is, and accounting (receipt_accountants)."""
 	employee_user = doc.employee and frappe.db.get_value("Employee", doc.employee, "user_id")
+	if employee_user and not _can_read(RECEIPT, doc.name, employee_user):
+		employee_user = None  # left the company, or the page is switched off
 	accounting = [user for user in receipt_accountants(doc) if user != employee_user]
 	return ([employee_user] if employee_user else []) + accounting
 
@@ -611,6 +613,7 @@ def _create_channel(doc, name=None, description=None):
 	)
 	# Members are added by _ensure_members, with the creator as admin.
 	channel.flags.do_not_add_member = True
+	channel.flags.record_chat = True  # see guard_receipt_channel
 	try:
 		channel.insert(ignore_permissions=True)
 	except frappe.DuplicateEntryError:
@@ -777,6 +780,8 @@ def on_record_update(doc, method=None):
 	if doc.doctype not in CHAT_DOCTYPES:
 		return
 	before = doc.get_doc_before_save()
+	if doc.doctype == RECEIPT and before and before.employee and before.employee != doc.employee:
+		_remove_former_employee(doc, before.employee)
 	if not before or before.status == doc.status or not is_enabled():
 		return
 	channel = find_channel(doc.doctype, doc.name)
@@ -794,6 +799,34 @@ def on_record_update(doc, method=None):
 			_set_archived(channel.name, True)
 	except Exception:
 		frappe.log_error(title=f"Record chat: could not follow the status of {doc.doctype} {doc.name}")
+
+
+def _remove_former_employee(doc, employee):
+	"""Accounting corrected whose receipt it is: the person named before leaves the chat. Not in a
+	try: the save must not go through while they could still read along."""
+	user = frappe.db.get_value("Employee", employee, "user_id")
+	channel = user and not _can_read(RECEIPT, doc.name, user) and find_channel(RECEIPT, doc.name)
+	if channel:
+		_remove_members(channel, [user])
+
+
+def guard_receipt_channel(doc, method=None):
+	"""Raven Channel validate: only this module links a channel to a receipt, and it stays private.
+
+	Raven lets a channel's admin edit every field. Someone could otherwise link their own channel to a
+	receipt that has no chat yet, and read along once the employee or accounting starts it (#2300).
+	"""
+	before = doc.get_doc_before_save()
+	was_receipt = bool(before) and before.linked_doctype == RECEIPT
+	if doc.linked_doctype != RECEIPT and not was_receipt:
+		return
+	same_link = (
+		was_receipt
+		and doc.linked_doctype == RECEIPT
+		and doc.linked_document == before.linked_document
+	)
+	if doc.type != "Private" or not (same_link or doc.flags.record_chat):
+		frappe.throw(_("The chat of a receipt is private and stays with its receipt."), frappe.PermissionError)
 
 
 def on_receipt_revoked(name):
