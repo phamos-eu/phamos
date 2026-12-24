@@ -25,6 +25,7 @@ SKIP_FIELDNAMES = {
 	"title",  # email subject / inbox; do not overwrite from PDF or AI extract
 	"is_paid",  # payment status: not from supplier PDF / AI
 	"total_billing_hours",  # timesheet billing: not from supplier PDF / AI
+	"employee", "uploaded_by",  # who handed it in decides who may see it (#2297): never read from a PDF
 }
 
 
@@ -307,6 +308,7 @@ def apply_extracted_data(accounting_receipt_name, extracted_data):
 	API: Apply extracted key-value data to an Accounting Receipt.
 	extracted_data can be a JSON string or dict.
 	"""
+	frappe.has_permission(DOCTYPE, "write", doc=accounting_receipt_name, throw=True)
 	if isinstance(extracted_data, str):
 		extracted_data = json.loads(extracted_data)
 	return update_accounting_receipt_from_extracted(accounting_receipt_name, extracted_data)

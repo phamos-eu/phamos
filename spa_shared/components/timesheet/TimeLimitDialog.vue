@@ -1,5 +1,5 @@
 <template>
-	<Dialog
+	<TimerPanel
 		:model-value="modelValue"
 		:options="{ title: __('Implementation time limit reached'), size: 'md' }"
 		@update:model-value="emit('update:modelValue', $event)"
@@ -31,7 +31,7 @@
 				</p>
 			</div>
 		</template>
-	</Dialog>
+	</TimerPanel>
 </template>
 
 <script setup>
@@ -39,6 +39,7 @@ import { computed, ref } from "vue"
 import { call } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
 import spaConfig from "@/config"
+import TimerPanel from "./TimerPanel.vue"
 
 const props = defineProps({
 	modelValue: { type: Boolean, default: false },

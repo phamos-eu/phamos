@@ -433,6 +433,7 @@ export function useMapCamera({
 		setZoom,
 		zoomBy,
 		centerOn,
+		visible,
 		toView,
 		place,
 		fit,

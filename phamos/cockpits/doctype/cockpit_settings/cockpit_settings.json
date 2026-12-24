@@ -35,6 +35,7 @@
   "personal_cockpit_section",
   "personal_ideas_show_author",
   "personal_ideas_ai_suggestions",
+  "personal_accounting_receipts",
   "project_management_spa_tab",
   "project_management_open_cockpit",
   "project_management_window_section",
@@ -337,6 +338,13 @@
    "fieldname": "personal_ideas_ai_suggestions",
    "fieldtype": "Check",
    "label": "Suggest Related Ideas with AI"
+  },
+  {
+   "default": "0",
+   "description": "Employees see their own Accounting Receipts in the Personal Cockpit, with the status accounting works with. Off: the page and its data are not available. Turn on only once the privacy questions of phamos/phamos#2295 are answered.",
+   "fieldname": "personal_accounting_receipts",
+   "fieldtype": "Check",
+   "label": "Accounting Receipts in the Personal Cockpit"
   },
   {
    "fieldname": "project_management_spa_tab",

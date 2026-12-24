@@ -9,6 +9,7 @@ import frappe
 from frappe import _
 from frappe.utils import cstr, get_files_path
 
+from .accounting_receipt import REVOKED, ReceiptRevokedError
 from .data_extract import (
 	get_extraction_key_map,
 	get_extractable_fields_meta,
@@ -174,6 +175,8 @@ def extract_from_pdf_and_update_ar(accounting_receipt_name):
 	"""
 	try:
 		doc = frappe.get_doc("Accounting Receipt", accounting_receipt_name)
+		if doc.status == REVOKED:
+			return {"ok": False, "reason": "revoked"}
 		attachment_url = doc.get("attachment")
 		if not attachment_url:
 			return {"ok": False, "reason": "no_attachment"}
@@ -215,6 +218,9 @@ def extract_from_pdf_and_update_ar(accounting_receipt_name):
 		)
 		result = update_accounting_receipt_from_extracted(accounting_receipt_name, extracted)
 		return {"ok": True, "updated": result.get("updated", []), "skipped": result.get("skipped", [])}
+	except ReceiptRevokedError:
+		# the employee took it back while the PDF was read: nothing went wrong
+		return {"ok": False, "reason": "revoked"}
 	except Exception as e:
 		tb = frappe.get_traceback()
 		frappe.log_error(title=_("Data extract from PDF failed"), message=tb)
@@ -351,6 +357,7 @@ def extract_from_pdf_for_review(accounting_receipt_name):
 	Extract data from PDF and return it for user review (no update).
 	Returns { ok, extracted, fields } where fields = [ { fieldname, label, fieldtype, value } ] for the dialog.
 	"""
+	frappe.has_permission("Accounting Receipt", "write", doc=accounting_receipt_name, throw=True)
 	extracted, err = _extract_from_pdf_only(accounting_receipt_name)
 	if err:
 		if err.get("reason") == "error":
@@ -366,6 +373,7 @@ def extract_from_pdf_now(accounting_receipt_name):
 	Run PDF extraction synchronously and return result (for debugging / manual "Extract from PDF" button).
 	Returns dict with ok, reason, updated, skipped, and on error: message or traceback.
 	"""
+	frappe.has_permission("Accounting Receipt", "write", doc=accounting_receipt_name, throw=True)
 	result = extract_from_pdf_and_update_ar(accounting_receipt_name)
 	# If exception was logged, include link to Error Log
 	if not result.get("ok") and result.get("reason") == "error":
