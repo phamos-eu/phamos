@@ -21,8 +21,7 @@
 		</Button>
 		<div
 			v-if="open"
-			class="absolute left-0 z-50 w-40 rounded-lg border border-outline-gray-2 bg-surface-white p-1 text-sm text-ink-gray-9 shadow-xl"
-			:class="up ? 'bottom-full mb-1' : 'top-full mt-1'"
+			class="absolute left-0 top-full z-50 mt-1 w-40 rounded-lg border border-outline-gray-2 bg-surface-white p-1 text-sm text-ink-gray-9 shadow-xl"
 			role="menu"
 			data-testid="go-to-menu"
 		>
@@ -50,8 +49,6 @@ import { __ } from "@spa/utils/i18n.js"
 
 const props = defineProps({
 	disabled: { type: Boolean, default: false },
-	/** Open the menu above the button (the selection bar sits at the bottom). */
-	up: { type: Boolean, default: false },
 	/** The button's text; "Go to" when empty (#2448: "Go to their flag"). */
 	label: { type: String, default: "" },
 })

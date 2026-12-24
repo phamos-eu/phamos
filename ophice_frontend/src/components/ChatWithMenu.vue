@@ -1,81 +1,71 @@
 <template>
-	<!-- Chat with someone (#2063): our direct message, or the channels we share, in the chat box
-	     over the map (#2467). -->
+	<!-- Everything for one person (PM, 2026-12-23: no bar at the bottom any more): go to them, meet,
+	     chat (#2063), their day (#2481), and every chat we share (#2468); chats open in the box over the map (#2467). -->
 	<div
 		ref="root"
-		class="fixed w-72 rounded-xl border border-outline-gray-2 bg-surface-white p-2 text-sm text-ink-gray-9 shadow-2xl"
+		class="fixed w-[22rem] rounded-xl border border-outline-gray-2 bg-surface-white p-2 text-sm text-ink-gray-9 shadow-2xl outline-none"
 		:style="position"
 		role="dialog"
 		:aria-label="__('Chat with {0}', [person.full_name])"
 		data-testid="chat-with"
 		tabindex="-1"
-		@keydown.esc.stop.prevent="$emit('close')"
+		@keydown.esc.stop.prevent="dismiss"
 	>
 		<div class="flex items-center gap-2 px-1.5 pb-2">
 			<UserAvatar :name="person.user" :label="person.full_name" :image="person.user_image" size="sm" />
 			<span class="min-w-0 flex-1 truncate font-medium">{{ person.full_name }}</span>
-			<button type="button" class="rounded p-0.5 text-ink-gray-5 hover:bg-surface-gray-2" :title="__('Close')" @click="$emit('close')">
+			<button type="button" class="rounded p-0.5 text-ink-gray-5 hover:bg-surface-gray-2" :title="__('Close')" @click="dismiss">
 				<FeatherIcon name="x" class="h-4 w-4" />
 			</button>
 		</div>
-		<!-- Find people (PM, 2026-11-22): go to them, or call them to a meeting point. -->
-		<div v-if="onMap" class="flex items-center gap-1.5 px-1.5 pb-2" data-testid="chat-with-actions">
-			<GoToButton @go="(mode) => $emit('go', mode)" />
-			<!-- Guests get no meeting point: they have their own invite (#2084). -->
-			<Button v-if="!person.guest" size="sm" variant="subtle" :title="__('Set a meeting point for the two of you')" class="whitespace-nowrap" data-testid="meeting-point" @click="$emit('pin')">
+		<!-- Find people (PM, 2026-11-22): go to them, or call them to a meeting point. Not here
+		     (#2448): their flag is where to find them; Go to flies next to it. -->
+		<div class="flex flex-wrap items-center gap-1.5 px-1.5 pb-2" data-testid="chat-with-actions">
+			<GoToButton v-if="onMap" @go="(mode) => $emit('go', mode)" />
+			<GoToButton v-else-if="flag" :label="__('Go to their flag')" data-testid="chat-with-flag" @go="(mode) => $emit('flag', mode)" />
+			<!-- Our direct message, or another chat of the two of us for a separate topic. -->
+			<span class="flex items-center">
+				<Button size="sm" variant="subtle" class="whitespace-nowrap rounded-r-none" :title="__('Direct message')" data-testid="chat-with-dm" @click="act('open-dm')">
+					<template #prefix><FeatherIcon name="message-circle" class="h-3.5 w-3.5" /></template>
+					{{ __("Chat") }}
+				</Button>
+				<Button
+					size="sm"
+					variant="subtle"
+					class="rounded-l-none border-l border-outline-gray-2"
+					:title="__('New chat: another chat with the same people, for a separate topic')"
+					:aria-label="__('New chat')"
+					data-testid="chat-with-new"
+					@click="act('new-chat')"
+				>
+					<FeatherIcon name="plus" class="h-3.5 w-3.5" />
+				</Button>
+			</span>
+			<!-- Also for someone not on the map: they see the pin when they are here again. Guests have
+			     their own dialog and invite (#2084). -->
+			<Button size="sm" variant="subtle" :title="__('Set a meeting point for the two of you')" class="whitespace-nowrap" data-testid="meeting-point" @click="$emit('pin')">
 				<template #prefix><FeatherIcon name="map-pin" class="h-3.5 w-3.5" /></template>
 				{{ __("Meeting point") }}
 			</Button>
 		</div>
-		<!-- Not here (#2448): their flag is where to find them; Go to flies next to it. -->
-		<div v-else-if="flag" class="flex items-center gap-1.5 px-1.5 pb-2" data-testid="chat-with-flag">
-			<GoToButton :label="__('Go to their flag')" @go="(mode) => $emit('flag', mode)" />
-		</div>
+		<CalendarStrip v-if="calendars" :person="person" @open="act('open-calendar')" />
 		<div v-if="person.working_on" class="px-1.5 pb-2">
 			<p class="pb-1 text-xs font-medium text-ink-gray-5">{{ __("Working on") }}</p>
 			<WorkingOnCard :card="person.working_on" />
 		</div>
-		<p v-if="loading" class="px-1.5 py-1 text-xs text-ink-gray-5">{{ __("Loading…") }}</p>
-		<p v-else-if="error" class="px-1.5 py-1 text-xs text-ink-red-4">{{ error }}</p>
-		<template v-else>
-			<button
-				type="button"
-				class="flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left hover:bg-surface-gray-2"
-				data-testid="chat-with-dm"
-				@click="openDm"
-			>
-				<FeatherIcon name="message-circle" class="h-4 w-4 flex-shrink-0 text-ink-gray-6" />
-				<span class="min-w-0 flex-1 truncate">{{ options?.dm ? __("Direct message") : __("New direct message") }}</span>
-				<span v-if="options?.dm?.last_message_at" class="flex-shrink-0 text-xs text-ink-gray-5">{{ ago(options.dm.last_message_at) }}</span>
-			</button>
-			<template v-if="options?.chats?.length">
-				<p class="px-1.5 pb-0.5 pt-2 text-xs font-medium text-ink-gray-5">{{ __("Recent chats together") }}</p>
-				<!-- In the chat box over the map (#2467), not in a new Raven tab. -->
-				<button
-					v-for="chat in options.chats"
-					:key="chat.url"
-					type="button"
-					class="flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left hover:bg-surface-gray-2"
-					data-testid="chat-with-channel"
-					@click="openChannel(chat)"
-				>
-					<FeatherIcon :name="chat.type === 'Private' ? 'lock' : 'hash'" class="h-4 w-4 flex-shrink-0 text-ink-gray-6" />
-					<span class="min-w-0 flex-1 truncate">{{ chat.label }}</span>
-					<span v-if="chat.last_message_at" class="flex-shrink-0 text-xs text-ink-gray-5">{{ ago(chat.last_message_at) }}</span>
-				</button>
-			</template>
-		</template>
+		<SharedChats :users="[person.user]" @open="(channel) => act('open-channel', channel)" />
 	</div>
 </template>
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from "vue"
-import { Button, call, FeatherIcon } from "frappe-ui"
+import { Button, FeatherIcon } from "frappe-ui"
+import CalendarStrip from "./CalendarStrip.vue"
 import GoToButton from "./GoToButton.vue"
 import UserAvatar from "@spa/components/UserAvatar.vue"
+import SharedChats from "./SharedChats.vue"
 import WorkingOnCard from "./WorkingOnCard.vue"
 import { __ } from "@spa/utils/i18n.js"
-import { relativeTime } from "../utils/ophiceTime.js"
 
 const props = defineProps({
 	/** { user, full_name, user_image } */
@@ -86,40 +76,30 @@ const props = defineProps({
 	onMap: { type: Boolean, default: false },
 	/** Their flag (#2129) when their chip is not on the map: Go to flies next to it (#2448). */
 	flag: { type: Object, default: null },
+	/** Calendars of colleagues can be shown here (#2481) */
+	calendars: { type: Boolean, default: false },
 })
-const emit = defineEmits(["close", "go", "pin", "flag", "open-dm", "open-channel"])
+const emit = defineEmits(["close", "dismiss", "go", "pin", "flag", "open-dm", "new-chat", "open-channel", "open-calendar"])
 
-const API = "phamos.api.ophice"
 const root = ref(null)
-const options = ref(null)
-const loading = ref(true)
-const error = ref("")
+// As high as it is right now: the list of chats loads after it opened, and grows with "Show all".
+const height = ref(260)
+let observer = null
 
 // Next to the click, kept inside the window.
 const position = computed(() => ({
-	left: `${Math.max(8, Math.min(window.innerWidth - 296, props.at.x + 8))}px`,
-	top: `${Math.max(8, Math.min(window.innerHeight - 260, props.at.y + 8))}px`,
+	left: `${Math.max(8, Math.min(window.innerWidth - (root.value?.offsetWidth || 352) - 8, props.at.x + 8))}px`,
+	top: `${Math.max(8, Math.min(window.innerHeight - height.value - 8, props.at.y + 8))}px`,
 }))
 
-function errorText(e) {
-	const first = Array.isArray(e?.messages) ? e.messages[0] : e?.message
-	return typeof first === "string" ? new DOMParser().parseFromString(first, "text/html").body.textContent : ""
-}
-
-// "2 days ago" from last_message_at: an ISO instant with its offset (phamos.api.ophice._as_instant).
-function ago(value) {
-	const date = new Date(String(value))
-	return Number.isNaN(date.getTime()) ? "" : relativeTime(date)
-}
-
-// Our direct message (Raven makes it if missing) and the channels open in the chat box (#2467).
-function openDm() {
-	emit("open-dm")
+// Closed by hand: I am done with this person, so they are not selected any more either.
+function dismiss() {
+	emit("dismiss")
 	emit("close")
 }
 
-function openChannel(chat) {
-	emit("open-channel", chat.channel)
+function act(event, ...args) {
+	emit(event, ...args)
 	emit("close")
 }
 
@@ -127,17 +107,17 @@ function onPointerDown(event) {
 	if (root.value && !root.value.contains(event.target)) emit("close")
 }
 
-onMounted(async () => {
+onMounted(() => {
 	root.value?.focus()
+	if (typeof ResizeObserver !== "undefined") {
+		observer = new ResizeObserver(() => (height.value = root.value?.offsetHeight || height.value))
+		observer.observe(root.value)
+	}
 	// After this click: the click that opened the menu must not close it again.
 	setTimeout(() => window.addEventListener("pointerdown", onPointerDown, true))
-	try {
-		options.value = await call(`${API}.get_chat_options`, { user: props.person.user })
-	} catch (e) {
-		error.value = errorText(e) || __("The chats could not be loaded.")
-	} finally {
-		loading.value = false
-	}
 })
-onBeforeUnmount(() => window.removeEventListener("pointerdown", onPointerDown, true))
+onBeforeUnmount(() => {
+	observer?.disconnect()
+	window.removeEventListener("pointerdown", onPointerDown, true)
+})
 </script>

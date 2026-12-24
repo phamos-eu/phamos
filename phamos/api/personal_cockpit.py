@@ -20,6 +20,7 @@ from phamos.api import personal_checkin
 from phamos.api import personal_contracts
 from phamos.api import personal_ideas
 from phamos.api import personal_leave
+from phamos.api import personal_receipts
 from phamos.api import personal_timer
 from phamos.api import personal_timeline
 from phamos.api import personal_work_dashboard
@@ -624,8 +625,10 @@ def get_timer_project_info(project):
 
 
 @frappe.whitelist(methods=["POST"])
-def start_timer(project, expected_seconds, goal, task=None, manual_start_time=None):
-	return personal_timer.start_timer(project, expected_seconds, goal, task=task, manual_start_time=manual_start_time)
+def start_timer(project, expected_seconds, goal, task=None, manual_start_time=None, gitlab_issue=None, todo=None):
+	return personal_timer.start_timer(
+		project, expected_seconds, goal, task=task, manual_start_time=manual_start_time, gitlab_issue=gitlab_issue, todo=todo
+	)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -651,7 +654,7 @@ def resume_timer(name, track_break=0, break_project=None, break_goal=None, break
 
 
 @frappe.whitelist(methods=["POST"])
-def stop_timer(name, result, percent_billable=100, activity_type=None, manual_end_time=None, value_add=100, working_mode=None):
+def stop_timer(name, result, percent_billable=100, activity_type=None, manual_end_time=None, value_add=100, working_mode=None, close_todo=0):
 	# activity_type is ignored: records get the fallback from Phamos Settings (#2409); kept for older clients.
 	return personal_timer.stop_timer(
 		name,
@@ -660,6 +663,7 @@ def stop_timer(name, result, percent_billable=100, activity_type=None, manual_en
 		working_mode=working_mode,
 		manual_end_time=manual_end_time,
 		value_add=value_add,
+		close_todo=close_todo,
 	)
 
 
@@ -755,6 +759,54 @@ def update_leave(name, leave_type, from_date, to_date, half_day=0, half_day_date
 def withdraw_leave(name):
 	"""Withdraw (delete) my own leave while it is Open."""
 	return personal_leave.withdraw_leave(name)
+
+
+# My Accounting Receipts (phamos/phamos#2297) — logic in phamos.api.personal_receipts.
+
+
+@frappe.whitelist()
+def get_my_receipts():
+	"""My Accounting Receipts, newest first; tells the sidebar whether the page is available."""
+	return personal_receipts.get_my_receipts()
+
+
+@frappe.whitelist()
+def get_my_receipt(name):
+	"""One of my Accounting Receipts with every filled field."""
+	return personal_receipts.get_my_receipt(name)
+
+
+@frappe.whitelist()
+def get_my_receipt_file(name):
+	"""The file of one of my Accounting Receipts, shown in the browser."""
+	return personal_receipts.get_my_receipt_file(name)
+
+
+@frappe.whitelist()
+def get_receipt_chat(name):
+	"""The Raven chat of one of my receipts (#2300)."""
+	return personal_receipts.get_chat(name)
+
+
+@frappe.whitelist(methods=["POST"])
+def ensure_receipt_chat(name):
+	"""Start or join the Raven chat of one of my receipts."""
+	return personal_receipts.ensure_chat(name)
+
+
+@frappe.whitelist(methods=["POST"])
+def revoke_receipt(name):
+	"""Take one of my receipts back, while accounting has not started on it (#2299)."""
+	return personal_receipts.revoke(name)
+
+
+@frappe.whitelist(methods=["POST"])
+def hand_in_receipt():
+	"""Hand one file in to accounting. Called through /api/method/upload_file?method=...,
+	with an optional `comment`."""
+	return personal_receipts.hand_in(
+		frappe.local.uploaded_filename, frappe.local.uploaded_file, comment=frappe.form_dict.comment
+	)
 
 
 @frappe.whitelist()

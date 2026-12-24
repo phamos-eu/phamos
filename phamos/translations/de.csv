@@ -2674,6 +2674,24 @@ Easter Eggs,Easter Eggs
 "Now and then Phriend plays: when the pointer rests on it for 10 seconds, after 5 minutes without mouse or keyboard, and when it is shaken around. Never with words, never while quiet, not for people who asked for less motion.","Ab und zu spielt Phriend: wenn der Mauszeiger 10 Sekunden auf ihm ruht, nach 5 Minuten ohne Maus und Tastatur, und wenn er herumgeschüttelt wird. Nie mit Worten, nie im Ruhemodus, nicht für Menschen, die weniger Bewegung eingestellt haben."
 "This removes {0} chapters and {1} pages from ERPNext, with their copies on the website. The books stay and come back when ticked again. Continue?","Damit werden {0} Kapitel und {1} Seiten aus ERPNext entfernt, samt ihren Kopien auf der Webseite. Die Bücher bleiben und kommen zurück, wenn sie wieder angehakt werden. Fortfahren?"
 Removes what BookStack no longer has. Books and chapters only when their pages are synced too.,"Entfernt, was es in BookStack nicht mehr gibt. Bücher und Kapitel nur, wenn auch ihre Seiten synchronisiert werden."
+Broken Links on the Website,Defekte Links auf der Webseite
+Issue Project,Projekt für Issues
+"After each sync, every page shown on phamos.eu with links the website can't follow (target deleted in BookStack, or only in an unpublished book) gets one Issue in this project, assigned to the page's owner when that BookStack user is linked to an ERPNext user. Fixed links close the Issue. Leave empty to switch this off.","Nach jeder Synchronisation erhält jede auf phamos.eu gezeigte Seite mit Links, denen die Webseite nicht folgen kann (Ziel in BookStack gelöscht oder nur in einem nicht veröffentlichten Buch), ein Issue in diesem Projekt, zugewiesen an den Seiteneigentümer, wenn dessen BookStack-Benutzer mit einem ERPNext-Benutzer verknüpft ist. Behobene Links schließen das Issue. Leer lassen, um das auszuschalten."
+Broken links,Defekte Links
+Edit in BookStack,In BookStack bearbeiten
+Open on phamos.eu,Auf phamos.eu öffnen
+Target deleted in BookStack: fix or remove the link.,Ziel in BookStack gelöscht: Link korrigieren oder entfernen.
+"Only in an unpublished book: change the link, or publish the target.",Nur in einem nicht veröffentlichten Buch: Link ändern oder das Ziel veröffentlichen.
+These links on the page lead nowhere or away from the website. The BookStack sync updates this list and closes the Issue when all links work.,"Diese Links der Seite führen ins Leere oder weg von der Webseite. Die BookStack-Synchronisation aktualisiert diese Liste und schließt das Issue, wenn alle Links funktionieren."
+Link text,Linktext
+Points to,Zeigt auf
+What to do,Was zu tun ist
+"Broken links: {0} new, {1} fixed.","Defekte Links: {0} neu, {1} behoben."
+All links of this page work on the website now.,Alle Links dieser Seite funktionieren jetzt auf der Webseite.
+The page is no longer shown on the website.,Die Seite wird nicht mehr auf der Webseite gezeigt.
+Broken links → Issues,Defekte Links → Issues
+"Opens, updates or closes an Issue per published page with links the website can't follow. Off without an Issue Project.","Öffnet, aktualisiert oder schließt ein Issue pro veröffentlichter Seite mit Links, denen die Webseite nicht folgen kann. Aus ohne Projekt für Issues."
+"Deleted in BookStack or left out of the sync: fix the link, or include the target in the sync.",In BookStack gelöscht oder von der Synchronisierung ausgenommen: Link korrigieren oder das Ziel in die Synchronisierung aufnehmen.
 Last Full Sync,Letzte vollständige Synchronisierung
 "Set by syncs that run every part. A partial sync shows its result in the Sync dialog only.","Wird von Synchronisierungen gesetzt, die alle Teile ausführen. Eine teilweise Synchronisierung zeigt ihr Ergebnis nur im Dialog."
 Sync Errors (last full sync),Synchronisierungsfehler (letzte vollständige Synchronisierung)
@@ -2792,15 +2810,16 @@ The image can be at most {0} MB.,Das Bild darf höchstens {0} MB groß sein.
 "This file is not an image Ophice can show (PNG, JPEG, WebP or GIF).","Diese Datei ist kein Bild, das Ophice zeigen kann (PNG, JPEG, WebP oder GIF)."
 Background,Hintergrund
 Kept,Behalten
-Moved to your Raven chat with {0}.,In Ihren Raven-Chat mit {0} verschoben.
-Burned,Verbrannt
 The chat with {0} is gone.,Der Chat mit {0} ist gelöscht.
-Chat with {0} burns in {1},Chat mit {0} verbrennt in {1}
 Saved,Gespeichert
-"You want to keep it. Waiting for {0}.","Sie möchten ihn behalten. Warten auf {0}."
-"{0} wants to keep it. Save to keep it.","{0} möchte ihn behalten. Speichern Sie, um ihn zu behalten."
-Kept only if you both save it.,"Er bleibt nur, wenn Sie beide speichern."
-The chat could not be saved.,Der Chat konnte nicht gespeichert werden.
+{0} would like to burn your last chat,{0} möchte Ihren letzten Chat verbrennen
+Burn your chat with {0}?,Ihren Chat mit {0} verbrennen?
+Without an answer the chat stays in your direct messages.,Ohne Antwort bleibt der Chat in Ihren Direktnachrichten.
+"Deleted for good, only if you both want it. Otherwise it stays in your direct messages.","Endgültig gelöscht, aber nur, wenn Sie es beide möchten. Sonst bleibt er in Ihren Direktnachrichten."
+Your chat with {0} is kept. You can still burn it together for {1} min.,Ihr Chat mit {0} wird behalten. Sie können ihn noch {1} Min. gemeinsam verbrennen.
+Close: the chat is kept unless you both burn it,"Schließen: Der Chat bleibt, außer Sie verbrennen ihn beide"
+Your chat with {0} is kept.,Ihr Chat mit {0} wird behalten.
+Your answer could not be saved.,Ihre Antwort konnte nicht gespeichert werden.
 The video call could not be started.,Der Videoanruf konnte nicht gestartet werden.
 Joining the call…,Anruf wird verbunden…
 The chat is just being opened. Please try again.,Der Chat wird gerade geöffnet. Bitte versuchen Sie es noch einmal.
@@ -2838,13 +2857,75 @@ Upload a background first.,Laden Sie zuerst einen Hintergrund hoch.
 Away,Abwesend
 Be right back,Gleich zurück
 Available,Verfügbar
-"Set a status: be right back, or away until a time","Status setzen: gleich zurück oder abwesend bis zu einer Uhrzeit"
 "{0} (away, page closed)","{0} (abwesend, Seite geschlossen)"
 Was due back at {0},Wollte um {0} zurück sein
 Back at {0},Zurück um {0}
 {0} local time in {1},{0} Ortszeit in {1}
 My status,Mein Status
-Doctor's appointment,Arzttermin
+Priorities,Prioritäten
+The timer could not be loaded.,Der Timer konnte nicht geladen werden.
+Open again: {0},Wieder öffnen: {0}
+Done: {0},Erledigt: {0}
+paused,pausiert
+Start the timer for this,Timer dafür starten
+Start the timer for {0},Timer für {0} starten
+Find or add a ToDo,ToDo suchen oder anlegen
+Open ToDos,Offene ToDos
+None found. Enter adds it as a new one.,Nichts gefunden. Enter legt es neu an.
+Put it on today,Auf heute setzen
+Your priorities could not be loaded.,Ihre Prioritäten konnten nicht geladen werden.
+left over,übrig geblieben
+due today,heute fällig
+this week,diese Woche
+Nothing planned for today yet.,Für heute ist noch nichts geplant.
+That did not work.,Das hat nicht geklappt.
+Your calendar is not connected.,Ihr Kalender ist nicht verbunden.
+Your calendar does not answer right now.,Ihr Kalender antwortet gerade nicht.
+all day,ganztägig
+(No title),(Ohne Titel)
+and {0} more,und {0} weitere
+busy until {0},belegt bis {0}
+free until {0},frei bis {0}
+nothing more today,heute nichts mehr
+"GitLab, in work","GitLab, in Arbeit"
+Your GitLab issues could not be loaded.,Ihre GitLab-Issues konnten nicht geladen werden.
+No issue of yours has the label Working.,Keines Ihrer Issues hat das Label Working.
+On today's priorities,In den heutigen Prioritäten
+Put {0} on today,{0} auf heute setzen
+"{0}: click for your appointments, GitLab issues, status and settings","{0}: Klicken für Termine, GitLab-Issues, Status und Einstellungen"
+"This GitLab issue is not assigned to you, or not in work any more.",Dieses GitLab-Issue ist Ihnen nicht zugewiesen oder nicht mehr in Arbeit.
+Not today,Nicht heute
+Take {0} off today,{0} von heute herunternehmen
+Put it on today and start the timer,Auf heute setzen und den Timer starten
+Shared with the customer the next day.,Wird am nächsten Tag mit dem Kunden geteilt.
+This day is already shut down.,Dieser Tag ist bereits abgeschlossen.
+Only open ToDos can be planned.,Nur offene ToDos können geplant werden.
+Type to find the other {0}.,"Tippen Sie, um die übrigen {0} zu finden."
+Out for lunch,In der Mittagspause
+Timer,Timer
+No timer for {0},Seit {0} läuft kein Timer
+"You are away, the timer is running","Sie sind abwesend, der Timer läuft"
+{0} over the expected time,{0} über der geplanten Zeit
+Not again today,Heute nicht mehr
+Remind me about the timer,An den Timer erinnern
+"The Timer menu changes its colour when you may have forgotten to start, pause or stop your timer. Only you see it.","Das Menü „Timer“ ändert seine Farbe, wenn Sie vielleicht vergessen haben, Ihren Timer zu starten, zu pausieren oder zu stoppen. Nur Sie sehen das."
+Booked on GitLab issue #{0},Wird auf GitLab-Issue #{0} gebucht
+The GitLab Project of this issue is not linked to a Project. Please pick one.,Das GitLab-Projekt dieses Issues ist mit keinem Projekt verknüpft. Bitte wählen Sie eines aus.
+This GitLab issue no longer exists.,Dieses GitLab-Issue gibt es nicht mehr.
+{0} today,{0} heute
+Tick off the ToDo,ToDo abhaken
+This ToDo is not open any more.,Dieses ToDo ist nicht mehr offen.
+"The ToDo this time was spent on: the one the timer was started from. Set by the system, never by hand.","Das ToDo, für das diese Zeit aufgewendet wurde: von ihm aus wurde der Timer gestartet. Wird vom System gesetzt, nie von Hand."
+Fits this place: {0},Passt zu diesem Ort: {0}
+Timesheet Project,Projekt für die Zeiterfassung
+Timesheet project (optional),Projekt für die Zeiterfassung (optional)
+Offered in the Timer menu to whoever stands here.,"Wird im Menü „Timer“ allen angeboten, die hier stehen."
+"Without one, it is {0}, from the space.","Ohne Auswahl ist es {0}, vom Bereich darum herum."
+Offered in the Timer menu to whoever stands in this space. An area can have its own.,"Wird im Menü „Timer“ allen angeboten, die in diesem Bereich stehen. Ein Besprechungsbereich darin kann ein eigenes haben."
+"Now it is {0}, the Implementation's project.","Jetzt ist es {0}, das Projekt der Implementierung."
+Only the space's owners can set its timesheet project.,Nur die Verantwortlichen des Bereichs können sein Projekt für die Zeiterfassung festlegen.
+Only people with an active Employee can pick a project.,"Nur wer einen aktiven Mitarbeiter-Datensatz hat, kann ein Projekt auswählen."
+Please pick an open project.,Bitte wählen Sie ein offenes Projekt.
 Getting a coffee,Hole mir einen Kaffee
 Back at,Zurück um
 30 min,30 Min.
@@ -2888,12 +2969,10 @@ In {0},In {0}
 Around in Ophice,Unterwegs in Ophice
 Direct message,Direktnachricht
 New direct message,Neue Direktnachricht
-Recent chats together,Letzte gemeinsame Chats
 The chats could not be loaded.,Die Chats konnten nicht geladen werden.
 The setting could not be saved.,Die Einstellung konnte nicht gespeichert werden.
 Open the Implementation,Implementation öffnen
 Working on,Arbeitet an
-"{0}: click for your timesheet timer and availability","{0}: Klicken für Ihren Zeiterfassungs-Timer und Ihre Verfügbarkeit"
 Burn chats: pick which meetings to delete,Chats verbrennen: Besprechungen zum Löschen auswählen
 Tick the meetings whose chat should be burned. The people who were there vote; a tie keeps it.,"Kreuzen Sie die Besprechungen an, deren Chat verbrannt werden soll. Die Teilnehmenden stimmen ab; bei Gleichstand bleibt er erhalten."
 Only the people who were in this meeting can burn its chat.,"Nur wer bei dieser Besprechung dabei war, kann ihren Chat verbrennen."
@@ -3100,6 +3179,12 @@ Grid too small,Raster zu klein
 Keep the people list open,Personenliste offen halten
 Fold the list back to the chips,Liste zu den Chips zusammenklappen
 Text size of Ophice and the cockpits in it,Textgröße von Ophice und den Cockpits darin
+Map tools,Kartenwerkzeuge
+Only icons,Nur Symbole
+Names and descriptions,Namen und Beschreibungen
+Fold to one icon,Auf ein Symbol zuklappen
+"Drag to move, double-click to put it back","Ziehen zum Verschieben, Doppelklick setzt es zurück"
+Back to the menu on your chip. Drag the flag on the map to move it.,"Zurück in das Menü an Ihrem Chip. Ziehen Sie die Fahne auf der Karte, um sie zu versetzen."
 Smaller text,Kleinere Schrift
 Normal text size,Normale Schriftgröße
 Larger text,Größere Schrift
@@ -3159,11 +3244,7 @@ AI model may be used: customer {0} allows AI processing.,KI-Modell darf genutzt 
 AI model may be used: internal Issue.,KI-Modell darf genutzt werden: interne Anfrage.
 The brief could not be posted in the Issue chat.,Die Kurzinfo konnte nicht im Anfrage-Chat gepostet werden.
 AI model not used: the check could not run.,KI-Modell nicht genutzt: Die Prüfung konnte nicht laufen.
-Test settings,Testeinstellungen
 Remove background,Hintergrund entfernen
-Unfold the sidebar: names and descriptions,Seitenleiste aufklappen: Namen und Beschreibungen
-Fold the sidebar to icons,Seitenleiste auf Symbole zuklappen
-"Be right back, or away until a time. Shown above your chip.","Gleich zurück, oder abwesend bis zu einer Uhrzeit. Wird über Ihrem Chip angezeigt."
 Text size of Ophice and the cockpits in it. The map has its own zoom.,Textgröße von Ophice und den Cockpits darin. Die Karte hat ihren eigenen Zoom.
 "Drag on the map to draw an area, click an area to edit it. Everyone sees the changes.","Auf der Karte ziehen, um einen Bereich zu zeichnen, auf einen Bereich klicken, um ihn zu bearbeiten. Alle sehen die Änderungen."
 "Upload an image as the background of Ophice, for everyone.","Ein Bild als Hintergrund von Ophice hochladen, für alle."
@@ -3216,6 +3297,73 @@ Unsigned,Nicht unterschrieben
 Active,Aktiv
 Inactive,Inaktiv
 Supplier,Lieferant
+"Supplier this person invoices through (freelancers, subcontractors)","Lieferant, über den diese Person abrechnet (Freelancer, Subunternehmer)"
+"Your invoices and expenses, and where accounting stands with them.",Ihre Rechnungen und Auslagen und der Stand in der Buchhaltung.
+Loading your receipts…,Ihre Belege werden geladen …
+Could not load your receipts,Ihre Belege konnten nicht geladen werden
+Could not load the receipt,Der Beleg konnte nicht geladen werden
+"Your user has no active Employee record, so there are no receipts to show.","Ihrem Benutzer ist kein aktiver Mitarbeiter zugeordnet, daher gibt es keine Belege."
+Accounting Receipts are not switched on in the Personal Cockpit.,Accounting Receipts sind im persönlichen Cockpit nicht eingeschaltet.
+Receipt details,Belegdetails
+Accounting has the receipt and has not started on it yet.,Der Beleg liegt der Buchhaltung vor; die Bearbeitung hat noch nicht begonnen.
+The receipt has been read; accounting decides what happens next.,"Der Beleg ist ausgelesen; die Buchhaltung entscheidet, wie es weitergeht."
+Accounting approved the receipt; the payment follows.,Die Buchhaltung hat den Beleg freigegeben; die Zahlung folgt.
+Accounting will not pay this receipt.,Die Buchhaltung zahlt diesen Beleg nicht.
+The receipt went to the tax advisor for booking.,Der Beleg ging zur Buchung an die Steuerberatung.
+The receipt is paid.,Der Beleg ist bezahlt.
+Accounting cancelled this receipt; nothing more happens with it.,Die Buchhaltung hat diesen Beleg storniert; er wird nicht weiter bearbeitet.
+You took this receipt back; accounting does not work on it.,Sie haben diesen Beleg zurückgezogen; die Buchhaltung bearbeitet ihn nicht.
+This receipt is not available to you.,Dieser Beleg ist für Sie nicht verfügbar.
+This receipt has no file.,Zu diesem Beleg gibt es keine Datei.
+Accounting Receipts in the Personal Cockpit,Accounting Receipts im persönlichen Cockpit
+"Please hand in a PDF, JPG or PNG.","Bitte reichen Sie ein PDF, JPG oder PNG ein."
+The file is larger than {0} MB.,Die Datei ist größer als {0} MB.
+The file is empty.,Die Datei ist leer.
+The PDF cannot be read. Please save it again and retry.,Das PDF ist nicht lesbar. Bitte speichern Sie es neu und versuchen Sie es noch einmal.
+The PDF is protected with a password. Please hand in a copy without one.,Das PDF ist mit einem Passwort geschützt. Bitte reichen Sie eine Kopie ohne Passwort ein.
+The PDF has more than {0} pages.,Das PDF hat mehr als {0} Seiten.
+The picture is too large.,Das Bild ist zu groß.
+The picture cannot be read. Please take it again and retry.,Das Bild ist nicht lesbar. Bitte nehmen Sie es neu auf und versuchen Sie es noch einmal.
+You cannot hand in receipts here.,Sie können hier keine Belege einreichen.
+The comment is longer than {0} characters.,Der Kommentar ist länger als {0} Zeichen.
+Could not hand in the file,Die Datei konnte nicht eingereicht werden
+Hand in to accounting,Bei der Buchhaltung einreichen
+Show receipt,Beleg anzeigen
+Each file becomes a receipt of its own.,Jede Datei wird ein eigener Beleg.
+Comment for accounting (optional),Kommentar für die Buchhaltung (optional)
+Hand in,Einreichen
+Accounting already has this file.,Die Buchhaltung hat diese Datei bereits.
+Drop to hand in to accounting,"Ablegen, um bei der Buchhaltung einzureichen"
+"Drop an invoice or an expense receipt here, or choose Hand in. PDF, JPG or PNG.","Legen Sie eine Rechnung oder einen Auslagenbeleg hier ab oder wählen Sie Einreichen. PDF, JPG oder PNG."
+Your comment,Ihr Kommentar
+Handed in to accounting,Bei der Buchhaltung eingereicht
+{0} receipts handed in to accounting,{0} Belege bei der Buchhaltung eingereicht
+Receipt,Beleg
+"The employee who handed this receipt in or paid it privately. They see it in the Personal Cockpit, and an Expense Claim made from it reimburses them.","Der Mitarbeiter, der diesen Beleg eingereicht oder privat bezahlt hat. Er sieht ihn im persönlichen Cockpit, und eine daraus erstellte Auslagenabrechnung erstattet ihm den Betrag."
+"After handing in, the receipt cannot be changed. You can revoke it until accounting starts on it.","Nach dem Einreichen lässt sich der Beleg nicht mehr ändern. Sie können ihn zurückziehen, bis die Buchhaltung mit der Bearbeitung beginnt."
+Revoke,Zurückziehen
+Revoke this receipt? Accounting then no longer works on it. This cannot be undone.,Diesen Beleg zurückziehen? Die Buchhaltung bearbeitet ihn dann nicht mehr. Das lässt sich nicht rückgängig machen.
+Receipt revoked,Beleg zurückgezogen
+Could not revoke the receipt,Der Beleg konnte nicht zurückgezogen werden
+revoked this receipt,hat diesen Beleg zurückgezogen
+The receipt is being read right now. Please try again in a minute.,Der Beleg wird gerade ausgelesen. Bitte versuchen Sie es in einer Minute noch einmal.
+Accounting has already started on this receipt. Please ask them to stop it.,Die Buchhaltung bearbeitet diesen Beleg bereits. Bitte wenden Sie sich direkt an die Buchhaltung.
+{0} was revoked by the employee and cannot be changed.,{0} wurde vom Mitarbeiter zurückgezogen und lässt sich nicht ändern.
+{0} was revoked by the employee.,{0} wurde vom Mitarbeiter zurückgezogen.
+"Only the employee who handed the receipt in can revoke it, in the Personal Cockpit.","Nur wer den Beleg eingereicht hat, kann ihn zurückziehen, und zwar im persönlichen Cockpit."
+The employee revoked this receipt. It cannot be changed.,Der Mitarbeiter hat diesen Beleg zurückgezogen. Er lässt sich nicht ändern.
+My receipt,Mein Beleg
+In the Accounting Cockpit,Im Accounting Cockpit
+{0} revoked the receipt.,{0} hat den Beleg zurückgezogen.
+Only accounting and the employee can join the chat of a receipt.,Nur die Buchhaltung und die einreichende Person können dem Chat eines Belegs beitreten.
+The chat of a receipt is private and stays with its receipt.,Der Chat eines Belegs ist privat und bleibt bei seinem Beleg.,
+No chat about this receipt yet.,Zu diesem Beleg gibt es noch keinen Chat.
+Only accounting and the employee are in it. Messages also show up in Raven.,Nur die Buchhaltung und die einreichende Person sind darin. Die Nachrichten erscheinen auch in Raven.
+Start a Raven chat about this receipt,Raven-Chat zu diesem Beleg starten
+Join the Raven chat about this receipt,Dem Raven-Chat zu diesem Beleg beitreten
+Read the chat of this finished receipt,Chat dieses abgeschlossenen Belegs lesen
+Open the Raven chat about this receipt,Raven-Chat zu diesem Beleg öffnen
+Only accounting and the employee can join this chat.,Nur die Buchhaltung und die einreichende Person können diesem Chat beitreten.
 Unknown contract status: {0},Unbekannter Vertragsstatus: {0}
 Days must be a whole number from 0 to {0}.,Die Tage müssen eine ganze Zahl von 0 bis {0} sein.
 Dock in the corner,In der Ecke andocken
@@ -3345,14 +3493,10 @@ Dots,Punkte
 Stripes,Streifen
 Waves,Wellen
 Take down,Einholen
-Back to the sidebar. Drag the flag on the map to move it.,"Zurück in die Seitenleiste. Ziehen Sie die Fahne auf der Karte, um sie zu versetzen."
 "Plant your flag: click it, then click on the map, or drag it onto the map","Fahne aufstellen: anklicken, dann auf die Karte klicken, oder auf die Karte ziehen"
-Click on the map,Auf die Karte klicken
 Plant your flag,Fahne aufstellen
 "Your flag is planted. Drag it on the map to move it; click it for colour, pattern or to take it down.","Ihre Fahne steht. Ziehen Sie sie auf der Karte, um sie zu versetzen; klicken Sie darauf für Farbe, Muster oder zum Einholen."
 Your flag is planted,Ihre Fahne steht
-"Drag it on the map to move it; click it for colour, pattern or to take it down.","Auf der Karte ziehen, um sie zu versetzen; anklicken für Farbe, Muster oder zum Einholen."
-"Click it, then click on the map, or drag it onto the map.","Anklicken, dann auf die Karte klicken, oder auf die Karte ziehen."
 Click on the map where your flag should stand · Esc to cancel,"Klicken Sie auf die Karte, wo Ihre Fahne stehen soll · Esc zum Abbrechen"
 A flag can't stand inside an area.,Eine Fahne kann nicht in einem Bereich stehen.
 There is already a flag on this spot.,Hier steht schon eine Fahne.
@@ -5115,9 +5259,9 @@ In this chat,In diesem Chat
 Shared chats,Gemeinsame Chats
 Only us,Nur wir
 Also with others,Auch mit anderen
-Show all ({0}),Alle anzeigen ({0})
+Older chats ({0}),Ältere Chats ({0})
+"Drag to move, double-click to put it back","Ziehen zum Verschieben, Doppelklick setzt es zurück"
 No chats together yet.,Noch keine gemeinsamen Chats.
-Every chat you share with the people selected,Alle Chats mit den ausgewählten Personen
 Too many records for chat states: {0},Zu viele Datensätze für den Chat-Status: {0}
 This cockpit has no chat.,Dieses Cockpit hat keinen Chat.
 Set the {0} department in Cockpit Settings first.,Bitte zuerst die Abteilung für {0} in den Cockpit Settings eintragen.
@@ -5141,23 +5285,7 @@ You have direct messages,Sie haben Direktnachrichten
 Search the map,Karte durchsuchen
 Flags,Fahnen
 Meeting points,Treffpunkte
-Broken Links on the Website,Defekte Links auf der Webseite
-Issue Project,Projekt für Issues
-"After each sync, every page shown on phamos.eu with links the website can't follow (target deleted in BookStack, or only in an unpublished book) gets one Issue in this project, assigned to the page's owner when that BookStack user is linked to an ERPNext user. Fixed links close the Issue. Leave empty to switch this off.","Nach jeder Synchronisation erhält jede auf phamos.eu gezeigte Seite mit Links, denen die Webseite nicht folgen kann (Ziel in BookStack gelöscht oder nur in einem nicht veröffentlichten Buch), ein Issue in diesem Projekt, zugewiesen an den Seiteneigentümer, wenn dessen BookStack-Benutzer mit einem ERPNext-Benutzer verknüpft ist. Behobene Links schließen das Issue. Leer lassen, um das auszuschalten."
-Broken links,Defekte Links
-Edit in BookStack,In BookStack bearbeiten
-Open on phamos.eu,Auf phamos.eu öffnen
-Target deleted in BookStack: fix or remove the link.,Ziel in BookStack gelöscht: Link korrigieren oder entfernen.
-"Only in an unpublished book: change the link, or publish the target.",Nur in einem nicht veröffentlichten Buch: Link ändern oder das Ziel veröffentlichen.
-These links on the page lead nowhere or away from the website. The BookStack sync updates this list and closes the Issue when all links work.,"Diese Links der Seite führen ins Leere oder weg von der Webseite. Die BookStack-Synchronisation aktualisiert diese Liste und schließt das Issue, wenn alle Links funktionieren."
-Link text,Linktext
-Points to,Zeigt auf
-What to do,Was zu tun ist
-"Broken links: {0} new, {1} fixed.","Defekte Links: {0} neu, {1} behoben."
-All links of this page work on the website now.,Alle Links dieser Seite funktionieren jetzt auf der Webseite.
-The page is no longer shown on the website.,Die Seite wird nicht mehr auf der Webseite gezeigt.
-Broken links → Issues,Defekte Links → Issues
-"Opens, updates or closes an Issue per published page with links the website can't follow. Off without an Issue Project.","Öffnet, aktualisiert oder schließt ein Issue pro veröffentlichter Seite mit Links, denen die Webseite nicht folgen kann. Aus ohne Projekt für Issues."
+You are over there: click for your menu,Sie sind dort drüben: Klicken für Ihr Menü
 My Calendar,Mein Kalender
 Week {0},KW {0}
 Today (T),Heute (T)
@@ -5170,6 +5298,48 @@ Close the details,Details schließen
 Refresh,Aktualisieren
 Refresh (R),Aktualisieren (R)
 all day,ganztägig
+"New appointment (N)","Neuer Termin (N)"
+"New appointment for the whole day","Neuer ganztägiger Termin"
+"All day","Ganztägig"
+"Private","Privat"
+"Colleagues only see “Busy”","Kolleginnen und Kollegen sehen nur „Beschäftigt“"
+"First day","Erster Tag"
+"Last day","Letzter Tag"
+"Start time","Beginn"
+"End time","Ende (Uhrzeit)"
+"Save (Enter)","Speichern (Enter)"
+"Delete (Del)","Löschen (Entf)"
+"Delete the open appointment","Geöffneten Termin löschen"
+"Delete this appointment?","Diesen Termin löschen?"
+"Delete it and send a cancellation to 1 person?","Löschen und 1 Person absagen?"
+"Delete it and send a cancellation to {0} people?","Löschen und {0} Personen absagen?"
+"Send invitation to 1 person?","Einladung an 1 Person senden?"
+"Send invitation to {0} people?","Einladung an {0} Personen senden?"
+"Send update to 1 person?","Änderung an 1 Person senden?"
+"Send update to {0} people?","Änderung an {0} Personen senden?"
+"Discard change","Änderung verwerfen"
+"Waiting for your answer","Wartet auf Ihre Antwort"
+"The last change did not reach Mailcow","Die letzte Änderung ist nicht in Mailcow angekommen"
+"The last change was not saved","Die letzte Änderung wurde nicht gespeichert"
+"This appointment was changed elsewhere","Dieser Termin wurde woanders geändert"
+"You see the new version now.","Sie sehen jetzt den neuen Stand."
+"Please enter a title.","Bitte einen Titel eingeben."
+"Please enter a date and a time.","Bitte Datum und Uhrzeit eingeben."
+"The end must be after the start.","Das Ende muss nach dem Beginn liegen."
+"An appointment needs a title and a time.","Ein Termin braucht einen Titel und eine Uhrzeit."
+"Only colleagues can be invited here.","Hier können nur Kolleginnen und Kollegen eingeladen werden."
+This list of people is not valid.,Diese Liste von Personen ist nicht gültig.
+Every proposal needs a start and an end.,Jeder Vorschlag braucht einen Beginn und ein Ende.
+Please check the start and end of proposal {0}.,Bitte prüfen Sie Beginn und Ende von Vorschlag {0}.
+"This appointment is in someone else's calendar.","Dieser Termin steht im Kalender einer anderen Person."
+"Someone else invited to this appointment. Only they can change it.","Zu diesem Termin hat jemand anderes eingeladen. Nur diese Person kann ihn ändern."
+"Repeating appointments can only be changed in SOGo.","Wiederkehrende Termine lassen sich nur in SOGo ändern."
+"This appointment was made from another record. Please change it there.","Dieser Termin wurde aus einem anderen Datensatz erstellt. Bitte dort ändern."
+"This appointment can be changed once Mailcow answers again.","Dieser Termin lässt sich ändern, sobald Mailcow wieder antwortet."
+"Mailcow did not accept the change ({0}).","Mailcow hat die Änderung nicht angenommen ({0})."
+"SOGo did not say where this appointment is stored.","SOGo hat nicht mitgeteilt, wo dieser Termin gespeichert ist."
+"Private in Calendar","Im Kalender privat"
+"Colleagues who may see the owner's Mailcow calendar only see ""Busy"" for this appointment, without title, place and description. Not the same as Event Type, which decides who sees this Event in ERPNext. If the appointment is marked private in SOGo, this is ticked after the next change.","Kolleginnen und Kollegen, die den Mailcow-Kalender der Person sehen dürfen, sehen bei diesem Termin nur „Beschäftigt“, ohne Titel, Ort und Beschreibung. Nicht dasselbe wie die Ereignisart, die regelt, wer dieses Ereignis in ERPNext sieht. Ist der Termin in SOGo als privat markiert, wird das nach der nächsten Änderung hier angehakt."
 No title,Ohne Titel
 Place,Ort
 Details,Details
@@ -5192,6 +5362,9 @@ Could not connect your calendar,Ihr Kalender konnte nicht verbunden werden
 Please ask for 1 to {0} days.,Bitte 1 bis {0} Tage abfragen.
 You do not have permission to open the calendar.,"Sie haben keine Berechtigung, den Kalender zu öffnen."
 Your user has no mailbox to connect.,"Ihr Benutzer hat kein Postfach, das verbunden werden kann."
+"Mailcow did not answer, so it is unclear whether this was changed. Please check the list.","Mailcow hat nicht geantwortet. Es ist deshalb unklar, ob die Änderung angekommen ist. Bitte prüfen Sie die Liste."
+"Mailcow did not answer, so it is unclear whether the share was changed.","Mailcow hat nicht geantwortet. Es ist deshalb unklar, ob die Freigabe geändert wurde."
+Unclear whether that worked,"Unklar, ob das geklappt hat"
 Mailcow is not answering. Please try again later.,Mailcow antwortet nicht. Bitte versuchen Sie es später erneut.
 Mailcow could not connect your calendar. Please ask your administrator.,Mailcow konnte Ihren Kalender nicht verbinden. Bitte wenden Sie sich an Ihren Administrator.
 There is no mailbox {0} in Mailcow yet.,In Mailcow gibt es noch kein Postfach {0}.
@@ -5209,4 +5382,139 @@ You can only open your own calendar.,Sie können nur Ihren eigenen Kalender öff
 This calendar is not shared with you in SOGo.,Dieser Kalender ist in SOGo nicht für Sie freigegeben.
 No DAV app password is configured for {0},Für {0} ist kein DAV-App-Passwort hinterlegt
 This Email Account has no email address.,Dieses E-Mail-Konto hat keine E-Mail-Adresse.
-"Deleted in BookStack or left out of the sync: fix the link, or include the target in the sync.",In BookStack gelöscht oder von der Synchronisierung ausgenommen: Link korrigieren oder das Ziel in die Synchronisierung aufnehmen.
+Lift the fog,Nebel lichten
+"You see the whole map, also where you have not been yet.","Du siehst die ganze Karte, auch wo du noch nicht warst."
+Fog of war,Nebel
+Everyone discovers the map under fog,Alle entdecken die Karte unter Nebel
+"On: everyone discovers the map by walking it; places they have not been to stay under fog (#2090). What each person has discovered is stored for them alone, without times. Keep it off on production until the privacy question of #2090 is answered.","An: Alle entdecken die Karte, indem sie sie ablaufen; Orte, an denen sie noch nicht waren, bleiben im Nebel (#2090). Was jede Person entdeckt hat, wird nur für sie gespeichert, ohne Zeiten. Auf der Produktion aus lassen, bis die Datenschutzfrage aus #2090 geklärt ist."
+Clears around the chip,Sicht rund um den Chip
+"How far around their chip people clear the fog, in tiles (3 to 20).","Wie weit rund um den eigenen Chip sich der Nebel lichtet, in Feldern (3 bis 20)."
+Ophice Fog,Ophice Nebel
+Fog lifted,Nebel gelichtet
+This person sees the whole map; nothing is recorded meanwhile.,Diese Person sieht die ganze Karte; solange wird nichts gespeichert.
+Not met yet,Noch nicht getroffen
+"The people this person has met on the map (a sorted list of users). No times, no order.","Die Personen, die diese Person auf der Karte getroffen hat (sortierte Liste). Ohne Zeiten, ohne Reihenfolge."
+Sharing,Freigaben
+Sharing (S),Freigaben (S)
+Sharing: who sees my calendar,Freigaben: wer meinen Kalender sieht
+Sharing could not be loaded,Die Freigaben konnten nicht geladen werden
+Open requests,Offene Anfragen
+Busy,Beschäftigt
+{0} asks to see your calendar,{0} möchte Ihren Kalender sehen
+{0} asks to see details of your calendar,{0} möchte Details Ihres Kalenders sehen
+{0} asks to see your calendar.,{0} möchte Ihren Kalender sehen.
+Decide in My Calendar,In „Mein Kalender“ entscheiden
+Busy times only,Nur belegte Zeiten
+"Approve shows title, place and description. Private and confidential appointments show as “Busy”.","Genehmigen zeigt Titel, Ort und Beschreibung. Private und vertrauliche Termine erscheinen als „Beschäftigt“."
+Who sees my calendar,Wer meinen Kalender sieht
+Connect your calendar to share it.,"Verbinden Sie Ihren Kalender, um ihn freizugeben."
+All colleagues can see when I'm busy,"Alle Kolleginnen und Kollegen sehen, wann ich beschäftigt bin"
+"Date and time only, without titles","Nur Datum und Uhrzeit, ohne Titel"
+Everyone with a mailbox sees your appointments with title and place.,Jede Person mit einem Postfach sieht Ihre Termine mit Titel und Ort.
+Everyone with a mailbox sees when you are busy.,"Jede Person mit einem Postfach sieht, wann Sie beschäftigt sind."
+Change in SOGo,In SOGo ändern
+This share was made in SOGo and is changed there,Diese Freigabe wurde in SOGo erstellt und wird dort geändert
+Withdraw access for {0},Zugriff für {0} zurückziehen
+Nobody found,Niemand gefunden
+Calendars of colleagues,Kalender der Kolleginnen und Kollegen
+Search colleagues,Kolleginnen und Kollegen suchen
+Reason for your next request (optional),Begründung für Ihre nächste Anfrage (optional)
+"When I ask, also show them mine",Bei einer Anfrage auch meinen zeigen
+Ask {0},{0} fragen
+Asked,Angefragt
+Ask for access,Zugriff anfragen
+Ask to see details,Details anfragen
+May change appointments,Darf Termine ändern
+Sees details,Sieht Details
+Sees busy times,Sieht belegte Zeiten
+You see details,Sie sehen Details
+You see busy times,Sie sehen belegte Zeiten
+Not shared with you,Nicht für Sie freigegeben
+SOGo did not answer,SOGo hat nicht geantwortet
+Calendars of colleagues are switched off on this site.,Kalender anderer Personen sind auf dieser Site ausgeschaltet.
+There is no calendar to ask for.,"Es gibt keinen Kalender, den Sie anfragen können."
+{0} has not connected their calendar yet.,{0} hat den eigenen Kalender noch nicht verbunden.
+You have already asked {0}.,Sie haben {0} bereits gefragt.
+{0} already shares their calendar with you.,{0} gibt den Kalender bereits für Sie frei.
+Please approve or decline.,Bitte genehmigen oder ablehnen.
+Only the owner of the calendar can decide.,"Nur die Person, der der Kalender gehört, kann entscheiden."
+This person can no longer log in. Please decline the request.,Diese Person kann sich nicht mehr anmelden. Bitte lehnen Sie die Anfrage ab.
+{0} declined your request to see their calendar.,"{0} hat Ihre Anfrage, den Kalender zu sehen, abgelehnt."
+{0} now shares their calendar with you.,{0} gibt den Kalender jetzt für Sie frei.
+{0} now shows you when they are busy.,{0} zeigt Ihnen jetzt die eigenen belegten Zeiten.
+This share was made or changed in SOGo. Please change it there.,Diese Freigabe wurde in SOGo erstellt oder geändert. Bitte ändern Sie sie dort.
+{0} may already change appointments in this calendar. Please change that share in SOGo.,{0} darf in diesem Kalender bereits Termine ändern. Bitte ändern Sie diese Freigabe in SOGo.
+Your calendar is not connected. Connect it in My Calendar first.,Ihr Kalender ist nicht verbunden. Verbinden Sie ihn zuerst in „Mein Kalender“.
+SOGo refused to change who sees this calendar. Nothing was changed.,SOGo hat die Änderung der Freigabe abgelehnt. Es wurde nichts geändert.
+SOGo refused to change who sees this calendar.,SOGo hat die Änderung der Freigabe abgelehnt.
+SOGo answered with an error: {0},SOGo hat mit einem Fehler geantwortet: {0}
+SOGo did not say whether this calendar is shared with you.,"SOGo hat nicht gesagt, ob dieser Kalender für Sie freigegeben ist."
+Mailcow did not answer in time.,Mailcow hat nicht rechtzeitig geantwortet.
+Calendar Access Request,Kalenderanfrage
+Calendar Sharing,Kalenderfreigabe
+Shared Calendar,Gemeinsamer Kalender
+Show Colleagues' Calendars,Kalender anderer Personen zeigen
+Colleagues See Busy Times,Andere sehen belegte Zeiten
+Shares Set by phamos,Von phamos gesetzte Freigaben
+Mailbox of the calendar the person wants to see.,"Postfach des Kalenders, den die Person sehen möchte."
+Who asks to see the calendar.,Wer den Kalender sehen möchte.
+Requested until the calendar's owner decides.,"Angefragt, bis die Person entscheidet, der der Kalender gehört."
+Decided requests are deleted 180 days after this.,Entschiedene Anfragen werden 180 Tage danach gelöscht.
+"Why the person asks, in their own words. Can be empty.","Warum die Person fragt, in eigenen Worten. Kann leer sein."
+"On: people can ask to see each other's calendars, approve requests and manage their sharing in My Calendar. Everyone sees only what the owner shares in SOGo. Off: nobody sees or asks for another person's calendar in phamos; shares that exist in SOGo stay as they are.","An: Personen können gegenseitig ihre Kalender anfragen, Anfragen genehmigen und ihre Freigaben unter „Mein Kalender“ verwalten. Alle sehen nur, was die jeweilige Person in SOGo freigibt. Aus: niemand sieht oder fragt in phamos nach dem Kalender einer anderen Person; bestehende Freigaben in SOGo bleiben, wie sie sind."
+"On: every active colleague with a connected calendar sees when this person is busy, date and time only, without titles. Only the owner turns this on or off, under Sharing in My Calendar.","An: alle aktiven Kolleginnen und Kollegen mit verbundenem Kalender sehen, wann diese Person beschäftigt ist, nur Datum und Uhrzeit, ohne Titel. Nur die Person selbst schaltet das unter „Freigaben“ in „Mein Kalender“ ein oder aus."
+"What phamos set in SOGo for this calendar, so that it changes only its own shares. The rights themselves are in SOGo.","Was phamos in SOGo für diesen Kalender gesetzt hat, damit es nur die eigenen Freigaben ändert. Die Rechte selbst liegen in SOGo."
+GitLab URL not set,GitLab-URL ist nicht eingetragen
+Webhook Base URL not set,Webhook-Basis-URL ist nicht eingetragen
+"Enter the Webhook Secret in GitLab Settings first: it is missing or can't be read.","Tragen Sie zuerst das Webhook Secret in den GitLab Settings ein: Es fehlt oder ist nicht lesbar."
+{0} people at most,Höchstens {0} Personen
+Show their calendars,Kalender anzeigen
+Guests have no calendar here,Gäste haben hier keinen Kalender
+"{0}, all day","{0}, ganztägig"
+Busy for the rest of the day,Beschäftigt für den Rest des Tages
+Busy until {0},Beschäftigt bis {0}
+Some appointments are hidden,Einige Termine sind verborgen
+Free until {0},Frei bis {0}
+Free for the rest of the day,Frei für den Rest des Tages
+Me,Ich
+Please choose 1 to {0} people.,Bitte 1 bis {0} Personen auswählen.
+Asking…,Wird angefragt…
+All free,Alle frei
+Calendars shown,Gezeigte Kalender
+Common free times are not shown: not everything is visible for {0},Gemeinsame freie Zeiten fehlen: nicht alles sichtbar bei {0}
+With it you can see the calendars colleagues share with you.,"Damit sehen Sie die Kalender, die andere für Sie freigeben."
+Your calendar is not connected,Ihr Kalender ist nicht verbunden
+Connect your calendar first,Zuerst den eigenen Kalender verbinden
+"{0}, {1} and {2}","{0}, {1} und {2}"
+"{0}, {1} and {2} more","{0}, {1} und {2} weitere"
+Show mine,Meinen zeigen
+Show the week,Woche anzeigen
+08:00 to 18:00 today,Heute von 08:00 bis 18:00
+Asked for access,Zugriff angefragt
+Add people,Personen hinzufügen
+Add people (P),Personen hinzufügen (P)
+Colleagues,Kolleginnen und Kollegen
+The list could not be loaded,Die Liste konnte nicht geladen werden
+Department Mailbox,Abteilungspostfach
+"The shared mailbox whose calendar belongs to this department, for example sales@. Not a person's own mailbox, that one is ignored here. It needs a Mailcow DAV Password. Employees of this department then see its calendar, others can ask for it. Leave empty if the department has no calendar.","Das gemeinsame Postfach, dessen Kalender zu dieser Abteilung gehört, zum Beispiel sales@. Nicht das eigene Postfach einer Person, das wird hier nicht beachtet. Es braucht ein Mailcow DAV Password. Mitarbeitende dieser Abteilung sehen dann den Kalender, andere können darum bitten. Leer lassen, wenn die Abteilung keinen Kalender hat."
+Membership,Mitgliedschaft
+Approved Before,Vorher genehmigt
+Request: the owner approved this person. Busy Times: the owner lets all colleagues see when they are busy. Membership: this person is in the team or department with this mailbox.,"Anfrage: Die Person, der der Kalender gehört, hat zugestimmt. Belegte Zeiten: Alle Kolleginnen und Kollegen sehen, wann die Person belegt ist. Mitgliedschaft: Diese Person ist in dem Team oder der Abteilung mit diesem Postfach."
+What a request had given this person before they joined the team or department. They keep it when they leave.,"Was eine Anfrage dieser Person gegeben hatte, bevor sie in das Team oder die Abteilung kam. Das behält sie, wenn sie geht."
+{0} asks to see the calendar of {1}.,{0} möchte den Kalender von {1} sehen.
+{0} declined your request to see the calendar of {1}.,{0} hat Ihre Anfrage zum Kalender von {1} abgelehnt.
+{0} now shares the calendar of {1} with you.,{0} gibt den Kalender von {1} jetzt für Sie frei.
+{0} now shows you when {1} is busy.,"{0} zeigt Ihnen jetzt, wann {1} belegt ist."
+The mailbox of {0} has no working DAV password. Please ask your administrator.,Das Postfach von {0} hat kein gültiges DAV-Passwort. Bitte wenden Sie sich an Ihre Administration.
+Nobody decides about the calendar of {0} yet.,Über den Kalender von {0} entscheidet noch niemand.
+{0} is a member and sees this calendar anyway.,{0} ist Mitglied und sieht diesen Kalender ohnehin.
+This calendar belongs to no team or department.,Dieser Kalender gehört zu keinem Team und keiner Abteilung.
+Only System Managers and General Management can change the mailbox of a department.,Nur System Manager und General Management können das Postfach einer Abteilung ändern.
+Show members,Mitglieder zeigen
+Only people you have met,"Nur Personen, denen Sie begegnet sind"
+{0} calendars,{0} Kalender
+Calendar of {0},Kalender von {0}
+Show the calendar of {0},Kalender von {0} zeigen
+Who sees the calendar of {0},Wer den Kalender von {0} sieht
+And all its members,Und alle Mitglieder
+{0} asks to see the calendar of {1},{0} möchte den Kalender von {1} sehen

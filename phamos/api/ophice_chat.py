@@ -3,8 +3,8 @@
 
 """Chats with the people selected on the Ophice map (#2467).
 
-"Chat" in the selection bar opens the chat with exactly the people selected, in a floating chat
-box over the map, without walking there:
+"Chat" in the dialog of one or several people opens the chat with exactly the people selected, in a
+floating chat box over the map, without walking there:
 
 - one person: our direct message (Raven makes it if it does not exist yet);
 - several: the newest Private channel whose members are exactly me and them; none yet: a new one,
@@ -64,6 +64,8 @@ def _chat_people(users):
 		else:
 			skipped.append(frappe.utils.get_fullname(user) if frappe.db.exists("User", user) else user)
 	if not people:
+		if len(skipped) == 1:
+			frappe.throw(_("{0} can't chat: no Raven access.").format(skipped[0]))
 		frappe.throw(_("None of them can chat in Raven."))
 	return people, skipped
 

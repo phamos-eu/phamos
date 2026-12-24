@@ -119,6 +119,7 @@
 							class="absolute rounded-sm"
 							:style="areaStyle(area)"
 						/>
+						<MapFog v-if="fog" :cleared="fog" :canvas="cam.canvas.value" :cols="cols" :rows="rows" :tile="cam.tile.value" />
 						<span
 							v-for="chip in others"
 							:key="chip.user"
@@ -296,6 +297,7 @@
 import { layer } from "../utils/ophiceLayers.js"
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from "vue"
 import { FeatherIcon } from "frappe-ui"
+import MapFog from "./MapFog.vue"
 import PopOutIcon from "./PopOutIcon.vue"
 import { __ } from "@spa/utils/i18n.js"
 import { ringHue } from "../utils/ophiceColor.js"
@@ -312,6 +314,8 @@ const props = defineProps({
 	me: { type: Object, default: null },
 	others: { type: Array, default: () => [] },
 	areas: { type: Array, default: () => [] },
+	/** The ground I have cleared (#2090, utils/fog.js), or null without fog. */
+	fog: { type: Uint8Array, default: null },
 	background: { type: String, default: "" },
 	backgroundLayout: { type: Object, default: () => ({ fit: true }) },
 	/** The image's width / height, to place it in tiles (#2089). */
@@ -401,7 +405,7 @@ const panelHeight = computed(() =>
 	props.floatTarget ? floatSize.h : isDocked.value ? corner.value.height || corner.value.maxHeight : props.meeting ? size.h : 2000
 )
 const wide = computed(() => {
-	// Docked, it is as narrow as the right sidebar: always tall.
+	// Docked, it is as narrow as a folded strip: always tall.
 	if (!props.meeting || isDocked.value) return false
 	const w = props.floatTarget ? floatSize.w : size.w
 	const h = props.floatTarget ? floatSize.h : size.h
