@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { sharedSections } from "./sharedChats.js"
+import { NEWEST_SHOWN, newestOnly, sharedSections } from "./sharedChats.js"
 
 const titles = { onlyUs: "Only us", withOthers: "Also with others" }
 
@@ -10,6 +10,16 @@ describe("shared chats sections (#2468)", () => {
 			["only_us", "Only us", 1, 1],
 			["with_others", "Also with others", 1, 12],
 		])
+	})
+
+	it("shows the newest per section, every unread one, and counts the older chats", () => {
+		const rows = (n, unread = 0) => Array.from({ length: n }, (_, i) => ({ channel: `c${i}`, unread: i < unread ? 1 : 0 }))
+		const at = (only, others) => newestOnly([{ key: "only_us", ...only }, { key: "with_others", ...others }])
+		const few = at({ rows: rows(2), total: 2 }, { rows: rows(NEWEST_SHOWN), total: NEWEST_SHOWN })
+		expect([few.sections.map((s) => s.rows.length), few.older]).toEqual([[2, NEWEST_SHOWN], 0])
+		// 25 in all, ten sent by the server, six unread.
+		const many = at({ rows: rows(1), total: 1 }, { rows: rows(10, 6), total: 25 })
+		expect([many.sections.map((s) => s.rows.length), many.older]).toEqual([[1, 6], 19])
 	})
 
 	it("nothing before an answer", () => {

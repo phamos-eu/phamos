@@ -354,7 +354,7 @@ def _rebuild_from_receipts(company, since, result):
 		"""select ari.name, ari.item_name, ari.expense_account, ari.cost_center, ar.name as receipt, ar.supplier,
 			ar.cost_center as receipt_cost_center
 		from `tabAccounting Receipt Item` ari join `tabAccounting Receipt` ar on ar.name = ari.parent
-		where ar.company = %s and ifnull(ar.posting_date, date(ar.creation)) >= %s and ar.status != 'Cancelled'
+		where ar.company = %s and ifnull(ar.posting_date, date(ar.creation)) >= %s and ar.status not in ('Cancelled', 'Revoked')
 		and ifnull(ari.expense_account, '') != '' and ifnull(ari.assignment_source, '') in ('', 'Human')
 		and ifnull(ari.learned_account, '') != ari.expense_account""",
 		(company, since),

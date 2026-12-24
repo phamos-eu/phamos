@@ -176,6 +176,12 @@ class OphiceChatTestCase(FrappeTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			chat.open_chat([])
 
+	def test_one_person_without_raven_is_named(self):
+		# The dialog of one person (#2468) shows this where their chats would be.
+		for answer in (chat.open_chat, chat.new_chat, chat.get_shared_chats):
+			with self.assertRaisesRegex(frappe.ValidationError, "Nora can't chat"):
+				answer([self.NO_RAVEN])
+
 	def test_an_enabled_raven_record_without_the_role_is_no_raven(self):
 		frappe.set_user("Administrator")
 		frappe.db.set_value("Raven User", {"user": self.NO_RAVEN}, "enabled", 1)
