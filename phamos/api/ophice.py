@@ -38,7 +38,9 @@ from frappe.utils import add_to_date, escape_html, flt, get_datetime, now_dateti
 
 from phamos.api import ophice_shapes as shapes
 from phamos.api import ophice_access as access
+from phamos.api import calendar_access
 from phamos.api import ophice_dates
+from phamos.api import ophice_fog
 from phamos.api import ophice_spaces
 from phamos.cockpits.settings import COCKPITS as _COCKPITS
 
@@ -152,6 +154,8 @@ BATCHES_SHOWN = 20
 HIDE_KEY = "phamos_ophice_hide_details"
 # Cockpit spaces (#2076): stopping inside opens the cockpit, unless switched off (per user).
 AUTO_COCKPIT_KEY = "phamos_ophice_no_auto_cockpit"
+# The timer's menu reminds me of my timesheet timer (#2494), unless switched off (per user).
+TIMER_REMINDERS_KEY = "phamos_ophice_no_timer_reminders"
 RECENT_CHATS = 5
 # Which cockpit someone is in (#2065): a heartbeat from every cockpit tab while it is visible.
 COCKPIT_CACHE_KEY = "phamos_ophice_cockpits"
@@ -659,6 +663,8 @@ def get_space(view=None):
 	arriving = _arriving(user)
 	# Spaces read once for "where may I build / move" below (#2437).
 	space_rows = ophice_spaces.spaces()
+	# The fog (#2090), before the stored position changes: its first clear ground is around it.
+	fog = ophice_fog.for_page(space_rows)
 	if arriving:
 		# Came in: the chip lands in the start space.
 		position = _start_spot(user)
@@ -710,11 +716,17 @@ def get_space(view=None):
 		"can_edit_map": can_edit_map(user),
 		# Cockpit spaces open their cockpit when I stop inside (#2076), unless I switched it off.
 		"auto_cockpit": _auto_cockpit(user),
+		# Whether the timer's menu reminds me of my timer (#2494).
+		"timer_reminders": _timer_reminders(user),
+		# Whether I can see calendars of colleagues here (#2481).
+		"calendars": calendar_access.shows_colleagues_calendars(),
 		# The pause after a stop before an encounter opens, in ms (#2303).
 		"encounter_delay": _encounter_delay(),
 		# Whether guests see my name and photo (#2443).
 		"name_to_guests": bool(names_shown_to_guests([user])),
 		"guests_open_floor": bool(frappe.db.get_single_value("Ophice Settings", "guests_open_floor")),
+		# The places I have been to (#2090), or None while the fog of war is off.
+		"fog": fog,
 	}
 
 
@@ -1664,6 +1676,8 @@ def open_encounter(with_user):
 			name = doc.name
 	# Locking read again: this transaction's snapshot may predate the other page's commit.
 	payload = _encounter_payload(_require_party(name, for_update=True))
+	# Now they have met (#2485): the fog hides neither from the other any more.
+	ophice_fog.meet(me, with_user)
 	# Chats start on a key press now (standing next to someone), not by walking past: tell the
 	# other page, so its bubble opens without a key press there.
 	frappe.publish_realtime(EVENT_STARTED, {"encounter": name, "with": me}, user=with_user, after_commit=True)
@@ -2277,7 +2291,7 @@ def _stored_access(name):
 	row = frappe.db.get_value(
 		AREA_DOCTYPE,
 		name,
-		["name", "space", "who_may_enter", "meeting_url", "chat_mode", "cockpit"],
+		["name", "space", "who_may_enter", "meeting_url", "chat_mode", "cockpit", "timesheet_project"],
 		as_dict=True,
 	)
 	return access.attach_roles([row])[0]
@@ -2336,6 +2350,7 @@ def save_area(
 	end_date=None,
 	who_may_enter=None,
 	enter_roles=None,
+	timesheet_project=None,
 ):
 	"""Create or change a space, for everyone (map editors only, #2071). A meeting space has a
 	Jitsi meeting and a chat; the start space (#2072, only one) has neither; a cockpit space
@@ -2345,7 +2360,9 @@ def save_area(
 
 	Who may enter (#2442): not sent, it stays; a new area is open to everyone. Only Map Editors and
 	the owners of the area's space change it, and only they change an area closed to them; its
-	meeting, chat and channel (which they never got) then stay as they are."""
+	meeting, chat, channel and project (which they never got) then stay as they are.
+
+	Timesheet project (#2493): not sent, it stays; "" removes it."""
 	_require_user()
 	ophice_spaces.require_may_build(kind, area=name)
 	stored_area = _stored_access(name)
@@ -2356,6 +2373,7 @@ def save_area(
 		frappe.throw(_("Only Ophice map editors and the owners of this space can change an area you may not enter."), frappe.PermissionError)
 	if stored_area and not access.may_enter(stored_area, frappe.session.user):
 		meeting_url, chat_mode, raven_channel = stored_area.meeting_url or "", stored_area.chat_mode or "Saved", None
+		timesheet_project = None
 		if kind == "Cockpit":
 			cockpit = stored_area.cockpit or ""
 	# Raven channels stay with map editors (they pick from every channel of the site): nobody
@@ -2457,6 +2475,10 @@ def save_area(
 		)
 		if not channel:
 			frappe.throw(_("Give this space a meeting link or a Raven channel."))
+	if timesheet_project is not None:
+		from phamos.api.ophice_timesheet import clean_project
+
+		values["timesheet_project"] = clean_project(timesheet_project, stored_area.timesheet_project if stored_area else None)
 	roles = None
 	if who_may_enter is not None:
 		who, roles = access.clean_access(who_may_enter, enter_roles)
@@ -3238,6 +3260,22 @@ def set_auto_cockpit(on=1):
 
 def _auto_cockpit(user):
 	return frappe.db.get_value("DefaultValue", {"parent": user, "defkey": AUTO_COCKPIT_KEY}, "defvalue") != "1"
+
+
+@frappe.whitelist(methods=["POST"])
+def set_timer_reminders(on=1):
+	"""Remind me on the timer's menu to start, pause or stop my timer (#2494), or not. Only the switch
+	is stored: which reminders I got or put away stays in my browser."""
+	_require_user()
+	if frappe.utils.cint(on):
+		frappe.defaults.clear_user_default(TIMER_REMINDERS_KEY, frappe.session.user)
+	else:
+		frappe.defaults.set_user_default(TIMER_REMINDERS_KEY, "1", frappe.session.user)
+	return bool(frappe.utils.cint(on))
+
+
+def _timer_reminders(user):
+	return frappe.db.get_value("DefaultValue", {"parent": user, "defkey": TIMER_REMINDERS_KEY}, "defvalue") != "1"
 
 
 def _encounter_delay():
