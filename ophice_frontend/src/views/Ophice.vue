@@ -1,10 +1,10 @@
 <template>
 	<!--
 		Ophice (#2053, #2070): its own app at /ophice, full screen. The map is the whole window; the
-		sidebars and everything else float over it as cards (#2447).
+		menus and everything else float over it as cards (#2447).
 	-->
 	<div class="relative h-full min-h-0 overflow-hidden bg-surface-gray-1 text-ink-gray-9" :style="rootStyle">
-		<!-- Ophice's background, one for everyone (#2053); the button is in the right sidebar. -->
+		<!-- Ophice's background, one for everyone (#2053); the button is in the map tools. -->
 		<input
 			ref="backgroundInput"
 			type="file"
@@ -16,7 +16,7 @@
 		<!-- Search: people, spaces, meeting areas, flags and meeting points by name. Not in a
 		     meeting's tiles: the chat has the top left there. -->
 		<MapSearch v-if="me && !inTiles" ref="mapSearch" :behind="bubbleList.some(isCallBubble)" @pick="onSearchPick" @moved="cardInsets.measure()" />
-		<!-- The stage has no z-index on purpose (#2447): its cards stack with the sidebars by the
+		<!-- The stage has no z-index on purpose (#2447): its cards stack with the menus by the
 		     layer scale, not inside the map's layer. -->
 		<div
 			id="ophice-stage"
@@ -121,13 +121,12 @@
 				@float="floatMeeting"
 			/>
 			</Teleport>
-			<!-- Opened from my chip, which can be in the mini map over a cockpit: then a menu over the
-			     cockpit (#2447), like ChatWithMenu. Opened from the sidebar: a card. -->
+			<!-- What is about me, from my own chip (#2496). The chip can be in the mini map over a
+			     cockpit: a menu over the cockpit (#2447), like ChatWithMenu. -->
 			<StatusMenu
 				v-if="statusOpen && me"
-				:ref="statusAt ? null : cardInsets.track('status', 'right')"
-				:class="statusAt ? 'fixed' : 'ophice-z-cards absolute top-3'"
-				:style="statusAt ? { ...statusMenuStyle, zIndex: layer('over-cockpit', 2) } : { right: 'var(--ophice-right-inset)' }"
+				:style="{ zIndex: layer('over-cockpit', 2) }"
+				:at="statusAt"
 				:status="me.status"
 				:on-save="saveStatus"
 				:auto-cockpit="autoCockpit"
@@ -136,10 +135,17 @@
 				:on-name-to-guests="guestsOpenFloor ? setNameToGuests : null"
 				@auto-cockpit="setAutoCockpit"
 				@hide="setHideDetails"
+				:flag="myFlag"
+				:flag-look="flagLook"
+				:bell="bell"
+				:bell-title="bellTitle"
+				@flag-place="startFlagPlacing"
+				@flag-drag="onFlagDrag"
+				@bell="clickBell"
 				@close="statusOpen = false"
 			>
-				<!-- From my own chip: my timesheet timer first, as in the Personal Cockpit (#2101). -->
-				<template v-if="statusAt" #top>
+				<!-- My timesheet timer first, as in the Personal Cockpit (#2101). -->
+				<template #top>
 					<MyTimesheet />
 				</template>
 			</StatusMenu>
@@ -379,7 +385,7 @@
 				it is the mini map at the bottom left, with its own zoom. The canvas holds the background
 				image (it may reach beyond the grid; those parts are dimmed) and the walkable grid.
 				Full window, it is the map layer (#2447) without a z-index of its own: the cards inside it
-				(zoom, chat, edge markers) stack with the sidebars by the layer scale.
+				(zoom, chat, edge markers) stack with the menus by the layer scale.
 			-->
 			<div
 				v-if="me"
@@ -603,9 +609,12 @@
 					class="ophice-chip absolute flex cursor-pointer items-center justify-center"
 					:class="{ 'ophice-chip--lift': lifts[me.user] }"
 					:style="chipStyle(me)"
-					:title="__('{0}: click for your timesheet timer and availability', [me.full_name])"
+					:title="__('{0}: click for your timesheet timer, availability, flag and notifications', [me.full_name])"
+					role="button"
+					tabindex="0"
 					data-testid="my-chip"
 					@click="toggleStatus($event)"
+					@keydown.enter.stop.prevent="toggleStatus($event)"
 				>
 					<span v-if="middle" class="ophice-dot ophice-dot--me" :style="{ '--ring-hue': ringHue(me.user), width: `${dotPx(tile, true)}px` }" data-testid="my-dot" />
 					<template v-else>
@@ -812,7 +821,7 @@
 				:name-of="nameOf"
 				:people="peopleHere"
 				:people-label="__('Here now')"
-				:covered-right="cardInsets.coveredRight.sidebar"
+				:covered-right="menusCover"
 				:raven-url="shownChannel?.url || ''"
 				:on-send="sendToChannel"
 				:thread="threadIn(myChannelSpace?.name)"
@@ -832,7 +841,7 @@
 				:title="selectionChat.chat.value.label"
 				:people="selectionChat.chat.value.people.map(chatPerson)"
 				:people-label="__('In this chat')"
-				:covered-right="cardInsets.coveredRight.sidebar"
+				:covered-right="menusCover"
 				:raven-url="selectionChat.chat.value.url"
 				:me="me.user"
 				:name-of="nameOf"
@@ -878,24 +887,15 @@
 			</div>
 			<div v-else-if="error" class="text-sm text-ink-red-4">{{ error }}</div>
 		</div>
-		<!-- Right sidebar (#2073, PM 2026-11-25): cockpits, my status and the testing settings; it
-		     replaced the top bar. A card floating over the map (#2447); below 800 px only its icons,
-		     unfolding it opens it as a card over the map without changing the stored choice. -->
-		<OphiceSidebar
+		<!-- The menus at the right (#2496): cockpits, map tools, view. They float over the map (#2447):
+		     folding or moving one never moves it. -->
+		<OphiceMenus
 			v-if="me"
-			:ref="cardInsets.track('sidebar', 'right')"
-			:collapsed="sideShownCollapsed"
-			@update:collapsed="setSideCollapsed"
-			:icon="OPHICE_ICON"
+			:sizes="menuSizes"
+			:docked="inTiles"
+			:on-card="onMenuCard"
 			:cockpits="barCockpits"
 			:open-route="openRoute"
-			:status="me.status"
-			:status-open="statusOpen"
-			:bell="bell"
-			:bell-title="bellTitle"
-			:flag="myFlag"
-			:flag-look="flagLook"
-			:placing-flag="placingFlag"
 			:ui-scale="uiScale"
 			:scales="UI_SCALES"
 			:can-edit-map="canEditMap"
@@ -906,11 +906,8 @@
 			:has-background="Boolean(background)"
 			:background-busy="backgroundBusy"
 			:debug-options="debugOptions"
+			@size="setMenuSize"
 			@open="openCockpit"
-			@status="toggleStatus()"
-			@bell="clickBell"
-			@flag-place="startFlagPlacing"
-			@flag-drag="(on) => (draggingFlag = on)"
 			@text-step="stepUiScale"
 			@text-reset="setUiScale(1)"
 			@areas="editingAreas = !editingAreas"
@@ -981,7 +978,7 @@ import ChipFigure from "../components/ChipFigure.vue"
 import EncounterBubble from "../components/EncounterBubble.vue"
 import BurnNotice from "../components/BurnNotice.vue"
 import BatchNotice from "../components/BatchNotice.vue"
-import OphiceSidebar from "../components/OphiceSidebar.vue"
+import OphiceMenus from "../components/OphiceMenus.vue"
 import GuestChat from "../components/GuestChat.vue"
 import GuestInviteMenu from "../components/GuestInviteMenu.vue"
 import MiniMap from "../components/MiniMap.vue"
@@ -1148,7 +1145,6 @@ const STAGE_PAD = 16
 // The floating cards (#2447): their gap to the window's edge, the folded strip and the open width.
 const CARD_GAP_PX = 12
 const SIDE_STRIP_PX = 64
-const SIDE_OPEN_PX = 288
 // The chat's column in a meeting can be made wider or narrower (#2414), remembered in this browser;
 // it keeps room for the call.
 const COLUMN_KEY = "phamos_ophice_meeting_column"
@@ -1328,8 +1324,8 @@ const imageBox = computed(() =>
 
 /** A press on the map pans it (after a few px), unless a tool or a panel owns the press. */
 function onViewportDown(event) {
-	// The sidebar opened over the map in a narrow window folds back (#2447).
-	narrowOpen.value = false
+	// Menus unfolded over the map in a narrow window fold back (#2447).
+	foldNarrowMenus()
 	rightDown = event.button === 2 ? { x: event.clientX, y: event.clientY } : null
 	if (editingAreas.value || adjustingBackground.value) return
 	if (event.target.closest?.("[data-no-pan], button, a, input, textarea, select")) {
@@ -1375,7 +1371,7 @@ const mapBig = ref(false)
 const inTiles = computed(() => Boolean(meetingArea.value && !props.cockpitOpen && !pipBody.value && view.width))
 // The places themselves, without asking whether a meeting is on: the mini map's camera reads them
 // while the page is still being set up.
-// Measured from the window's edge (#2447); the call keeps clear of the folded sidebar strip.
+// Measured from the window's edge (#2447); the call keeps clear of the menus as strips.
 const fixedPlaces = computed(() =>
 	meetingPlaces(view, {
 		...gridSize(),
@@ -2668,7 +2664,7 @@ function inCallArea(chip) {
 	return !!areaAt(chip)?.has_call
 }
 
-// Who stands in which area, from the chips on the map (#2067): the sidebar groups and colours by it.
+// Who stands in which area, from the chips on the map (#2067): the meeting groups and colours by it.
 const areaOfUser = computed(() => {
 	const map = {}
 	for (const chip of [me.value, ...others.value]) {
@@ -2717,7 +2713,7 @@ function openCockpitSpace() {
  * Its "Float" button still puts it on top of other windows.
  */
 function openCockpit(cockpit) {
-	narrowOpen.value = false
+	foldNarrowMenus()
 	emit("open-cockpit", cockpit)
 }
 
@@ -3019,7 +3015,9 @@ const areaChatStyle = computed(() => (tileRects.value?.chat ? rectStyle(tileRect
 
 // --- People list (#2063) and "chat with" (list or map).
 
+// The old sidebar's: only read, for the menus' first sizes (#2496).
 const SIDEBAR_KEY = "phamos_ophice_sidebar_open"
+const MENUS_KEY = "phamos_ophice_menus"
 const PEOPLE_REFRESH_MS = 15000
 const people = ref([])
 const hideDetails = ref(false)
@@ -3082,31 +3080,58 @@ function readFlag(key, fallback) {
 	}
 }
 
-// The right sidebar (PM, 2026-11-25): folded to icons by default, remembered in this browser.
-const sideCollapsed = ref(!readFlag(SIDEBAR_KEY, false))
-// Below 800 px (#2447): only its icons; unfolding opens it as a card over the map until the next
-// press on the map or a cockpit opens. The stored choice stays for wide windows.
+// The menus at the right (#2496): each a single icon, a strip of icons, or open with names;
+// remembered in this browser (their places too: useMovable). At first as the sidebar was.
+const MENU_NAMES = ["cockpits", "tools", "view"]
+const MENU_SIZES = ["icon", "strip", "open"]
+const allMenus = (size) => Object.fromEntries(MENU_NAMES.map((name) => [name, size]))
+function readMenuSizes() {
+	const sizes = allMenus(readFlag(SIDEBAR_KEY, false) ? "open" : "strip")
+	try {
+		const stored = JSON.parse(localStorage.getItem(MENUS_KEY) || "{}")
+		for (const name of MENU_NAMES) if (MENU_SIZES.includes(stored?.[name])) sizes[name] = stored[name]
+	} catch {
+		// nothing stored, or not ours
+	}
+	return sizes
+}
+const wideSizes = ref(readMenuSizes())
+// Below 800 px (#2447): single icons; unfolded they lie over the map until the next press on the map
+// or a cockpit opens. The stored sizes stay for wide windows.
 const NARROW_PX = 800
 const narrow = computed(() => viewport.width < NARROW_PX)
-const narrowOpen = ref(false)
-watch(narrow, () => (narrowOpen.value = false))
-const sideShownCollapsed = computed(() => (narrow.value ? !narrowOpen.value : sideCollapsed.value))
-function setSideCollapsed(value) {
-	if (narrow.value) narrowOpen.value = !value
-	else sideCollapsed.value = value
+const narrowSizes = ref(allMenus("icon"))
+function foldNarrowMenus() {
+	if (Object.values(narrowSizes.value).some((size) => size !== "icon")) narrowSizes.value = allMenus("icon")
 }
+watch(narrow, foldNarrowMenus)
+const menuSizes = computed(() => (narrow.value ? narrowSizes.value : wideSizes.value))
+function setMenuSize(name, size) {
+	if (narrow.value) {
+		narrowSizes.value = { ...narrowSizes.value, [name]: size }
+		return
+	}
+	wideSizes.value = { ...wideSizes.value, [name]: size }
+	try {
+		localStorage.setItem(MENUS_KEY, JSON.stringify(wideSizes.value))
+	} catch {
+		// private window: as before after a reload
+	}
+}
+/** A menu in its place covers the map's right side; one dragged onto the map covers no side. */
+function onMenuCard(name, el, moved) {
+	cardInsets.track(`menu-${name}`, moved ? "free" : "right")(el)
+	cardInsets.measure()
+}
+/** What the menus at the right cover, in px from the window's edge. */
+const menusCover = computed(() =>
+	Math.max(0, ...MENU_NAMES.map((name) => cardInsets.coveredRight[`menu-${name}`] || 0))
+)
 // The cards' room at the window's sides (#2447): controls anchored left or right sit beside them.
 const rootStyle = computed(() => ({
 	"--ophice-left-inset": `${CARD_GAP_PX}px`,
-	"--ophice-right-inset": `${CARD_GAP_PX * 2 + (sideShownCollapsed.value ? SIDE_STRIP_PX : SIDE_OPEN_PX)}px`,
+	"--ophice-right-inset": `${menusCover.value + CARD_GAP_PX}px`,
 }))
-watch(sideCollapsed, (value) => {
-	try {
-		localStorage.setItem(SIDEBAR_KEY, value ? "0" : "1")
-	} catch {
-		// private window: folded again after a reload
-	}
-})
 
 // Who is online and what they show (#2063): chip details, chat menus. No list any more (#2448).
 async function loadPeople() {
@@ -3617,12 +3642,12 @@ function pinStyle(pin) {
 	}
 }
 
-// --- My flag (#2129, #2130): planted from the sidebar (click then click, or drag and drop),
+// --- My flag (#2129, #2130): planted from my chip's dialog (click then click, or drag and drop),
 // moved by dragging it on the map, dressed and taken down from its menu.
 
 const viewportEl = ref(null)
 const flags = ref([])
-// How my flag looks while it waits in the sidebar; it keeps its look when taken down.
+// How my flag looks while it waits in my dialog; it keeps its look when taken down.
 const flagLook = ref({ color: "red", pattern: "plain" })
 const placingFlag = ref(false)
 const draggingFlag = ref(false)
@@ -3651,10 +3676,15 @@ function cellFromPoint(clientX, clientY) {
 	return cellAt(x, y, me.value.cols, me.value.rows)
 }
 
+/** My flag is being dragged out of my chip's dialog; the dialog goes when the flag is planted. */
+function onFlagDrag(on) {
+	draggingFlag.value = on
+}
 function startFlagPlacing() {
+	statusOpen.value = false
 	chatWith.value = null
 	placingPin.value = null
-	placingFlag.value = !placingFlag.value
+	placingFlag.value = true
 	flagAim.value = null
 	flagHintDocked.value = false
 }
@@ -3676,10 +3706,12 @@ function onFlagDragLeave(event) {
 function onFlagDrop(event) {
 	if (!draggingFlag.value) return
 	event.preventDefault()
-	draggingFlag.value = false
+	// Here too: planted, the row I dragged is gone, and its `dragend` never reaches the dialog.
+	onFlagDrag(false)
 	placingFlag.value = false
 	flagAim.value = null
-	plantFlag(cellFromPoint(event.clientX, event.clientY))
+	// Refused, or the drag was cancelled: the dialog stays, to try again from there.
+	if (plantFlag(cellFromPoint(event.clientX, event.clientY))) statusOpen.value = false
 }
 
 function upsertFlag(flag) {
@@ -3703,17 +3735,19 @@ async function saveFlag(args, { thump = false, previous = null } = {}) {
 	}
 }
 
+// True when the spot is free and the flag stands there.
 function plantFlag(cell) {
-	if (!cell || !me.value) return
+	if (!cell || !me.value) return false
 	const why = flagBlocked(cell, { areas: areas.value, flags: flags.value, user: me.value.user })
 	if (why) {
 		toast({ title: why === "area" ? __("A flag can't stand inside an area.") : __("There is already a flag on this spot."), icon: "alert-circle" })
-		return
+		return false
 	}
 	// Planted where it lands right away; the server's answer (or its refusal) follows.
 	const previous = myFlag.value || null
 	upsertFlag({ ...(myFlag.value || flagLook.value), user: me.value.user, full_name: me.value.full_name, ...cell })
 	saveFlag({ x: cell.x, y: cell.y }, { thump: true, previous })
+	return true
 }
 
 function moveFlag(cell) {
@@ -3823,21 +3857,19 @@ let nowTimer = null
 
 const AWAY_GRACE_MS = 3600 * 1000
 const statusOpen = ref(false)
-// Where the status menu opens: next to my chip when I click it (with my timesheet timer on top,
-// #2101, so it is taller), else under the header button.
-const statusAt = ref(null)
-const statusMenuStyle = computed(() => ({
-	left: `${Math.max(8, Math.min(window.innerWidth - 336, statusAt.value.x + 12))}px`,
-	// Taller with the two settings below (#2448): it scrolls inside when the window is short.
-	top: `${Math.max(8, Math.min(window.innerHeight - 600, statusAt.value.y + 12))}px`,
-}))
+// Where I clicked my chip: the dialog opens beside it.
+const statusAt = ref({ x: 0, y: 0 })
 
+/** @param {Event | {clientX: number, clientY: number}} event  a click or Enter on my chip, or a place */
 function toggleStatus(event) {
 	if (statusOpen.value) {
 		statusOpen.value = false
 		return
 	}
-	statusAt.value = event ? { x: event.clientX, y: event.clientY } : null
+	chatWith.value = null
+	// From the keyboard or a screen reader there is no pointer (`detail` is 0): beside the chip itself.
+	const chip = event.detail === 0 ? event.currentTarget.getBoundingClientRect() : null
+	statusAt.value = chip ? { x: chip.right, y: chip.top } : { x: event.clientX, y: event.clientY }
 	statusOpen.value = true
 }
 // For "back in 20 minutes": a slow clock is enough.
@@ -4707,8 +4739,8 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-/* The bars at the top while building or claiming (#2436, #2437): between the person search (16rem)
-   and the sidebar, never under them. */
+/* The bars at the top while building or claiming (#2436, #2437): between the search (16rem) and
+   the menus at the right, never under them. */
 .ophice-edit-bar {
 	--bar-left: calc(var(--ophice-left-inset) * 2 + 16rem);
 	left: var(--bar-left);
