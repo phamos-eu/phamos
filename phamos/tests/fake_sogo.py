@@ -6,7 +6,8 @@
 Calendars must never be tried out on the real mail server. This one keeps a few mailboxes in memory
 and answers the calls phamos makes, each with the login of the person asking:
 
-- CalDAV on /SOGo/dav/<owner>/Calendar/personal/: REPORT, PROPFIND, and GET, PUT, DELETE of one .ics
+- CalDAV on /SOGo/dav/<owner>/Calendar/personal/: REPORT, PROPFIND, and GET, PUT, DELETE of one .ics.
+  Each has an ETag; PUT and DELETE with If-Match answer 412 when it is no longer that version.
 - sharing, as a POST of an `acl-query` (namespace urn:inverse:params:xml:ns:inverse-dav) on the same
   address: set-roles, remove-user, roles, user-list. A colleague has one role per class (Public,
   Private, Confidential): Viewer, Modifier and Responder see everything, DAndTViewer only date and
@@ -143,6 +144,10 @@ class FakeSogo:
 		with self._lock:
 			self.calendars[owner][uid or re.search(r"^UID:(.+?)\r?$", text, re.M)[1]] = text
 			self.save()
+
+	def etag(self, owner: str, uid: str) -> str:
+		"""SOGo's own begins with "gcs" and is compared as it is, quotes included."""
+		return f'"gcs{hashlib.md5(self.calendars[owner][uid].encode()).hexdigest()[:8]}"'
 
 	def delete(self, owner: str, uid: str) -> bool:
 		with self._lock:
@@ -294,6 +299,11 @@ class _Handler(BaseHTTPRequestHandler):
 		stored = self.sogo.calendars[owner].get(uid)
 		roles = self.sogo.roles(owner, viewer)
 		mine = owner == viewer
+		wanted = self.headers.get("If-Match")
+		if self.command in ("PUT", "DELETE") and wanted and stored and wanted != self.sogo.etag(owner, uid):
+			return self._answer(412, "")
+		if self.command == "PUT" and wanted and not stored:
+			return self._answer(412, "")
 		if self.command == "PUT":
 			if stored and self.headers.get("If-None-Match") == "*":
 				return self._answer(412, "")
@@ -312,7 +322,9 @@ class _Handler(BaseHTTPRequestHandler):
 		text = self.sogo.visible(owner, viewer, stored) if stored else None
 		if self.command != "GET":
 			return self._answer(405, "")
-		return self._answer(200, text, "text/calendar") if text else self._answer(404, "")
+		if not text:
+			return self._answer(404, "")
+		return self._answer(200, text, "text/calendar", headers={"ETag": self.sogo.etag(owner, uid)})
 
 	# --- the calendar -----------------------------------------------------------------------------
 
@@ -328,7 +340,9 @@ class _Handler(BaseHTTPRequestHandler):
 				if seen:
 					rows.append(
 						self._response(
-							f"{path}{uid}.ics", uid, f"<C:calendar-data>{escape(seen)}</C:calendar-data>"
+							f"{path}{uid}.ics",
+							self.sogo.etag(owner, uid),
+							f"<C:calendar-data>{escape(seen)}</C:calendar-data>"
 						)
 					)
 			return self._multistatus(rows)
@@ -337,7 +351,7 @@ class _Handler(BaseHTTPRequestHandler):
 			rows = [self._response(path, "personal", kind)]
 			if self.headers.get("Depth") == "1":
 				rows += [
-					self._response(f"{path}{uid}.ics", uid, "<D:resourcetype/>")
+					self._response(f"{path}{uid}.ics", self.sogo.etag(owner, uid), "<D:resourcetype/>")
 					for uid, text in self.sogo.calendars[owner].items()
 					if self.sogo.visible(owner, viewer, text)
 				]

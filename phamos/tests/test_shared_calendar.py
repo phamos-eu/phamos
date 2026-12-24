@@ -12,6 +12,7 @@ from frappe.tests.utils import FrappeTestCase
 
 from phamos.api import shared_calendar
 from phamos.mailcow_integration.caldav import slot_cache, sync_event
+from phamos.mailcow_integration.caldav.client import dav_password as stored_password
 from phamos.tests.fake_sogo import FakeSogo, ics
 
 
@@ -19,6 +20,7 @@ ME = "cal-me@example.com"
 OTHER = "cal-other@example.com"
 WEEK = ("2026-12-07", "2026-12-13")
 SLOTS = "phamos.mailcow_integration.caldav.sync_event"
+CLIENT = "phamos.mailcow_integration.caldav.client"
 
 
 def _ensure_user(email):
@@ -31,7 +33,9 @@ def _ensure_user(email):
 	frappe.db.set_value("User", email, "time_zone", "Europe/Berlin")
 
 
-class TestMyCalendar(FrappeTestCase):
+class CalendarTestCase(FrappeTestCase):
+	"""Two people with mailboxes on a fake SOGo; I am ME. Also for test_calendar_edit."""
+
 	def setUp(self):
 		frappe.set_user("Administrator")
 		for user in (ME, OTHER):
@@ -44,8 +48,11 @@ class TestMyCalendar(FrappeTestCase):
 		for patcher in (
 			patch(f"{SLOTS}.settings", lambda: SimpleNamespace(base_url=self.sogo.url)),
 			patch(f"{SLOTS}.dav_password", lambda email: self.passwords.get(email)),
+			patch(f"{CLIENT}.settings", lambda: SimpleNamespace(base_url=self.sogo.url)),
+			patch(f"{CLIENT}.dav_password", lambda email: self.passwords.get(email)),
 			patch.object(shared_calendar, "get_site_timezone", lambda: "Europe/Berlin"),
 			patch(f"{SLOTS}.get_site_timezone", lambda: "Europe/Berlin"),
+			patch("phamos.mailcow_integration.caldav.ics.get_site_timezone", lambda: "Europe/Berlin"),
 		):
 			patcher.start()
 			self.addCleanup(patcher.stop)
@@ -85,6 +92,8 @@ class TestMyCalendar(FrappeTestCase):
 	def _titles(self, **values):
 		return [entry["title"] for entry in self._calendar(**values)["entries"]]
 
+
+class TestMyCalendar(CalendarTestCase):
 	# --- one entry per appointment ------------------------------------------------------------
 
 	def test_an_event_that_is_in_mailcow_shows_once_with_its_record(self):
@@ -263,9 +272,7 @@ class TestMyCalendar(FrappeTestCase):
 		self.assertEqual(answer, {"connected": True})  # nothing else goes to the browser
 		self.assertEqual(create.call_args.kwargs["user_email"], ME)
 		self.assertEqual(self._stored(), [ME])
-		from phamos.mailcow_integration.caldav.client import dav_password
-
-		self.assertEqual(dav_password(ME), create.call_args.kwargs["app_password"])
+		self.assertEqual(stored_password(ME), create.call_args.kwargs["app_password"])
 
 	def test_connect_keeps_a_password_that_works(self):
 		answer, create = self._connect()

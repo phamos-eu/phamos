@@ -120,10 +120,12 @@ class TestMailcowEventSync(FrappeTestCase):
 		_ensure_user(OWNER)
 		_ensure_user(OTHER)
 		self.put = MagicMock(return_value=_response(201))
+		self.get = MagicMock(return_value=_response(404))
 		self.delete = MagicMock(return_value=_response(204))
 		self.passwords = {OWNER: "owner-pw", OTHER: "other-pw"}
 		for patcher in (
 			patch.object(client.requests, "put", self.put),
+			patch.object(client.requests, "get", self.get),
 			patch.object(client.requests, "delete", self.delete),
 			patch.object(client, "settings", lambda: SimpleNamespace(base_url=BASE_URL)),
 			patch.object(sync_event, "settings", lambda: SimpleNamespace(base_url=BASE_URL)),
@@ -338,6 +340,60 @@ class TestMailcowEventSync(FrappeTestCase):
 		sync_event.push_event(doc.name)
 		self.assertIn(f"ORGANIZER;CN={OWNER}:mailto:{OWNER}", self._body())
 		self.assertNotIn("Administrator", self._body())
+
+	# --- #2483: private in SOGo stays private -------------------------------------------------
+
+	def _in_sogo(self, *lines):
+		text = "\r\n".join(["BEGIN:VCALENDAR", "BEGIN:VEVENT", "UID:x", *lines, "END:VEVENT", "END:VCALENDAR", ""])
+		self.get.return_value = SimpleNamespace(status_code=200, text=text)
+
+	def _save_again(self, doc, **values):
+		doc = frappe.get_doc("Event", doc.name)
+		doc.update({"subject": "Changed in ERPNext", **values})
+		doc.flags.mailcow_sync_now = True
+		doc.save()
+		return frappe.db.get_value("Event", doc.name, [sync_event.PRIVATE_FIELD, sync_event.SYNC_ERROR_FIELD])
+
+	def test_a_mark_set_in_sogo_survives_every_push(self):
+		for mark in ("PRIVATE", "CONFIDENTIAL"):
+			doc = self._event()
+			self.assertNotIn("CLASS", self._body())
+			self._in_sogo(f"CLASS:{mark}")
+			self.assertEqual(self._save_again(doc), (1, ""))
+			self.assertIn(f"CLASS:{mark}\r\n", self._body())
+			self.assertIn("SUMMARY:Changed in ERPNext", self._body())
+
+	def test_private_is_sent_and_only_unticking_takes_it_away(self):
+		doc = self._event(**{sync_event.PRIVATE_FIELD: 1})
+		self.assertIn("CLASS:PRIVATE\r\n", self._body())
+		self._in_sogo("CLASS:PRIVATE")
+		self.assertEqual(self._save_again(doc, **{sync_event.PRIVATE_FIELD: 0}), (0, ""))
+		self.assertNotIn("CLASS", self._body())
+
+	def test_unticking_that_did_not_arrive_does_not_look_public(self):
+		doc = self._event(**{sync_event.PRIVATE_FIELD: 1})
+		self.put.return_value = _response(503)
+		private, error = self._save_again(doc, **{sync_event.PRIVATE_FIELD: 0})
+		self.assertEqual(private, 1)
+		self.assertIn("503", error)
+
+	def test_nothing_is_sent_while_sogo_does_not_say_whether_it_is_private(self):
+		doc = self._event()
+		self.get.return_value = _response(503)
+		self.assertIn("503", self._save_again(doc)[1])
+		self.assertEqual(self.put.call_count, 1)
+
+	def test_a_queued_push_knows_that_the_field_was_unticked(self):
+		doc = self._event(**{sync_event.PRIVATE_FIELD: 1})
+		doc = frappe.get_doc("Event", doc.name)
+		doc.set(sync_event.PRIVATE_FIELD, 0)
+		with patch.object(sync_event.frappe, "enqueue") as enqueue:
+			doc.save()
+		self.assertTrue(enqueue.call_args.kwargs["make_public"])
+
+	def test_lines_and_signs_of_a_description_arrive(self):
+		self._event(description='<div class="ql-editor read-mode"><p>A &amp; B</p><p>1 &lt; 2</p></div>')
+		self.assertIn("DESCRIPTION:A & B\\n1 < 2\r\n", self._body())
 
 	# --- pull_event_slots: all-day flag and timeout, slot cache ----------------------------
 
