@@ -78,6 +78,11 @@ function bookstack_sync_steps() {
 		label: __("Website content"),
 		description: __("Copies the pages of books published on the website."),
 	},
+	{
+		step: "links",
+		label: __("Broken links → Issues"),
+		description: __("Opens, updates or closes an Issue per published page with links the website can't follow. Off without an Issue Project."),
+	},
 	];
 }
 

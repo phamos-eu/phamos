@@ -13,6 +13,7 @@ import Features from "./views/Features.vue"
 import NoImplementation from "./views/NoImplementation.vue"
 import Roadmap from "./views/Roadmap.vue"
 import Decisions from "./views/Decisions.vue"
+import CockpitChatPage from "@spa/views/CockpitChatPage.vue"
 import { planningRedirect } from "./utils/roadmapView.js"
 
 // Every page belongs to one implementation, so it is part of the URL: links into the cockpit
@@ -47,6 +48,13 @@ const router = createRouter({
 		{ path: "/:implementation/planning", redirect: planningRedirect },
 		// Decisions (#2242): every change to the agreed plan, and what waits for whom
 		{ path: "/:implementation/decisions", name: "Decisions", component: Decisions, props: true },
+		// The Implementation's chat (#2475): phamos staff only for now
+		{
+			path: "/:implementation/chat",
+			name: "Chat",
+			component: CockpitChatPage,
+			props: (route) => ({ cockpit: `implementation:${route.params.implementation}` }),
+		},
 		...sections.map((s) => ({
 			path: `/:implementation/${s.path}`,
 			name: s.name,

@@ -8,8 +8,8 @@
 #   checkout and runs its modules. GitLab counterpart of
 #   .github/workflows/foundation.yml.
 #   - Run on MRs into develop / version-15 / release/*, on pushes to develop
-#     and version-15, on scheduled pipelines (the nightly full run) and from
-#     "Run pipeline".
+#     and version-15, on scheduled pipelines and from "Run pipeline". The two
+#     lists hold only a part of the test files; nightly_tests runs all of them.
 #   - CI_BENCH_TAG: image tag printed by build.sh. Rebuild the image and bump
 #     the tag to pick up newer Frappe / ERPNext / HRMS code.
 #   - SHARD_MODULES: the modules each job runs. Keep the two lists about equal
@@ -28,6 +28,16 @@
 #     (/etc/gitlab-runner/config.toml) is 2 or more.
 #   - Runs on the "hetzner" runner (Docker executor, arm64), so every image
 #     below must have an arm64 build.
+#
+# nightly_tests
+#   Runs every test file under phamos/, each on its own, split over parallel
+#   jobs. It finds the files itself, so a new test file needs no entry here.
+#   - Runs only when the pipeline has the variable NIGHTLY_TESTS=true. Set it on
+#     a pipeline schedule for develop, or in "Run pipeline" to run it once for
+#     any branch. unit_tests_1 and unit_tests_2 are left out then.
+#   - GitLab mails a failed scheduled pipeline to the owner of the schedule. The
+#     end of each job log names the failed modules; the pipeline's Tests tab
+#     shows the single tests.
 #
 # tests_required
 #   Fails an MR that changes Python code under phamos/ without changing a
@@ -98,11 +108,16 @@ workflow:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: '$CI_PIPELINE_SOURCE == "api" && $AI_ISSUE_IID && $AI_ISSUE_LABEL =~ /^(bug|question|implementation plan|plan-drafted|mr-opened|Revision Needed)$/'
     - if: '$CI_PIPELINE_SOURCE == "schedule" && $AI_ISSUE_POLL == "true"'
+    # Also when the branch has an open MR, so the run can be tried from an MR.
+    - if: '$NIGHTLY_TESTS == "true"'
     - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
       when: never
     - if: $CI_COMMIT_BRANCH
 
 stages:
+  # The runner takes jobs in this order. The quick checks (seconds to a minute)
+  # come first, so their result does not wait for a free slot behind the tests.
+  - quick
   - test
   - ai-review
 
@@ -113,6 +128,12 @@ variables:
 
 .unit_tests:
   stage: test
+  # Not started when tests_required fails: that MR needs another push anyway.
+  # Optional, because pushes and MRs with "no-tests-needed" do not have the job.
+  # Because of "needs", the tests do not wait for the AI review.
+  needs:
+    - job: tests_required
+      optional: true
   image: $CI_REGISTRY_IMAGE/ci-bench:$CI_BENCH_TAG
   tags: [hetzner]
   timeout: 90 minutes
@@ -125,6 +146,9 @@ variables:
       when: never
     - if: '$UNIT_TESTS_ENABLED == "false"'
       when: never
+    # nightly_tests runs these modules too.
+    - if: '$NIGHTLY_TESTS == "true"'
+      when: never
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME =~ /^(develop|version-15|release\/.+)$/'
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH =~ /^(develop|version-15)$/'
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
@@ -132,7 +156,13 @@ variables:
   services:
     # Reachable as "mariadb", the alias GitLab derives from the image name.
     - name: mariadb:10.6
-      command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+      # The last two make writes faster and give up crash safety, which a
+      # database that lives for one job does not need.
+      command:
+        - "--character-set-server=utf8mb4"
+        - "--collation-server=utf8mb4_unicode_ci"
+        - "--innodb-flush-log-at-trx-commit=0"
+        - "--innodb-doublewrite=0"
     - name: redis:7-alpine
       alias: redis-cache
     - name: redis:7-alpine
@@ -226,7 +256,20 @@ variables:
 
     # Run every module, even after a failure, so the report shows all results.
     - |
+      # The tests need no real access. Without the tokens, a test that forgets
+      # a mock cannot comment, push or call Claude.
+      unset GITLAB_API_TOKEN GITLAB_AI_DEVELOPER ANTHROPIC_API_KEY CI_JOB_TOKEN
       modules="${TEST_MODULES:-$SHARD_MODULES}"
+      if [ "$modules" = "each" ]; then
+        # Every file with a test in it, every n-th one for each parallel job.
+        modules="$(cd "$CI_PROJECT_DIR" \
+          && grep -rlE '^[[:space:]]+(async )?def test' phamos --include='test_*.py' \
+          | LC_ALL=C sort \
+          | awk -v n="${CI_NODE_TOTAL:-1}" -v i="${CI_NODE_INDEX:-1}" 'NR % n == i % n' \
+          | sed 's/\.py$//; s#/#.#g')"
+        [ -n "$modules" ] || { echo "No test files found."; exit 1; }
+        echo "$(echo "$modules" | wc -l) test modules in this job."
+      fi
       mkdir -p "$CI_PROJECT_DIR/test-results"
       if [ "$modules" = "all" ]; then
         bench --site "$SITE" run-tests --app phamos --junit-xml-output "$CI_PROJECT_DIR/test-results/phamos.xml"
@@ -254,8 +297,10 @@ variables:
     reports:
       junit: test-results/*.xml
 
-# Same modules as .github/workflows/foundation.yml, split by run time
-# (about 3 minutes each; test_web_profile_events alone takes 2).
+# Same modules as .github/workflows/foundation.yml, split by run time (about 15
+# minutes of tests each on 2026-12-24, plus 4 minutes to set up the site;
+# test_web_profile_events takes 4, test_timesheet_record 3). Two jobs, not more:
+# each job sets up its own site, so more jobs keep the runner busy for longer.
 unit_tests_1:
   extends: .unit_tests
   variables:
@@ -274,7 +319,6 @@ unit_tests_1:
       phamos.tests.test_ai_playbook_prompt
       phamos.tests.test_party_account_settings
       phamos.tests.test_gitlab_issue_dashboard
-      phamos.tests.test_activity_cost
       phamos.tests.test_shared_calendar
       phamos.tests.test_calendar_edit
       phamos.tests.test_calendar_access
@@ -282,12 +326,6 @@ unit_tests_1:
       phamos.tests.test_group_calendars
       phamos.tests.test_fake_sogo
       phamos.tests.test_mailcow_sync_event
-      phamos.tests.test_ophice_loadtest
-      phamos.ophice.doctype.ophice_space.test_ophice_space
-      phamos.ophice.doctype.ophice_space.test_ophice_space_building
-      phamos.ophice.doctype.ophice_space_request.test_ophice_space_request
-      phamos.ophice.doctype.ophice_space.test_ophice_dates
-      phamos.ophice.doctype.ophice_space.test_ophice_space_background
       phamos.tests.test_personal_receipts
 
 unit_tests_2:
@@ -314,10 +352,31 @@ unit_tests_2:
       phamos.tests.test_idea_import
       phamos.tests.test_idea_votes
       phamos.tests.test_ophice
+      phamos.tests.test_ophice_loadtest
+      phamos.ophice.doctype.ophice_space.test_ophice_space
+      phamos.ophice.doctype.ophice_space.test_ophice_space_building
+      phamos.ophice.doctype.ophice_space_request.test_ophice_space_request
+      phamos.ophice.doctype.ophice_space.test_ophice_dates
+      phamos.ophice.doctype.ophice_space.test_ophice_space_background
+      phamos.tests.test_activity_cost
       phamos.tests.test_calendar_endpoints
 
+# Not interruptible: a merge into develop must not cancel the night's run. Two
+# jobs, not more, so the runner is not taken up by the night's run alone.
+nightly_tests:
+  extends: .unit_tests
+  parallel: 2
+  timeout: 3 hours
+  interruptible: false
+  rules:
+    - if: '$UNIT_TESTS_ENABLED == "false"'
+      when: never
+    - if: '$NIGHTLY_TESTS == "true"'
+  variables:
+    SHARD_MODULES: each
+
 tests_required:
-  stage: test
+  stage: quick
   # Already on the runner for the unit tests, and it has git.
   image: $CI_REGISTRY_IMAGE/ci-bench:$CI_BENCH_TAG
   tags: [hetzner]
@@ -360,7 +419,7 @@ tests_required:
       echo "OK"
 
 ai_code_review:
-  stage: ai-review
+  stage: quick
   # Not -slim: the review reads its diff with git.
   image: python:3.10
   tags: [hetzner]

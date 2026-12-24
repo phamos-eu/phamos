@@ -90,6 +90,10 @@
 				:on-send="chat.send"
 				:thread="chat.thread.value"
 				:on-reply="chat.reply"
+				:on-react="chat.react"
+				can-quote
+				emoji-menu
+				:mentionables="[person]"
 				:focus-token="focusToken"
 				:placeholder="picked === DM ? __('Write to {0}… (Enter)', [person.full_name]) : __('Write in this chat… (Enter)')"
 				@open-thread="chat.openThread"
@@ -106,12 +110,13 @@ import ChannelChat from "@spa/components/ChannelChat.vue"
 import PersonChip from "@spa/components/PersonChip.vue"
 import WindowEdges from "@spa/components/WindowEdges.vue"
 import { useConversation } from "@spa/composables/useConversation.js"
+import { extraArgs } from "@spa/utils/chatExtras.js"
 import { __ } from "@spa/utils/i18n.js"
 import { resizedBox } from "@spa/utils/windowBox.js"
 
 const props = defineProps({
-	/** The cockpit's API module */
-	api: { type: String, required: true },
+	/** The cockpit's key (phamos.api.cockpit_chat names it in every call) */
+	cockpit: { type: String, required: true },
 	/** { user, full_name, image, online, status } */
 	person: { type: Object, required: true },
 	me: { type: String, required: true },
@@ -211,20 +216,22 @@ const title = computed(() => {
 	return options.value?.chats?.find((c) => c.channel === picked.value)?.label || ""
 })
 
-const API = (method) => `${props.api}.${method}`
+const API = (method) => `phamos.api.cockpit_chat.${method}`
 const chat = useConversation(
 	{
 		load: async () => {
 			if (!pickedChannel.value) return { channel: null, messages: [] }
-			const data = await call(API("get_cockpit_chat_conversation"), { channel: pickedChannel.value })
+			const data = await call(API("get_cockpit_chat_conversation"), { cockpit: props.cockpit, channel: pickedChannel.value })
 			url.value = data.url
 			return data
 		},
-		send: async (text) => {
+		send: async (text, extra) => {
 			const answer = await call(API("send_cockpit_chat_conversation_message"), {
+				cockpit: props.cockpit,
 				text,
 				channel: pickedChannel.value,
 				user: pickedChannel.value ? undefined : props.person.user,
+				...extraArgs(extra),
 			})
 			if (picked.value === DM && !options.value?.dm) {
 				// The first message started our direct message.
@@ -233,8 +240,10 @@ const chat = useConversation(
 			}
 			return answer
 		},
-		loadThread: (message) => call(API("get_cockpit_chat_conversation_thread"), { message }),
-		reply: (message, text) => call(API("send_cockpit_chat_conversation_reply"), { message, text }),
+		loadThread: (message) => call(API("get_cockpit_chat_conversation_thread"), { cockpit: props.cockpit, message }),
+		reply: (message, text, extra) =>
+			call(API("send_cockpit_chat_conversation_reply"), { cockpit: props.cockpit, message, text, ...extraArgs(extra) }),
+		react: (message, emoji) => call(API("react_cockpit_chat_conversation_message"), { cockpit: props.cockpit, message, emoji }),
 	},
 	props.me
 )
@@ -269,7 +278,7 @@ onMounted(async () => {
 	window.addEventListener("resize", onResizeWindow)
 	chat.startPolling()
 	try {
-		options.value = await call(API("get_cockpit_chat_person"), { user: props.person.user })
+		options.value = await call(API("get_cockpit_chat_person"), { cockpit: props.cockpit, user: props.person.user })
 	} catch (e) {
 		chat.failed(e)
 		emit("close")
