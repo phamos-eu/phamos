@@ -1,4 +1,4 @@
-import { daysTitle, sogoDayUrl, splitLinks, updatedText, whenText } from "./text.js"
+import { daysTitle, entryTitle, sogoDayUrl, splitLinks, updatedText, whenText } from "./text.js"
 
 const at = (day, hours = 0, minutes = 0) => new Date(2026, 11, day, hours, minutes)
 
@@ -38,6 +38,12 @@ describe("words of the calendar", () => {
 		])
 		expect(splitLinks("javascript:alert(1)")).toEqual([{ text: "javascript:alert(1)" }])
 		expect(splitLinks("")).toEqual([])
+	})
+
+	it("calls an appointment without details busy", () => {
+		expect(entryTitle({ title: "Standup" })).toBe("Standup")
+		expect(entryTitle({ title: "" })).toBe("No title")
+		expect(entryTitle({ title: "", busy_only: true })).toBe("Busy")
 	})
 
 	it("opens SOGo at the day", () => {

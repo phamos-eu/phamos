@@ -373,6 +373,7 @@ permission_query_conditions = {
 	"Idea Writing Session": "phamos.cockpits.permissions.idea_writing_session_query",
 	"Idea Vote": "phamos.cockpits.permissions.idea_vote_query",
 	"Version": "phamos.cockpits.permissions.version_query",
+	"Calendar Access Request": "phamos.mailcow_integration.doctype.calendar_access_request.calendar_access_request.get_permission_query_conditions",
 }
 
 has_permission = {
@@ -383,6 +384,7 @@ has_permission = {
 	"Idea Writing Session": "phamos.cockpits.permissions.idea_writing_session_has_permission",
 	"Idea Vote": "phamos.cockpits.permissions.idea_vote_has_permission",
 	"Version": "phamos.cockpits.permissions.version_has_permission",
+	"Calendar Access Request": "phamos.mailcow_integration.doctype.calendar_access_request.calendar_access_request.has_permission",
 }
 
 # DocType Class
@@ -701,6 +703,9 @@ scheduler_events = {
         "phamos.phamos.doctype.timesheet_record.timesheet_record.refresh_monthly_time_limit_summaries",
         # Activity Cost follows contracts that start or end, while the switch is on (#2411)
         "phamos.phamos.activity_cost.daily_sync",
+        # Shared calendar (#2480): busy times follow who joined and left; old requests are deleted
+        "phamos.api.calendar_access.update_busy_times",
+        "phamos.api.calendar_access.delete_decided_requests",
     ],
     "weekly": [
         # Personal Cockpit: checklists left behind by ToDos deleted without hooks (#1554)
@@ -848,6 +853,10 @@ user_data_fields = [
 	{"doctype": "Idea Vote", "filter_by": "user"},
 	# Requests for more room on the Ophice map (#2438)
 	{"doctype": "Ophice Space Request", "filter_by": "requested_by", "redact_fields": ["reason", "decision_reason"]},
+	# Who asked whom for their calendar, and what was shared with them (#2480)
+	{"doctype": "Calendar Access Request", "filter_by": "requested_by", "redact_fields": ["reason"]},
+	{"doctype": "Calendar Access Request", "filter_by": "calendar", "redact_fields": ["reason"]},
+	{"doctype": "Mailcow DAV Share", "filter_by": "shared_with"},
 	# Phriend's rating questions and answers (#2014)
 	{"doctype": "Phriend Feedback", "filter_by": "user", "redact_fields": ["comment"]},
 	# Configurator follow-ups and their answers, by the prospect's address (#1787)

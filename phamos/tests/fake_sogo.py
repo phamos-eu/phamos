@@ -10,7 +10,8 @@ and answers the calls phamos makes, each with the login of the person asking:
 - sharing, as a POST of an `acl-query` (namespace urn:inverse:params:xml:ns:inverse-dav) on the same
   address: set-roles, remove-user, roles, user-list. A colleague has one role per class (Public,
   Private, Confidential): Viewer, Modifier and Responder see everything, DAndTViewer only date and
-  time, no role sees nothing. ObjectCreator may add and ObjectEraser delete.
+  time, no role sees nothing. ObjectCreator may add and ObjectEraser delete. Someone without an entry
+  gets the rights of "<default>", else `default_roles` (the server's default, see MAILCOW_DEFAULT).
 - Mailcow's API: get/mailbox and add/app-passwd, for "Connect my calendar"
 
 In a test:
@@ -52,6 +53,9 @@ from xml.sax.saxutils import escape
 
 API_KEY = "fake-api-key"
 CLASSES = ("Public", "Private", "Confidential")
+EVERYONE = "<default>"
+# SOGoCalendarDefaultRoles in the sogo.conf that Mailcow ships
+MAILCOW_DEFAULT = ("PublicViewer", "ConfidentialDAndTViewer", "PrivateDAndTViewer")
 READS_ALL = ("Viewer", "Modifier", "Responder")
 CALDAV_NAMESPACE = "urn:ietf:params:xml:ns:caldav"
 # What SOGo leaves of an appointment for someone who may only see date and time
@@ -92,6 +96,9 @@ class FakeSogo:
 		self.delay = 0.0
 		self.down = False
 		self.requests: list[tuple[str, str]] = []  # (method, path), for tests to look at
+		self.logins: list[tuple[str, str, str]] = []  # (method, calendar's owner, who logged in)
+		self.mails: list[str] = []  # colleagues SOGo has sent a mail about a share
+		self.default_roles: tuple[str, ...] = ()
 		self._lock = threading.RLock()
 		self._state = Path(state) if state else None
 		self.passwords: dict[str, list[str]] = {}
@@ -160,7 +167,9 @@ class FakeSogo:
 	# --- rights -----------------------------------------------------------------------------------
 
 	def roles(self, owner: str, viewer: str) -> list[str]:
-		return self.shares.get(owner, {}).get(viewer, [])
+		"""The rights in effect (SOGoGCSFolder.m, aclsForUser)."""
+		shares = self.shares.get(owner, {})
+		return shares.get(viewer) or shares.get(EVERYONE) or list(self.default_roles)
 
 	def visible(self, owner: str, viewer: str, text: str) -> str | None:
 		"""A calendar object as the viewer gets it: in full, date and time only, or not at all."""
@@ -243,8 +252,9 @@ class _Handler(BaseHTTPRequestHandler):
 		if not match or match["folder"] != "personal" or match["owner"] not in self.sogo.calendars:
 			return self._answer(404, "")
 		owner = match["owner"]
+		self.sogo.logins.append((self.command, owner, viewer))
 		# assumed for REPORT; SOGo's own tests expect 404 for PROPFIND and PUT without any right
-		if viewer != owner and not self.sogo.roles(owner, viewer):
+		if viewer != owner and not set(self.sogo.roles(owner, viewer)) - {"None"}:
 			return self._answer(404, "")
 		with self.sogo._lock:
 			if match["file"]:
@@ -364,24 +374,30 @@ class _Handler(BaseHTTPRequestHandler):
 			rows = "".join(
 				f"<user><id>{escape(u)}</id><displayName>{escape(u)}</displayName><email>{escape(u)}</email></user>"
 				for u in shares
-				if viewer in (owner, u)
+				if u != EVERYONE and viewer in (owner, u)
 			)
-			return self._xml(f"<user-list>{rows}</user-list>")
+			default = f"<default-user><id>{escape(EVERYONE)}</id></default-user>"
+			return self._xml(f"<user-list>{default}{rows}</user-list>")
 		if name == "roles":
 			if len(users) != 1:
 				return self._answer(400, "")
 			if viewer not in (owner, users[0]):
 				return self._answer(204, "")
-			return self._xml(f"<roles>{''.join(f'<{role}/>' for role in shares.get(users[0], []))}</roles>")
+			roles = self.sogo.roles(owner, users[0]) + (["Authenticated"] if users[0] == EVERYONE else [])
+			return self._xml(f"<roles>{''.join(f'<{role}/>' for role in roles)}</roles>") if roles else self._answer(204, "")
 		if viewer != owner or not users or owner in users:
 			return self._answer(400, "")
 		if name == "set-roles":
+			roles = [role.tag.rpartition("}")[2] for role in command] or ["None"]
 			for user in users:
-				self.sogo.share(owner, user, *(role.tag.rpartition("}")[2] for role in command))
+				self.sogo.share(owner, user, *roles)
 		elif name in ("remove-user", "remove-users"):
 			for user in users:
 				self.sogo.share(owner, user)
-		elif name not in ("add-user", "add-users"):  # adding alone gives no rights
+			self.sogo.mails += users
+		elif name in ("add-user", "add-users"):  # adding alone gives no rights
+			self.sogo.mails += users
+		else:
 			return self._answer(400, "")
 		return self._answer(204, "")
 

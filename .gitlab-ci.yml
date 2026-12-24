@@ -220,6 +220,7 @@ unit_tests_1:
       phamos.tests.test_gitlab_issue_dashboard
       phamos.tests.test_activity_cost
       phamos.tests.test_shared_calendar
+      phamos.tests.test_calendar_access
       phamos.tests.test_fake_sogo
       phamos.tests.test_mailcow_sync_event
       phamos.tests.test_ophice_loadtest

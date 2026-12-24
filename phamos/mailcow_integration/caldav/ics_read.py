@@ -138,23 +138,26 @@ def _period(event, site_tz) -> tuple[datetime, datetime]:
 
 def _slot(event, first, last, site_tz) -> dict:
 	all_day = _is_date(event["DTSTART"].dt)
+	# SOGo's mark for "date and time only": its neutral title ("(Public event)") is no title (#2480)
+	busy_only = _text(event, "X-SOGO-SECURE").upper() == "YES"
 	first_utc, last_utc = first.astimezone(pytz.UTC), last.astimezone(pytz.UTC)
 	start, end = first_utc.isoformat(), last_utc.isoformat()
 	slot = {
 		"uid": _text(event, "UID"),
-		"subject": _text(event, "SUMMARY"),
+		"subject": "" if busy_only else _text(event, "SUMMARY"),
 		"start": start,
 		"end": end,
 		"duration_minutes": int((last_utc - first_utc).total_seconds() / 60),
 		"slot": {"start": start, "end": end},
-		"description": _text(event, "DESCRIPTION"),
-		"location": _text(event, "LOCATION"),
+		"description": "" if busy_only else _text(event, "DESCRIPTION"),
+		"location": "" if busy_only else _text(event, "LOCATION"),
 		"all_day": all_day,
 		"start_date": None,
 		"end_date": None,
 		"private": _text(event, "CLASS").upper() in ("PRIVATE", "CONFIDENTIAL"),
 		"free": _text(event, "TRANSP").upper() == "TRANSPARENT",
 		"cancelled": _text(event, "STATUS").upper() == "CANCELLED",
+		"busy_only": busy_only,
 	}
 	if all_day:
 		# DTEND is exclusive in iCalendar; people expect the last day itself
