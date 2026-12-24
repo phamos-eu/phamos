@@ -98,6 +98,18 @@ class TestFocusMode(FrappeTestCase):
 		self.assertEqual(session["current_todo"], self.todos[1].name)
 		self.assertEqual(session["status"], "Active")
 
+	def test_minutes_of_a_running_session_within_a_time(self):
+		"""What a timer on the same ToDo leaves out (#2495): only the time both ran."""
+		frappe.set_user(USER)
+		pc.start_focus(self._names(2), 25)
+		start = self.now
+		self._advance(20)
+		first, second = self._names(2)
+		self.assertEqual(focus.minutes_in_focus(first, start + timedelta(minutes=5), self.now), 15)
+		self.assertEqual(focus.minutes_in_focus(first, start - timedelta(minutes=60), self.now), 20)
+		self.assertEqual(focus.minutes_in_focus(first, start - timedelta(minutes=60), start), 0)
+		self.assertEqual(focus.minutes_in_focus(second, start, self.now), 0)
+
 	def test_last_done_completes_the_session(self):
 		frappe.set_user(USER)
 		pc.start_focus(self._names(2), 25)

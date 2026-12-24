@@ -48,6 +48,7 @@ button.btn.danger { background: var(--ph-danger); border-color: var(--ph-danger)
 button.btn[hidden] { display: none; }
 button.btn.with-icon { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; font-size: 13px; }
 button.btn.with-icon svg { flex: none; }
+button.float-btn { height: 30px; margin-right: 4px; }
 .field { display: block; font-size: 13px; color: var(--ph-muted); margin: 0 0 6px; }
 input.input, textarea.input, select.input { width: 100%; padding: 9px 11px; border: 1px solid var(--ph-border-strong); border-radius: 8px;
 	background: var(--ph-bg); color: var(--ph-text); font: inherit; font-size: 15px; outline: none; }
@@ -108,7 +109,26 @@ button.btn.small { height: 28px; padding: 0 10px; font-size: 13px; }
 button.btn.red { background: var(--ph-red); border-color: var(--ph-red); color: #ffffff; font-weight: 600; }
 button.btn.red:hover { background: #c41a22; border-color: #c41a22; }
 .reported-empty.warn { color: var(--ph-danger); align-items: center; }
-.dots[hidden] { display: none; }
+.dots[hidden], .dot[hidden] { display: none; }
+.answers { margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--ph-border); border-radius: 8px; background: var(--ph-surface); }
+.answers ul { margin: 0 0 8px; padding-left: 18px; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.ask-head { display: flex; align-items: flex-start; gap: 8px; }
+.ask-head .field { flex: 1; font-size: 15px; font-weight: 600; color: var(--ph-text); margin-bottom: 8px; }
+.ask-remove { flex: none; width: 30px; height: 30px; margin: -5px 0 0; padding: 0; border: 1px solid var(--ph-border-strong); border-radius: 8px; background: var(--ph-bg); color: var(--ph-text); cursor: pointer; display: grid; place-items: center; }
+.ask-remove:hover { background: var(--ph-surface); border-color: var(--ph-text); }
+.chip.ask-not-relevant { border-style: dashed; color: var(--ph-muted); }
+.ask-required { color: var(--ph-danger); }
+.ask-q.missing { border-color: var(--ph-danger); }
+.ask-missing { margin: 0 0 14px; font-size: 14px; color: var(--ph-danger); }
+.ask-missing[hidden] { display: none; }
+.ask-q { padding: 14px; border: 1px solid var(--ph-border); border-radius: 10px; }
+button.btn.ask-other-btn { border: 1px solid var(--ph-chip-border); background: var(--ph-chip); color: var(--ph-chip-text); font-weight: 600; }
+button.btn.ask-other-btn:hover { border-color: var(--ph-chip-text); }
+.ask-other { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.ask-other p { flex-basis: 100%; }
+.ask-intro { margin: 0 0 14px; font-size: 14px; }
+.ask-q { margin: 0 0 12px; }
+.ask-q .chips:not(:empty) { margin: 0 0 8px; }
 .dup-summary { margin: 0 0 12px; font-size: 13px; color: var(--ph-muted); }
 .dup-group.reported { margin: 0 0 12px; padding: 8px; border: 1px solid var(--ph-border); border-radius: 10px; min-height: 0; }
 .dup-head { margin: 0 8px 6px; display: flex; align-items: baseline; gap: 10px; font-size: 14px; }
@@ -163,6 +183,32 @@ button.btn:disabled { opacity: 0.5; cursor: default; }
 /* the screenshot area keeps one height whether loading, failed or shown (UX review) */
 .panel { --ph-shot-h: min(52vh, 460px); }
 .annotator.off { opacity: 0.25; pointer-events: none; }
+/* the row of images under the screenshot: the page screenshot, added images, "Upload image" */
+.shot-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
+.strip-item { position: relative; }
+button.strip-thumb { display: flex; align-items: center; justify-content: center; width: 72px; height: 48px; padding: 0; overflow: hidden;
+	border: 2px solid var(--ph-border); border-radius: 8px; background: var(--ph-surface); color: var(--ph-muted); font: 11px var(--ph-font); cursor: pointer; }
+button.strip-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+button.strip-thumb.on { border-color: var(--ph-accent); }
+button.strip-thumb.off img { opacity: 0.35; }
+button.strip-remove { position: absolute; top: -7px; right: -7px; width: 20px; height: 20px; padding: 0; border-radius: 50%;
+	border: 1px solid var(--ph-border-strong); background: var(--ph-bg); color: var(--ph-text); font: 14px/1 var(--ph-font); cursor: pointer; }
+button.strip-remove:hover { background: var(--ph-danger); border-color: var(--ph-danger); color: var(--ph-on-danger); }
+button.strip-add { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; width: 72px; height: 48px;
+	padding: 0; border: 1px dashed var(--ph-border-strong); border-radius: 8px; background: transparent; color: var(--ph-muted);
+	font: 11px var(--ph-font); cursor: pointer; }
+button.strip-add span { font-size: 18px; line-height: 1; }
+button.strip-add:hover { background: var(--ph-surface); color: var(--ph-text); }
+/* "Add screenshot": solid and in the accent colour, so it doesn't read as "Upload image" */
+/* one height and one line for every tile in the row, so they stand in a straight line */
+button.strip-thumb, button.strip-add { box-sizing: border-box; flex: none; vertical-align: middle; }
+button.strip-add { width: auto; min-width: 72px; padding: 0 12px; white-space: nowrap; }
+.strip-item { display: inline-flex; }
+button.strip-take { width: auto; padding: 0 12px; border: 1px solid var(--ph-accent); color: var(--ph-accent); font-weight: 600; }
+button.strip-take:hover { background: var(--ph-accent); color: var(--ph-on-accent, #fff); }
+.strip-note { font-size: 12px; color: var(--ph-muted); }
+.pane.dropping .shots { outline: 2px dashed var(--ph-accent); outline-offset: 4px; border-radius: 10px; }
+.thumbs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
 .canvas-wrap { position: relative; flex: 1; min-width: 0; height: var(--ph-shot-h); overflow: auto; display: flex; align-items: center; justify-content: center;
 	border: 1px solid var(--ph-border); border-radius: 10px; background: var(--ph-surface); }
 .canvas-wrap canvas { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; cursor: crosshair; touch-action: none; }

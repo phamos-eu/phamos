@@ -44,6 +44,8 @@ CHAPTER_SNAPSHOT_FIELDS = (
 	"planned_start",
 	"target_date",
 )
+# Chapter dates a review row may change; each has a *_before field on the row.
+CHAPTER_DATE_FIELDS = ("planned_start", "target_date")
 IMPLEMENTATION_SNAPSHOT_FIELDS = ("last_stakeholder_meeting", "last_reviewed_on", "next_review_due")
 # Chapter fields read to fill a Chapter Review row.
 CHAPTER_REVIEW_SOURCE_FIELDS = (
@@ -66,8 +68,15 @@ class StakeholderMeeting(Document):
 		self.seed_attendees_from_implementation()
 		self.seed_chapter_reviews_from_implementation()
 
+	def onload(self):
+		# Show the Chapters' current dates when a draft is opened, not only after its next save.
+		if self.docstatus == 0:
+			self.refresh_chapter_review_dates()
+
 	def validate(self):
 		self.validate_chapter_reviews()
+		if self.docstatus == 0 or getattr(self, "_action", None) == "submit":
+			self.refresh_chapter_review_dates()
 
 	@frappe.whitelist()
 	def fetch_from_implementation(self):
@@ -112,6 +121,31 @@ class StakeholderMeeting(Document):
 					row.current_level = chapter.current_level
 					row.target_level = chapter.target_level
 				row.update(self.get_chapter_review_snapshot(chapter))
+
+	def refresh_chapter_review_dates(self):
+		"""Keep each row's planned dates in step with its Chapter until submit, so a date
+		changed on the Implementation shows up here. A date edited in this meeting (it no
+		longer matches its *_before value) is kept and is written to the Chapter on submit."""
+		chapter_names = [row.chapter for row in self.chapter_reviews if row.chapter]
+		if not chapter_names:
+			return
+
+		live_dates = {
+			chapter.name: chapter
+			for chapter in frappe.get_all(
+				"Implementation Chapter",
+				filters={"name": ["in", chapter_names]},
+				fields=["name", *CHAPTER_DATE_FIELDS],
+			)
+		}
+		for row in self.chapter_reviews:
+			chapter = live_dates.get(row.chapter)
+			if not chapter:
+				continue
+			for fieldname in CHAPTER_DATE_FIELDS:
+				if as_date(row.get(fieldname)) == as_date(row.get(f"{fieldname}_before")):
+					row.set(fieldname, chapter.get(fieldname))
+				row.set(f"{fieldname}_before", chapter.get(fieldname))
 
 	def before_submit(self):
 		missing = [row.chapter_title or row.chapter for row in self.chapter_reviews if not row.progress]
@@ -282,6 +316,14 @@ class StakeholderMeeting(Document):
 				chapter.target_level = row.target_level
 			level_changed = (cint(chapter.current_level), cint(chapter.target_level)) != levels_before
 
+			# Same rule for the planned dates: write only a date edited in this meeting.
+			# A cleared date is ignored rather than wiping the Chapter's date.
+			dates_before = tuple(as_date(chapter.get(fieldname)) for fieldname in CHAPTER_DATE_FIELDS)
+			for fieldname in CHAPTER_DATE_FIELDS:
+				if row.get(fieldname) and as_date(row.get(fieldname)) != as_date(row.get(f"{fieldname}_before")):
+					chapter.set(fieldname, as_date(row.get(fieldname)))
+			dates_changed = tuple(as_date(chapter.get(fieldname)) for fieldname in CHAPTER_DATE_FIELDS) != dates_before
+
 			if row.chapter_status_after:
 				chapter.status = row.chapter_status_after
 			chapter.last_meeting = self.name
@@ -299,7 +341,7 @@ class StakeholderMeeting(Document):
 				chapter.target_date = row.proposed_target_date
 
 			new_revision_name = None
-			if row.scope_change or level_changed:
+			if row.scope_change or level_changed or dates_changed:
 				new_revision_name = create_revision_snapshot(chapter).name
 
 			if new_revision_name:
@@ -437,6 +479,8 @@ class StakeholderMeeting(Document):
 			"target_level_before": chapter.target_level,
 			"planned_start": chapter.planned_start,
 			"target_date": chapter.target_date,
+			"planned_start_before": chapter.planned_start,
+			"target_date_before": chapter.target_date,
 			"drift_detected": drift_detected,
 			"drift_details": drift_details,
 		}
@@ -522,6 +566,11 @@ def get_chapter_review_row(implementation, chapter):
 	meeting = frappe.new_doc("Stakeholder Meeting")
 	meeting.implementation = implementation
 	return meeting.get_new_chapter_review_values(chapter_values)
+
+
+def as_date(value):
+	"""getdate() that keeps an empty value empty instead of returning today."""
+	return getdate(value) if value else None
 
 
 def get_db_snapshot(doctype, name, fieldnames):

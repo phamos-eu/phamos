@@ -26,6 +26,9 @@ Types: single, multi, scale (1–5), text, yesno, number, date, reference, table
   so, with {0} their sum and {1} this answer. The page shows the same check while the prospect types.
 - table: rows of the columns (date, text or number), at most MAX_TABLE_ROWS; a row lacking a required column is
   left out. Each row is one answer row: value = its first column, value_text = the row as JSON.
+- options_from (single, multi; not in blocks): the name of an option source (register_options). Its options come
+  first, the question's own "options" after them. The page gets the source's current options; saving and the
+  digest get all of them, so an option switched off while a page is open still counts (#2341).
 - write_to: fills an empty Opportunity or Lead field. A table writes the earliest value of its first column.
   ("Implementation Configuration", <one of CONFIGURATION_FIELDS>) replaces the prospect's own step-1 answer; the
   revision "Sent" (#2269) keeps the original.
@@ -34,11 +37,12 @@ question on every part, or on the last one with "ai_question": "last". Blocks fo
 configuration's order; with "order": "level" (modules only) the highest target level comes first, ties by the
 catalogue complexity of the module's web profile (Critical first), then the configuration's order.
 
-The sets themselves are #1788–#1792; each one adds its module to SET_MODULES. A new set is one file plus
+The sets themselves are #1788–#1792 and #2325–#2327; each one adds its module to SET_MODULES. A new set is one file plus
 translations.
 """
 
 import importlib
+import sys
 import json
 import math
 
@@ -57,12 +61,14 @@ MAX_INTEGRATIONS = 10
 # Translation context of short labels ("Items", "Paper") so they don't replace ERPNext's wording elsewhere.
 CONTEXT = "Configurator follow-up"
 MAX_TEXT = 2000
+# Larger numbers are refused: they would not fit an Int field such as planned_hours_per_week.
+MAX_NUMBER = 10**9
 # Configuration fields a set may prefill from and correct (default_from, write_to): step-1 answers of the prospect.
 CONFIGURATION_FIELDS = {"planned_hours_per_week"}
 KICKOFF = "kickoff"
 REFERENCE_SET = "reference_reading"  # #1792: listed only with the prospect's consent and a matching reference
 
-# Modules of the question sets, registered on first use (#1788–#1792 add theirs here).
+# Modules of the question sets, registered on first use (#1788–#1792 and #2325–#2327 add theirs here).
 SET_MODULES = [
 	"phamos.configurator.followups.kickoff",
 	"phamos.configurator.followups.prior_erp_experience",
@@ -71,10 +77,14 @@ SET_MODULES = [
 	"phamos.configurator.followups.integrations",
 	"phamos.configurator.followups.data_migration",
 	"phamos.configurator.followups.reference_reading",
+	"phamos.configurator.followups.todays_systems",
+	"phamos.configurator.followups.hardware_devices",
+	"phamos.configurator.followups.company_facts",
 ]
 
 _registry = {}
 _loaded = False
+_option_sources = {}
 
 
 def register(definition):
@@ -95,6 +105,8 @@ def register(definition):
 		if question["type"] == "table" and (not question.get("columns")
 				or any(column.get("type") not in COLUMN_TYPES for column in question["columns"])):
 			raise ValueError(f"{key}: a table needs columns of type date, text or number")
+	if any(question.get("options_from") for question in (definition.get("blocks") or {}).get("questions") or []):
+		raise ValueError(f"{key}: options_from works only on set-level questions, not in blocks")
 	blocks = definition.get("blocks")
 	if blocks and blocks.get("items") not in ("modules", "integrations"):
 		raise ValueError(f"{key}: blocks need items 'modules' or 'integrations'")
@@ -111,6 +123,32 @@ def register(definition):
 
 def unregister(key):
 	_registry.pop(key, None)
+
+
+def register_options(name, source):
+	"""An option source for questions with options_from=name: source(row, all_options) -> [(value, label, {extra})].
+
+	all_options False: what a page opened now shows. True: every value an answer may hold, for saving and the digest.
+	"""
+	if not callable(source):
+		raise ValueError(f"option source {name!r} must be a function of (row, all_options)")
+	_option_sources[name] = source
+
+
+def with_options(definition, row, all_options=False):
+	"""The definition with the options of its options_from questions filled in for ``row``."""
+	if not any(question.get("options_from") for question in definition.get("questions") or []):
+		return definition
+	questions = []
+	for question in definition["questions"]:
+		name = question.get("options_from")
+		if name:
+			if name not in _option_sources:
+				raise KeyError(f"{definition.get('key')}: no option source {name!r}")
+			question = {**question,
+				"options": [*_option_sources[name](row, all_options), *(question.get("options") or [])]}
+		questions.append(question)
+	return {**definition, "questions": questions}
 
 
 DEMO_MODULE = "phamos.configurator.followups.demo"
@@ -150,10 +188,14 @@ def step1_answers(configuration):
 
 
 def ordered_keys(set_order=None):
-	"""The sets in the recommended order of Configurator Settings, unknown keys left out, unlisted ones last."""
+	"""The sets in the recommended order of Configurator Settings, unknown keys left out, unlisted ones last in the
+	order of SET_MODULES (#2325: not alphabetical, so "Today's systems" and "Company facts" really come last).
+	Sets of other modules (demo, tests) come after those, in the order they were registered."""
 	sets = question_sets()
 	listed = [key.strip() for key in (set_order or "").splitlines() if key.strip() in sets]
-	return list(dict.fromkeys(listed + sorted(set(sets) - set(listed))))
+	rank = {getattr(sys.modules.get(module), "KEY", None): i for i, module in enumerate(SET_MODULES)}
+	unlisted = sorted((key for key in sets if key not in listed), key=lambda key: rank.get(key, len(SET_MODULES)))
+	return list(dict.fromkeys(listed + unlisted))
 
 
 # --- items and parts -----------------------------------------------------------------------------------------
@@ -404,7 +446,7 @@ def _clean_value(question, value):
 			number = float(value)
 		except (TypeError, ValueError):
 			return None
-		if number != number or number in (float("inf"), float("-inf")):  # NaN, infinity
+		if number != number or abs(number) > MAX_NUMBER:  # NaN, infinity, or too large for an Int field
 			return None
 		if question.get("min") is not None and number < question["min"]:
 			return None

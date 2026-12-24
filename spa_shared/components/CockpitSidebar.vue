@@ -63,8 +63,7 @@
 							v-if="!collapsed && navCount(item.count)"
 							class="flex-shrink-0 rounded-full px-1.5 text-xs font-semibold leading-5"
 							:class="isActive(item) ? 'bg-surface-white text-ink-gray-9' : 'bg-surface-red-5 text-ink-white'"
-							:aria-label="__('{0} waiting', [navCount(item.count)])"
-						>{{ navCount(item.count) }}</span>
+						><span aria-hidden="true">{{ navCount(item.count) }}</span><span class="sr-only">{{ __("{0} waiting", [navCount(item.count)]) }}</span></span>
 						<FeatherIcon
 							v-if="!collapsed && item.children?.length"
 							:name="isGroupOpen(item) ? 'chevron-down' : 'chevron-right'"

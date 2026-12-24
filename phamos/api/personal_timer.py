@@ -20,22 +20,24 @@ import json
 
 import frappe
 from frappe import _
-from frappe.utils import cint, get_datetime, now_datetime
+from frappe.query_builder.functions import Max, Sum
+from frappe.utils import add_days, cint, get_datetime, now_datetime, today
 
+from phamos.api import personal_checkin, personal_todos
 from phamos.phamos.doctype.timesheet_record.timesheet_record import (
 	compute_time_limit_status,
 	notify_pm_of_time_limit,
 	submit_at_available_hours,
 )
+from phamos.phamos.doctype.working_mode.working_mode import get_working_modes
 from phamos.phamos.page.dev_action_panel import dev_action_panel as dap
-from phamos.phamos.timesheet_utils import billing_context, percent_billable_or_preset
+from phamos.phamos.timesheet_utils import billing_context, parse_percent, percent_billable_or_preset
 
 DOCTYPE = "Timesheet Record"
 MIN_EXPECTED_SECONDS = 15 * 60
 RECENT_PROJECTS = 5
 TASK_RULE_FIELD = "task_in_timesheet_record"
 TASK_HIDDEN, TASK_OPTIONAL, TASK_MANDATORY = "Task is hidden", "Task is optional", "Task is mandatory"
-BILLABLE_OPTIONS = ("0", "25", "50", "75", "100")
 MIN_BREAK_SECONDS = 60
 # The goal and estimate of a running break are kept as a private user default per record until
 # the break ends; the Timesheet Record has no place for them before it is decided to track it.
@@ -67,7 +69,7 @@ def _my_employee():
 	return frappe.db.get_value(
 		"Employee",
 		{"user_id": frappe.session.user, "status": "Active"},
-		["name", "employee_name", "activity_type"],
+		["name", "employee_name"],
 		as_dict=True,
 	)
 
@@ -86,6 +88,10 @@ def _own_record(name):
 		employee = _require_employee()
 		if doc.employee != employee.name:
 			frappe.throw(_("This timesheet record is not yours."), frappe.PermissionError)
+	# Frappe deletes the ToDos of a deleted record without hooks (cockpits/todo_hooks.py). The dead
+	# link would refuse every save, so the timer could not be stopped.
+	if doc.todo and not frappe.db.exists("ToDo", doc.todo):
+		doc.db_set("todo", None, update_modified=False)
 	return doc
 
 
@@ -125,10 +131,12 @@ def _session():
 		"customer": doc.customer,
 		"task": doc.task,
 		"task_subject": frappe.db.get_value("Task", doc.task, "subject") if doc.task else None,
+		"todo": doc.todo,
+		"todo_open": _is_my_open_todo(doc.todo),
 		"goal": doc.goal,
 		"result": doc.result,
 		"expected_time": cint(doc.expected_time),
-		"activity_type": doc.activity_type,
+		"working_mode": doc.working_mode,
 		"gitlab_issue": doc.gitlab_issue,
 		"gitlab_issue_title": frappe.db.get_value("GitLab Issue", doc.gitlab_issue, "title") if doc.gitlab_issue else None,
 		"limit": limit,
@@ -161,6 +169,30 @@ def _blocking_drafts(employee):
 	]
 
 
+def _idle_since(employee):
+	"""Since when I am checked in today without a timer: my check-in, or the end of my last timer after
+	it. None when I am not checked in."""
+	since = personal_checkin.checked_in_since(employee)
+	if not since:
+		return None
+	record, row = frappe.qb.DocType(DOCTYPE), frappe.qb.DocType("Timesheet Record Item")
+	ended = (
+		frappe.qb.from_(row)
+		.inner_join(record)
+		.on(row.parent == record.name)
+		.where(
+			(row.parenttype == DOCTYPE)
+			& (record.employee == employee)
+			& (record.docstatus < 2)
+			# Only what was saved since then can have ended since then; `modified` has an index.
+			& (record.modified >= since)
+			& (row.to_time > since)
+		)
+		.select(Max(row.to_time))
+	).run()[0][0]
+	return ended or since
+
+
 def get_timer_state():
 	employee = _my_employee()
 	if not employee:
@@ -170,10 +202,11 @@ def get_timer_state():
 	return {
 		"available": True,
 		"employee": employee.name,
-		"default_activity_type": employee.activity_type,
 		"session": session,
 		"blocking_drafts": blocking,
 		"can_start": not session and not blocking,
+		# For the reminder to start one (Ophice, #2494).
+		"idle_since": None if session or blocking else _idle_since(employee.name),
 		"server_now": now_datetime(),
 	}
 
@@ -211,8 +244,7 @@ def get_timer_options():
 	return {
 		"my_projects": _project_rows(mine),
 		"recent_projects": _project_rows(recent),
-		"activity_types": frappe.get_all("Activity Type", filters={"disabled": 0}, pluck="name", order_by="name asc"),
-		"default_activity_type": employee.activity_type,
+		"working_modes": get_working_modes(),
 	}
 
 
@@ -260,7 +292,10 @@ def get_timer_project_info(project):
 # actions
 
 
-def start_timer(project, expected_seconds, goal, task=None, manual_start_time=None):
+def start_timer(project, expected_seconds, goal, task=None, manual_start_time=None, gitlab_issue=None, todo=None):
+	"""`gitlab_issue`: the GitLab Issue the time is booked on (#2492). The Project is still the one
+	given: an issue whose GitLab Project has none can be booked too.
+	`todo`: my open ToDo the time is spent on (#2495)."""
 	_require_employee()
 	if frappe.db.get_value("Project", project, "status") != "Open":
 		frappe.throw(_("Please pick an open project."))
@@ -279,11 +314,65 @@ def start_timer(project, expected_seconds, goal, task=None, manual_start_time=No
 		frappe.throw(_("This project needs a task for every timesheet record."))
 	if task and frappe.db.get_value("Task", task, "project") != project:
 		frappe.throw(_("Task {0} does not belong to project {1}.").format(task, project))
+	links = {**_gitlab_links(gitlab_issue), **_todo_link(todo, gitlab_issue)}
+	if task:
+		links["task"] = task
 
 	started = dap.start_project_timer(project, expected_seconds, goal, manual_start_time=manual_start_time or None)
-	if task:
-		frappe.db.set_value(DOCTYPE, started["name"], "task", task)
+	if links:
+		frappe.db.set_value(DOCTYPE, started["name"], links)
 	return get_timer_state()
+
+
+def _gitlab_links(gitlab_issue):
+	"""The issue and its parent as `dev_action_panel.start_issue_timer` stores them: without a
+	parent the issue is its own."""
+	if not gitlab_issue:
+		return {}
+	issue = frappe.db.get_value("GitLab Issue", gitlab_issue, ["name", "parent_issue"], as_dict=True)
+	if not issue:
+		frappe.throw(_("This GitLab issue no longer exists."))
+	return {"gitlab_issue": issue.name, "gitlab_parent_issue": issue.parent_issue or issue.name}
+
+
+def _todo_link(todo, gitlab_issue):
+	"""The ToDo given, or else my open one for this GitLab issue: started from the issue itself, the
+	time counts for its ToDo too."""
+	if todo:
+		if personal_todos._get_my_todo(todo).status != "Open":
+			frappe.throw(_("This ToDo is not open any more."))
+	elif gitlab_issue:
+		mine = {"allocated_to": frappe.session.user, "status": "Open"}
+		todo = frappe.db.get_value("ToDo", {**mine, "reference_type": "GitLab Issue", "reference_name": gitlab_issue}, "name")
+	return {"todo": todo} if todo else {}
+
+
+def _is_my_open_todo(todo):
+	return bool(todo and frappe.db.exists("ToDo", {"name": todo, "allocated_to": frappe.session.user, "status": "Open"}))
+
+
+def seconds_today(todos):
+	"""{ToDo: my own seconds on it today}, for these ToDos only. A record counts on the day it began.
+
+	A stop that waits for the time-limit decision has its time already; a running timer has none yet.
+	"""
+	employee = _my_employee() if todos else None
+	if not employee:
+		return {}
+	record = frappe.qb.DocType(DOCTYPE)
+	rows = (
+		frappe.qb.from_(record)
+		.where(
+			record.todo.isin(todos)
+			& (record.employee == employee.name)
+			& (record.docstatus < 2)
+			& (record.from_time >= today())
+			& (record.from_time < add_days(today(), 1))
+		)
+		.groupby(record.todo)
+		.select(record.todo, Sum(record.actual_time))
+	).run()
+	return {todo: cint(seconds) for todo, seconds in rows}
 
 
 def pause_timer(name, break_goal=None, break_expected_seconds=None):
@@ -300,9 +389,10 @@ def pause_timer(name, break_goal=None, break_expected_seconds=None):
 	return get_timer_state()
 
 
-def resume_timer(name, track_break=0, break_project=None, break_goal=None, break_result=None, break_activity_type=None, break_percent_billable=0, break_value_add=100):
+def resume_timer(name, track_break=0, break_project=None, break_goal=None, break_result=None, break_activity_type=None, break_percent_billable=0, break_value_add=100, break_working_mode=None):
 	"""Resume. With `track_break` the break becomes its own submitted record (goal and estimate
-	from the pause, unless given again); without it the break's goal and estimate are dropped."""
+	from the pause, unless given again); without it the break's goal and estimate are dropped.
+	`break_activity_type` is ignored: records get the fallback from Phamos Settings (#2409)."""
 	doc = _own_record(name)
 	plan = _break_plan(name) or {}
 	if cint(track_break):
@@ -314,6 +404,8 @@ def resume_timer(name, track_break=0, break_project=None, break_goal=None, break
 			frappe.throw(_("Please pick the project the break belongs to."))
 		if not (goal and (break_result or "").strip()):
 			frappe.throw(_("Please describe the break's goal and result."))
+		if not break_working_mode:
+			frappe.throw(_("Please pick a Working Mode."))
 		logged = dap.create_break_timesheet(
 			from_time=break_from,
 			project=break_project,
@@ -321,7 +413,7 @@ def resume_timer(name, track_break=0, break_project=None, break_goal=None, break
 			result=break_result.strip(),
 			percent_billable=break_percent_billable,
 			value_add=break_value_add,
-			activity_type=break_activity_type or None,
+			working_mode=break_working_mode,
 		)
 		if cint(plan.get("expected_seconds")):
 			frappe.db.set_value(DOCTYPE, logged["name"], "expected_time", cint(plan["expected_seconds"]))
@@ -330,28 +422,33 @@ def resume_timer(name, track_break=0, break_project=None, break_goal=None, break
 	return get_timer_state()
 
 
-def stop_timer(name, result, percent_billable=None, activity_type=None, manual_end_time=None, value_add=100, gitlab_issue_ref=None):
+def stop_timer(name, result, percent_billable=None, activity_type=None, manual_end_time=None, value_add=100, gitlab_issue_ref=None, working_mode=None, close_todo=0):
+	"""`activity_type` is ignored: records get the fallback from Phamos Settings (#2409); the
+	parameter stays for clients opened before the update. `close_todo`: tick off its ToDo as well."""
 	doc = _own_record(name)
 	percent_billable = percent_billable_or_preset(percent_billable, doc.project)
 	result = (result or "").strip()
 	if not result:
 		frappe.throw(_("Please describe what you accomplished."))
-	if not activity_type:
-		frappe.throw(_("Please pick an activity type."))
-	if str(percent_billable) not in BILLABLE_OPTIONS:
-		frappe.throw(_("Billable share must be 0, 25, 50, 75 or 100 %."))
-	if str(value_add) not in BILLABLE_OPTIONS:
-		frappe.throw(_("Value Add must be 0, 25, 50, 75 or 100 %."))
+	if not working_mode:
+		frappe.throw(_("Please pick a Working Mode."))
+	if parse_percent(percent_billable) is None:
+		frappe.throw(_("Percent Billable must be a whole number from 0 to 100 %."))
+	if parse_percent(value_add) is None:
+		frappe.throw(_("Value Add must be a whole number from 0 to 100 %."))
 	open_from = next((row.from_time for row in reversed(doc.item) if not row.to_time), None)
 	if manual_end_time and open_from and get_datetime(manual_end_time) < get_datetime(open_from):
 		frappe.throw(_("The end time cannot be before the start of the current segment."))
 	_set_break_plan(name, None)  # a break still open at stop is not tracked
+	# Before the stop, which commits: either both happen or, on an error, neither.
+	if cint(close_todo) and _is_my_open_todo(doc.todo):
+		personal_todos.set_status(doc.todo, "Closed")
 	outcome = dap.stop_timer(
 		name,
 		result,
 		percent_billable=percent_billable,
 		value_add=value_add,
-		activity_type=activity_type,
+		working_mode=working_mode,
 		manual_end_time=manual_end_time or None,
 		gitlab_issue_ref=gitlab_issue_ref or None,
 	)

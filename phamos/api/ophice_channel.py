@@ -1,0 +1,327 @@
+# Copyright (c) 2026, phamos GmbH and contributors
+# For license information, please see license.txt
+
+"""Channel spaces on the Ophice map: a space of any kind can show a Raven channel, read and
+written from the map. Standing in the space opens the channel's chat; in a space with a meeting
+the channel is the meeting's chat.
+
+Both must allow it (#2442, #2418 Decision 7): you read and write an area's channel only if you may
+enter the area and Raven lets you read the channel. An open area never widens Raven's rights. Writing from the map makes the writer a member, as writing in Raven does.
+
+Threads work as in Raven: a reply to a message goes into that message's thread (a channel of its
+own, named after the message), started on the first reply.
+
+Messages written in Raven itself show up on the map too: the Raven Message hook below publishes
+them to the people who may read the channel.
+"""
+
+import random
+import time
+
+import frappe
+from frappe import _
+from frappe.utils import escape_html
+
+from phamos.api import ophice
+from phamos.api import ophice_access as access
+from phamos.api.ophice import _message_row, _require_user
+
+EVENT_MESSAGE = "ophice_channel_message"
+MESSAGES_SHOWN = 40
+THREAD_SHOWN = 100
+MAX_MESSAGE_LENGTH = 2000
+# The channels some space shows: the Raven hook runs on every message of the site, so it asks
+# this small cached set first. Cleared when a space is saved or deleted; short-lived anyway.
+CHANNELS_CACHE_KEY = "phamos:ophice:space_channels"
+CHANNELS_CACHE_SECONDS = 300
+# For trying it out (PM, 2026-12-20): with this site config on, the test chips (`ophice_dummies`)
+# standing in a space answer Yes, No or Maybe to what someone writes there, in the channel or in a
+# thread. Off everywhere else: they would write into real channels.
+TEST_ANSWERS_CONF_KEY = "ophice_dummies_answer_in_channels"
+# A test person thinks for a moment; several in a space do not answer at once.
+TEST_ANSWER_DELAY = (0.5, 2.0)
+
+
+def _channels():
+	"""[(area, channel)] for every space with a Raven channel, oldest space first."""
+	return [(a, a.raven_channel) for a in ophice._areas() if a.get("raven_channel")]
+
+
+def _space_channels():
+	"""{channel} of every space with one (cached)."""
+	cached = frappe.cache().get_value(CHANNELS_CACHE_KEY)
+	if cached is None:
+		cached = sorted(set(frappe.get_all(ophice.AREA_DOCTYPE, filters={"raven_channel": ("is", "set")}, pluck="raven_channel")))
+		frappe.cache().set_value(CHANNELS_CACHE_KEY, cached, expires_in_sec=CHANNELS_CACHE_SECONDS)
+	return set(cached)
+
+
+def clear_space_channels():
+	frappe.cache().delete_value(CHANNELS_CACHE_KEY)
+
+
+def _can_read(channel, user=None):
+	if not frappe.db.exists("Raven Channel", channel):
+		return False
+	doc = frappe.get_cached_doc("Raven Channel", channel)
+	return frappe.has_permission("Raven Channel", "read", doc=doc, user=user)
+
+
+@frappe.whitelist()
+def channel_choices(area=None):
+	"""Raven channels a map editor can give a space (not DMs, threads or archived ones), and the
+	channel the space has now (the map itself only knows that it has one)."""
+	ophice._require_map_editor()
+	channels = frappe.get_all(
+		"Raven Channel",
+		filters={"is_direct_message": 0, "is_thread": 0, "is_archived": 0},
+		fields=["name", "channel_name", "type"],
+		order_by="channel_name asc",
+		limit=500,
+	)
+	current = frappe.db.get_value(ophice.AREA_DOCTYPE, area, "raven_channel") if area else None
+	return {"channels": channels, "current": current or ""}
+
+
+# Raven messages that are not text: a word for them, not an empty bubble.
+NOT_TEXT = {"Image": "[Image]", "File": "[File]", "Poll": "[Poll]"}
+
+
+def _row(message, replies=0):
+	row = _message_row(message)
+	if not row["text"] and message.get("message_type") in NOT_TEXT:
+		row["text"] = _(NOT_TEXT[message.message_type])
+	row["full_name"] = frappe.utils.get_fullname(row["owner"])
+	row["replies"] = replies
+	return row
+
+
+def _reply_counts(names):
+	"""{message: number of replies in its thread} for the messages that started a thread."""
+	if not names:
+		return {}
+	rows = frappe.get_all(
+		"Raven Message",
+		filters={"channel_id": ("in", list(names)), "message_type": ("!=", "System")},
+		fields=["channel_id", "count(name) as replies"],
+		group_by="channel_id",
+	)
+	return {r.channel_id: r.replies for r in rows}
+
+
+def _messages(channel, limit=MESSAGES_SHOWN):
+	rows = frappe.get_all(
+		"Raven Message",
+		filters={"channel_id": channel, "message_type": ("!=", "System")},
+		fields=["name", "owner", "text", "creation", "is_thread", "message_type"],
+		order_by="creation desc",
+		limit=limit,
+	)
+	counts = _reply_counts([r.name for r in rows if r.is_thread])
+	return [_row(r, counts.get(r.name, 0)) for r in reversed(rows)]
+
+
+@frappe.whitelist()
+def get_channel_spaces():
+	"""Every space with a channel I may read, with its latest messages (oldest first)."""
+	from phamos.api.issue_chat import channel_url
+
+	_require_user()
+	spaces = []
+	user = frappe.session.user
+	for area, channel in _channels():
+		if not access.may_enter(area, user) or not _can_read(channel):
+			continue
+		row = frappe.db.get_value("Raven Channel", channel, ["channel_name", "workspace"], as_dict=True)
+		spaces.append(
+			{
+				"area": area.name,
+				"title": area.title,
+				"channel": channel,
+				"channel_name": row.channel_name,
+				"url": channel_url(row.workspace, channel),
+				"messages": _messages(channel),
+			}
+		)
+	return spaces
+
+
+def _clean_text(text):
+	text = (text or "").strip()
+	if not text:
+		frappe.throw(_("Write something first."))
+	if len(text) > MAX_MESSAGE_LENGTH:
+		frappe.throw(_("A message can be at most {0} characters.").format(MAX_MESSAGE_LENGTH))
+	return text
+
+
+@frappe.whitelist(methods=["POST"])
+def send_channel_message(area, text):
+	_require_user()
+	space = next(((a, ch) for a, ch in _channels() if a.name == area), None)
+	channel = space[1] if space and access.may_enter(space[0], frappe.session.user) else None
+	if not channel or not _can_read(channel):
+		frappe.throw(_("This space has no chat."))
+	text = _clean_text(text)
+	_join(channel)
+	return _row(_post(channel, text))
+
+
+def _thread_root(message):
+	"""The message a thread hangs on, if it is in a space's channel I may read."""
+	root = frappe.db.get_value("Raven Message", message, ["name", "owner", "text", "creation", "channel_id", "message_type"], as_dict=True)
+	# A channel some area I may enter shows (#2442).
+	user = frappe.session.user
+	mine = {ch for a, ch in _channels() if access.may_enter(a, user)}
+	if not root or root.channel_id not in mine or not _can_read(root.channel_id):
+		frappe.throw(_("This message is not in a chat on the map."), frappe.PermissionError)
+	return root
+
+
+@frappe.whitelist()
+def get_thread(message):
+	"""A message and the replies in its thread (oldest first); no thread yet: no replies."""
+	_require_user()
+	root = _thread_root(message)
+	thread = frappe.db.exists("Raven Channel", {"name": root.name, "is_thread": 1})
+	replies = _messages(root.name, THREAD_SHOWN) if thread else []
+	return {"root": _row(root, _reply_counts([root.name]).get(root.name, 0)), "messages": replies}
+
+
+@frappe.whitelist(methods=["POST"])
+def send_thread_reply(message, text):
+	"""A reply in a message's thread; the first reply starts the thread, as in Raven."""
+	_require_user()
+	root = _thread_root(message)
+	text = _clean_text(text)
+	# Raven lets members of the main channel start a thread and join it.
+	_join(root.channel_id)
+	if not frappe.db.exists("Raven Channel", {"name": root.name, "is_thread": 1}):
+		from raven.api.threads import create_thread
+
+		create_thread(root.name)
+	_join(root.name)
+	return _row(_post(root.name, text))
+
+
+def _join(channel):
+	"""Make me a member before writing, as Raven does when one writes there (its rules decide)."""
+	from raven.utils import is_channel_member
+
+	if not is_channel_member(channel):
+		frappe.get_doc({"doctype": "Raven Channel Member", "channel_id": channel, "user_id": frappe.session.user}).insert()
+
+
+def _post(channel, text, ignore_permissions=False):
+	# The hook below publishes it.
+	return frappe.get_doc(
+		{
+			"doctype": "Raven Message",
+			"channel_id": channel,
+			"message_type": "Text",
+			"text": "<p>{}</p>".format(escape_html(text).replace("\n", "<br>")),
+		}
+	).insert(ignore_permissions=ignore_permissions)
+
+
+def on_channel_trash(doc, method=None):
+	"""Raven Channel on_trash: spaces showing it just lose their chat, so deleting the channel in
+	Raven is not blocked by the link (Frappe checks links after on_trash)."""
+	if doc.is_thread or doc.is_direct_message:
+		return
+	for area in frappe.get_all(ophice.AREA_DOCTYPE, filters={"raven_channel": doc.name}, pluck="name"):
+		frappe.db.set_value(ophice.AREA_DOCTYPE, area, "raven_channel", None, update_modified=False)
+	clear_space_channels()
+
+
+def _readers(channel):
+	"""Who may read a channel in Raven: an open channel's workspace members, else its members."""
+	row = frappe.db.get_value("Raven Channel", channel, ["type", "workspace"], as_dict=True)
+	if row and row.type in ("Open", "Public"):
+		from raven.utils import get_workspace_members
+
+		return list(get_workspace_members(row.workspace))
+	return frappe.get_all("Raven Channel Member", filters={"channel_id": channel}, pluck="user_id")
+
+
+def on_raven_message(doc, method=None):
+	"""Raven Message after_insert: a message in a space's channel, or in a thread of one, from the
+	map or from Raven, to the maps of the people who may read that channel.
+
+	It runs inside every Raven message of the site: it must never stop one from being sent."""
+	if doc.message_type == "System":
+		return
+	try:
+		_publish_message(doc)
+	except Exception:
+		frappe.log_error(title="Ophice: channel message not sent to the map")
+	# Chats opened from a selection (#2467): DMs and Private channels, to their members' boxes.
+	try:
+		from phamos.api.ophice_chat import publish_message
+
+		publish_message(doc)
+	except Exception:
+		frappe.log_error(title="Ophice: chat message not sent to the map")
+
+
+def _publish_message(doc):
+	channels = _space_channels()
+	if not channels:
+		return
+	channel, thread = doc.channel_id, None
+	if channel not in channels:
+		# Maybe a reply in a thread of such a channel: a thread is named after its message.
+		if not frappe.get_cached_value("Raven Channel", channel, "is_thread"):
+			return
+		thread, channel = channel, frappe.db.get_value("Raven Message", channel, "channel_id")
+		if channel not in channels:
+			return
+	areas = [a for a, ch in _channels() if ch == channel]
+	if not areas:
+		return
+	readers = _readers(channel)
+	row = _row(doc)
+	for area in areas:
+		payload = {"area": area.name, "thread": thread, "message": row}
+		# Only to readers who may enter the area too (#2442).
+		for user in (r for r in readers if access.may_enter(area, r)):
+			frappe.publish_realtime(EVENT_MESSAGE, payload, user=user, after_commit=True)
+	_ask_test_people(doc, areas, thread or channel)
+
+
+def _ask_test_people(doc, areas, where):
+	"""Test chips standing in the space answer a real person's message, where it was written."""
+	if not frappe.conf.get(TEST_ANSWERS_CONF_KEY) or doc.owner in ophice._dummy_users():
+		return
+	from phamos.api import ophice_shapes as shapes
+
+	chips = ophice._dummies(None)
+	for dummy in {c["user"] for a in areas for c in chips if shapes.contains(a, c["x"] + 0.5, c["y"] + 0.5)}:
+		frappe.enqueue(
+			"phamos.api.ophice_channel.test_answer",
+			queue="short",
+			enqueue_after_commit=True,
+			channel=where,
+			dummy=dummy,
+			delay=random.uniform(*TEST_ANSWER_DELAY),
+		)
+
+
+def test_answer(channel, dummy, delay=1.0):
+	"""Background job: a test chip answers Yes, No or Maybe (only with the site config on)."""
+	if not frappe.conf.get(TEST_ANSWERS_CONF_KEY) or dummy not in ophice._dummy_users():
+		return
+	time.sleep(delay)
+	# A thread needs its writers in the thread and in its channel, as Raven wants them.
+	main = frappe.db.get_value("Raven Message", channel, "channel_id") if frappe.get_cached_value(
+		"Raven Channel", channel, "is_thread"
+	) else None
+	for joined in filter(None, (main, channel)):
+		if not frappe.db.exists("Raven Channel Member", {"channel_id": joined, "user_id": dummy}):
+			frappe.get_doc({"doctype": "Raven Channel Member", "channel_id": joined, "user_id": dummy}).insert(
+				ignore_permissions=True
+			)
+	frappe.set_user(dummy)
+	# A background job commits when it ends: no commit here (a test calling it directly stays
+	# inside its rollback).
+	_post(channel, random.choice((_("Yes"), _("No"), _("Maybe"))), ignore_permissions=True)

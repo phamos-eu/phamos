@@ -15,12 +15,14 @@
 			:class="{
 				'area--active': area.name === activeName,
 				'area--editing': editing,
+				'area--middle': middle,
 				'area--lifted': gesture?.area?.name === area.name && draft,
 				'area--start': area.kind === 'Start',
 				'area--guests': area.kind === 'Guest' || area.kind === 'Customer meeting',
 				'area--phriend': area.kind === 'Phriend',
 				'area--ellipse': shapeOf(area) === 'Ellipse',
 				'area--polygon': shapeOf(area) === 'Polygon',
+				'area--closed': area.closed,
 			}"
 			:style="{ ...rectStyle(area), '--area-h': area.color_hue ?? 265, '--tile-px': `${tile}px` }"
 			:title="area.title"
@@ -39,7 +41,9 @@
 			<div :style="contentStyle(area)">
 			<!-- Phriend's place (#2053): the ball itself stands on it (Ophice.vue); while editing, a
 				 dashed frame to move it by. The anchor in the middle tells Ophice where to pin the ball. -->
-			<template v-if="area.kind === 'Phriend'">
+			<!-- Closed to me (#2442): outline, name and a lock; nothing of what is inside. -->
+			<FeatherIcon v-if="area.closed" name="lock" class="area__start-icon" data-testid="area-closed-icon" />
+			<template v-else-if="area.kind === 'Phriend'">
 				<span class="area__phriend-anchor" data-phriend-anchor />
 				<span v-if="editing" class="area__title truncate">{{ __("Phriend") }}</span>
 			</template>
@@ -56,6 +60,9 @@
 				<FeatherIcon :name="COCKPIT_SYMBOLS[area.cockpit]" class="area__cockpit-symbol" />
 			</span>
 			<img v-else-if="area.kind === 'Cockpit' && area.cockpit_logo" :src="area.cockpit_logo" alt="" class="area__cockpit-img" />
+			<!-- No meeting (a meeting space may just hold a channel): the chat bubble, or nothing. -->
+			<FeatherIcon v-else-if="!area.jitsi_domain && area.has_channel" name="message-circle" class="area__start-icon" />
+			<span v-else-if="!area.jitsi_domain" />
 			<img
 				v-else-if="!failedLogos[area.jitsi_domain]"
 				:src="`https://${area.jitsi_domain}/images/watermark.svg`"
@@ -68,6 +75,7 @@
 			<span
 				v-if="area.kind !== 'Phriend'"
 				class="area__title truncate"
+				:title="area.enter_label ? __('Who may enter: {0}', [area.enter_label]) : undefined"
 				data-testid="area-title"
 				@mouseenter="peekTitle(area, $event)"
 				@mouseleave="peek = null"
@@ -171,6 +179,8 @@ const props = defineProps({
 	cols: { type: Number, required: true },
 	rows: { type: Number, required: true },
 	editing: { type: Boolean, default: false },
+	/** The middle level of detail (#2431): only the outline and the name. */
+	middle: { type: Boolean, default: false },
 	/** The area whose meeting I am in */
 	activeName: { type: String, default: "" },
 })
@@ -558,6 +568,8 @@ function cancel() {
    the white Jitsi watermark with a dark halo. Saturation and lightness stay fixed so the
    title and logo read the same on every color. */
 .area {
+	/* What is inside stays inside: the fog (#2090) lies over all of it. */
+	isolation: isolate;
 	--area-h: 265;
 	/* Fill in the frame's own color (PM, 2026-11-22), see-through so the map shows. */
 	background: hsl(var(--area-h) 70% 42% / 0.32);
@@ -667,6 +679,25 @@ function cancel() {
 	right: -2px;
 	bottom: -2px;
 }
+/* The middle level of detail (#2431): the outline and the name, nothing else drawn. */
+.area--middle {
+	background: transparent;
+	border-width: 1.5px;
+	box-shadow: none;
+}
+.area--middle .area__shape polygon {
+	fill: none;
+	stroke-width: 1.5px;
+	filter: none;
+}
+.area--middle .area__logo,
+.area--middle .area__logo-text,
+.area--middle .area__start-icon,
+.area--middle .area__cockpit-icon,
+.area--middle .area__cockpit-img,
+.area--middle .area__guests {
+	display: none;
+}
 /* Shapes (#2144). An ellipse: the box rounded. A polygon: the box stays clear, the SVG draws it
    with the same fill and edge as a rectangle. */
 .area--ellipse {
@@ -771,6 +802,11 @@ function cancel() {
 	text-shadow: 0 0 3px rgba(0, 0, 0, 0.8);
 }
 /* Takes the mouse (the layer does not) so a cut-off name can show in full (#2096). */
+/* An area closed to me (#2442): a dashed wall, hardly any fill. */
+.area--closed {
+	border-style: dashed;
+	background: hsl(var(--area-h) 20% 50% / 0.08);
+}
 .area__title {
 	pointer-events: auto;
 	max-width: 95%;

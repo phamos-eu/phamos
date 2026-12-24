@@ -38,11 +38,13 @@ from phamos.configurator.followups import (
 	part_count,
 	question_sets,
 	questions_of_part,
+	register_options,
 	CONFIGURATION,
 	CONFIGURATION_FIELDS,
 	default_value,
 	render_question,
 	write_to_fields,
+	with_options,
 )
 from phamos.configurator.setup import CONSENT_FIELD, CONSENT_ON_FIELD
 from phamos.configurator.tokens import make_token, verify_token
@@ -454,8 +456,11 @@ def row_for(name, token, open_only=False, allow_closed=False):
 	return row, config
 
 
-def sections(row, config):
-	"""The sections of the row's part, the kick-off's choices and reference question filled in."""
+def sections(row, config, all_options=False):
+	"""The sections of the row's part, the kick-off's choices, the reference card and option sources filled in.
+
+	all_options: the options of options_from questions as saving needs them (every value an answer may hold), not
+	only those a page opened now shows (#2341)."""
 	definition = get_set(row.question_set)
 	if row.question_set == KICKOFF:
 		definition = dict(definition)
@@ -470,22 +475,25 @@ def sections(row, config):
 			questions.append(question)
 		definition["questions"] = questions
 	elif row.question_set == REFERENCE_SET:
-		definition = _with_reference(definition, row)
+		definition = _with_reference_card(definition, row)
+	definition = with_options(definition, row, all_options)
 	return definition, questions_of_part(definition, config, row.part, row.part_count, _titles())
 
 
-def _with_reference(definition, row):
-	"""The reading set with the row's reference: the card on the reference question, its modules as options."""
+def _with_reference_card(definition, row):
+	"""The reading set with the row's reference as a card on its reference question."""
 	card = reference_card(row.reference, frappe.local.lang) if row.reference else None
-	aspects = [*(card["modules"] if card else []), ("Industry", _("The industry")), ("Company size", _("The company size"))]
-	questions = []
-	for question in definition["questions"]:
-		if question["type"] == "reference":
-			question = {**question, "reference": card}
-		elif question.get("options_from") == "reference":
-			question = {**question, "options": aspects}
-		questions.append(question)
-	return {**definition, "questions": questions}
+	return {**definition, "questions": [{**question, "reference": card} if question["type"] == "reference" else question
+		for question in definition["questions"]]}
+
+
+def _reference_aspects(row, all_options):
+	"""Options of the reading set's "reference" questions: the reference's modules, its industry and size."""
+	card = reference_card(row.reference, frappe.local.lang) if row.reference else None
+	return [*(card["modules"] if card else []), ("Industry", _("The industry")), ("Company size", _("The company size"))]
+
+
+register_options("reference", _reference_aspects)
 
 
 def _titles():
@@ -581,7 +589,7 @@ def finish_info(row, config):
 
 def save_followup(name, token, answers, done=False):
 	row, config = row_for(name, token, open_only=True)
-	definition, parts = sections(row, config)
+	definition, parts = sections(row, config, all_options=True)
 	posted = frappe.parse_json(answers) if isinstance(answers, str) else answers
 	rows, ai_used, ai_tool, values = clean_answers(parts, posted, row.part, require=bool(cint(done)))
 	row.set("answers", rows)
@@ -620,7 +628,7 @@ def _after_complete(row, config, definition, rows, values):
 				config.db_set(field, cint(value))
 			continue
 		target = config.opportunity if doctype == "Opportunity" else config.lead if doctype == "Lead" else None
-		if target and value and not frappe.db.get_value(doctype, target, field):
+		if target and value and _unset(frappe.db.get_value(doctype, target, field), doctype, field):
 			frappe.db.set_value(doctype, target, field, value)
 	if row.part < row.part_count:
 		next_part = frappe.db.get_value(DOCTYPE, {"configuration": config.name, "question_set": row.question_set,
@@ -633,6 +641,16 @@ def _after_complete(row, config, definition, rows, values):
 		schedule_set(config, remaining[0], now=False)
 	elif not frappe.db.exists(DOCTYPE, {"configuration": config.name, "status": ["in", OPEN]}):
 		complete_chain(row, config)  # only when no set is still waiting or paused
+
+
+# Values that count as not filled in: a Select without a default gets its first option on every new record, so
+# Lead.no_of_employees reads "1-10" until someone sets it (#2327). The prospect's answer replaces it, also a "1-10"
+# that Sales set by hand, since the two can't be told apart (accepted by the PM, !1503).
+UNSET = {("Lead", "no_of_employees"): {"1-10"}}
+
+
+def _unset(current, doctype, field):
+	return not current or current in UNSET.get((doctype, field), ())
 
 
 def _later(s):
@@ -743,16 +761,27 @@ def complete_chain(row, config):
 
 
 def _send_digest(config):
-	"""Until #1793 renders it: a plain list of the answered sets for the sales contact."""
+	"""The digest (#1793) as a Comment on the Opportunity (else the Lead), next to the mails in the timeline, and
+	by mail to the sales contact."""
+	from phamos.configurator.followups import digest
+
+	# A side effect for Sales: it must never fail the prospect's last answer. Without it, the mail still goes.
+	html = ""
+	try:
+		html = digest.render(config)
+		reference = ("Opportunity", config.opportunity) if config.opportunity else ("Lead", config.lead)
+		if reference[1]:
+			frappe.get_doc({"doctype": "Comment", "comment_type": "Comment", "reference_doctype": reference[0],
+				"reference_name": reference[1], "comment_email": "Administrator",
+				"content": f"<p><b>{frappe.utils.escape_html(_('Follow-up questions: all answered'))}</b></p>{html}",
+			}).insert(ignore_permissions=True)
+	except Exception:
+		frappe.log_error(title="Configurator follow-up: digest failed", reference_doctype="Implementation Configuration",
+			reference_name=config.name)
 	recipient = config.sales_contact and frappe.db.get_value("User", config.sales_contact, "email")
 	if not recipient:
 		return
-	rows = frappe.get_all(DOCTYPE, filters={"configuration": config.name, "status": "Completed"},
-		fields=["name", "question_set", "part", "part_count", "response_hours", "ai_used"], order_by="sequence, part")
-	lines = "".join(
-		f"<li><a href=\"{get_url('/app/configurator-follow-up/' + r.name)}\">{frappe.utils.escape_html(r.question_set)}</a>"
-		f" ({r.part}/{r.part_count}) · {flt(r.response_hours, 1)} h · AI: {frappe.utils.escape_html(r.ai_used or '-')}</li>"
-		for r in rows)
+	link = get_url(f"/app/implementation-configuration/{config.name}")
 	frappe.sendmail(recipients=[recipient], subject=_("All follow-up questions answered: {0}").format(config.name),
-		message=f"<p>{frappe.utils.escape_html(config.company_name or config.contact_name or config.name)}</p><ul>{lines}</ul>",
+		message=f'{html}<p><a href="{link}">{frappe.utils.escape_html(config.name)}</a></p>',
 		reference_doctype="Implementation Configuration", reference_name=config.name)

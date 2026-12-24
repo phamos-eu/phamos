@@ -1,14 +1,17 @@
 from __future__ import annotations
 import base64, requests, re
-from urllib.parse import urljoin
+from urllib.parse import quote, urljoin
 from datetime import datetime, timezone, timedelta
 from typing import List, Tuple, Dict
 from ..caldav.client import dav_password as _dav_pw
 import frappe
+from frappe import _
 
 RFC3339Z = "%Y%m%dT%H%M%SZ"  # UTC timestamps for REPORT time-range
 
 class CalDAVReadError(frappe.ValidationError): pass
+
+class CalendarNotSharedError(CalDAVReadError): pass
 
 def _settings():
     s = frappe.get_single("Mailcow Settings")
@@ -16,19 +19,23 @@ def _settings():
         raise CalDAVReadError("Missing base_url")
     return s
 
-def _get_user_email(user_id: str) -> str | None:
-    return frappe.db.get_value("User", user_id, "email")
+def get_user_calendar_email(user_id: str) -> str:
+    """Address of the user's own mailbox, which is also the address of their calendar."""
+    email = frappe.db.get_value("User", user_id, "email")
+    if not email:
+        raise CalDAVReadError(f"No email is configured for User {user_id}")
+    return email
 
 def _auth(email: str, pw: str) -> Dict[str, str]:
     tok = base64.b64encode(f"{email}:{pw}".encode()).decode()
     return {"Authorization": f"Basic {tok}"}
 
 def _calendar_url(base_url: str, email: str) -> str:
-    return f"{base_url.rstrip('/')}/SOGo/dav/{email}/Calendar/personal/"
+    return f"{base_url.rstrip('/')}/SOGo/dav/{quote(email, safe='@')}/Calendar/personal/"
 
 
 def _calendar_home_url(base_url: str, email: str) -> str:
-    return f"{base_url.rstrip('/')}/SOGo/dav/{email}/Calendar/"
+    return f"{base_url.rstrip('/')}/SOGo/dav/{quote(email, safe='@')}/Calendar/"
 
 
 def _discover_calendar_urls(base_url: str, email: str, headers: Dict[str, str]) -> List[str]:
@@ -233,39 +240,47 @@ def _extract_dt_pairs(ics_text: str) -> List[Tuple[datetime, datetime]]:
                 out.append((start_dt, start_dt + duration_delta))
     return out
 
-def fetch_busy_intervals_from_sogo(user_id: str,
+def fetch_busy_intervals_from_sogo(calendar_email: str,
+                                   viewer_email: str,
                                    window_start_utc: datetime,
                                    window_end_utc: datetime,
                                    merge_overlaps: bool = True,
                                    include_all_calendars: bool = False) -> List[Tuple[datetime, datetime]]:
     """
-    REPORT calendar-query to user’s SOGo calendar; return merged busy intervals.
+    REPORT calendar-query to the SOGo calendar of `calendar_email`; return merged busy intervals.
+
+    Always logs in as `viewer_email`, so SOGo's own sharing decides what comes back (#2478). There
+    is no fallback to the calendar owner's login. A calendar that is not shared with the viewer
+    raises CalendarNotSharedError; it must never look like an empty, all-free day.
     """
     s = _settings()
-    email = _get_user_email(user_id)
-    if not email:
-        raise CalDAVReadError(f"No email is configured for User {user_id}")
-    pw = _dav_pw(email)
+    pw = _dav_pw(viewer_email)
     if not pw:
-        raise CalDAVReadError(f"No DAV app password is configured for {email}")
+        raise CalDAVReadError(_("No DAV app password is configured for {0}").format(viewer_email))
+    is_own_calendar = calendar_email.lower() == viewer_email.lower()
+    # Someone else's calendar: only a real CalDAV answer counts. A login page behind a redirect is
+    # also a 200, holds no events and would look like a free day.
+    ok_statuses = (200, 207) if is_own_calendar else (207,)
 
     body = _build_report_xml(window_start_utc, window_end_utc, expand=True)
     headers = {
-        **_auth(email, pw),
+        **_auth(viewer_email, pw),
         "Depth": "1",
         "Content-Type": "application/xml; charset=utf-8",
     }
 
     if include_all_calendars:
-        calendar_urls = _discover_calendar_urls(s.base_url, email, _auth(email, pw))
+        calendar_urls = _discover_calendar_urls(s.base_url, calendar_email, _auth(viewer_email, pw))
     else:
-        calendar_urls = [_calendar_url(s.base_url, email)]
+        calendar_urls = [_calendar_url(s.base_url, calendar_email)]
 
     intervals: List[Tuple[datetime, datetime]] = []
     failures: List[str] = []
     for url in calendar_urls:
         r = requests.request("REPORT", url, data=body.encode("utf-8"), headers=headers, timeout=30)
-        if r.status_code not in (200, 207):
+        if r.status_code in (403, 404) and not is_own_calendar:
+            raise CalendarNotSharedError(_("This calendar is not shared with you in SOGo."))
+        if r.status_code not in ok_statuses:
             failures.append(f"{url} ({r.status_code})")
             continue
         for ics in _parse_ics_blocks(r.text):
