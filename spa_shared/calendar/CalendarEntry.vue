@@ -29,8 +29,7 @@
 <script setup>
 import { computed } from "vue"
 import { FeatherIcon } from "frappe-ui"
-import { __ } from "@spa/utils/i18n.js"
-import { entryFlags, hourMinute, whenText } from "./text.js"
+import { entryFlags, entryTitle, hourMinute, whenText } from "./text.js"
 
 const props = defineProps({
 	item: { type: Object, required: true },
@@ -38,7 +37,7 @@ const props = defineProps({
 	oneLine: { type: Boolean, default: false },
 })
 
-const title = computed(() => props.item.entry.title || __("No title"))
+const title = computed(() => entryTitle(props.item.entry))
 const label = computed(() =>
 	[title.value, props.item.person, whenText(props.item), props.item.entry.location, ...entryFlags(props.item.entry)]
 		.filter(Boolean)
