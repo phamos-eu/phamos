@@ -51,7 +51,7 @@ def check_channel_member(doc, method=None):
 	join a team's chat, only those who may open a cockpit join its chat, and only readers join the chat of an idea shared with a team (#1980). Raven lets any member add others to a private channel; this keeps the team
 	chat to the team (#1978). Bots and other channels are not touched."""
 	linked_doctype, linked_name = frappe.db.get_value("Raven Channel", doc.channel_id, ["linked_doctype", "linked_document"]) or (None, None)
-	if linked_doctype not in (issue_chat.TEAM_CHAT, issue_chat.COCKPIT_CHAT, "Idea", issue_chat.RECEIPT) or not linked_name:
+	if linked_doctype not in (issue_chat.TEAM_CHAT, issue_chat.COCKPIT_CHAT, issue_chat.IMPLEMENTATION_CHAT, "Idea", issue_chat.RECEIPT) or not linked_name:
 		return
 	user, user_type = frappe.db.get_value("Raven User", doc.user_id, ["user", "type"]) or (None, None)
 	if user_type != "User":
@@ -62,6 +62,13 @@ def check_channel_member(doc, method=None):
 
 		if may_join(linked_name, user) is False:
 			frappe.throw(frappe._("Only those who may open the cockpit can join its chat."), frappe.PermissionError)
+		return
+	if linked_doctype == issue_chat.IMPLEMENTATION_CHAT:
+		# an Implementation's chat: phamos staff who may see it (#2475)
+		from phamos.cockpits.cockpit_chat import may_join_implementation
+
+		if not may_join_implementation(linked_name, user):
+			frappe.throw(frappe._("Only phamos staff who may see the implementation can join its chat."), frappe.PermissionError)
 		return
 	if linked_doctype == issue_chat.RECEIPT:
 		# receipts are personal: only accounting and the employee (#2300)

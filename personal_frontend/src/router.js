@@ -1,5 +1,6 @@
 import { createSpaRouter } from "@spa/router.js"
 import ChecklistsHome from "@spa/views/ChecklistsHome.vue"
+import CockpitChatPage from "@spa/views/CockpitChatPage.vue"
 import TodosInbox from "./views/TodosInbox.vue"
 import TodosHome from "./views/TodosHome.vue"
 import TodosMatrix from "./views/TodosMatrix.vue"
@@ -25,6 +26,8 @@ const router = createSpaRouter({
 	config: spaConfig,
 	rootRedirect: "/todos/plan", // My Day answers "what do I do now" (#1602)
 	routes: [
+		// The channel linked in Cockpit Settings, e.g. the Town Square (#2473)
+		{ path: "/chat", name: "Chat", component: CockpitChatPage, props: { cockpit: "personal" } },
 		{ path: "/todos", name: "Todos", component: TodosHome },
 		{ path: "/todos/list", name: "TodosList", component: TodosInbox },
 		{ path: "/todos/list/:name", name: "TodoDetail", component: TodosInbox, props: true },
