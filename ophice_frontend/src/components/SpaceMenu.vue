@@ -7,7 +7,7 @@
 		role="menu"
 		:aria-label="name"
 		data-testid="space-menu"
-		@keydown.esc.stop.prevent="$emit('close')"
+		@keydown="onKeydown"
 	>
 		<p class="truncate px-2 py-1 text-xs text-ink-gray-6" :title="name">{{ name }}</p>
 		<button
@@ -49,9 +49,22 @@ const position = computed(() => ({
 function onPointerDown(event) {
 	if (!root.value?.contains(event.target)) emit("close")
 }
+const close = () => emit("close")
+/** Walking on, or leaving with Tab, closes it too: the name it belongs to moves away. */
+function onKeydown(event) {
+	if (event.key === "Escape") {
+		event.preventDefault()
+		event.stopPropagation()
+		close()
+	} else if (event.key === "Tab" || event.key.startsWith("Arrow")) close()
+}
 onMounted(() => {
 	first.value?.focus()
 	window.addEventListener("pointerdown", onPointerDown, true)
+	window.addEventListener("wheel", close, { passive: true })
 })
-onBeforeUnmount(() => window.removeEventListener("pointerdown", onPointerDown, true))
+onBeforeUnmount(() => {
+	window.removeEventListener("pointerdown", onPointerDown, true)
+	window.removeEventListener("wheel", close)
+})
 </script>
