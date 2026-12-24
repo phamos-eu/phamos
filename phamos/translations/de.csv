@@ -2897,6 +2897,16 @@ This GitLab issue no longer exists.,Dieses GitLab-Issue gibt es nicht mehr.
 Tick off the ToDo,ToDo abhaken
 This ToDo is not open any more.,Dieses ToDo ist nicht mehr offen.
 "The ToDo this time was spent on: the one the timer was started from. Set by the system, never by hand.","Das ToDo, für das diese Zeit aufgewendet wurde: von ihm aus wurde der Timer gestartet. Wird vom System gesetzt, nie von Hand."
+Fits this place: {0},Passt zu diesem Ort: {0}
+Timesheet Project,Projekt für die Zeiterfassung
+Timesheet project (optional),Projekt für die Zeiterfassung (optional)
+"Offered in ""Today"" to whoever stands here.","Wird in „Heute“ allen angeboten, die hier stehen."
+"Without one, it is {0}, from the space.","Ohne Auswahl ist es {0}, vom Bereich darum herum."
+"Offered in ""Today"" to whoever stands in this space. An area can have its own.","Wird in „Heute“ allen angeboten, die in diesem Bereich stehen. Ein Besprechungsbereich darin kann ein eigenes haben."
+"Now it is {0}, the Implementation's project.","Jetzt ist es {0}, das Projekt der Implementierung."
+Only the space's owners can set its timesheet project.,Nur die Verantwortlichen des Bereichs können sein Projekt für die Zeiterfassung festlegen.
+Only people with an active Employee can pick a project.,"Nur wer einen aktiven Mitarbeiter-Datensatz hat, kann ein Projekt auswählen."
+Please pick an open project.,Bitte wählen Sie ein offenes Projekt.
 Getting a coffee,Hole mir einen Kaffee
 Back at,Zurück um
 30 min,30 Min.

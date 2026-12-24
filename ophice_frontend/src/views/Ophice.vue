@@ -260,7 +260,7 @@
 				</button>
 				<button type="button" class="rounded-full px-2 py-0.5 text-white/80 hover:text-white" @click="claimSpot = null">{{ __("Cancel") }}</button>
 			</div>
-			<RoomRequestDialog :space="roomSpace" @close="roomSpace = null" />
+			<RoomRequestDialog :space="roomSpace" @close="roomSpace = null" @changed="refreshOffer" />
 			<HistoryDialog :show="historyOpen" @close="historyOpen = false" @changed="reloadSpaces" />
 			<SpaceDialog :space="spaceDraft" :sizes="spaceSizes" :cols="me?.cols || 0" :rows="me?.rows || 0" @close="spaceDraft = null" @saved="reloadSpaces" />
 			<div
@@ -923,7 +923,7 @@
 		>
 			<!-- My timer and today's priorities (#2489), always in view. -->
 			<template #first>
-				<TodayMenu ref="todayMenu" :size="menuSizes.today" :docked="inTiles" :on-card="onTodayCard" :remind="timerReminders" :status="me?.status" @size="(size) => setMenuSize('today', size)" />
+				<TodayMenu ref="todayMenu" :size="menuSizes.today" :docked="inTiles" :on-card="onTodayCard" :remind="timerReminders" :status="me?.status" :offer="placeOffer" @started="rememberProject" @size="(size) => setMenuSize('today', size)" />
 			</template>
 		</OphiceMenus>
 		<!-- Over an open cockpit (#2074): the office small, with pings and quick replies. -->
@@ -1047,6 +1047,7 @@ import ChannelChat from "@spa/components/ChannelChat.vue"
 import PeopleDialog from "../components/PeopleDialog.vue"
 import { useChannelSpaces } from "../composables/useChannelSpaces.js"
 import { useSelectionChat } from "../composables/useSelectionChat.js"
+import { usePlaceTimesheet } from "../composables/usePlaceTimesheet.js"
 import StatusMenu from "../components/StatusMenu.vue"
 import MyAppointments from "../components/MyAppointments.vue"
 import MyGitlabIssues from "../components/MyGitlabIssues.vue"
@@ -2635,11 +2636,14 @@ async function reloadSpaces() {
 		spaces.value = data.spaces || []
 		buildableSpaces.value = data.buildable || []
 		movableSpaces.value = data.movable || []
+		refreshOffer()
 		if (data.cols && me.value) Object.assign(me.value, { cols: data.cols, rows: data.rows })
 	} catch {
 		// The realtime event brings them.
 	}
 }
+// The fitting timesheet where I stand (#2493), offered on the "Today" menu.
+const { offer: placeOffer, refresh: refreshOffer, remember: rememberProject } = usePlaceTimesheet({ me, areas, spaces })
 /** A space drawn on the map; a click without dragging places one of the default size. */
 function drawSpace(rect) {
 	const type = "Team"
@@ -3867,7 +3871,10 @@ async function saveArea(values) {
 			...("start_date" in values ? { start_date: values.start_date || "", end_date: values.end_date || "" } : {}),
 			// Only from the dialog, for who may change it (#2442): moving or resizing keeps who may enter.
 			...(values.access ? { who_may_enter: values.access.who, enter_roles: JSON.stringify(values.access.roles || []) } : {}),
+			// Only from the dialog (#2493): moving or resizing keeps the project.
+			...("timesheet_project" in values ? { timesheet_project: values.timesheet_project } : {}),
 		})
+		refreshOffer()
 	} catch (e) {
 		throw new Error(errorText(e) || __("The area could not be saved."))
 	}
