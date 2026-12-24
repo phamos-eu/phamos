@@ -5,6 +5,7 @@ import TodosHome from "./views/TodosHome.vue"
 import TodosMatrix from "./views/TodosMatrix.vue"
 import CheckinsHome from "./views/CheckinsHome.vue"
 import CheckinsList from "./views/CheckinsList.vue"
+import MyCalendar from "./views/MyCalendar.vue"
 import MyContract from "./views/MyContract.vue"
 import MyLeave from "./views/MyLeave.vue"
 import MyReceipts from "./views/MyReceipts.vue"
@@ -43,6 +44,8 @@ const router = createSpaRouter({
 		{ path: "/todos/matrix", name: "TodosMatrix", component: TodosMatrix },
 		{ path: "/todos/focus", name: "TodosFocus", component: TodosFocus },
 		...(MY_DAY ? [{ path: "/todos/plan/:date?", name: "TodosPlan", component: TodosPlan }] : []),
+		// My Calendar (#2479)
+		{ path: "/calendar/:date?", name: "MyCalendar", component: MyCalendar, props: true },
 		{ path: "/checklists/home", name: "ChecklistsHome", component: ChecklistsHome },
 		...(CHECKINS
 			? [
