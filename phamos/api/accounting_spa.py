@@ -529,6 +529,7 @@ def _serialize_receipt_row(row):
 		"attachment": attachment,
 		"has_pdf": has_pdf,
 		"employee": row.get("employee"),  # only in the detail; decides whether there is a chat
+		"employee_name": row.get("employee_name"),
 		"desk_url": f"/app/accounting-receipt/{row.get('name')}",
 	}
 
@@ -598,6 +599,7 @@ def get_receipt(name):
 			"modified": doc.modified,
 			"attachment": doc.attachment or "",
 			"employee": doc.employee,
+			"employee_name": frappe.db.get_value("Employee", doc.employee, "employee_name") if doc.employee else None,
 		}
 	)
 
