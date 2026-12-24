@@ -8,8 +8,8 @@
 #   checkout and runs its modules. GitLab counterpart of
 #   .github/workflows/foundation.yml.
 #   - Run on MRs into develop / version-15 / release/*, on pushes to develop
-#     and version-15, on scheduled pipelines (the nightly full run) and from
-#     "Run pipeline".
+#     and version-15, on scheduled pipelines and from "Run pipeline". The two
+#     lists hold only a part of the test files; nightly_tests runs all of them.
 #   - CI_BENCH_TAG: image tag printed by build.sh. Rebuild the image and bump
 #     the tag to pick up newer Frappe / ERPNext / HRMS code.
 #   - SHARD_MODULES: the modules each job runs. Keep the two lists about equal
@@ -28,6 +28,16 @@
 #     (/etc/gitlab-runner/config.toml) is 2 or more.
 #   - Runs on the "hetzner" runner (Docker executor, arm64), so every image
 #     below must have an arm64 build.
+#
+# nightly_tests
+#   Runs every test file under phamos/, each on its own, split over parallel
+#   jobs. It finds the files itself, so a new test file needs no entry here.
+#   - Runs only when the pipeline has the variable NIGHTLY_TESTS=true. Set it on
+#     a pipeline schedule for develop, or in "Run pipeline" to run it once for
+#     any branch. unit_tests_1 and unit_tests_2 are left out then.
+#   - GitLab mails a failed scheduled pipeline to the owner of the schedule. The
+#     end of each job log names the failed modules; the pipeline's Tests tab
+#     shows the single tests.
 #
 # tests_required
 #   Fails an MR that changes Python code under phamos/ without changing a
@@ -98,6 +108,8 @@ workflow:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: '$CI_PIPELINE_SOURCE == "api" && $AI_ISSUE_IID && $AI_ISSUE_LABEL =~ /^(bug|question|implementation plan|plan-drafted|mr-opened|Revision Needed)$/'
     - if: '$CI_PIPELINE_SOURCE == "schedule" && $AI_ISSUE_POLL == "true"'
+    # Also when the branch has an open MR, so the run can be tried from an MR.
+    - if: '$NIGHTLY_TESTS == "true"'
     - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
       when: never
     - if: $CI_COMMIT_BRANCH
@@ -133,6 +145,9 @@ variables:
     - if: '$AI_ISSUE_POLL == "true"'
       when: never
     - if: '$UNIT_TESTS_ENABLED == "false"'
+      when: never
+    # nightly_tests runs these modules too.
+    - if: '$NIGHTLY_TESTS == "true"'
       when: never
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME =~ /^(develop|version-15|release\/.+)$/'
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH =~ /^(develop|version-15)$/'
@@ -241,7 +256,20 @@ variables:
 
     # Run every module, even after a failure, so the report shows all results.
     - |
+      # The tests need no real access. Without the tokens, a test that forgets
+      # a mock cannot comment, push or call Claude.
+      unset GITLAB_API_TOKEN GITLAB_AI_DEVELOPER ANTHROPIC_API_KEY CI_JOB_TOKEN
       modules="${TEST_MODULES:-$SHARD_MODULES}"
+      if [ "$modules" = "each" ]; then
+        # Every file with a test in it, every n-th one for each parallel job.
+        modules="$(cd "$CI_PROJECT_DIR" \
+          && grep -rlE '^[[:space:]]+(async )?def test' phamos --include='test_*.py' \
+          | LC_ALL=C sort \
+          | awk -v n="${CI_NODE_TOTAL:-1}" -v i="${CI_NODE_INDEX:-1}" 'NR % n == i % n' \
+          | sed 's/\.py$//; s#/#.#g')"
+        [ -n "$modules" ] || { echo "No test files found."; exit 1; }
+        echo "$(echo "$modules" | wc -l) test modules in this job."
+      fi
       mkdir -p "$CI_PROJECT_DIR/test-results"
       if [ "$modules" = "all" ]; then
         bench --site "$SITE" run-tests --app phamos --junit-xml-output "$CI_PROJECT_DIR/test-results/phamos.xml"
@@ -332,6 +360,20 @@ unit_tests_2:
       phamos.ophice.doctype.ophice_space.test_ophice_space_background
       phamos.tests.test_activity_cost
       phamos.tests.test_calendar_endpoints
+
+# Not interruptible: a merge into develop must not cancel the night's run. Two
+# jobs, not more, so the runner is not taken up by the night's run alone.
+nightly_tests:
+  extends: .unit_tests
+  parallel: 2
+  timeout: 3 hours
+  interruptible: false
+  rules:
+    - if: '$UNIT_TESTS_ENABLED == "false"'
+      when: never
+    - if: '$NIGHTLY_TESTS == "true"'
+  variables:
+    SHARD_MODULES: each
 
 tests_required:
   stage: quick
