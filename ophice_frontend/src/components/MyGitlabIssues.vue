@@ -1,6 +1,6 @@
 <template>
 	<!-- My open GitLab issues with the label "Working" (#2490), P:1 first; + puts one on
-	     today, play starts the timer for it in the "Today" menu (#2492). -->
+	     today, play starts the timer for it in the timer's menu (#2492). -->
 	<section class="space-y-1" data-testid="my-gitlab">
 		<div class="flex items-center gap-2 text-xs text-ink-gray-5">
 			<span class="flex-1 font-medium">{{ __("GitLab, in work") }}</span>

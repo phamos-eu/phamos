@@ -568,6 +568,8 @@ function cancel() {
    the white Jitsi watermark with a dark halo. Saturation and lightness stay fixed so the
    title and logo read the same on every color. */
 .area {
+	/* What is inside stays inside: the fog (#2090) lies over all of it. */
+	isolation: isolate;
 	--area-h: 265;
 	/* Fill in the frame's own color (PM, 2026-11-22), see-through so the map shows. */
 	background: hsl(var(--area-h) 70% 42% / 0.32);

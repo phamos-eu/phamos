@@ -1,5 +1,5 @@
 // The fitting timesheet where I stand (#2493): after a few seconds in one place the server says which
-// project belongs there, and the "Today" menu offers it. Walking through asks and shows nothing.
+// project belongs there, and the timer's menu offers it. Walking through asks and shows nothing.
 import { computed, onBeforeUnmount, ref, watch } from "vue"
 import { call } from "frappe-ui"
 import { parseProjects, placeOf, withProject } from "../utils/placeTimesheet.js"

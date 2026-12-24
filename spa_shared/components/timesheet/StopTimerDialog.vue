@@ -5,7 +5,8 @@
 		@update:model-value="emit('update:modelValue', $event)"
 	>
 		<template #body-content>
-			<form v-if="session" class="space-y-4" @submit.prevent="submit" @keydown.enter.ctrl.prevent="submit" @keydown.enter.meta.prevent="submit">
+			<!-- In the narrow menu a little tighter: it fits a window of 768 px without scrolling. -->
+			<form v-if="session" :class="inline ? 'space-y-3' : 'space-y-4'" @submit.prevent="submit" @keydown.enter.ctrl.prevent="submit" @keydown.enter.meta.prevent="submit">
 				<div class="rounded-md bg-surface-gray-2 px-3 py-2 text-sm">
 					<div class="font-medium text-ink-gray-9">{{ session.project_name }}</div>
 					<div class="text-ink-gray-6">{{ session.goal }}</div>
@@ -14,6 +15,7 @@
 					v-model="result"
 					type="textarea"
 					size="sm"
+					:rows="inline ? 2 : 3"
 					:label="__('What did you accomplish?') + ' *'"
 					:placeholder="__('Sent to the customer the next day.')"
 				/>

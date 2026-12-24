@@ -38,7 +38,9 @@ from frappe.utils import add_to_date, escape_html, flt, get_datetime, now_dateti
 
 from phamos.api import ophice_shapes as shapes
 from phamos.api import ophice_access as access
+from phamos.api import calendar_access
 from phamos.api import ophice_dates
+from phamos.api import ophice_fog
 from phamos.api import ophice_spaces
 from phamos.cockpits.settings import COCKPITS as _COCKPITS
 
@@ -152,7 +154,7 @@ BATCHES_SHOWN = 20
 HIDE_KEY = "phamos_ophice_hide_details"
 # Cockpit spaces (#2076): stopping inside opens the cockpit, unless switched off (per user).
 AUTO_COCKPIT_KEY = "phamos_ophice_no_auto_cockpit"
-# The "Today" menu reminds me of my timesheet timer (#2494), unless switched off (per user).
+# The timer's menu reminds me of my timesheet timer (#2494), unless switched off (per user).
 TIMER_REMINDERS_KEY = "phamos_ophice_no_timer_reminders"
 RECENT_CHATS = 5
 # Which cockpit someone is in (#2065): a heartbeat from every cockpit tab while it is visible.
@@ -661,6 +663,8 @@ def get_space(view=None):
 	arriving = _arriving(user)
 	# Spaces read once for "where may I build / move" below (#2437).
 	space_rows = ophice_spaces.spaces()
+	# The fog (#2090), before the stored position changes: its first clear ground is around it.
+	fog = ophice_fog.for_page(space_rows)
 	if arriving:
 		# Came in: the chip lands in the start space.
 		position = _start_spot(user)
@@ -712,13 +716,17 @@ def get_space(view=None):
 		"can_edit_map": can_edit_map(user),
 		# Cockpit spaces open their cockpit when I stop inside (#2076), unless I switched it off.
 		"auto_cockpit": _auto_cockpit(user),
-		# Whether the "Today" menu reminds me of my timer (#2494).
+		# Whether the timer's menu reminds me of my timer (#2494).
 		"timer_reminders": _timer_reminders(user),
+		# Whether I can see calendars of colleagues here (#2481).
+		"calendars": calendar_access.shows_colleagues_calendars(),
 		# The pause after a stop before an encounter opens, in ms (#2303).
 		"encounter_delay": _encounter_delay(),
 		# Whether guests see my name and photo (#2443).
 		"name_to_guests": bool(names_shown_to_guests([user])),
 		"guests_open_floor": bool(frappe.db.get_single_value("Ophice Settings", "guests_open_floor")),
+		# The places I have been to (#2090), or None while the fog of war is off.
+		"fog": fog,
 	}
 
 
@@ -1668,6 +1676,8 @@ def open_encounter(with_user):
 			name = doc.name
 	# Locking read again: this transaction's snapshot may predate the other page's commit.
 	payload = _encounter_payload(_require_party(name, for_update=True))
+	# Now they have met (#2485): the fog hides neither from the other any more.
+	ophice_fog.meet(me, with_user)
 	# Chats start on a key press now (standing next to someone), not by walking past: tell the
 	# other page, so its bubble opens without a key press there.
 	frappe.publish_realtime(EVENT_STARTED, {"encounter": name, "with": me}, user=with_user, after_commit=True)
@@ -3254,7 +3264,7 @@ def _auto_cockpit(user):
 
 @frappe.whitelist(methods=["POST"])
 def set_timer_reminders(on=1):
-	"""Remind me on the "Today" menu to start, pause or stop my timer (#2494), or not. Only the switch
+	"""Remind me on the timer's menu to start, pause or stop my timer (#2494), or not. Only the switch
 	is stored: which reminders I got or put away stays in my browser."""
 	_require_user()
 	if frappe.utils.cint(on):

@@ -11,6 +11,9 @@
 						<span class="rounded bg-surface-gray-2 px-1.5 py-0.5 text-ink-gray-7">{{ receipt.status }}</span>
 						<span v-if="receipt.sent_to_datev" class="rounded bg-surface-blue-2 px-1.5 py-0.5 text-ink-blue-3">DATEV</span>
 						<span v-if="receipt.is_paid" class="rounded bg-surface-green-2 px-1.5 py-0.5 text-ink-green-3">Paid</span>
+						<span v-if="receipt.employee" class="min-w-0 truncate font-normal" :title="receipt.employee">
+							Employee: {{ receipt.employee_name || receipt.employee }}
+						</span>
 						<span class="ml-auto text-[11px] font-normal" :class="saveStateClass">{{ saveStateText }}</span>
 					</div>
 					<input

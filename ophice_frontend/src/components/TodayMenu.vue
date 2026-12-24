@@ -1,44 +1,20 @@
 <template>
 	<!--
-		"Today" (#2489): my timer and today's priorities, always in view on the map. Folded or as a
-		strip it still shows the running time. The priorities are "My Day" of the Personal Cockpit;
-		planning, sorting and closing the day stay there. Starting, pausing and stopping happen in here
-		too: nothing opens on top of the map (PM, 2026-12-23).
+		"Today" (#2489): today's priorities, always in view on the map. They are "My Day" of the
+		Personal Cockpit; planning, sorting and closing the day stay there. My timer is a menu of its
+		own above it, TimerMenu (PM, 2026-12-24): play on a ToDo opens the start form there.
 	-->
-	<FloatingMenu class="ophice-today flex-shrink-0" :class="{ 'ophice-today--reminds': reminder }" name="today" icon="check-square" :title="size === 'icon' && reminder ? `${__('Today')}: ${reminder}` : __('Today')" :size="size" :docked="docked" :on-card="onCard" @update:size="(next) => $emit('size', next)" @keydown="spacePresses" @click="letGo">
-		<template v-if="session" #icon>
-			<span class="px-2 font-mono text-sm tabular-nums" :class="clockClass" data-testid="today-clock">{{ clock }}</span>
-		</template>
+	<FloatingMenu class="ophice-today" name="today" icon="check-square" :title="__('Today')" :size="size" :docked="docked" :on-card="onCard" @update:size="(next) => $emit('size', next)" @keydown="spacePresses" @click="letGo">
 		<template #default="{ open }">
-			<!-- A strip: the time (or play, which opens the start form) and how far I am. -->
-			<div v-if="!open" class="flex flex-col items-center gap-1" data-testid="today-strip">
-				<button v-if="timer.state?.available" type="button" class="ophice-today__tile" :title="reminder || (session ? session.project_name : __('Start timer'))" data-testid="today-strip-timer" @click="openTimer">
-					<span v-if="session" class="font-mono text-sm tabular-nums" :class="clockClass" data-testid="today-clock">{{ clock }}</span>
-					<FeatherIcon v-else name="play" class="h-4 w-4" />
-				</button>
+			<!-- A strip: how far I am. -->
+			<div v-if="!open" class="flex flex-col items-center" data-testid="today-strip">
 				<button type="button" class="ophice-today__tile" :title="__('Priorities')" data-testid="today-progress" @click="$emit('size', 'open')">
 					<FeatherIcon name="check-square" class="h-4 w-4" />
 					<span v-if="today.items.length" class="text-[11px] tabular-nums">{{ __("{0} of {1}", [doneCount, today.items.length]) }}</span>
 				</button>
 			</div>
 			<div v-else class="px-3 text-sm">
-				<template v-if="timer.state?.available">
-					<div class="-mx-1 pb-2" data-testid="today-timer"><TimerControl narrow :start-button="reminderAction !== 'start'" @step="(open) => (stepOpen = open)" @started="(project) => $emit('started', project)" /></div>
-					<TimerReminder v-if="reminder" :text="reminder" :button="reminderButton" :busy="pausing" @act="react" @not-now="putAway" />
-					<!-- The project of the place I stand in (#2493); never beside a reminder. -->
-					<div v-else-if="fitting" class="flex items-center gap-2 px-1.5 pb-2.5" role="note" :title="__('Fits this place: {0}', [fitting.project_name])" data-testid="today-place">
-						<FeatherIcon name="map-pin" class="h-3.5 w-3.5 flex-shrink-0 text-ink-gray-5" />
-						<span class="min-w-0 flex-1 truncate text-ink-gray-7">{{ fitting.project_name }}</span>
-						<button type="button" class="ophice-today__button" :title="__('Start the timer for this')" :aria-label="__('Start the timer for {0}', [fitting.project_name])" data-testid="today-place-play" @click="play(fitting)">
-							<FeatherIcon name="play" class="h-3.5 w-3.5" />
-						</button>
-					</div>
-				</template>
-				<!-- Never just missing: say why there is no timer. -->
-				<p v-else-if="timer.loaded" class="pb-2 text-xs text-ink-gray-5" data-testid="today-no-timer">
-					{{ timer.state ? __("Timers need an active Employee linked to your user.") : __("The timer could not be loaded.") }}
-				</p>
-				<section :class="{ 'border-t border-outline-gray-1 pt-2': timer.loaded }" :aria-label="__('Priorities')">
+				<section :aria-label="__('Priorities')">
 					<div class="flex items-center gap-2 text-xs text-ink-gray-5">
 						<span class="flex-1 font-medium">{{ __("Priorities") }}</span>
 						<span
@@ -68,13 +44,13 @@
 							/>
 							<div class="min-w-0 flex-1">
 								<div class="truncate" :class="item.done ? 'text-ink-gray-4 line-through' : 'text-ink-gray-9'" :title="item.summary">{{ item.summary }}</div>
-								<!-- What it belongs to and my own time on it (#2495); no line without either. -->
-								<div v-if="belongsTo(item) || spent(item)" class="flex gap-2 text-xs text-ink-gray-5" data-testid="today-work">
+								<!-- What it belongs to and my own time on it (#2495); no line without anything to say. -->
+								<div v-if="late(item) || belongsTo(item) || spent(item)" class="flex gap-2 text-xs text-ink-gray-5" data-testid="today-work">
+									<span v-if="late(item)" class="flex-shrink-0 text-ink-red-4">{{ __("overdue") }}</span>
 									<span v-if="belongsTo(item)" class="truncate" :title="belongsTo(item)">{{ belongsTo(item) }}</span>
 									<span v-if="spent(item)" class="flex-shrink-0 tabular-nums">{{ __("{0} today", [spent(item)]) }}</span>
 								</div>
 							</div>
-							<span v-if="item.overdue && !item.done" class="flex-shrink-0 text-xs text-ink-red-4">{{ __("overdue") }}</span>
 							<!-- One click put it here, so one click takes it off again. -->
 							<button
 								v-if="!item.done && !today.closed && item.todo !== running"
@@ -178,86 +154,37 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { FeatherIcon } from "frappe-ui"
-import TimerControl from "@spa/components/timesheet/TimerControl.vue"
 import { useUserRealtime } from "@spa/composables/useUserRealtime.js"
 import { __ } from "@spa/utils/i18n.js"
 import { notify } from "@spa/utils/notify.js"
-import { countdown, liveBreak, liveElapsed } from "@spa/utils/timerClock.js"
-import { activeSession, loadTimer, requestTimerStart, requestTimerStartFor, requestTimerStop, timer } from "@spa/timerStore.js"
+import { liveElapsed } from "@spa/utils/timerClock.js"
+import { activeSession, timer } from "@spa/timerStore.js"
 import FloatingMenu from "./FloatingMenu.vue"
-import TimerReminder from "./TimerReminder.vue"
-import { useTimerReminder } from "../composables/useTimerReminder.js"
 import { addPriority, findTodos, loadToday, planToday, setDone, today, unplanToday } from "../todayStore.js"
 import { letGo, spacePresses } from "../utils/cardKeys.js"
-import { belongsTo, matching, runningTodo, shortClock, timerPreset, timeToday } from "../utils/today.js"
+import { belongsTo, matching, runningTodo, timerPreset, timeToday } from "../utils/today.js"
 
-const props = defineProps({
+defineProps({
 	/** "icon", "strip" or "open" */
 	size: { type: String, required: true },
 	docked: { type: Boolean, default: false },
 	onCard: { type: Function, default: () => {} },
-	/** Remind me to start, pause or stop my timer (#2494), and my status on the map for it */
-	remind: { type: Boolean, default: false },
-	status: { type: Object, default: null },
-	/** The project of the place I stand in (#2493): { project, project_name, place } or null */
-	offer: { type: Object, default: null },
 })
-// started(project): I started a timer in here
-const emit = defineEmits(["size", "started"])
+// play: (preset) the timer's start form, filled in for a ToDo
+const emit = defineEmits(["size", "play"])
 
-// The clock as in TimerControl: down from the expected time, or the break's while paused.
-const tick = ref(Date.now())
+// TimerMenu keeps the timer up to date.
 const session = computed(() => activeSession())
-const clockState = computed(() => {
-	const s = session.value
-	if (!s) return { text: "", over: false }
-	const since = (tick.value - timer.loadedAt) / 1000
-	return s.state === "paused" ? countdown(s.break_expected, liveBreak(s, timer.state?.server_now, since)) : countdown(s.expected_time, liveElapsed(s, since))
-})
-const clock = computed(() => shortClock(clockState.value.text))
-const clockClass = computed(() => {
-	if (clockState.value.over) return "text-ink-red-4"
-	return session.value?.state === "running" ? "text-ink-green-3" : "text-ink-amber-3"
-})
-
-// A soft colour and one line when the timer needs me (#2494).
-const stepOpen = ref(false)
-const { text: reminder, action: reminderAction, button: reminderButton, pausing, react, notNow } = useTimerReminder({
-	on: () => props.remind,
-	status: () => props.status,
-	busy: () => stepOpen.value,
-	tick,
-	start,
-})
-
-// Where I stand says what I work on (#2493): offered, never started. Not while that timer runs, or
-// nothing can be started.
-const hushed = ref("")
-const fitting = computed(() => {
-	const offer = props.offer
-	if (!offer || stepOpen.value || hushed.value === offer.place) return null
-	const useful = session.value ? session.value.project !== offer.project : timer.state?.can_start
-	return useful ? offer : null
-})
-// "Not now" to starting a timer means this one too, as long as I stay.
-watch(() => props.offer?.place, () => (hushed.value = ""))
-function putAway() {
-	if (reminderAction.value === "start") hushed.value = props.offer?.place || ""
-	notNow()
-}
-/** The start form, with the project of the place when there is one. */
-function start() {
-	if (props.offer) play(props.offer)
-	else requestTimerStart()
-}
-
 const running = computed(() => runningTodo(today.items, session.value))
-// Whole minutes the timer adds to its ToDo's time today; one that began yesterday counts there.
+// Whole minutes, so a slow clock will do.
+const tick = ref(Date.now())
+// What the timer adds to its ToDo's time today; one that began yesterday counts there.
 const runningMinutes = computed(() => {
 	const s = session.value
 	if (!s?.todo || String(s.from_time).slice(0, 10) !== String(timer.state.server_now).slice(0, 10)) return 0
-	return Math.floor(liveElapsed(s, (tick.value - timer.loadedAt) / 1000) / 60)
+	return Math.floor(liveElapsed(s, Math.max(0, tick.value - timer.loadedAt) / 1000) / 60)
 })
+const late = (item) => item.overdue && !item.done
 const spent = (item) => timeToday(item, item.todo === session.value?.todo ? runningMinutes.value : 0)
 // Stopped, here or elsewhere: its time is booked now.
 watch(() => session.value?.name, (_, before) => before && loadToday())
@@ -338,39 +265,24 @@ async function playNew(todo) {
 	if (item) play(item)
 }
 
-/** From the strip: the whole menu, with the start form open when nothing runs. */
-async function openTimer() {
-	emit("size", "open")
-	await nextTick()
-	if (timer.state?.session) return
-	// While the menu reminds me, this is its Start button.
-	if (reminderAction.value === "start") start()
-	else requestTimerStart()
-}
-
-/** Start on this one; what runs is stopped first, in the same place. */
-async function play(item) {
-	if (session.value && !(await requestTimerStop())) return
-	requestTimerStartFor(timerPreset(item))
+/** Start on this one, in the timer's own menu. */
+function play(item) {
+	emit("play", timerPreset(item))
 }
 
 // Changed in the Personal Cockpit, in Desk or in another window: follow it here. My Day itself sends
 // no event, so coming back to the window reads it too, and a slow clock turns the page at midnight.
-useUserRealtime("cockpit_timer_changed", loadTimer, { debounceMs: 300 })
-useUserRealtime("cockpit_checkin_changed", loadTimer, { debounceMs: 300 })
 useUserRealtime("cockpit_todos_changed", loadToday, { debounceMs: 500 })
 function reload() {
-	if (document.hidden) return
-	loadToday()
-	loadTimer()
+	if (!document.hidden) loadToday()
 }
-defineExpose({ reload, play })
+defineExpose({ reload })
 const RELOAD_MS = 5 * 60 * 1000
 let ticker = null
 let reloader = null
 onMounted(() => {
 	reload()
-	ticker = setInterval(() => (tick.value = Date.now()), 1000)
+	ticker = setInterval(() => (tick.value = Date.now()), 10 * 1000)
 	reloader = setInterval(reload, RELOAD_MS)
 	document.addEventListener("visibilitychange", reload)
 })
@@ -383,13 +295,10 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-/* A tint, no blinking: it comes and goes slowly. */
+/* Low windows: the list scrolls and gives way to the timer above it, its title stays. */
 .ophice-today {
-	transition: background-color 600ms ease, border-color 600ms ease;
-}
-.ophice-today--reminds {
-	border-color: var(--outline-amber-2);
-	background-color: color-mix(in srgb, var(--surface-amber-2) 65%, var(--surface-white));
+	min-height: 2.5rem;
+	flex-shrink: 10000;
 }
 .ophice-today__button {
 	display: flex;

@@ -18,6 +18,11 @@ export function draggedFiles(event) {
 	return Array.from(event?.dataTransfer?.types || []).includes("Files")
 }
 
+/** The receipt to open after handing in: the only one, and only when no refused file is left to look at. */
+export function receiptToOpen(names, refused) {
+	return names.length === 1 && !refused ? names[0] : ""
+}
+
 /** The message the server put in its answer, as plain text. */
 export function serverMessage(json) {
 	try {

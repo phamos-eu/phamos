@@ -490,6 +490,15 @@ class TestReceiptAccess(ReceiptCase):
 			frappe.db.get_value(pr.DOCTYPE, self.receipt, ["employee", "supplier_reference"]), (mine, "R-1")
 		)
 
+	def test_accounting_sees_whose_receipt_it_is(self):
+		frappe.set_user("Administrator")
+		employee = frappe.db.get_value(pr.DOCTYPE, self.receipt, "employee")
+		row = accounting_spa.get_receipt(self.receipt)
+		self.assertEqual(row["employee"], employee)
+		self.assertEqual(row["employee_name"], frappe.db.get_value("Employee", employee, "employee_name"))
+		doc = self._receipt("PR nobody", None)
+		self.assertIsNone(accounting_spa.get_receipt(doc.name)["employee_name"])
+
 	def test_a_site_without_raven_can_correct_the_employee(self):
 		frappe.set_user("Administrator")
 		doc = frappe.get_doc(pr.DOCTYPE, self.receipt)
