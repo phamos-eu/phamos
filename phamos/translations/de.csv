@@ -5322,3 +5322,6 @@ Show the calendar of {0},Kalender von {0} zeigen
 Who sees the calendar of {0},Wer den Kalender von {0} sieht
 And all its members,Und alle Mitglieder
 {0} asks to see the calendar of {1},{0} möchte den Kalender von {1} sehen
+GitLab URL not set,GitLab-URL ist nicht eingetragen
+Webhook Base URL not set,Webhook-Basis-URL ist nicht eingetragen
+"Enter the Webhook Secret in GitLab Settings first: it is missing or can't be read.","Tragen Sie zuerst das Webhook Secret in den GitLab Settings ein: Es fehlt oder ist nicht lesbar."

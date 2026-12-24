@@ -245,6 +245,7 @@ unit_tests_2:
     SHARD_MODULES: >-
       phamos.phamos.doctype.stakeholder_meeting.test_stakeholder_meeting
       phamos.phamos.doctype.implementation_chapter.test_implementation_chapter
+      phamos.phamos.doctype.monthly_implementation_summary.test_monthly_implementation_summary
       phamos.tests.test_web_page_editing
       phamos.tests.test_web_docs
       phamos.tests.test_bookstack_website_sync
