@@ -104,7 +104,9 @@ export function usePeopleCalendars({ call, socket, calendars, days }) {
 	async function ask(calendar) {
 		asking.value = calendar
 		try {
-			await call("phamos.api.calendar_access.ask", { calendar })
+			const answer = await call("phamos.api.calendar_access.ask", { calendar })
+			// I decide about this one myself, so I see it now
+			if (!answer.requested) return await load()
 			for (const copy of seen.values()) if (copy.row.calendar === calendar) copy.row = { ...copy.row, requested: true }
 		} finally {
 			asking.value = ""

@@ -237,15 +237,18 @@ async function change(name, method, args, apply) {
 function decide(request, decision) {
 	return change(`${decision}:${request.name}`, "decide", { request: request.name, decision }, ({ share }) => {
 		const rest = withoutRequest(access.value, request.name)
-		access.value = share ? withShare(rest, request.person, share) : rest
+		access.value = share ? withShare(rest, request.person, share, request.calendar_name && request.calendar) : rest
 		sharing.value = { requests: rest.requests.length }
 	})
 }
 
-function withdraw({ person }) {
-	return change(`withdraw:${person}`, "withdraw", { person }, ({ share }) => {
-		access.value = withShare(access.value, person, share)
+/** `calendar`: a team's or department's I decide about, "" for my own. */
+async function withdraw({ person }, calendar = "") {
+	const name = ["withdraw", calendar, person].filter(Boolean).join(":")
+	const done = await change(name, "withdraw", { person, calendar }, ({ share }) => {
+		access.value = withShare(access.value, person, share, calendar)
 	})
+	if (done && calendar) loadAccess() // it may have been my own access
 }
 
 function shareBusyTimes(on) {
@@ -256,10 +259,15 @@ function shareBusyTimes(on) {
 
 async function ask({ calendar }, { reason: why, showMine }, done) {
 	const args = { calendar, reason: why, show_mine: showMine ? 1 : 0 }
-	const asked = await change(`ask:${calendar}`, "ask", args, ({ share }) => {
+	let waiting = true
+	const asked = await change(`ask:${calendar}`, "ask", args, ({ requested, share }) => {
+		waiting = requested
+		if (!waiting) return
 		const rest = asRequested(access.value, calendar)
 		access.value = share ? withShare(rest, calendar, share) : rest
 	})
+	// I decide about this one myself, so I see it now
+	if (asked && !waiting) loadAccess()
 	if (asked) done()
 }
 
