@@ -5174,7 +5174,7 @@ all day,ganztägig
 "Send update to {0} people?","Änderung an {0} Personen senden?"
 "Discard change","Änderung verwerfen"
 "Waiting for your answer","Wartet auf Ihre Antwort"
-"Not in Mailcow","Nicht in Mailcow"
+"The last change did not reach Mailcow","Die letzte Änderung ist nicht in Mailcow angekommen"
 "The last change was not saved","Die letzte Änderung wurde nicht gespeichert"
 "This appointment was changed elsewhere","Dieser Termin wurde woanders geändert"
 "You see the new version now.","Sie sehen jetzt den neuen Stand."

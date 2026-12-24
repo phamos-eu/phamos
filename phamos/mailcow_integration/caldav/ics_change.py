@@ -3,7 +3,8 @@
 
 """Change one appointment inside its own calendar object (#2483).
 
-Only the lines that change are written new. Everything else stays as it came from SOGo: alarms, attendees and their answers, time zones, and fields this app doesn't know.
+Only the lines that change are written new. Everything else stays as it came from SOGo: alarms,
+attendees and their answers, time zones, and fields this app doesn't know.
 
 No request, no database. Repeating appointments are refused; see `ics_read` for reading.
 """

@@ -80,7 +80,7 @@ export function entryFlags(entry) {
 /** Where an appointment is on its way to Mailcow (#2483), in words; "" once it has arrived. */
 export function stateText(entry) {
 	const states = { sending: __("Sending…"), asking: __("Waiting for your answer"), failed: __("Not saved") }
-	return states[entry.state] || (entry.sync_error && !entry.state ? __("Not in Mailcow") : "")
+	return states[entry.state] || (entry.sync_error && !entry.state ? __("The last change did not reach Mailcow") : "")
 }
 
 /** Why I can't change an appointment here; the words are those of READ_ONLY in phamos/api/shared_calendar.py. */

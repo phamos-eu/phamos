@@ -123,6 +123,15 @@ class TestCalendarEdit(CalendarTestCase):
 		self.assertTrue(entry["private"])
 		self.assertIn("CLASS:PRIVATE", self._file(entry["uid"]))
 
+	def test_a_public_event_that_turns_private_is_private_in_erpnext_too(self):
+		self._create()
+		event = self._entry()["event"]
+		frappe.db.set_value("Event", event, "event_type", "Public")
+		self._change(self._entry(), title="Moved", **LATER)
+		self.assertEqual(frappe.db.get_value("Event", event, "event_type"), "Public")
+		self._change(self._entry(), private=1)
+		self.assertEqual(frappe.db.get_value("Event", event, "event_type"), "Private")
+
 	def test_invitations_go_out_only_for_the_number_i_agreed_to(self):
 		people = [OTHER, THIRD, OTHER, ME]
 		for agreed in (0, 1, 3):
@@ -169,6 +178,12 @@ class TestCalendarEdit(CalendarTestCase):
 			with self.assertRaises(frappe.ValidationError, msg=wrong):
 				self._create(**wrong)
 		self.assertEqual(self._writes(), [])
+
+	def test_pasted_control_characters_are_left_out(self):
+		# a line break in Word is "\v"; none of them may be in the XML that SOGo answers with
+		self.assertIsNone(self._create(title="Lunch\x07 with\vKim", description="One\vTwo\rThree\x00")["error"])
+		entry = self._entry()
+		self.assertEqual((entry["title"], entry["description"]), ("Lunch with Kim", "One\nTwo\nThree"))
 
 	# --- change -------------------------------------------------------------------------------
 

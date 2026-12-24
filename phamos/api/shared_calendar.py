@@ -86,6 +86,8 @@ READ_ONLY = {
 	"record": "This appointment was made from another record. Please change it there.",
 	"unavailable": "This appointment can be changed once Mailcow answers again.",
 }
+# Not allowed in XML: with one of them in a title, SOGo's answers about the whole calendar can't be read
+CONTROL_CHARACTERS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 # Event.location is a Data field
 MAX_PLACE = 140
 
@@ -330,14 +332,15 @@ def _clean(values: str | dict) -> dict:
 	dates for whole days."""
 	sent = frappe.parse_json(values) or {}
 	clean = {}
-	if "title" in sent:
-		clean["title"] = " ".join(str(sent["title"] or "").split())
+	for key in ("title", "location", "description"):
+		if key in sent:
+			text = str(sent[key] or "").replace("\r\n", "\n").replace("\v", "\n").replace("\r", "\n")
+			clean[key] = CONTROL_CHARACTERS.sub("", text).strip()
+			if key != "description":
+				clean[key] = " ".join(clean[key].split())
+	if "title" in clean:
 		if not clean["title"]:
 			frappe.throw(_("Please enter a title."))
-	if "location" in sent:
-		clean["location"] = " ".join(str(sent["location"] or "").split())
-	if "description" in sent:
-		clean["description"] = str(sent["description"] or "").replace("\r\n", "\n").strip()
 	if "private" in sent:
 		clean["private"] = bool(cint(sent["private"]))
 	if sent.get("start"):
@@ -464,6 +467,8 @@ def _put_into_event(event, values: dict):
 	for key, fieldname in (("title", "subject"), ("private", PRIVATE_FIELD)):
 		if key in values:
 			event.set(fieldname, values[key])
+	if values.get("private") and event.event_type == "Public":
+		event.event_type = "Private"  # else every user could read the title in ERPNext
 	if "location" in values:
 		event.location = values["location"][:MAX_PLACE]
 	if "description" in values:

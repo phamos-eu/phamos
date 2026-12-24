@@ -1,4 +1,4 @@
-import { daysTitle, entryTitle, sogoDayUrl, splitLinks, updatedText, whenText } from "./text.js"
+import { daysTitle, entryTitle, readOnlyText, sogoDayUrl, splitLinks, stateText, updatedText, whenText } from "./text.js"
 
 const at = (day, hours = 0, minutes = 0) => new Date(2026, 11, day, hours, minutes)
 
@@ -48,5 +48,21 @@ describe("words of the calendar", () => {
 
 	it("opens SOGo at the day", () => {
 		expect(sogoDayUrl("https://mail/SOGo/so/a/Calendar/view", at(4))).toBe("https://mail/SOGo/so/a/Calendar/view#!/calendar/day/20261204")
+	})
+
+	it("says where an appointment is on its way to Mailcow", () => {
+		expect(stateText({ state: "sending" })).toBe("Sending…")
+		expect(stateText({ state: "failed", sync_error: "503" })).toBe("Not saved")
+		expect(stateText({ sync_error: "503" })).toBe("The last change did not reach Mailcow")
+		// while it is sent again, the old error no longer counts
+		expect(stateText({ state: "sending", sync_error: "503" })).toBe("Sending…")
+		expect(stateText({ state: "draft" })).toBe("")
+		expect(stateText({})).toBe("")
+	})
+
+	it("says why an appointment can't be changed, and nothing for my own", () => {
+		expect(readOnlyText({ read_only: "repeating" })).toBe("Repeating appointments can only be changed in SOGo.")
+		expect(readOnlyText({ read_only: null })).toBe("")
+		expect(readOnlyText({ read_only: "other" })).toBe("")
 	})
 })

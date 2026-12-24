@@ -258,7 +258,8 @@ function press(event) {
 	if (!props.editable || event.button !== 0 || event.pointerType === "touch") return
 	const entry = event.target.closest("[data-entry]")
 	const item = entry && props.items.find((other) => other.entry.id === entry.dataset.entry)
-	if (entry ? !item || !movable(item) : event.target.parentElement !== hours.value) return
+	const onFreeTime = event.target.parentElement === hours.value && event.target !== hours.value.firstElementChild
+	if (entry ? !item || !movable(item) : !onFreeTime) return
 	drag.value = {
 		kind: !item ? "new" : event.target.closest("[data-resize]") ? "resize" : "move",
 		item: item || { entry: { id: "", title: "", state: "draft" }, allDay: false, color: "var(--chart-series-1)", person: "" },

@@ -99,7 +99,7 @@
 					</div>
 				</div>
 				<div v-else-if="problem" class="rounded bg-surface-red-1 px-3 py-2" role="alert">
-					<p class="text-sm font-medium text-ink-red-4">{{ row ? __("Not saved") : __("Not in Mailcow") }}</p>
+					<p class="text-sm font-medium text-ink-red-4">{{ row ? __("Not saved") : __("The last change did not reach Mailcow") }}</p>
 					<p class="break-words text-sm text-ink-gray-8">{{ problem }}</p>
 					<div class="mt-2 flex flex-wrap gap-1.5">
 						<Button type="button" variant="solid" @click="editing.retry(item.entry)">{{ __("Try again") }}</Button>
