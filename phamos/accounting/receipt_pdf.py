@@ -61,8 +61,8 @@ def _image_to_pdf(content):
 	if image.width * image.height > MAX_PIXELS:
 		raise IntakeError(_("The picture is too large."))
 	try:
+		image.thumbnail((MAX_SIDE, MAX_SIDE))  # first: a JPEG is then never unpacked at full size
 		image = ImageOps.exif_transpose(image)  # phones store the rotation next to the pixels
-		image.thumbnail((MAX_SIDE, MAX_SIDE))
 		image = image.convert("RGBA")
 		page = Image.new("RGB", image.size, "white")
 		page.paste(image, mask=image.getchannel("A"))
