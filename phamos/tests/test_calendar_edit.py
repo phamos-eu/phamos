@@ -383,6 +383,16 @@ class TestCalendarEdit(CalendarTestCase):
 		self.sogo.down = True
 		self.assertEqual(self._entry()["read_only"], "unavailable")
 
+	def test_an_entry_is_somebody_elses_unless_said_otherwise(self):
+		# #2481 builds colleagues' entries with the same function
+		self._phone()
+		slot = sync_event.read_slots(ME, ME, "2026-12-07T00:00:00Z", "2026-12-14T00:00:00Z")[0]
+		self.assertTrue(slot["attendees"])
+		mine = shared_calendar._entry_from_slot(slot, None, ME)
+		self.assertIsNone(mine["read_only"])
+		theirs = shared_calendar._entry_from_slot(slot, None)
+		self.assertEqual((theirs["read_only"], theirs["attendees"]), ("other", []))
+
 	def test_guests_get_nowhere(self):
 		frappe.set_user("Guest")
 		for call in (
