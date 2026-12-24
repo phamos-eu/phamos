@@ -56,7 +56,7 @@
 						type="text"
 						maxlength="140"
 						class="form-input h-7 w-full rounded border-outline-gray-2 bg-surface-gray-2 text-sm text-ink-gray-9"
-						:placeholder="kind === 'away' ? __('Doctor\'s appointment') : __('Getting a coffee')"
+						:placeholder="kind === 'away' ? __('Out for lunch') : __('Getting a coffee')"
 						:aria-label="__('Note')"
 						data-testid="status-note"
 						@input="typed"
