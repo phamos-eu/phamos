@@ -9,6 +9,7 @@
 			<div class="space-y-3" data-testid="room-request">
 				<!-- My space's own background (#2433), on the same click. -->
 				<SpaceBackground v-if="space && space.space_type !== 'Office'" :space="space" />
+				<SpaceProject v-if="space" :space="space" @changed="emit('changed')" />
 				<p class="text-sm text-ink-gray-7">
 					{{ space?.space_name }} · {{ __("now {0} × {1}", [space?.width, space?.height]) }}
 				</p>
@@ -46,6 +47,7 @@ import { computed, ref, watch } from "vue"
 import { Button, call, Dialog, FormControl } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
 import SpaceBackground from "./SpaceBackground.vue"
+import SpaceProject from "./SpaceProject.vue"
 
 const API = "phamos.api.ophice_space_requests"
 
@@ -53,7 +55,7 @@ const props = defineProps({
 	/** The space to grow: { name, space_name, width, height }, or null */
 	space: { type: Object, default: null },
 })
-const emit = defineEmits(["close"])
+const emit = defineEmits(["close", "changed"])
 
 const open = computed({
 	get: () => Boolean(props.space),

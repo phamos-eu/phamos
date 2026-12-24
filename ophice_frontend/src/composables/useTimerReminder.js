@@ -6,7 +6,7 @@ import { call } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
 import { notify } from "@spa/utils/notify.js"
 import { formatMinutes } from "@spa/utils/timerClock.js"
-import { requestTimerStart, requestTimerStop, setTimer, timer } from "@spa/timerStore.js"
+import { requestTimerStop, setTimer, timer } from "@spa/timerStore.js"
 import spaConfig from "@/config"
 import { breakFrom, parsePutAway, putAwayToday, timerReminder } from "../utils/timerReminder.js"
 
@@ -26,8 +26,9 @@ function readPutAway() {
  * @param {() => object|null} options.status  my status on the map
  * @param {() => boolean} options.busy  a step of the timer is open: I am at it already
  * @param {import("vue").Ref<number>} options.tick  the clock, ms
+ * @param {() => void} options.start  opens the start form
  */
-export function useTimerReminder({ on, status, busy, tick }) {
+export function useTimerReminder({ on, status, busy, tick, start }) {
 	const answered = ref([])
 	const putAway = ref(readPutAway())
 	const pausing = ref(false)
@@ -62,7 +63,7 @@ export function useTimerReminder({ on, status, busy, tick }) {
 		if (!wanted) return
 		// Cancelled there, it does not come back for this moment.
 		answered.value = [...answered.value, key]
-		if (wanted === "start") requestTimerStart()
+		if (wanted === "start") start()
 		else await requestTimerStop()
 	}
 

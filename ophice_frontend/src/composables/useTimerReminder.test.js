@@ -7,7 +7,7 @@ vi.mock("@spa/utils/notify.js", () => ({ notify: { error: vi.fn() } }))
 vi.mock("@spa/utils/i18n.js", () => ({ __: (text, args = []) => text.replace(/\{(\d)\}/g, (_, i) => args[i]) }))
 vi.mock("vue", async (original) => ({ ...(await original()), onMounted: () => {}, onBeforeUnmount: () => {} }))
 
-const { timer } = await import("@spa/timerStore.js")
+const { requestTimerStart, timer } = await import("@spa/timerStore.js")
 const { notify } = await import("@spa/utils/notify.js")
 const { PUT_AWAY_KEY, useTimerReminder } = await import("./useTimerReminder.js")
 
@@ -17,7 +17,7 @@ const running = { available: true, session: { name: "TR-1", state: "running", ex
 let store
 let busy
 let status
-const use = () => useTimerReminder({ on: () => true, status: () => status.value, busy: () => busy.value, tick: ref(Date.now()) })
+const use = () => useTimerReminder({ on: () => true, status: () => status.value, busy: () => busy.value, tick: ref(Date.now()), start: requestTimerStart })
 
 beforeEach(() => {
 	store = {}

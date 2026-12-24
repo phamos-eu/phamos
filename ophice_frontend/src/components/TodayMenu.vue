@@ -23,8 +23,16 @@
 			</div>
 			<div v-else class="px-3 text-sm">
 				<template v-if="timer.state?.available">
-					<div class="-mx-1 pb-2" data-testid="today-timer"><TimerControl narrow :start-button="reminderAction !== 'start'" @step="(open) => (stepOpen = open)" /></div>
-					<TimerReminder v-if="reminder" :text="reminder" :button="reminderButton" :busy="pausing" @act="react" @not-now="notNow" />
+					<div class="-mx-1 pb-2" data-testid="today-timer"><TimerControl narrow :start-button="reminderAction !== 'start'" @step="(open) => (stepOpen = open)" @started="(project) => $emit('started', project)" /></div>
+					<TimerReminder v-if="reminder" :text="reminder" :button="reminderButton" :busy="pausing" @act="react" @not-now="putAway" />
+					<!-- The project of the place I stand in (#2493); never beside a reminder. -->
+					<div v-else-if="fitting" class="flex items-center gap-2 px-1.5 pb-2.5" role="note" :title="__('Fits this place: {0}', [fitting.project_name])" data-testid="today-place">
+						<FeatherIcon name="map-pin" class="h-3.5 w-3.5 flex-shrink-0 text-ink-gray-5" />
+						<span class="min-w-0 flex-1 truncate text-ink-gray-7">{{ fitting.project_name }}</span>
+						<button type="button" class="ophice-today__button" :title="__('Start the timer for this')" :aria-label="__('Start the timer for {0}', [fitting.project_name])" data-testid="today-place-play" @click="play(fitting)">
+							<FeatherIcon name="play" class="h-3.5 w-3.5" />
+						</button>
+					</div>
 				</template>
 				<!-- Never just missing: say why there is no timer. -->
 				<p v-else-if="timer.loaded" class="pb-2 text-xs text-ink-gray-5" data-testid="today-no-timer">
@@ -184,8 +192,11 @@ const props = defineProps({
 	/** Remind me to start, pause or stop my timer (#2494), and my status on the map for it */
 	remind: { type: Boolean, default: false },
 	status: { type: Object, default: null },
+	/** The project of the place I stand in (#2493): { project, project_name, place } or null */
+	offer: { type: Object, default: null },
 })
-const emit = defineEmits(["size"])
+// started(project): I started a timer in here
+const emit = defineEmits(["size", "started"])
 
 // The clock as in TimerControl: down from the expected time, or the break's while paused.
 const tick = ref(Date.now())
@@ -209,7 +220,29 @@ const { text: reminder, action: reminderAction, button: reminderButton, pausing,
 	status: () => props.status,
 	busy: () => stepOpen.value,
 	tick,
+	start,
 })
+
+// Where I stand says what I work on (#2493): offered, never started. Not while that timer runs, or
+// nothing can be started.
+const hushed = ref("")
+const fitting = computed(() => {
+	const offer = props.offer
+	if (!offer || stepOpen.value || hushed.value === offer.place) return null
+	const useful = session.value ? session.value.project !== offer.project : timer.state?.can_start
+	return useful ? offer : null
+})
+// "Not now" to starting a timer means this one too, as long as I stay.
+watch(() => props.offer?.place, () => (hushed.value = ""))
+function putAway() {
+	if (reminderAction.value === "start") hushed.value = props.offer?.place || ""
+	notNow()
+}
+/** The start form, with the project of the place when there is one. */
+function start() {
+	if (props.offer) play(props.offer)
+	else requestTimerStart()
+}
 
 const running = computed(() => runningTodo(today.items, session.value))
 const doneCount = computed(() => today.items.filter((item) => item.done).length)
@@ -293,7 +326,10 @@ async function playNew(todo) {
 async function openTimer() {
 	emit("size", "open")
 	await nextTick()
-	if (!timer.state?.session) requestTimerStart()
+	if (timer.state?.session) return
+	// While the menu reminds me, this is its Start button.
+	if (reminderAction.value === "start") start()
+	else requestTimerStart()
 }
 
 /** Start on this one; what runs is stopped first, in the same place. */
