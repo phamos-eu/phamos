@@ -514,6 +514,10 @@ doc_events = {
 		# Status changes show up in the Task chat; Completed / Cancelled archive it (#1779).
 		"on_update": "phamos.api.issue_chat.on_record_update",
 	},
+    # Reactions go live to the chats on the map (#2476); taking one back is Raven's own hook below.
+    "Raven Message Reaction": {
+        "after_insert": "phamos.api.ophice_channel.on_reaction_insert",
+    },
     "Raven Message": {
 		# Mentioned people join the record chat before Raven notifies them (#1620), and are
 		# assigned to the record once the message is saved (#1784).
@@ -595,6 +599,8 @@ doc_events = {
             "phamos.phamos.doctype.implementation_change.implementation_change.record_direct_edits",
             # its Ophice spaces' owners follow the account manager (#2436)
             "phamos.api.ophice_spaces.on_record_update",
+            # a completed or cancelled Implementation's chat is archived (#2475)
+            "phamos.cockpits.cockpit_chat.on_implementation_update",
         ],
     },
     "Implementation Release": {
@@ -915,3 +921,6 @@ user_data_fields = [
 # auth_hooks = [
 #	"phamos.auth.validate"
 # ]
+
+# A reaction taken back in Raven or on the map goes live to the chats on the map (#2476).
+raven_message_reaction_after_delete = ["phamos.api.ophice_channel.on_reaction_delete"]

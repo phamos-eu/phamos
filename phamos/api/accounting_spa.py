@@ -47,6 +47,11 @@ def check_app_permission():
 	)
 
 
+def can_join_chat(user):
+	"""Whether `user` may be in this cockpit's chat (phamos.cockpits.cockpit_chat)."""
+	return dc.can_join_chat(CONFIG, user)
+
+
 def _accounting_settings_permission():
 	if not (
 		frappe.has_permission("Issue", "read")

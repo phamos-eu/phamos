@@ -36,7 +36,7 @@ export default createSpaRouter({
 			path: "/chat",
 			name: "Chat",
 			component: CockpitChatPage,
-			props: { api: spaConfig.api },
+			props: { cockpit: "general-management" },
 		},
 	],
 })

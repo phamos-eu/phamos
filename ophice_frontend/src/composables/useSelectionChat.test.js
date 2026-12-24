@@ -23,7 +23,7 @@ function setup() {
 		if (method.endsWith("send_chat_thread_reply")) return { name: "r1", owner: "w@x", text: args.text }
 	})
 	chat.start()
-	return { chat, live: (data) => handlers.ophice_chat_message(data) }
+	return { chat, live: (data) => handlers.ophice_chat_message(data), reacted: (data) => handlers.ophice_message_reacted(data) }
 }
 
 describe("chat with the people selected", () => {
@@ -159,5 +159,14 @@ describe("chat with the people selected", () => {
 		await sent
 		expect(chat.chat.value.messages.map((m) => m.text)).toEqual(["Lunch?"])
 		chat.stop()
+	})
+
+	it("shows a reaction given by someone else at once (#2476)", async () => {
+		const { chat, reacted } = setup()
+		await chat.open(["anna@x", "ben@x"])
+		reacted({ message: "m1", reactions: [{ emoji: "👍", count: 1, users: ["a@x"] }] })
+		expect(chat.chat.value.messages[0].reactions).toEqual([{ emoji: "👍", count: 1, users: ["a@x"] }])
+		reacted({ message: "m1", reactions: [] })
+		expect(chat.chat.value.messages[0].reactions).toEqual([])
 	})
 })
