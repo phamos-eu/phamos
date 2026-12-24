@@ -56,4 +56,21 @@ describe("the chat over the map", () => {
 		expect(html).toContain("Lunch?")
 		for (const part of ["channel-chat-people", "channel-chat-bar", "window-edge-"]) expect(html).not.toContain(part)
 	})
+
+	it("shows Raven's reactions and quotes; the hover bar and emoji button only where switched on (#2476)", async () => {
+		const messages = [
+			{ name: "m1", owner: "a@x", text: "Lunch?", creation: "2026-12-23 10:00:00", reactions: [{ emoji: "👍", count: 2, users: ["a@x", "me@x"] }] },
+			{ name: "m2", owner: "me@x", text: "Yes", creation: "2026-12-23 10:01:00", reply_to: { name: "m1", owner: "a@x", full_name: "Anna", text: "Lunch?" } },
+		]
+		const plain = await render({ docked: true, messages })
+		expect(plain).toContain("👍 2")
+		expect(plain).toContain("channel-msg__reaction--mine")
+		expect(plain).toContain('data-testid="channel-chat-quoted"')
+		for (const part of ["channel-chat-actions", "channel-chat-emoji-button"]) expect(plain).not.toContain(part)
+
+		const full = await render({ docked: true, messages, onReact: () => {}, canQuote: true, emojiMenu: true, mentionables: PEOPLE })
+		expect(full.match(/data-testid="channel-chat-actions"/g).length).toBe(2)
+		expect(full).toContain('data-testid="channel-chat-quote"')
+		expect(full).toContain('data-testid="channel-chat-emoji-button"')
+	})
 })

@@ -1,5 +1,6 @@
 import { createSpaRouter } from "@spa/router.js"
 import ChecklistsHome from "@spa/views/ChecklistsHome.vue"
+import CockpitChatPage from "@spa/views/CockpitChatPage.vue"
 import TeamAppointments from "./views/TeamAppointments.vue"
 import TeamGitlab from "./views/TeamGitlab.vue"
 import TeamIdeas from "./views/TeamIdeas.vue"
@@ -16,6 +17,8 @@ export default createSpaRouter({
 	// the cockpit opens on its Overview (#2236)
 	rootRedirect: "/overview",
 	routes: [
+		// the chat of the team the cockpit shows (#2474)
+		{ path: "/chat", name: "Chat", component: CockpitChatPage, props: { cockpit: "team" } },
 		{
 			path: "/overview",
 			name: "TeamOverview",

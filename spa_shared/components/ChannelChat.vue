@@ -111,10 +111,27 @@
 							data-testid="channel-chat-thread"
 						>
 							<div class="channel-chat__frame-head">
-								<ChannelChatMessage :message="m" :me="me" :name-of="nameOf" clickable closes @open="closeThread" />
+								<ChannelChatMessage
+									:message="m"
+									:me="me"
+									:name-of="nameOf"
+									clickable
+									closes
+									:actions="Boolean(onReact)"
+									@open="closeThread"
+									@react="(emoji) => onReact(m, emoji)"
+								/>
 							</div>
 							<div class="channel-chat__replies space-y-1">
-								<ChannelChatMessage v-for="r in thread.messages" :key="r.name" :message="r" :me="me" :name-of="nameOf" />
+								<ChannelChatMessage
+									v-for="r in thread.messages"
+									:key="r.name"
+									:message="r"
+									:me="me"
+									:name-of="nameOf"
+									:actions="Boolean(onReact)"
+									@react="(emoji) => onReact(r, emoji)"
+								/>
 								<p v-if="thread.loading" class="opacity-70">{{ __("Loading…") }}</p>
 								<p v-else-if="!thread.messages.length" class="opacity-70">{{ __("No replies yet. Write the first one below.") }}</p>
 							</div>
@@ -127,11 +144,64 @@
 							:name-of="nameOf"
 							:clickable="!thread"
 							:compact="Boolean(thread)"
+							:actions="Boolean(onReact)"
+							:quotable="canQuote"
 							@open="openThread(m)"
+							@react="(emoji) => onReact(m, emoji)"
+							@quote="quote(m)"
 						/>
 					</template>
 				</div>
-				<form class="border-t border-white/15 p-1.5" :style="thread ? { '--thread-h': threadHue } : null" @submit.prevent="submit">
+				<form class="relative border-t border-white/15 p-1.5" :style="thread ? { '--thread-h': threadHue } : null" @submit.prevent="submit">
+					<!-- "@" opens the people in the chat (#2476): ↑↓ choose, Enter or Tab picks, Esc closes. -->
+					<ul
+						v-if="choices.length"
+						class="channel-chat__menu absolute bottom-full left-1.5 mb-1 w-56 overflow-hidden rounded-lg py-1"
+						role="listbox"
+						data-testid="channel-chat-mentions"
+					>
+						<li v-for="(p, i) in choices" :key="p.user" role="option" :aria-selected="i === choiceIndex">
+							<button
+								type="button"
+								class="flex w-full items-center gap-2 px-2 py-1 text-left"
+								:class="{ 'bg-white/15': i === choiceIndex }"
+								data-testid="channel-chat-mention"
+								@mousedown.prevent="pick(p)"
+							>
+								<span class="truncate">{{ p.full_name || p.user }}</span>
+							</button>
+						</li>
+					</ul>
+					<!-- The emoji menu (#2476): one click puts the emoji in at the cursor and closes it. -->
+					<div
+						v-if="emojiOpen"
+						ref="emojiBox"
+						class="channel-chat__menu absolute bottom-full right-1.5 mb-1 w-64 rounded-lg p-1.5"
+						data-testid="channel-chat-emoji-menu"
+					>
+						<div v-for="group in emojiGroups" :key="group.label" class="flex flex-wrap">
+							<button
+								v-for="emoji in group.emoji"
+								:key="emoji"
+								type="button"
+								class="channel-chat__emoji"
+								data-testid="channel-chat-emoji"
+								@mousedown.prevent="addEmoji(emoji)"
+							>
+								{{ emoji }}
+							</button>
+						</div>
+					</div>
+					<!-- Quoting a message (#2476): the reply goes to the channel with its quote; Esc drops it. -->
+					<div v-if="quoting && !thread" class="channel-chat__quoting mb-1 flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px]" data-testid="channel-chat-quoting">
+						<FeatherIcon name="corner-up-left" class="h-3 w-3 flex-shrink-0" />
+						<span class="min-w-0 flex-1 truncate">
+							<span class="font-semibold">{{ quoting.full_name || nameOf(quoting.owner) }}:</span> {{ quoting.text }}
+						</span>
+						<button type="button" class="rounded p-0.5 hover:bg-white/15" :title="__('Drop the quote')" data-testid="channel-chat-quoting-close" @click="dropQuote">
+							<FeatherIcon name="x" class="h-3 w-3" />
+						</button>
+					</div>
 					<!-- While a thread is unfolded the input answers there; this says so, and folds it. -->
 					<div v-if="thread" class="channel-chat__replying mb-1 flex items-center gap-1 px-1 text-[10px]">
 						<FeatherIcon name="corner-down-right" class="h-3 w-3 flex-shrink-0" />
@@ -149,16 +219,33 @@
 							<FeatherIcon name="x" class="h-3 w-3" />
 						</button>
 					</div>
-					<input
-						ref="input"
-						v-model="draft"
-						class="channel-chat__input"
-						:class="{ 'channel-chat__input--thread': thread }"
-						:placeholder="thread ? __('Reply in the thread… (Enter)') : placeholder || __('Say something to everyone here… (Enter)')"
-						:title="thread ? __('Enter sends, Esc goes back to the channel') : __('Enter sends, Esc closes the chat')"
-						data-testid="channel-chat-input"
-						@keydown.esc.stop.prevent="close($event)"
-					/>
+					<div class="relative">
+						<input
+							ref="input"
+							v-model="draft"
+							class="channel-chat__input"
+							:class="{ 'channel-chat__input--thread': thread, 'pr-7': emojiMenu }"
+							:placeholder="thread ? __('Reply in the thread… (Enter)') : placeholder || __('Say something to everyone here… (Enter)')"
+							:title="thread ? __('Enter sends, Esc goes back to the channel') : __('Enter sends, Esc closes the chat')"
+							data-testid="channel-chat-input"
+							@input="findMention"
+							@click="findMention"
+							@keydown="onKey"
+							@keydown.esc.stop.prevent="close($event)"
+							@blur="mention = null"
+						/>
+						<button
+							v-if="emojiMenu"
+							ref="emojiButton"
+							type="button"
+							class="absolute right-1 top-1/2 -translate-y-1/2 rounded px-0.5 text-sm leading-none opacity-70 hover:opacity-100"
+							:title="__('Emoji')"
+							data-testid="channel-chat-emoji-button"
+							@mousedown.prevent="emojiOpen = !emojiOpen"
+						>
+							🙂
+						</button>
+					</div>
 				</form>
 			</div>
 		</div>
@@ -166,11 +253,12 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue"
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { FeatherIcon } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
 import ChannelChatMessage from "@spa/components/ChannelChatMessage.vue"
 import { ringHue } from "@spa/utils/channelChat.js"
+import { EMOJI_GROUPS, insertAt, insertMention, mentionAt, mentionChoices, mentionsIn } from "@spa/utils/chatExtras.js"
 import PersonChip from "@spa/components/PersonChip.vue"
 import WindowEdges from "@spa/components/WindowEdges.vue"
 import { resizedBox } from "@spa/utils/windowBox.js"
@@ -207,6 +295,14 @@ const props = defineProps({
 	coveredRight: { type: Number, default: 0 },
 	/** Its own remembered place and size, so two chats do not sit on top of each other. */
 	storageKey: { type: String, default: "channel_chat" },
+	/** (message, emoji): reactions on (#2476); null: none shown as clickable, no hover bar. */
+	onReact: { type: Function, default: null },
+	/** The hover bar quotes a message in a reply: onSend then gets { reply_to, quote } (#2476). */
+	canQuote: { type: Boolean, default: false },
+	/** Who "@" offers (people in the chat, { user, full_name }); empty: no mentions (#2476). */
+	mentionables: { type: Array, default: () => [] },
+	/** A button in the input opens the emoji menu (#2476). */
+	emojiMenu: { type: Boolean, default: false },
 })
 
 const PLACE_KEY = `phamos_ophice_${props.storageKey}_place`
@@ -333,6 +429,10 @@ onBeforeUnmount(() => {
 // leaves the field (the meeting has its own Esc).
 const emit = defineEmits(["close", "open-thread", "close-thread", "pick"])
 function close(event) {
+	// What is open on the input closes first: the "@" list, the emoji menu, the quote (#2476).
+	if (choices.value.length) return (mention.value = null)
+	if (emojiOpen.value) return (emojiOpen.value = false)
+	if (quoting.value && !props.thread) return dropQuote()
 	// In a thread, Esc goes back to the channel and the cursor stays (PM, 2026-12-20).
 	if (props.thread) return closeThread()
 	event.target.blur()
@@ -373,11 +473,93 @@ function closeThread() {
 async function submit() {
 	const text = draft.value
 	if (!text.trim()) return
-	const send = props.thread && props.onReply ? props.onReply : props.onSend
+	const inThread = Boolean(props.thread && props.onReply)
+	const send = inThread ? props.onReply : props.onSend
+	// What else goes with it (#2476): the people tagged, and the message quoted (not in a thread).
+	const extra = {}
+	const tagged = mentionsIn(text, picked)
+	if (tagged.length) extra.mentions = tagged
+	const quoted = !inThread ? quoting.value : null
+	if (quoted) Object.assign(extra, { reply_to: quoted.name, quote: quoted })
 	draft.value = ""
+	quoting.value = null
+	picked.clear()
+	mention.value = null
+	emojiOpen.value = false
 	focus()
-	if (!(await send(text)) && !draft.value) draft.value = text
+	const sent = await (Object.keys(extra).length ? send(text, extra) : send(text))
+	if (!sent && !draft.value) {
+		draft.value = text
+		if (quoted) quoting.value = quoted
+	}
 }
+
+// --- Mentions, quotes and emoji (#2476) -----------------------------------------------------------
+const quoting = ref(null)
+const picked = new Map()
+const mention = ref(null)
+const choiceIndex = ref(0)
+const emojiOpen = ref(false)
+const emojiBox = ref(null)
+const emojiButton = ref(null)
+const emojiGroups = EMOJI_GROUPS
+const choices = computed(() =>
+	mention.value && props.mentionables.length ? mentionChoices(props.mentionables, mention.value.query, props.me) : []
+)
+
+function quote(message) {
+	if (message.pending) return
+	quoting.value = message
+	focus()
+}
+function dropQuote() {
+	quoting.value = null
+	focus()
+}
+function findMention() {
+	const el = input.value
+	mention.value = el && props.mentionables.length ? mentionAt(draft.value, el.selectionStart ?? draft.value.length) : null
+	choiceIndex.value = 0
+}
+function setCaret(at) {
+	nextTick(() => {
+		input.value?.focus({ preventScroll: true })
+		input.value?.setSelectionRange(at, at)
+	})
+}
+function pick(person) {
+	const caret = input.value?.selectionStart ?? draft.value.length
+	const next = insertMention(draft.value, mention.value, caret, person)
+	draft.value = next.text
+	picked.set(person.user, person)
+	mention.value = null
+	setCaret(next.caret)
+}
+function addEmoji(emoji) {
+	const next = insertAt(draft.value, input.value?.selectionStart, emoji)
+	draft.value = next.text
+	emojiOpen.value = false
+	setCaret(next.caret)
+}
+function onKey(event) {
+	if (!choices.value.length) return
+	const keys = { ArrowDown: 1, ArrowUp: -1 }
+	if (event.key in keys) {
+		event.preventDefault()
+		choiceIndex.value = (choiceIndex.value + keys[event.key] + choices.value.length) % choices.value.length
+	} else if (event.key === "Enter" || event.key === "Tab") {
+		event.preventDefault()
+		pick(choices.value[choiceIndex.value])
+	}
+}
+// A click anywhere else closes the emoji menu.
+function onOutside(event) {
+	if (!emojiOpen.value) return
+	if (emojiBox.value?.contains(event.target) || emojiButton.value?.contains(event.target)) return
+	emojiOpen.value = false
+}
+onMounted(() => window.addEventListener("pointerdown", onOutside, true))
+onBeforeUnmount(() => window.removeEventListener("pointerdown", onOutside, true))
 
 function toBottom() {
 	nextTick(() => list.value && (list.value.scrollTop = list.value.scrollHeight))
@@ -502,6 +684,27 @@ watch(
 	margin: 0.375rem 0.375rem 0.375rem 0.875rem;
 	padding-left: 0.5rem;
 	border-left: 2px solid hsl(var(--thread-h) 80% 70% / 0.6);
+}
+.channel-chat__menu {
+	background: hsl(var(--area-h) 30% 12%);
+	border: 1px solid hsl(var(--area-h) 40% 35%);
+	box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+	z-index: 20;
+}
+.channel-chat__emoji {
+	width: 1.75rem;
+	height: 1.75rem;
+	border-radius: 0.375rem;
+	font-size: 1rem;
+	line-height: 1.75rem;
+	text-shadow: none;
+}
+.channel-chat__emoji:hover {
+	background: rgba(255, 255, 255, 0.15);
+}
+.channel-chat__quoting {
+	background: rgba(0, 0, 0, 0.25);
+	border-left: 2px solid rgba(255, 255, 255, 0.6);
 }
 .channel-chat__replying {
 	color: hsl(var(--thread-h) 80% 80%);
