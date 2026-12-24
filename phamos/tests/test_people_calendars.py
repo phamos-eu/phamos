@@ -14,7 +14,7 @@ from frappe.utils import getdate
 from phamos.api import calendar_access as access
 from phamos.api import ophice
 from phamos.api import people_calendars as people
-from phamos.mailcow_integration.caldav import read_many, sharing
+from phamos.mailcow_integration.caldav import read_many, sharing, slot_cache
 from phamos.mailcow_integration.caldav.client import CalendarSlow
 from phamos.tests.calendar_case import ANNA, BEN, BUSY, CARLA, DILAN, IN_FULL, CalendarCase
 from phamos.tests.fake_sogo import ics
@@ -145,6 +145,14 @@ class TestPeopleCalendars(CalendarCase):
 		self.sogo.share(BEN, ANNA, *IN_FULL)
 		self._read(BEN)
 		self.assertEqual(self._get(BEN, viewer=CARLA)[BEN]["entries"], [])
+
+	def test_a_copy_does_not_show_once_access_is_gone(self):
+		self.sogo.share(BEN, ANNA, *IN_FULL)
+		self._read(BEN)
+		self.assertTrue(self._get(BEN)[BEN]["entries"])
+		slot_cache.store_my_roles(BEN, ANNA, [])  # what any other question has found out meanwhile
+		row = self._get(BEN)[BEN]
+		self.assertEqual((row["available"], row["reason"], row["entries"]), (False, "not_shared", []))
 
 	# --- slow and broken mailboxes -------------------------------------------------------------
 
