@@ -87,7 +87,7 @@ def get_calendars(calendars: str | list, start: str, end: str, refresh: int = 0)
 		- `days_off`: public holidays of any of us in these days, "YYYY-MM-DD".
 	"""
 	mailbox = calendar_access.require_colleagues_calendars()
-	wanted = list(dict.fromkeys(frappe.parse_json(calendars) or []))
+	wanted = list(dict.fromkeys(shared_calendar.list_of_people(calendars)))
 	if not 1 <= len(wanted) <= MAX_PEOPLE:
 		frappe.throw(_("Please choose 1 to {0} people.").format(MAX_PEOPLE))
 	first, last = getdate(start), getdate(end)

@@ -1386,7 +1386,7 @@ async function setGrid(cols, rows) {
 		me.value.rows = size.rows
 		moveTo(me.value.x, me.value.y)
 	} catch (e) {
-		toast.error(errorText(e) || __("The grid could not be changed."))
+		notify.error(errorText(e) || __("The grid could not be changed."))
 	} finally {
 		gridBusy.value = false
 	}
@@ -1669,7 +1669,7 @@ function setLayout(change) {
 		try {
 			await call(`${API}.set_background_layout`, { fit: fit ? 1 : 0, left, top, width, zoom })
 		} catch (e) {
-			toast.error(errorText(e) || __("The background could not be adjusted."))
+			notify.error(errorText(e) || __("The background could not be adjusted."))
 		} finally {
 			layoutTimer = null
 		}
@@ -1695,7 +1695,7 @@ async function uploadBackground(event) {
 		if (!response.ok) throw { messages: serverMessages(data) }
 		background.value = data.message?.url || ""
 	} catch (e) {
-		toast.error(errorText(e) || __("The image could not be uploaded."))
+		notify.error(errorText(e) || __("The image could not be uploaded."))
 	} finally {
 		backgroundBusy.value = false
 	}
@@ -1707,7 +1707,7 @@ async function removeBackground() {
 		await call(`${API}.remove_background`)
 		background.value = ""
 	} catch (e) {
-		toast.error(errorText(e) || __("The background could not be removed."))
+		notify.error(errorText(e) || __("The background could not be removed."))
 	} finally {
 		backgroundBusy.value = false
 	}
@@ -3298,7 +3298,7 @@ async function setHideDetails(hide) {
 		await call(`${API}.set_hide_details`, { hide: hide ? 1 : 0 })
 	} catch (e) {
 		hideDetails.value = !hide
-		toast.error(errorText(e) || __("The setting could not be saved."))
+		notify.error(errorText(e) || __("The setting could not be saved."))
 	}
 	loadPeople()
 }
@@ -3809,7 +3809,7 @@ async function placePin(event) {
 	try {
 		upsertPin(await call(`${API}.set_meeting_pin`, { users, x: round(x), y: round(y) }))
 	} catch (e) {
-		toast.error(errorText(e) || __("The meeting point could not be set."))
+		notify.error(errorText(e) || __("The meeting point could not be set."))
 	}
 }
 
@@ -4179,7 +4179,7 @@ async function setNameToGuests(on) {
 		await call(`${API}.set_name_to_guests`, { on: on ? 1 : 0 })
 	} catch (e) {
 		nameToGuests.value = !on
-		toast.error(errorText(e) || __("The setting could not be saved."))
+		notify.error(errorText(e) || __("The setting could not be saved."))
 	}
 }
 
