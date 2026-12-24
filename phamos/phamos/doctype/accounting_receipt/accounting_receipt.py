@@ -10,17 +10,34 @@ from frappe.desk.form.load import get_attachments, get_communications
 from frappe.desk.form.utils import add_comment
 
 
+REVOKED = "Revoked"
+
+
+def ai_users():
+	"""The users the AI works on receipts as."""
+	agents = frappe.get_all("AI Agent", filters={"applies_to_doctype": "Accounting Receipt"}, pluck="user")
+	return set(agents) - {None, ""}
+
+
+class ReceiptRevokedError(frappe.ValidationError):
+	"""The employee took the receipt back (#2299)."""
+
+
 class AccountingReceipt(Document):
 	def before_insert(self):
 		self.sent_to_datev = 0
 		self.datev_sent_by = None
 		self.datev_sent_at = None
 		self.datev_email_queue_ref = None
+		if self.status == REVOKED:  # a copy of a revoked receipt
+			self.status = None
+
 	def validate(self):
 		"""
 		Fetch and apply correct exchange rate based on posting_date
 		and compute converted sum in company currency.
 		"""
+		self.validate_revoked()
 		if self.is_return:
 			self.due_date = None
 
@@ -45,6 +62,30 @@ class AccountingReceipt(Document):
 			self.conversion_rate = rate
 			if self.sum:
 				self.sum_in_company_currency = float(self.sum) * float(rate)
+
+	def validate_revoked(self):
+		if self.is_new():
+			return
+		self.throw_if_revoked()
+		if self.status == REVOKED:
+			frappe.throw(_("Only the employee who handed the receipt in can revoke it, in the Personal Cockpit."))
+
+	def throw_if_revoked(self):
+		"""A revoked receipt is locked for everyone (PM, 2026-12-04).
+
+		Reads the stored status and locks the row: a PDF reading or an open form still holds the
+		document from before the employee revoked it. The lock keeps a revoke out until this
+		transaction ends.
+		"""
+		if frappe.db.get_value(self.doctype, self.name, "status", for_update=True) == REVOKED:
+			frappe.throw(
+				_("{0} was revoked by the employee and cannot be changed.").format(self.name), ReceiptRevokedError
+			)
+
+	def db_set(self, *args, **kwargs):
+		"""db_set skips validate, and bookings and DATEV write with it."""
+		self.throw_if_revoked()
+		return super().db_set(*args, **kwargs)
 
 	@frappe.whitelist()
 	def make_purchase_invoice(self):
@@ -209,8 +250,15 @@ def send_to_datev(accounting_receipt_name):
 	if not frappe.db.exists("Accounting Receipt", accounting_receipt_name):
 		return {"ok": False, "message": _("Accounting Receipt not found")}
 	
+	frappe.has_permission("Accounting Receipt", "write", doc=accounting_receipt_name, throw=True)
 	doc = frappe.get_doc("Accounting Receipt", accounting_receipt_name)
-	
+
+	# before the e-mail is queued: marking the receipt as sent afterwards would be too late to stop it
+	try:
+		doc.throw_if_revoked()
+	except ReceiptRevokedError as e:
+		return {"ok": False, "message": str(e)}
+
 	# Determine recipient based on receipt_type
 	recipient = None
 	if doc.receipt_type == "Sonstiges" and doc.datev_mail_recipient_2:
@@ -340,6 +388,7 @@ def get_datev_send_info(accounting_receipt_name):
 	if not frappe.db.exists("Accounting Receipt", accounting_receipt_name):
 		return {"ok": False, "message": _("Accounting Receipt not found")}
 	
+	frappe.has_permission("Accounting Receipt", "read", doc=accounting_receipt_name, throw=True)
 	doc = frappe.get_doc("Accounting Receipt", accounting_receipt_name)
 	
 	# Determine recipient

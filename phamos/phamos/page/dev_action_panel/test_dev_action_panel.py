@@ -9,7 +9,9 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 
 from phamos.phamos.doctype.stakeholder_meeting.test_stakeholder_meeting import make_implementation
+from phamos.phamos.doctype.working_mode.test_working_mode import ensure_working_mode
 from phamos.phamos.page.dev_action_panel import dev_action_panel as dap
+from phamos.setup.timesheet_activity_type import ensure_fallback_activity_type
 from phamos.tests.test_personal_checkin import _ensure_employee, _ensure_user
 
 USER = "dap-value-add@example.com"
@@ -104,7 +106,7 @@ class TestDevActionPanelBilling(_DapTestCase):
 	def test_new_project_leaves_percent_billable_to_the_rule(self):
 		# Empty on a new project, so the customer / internal rule decides (#1896).
 		self.assertFalse(frappe.new_doc("Project").percent_billable)
-		self.assertEqual(frappe.new_doc("Timesheet Record").percent_billable, "0")
+		self.assertEqual(frappe.new_doc("Timesheet Record").percent_billable, 0)
 
 	def _customer(self):
 		name = "DAP Billing Customer"
@@ -149,7 +151,7 @@ class TestDevActionPanelBilling(_DapTestCase):
 	def test_customer_project_timer_starts_at_100(self):
 		project = self._project("DAP Customer", percent_billable="", customer=self._customer())
 		started = self._as_user(dap.start_project_timer, project, 3600, "Customer work")
-		self.assertEqual(frappe.db.get_value("Timesheet Record", started["name"], "percent_billable"), "100")
+		self.assertEqual(frappe.db.get_value("Timesheet Record", started["name"], "percent_billable"), 100)
 
 	def test_project_without_percent_billable_presets_zero_everywhere(self):
 		from phamos.api import personal_timer
@@ -463,6 +465,10 @@ class TestDevActionPanelIssueList(_DapTestCase):
 
 		started = self._as_user(dap.start_issue_timer, issue, 3600)
 		self.assertEqual(frappe.db.get_value("Timesheet Record", started["name"], "gitlab_issue"), issue)
+		# The Employee has no default; the record still gets the fallback from Phamos Settings (#2409).
+		self.assertEqual(
+			frappe.db.get_value("Timesheet Record", started["name"], "activity_type"), ensure_fallback_activity_type()
+		)
 
 
 class TestDevActionPanelStopPreset(_DapTestCase):
@@ -470,13 +476,13 @@ class TestDevActionPanelStopPreset(_DapTestCase):
 
 	def test_project_timer_draft_carries_the_project_preset(self):
 		empty = self._as_user(dap.start_project_timer, self._project(percent_billable=""), 3600, "No preset")
-		self.assertEqual(frappe.db.get_value("Timesheet Record", empty["name"], "percent_billable"), "0")
+		self.assertEqual(frappe.db.get_value("Timesheet Record", empty["name"], "percent_billable"), 0)
 		frappe.db.delete("Timesheet Record", empty["name"])  # one draft per employee
 		half = self._as_user(dap.start_project_timer, self._project(percent_billable="50"), 3600, "Half")
-		self.assertEqual(frappe.db.get_value("Timesheet Record", half["name"], "percent_billable"), "50")
+		self.assertEqual(frappe.db.get_value("Timesheet Record", half["name"], "percent_billable"), 50)
 
 	def test_break_without_percent_billable_uses_the_project_preset(self):
-		args = {"goal": "g", "result": "r", "activity_type": self._activity_type()}
+		args = {"goal": "g", "result": "r", "activity_type": self._activity_type(), "working_mode": ensure_working_mode()}
 		none = self._as_user(
 			dap.create_break_timesheet, "2026-05-10 09:00:00", "2026-05-10 09:30:00",
 			project=self._project(percent_billable=""), **args,
@@ -485,8 +491,12 @@ class TestDevActionPanelStopPreset(_DapTestCase):
 			dap.create_break_timesheet, "2026-05-10 10:00:00", "2026-05-10 10:30:00",
 			project=self._project(percent_billable="50"), **args,
 		)
-		self.assertEqual(frappe.db.get_value("Timesheet Record", none["name"], "percent_billable"), "0")
-		self.assertEqual(frappe.db.get_value("Timesheet Record", half["name"], "percent_billable"), "50")
+		self.assertEqual(frappe.db.get_value("Timesheet Record", none["name"], "percent_billable"), 0)
+		self.assertEqual(frappe.db.get_value("Timesheet Record", half["name"], "percent_billable"), 50)
+		# The activity type sent is ignored; the break gets the fallback (#2409).
+		self.assertEqual(
+			frappe.db.get_value("Timesheet Record", half["name"], "activity_type"), ensure_fallback_activity_type()
+		)
 
 
 class TestDevActionPanelStatsBar(FrappeTestCase):

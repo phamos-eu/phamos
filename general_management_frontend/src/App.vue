@@ -40,6 +40,13 @@ const navItems = [
 		icon: "calendar",
 		match: ["Appointments"],
 	},
+	// The cockpit's chat: one Raven channel for the cockpit
+	{
+		name: "Chat",
+		label: "Chat",
+		icon: "message-circle",
+		match: ["Chat"],
+	},
 	{
 		name: "ChecklistsHome",
 		label: "Checklists",
@@ -58,6 +65,7 @@ const navItems = [
 
 const pageTitle = computed(() => {
 	if (route.name === "Appointments") return "Appointments"
+	if (route.name === "Chat") return "Chat"
 	if (route.name === "Tasks" || route.name === "TasksGantt" || route.name === "TaskDetail") {
 		return "Tasks"
 	}
@@ -67,6 +75,7 @@ const pageTitle = computed(() => {
 
 const pageSubtitle = computed(() => {
 	if (route.name === "Appointments") return "Company-wide appointments, sent as calendar invites"
+	if (route.name === "Chat") return "The General Management chat in Raven"
 	if (route.name === "TasksGantt" || route.name === "TaskDetail") {
 		return "General Management department tasks"
 	}

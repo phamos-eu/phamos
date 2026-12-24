@@ -3,6 +3,7 @@
 
 import frappe
 from erpnext.setup.doctype.employee.test_employee import make_employee
+from frappe.permissions import add_permission, update_permission_property
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import add_days, add_months, getdate, nowdate
 
@@ -141,6 +142,165 @@ class TestOkrReview(FrappeTestCase):
 		frappe.set_user(user)
 		with self.assertRaises(frappe.PermissionError):
 			get_review_data()
+
+	# Card buttons follow the user's rights on OKR (#2392): create for Create Child OKR,
+	# write on that OKR for Status Update.
+
+	def _buttons(self, okr_name):
+		data = get_review_data()
+		okr = next(okr for okr in data["okrs"] if okr["name"] == okr_name)
+		return data["can_create"], okr["can_write"]
+
+	def test_a_user_whose_role_has_create_and_write_gets_both_buttons(self):
+		# As OKR Manager on production: the rights come from a Custom DocPerm, not from the code
+		role = "_Test OKR Review Editor"
+		if not frappe.db.exists("Role", role):
+			frappe.get_doc({"doctype": "Role", "role_name": role}).insert(ignore_permissions=True)
+		add_permission("OKR", role)
+		for right in ("write", "create"):
+			update_permission_property("OKR", role, 0, right, 1)
+		user = self._user("okr-review-editor@example.com", [role])
+		okr = self._okr("Editable", "Company")
+
+		frappe.set_user(user)
+		self.assertEqual(self._buttons(okr.name), (True, True))
+
+	def test_a_system_manager_gets_both_buttons(self):
+		user = self._user("okr-review-admin@example.com", ["System Manager"])
+		okr = self._okr("Editable", "Company")
+
+		frappe.set_user(user)
+		self.assertEqual(self._buttons(okr.name), (True, True))
+
+	def test_an_employee_gets_no_buttons_even_as_the_responsible_person(self):
+		employee = "okr-review-owner@example.com"
+		make_employee(employee)
+		self._user(employee, ["Employee"])
+		okr = self._okr("Mine", "Company", responsible_person=employee)
+
+		frappe.set_user(employee)
+		self.assertEqual(self._buttons(okr.name), (False, False))
+
+	def test_current_is_empty_on_a_calculated_key_result_and_shown_on_an_overridden_one(self):
+		rows = [
+			{"kr_title": "Calculated", "baseline_value": 0, "committed_target": 10, "current_value": 9},
+			{"kr_title": "Overridden", "baseline_value": 0, "committed_target": 10, "current_value": 7},
+		]
+		parent = self._okr("Parent", "Company", measurables=rows)
+		for parent_kra in ("Company KR||0", "Company KR||1"):
+			self._okr("Child", "Company", parent_okr=parent.name, parent_kra=parent_kra)
+		parent.reload()
+		parent.measurables[1].override_child_progress = 1
+		parent.save()
+
+		_, data = self._data({parent.name})
+		current = {kr["title"]: kr["current"] for kr in data["krs"] if kr["okr"] == parent.name}
+
+		self.assertEqual(current, {"Calculated": None, "Overridden": 7})
+
+	# Review tab (#2363): who still owes an update, and the fields of the Status Update pop-up.
+
+	def _check_in(self, okr, days_ago_per_row):
+		"""Set each key result row's Last Check-in to that many days ago; None leaves it empty."""
+		for row, days_ago in zip(okr.measurables, days_ago_per_row, strict=True):
+			value = None if days_ago is None else add_days(nowdate(), -days_ago)
+			frappe.db.set_value("Measurable", row.name, "last_check_in", value)
+
+	def _krs(self, data, okr):
+		return {kr["title"]: kr for kr in data["krs"] if kr["okr"] == okr.name}
+
+	def test_a_key_result_is_due_after_the_check_in_frequency_of_its_okr(self):
+		row = {"baseline_value": 0, "committed_target": 10}
+		weekly = self._okr(
+			"Weekly",
+			"Company",
+			check_in_frequency="Weekly",
+			measurables=[{**row, "kr_title": t} for t in ("6 days", "7 days", "Never")],
+		)
+		monthly = self._okr(
+			"Monthly", "Company", check_in_frequency="Monthly", measurables=[{**row, "kr_title": "20 days"}]
+		)
+		none = self._okr(
+			"None", "Company", measurables=[{**row, "kr_title": t} for t in ("6 days", "7 days")]
+		)
+		none.db_set("check_in_frequency", "")
+		self._check_in(weekly, [6, 7, None])
+		self._check_in(monthly, [20])
+		self._check_in(none, [6, 7])
+
+		_, data = self._data({weekly.name, monthly.name, none.name})
+
+		due = lambda okr: {title: kr["due"] for title, kr in self._krs(data, okr).items()}  # noqa: E731
+		self.assertEqual(due(weekly), {"6 days": False, "7 days": True, "Never": True})
+		self.assertEqual(due(monthly), {"20 days": False})
+		self.assertEqual(due(none), {"6 days": False, "7 days": True})
+
+	def test_a_calculated_or_done_key_result_is_never_due(self):
+		rows = [
+			{"kr_title": "Calculated", "baseline_value": 0, "committed_target": 10},
+			{"kr_title": "Done", "baseline_value": 0, "committed_target": 10, "current_value": 10},
+		]
+		parent = self._okr("Parent", "Company", measurables=rows)
+		self._okr("Child", "Company", parent_okr=parent.name, parent_kra="Company KR||0")
+
+		_, data = self._data({parent.name})
+
+		krs = self._krs(data, parent)
+		self.assertEqual(
+			{title: kr["due"] for title, kr in krs.items()}, {"Calculated": False, "Done": False}
+		)
+		self.assertTrue(krs["Calculated"]["calculated"])
+
+	def test_a_key_result_has_the_fields_of_the_status_update_popup(self):
+		okr = self._okr(
+			"Fields",
+			"Company",
+			measurables=[
+				{
+					"kr_title": "Revenue",
+					"measurable_result": "Signed contracts\nPaid invoices",
+					"baseline_value": 2,
+					"committed_target": 10,
+					"current_value": 6,
+					"confidence": 80,
+					"ref_link": "https://example.com/report",
+					"notes": "Two deals signed",
+				}
+			],
+		)
+		self._check_in(okr, [3])
+
+		okrs, data = self._data({okr.name})
+		kr = self._krs(data, okr)["Revenue"]
+
+		self.assertEqual(kr["row"], okr.measurables[0].name)
+		self.assertEqual(kr["measurable_result"], "Signed contracts\nPaid invoices")
+		self.assertEqual(
+			{key: kr[key] for key in ("baseline", "current", "target", "confidence", "ref_link", "notes")},
+			{
+				"baseline": 2,
+				"current": 6,
+				"target": 10,
+				"confidence": 80,
+				"ref_link": "https://example.com/report",
+				"notes": "Two deals signed",
+			},
+		)
+		self.assertEqual(getdate(kr["last_check_in"]), getdate(add_days(nowdate(), -3)))
+		self.assertEqual(okrs[okr.name]["confidence"], 80)
+		self.assertEqual(okrs[okr.name]["check_in_frequency"], "Weekly")
+
+	def test_the_responsible_employee_may_check_in_and_another_employee_may_not(self):
+		owner, other = "okr-review-owner@example.com", "okr-review-other@example.com"
+		for email in (owner, other):
+			make_employee(email)
+			self._user(email, ["Employee"])
+		okr = self._okr("Mine", "Company", responsible_person=owner)
+
+		for user, allowed in ((owner, True), (other, False), ("Administrator", True)):
+			frappe.set_user(user)
+			okr_row = next(row for row in get_review_data()["okrs"] if row["name"] == okr.name)
+			self.assertEqual(okr_row["can_check_in"], allowed, user)
 
 	def _user(self, email, roles):
 		user = (

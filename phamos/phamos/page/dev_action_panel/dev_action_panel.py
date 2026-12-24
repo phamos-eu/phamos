@@ -4,6 +4,8 @@ import frappe
 from frappe import _
 from frappe.utils import cint, cstr, now_datetime, add_to_date, time_diff_in_seconds, get_datetime
 from phamos.phamos.timesheet_utils import (
+    billable_seconds_sql,
+    billable_seconds_term,
     billing_context,
     percent_billable_or_preset,
     project_percent_billable_preset,
@@ -279,7 +281,7 @@ def start_issue_timer(gitlab_issue_name, expected_time, goal=None, manual_start_
       - project   ← GitLab Issue → GitLab Project → frappe_project
       - customer  ← ERPNext Project → customer
       - employee  ← session user → Employee
-      - activity_type ← Employee default
+      - activity_type ← Fallback Activity Type in Phamos Settings (TimesheetRecord, #2409)
       - issue_url ← GitLab Issue.issue_url
 
     Raises a user-visible error if the GitLab Project has no frappe_project mapped.
@@ -288,7 +290,7 @@ def start_issue_timer(gitlab_issue_name, expected_time, goal=None, manual_start_
 
     # --- resolve employee ----------------------------------------------------
     employee = frappe.db.get_value(
-        "Employee", {"user_id": user}, ["name", "activity_type"], as_dict=True
+        "Employee", {"user_id": user}, ["name"], as_dict=True
     )
     if not employee:
         frappe.throw(_("No Employee record linked to your user account."))
@@ -344,7 +346,6 @@ def start_issue_timer(gitlab_issue_name, expected_time, goal=None, manual_start_
     ts.project = frappe_project
     ts.customer = customer
     ts.employee = employee.name
-    ts.activity_type = employee.activity_type
     ts.goal = goal or issue.title  # default to issue title — the issue IS the goal
     ts.expected_time = expected_time
     ts.from_time = start_time
@@ -399,10 +400,10 @@ def get_time_stats():
 
     def fetch(date_from, date_to):
         rows = frappe.db.sql(
-            """
+            f"""
             SELECT
                 SUM(tr.actual_time)                              AS total_seconds,
-                SUM(tr.actual_time * tr.percent_billable / 100) AS billable_seconds,
+                SUM({billable_seconds_sql("tr")})                AS billable_seconds,
                 SUM(tr.timesheet_record_color = 'Green')        AS green,
                 SUM(tr.timesheet_record_color = 'Amber')        AS amber,
                 SUM(tr.timesheet_record_color = 'Red')          AS red
@@ -485,10 +486,15 @@ def resume_timer(name):
 
 
 @frappe.whitelist()
-def stop_timer(name, result, percent_billable=None, activity_type=None, manual_end_time=None, gitlab_issue_ref=None):
+def stop_timer(name, result, percent_billable=None, activity_type=None, manual_end_time=None, value_add=100, gitlab_issue_ref=None, working_mode=None):
     """Stop and submit. `gitlab_issue_ref`: GitLab ticket picked or pasted on Stop; without it,
-    URLs in Goal / Result are used. Either way child and parent issue are worked out."""
+    URLs in Goal / Result are used. Either way child and parent issue are worked out.
+    `activity_type` is ignored: the record keeps the fallback from Phamos Settings (#2409); the
+    parameter stays so tabs opened before the update still work."""
     doc = frappe.get_doc("Timesheet Record", name)
+    # Checked first: a stop over the time limit is only saved, and submitted later without asking (#2408).
+    if not (working_mode or doc.working_mode):
+        frappe.throw(_("Please pick a Working Mode."))
     end_time = get_datetime(manual_end_time) if manual_end_time else now_datetime()
 
     # Close any open row (work or break)
@@ -519,8 +525,9 @@ def stop_timer(name, result, percent_billable=None, activity_type=None, manual_e
         user = frappe.db.get_value("Employee", doc.employee, "user_id") or frappe.session.user
         link_gitlab_issues(doc, reference=issue_created_during(doc.project, doc.from_time, end_time, user))
     doc.percent_billable = percent_billable_or_preset(percent_billable, doc.project)
-    if activity_type:
-        doc.activity_type = activity_type
+    doc.value_add = cstr(value_add)
+    if working_mode:
+        doc.working_mode = working_mode
 
     time_limit_status = compute_time_limit_status(doc)
     if time_limit_status.get("exceeds"):
@@ -545,9 +552,9 @@ def stop_timer(name, result, percent_billable=None, activity_type=None, manual_e
             continue
 
         extra = frappe.new_doc("Timesheet Record")
-        for field in ["project", "customer", "employee", "activity_type", "goal",
-                      "gitlab_issue", "gitlab_parent_issue", "expected_time", "result",
-                      "percent_billable"]:
+        for field in ["project", "customer", "employee", "activity_type", "working_mode", "goal",
+                      "task", "todo", "gitlab_issue", "gitlab_parent_issue", "expected_time", "result",
+                      "percent_billable", "value_add"]:
             extra.set(field, doc.get(field))
         extra.from_time = alt_row.from_time
         extra.to_time = alt_row.to_time
@@ -576,11 +583,15 @@ def get_gitlab_labels():
 
 
 @frappe.whitelist()
-def create_break_timesheet(from_time, to_time=None, project=None, goal=None, result=None, percent_billable=None, activity_type=None, gitlab_issue_ref=None):
+def create_break_timesheet(from_time, to_time=None, project=None, goal=None, result=None, percent_billable=None, activity_type=None, value_add=100, gitlab_issue_ref=None, working_mode=None):
+    """A break logged as its own submitted record. `activity_type` is ignored: the record gets the
+    fallback from Phamos Settings (#2409); the parameter stays for tabs opened before the update."""
     user = frappe.session.user
-    employee = frappe.db.get_value("Employee", {"user_id": user}, ["name", "activity_type"], as_dict=True)
+    employee = frappe.db.get_value("Employee", {"user_id": user}, ["name"], as_dict=True)
     if not employee:
         frappe.throw(_("No Employee record linked to your user account."))
+    if not working_mode:
+        frappe.throw(_("Please pick a Working Mode."))
 
     from_dt = get_datetime(from_time)
     to_dt = get_datetime(to_time) if to_time else now_datetime()
@@ -591,7 +602,7 @@ def create_break_timesheet(from_time, to_time=None, project=None, goal=None, res
     ts.project = project
     ts.customer = customer
     ts.employee = employee.name
-    ts.activity_type = activity_type or employee.activity_type
+    ts.working_mode = working_mode
     ts.goal = goal
     ts.result = result
     link_gitlab_issues(ts, reference=gitlab_issue_ref, texts=(goal, result))
@@ -600,6 +611,7 @@ def create_break_timesheet(from_time, to_time=None, project=None, goal=None, res
     ts.actual_time = duration
     ts.expected_time = duration
     ts.percent_billable = percent_billable_or_preset(percent_billable, project)
+    ts.value_add = cstr(value_add)
     ts.append("item", {"from_time": from_dt, "to_time": to_dt, "duration": duration})
     ts.insert(ignore_permissions=True)
     ts.submit()
@@ -890,7 +902,7 @@ def _enrich_projects(projects, user):
         billable_seconds = Sum(
             Case().when(
                 TimesheetRecord.docstatus != 2,
-                TimesheetRecord.actual_time * TimesheetRecord.percent_billable / 100,
+                billable_seconds_term(TimesheetRecord),
             ).else_(0)
         )
 
@@ -1006,7 +1018,7 @@ def start_project_timer(project_name, expected_time, goal, manual_start_time=Non
     """Create a project-based Timesheet Record (no GitLab issue)."""
     user = frappe.session.user
     employee = frappe.db.get_value(
-        "Employee", {"user_id": user}, ["name", "activity_type"], as_dict=True
+        "Employee", {"user_id": user}, ["name"], as_dict=True
     )
     if not employee:
         frappe.throw(_("No Employee record linked to your user account."))
@@ -1034,7 +1046,6 @@ def start_project_timer(project_name, expected_time, goal, manual_start_time=Non
     ts.project = project_name
     ts.customer = customer
     ts.employee = employee.name
-    ts.activity_type = employee.activity_type
     ts.goal = goal
     ts.expected_time = int(float(expected_time))
     ts.percent_billable = billing_context(project_name)["percent_billable"]

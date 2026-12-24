@@ -215,7 +215,7 @@
 			</div>
 		</div>
 		<VideoCall
-			v-else
+			v-else-if="area.jitsi_room"
 			class="min-h-0 flex-1"
 			fill
 			:domain="area.jitsi_domain"
@@ -224,6 +224,19 @@
 			@joined="giveKeysBack"
 			@stolen="giveKeysBack"
 		/>
+		<!-- join_call said no or failed (#2445): say why, and one click asks again. -->
+		<div
+			v-else-if="area.has_call && area.call_error"
+			class="flex flex-1 flex-col items-center justify-center gap-2 px-4 text-center text-sm text-white/80"
+			data-testid="meeting-call-error"
+		>
+			<p>{{ area.call_error }}</p>
+			<Button size="sm" variant="subtle" data-testid="meeting-call-retry" @click="$emit('retry-call')">{{ __("Try again") }}</Button>
+		</div>
+		<!-- The room comes from join_call (#2445) a moment after stepping in. -->
+		<p v-else-if="area.has_call" class="flex flex-1 items-center justify-center text-sm text-white/70" data-testid="meeting-joining">
+			{{ __("Joining the call…") }}
+		</p>
 		<template v-if="!fullscreen && !maximized && !pip && !dock && !snapped">
 			<span
 				v-for="corner in CORNERS"
@@ -246,13 +259,14 @@ import { __ } from "@spa/utils/i18n.js"
 import VideoCall from "./VideoCall.vue"
 import PipTip from "./PipTip.vue"
 import { canFloat } from "../utils/pip.js"
+import { layer } from "../utils/ophiceLayers.js"
 
 const props = defineProps({
 	/** In the meeting's tiles (#2091): the title bar drags it onto another tile, no free resizing. */
 	snapped: { type: Boolean, default: false },
 	/** In the big tile (no "make big" button then). */
 	big: { type: Boolean, default: true },
-	/** { title, jitsi_domain, jitsi_room } */
+	/** { title, jitsi_domain, jitsi_room } (the room once join_call answered, #2445) */
 	area: { type: Object, required: true },
 	displayName: { type: String, default: "" },
 	/** Size of the stage the window lives in, px */
@@ -274,7 +288,7 @@ const props = defineProps({
 	/** Laid over its spot in the mini map (#2075): { left, top, width, height } px; it follows it. */
 	dock: { type: Object, default: null },
 })
-const emit = defineEmits(["leave", "update:rect", "popout", "bring-back", "float", "drop", "enlarge", "reset-layout"])
+const emit = defineEmits(["retry-call", "leave", "update:rect", "popout", "bring-back", "float", "drop", "enlarge", "reset-layout"])
 const PIP = { width: "100%", height: "58vh", borderRadius: "0" }
 const dockStyle = computed(() =>
 	props.dock.hidden
@@ -342,7 +356,7 @@ const box = computed(() => ({
 	width: `${px.value.w}px`,
 	height: `${px.value.h}px`,
 	...(dragShift.value
-		? { transform: `translate(${dragShift.value.dx}px, ${dragShift.value.dy}px)`, opacity: 0.85, zIndex: 60 }
+		? { transform: `translate(${dragShift.value.dx}px, ${dragShift.value.dy}px)`, opacity: 0.85, zIndex: layer("over-cockpit") }
 		: {}),
 }))
 

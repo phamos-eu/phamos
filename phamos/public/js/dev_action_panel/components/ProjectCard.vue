@@ -1,7 +1,9 @@
 <script setup>
 import { ref, computed } from "vue";
 import FrappeDatetime from "./FrappeDatetime.vue";
-import { PERCENT_BILLABLE_DEFAULT, percentBillablePreset } from "../timesheetRating.js";
+import WorkingModePicker from "./WorkingModePicker.vue";
+import PercentField from "./PercentField.vue";
+import { VALUE_ADD_DEFAULT, VALUE_ADD_HELP, PERCENT_BILLABLE_DEFAULT, percentBillablePreset, invalidRating } from "../timesheetRating.js";
 
 const props = defineProps({
   project: Object,
@@ -21,14 +23,19 @@ const startGoal = ref("");
 const expectedHours = ref(1);
 const stopResult = ref("");
 const stopBillable = ref(PERCENT_BILLABLE_DEFAULT);
-const stopActivityType = ref("");
+const stopValueAdd = ref(VALUE_ADD_DEFAULT);
+const labels = {
+  valueAdd: __("Value Add (%)"),
+  valueAddHelp: __(VALUE_ADD_HELP),
+  percentBillable: __("Percent Billable"),
+};
+const stopWorkingMode = ref("");
 // Start and end time: system time zone strings from the Frappe Datetime control (shown in the
 // user's time zone). Only a picked time is sent; untouched, the server's now is used, as before.
 const startTime = ref("");
 const startTimeModified = ref(false);
 const stopEndTime = ref("");
 const stopEndTimeModified = ref(false);
-const activityTypes = ["Working Alone", "Working with Customer", "Working With Team"];
 
 const userTz = frappe.boot?.time_zone?.user || frappe.boot?.sysdefaults?.time_zone || "";
 const systemNow = () => frappe.datetime.system_datetime();
@@ -78,6 +85,7 @@ function openStart() {
 }
 function openStop()  {
   panel.value = panel.value === "stop" ? null : "stop";
+  stopValueAdd.value = VALUE_ADD_DEFAULT;
   // The project's preset: 100 for a customer project, 0 for phamos' own (#1896).
   stopBillable.value = percentBillablePreset(
     (isActive.value && props.activeProjectSession?.project_percent_billable) || props.project.percent_billable
@@ -102,13 +110,20 @@ function confirmStart() {
 
 function confirmStop() {
   if (!stopResult.value.trim()) { frappe.msgprint(__("Please describe what you accomplished.")); return; }
-  if (!stopActivityType.value) { frappe.msgprint(__("Please select an Activity Type.")); return; }
-  const payload = { result: stopResult.value.trim(), percentBillable: stopBillable.value, activityType: stopActivityType.value };
+  if (!stopWorkingMode.value) { frappe.msgprint(__("Please pick a Working Mode.")); return; }
+  const ratingError = invalidRating(stopValueAdd.value, stopBillable.value);
+  if (ratingError) { frappe.msgprint(__(ratingError)); return; }
+  const payload = {
+    result: stopResult.value.trim(),
+    valueAdd: stopValueAdd.value,
+    percentBillable: stopBillable.value,
+    workingMode: stopWorkingMode.value,
+  };
   if (stopEndTimeModified.value && stopEndTime.value) payload.manualEndTime = stopEndTime.value;
   emit("stop", payload);
   panel.value = null;
   stopResult.value = "";
-  stopActivityType.value = "";
+  stopWorkingMode.value = "";
 }
 
 function onStartKey(e) { if (e.key === "Escape") closePanel(); if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) confirmStart(); }
@@ -256,23 +271,18 @@ function onStopKey(e)  { if (e.key === "Escape") closePanel(); if (e.key === "En
             <label class="pc__panel-label">What did you accomplish? <span class="pc__panel-required">*</span></label>
             <textarea v-model="stopResult" class="pc__panel-textarea" rows="2" placeholder="Completed the task, resolved the issue…" autofocus></textarea>
           </div>
+          <div class="pc__panel-field pc__panel-field--full">
+            <WorkingModePicker v-model="stopWorkingMode" />
+          </div>
+          <p class="pc__panel-hint">{{ labels.valueAdd }}: {{ labels.valueAddHelp }}</p>
           <div class="pc__panel-row">
             <div class="pc__panel-field">
-              <label class="pc__panel-label">Activity Type <span class="pc__panel-required">*</span></label>
-              <select v-model="stopActivityType" class="pc__panel-select pc__panel-select--full">
-                <option value="">— Select —</option>
-                <option v-for="at in activityTypes" :key="at" :value="at">{{ at }}</option>
-              </select>
+              <label class="pc__panel-label" :title="labels.valueAddHelp">{{ labels.valueAdd }}</label>
+              <PercentField v-model="stopValueAdd" :label="labels.valueAdd" :title="labels.valueAddHelp" />
             </div>
             <div class="pc__panel-field">
-              <label class="pc__panel-label">Billable %</label>
-              <select v-model.number="stopBillable" class="pc__panel-select">
-                <option :value="100">100%</option>
-                <option :value="75">75%</option>
-                <option :value="50">50%</option>
-                <option :value="25">25%</option>
-                <option :value="0">0% — Internal</option>
-              </select>
+              <label class="pc__panel-label">{{ labels.percentBillable }}</label>
+              <PercentField v-model="stopBillable" :label="labels.percentBillable" :buttons="false" />
             </div>
             <div class="pc__panel-field pc__panel-field--grow">
               <label class="pc__panel-label">End time <span class="pc__panel-optional">{{ userTz }}</span></label>
@@ -451,7 +461,7 @@ function onStopKey(e)  { if (e.key === "Escape") closePanel(); if (e.key === "En
 .pc__panel--stop  { background: var(--red-50, #fef2f2); border-top-color: var(--red-200, #fecaca); }
 
 .pc__panel-inner { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
-.pc__panel-row { display: flex; align-items: flex-end; gap: 10px; }
+.pc__panel-row { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; } /* the percent steps need room (#2407) */
 .pc__panel-row--top { align-items: flex-start; }
 .pc__panel-field { display: flex; flex-direction: column; gap: 4px; }
 .pc__panel-field--full { flex: 1; }
@@ -461,6 +471,7 @@ function onStopKey(e)  { if (e.key === "Escape") closePanel(); if (e.key === "En
 .pc__panel-optional { font-size: 10px; font-weight: 400; color: var(--text-muted); text-transform: none; letter-spacing: 0; }
 .pc__panel-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
 .pc__panel-required { color: var(--red-600, #dc2626); }
+.pc__panel-hint { margin: 0; font-size: 11px; color: var(--text-muted); }
 .pc__panel-input-row { display: flex; align-items: center; gap: 8px; }
 .pc__panel-input {
   border: 1px solid var(--border-color); border-radius: 6px;

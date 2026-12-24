@@ -14,7 +14,7 @@ from frappe.utils import strip_html
 from frappe.query_builder import Field, Case, Order, DocType, functions as fn
 from frappe.query_builder.functions import Concat, Max, Sum, Round, Coalesce, IfNull
 from frappe.utils import getdate, nowdate, get_first_day, get_last_day, add_days, add_months
-from phamos.phamos.timesheet_utils import normalize_percent_billable
+from phamos.phamos.timesheet_utils import billable_seconds_term, normalize_percent_billable
 from phamos.phamos.doctype.timesheet_record.timesheet_record import compute_time_limit_status
 
 
@@ -59,7 +59,6 @@ def _resolve_gitlab_parent(child_issue_name):
 def create_timesheet_record(project_name, customer, from_time, expected_time, goal, task=None):
     try:
         employee_name = frappe.db.get_value("Employee", {"user_id": frappe.session.user}, "name")
-        activity_type = frappe.db.get_value("Employee", {"user_id": frappe.session.user}, "activity_type")
         customer = frappe.db.get_value("Customer", {"customer_name": customer}, "name")
         project = frappe.db.get_value("Project", {"project_name": project_name}, "name")
 
@@ -74,7 +73,6 @@ def create_timesheet_record(project_name, customer, from_time, expected_time, go
             timesheet_record.expected_time = expected_time
             timesheet_record.goal = goal
             timesheet_record.employee = employee_name
-            timesheet_record.activity_type = activity_type
             timesheet_record.append("item", {
                 "from_time": from_time
             })
@@ -218,9 +216,18 @@ def create_and_submit_timesheet(
     to_time,
     expected_time,
     percent_billable,
-    activity_type,
-    result,
+    activity_type=None,
+    result=None,
+    value_add=100,
+    working_mode=None,
 ):
+    # `activity_type` is ignored: the record gets the fallback from Phamos Settings (#2409). It stays
+    # so tabs opened before the update still work.
+    # Checked before anything is written, so a missing Working Mode never needs the rollback below (#2408).
+    if not working_mode:
+        return {"status": "error", "message": _("Please pick a Working Mode.")}
+    if not cstr(result).strip():
+        return {"status": "error", "message": _("Please describe what you accomplished.")}
     try:
         # Basic time validation
         if from_time and to_time:
@@ -241,8 +248,9 @@ def create_and_submit_timesheet(
         ts = frappe.new_doc("Timesheet Record")
 
         ts.project = project_name
-        ts.activity_type = activity_type
+        ts.working_mode = working_mode
         ts.percent_billable = normalize_percent_billable(percent_billable)
+        ts.value_add = cstr(value_add)
         ts.goal = goal
         ts.expected_time = expected_time
         ts.result = result
@@ -291,6 +299,9 @@ def create_and_submit_timesheet(
         }
 
     except Exception as e:
+        # Undo the inserted draft when submit fails, or it would block the next timer. This whitelisted
+        # call writes nothing else, so the rollback only drops this record.
+        frappe.db.rollback()
         frappe.log_error(
             frappe.get_traceback(),
             "Create & Submit Timesheet Record ERROR"
@@ -534,7 +545,16 @@ def create_and_submit_timesheet( project_name=None,
     from_time=None, 
     expected_time=None, 
     goal=None, 
-    to_time=None):
+    to_time=None,
+    value_add=100,
+    working_mode=None):
+    # `activity_type` is ignored: the record gets the fallback from Phamos Settings (#2409). It stays
+    # so tabs opened before the update still work.
+    # Checked before anything is written, so a missing Working Mode never needs the rollback below (#2408).
+    if not working_mode:
+        return {"status": "error", "message": _("Please pick a Working Mode.")}
+    if not cstr(result).strip():
+        return {"status": "error", "message": _("Please describe what you accomplished.")}
     try:
         # Validate before creating record
         if from_time and to_time and get_datetime(to_time) < get_datetime(from_time):
@@ -542,8 +562,9 @@ def create_and_submit_timesheet( project_name=None,
 
         ts = frappe.new_doc("Timesheet Record")
         ts.project = project_name
-        ts.activity_type = activity_type
+        ts.working_mode = working_mode
         ts.percent_billable = percent_billable
+        ts.value_add = cstr(value_add)
         ts.goal = goal
         ts.expected_time = expected_time
         ts.result = result
@@ -591,6 +612,9 @@ def create_and_submit_timesheet( project_name=None,
         }
 
     except Exception as e:
+        # Undo the inserted draft when submit fails, or it would block the next timer. This whitelisted
+        # call writes nothing else, so the rollback only drops this record.
+        frappe.db.rollback()
         frappe.log_error(frappe.get_traceback(), "Create Timesheet Record Error")
         return {
             "status": "error",
@@ -598,7 +622,11 @@ def create_and_submit_timesheet( project_name=None,
         }
 
 @frappe.whitelist()
-def update_and_submit_timesheet_record(name, to_time, percent_billable, activity_type, result, task=None):
+def update_and_submit_timesheet_record(name, to_time, percent_billable, activity_type=None, result=None, task=None, value_add=100, working_mode=None):
+    # `activity_type` is ignored: the record keeps the fallback from Phamos Settings, and an empty or
+    # disabled one is replaced on submit (#2409). It stays so tabs opened before the update still work.
+    if not cstr(result).strip():
+        frappe.throw(_("Please describe what you accomplished."))
     # Retrieve the Timesheet Record document
     doc = frappe.get_doc("Timesheet Record", name)
 
@@ -627,7 +655,8 @@ def update_and_submit_timesheet_record(name, to_time, percent_billable, activity
         doc.actual_time = first_row.duration or 0
 
     doc.task = task
-    doc.activity_type = activity_type
+    if working_mode:  # keep a mode already on the record, e.g. from the Mark Complete prompt (#2408)
+        doc.working_mode = working_mode
     doc.result = result
 
     if not doc.gitlab_issue:
@@ -640,7 +669,7 @@ def update_and_submit_timesheet_record(name, to_time, percent_billable, activity
         doc.gitlab_parent_issue = _resolve_gitlab_parent(doc.gitlab_issue)
 
     doc.percent_billable = normalize_percent_billable(percent_billable)
-  
+    doc.value_add = cstr(value_add)
 
     # Final validation before any save or submit
     if doc.from_time and doc.to_time and get_datetime(doc.to_time) < get_datetime(doc.from_time):
@@ -667,7 +696,7 @@ def update_and_submit_timesheet_record(name, to_time, percent_billable, activity
         new_doc.employee = doc.employee
 
         # Copy parent fields from original
-        for field in ["project", "customer", "task", "goal", "gitlab_issue", "gitlab_parent_issue", "expected_time", "activity_type", "result", "percent_billable"]:
+        for field in ["project", "customer", "task", "goal", "gitlab_issue", "gitlab_parent_issue", "expected_time", "activity_type", "working_mode", "result", "percent_billable", "value_add"]:
             new_doc.set(field, doc.get(field))
 
         # Parent times from selected row
@@ -1008,7 +1037,7 @@ def total_hours_worked_in_this_week():
         frappe.qb.from_(TimesheetRecord)
         .select(
             fn.Sum(TimesheetRecord.actual_time).as_("total_actual_time"),
-            fn.Sum(TimesheetRecord.actual_time * TimesheetRecord.percent_billable / 100).as_("total_billable_time")
+            fn.Sum(billable_seconds_term(TimesheetRecord)).as_("total_billable_time")
         )
         .where(
             (TimesheetRecord.employee == employee_name)
@@ -1079,7 +1108,7 @@ def total_hours_worked_in_this_month():
         frappe.qb.from_(TimesheetRecord)
         .select(
             fn.Sum(TimesheetRecord.actual_time).as_("total_actual_time"),
-            fn.Sum(TimesheetRecord.actual_time * TimesheetRecord.percent_billable / 100).as_("total_billable_time")
+            fn.Sum(billable_seconds_term(TimesheetRecord)).as_("total_billable_time")
         )
         .where(
             (TimesheetRecord.employee == employee_name)

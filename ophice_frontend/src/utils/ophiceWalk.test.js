@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { clampSpot, keepsContextMenu, spotAt, walkGesture, walkStep } from "./ophiceWalk.js"
+import { DOUBLE_MS, DOUBLE_SLOP, clampSpot, isDoubleClick, keepsContextMenu, spotAt, walkGesture, walkStep } from "./ophiceWalk.js"
 
 const rightClick = (extra = {}) => ({ button: 2, clientX: 100, clientY: 100, ...extra })
 
@@ -79,5 +79,27 @@ describe("Ophice: walking to a spot (#2107)", () => {
 	it("is stuck when both axes are blocked, also right before the target", () => {
 		expect(walkStep({ x: 1, y: 1 }, { x: 3, y: 3 }, 1, () => false)).toEqual({ x: 1, y: 1, arrived: false, stuck: true })
 		expect(walkStep({ x: 2.9, y: 3 }, { x: 3, y: 3 }, 1, () => false)).toEqual({ x: 2.9, y: 3, arrived: false, stuck: true })
+	})
+})
+
+describe("Ophice: a double right-click runs (#2416)", () => {
+	const first = { x: 100, y: 100, t: 1000 }
+
+	it("counts a second click close in time and place", () => {
+		expect(isDoubleClick(first, { x: 104, y: 98, t: 1250 })).toBe(true)
+		expect(isDoubleClick(first, { x: 100 + DOUBLE_SLOP, y: 100, t: 1000 + DOUBLE_MS })).toBe(true)
+	})
+
+	it("is not a double click without a first one", () => {
+		expect(isDoubleClick(null, first)).toBe(false)
+	})
+
+	it("is not a double click when too slow or too far", () => {
+		expect(isDoubleClick(first, { x: 100, y: 100, t: 1000 + DOUBLE_MS + 1 })).toBe(false)
+		expect(isDoubleClick(first, { x: 100, y: 100 + DOUBLE_SLOP + 1, t: 1100 })).toBe(false)
+	})
+
+	it("never counts a click from before the first one", () => {
+		expect(isDoubleClick(first, { x: 100, y: 100, t: 900 })).toBe(false)
 	})
 })

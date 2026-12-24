@@ -11,8 +11,10 @@ from frappe.desk.form.load import get_assignments
 from frappe.utils import flt, get_fullname
 
 from phamos.api import department_cockpit as dc
+from phamos.api import issue_chat
 from phamos.api.accounting_receivables import can_read_receivables
 from phamos.api.issue_common import _parse_assignees, _parse_list
+from phamos.phamos.doctype.accounting_receipt.accounting_receipt import REVOKED
 
 CONFIG = dc.CockpitConfig(
 	label="Accounting",
@@ -497,7 +499,7 @@ RECEIPT_LIST_FIELDS = [
 def _derive_receipt_status(row):
 	"""Map flags + status field to a kanban column."""
 	status = (row.get("status") or "").strip()
-	if status in RECEIPT_KANBAN_STATUSES:
+	if status in RECEIPT_KANBAN_STATUSES or status == REVOKED:
 		return status
 	if row.get("is_paid"):
 		return "Paid"
@@ -526,6 +528,8 @@ def _serialize_receipt_row(row):
 		"modified": row.get("modified"),
 		"attachment": attachment,
 		"has_pdf": has_pdf,
+		"employee": row.get("employee"),  # only in the detail; decides whether there is a chat
+		"employee_name": row.get("employee_name"),
 		"desk_url": f"/app/accounting-receipt/{row.get('name')}",
 	}
 
@@ -546,10 +550,30 @@ def get_receipts():
 	rows = frappe.get_list(
 		"Accounting Receipt",
 		fields=RECEIPT_LIST_FIELDS,
+		# Frappe reads an empty status as "" here, so receipts without one stay in the list
+		filters={"status": ("!=", REVOKED)},
 		order_by="posting_date desc, modified desc",
 		limit_page_length=500,
 	)
 	return [_serialize_receipt_row(r) for r in rows]
+
+
+def _readable_receipt(name):
+	doc = frappe.get_doc("Accounting Receipt", name)
+	doc.check_permission("read")
+	return doc
+
+
+@frappe.whitelist()
+def get_receipt_chat(name):
+	"""The Raven chat of a receipt, with the employee who handed it in (#2300)."""
+	return issue_chat.get_chat(_readable_receipt(name))
+
+
+@frappe.whitelist(methods=["POST"])
+def ensure_receipt_chat(name):
+	"""Start or join the Raven chat of a receipt."""
+	return issue_chat.ensure_chat(_readable_receipt(name))
 
 
 @frappe.whitelist()
@@ -574,6 +598,8 @@ def get_receipt(name):
 			"receipt_type": doc.receipt_type,
 			"modified": doc.modified,
 			"attachment": doc.attachment or "",
+			"employee": doc.employee,
+			"employee_name": frappe.db.get_value("Employee", doc.employee, "employee_name") if doc.employee else None,
 		}
 	)
 

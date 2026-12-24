@@ -4,18 +4,68 @@
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import (cstr, now_datetime, time_diff_in_seconds, get_datetime, flt, nowdate, get_first_day, get_last_day, get_url_to_form,)
+from frappe.utils import (cint, cstr, now_datetime, time_diff_in_seconds, get_datetime, flt, nowdate, get_first_day, get_last_day, get_url_to_form,)
+
+from phamos.phamos.timesheet_utils import (
+	compute_billable_hours,
+	get_fallback_activity_type,
+	is_enabled_activity_type,
+	normalize_percent_billable,
+	parse_percent,
+)
 
 class TimesheetRecord(Document):
 
+	def validate(self):
+		self.validate_ratings()
+		self.validate_working_mode()
+
+	def validate_working_mode(self):
+		"""Only an enabled Working Mode can be picked (#2409). Checked only when it is set or changed, so a
+		record that already has a mode that was disabled later still saves and submits."""
+		if not self.working_mode or not (self.is_new() or self.has_value_changed("working_mode")):
+			return
+		if frappe.db.get_value("Working Mode", self.working_mode, "disabled"):
+			frappe.throw(
+				_("Working Mode {0} is disabled. Please pick another one.").format(self.working_mode),
+				title=_("Working Mode"),
+			)
+
+	def set_fallback_activity_type(self, throw=False):
+		"""Nobody is asked for an Activity Type (#2409): an empty or disabled one becomes the fallback from
+		Phamos Settings. With `throw`, a missing or disabled fallback is an error naming where to fix it."""
+		if is_enabled_activity_type(self.activity_type):
+			return
+		fallback = get_fallback_activity_type(throw=throw)
+		if fallback:
+			self.activity_type = fallback
+
+	def validate_ratings(self):
+		"""Value Add is the person's own rating; Percent Billable is what the customer is billed (#1031).
+		Both are whole numbers from 0 to 100, typed or picked from the steps in Phamos Settings (#2407)."""
+		value_add = 100 if cstr(self.value_add).strip() == "" else parse_percent(self.value_add)
+		if value_add is None:
+			frappe.throw(_("Value Add must be a whole number from 0 to 100 %."))
+		self.value_add = value_add
+		percent_billable = parse_percent(normalize_percent_billable(self.percent_billable))
+		if percent_billable is None:
+			frappe.throw(_("Percent Billable must be a whole number from 0 to 100 %."))
+		self.percent_billable = percent_billable
+
 	def before_insert(self):
+		self.set_fallback_activity_type()
 		self.check_implementation_time_limit_fully_used()
 
 	def before_submit(self):
 		if not self.to_time:
 			frappe.throw(_("Cannot Submit, please mark record as complete"))
-		if not self.activity_type:
-			frappe.throw(_("Please add an activity type to submit the timesheet record."))
+		if not self.working_mode:
+			frappe.throw(_("Please pick a Working Mode to submit the timesheet record."))
+		# Also lets old drafts with a since disabled Activity Type (e.g. "Execution") be submitted.
+		self.set_fallback_activity_type(throw=True)
+
+		# Frozen here, so changing the Phamos Settings switch later leaves this record as billed (#1746).
+		self.billable_hours = self.compute_billable_hours()
 
 		self.check_implementation_time_limit()
 
@@ -44,10 +94,14 @@ class TimesheetRecord(Document):
 		self.delete_timesheet()
 		self.sync_implementation_time_limit_summary()
 
+	def compute_billable_hours(self):
+		return compute_billable_hours(self.actual_time, self.percent_billable, self.value_add)
+
 	def get_billable_hours(self):
-		if not self.actual_time or not self.percent_billable or self.percent_billable == "0":
-			return 0.0
-		return (flt(self.actual_time) / 3600) * (flt(self.percent_billable) / 100)
+		"""Stored Billable Hours once submitted; for a draft what submitting it now would store."""
+		if self.docstatus == 1:
+			return flt(self.billable_hours)
+		return self.compute_billable_hours()
 
 	def check_implementation_time_limit(self):
 		implementation_name = self.get_implementation()
@@ -226,9 +280,10 @@ class TimesheetRecord(Document):
 		timesheet.append(
 			"time_logs",
 			{
-				"is_billable": 1 if self.percent_billable!="0" else 0,
-				"billing_hours": actual_hours * (float(self.percent_billable) / 100) if self.percent_billable!="0" else 0,
+				"is_billable": 1 if flt(self.billable_hours) > 0 else 0,
+				"billing_hours": flt(self.billable_hours),
 				"activity_type": self.activity_type,
+				"custom_working_mode": self.working_mode,
 				"from_time": self.from_time,
 				"to_time": self.to_time,
 				"expected_hours": round(float(self.expected_time) / 3600, 6),
@@ -414,9 +469,9 @@ def notify_pm_of_time_limit(name):
 
 @frappe.whitelist()
 def submit_at_available_hours(name):
-	"""Keeps the employee's logged from/to time exactly as entered, and only lowers the billable
-	percentage (to the highest of the standard 0/25/50/75/100 tiers that still fits) so the
-	billable hours don't exceed what's available under the implementation's time limit."""
+	"""Keeps the employee's logged from/to time exactly as entered, and only lowers Percent Billable
+	to the largest whole percentage (not the largest step, #2407) whose billable hours still fit what
+	is available under the implementation's time limit."""
 	doc = get_draft_over_limit(name, "submit")
 	implementation_name = doc.get_implementation()
 	details = get_enforced_time_limit_details(implementation_name)
@@ -428,17 +483,15 @@ def submit_at_available_hours(name):
 	used_hours = get_billable_hours_in_period_for_implementation(
 		implementation_name, details.from_date, details.to_date
 	)
-	remaining_hours = max(details.limit_hours - used_hours, 0)
 	original_percent_billable = doc.percent_billable
 
-	fitting_percent_billable = 0
-	for option in (0, 25, 50, 75, 100):
-		if actual_hours * (option / 100) <= remaining_hours:
-			fitting_percent_billable = option
+	fitting_percent_billable = largest_percent_billable_that_fits(
+		doc.actual_time, doc.value_add, used_hours, details.limit_hours
+	)
 	# Only ever lower the billable share, never raise it above what was logged.
-	new_percent_billable = min(int(flt(original_percent_billable)), fitting_percent_billable)
+	new_percent_billable = min(cint(original_percent_billable), fitting_percent_billable)
 
-	doc.percent_billable = cstr(new_percent_billable)
+	doc.percent_billable = new_percent_billable
 	# Access was checked above; the panels submit the employee's own records the same way.
 	doc.flags.ignore_permissions = True
 	doc.save()
@@ -458,6 +511,17 @@ def submit_at_available_hours(name):
 		),
 	)
 	return {"percent_billable": doc.percent_billable}
+
+
+def largest_percent_billable_that_fits(actual_time, value_add, used_hours, limit_hours):
+	"""The largest whole Percent Billable from 0 to 100 that keeps the period within its limit.
+
+	Same formula as the stored Billable Hours, so Value Add counts when the switch is on (#1746), and
+	the same comparison as check_implementation_time_limit, so the record it returns always submits."""
+	for percent in range(100, -1, -1):
+		if flt(used_hours) + compute_billable_hours(actual_time, percent, value_add) <= flt(limit_hours):
+			return percent
+	return 0
 
 
 def get_time_limit_period(implementation):
@@ -487,14 +551,10 @@ def get_billable_hours_in_period_for_implementation(implementation_name, from_da
 			"docstatus": 1,
 			"from_time": ["between", [f"{from_date} 00:00:00", f"{to_date} 23:59:59"]],
 		},
-		fields=["actual_time", "percent_billable"],
+		fields=["billable_hours"],
 	)
-	total_hours = 0.0
-	for row in rows:
-		if not row.actual_time or not row.percent_billable or row.percent_billable == "0":
-			continue
-		total_hours += (flt(row.actual_time) / 3600) * (flt(row.percent_billable) / 100)
-	return total_hours
+	# Submitted records only, so the stored Billable Hours are always set (#1746).
+	return sum(flt(row.billable_hours) for row in rows)
 
 
 def update_implementation_time_limit_summary(implementation_name):

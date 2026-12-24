@@ -23,6 +23,7 @@ phamos/public/personal
 phamos/public/ophice
 phamos/public/scan
 phamos/public/implementation
+phamos/public/configurator
 phamos/www/human_resources_spa.html
 phamos/www/sales_spa.html
 phamos/www/accounting_spa.html
@@ -34,3 +35,4 @@ phamos/www/personal_cockpit.html
 phamos/www/ophice.html
 phamos/www/scan.html
 phamos/www/implementation_cockpit.html
+phamos/www/configurator.html

@@ -13,6 +13,8 @@ phamos.patches.v1_0.fix_implementation_null_hrs
 execute:from phamos.patches.v1_0.fix_mis_status_for_existing_records_v2 import capture_legacy_links; capture_legacy_links()
 phamos.patches.v1_0.rename_marketing_event_registration_to_attendee
 
+phamos.patches.v1_0.timesheet_record_percent_to_int #2407
+
 [post_model_sync]
 phamos.patches.v1_0.migrate_person_web_profile_from_employee_profile
 phamos.patches.v1_0.move_web_profile_texts_to_content_rows
@@ -83,3 +85,19 @@ phamos.patches.v1_0.recalculate_okr_progress #2360
 phamos.patches.v1_0.backfill_okr_target_dates #2364
 phamos.patches.v1_0.key_result_confidence #2365
 phamos.patches.v1_0.backfill_chapter_review_date_snapshots
+phamos.patches.v1_0.seed_configurator_catalog #2244
+phamos.patches.v1_0.implementation_module_sources #2267
+phamos.patches.v1_0.followup_subjects_name_the_part #1791
+phamos.patches.v1_0.seed_configurator_devices #2341
+phamos.patches.v1_0.copy_percent_billable_to_value_add
+phamos.patches.v1_0.set_timesheet_record_billable_hours
+phamos.patches.v1_0.create_working_modes #2408
+phamos.patches.v1_0.set_fallback_activity_type #2409
+phamos.patches.v1_0.migrate_timesheet_working_modes #2410
+phamos.patches.v1_0.mark_key_results_fed_by_child_okrs #2391
+phamos.patches.v1_0.ophice_grid_on_background #2139
+phamos.patches.v1_0.ophice_phamos_office #2436
+phamos.patches.v1_0.ophice_space_background #2433
+phamos.patches.v1_0.ophice_who_may_enter #2442
+phamos.patches.v1_0.ophice_new_call_rooms #2445
+phamos.patches.v1_0.add_employee_supplier #2296

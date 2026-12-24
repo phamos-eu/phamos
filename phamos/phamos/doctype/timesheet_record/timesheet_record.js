@@ -67,14 +67,37 @@ frappe.ui.form.on('Timesheet Record', {
 			});
 		});
 	},
+	setup: function(frm) {
+		// Only the working modes still offered (#2408).
+		frm.set_query("working_mode", () => ({ filters: { disabled: 0 } }));
+	},
 	refresh: function(frm) {
 		if(!frm.is_new() && frm.doc.docstatus==0) {
 			frm.add_custom_button(__('Mark Complete'), function() {
 				frm.trigger("mark_complete");
 			});
 		}
+		// "%" outside both fields; Less / More (10 points) under Value Add only. Percent Billable has
+		// none: 100 is the norm and lowering it stays possible by typing (#2406).
+		frappe.require("timesheet_percent_field.bundle.js").then(() => {
+			["value_add", "percent_billable"].forEach((fieldname) => {
+				phamos.percent_field.attach(frm.fields_dict[fieldname], (n) => frm.set_value(fieldname, n), {
+					buttons: fieldname === "value_add",
+				});
+			});
+		});
 	},
 	project: function(frm) {
+		// Preset Percent Billable from the Project (100 when it has none, #1031).
+		if (frm.doc.project && frm.doc.docstatus == 0) {
+			frappe.call({
+				method: "phamos.phamos.timesheet_utils.get_billing_context",
+				args: { project: frm.doc.project },
+				callback: function(r) {
+					if (r.message) frm.set_value("percent_billable", r.message.percent_billable);
+				},
+			});
+		}
 		//Filter task based on project if project is selected first
 		frm.set_query("task", () => {
 			let filters = {};
@@ -105,9 +128,16 @@ frappe.ui.form.on('Timesheet Record', {
 				label: 'What I did ', fieldname: 'result',
 				fieldtype: 'Small Text', reqd: 1
 			},
+			{
+				label: __('Working Mode'), fieldname: 'working_mode',
+				fieldtype: 'Link', options: 'Working Mode', reqd: 1,
+				default: frm.doc.working_mode,
+				get_query: () => ({ filters: { disabled: 0 } }),
+			},
 		], (values) => {
 			if (values.to_time > frm.doc.from_time) {
 				frm.set_value("result", values.result);
+				frm.set_value("working_mode", values.working_mode);
 				frm.set_value("to_time", values.to_time);
 				frappe.call({
 							method:"phamos.phamos.doctype.timesheet_record.timesheet_record.set_actual_time",

@@ -5,7 +5,7 @@
 // else opens in a real Raven window.
 //
 // The selectors follow Raven's markup (apps/web/src/components/layout/AppShell.tsx). Re-check
-// them on every Raven upgrade (#1619). Below 768px (phones) Raven's mobile layout already shows
+// them on every Raven upgrade (#1619). Raven 2 has its own rules below (the local bench runs it). Below 768px (phones) Raven's mobile layout already shows
 // only the channel, so the rules only apply from 768px on.
 
 export const RAVEN_EMBED_STYLE_ID = "phamos-raven-embed"
@@ -42,6 +42,10 @@ a[data-phamos-unread]::after {
 	[class*="md:w-(--sidebar-width)"] { display: none !important; }
 	/* Workspace rail (search, notifications, people …) left of the app */
 	#root > .h-dvh > div:first-child:not(main) { display: none !important; }
+	/* Raven 2 (radix-themes markup, e.g. the local bench): its fixed sidebar holds the rail and the
+	   channel list; the chat is offset by --sidebar-width, so that goes to 0 */
+	#root > .radix-themes { --sidebar-width: 0px !important; }
+	#root > .radix-themes > .rt-Flex > .rt-r-position-fixed.w-80 { display: none !important; }
 }
 `
 

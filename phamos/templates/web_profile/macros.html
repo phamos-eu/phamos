@@ -61,7 +61,8 @@
 			{{ avatar(item, "xl" if item.section == "people" else "md") }}
 			{%- if item.badge and item.section != "people" %}<span class="wp-badge">{{ item.badge | e }}</span>{% endif %}
 		</span>
-		<{{ heading }} class="wp-tile-title"><a class="wp-stretched-link" href="{{ item.url | e }}">{{ item.title | e }}</a></{{ heading }}>
+		{#- A card without a URL (e.g. a module without a published page) shows its title without a link. -#}
+		<{{ heading }} class="wp-tile-title">{% if item.url %}<a class="wp-stretched-link" href="{{ item.url | e }}">{{ item.title | e }}</a>{% else %}{{ item.title | e }}{% endif %}</{{ heading }}>
 		{%- if item.subtitle %}<span class="wp-tile-subtitle">{{ item.subtitle | e }}</span>{% endif %}
 		{#- On people cards the badge (Alumni, Kunde, Partner) is the first chip: nothing sits on the photo. -#}
 		{%- set badge_chip = item.badge if item.section == "people" else None %}
