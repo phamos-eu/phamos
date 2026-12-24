@@ -151,6 +151,7 @@
 				@close="statusOpen = false"
 			>
 				<!-- My day; the timer and the priorities are on the map (TimerMenu, TodayMenu). -->
+				<MyAppointments />
 				<MyGitlabIssues @play="playFromMyChip" />
 			</StatusMenu>
 			<!-- The area's chat (#2062), above the mini map. -->
@@ -615,7 +616,7 @@
 					class="ophice-chip absolute flex cursor-pointer items-center justify-center"
 					:class="{ 'ophice-chip--lift': lifts[me.user] }"
 					:style="chipStyle(me)"
-					:title="__('{0}: click for your GitLab issues, status and settings', [me.full_name])"
+					:title="__('{0}: click for your appointments, GitLab issues, status and settings', [me.full_name])"
 					role="button"
 					tabindex="0"
 					data-testid="my-chip"
@@ -1065,6 +1066,7 @@ import { useChannelSpaces } from "../composables/useChannelSpaces.js"
 import { useSelectionChat } from "../composables/useSelectionChat.js"
 import { usePlaceTimesheet } from "../composables/usePlaceTimesheet.js"
 import StatusMenu from "../components/StatusMenu.vue"
+import MyAppointments from "../components/MyAppointments.vue"
 import MyGitlabIssues from "../components/MyGitlabIssues.vue"
 import TimerMenu from "../components/TimerMenu.vue"
 import TodayMenu from "../components/TodayMenu.vue"

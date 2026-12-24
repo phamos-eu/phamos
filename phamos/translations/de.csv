@@ -2797,7 +2797,7 @@ Your GitLab issues could not be loaded.,Ihre GitLab-Issues konnten nicht geladen
 No issue of yours has the label Working.,Keines Ihrer Issues hat das Label Working.
 On today's priorities,In den heutigen Prioritäten
 Put {0} on today,{0} auf heute setzen
-"{0}: click for your GitLab issues, status and settings","{0}: Klicken für GitLab-Issues, Status und Einstellungen"
+"{0}: click for your appointments, GitLab issues, status and settings","{0}: Klicken für Termine, GitLab-Issues, Status und Einstellungen"
 "This GitLab issue is not assigned to you, or not in work any more.",Dieses GitLab-Issue ist Ihnen nicht zugewiesen oder nicht mehr in Arbeit.
 Not today,Nicht heute
 Take {0} off today,{0} von heute herunternehmen
