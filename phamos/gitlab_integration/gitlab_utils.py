@@ -962,6 +962,7 @@ _PROJECT_SYNC_FIELDS = ["name", "project_id", "title", "namespace", "last_synced
 def sync_all_issues(full=True):
     """Issues of every GitLab Project, one project after the other. The 2-hourly run passes
     full=False; the "Sync All Issues" button in GitLab Settings keeps the full sync."""
+    frappe.has_permission("GitLab Settings", "write", throw=True)
     full = cint(full)
     for project in frappe.get_all("GitLab Project", fields=_PROJECT_SYNC_FIELDS):
         try:
@@ -1606,6 +1607,7 @@ def backfill_issue_comments(project_name=None):
     Only needed for issues that existed before the Note Hook webhook was registered —
     new comments arrive live via _handle_note_webhook.
     """
+    frappe.has_permission("GitLab Settings", "write", throw=True)
     settings = frappe.get_single("GitLab Settings")
     base_url = settings.gitlab_url.rstrip("/")
     headers = get_gitlab_headers()
@@ -1810,6 +1812,7 @@ def backfill_issue_comments_background(project_name=None):
     long enough to exceed a web request's timeout, so run it on the long queue.
     Notifies the triggering user via a realtime alert once done, since the job's
     return value otherwise isn't visible anywhere."""
+    frappe.has_permission("GitLab Settings", "write", throw=True)
     frappe.enqueue(
         method="phamos.gitlab_integration.gitlab_utils._backfill_issue_comments_and_notify",
         queue="long",

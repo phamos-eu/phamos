@@ -1,108 +1,122 @@
 // Copyright (c) 2025, phamos.eu and contributors
 // For license information, please see license.txt
 
+const GITLAB_UTILS = "phamos.gitlab_integration.gitlab_utils";
+
+// These only read from GitLab. What changes GitLab, sends e-mails or blocks the site for long is a
+// button in the tab "Danger Zone", with the reason in its section's description (#2512).
+const GITLAB_SYNC_ACTIONS = {
+	"Sync Groups": "sync_groups_only",
+	"Sync Projects": "sync_projects_only",
+	"Sync Milestones": "sync_gitlab_milestones",
+	"Sync Labels": "sync_gitlab_labels",
+};
+
+const DANGER_BUTTONS = [
+	"set_webhooks",
+	"send_weekly_reports",
+	"sync_all_issues",
+	"backfill_label_history",
+	"backfill_issue_comments",
+];
+
 frappe.ui.form.on("GitLab Settings", {
-    refresh(frm) {
+	refresh(frm) {
+		for (const [label, method] of Object.entries(GITLAB_SYNC_ACTIONS)) {
+			frm.add_custom_button(
+				__(label),
+				() => run_gitlab_action(`${GITLAB_UTILS}.${method}`, __(label)),
+				__("GitLab Sync")
+			);
+		}
+		for (const fieldname of DANGER_BUTTONS) {
+			frm.get_field(fieldname).$input?.removeClass("btn-default btn-xs").addClass("btn-danger btn-sm");
+		}
+	},
 
-        let sync_group = __("GitLab Sync");
+	async set_webhooks(frm) {
+		if (has_unsaved_changes(frm)) return;
+		const projects = await frappe.db.count("GitLab Project");
+		ask_before(
+			__("Set Webhooks"),
+			__("This changes the webhooks of {0} projects on {1}. They will send their events to {2}.", [
+				`<b>${projects}</b>`,
+				address(frm.doc.gitlab_url),
+				address(frm.doc.webhook_base_url),
+			]),
+			`${GITLAB_UTILS}.register_webhooks_for_all_projects`
+		);
+	},
 
-        frm.add_custom_button('Sync Groups', function () {
-            frappe.call({
-                method: 'phamos.gitlab_integration.gitlab_utils.sync_groups_only',
-                callback: function (r) {
-                    frappe.msgprint(r.message || "Groups synced!");
-                }
-            });
-        }, sync_group);
+	send_weekly_reports(frm) {
+		if (has_unsaved_changes(frm)) return;
+		ask_before(
+			__("Send Weekly Reports Now"),
+			__(
+				"This sends real e-mails to every stakeholder with 'Weekly Report', on all Implementations. They can't be taken back."
+			),
+			"phamos.gitlab_integration.generate_weekly_report.send_weekly_reports_for_all_implementations_background"
+		);
+	},
 
-        frm.add_custom_button('Sync Projects', function () {
-            frappe.call({
-                method: 'phamos.gitlab_integration.gitlab_utils.sync_projects_only',
-                callback: function (r) {
-                    frappe.msgprint(r.message || "Projects synced!");
-                }
-            });
-        }, sync_group);
+	sync_all_issues(frm) {
+		if (has_unsaved_changes(frm)) return;
+		ask_before(
+			__("Sync All Issues"),
+			__("This loads every issue of every project from GitLab. Keep this page open until it is done."),
+			`${GITLAB_UTILS}.sync_all_issues`
+		);
+	},
 
-        frm.add_custom_button('Sync All Issues', function () {
-            frappe.call({
-                method: 'phamos.gitlab_integration.gitlab_utils.sync_all_issues',
-                callback: function (r) {
-                    frappe.msgprint(r.message || "All issues synced!");
-                }
-            });
-        }, sync_group);
+	backfill_label_history(frm) {
+		if (has_unsaved_changes(frm)) return;
+		ask_before(
+			__("Backfill Label History"),
+			__(
+				"This runs in the background for up to 4 hours. Newsletters and other long jobs may have to wait until it is done."
+			),
+			"phamos.gitlab_integration.label_ledger.backfill_label_ledger_background"
+		);
+	},
 
-        frm.add_custom_button('Sync Milestones', function () {
-            frappe.call({
-                method: 'phamos.gitlab_integration.gitlab_utils.sync_gitlab_milestones',
-                callback: function (r) {
-                    frappe.msgprint(r.message || "Milestones synced!");
-                }
-            });
-        }, sync_group);
-
-        frm.add_custom_button('Sync Labels', function () {
-            frappe.call({
-                method: 'phamos.gitlab_integration.gitlab_utils.sync_gitlab_labels',
-                callback: function (r) {
-                    frappe.msgprint(r.message || "Labels synced!");
-                }
-            });
-        }, sync_group);
-
-        frm.add_custom_button('Set Webhooks', function () {
-            frappe.call({
-                method: 'phamos.gitlab_integration.gitlab_utils.register_webhooks_for_all_projects',
-                callback: function (r) {
-                    frappe.msgprint(r.message || "Webhooks registered!");
-                }
-            });
-        }, sync_group);
-
-        frm.add_custom_button('Backfill Label History', function () {
-            frappe.confirm(
-                __("Fill the label history for all issues open or closed since 1 January last year? This runs in the background and can take a while."),
-                () => {
-                    frappe.call({
-                        method: 'phamos.gitlab_integration.label_ledger.backfill_label_ledger_background',
-                        callback: function (r) {
-                            frappe.msgprint((r.message && r.message.message) || "Label history backfill queued!");
-                        }
-                    });
-                }
-            );
-        }, sync_group);
-
-        let report_group = __("Weekly Customer Report");
-
-        frm.add_custom_button('Backfill Issue Comments', function () {
-            frappe.confirm(
-                __("Fetch and store historical (non-system) comments for all synced GitLab Issues? This runs as a background job since it can take a while for large projects — check the Background Jobs list or the GitLab Issue records to see progress."),
-                () => {
-                    frappe.call({
-                        method: 'phamos.gitlab_integration.gitlab_utils.backfill_issue_comments_background',
-                        callback: function (r) {
-                            frappe.msgprint((r.message && r.message.message) || "Comment backfill queued!");
-                        }
-                    });
-                }
-            );
-        }, report_group);
-
-        frm.add_custom_button('Send Weekly Reports Now (Test)', function () {
-            frappe.confirm(
-                __("Send the weekly customer report now, to every Implementation with at least one stakeholder opted in to 'Weekly Report'? This sends real emails and runs as a background job — check the Error Log for any per-implementation failures, and recipients' inboxes to confirm delivery."),
-                () => {
-                    frappe.call({
-                        method: 'phamos.gitlab_integration.generate_weekly_report.send_weekly_reports_for_all_implementations_background',
-                        callback: function (r) {
-                            frappe.msgprint((r.message && r.message.message) || "Weekly reports queued!");
-                        }
-                    });
-                }
-            );
-        }, report_group);
-
-    },
+	backfill_issue_comments(frm) {
+		if (has_unsaved_changes(frm)) return;
+		ask_before(
+			__("Backfill Issue Comments"),
+			__(
+				"This runs in the background for up to 1 hour. Newsletters and other long jobs may have to wait until it is done."
+			),
+			`${GITLAB_UTILS}.backfill_issue_comments_background`
+		);
+	},
 });
+
+// The actions use the saved values, so what is on the screen has to be saved first.
+function has_unsaved_changes(frm) {
+	if (!frm.is_dirty()) return false;
+	frappe.msgprint(__("Save GitLab Settings first: this uses the saved values."));
+	return true;
+}
+
+function ask_before(label, message, method) {
+	frappe.warn(`${label}?`, message, () => run_gitlab_action(method, label), label);
+}
+
+function run_gitlab_action(method, label) {
+	frappe.call({
+		method,
+		freeze: true,
+		freeze_message: `${label} …`,
+		callback: (r) => {
+			// background actions answer {status, message}, the others a text
+			const answer = r.message?.message || r.message;
+			if (answer) {
+				frappe.msgprint({ title: label, message: frappe.utils.escape_html(answer).replace(/\n/g, "<br>") });
+			}
+		},
+	});
+}
+
+function address(url) {
+	return `<b>${frappe.utils.escape_html(url || __("(not set)"))}</b>`;
+}
