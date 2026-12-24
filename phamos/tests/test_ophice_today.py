@@ -189,6 +189,39 @@ class TestOphiceToday(FrappeTestCase):
 		self.assertEqual(frappe.db.count("ToDo", {"reference_type": "GitLab Issue", "reference_name": name}), 1)
 		self.assertTrue(ophice_today.get_gitlab_in_work()["rows"][0]["planned"])
 
+	def test_an_issue_brings_itself_and_its_project_for_the_timer(self):
+		"""In the dialog and as a ToDo (#2492), also when its GitLab Project has no Project."""
+		frappe.set_user("Administrator")
+		project = frappe.get_all("Project", filters={"status": "Open"}, fields=["name", "project_name"], limit=1)
+		if not project:
+			self.skipTest("no open Project on this site")
+		project = project[0]
+		for name, linked in (("ot-linked", project.name), ("ot-unlinked", None)):
+			doc = frappe.get_doc({"doctype": "GitLab Project", "project_id": name, "title": name, "frappe_project": linked})
+			doc.name = name
+			doc.db_insert()
+		frappe.set_user(USER)
+		first = self._gitlab(1, "Working, P:1", gitlab_project="ot-linked")
+		second = self._gitlab(2, "Working, P:2", gitlab_project="ot-unlinked")
+		third = self._gitlab(3, "Working, P:3")
+		wanted = {
+			first: ("1", project.name, project.project_name),
+			second: ("2", None, None),
+			third: ("3", None, None),
+		}
+		booked_on = lambda rows: {r["gitlab_issue"]: (r["issue_id"], r["project"], r["project_name"]) for r in rows}
+		self.assertEqual(booked_on(ophice_today.get_gitlab_in_work()["rows"]), wanted)
+		for name in wanted:
+			day = ophice_today.plan_gitlab_issue(name)
+		self.assertEqual(booked_on(day["items"]), wanted)
+
+	def test_a_todo_whose_gitlab_issue_is_gone_still_shows(self):
+		name = self._gitlab(1)
+		ophice_today.plan_gitlab_issue(name)
+		frappe.db.delete("GitLab Issue", {"name": name})
+		item = ophice_today.get_today()["items"][0]
+		self.assertEqual((item["reference_type"], item["project"], item.get("gitlab_issue")), ("GitLab Issue", None, None))
+
 	def test_another_persons_issue_cannot_be_planned(self):
 		name = self._gitlab(1, email=OTHER)
 		self.assertRaises(frappe.PermissionError, ophice_today.plan_gitlab_issue, name)

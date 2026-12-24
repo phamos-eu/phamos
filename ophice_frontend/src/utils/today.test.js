@@ -19,6 +19,24 @@ describe("today (#2488)", () => {
 		expect(isRunningFor({ summary: "Call Ben" }, null)).toBe(false)
 	})
 
+	it("knows a GitLab issue by the issue itself, not by its title (#2492)", () => {
+		const session = { state: "paused", goal: "Fix login", gitlab_issue: "gl-1" }
+		expect(isRunningFor({ gitlab_issue: "gl-1", summary: "Fix login (#1)" }, session)).toBe(true)
+		expect(isRunningFor({ gitlab_issue: "gl-1" }, session)).toBe(true)
+		expect(isRunningFor({ gitlab_issue: "gl-2", summary: "Fix login" }, session)).toBe(false)
+		// A row of the dialog has no goal to compare: a timer without an issue is not its timer.
+		expect(isRunningFor({ gitlab_issue: "gl-1" }, { state: "running", goal: "" })).toBe(false)
+	})
+
+	it("marks the ToDo of the issue the timer is booked on, not one with the same title (#2492)", () => {
+		const items = [
+			{ todo: "plain", summary: "Fix login" },
+			{ todo: "issue", summary: "Fix login (#12)", gitlab_issue: "gl-1" },
+		]
+		expect(runningTodo(items, { state: "running", goal: "Fix login", gitlab_issue: "gl-1" })).toBe("issue")
+		expect(runningTodo(items, { state: "running", goal: "Fix login" })).toBe("plain")
+	})
+
 	it("marks one ToDo only, also when several are on the same task", () => {
 		const items = [
 			{ todo: "a", task: "T1", summary: "Test it", done: true },
@@ -38,7 +56,10 @@ describe("today (#2488)", () => {
 			task: "T1",
 			goal: "Call Ben",
 			minutes: 25,
+			gitlab_issue: "",
+			issue_id: "",
 		})
+		expect(timerPreset({ summary: "Fix login", gitlab_issue: "gl-1", issue_id: "12" })).toMatchObject({ project: "", goal: "Fix login", gitlab_issue: "gl-1", issue_id: "12" })
 		expect(timerPreset({ summary: "Call Ben" }).project).toBe("")
 	})
 

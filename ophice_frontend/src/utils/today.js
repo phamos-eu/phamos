@@ -7,11 +7,13 @@ export function shortClock(text) {
 }
 
 /**
- * Whether the timer runs for this priority. No link is stored between the two yet (#2495): the same
- * task, or the same goal (the start dialog takes it from the ToDo).
+ * Whether the timer runs for this priority or GitLab issue: the same GitLab issue (#2492). No link is
+ * stored between ToDo and timesheet yet (#2495), so else: the same task, or the same goal (the start
+ * dialog takes it from the ToDo).
  */
 export function isRunningFor(item, session) {
 	if (!session || !["running", "paused"].includes(session.state)) return false
+	if (item.gitlab_issue && session.gitlab_issue) return item.gitlab_issue === session.gitlab_issue
 	if (item.task && session.task) return item.task === session.task
 	return Boolean(item.summary) && (session.goal || "").trim() === item.summary.trim()
 }
@@ -19,6 +21,9 @@ export function isRunningFor(item, session) {
 /** The one priority the timer runs for: with several ToDos on the same task, the one with its goal. */
 export function runningTodo(items, session) {
 	const fitting = items.filter((item) => isRunningFor(item, session))
+	// The issue it is booked on says more than a title another ToDo may share (#2492).
+	const onIssue = fitting.filter((item) => item.gitlab_issue && item.gitlab_issue === session.gitlab_issue)
+	if (onIssue.length) return (onIssue.find((item) => !item.done) || onIssue[0]).todo
 	const goal = (session?.goal || "").trim()
 	return (fitting.find((item) => item.summary.trim() === goal) || fitting.find((item) => !item.done) || fitting[0])?.todo || null
 }
@@ -29,7 +34,7 @@ export function matching(todos, text) {
 	return todos.filter((todo) => words.every((word) => todo.summary.toLowerCase().includes(word)))
 }
 
-/** What the start dialog is filled in with for a priority. */
+/** What the start dialog is filled in with for a priority or a GitLab issue. */
 export function timerPreset(item) {
 	return {
 		project: item.project || "",
@@ -37,6 +42,8 @@ export function timerPreset(item) {
 		task: item.task || "",
 		goal: item.summary || "",
 		minutes: item.estimate_minutes || null,
+		gitlab_issue: item.gitlab_issue || "",
+		issue_id: item.issue_id || "",
 	}
 }
 
