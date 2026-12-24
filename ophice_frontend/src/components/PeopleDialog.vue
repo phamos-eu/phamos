@@ -81,7 +81,7 @@
 			</Button>
 		</div>
 		<!-- Every chat shared with them (#2468). -->
-		<SharedChats v-if="chatUsers.length" :users="chatUsers" @open="(channel) => $emit('open-channel', channel)" />
+		<SharedChats v-if="chatUsers.length" :users="chatUsers" :guests="guests" @open="(channel) => $emit('open-channel', channel)" />
 	</div>
 </template>
 
@@ -108,6 +108,7 @@ defineEmits(["close", "go", "chat", "new-chat", "pin", "open-channel"])
 
 const box = ref(null)
 const { style, dragging, start, reset } = useMovable("phamos_ophice_people_dialog", box)
+const guests = computed(() => props.people.filter((p) => p.guest).map((p) => p.full_name))
 const names = computed(() => props.people.map((p) => p.full_name).join(", "))
 </script>
 

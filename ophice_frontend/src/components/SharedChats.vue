@@ -7,8 +7,8 @@
 		<p v-else-if="error" class="px-1.5 py-1 text-xs text-ink-red-4">{{ error }}</p>
 		<template v-else-if="data">
 			<!-- The chats below are without them: say so, or "Only us" would look like everyone selected. -->
-			<p v-if="data.skipped?.length" class="px-1.5 py-1 text-xs text-ink-gray-5" data-testid="shared-chats-skipped">
-				{{ __("{0} can't chat: no Raven access.", [data.skipped.join(", ")]) }}
+			<p v-if="leftOut.length" class="px-1.5 py-1 text-xs text-ink-gray-5" data-testid="shared-chats-skipped">
+				{{ __("{0} can't chat: no Raven access.", [leftOut.join(", ")]) }}
 			</p>
 			<p v-if="!data.total_only_us && !data.total_with_others" class="px-1.5 py-1.5 text-xs text-ink-gray-6" data-testid="shared-chats-empty">
 				{{ __("No chats together yet.") }}
@@ -82,6 +82,8 @@ import { newestOnly, sharedSections } from "../utils/sharedChats.js"
 const props = defineProps({
 	/** The people selected who can chat (no guests). */
 	users: { type: Array, required: true },
+	/** Names of the guests selected with them: guests have no Raven, so they are left out too. */
+	guests: { type: Array, default: () => [] },
 })
 defineEmits(["open"])
 
@@ -96,6 +98,7 @@ const unfolded = computed(() => all.value && !unfolding.value)
 let asked = 0
 
 const sections = computed(() => sharedSections(data.value, { onlyUs: __("Only us"), withOthers: __("Also with others") }))
+const leftOut = computed(() => [...(data.value?.skipped || []), ...props.guests])
 const shown = computed(() => (unfolded.value ? { sections: sections.value, older: 0 } : newestOnly(sections.value)))
 
 function icon(row) {
