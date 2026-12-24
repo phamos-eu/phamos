@@ -132,7 +132,9 @@ describe("status menu settings (#2448)", () => {
 	it("opens from my chip only, with my day in it; the timer is on the map (#2496, #2489)", () => {
 		const page = readFileSync(join(HERE, "../views/Ophice.vue"), "utf8")
 		const menu = page.slice(page.indexOf("<StatusMenu"), page.indexOf("</StatusMenu>"))
-		for (const part of ["<MyAppointments />", "<MyGitlabIssues @play=\"playFromMyChip\" />"]) expect(menu).toContain(part)
+		expect(menu).toContain("<MyGitlabIssues @play=\"playFromMyChip\" />")
+		// version-15: the calendar reader is not released here, so there are no appointments (#2491).
+		expect(page).not.toContain("MyAppointments")
 		expect(page).not.toContain("MyTimesheet")
 		for (const wire of ['@flag-place="startFlagPlacing"', '@flag-drag="onFlagDrag"', '@bell="clickBell"', ':at="statusAt"']) expect(menu).toContain(wire)
 		// Planted, the dragged row is gone before its `dragend`: the drop itself ends the drag and

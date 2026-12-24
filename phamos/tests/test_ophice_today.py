@@ -1,20 +1,14 @@
 # Copyright (c) 2026, phamos.eu and contributors
 # For license information, please see license.txt
 
-"""My day in Ophice (#2488): priorities, GitLab issues in work, today's appointments.
+"""My day in Ophice (#2488): priorities and GitLab issues in work."""
 
-No request goes to Mailcow: the reader is patched in every calendar test.
-"""
-
-from datetime import date, datetime
 from unittest.mock import patch
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
-from pytz import UTC
 
 from phamos.api import ophice_today, personal_timer
-from phamos.mailcow_integration.caldav import slot_cache
 from phamos.tests.test_cockpits_day_plan import _ensure_user
 
 
@@ -72,7 +66,6 @@ class TestOphiceToday(FrappeTestCase):
 			(ophice_today.set_done, "x"),
 			(ophice_today.get_gitlab_in_work,),
 			(ophice_today.plan_gitlab_issue, "x"),
-			(ophice_today.get_appointments,),
 		]
 		for user in ("Guest", customer.name):
 			frappe.set_user(user)
@@ -236,42 +229,3 @@ class TestOphiceToday(FrappeTestCase):
 	def test_another_persons_issue_cannot_be_planned(self):
 		name = self._gitlab(1, email=OTHER)
 		self.assertRaises(frappe.PermissionError, ophice_today.plan_gitlab_issue, name)
-
-	# appointments
-
-	def test_without_a_calendar_nothing_is_read(self):
-		with patch.object(slot_cache, "get_slots") as read:
-			self.assertEqual(ophice_today.get_appointments()["reason"], "not_connected")
-		read.assert_not_called()
-
-	def test_reads_my_own_mailbox_and_survives_an_error(self):
-		real = frappe.db.exists
-		connected = lambda dt, *a, **k: True if dt == "Mailcow DAV Password" else real(dt, *a, **k)
-		with patch.object(frappe.db, "exists", side_effect=connected), patch.object(slot_cache, "get_slots", return_value=[]) as read:
-			self.assertTrue(ophice_today.get_appointments()["available"])
-			self.assertEqual(read.call_args.args[0], USER)
-			read.side_effect = frappe.ValidationError("down")
-			self.assertEqual(ophice_today.get_appointments()["reason"], "unreachable")
-			# Not asked again at once: each try would keep a web worker waiting.
-			read.reset_mock()
-			self.assertEqual(ophice_today.get_appointments()["reason"], "unreachable")
-			read.assert_not_called()
-
-	def test_rest_of_day(self):
-		at = lambda hour, day=14: f"2026-10-{day}T{hour:02d}:00:00+00:00"
-		slot = lambda title, start, end, **more: {"subject": title, "start": start, "end": end, "all_day": False, **more}
-		slots = [
-			slot("over", at(7), at(8)),
-			slot("later", at(14), at(15)),
-			slot("cancelled", at(12), at(13), cancelled=True),
-			slot("reminder", at(16), at(17), free=True),
-			slot("running", at(9), at(11)),
-			slot("tomorrow", at(22), at(23)),
-			slot("trip", at(22, 13), at(22), all_day=True, start_date="2026-10-14", end_date="2026-10-14"),
-			slot("yesterday", at(22, 12), at(22, 13), all_day=True, start_date="2026-10-13", end_date="2026-10-13"),
-		]
-		rows = ophice_today._rest_of_day(
-			slots, date(2026, 10, 14), datetime(2026, 10, 14, 10, tzinfo=UTC), datetime(2026, 10, 14, 22, tzinfo=UTC)
-		)
-		self.assertEqual([r["title"] for r in rows], ["trip", "running", "later", "reminder"])
-		self.assertEqual([r["title"] for r in rows if r["free"]], ["reminder"])

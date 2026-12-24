@@ -1,6 +1,6 @@
 <template>
 	<!--
-		The dialog on my own chip (#2490): my status, my day (the default slot: appointments, GitLab),
+		The dialog on my own chip (#2490): my status, my GitLab issues (the default slot),
 		the way to the Personal Cockpit for everything bigger, my flag, notifications and switches
 		(#2448). All on one sheet, nothing folded, and everything works with one click (PM,
 		2026-12-23). My timer and priorities are on the map: TimerMenu, TodayMenu.
