@@ -3,7 +3,7 @@ import base64, requests
 import frappe
 from frappe.utils.password import get_decrypted_password
 
-NO_PASSWORD = "No DAV app password is configured for {0}."
+NO_PASSWORD = "No DAV app password is configured for {0}"
 
 class CalDAVError(frappe.ValidationError): pass
 

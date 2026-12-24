@@ -583,6 +583,8 @@ def find_appointment(mailbox: str, uid: str, near: datetime, etag: str, timeout:
 	for found in _read_objects(mailbox, mailbox, near - room, near + room, timeout):
 		if etag and found.etag == etag and re.search(rf"^UID:{re.escape(uid)}\s*$", _unfold(found.ics), re.M):
 			return found
+	# the page shows the new version next, not the cached copy
+	slot_cache.invalidate(mailbox)
 	raise AppointmentChanged(_("This appointment was changed elsewhere"))
 
 

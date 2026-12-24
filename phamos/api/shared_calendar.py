@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, time, timedelta
 
 import frappe
@@ -247,7 +248,8 @@ def change_appointment(uid: str, start: str, changes: str | dict, etag: str = ""
 	if event:
 		_follow_mailcow(event, slot)
 	# last: if this fails, the Event is rolled back with the request
-	replace_appointment(mailbox, found, ics)
+	with _reasons_shown():
+		replace_appointment(mailbox, found, ics)
 	return {"id": _entry_from_slot(slot, event, mailbox)["id"], "error": None}
 
 
@@ -274,7 +276,8 @@ def delete_appointment(uid: str, start: str, etag: str = "", notify: int = 0) ->
 		event.flags.skip_mailcow_push = bool(etag)
 		event.delete(ignore_permissions=True)
 	if etag:
-		remove_appointment(mailbox, found)
+		with _reasons_shown():
+			remove_appointment(mailbox, found)
 	return {"deleted": True}
 
 
@@ -300,6 +303,15 @@ def _my_mailbox_or_throw() -> str:
 	if not mailbox:
 		frappe.throw(_("Your user has no mailbox to connect."))
 	return mailbox
+
+
+@contextmanager
+def _reasons_shown():
+	"""Why Mailcow couldn't be read or changed, as a message; else people see "Internal Server Error"."""
+	try:
+		yield
+	except CalendarUnavailable as error:
+		frappe.throw(str(error), type(error))
 
 
 def _refuse(reason: str):
@@ -377,7 +389,8 @@ def _event_behind(uid: str):
 def _my_appointment(mailbox: str, uid: str, start: str, etag: str, event):
 	"""(calendar object, its slot) of an appointment I may change, read from Mailcow just now."""
 	near = _site_timezone().localize(get_datetime(start))
-	found = find_appointment(mailbox, uid, near, etag, timeout=READ_TIMEOUT)
+	with _reasons_shown():
+		found = find_appointment(mailbox, uid, near, etag, timeout=READ_TIMEOUT)
 	slot = _only_slot(found.ics, near)
 	reason = _why_read_only(slot, event, mailbox)
 	if reason:

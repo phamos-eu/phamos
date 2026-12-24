@@ -64,6 +64,7 @@ export function splitLinks(value) {
 
 /** Title of an appointment. Of a busy time SOGo tells nothing but when it is (#2480). */
 export function entryTitle(entry) {
+	if (entry.state === "draft") return entry.title.trim() || __("New appointment")
 	return entry.busy_only ? __("Busy") : entry.title || __("No title")
 }
 
@@ -74,6 +75,23 @@ export function entryFlags(entry) {
 	if (entry.private) flags.push(__("Private appointment"))
 	if (entry.free) flags.push(__("Shown as free"))
 	return flags
+}
+
+/** Where an appointment is on its way to Mailcow (#2483), in words; "" once it has arrived. */
+export function stateText(entry) {
+	const states = { sending: __("Sending…"), asking: __("Waiting for your answer"), failed: __("Not saved") }
+	return states[entry.state] || (entry.sync_error && !entry.state ? __("Not in Mailcow") : "")
+}
+
+/** Why I can't change an appointment here; the words are those of READ_ONLY in phamos/api/shared_calendar.py. */
+export function readOnlyText(entry) {
+	const reasons = {
+		invitation: __("Someone else invited to this appointment. Only they can change it."),
+		repeating: __("Repeating appointments can only be changed in SOGo."),
+		record: __("This appointment was made from another record. Please change it there."),
+		unavailable: __("This appointment can be changed once Mailcow answers again."),
+	}
+	return reasons[entry.read_only] || ""
 }
 
 /** SOGo's own calendar at that day. An address it doesn't know opens its current week. */

@@ -195,10 +195,20 @@ class TestCalendarEdit(CalendarTestCase):
 		self.sogo.put(ME, newer)
 		for call in (lambda: self._change(entry, **LATER), lambda: self._delete(entry)):
 			self.assertRaises(AppointmentChanged, call)
+			# without asking for a refresh: not the copy read before
+			self.assertEqual(self._calendar()["entries"][0]["title"], "Lunch with Kim")
 		self.assertEqual(self._file("phone-1"), newer)
 		self.assertEqual(self._writes(), [])
 		self.sogo.delete(ME, "phone-1")
 		self.assertRaises(AppointmentChanged, self._change, entry, **LATER)
+
+	def test_people_read_why_mailcow_could_not_be_changed(self):
+		entry = self._phone()
+		self.sogo.down = True
+		frappe.clear_messages()
+		self.assertRaises(CalendarUnavailable, self._change, entry, **LATER)
+		self.assertIn("503", frappe.get_message_log()[0]["message"])
+		frappe.clear_messages()
 
 	def test_a_change_between_reading_and_writing_wins_too(self):
 		entry = self._phone()

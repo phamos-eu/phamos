@@ -1,8 +1,9 @@
 <template>
 	<CalendarView
+		ref="calendar"
 		:date="day"
 		:view="narrow ? 'day' : 'week'"
-		:entries="page.entries"
+		:editing="editing"
 		:reason="reason"
 		:updated-at="page.updatedAt"
 		:sogo-url="page.sogoUrl"
@@ -51,17 +52,20 @@
 </template>
 
 <script setup>
-// My Calendar in the Personal Cockpit (#2479), read-only: my Mailcow appointments and my ERPNext
-// Events of one week. The calendar itself is spa_shared/calendar; this page fetches and has the keys:
-// ← and → for the week, T for today, R to refresh, S for sharing, Esc closes the details.
+// My Calendar in the Personal Cockpit (#2479): my Mailcow appointments and my ERPNext Events of one
+// week. The calendar itself is spa_shared/calendar; this page fetches and has the keys: ← and → for
+// the week, T for today, R to refresh, S for sharing, N for a new appointment, Del deletes the open
+// one (#2483), Esc closes the details.
 // "?sharing=1" opens the Sharing panel (#2480); ToDos and notifications about requests link there.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { useRoute, useRouter } from "vue-router"
 import { Button, call, FeatherIcon } from "frappe-ui"
 import CalendarView from "@spa/calendar/CalendarView.vue"
 import SharingPanel from "@spa/calendar/SharingPanel.vue"
+import { DRAFT_ID } from "@spa/calendar/edit.js"
 import { isIsoDate, shiftDays, weekOf } from "@spa/calendar/layout.js"
 import { asRequested, withShare, withoutRequest } from "@spa/calendar/sharing.js"
+import { useEditing } from "@spa/calendar/useEditing.js"
 import { getFirstDayOfWeekIndex, todayIsoInUserTz } from "@spa/utils/datetime.js"
 import { __ } from "@spa/utils/i18n.js"
 import { notify } from "@spa/utils/notify.js"
@@ -79,6 +83,7 @@ const props = defineProps({ date: { type: String, default: "" } })
 const route = useRoute()
 const router = useRouter()
 
+const narrow = ref(false)
 const today = ref(todayIsoInUserTz())
 const day = computed(() => (isIsoDate(props.date) ? props.date : today.value))
 const week = computed(() => weekOf(day.value, getFirstDayOfWeekIndex()))
@@ -95,6 +100,7 @@ const seen = new Map()
 let newest = 0
 let loadedAt = 0
 
+/** Returns whether the appointments on screen are the ones the server has now. */
 async function load({ refresh = false } = {}) {
 	const [start, end] = [week.value[0], week.value[6]]
 	const request = ++newest
@@ -102,7 +108,7 @@ async function load({ refresh = false } = {}) {
 	loadedAt = Date.now()
 	try {
 		const answer = await call(`${API}.get_my_calendar`, { start, end, refresh: refresh ? 1 : 0 })
-		if (request !== newest) return // another week was opened meanwhile
+		if (request !== newest) return false // another week was opened meanwhile
 		reason.value = answer.reason || ""
 		sharing.value = answer.sharing
 		// When Mailcow doesn't answer, its last copy stays on screen instead of vanishing.
@@ -111,19 +117,23 @@ async function load({ refresh = false } = {}) {
 			page.value = { entries: answer.entries, updatedAt: answer.updated_at || "", sogoUrl: answer.sogo_url || "" }
 			seen.set(start, page.value)
 		}
+		return !answer.reason
 	} catch {
 		if (request === newest) reason.value = "error"
+		return false
 	} finally {
 		if (request === newest) loading.value = false
 	}
 }
 
 let pause = null
+let keepOpen = false // the open appointment goes along to the other week
 watch(
 	() => week.value[0],
 	(start) => {
 		page.value = seen.get(start) || { ...EMPTY, sogoUrl: page.value.sogoUrl }
-		selected.value = ""
+		if (!keepOpen && selected.value !== DRAFT_ID) selected.value = ""
+		keepOpen = false
 		loading.value = true
 		newest++ // an answer for the week just left no longer counts
 		// paging quickly through weeks asks only for the one it stops at
@@ -167,6 +177,44 @@ async function select(id) {
 	await nextTick()
 	opener?.focus?.({ preventScroll: true })
 	opener = null
+}
+
+// --- creating and changing (#2483) ----------------------------------------------------------------
+
+const calendar = ref(null)
+const editing = useEditing({
+	entries: computed({
+		get: () => page.value.entries,
+		set: (entries) => {
+			page.value = { ...page.value, entries }
+			seen.set(week.value[0], page.value)
+		},
+	}),
+	selected,
+	select,
+	days: computed(() => (narrow.value ? [day.value] : week.value)),
+	goTo(date) {
+		keepOpen = weekOf(date, getFirstDayOfWeekIndex())[0] !== week.value[0]
+		goTo(date)
+	},
+	reload() {
+		// the other weeks may have lost or got an appointment
+		for (const start of seen.keys()) if (start !== week.value[0]) seen.delete(start)
+		return load()
+	},
+	send: (method, args) => call(method, args),
+})
+
+function removeSelected() {
+	const entry = editing.shown.value.find((other) => other.id === selected.value)
+	if (entry?.read_only === null) editing.remove(entry)
+}
+
+function closeSelected() {
+	const entry = editing.shown.value.find((other) => other.id === selected.value)
+	if (selected.value === DRAFT_ID) editing.close({ id: DRAFT_ID })
+	else if (entry) editing.close(entry)
+	else select("")
 }
 
 // --- sharing (#2480) ------------------------------------------------------------------------------
@@ -250,7 +298,6 @@ function refresh() {
 
 // --- keys, width, and staying up to date ----------------------------------------------------------
 
-const narrow = ref(false)
 let width = null
 let ticker = null
 const measure = () => (narrow.value = width.matches)
@@ -265,7 +312,10 @@ function onKeydown(event) {
 		t: () => goTo(""),
 		r: refresh,
 		s: () => sharing.value && toggleSharing(!sharingOpen.value),
-		Escape: () => (selected.value ? select("") : sharingOpen.value && toggleSharing(false)),
+		n: () => calendar.value.begin(),
+		Delete: removeSelected,
+		Backspace: removeSelected,
+		Escape: () => (selected.value ? closeSelected() : sharingOpen.value && toggleSharing(false)),
 	}
 	const action = actions[event.key.length === 1 ? event.key.toLowerCase() : event.key]
 	if (!action) return

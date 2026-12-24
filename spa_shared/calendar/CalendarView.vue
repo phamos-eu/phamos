@@ -2,7 +2,8 @@
 	<!--
 		The shared calendar (#2479): the week with hours, or one day, and the details of an appointment
 		beside it. It shows what it is given and asks for the rest with events; the page around it
-		fetches and listens to keys. First used by My Calendar in the Personal Cockpit.
+		fetches and listens to keys. With `editing` people can also create appointments and change their
+		own ones (#2483). First used by My Calendar in the Personal Cockpit.
 	-->
 	<div ref="root" class="flex h-full min-h-0 flex-col bg-surface-white text-ink-gray-9">
 		<div class="flex flex-none flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2">
@@ -23,6 +24,10 @@
 					:disabled="loading"
 					@click="emit('refresh')"
 				/>
+				<Button v-if="editing" :title="__('New appointment (N)')" @click="begin">
+					<template #prefix><FeatherIcon name="plus" class="h-4 w-4" /></template>
+					{{ __("New") }}
+				</Button>
 				<!-- buttons of the page around it -->
 				<slot name="actions" />
 			</div>
@@ -48,12 +53,26 @@
 				:items="items"
 				:selected="selected"
 				:now="now"
+				:editable="Boolean(editing)"
+				@pick="editing.begin($event)"
+				@move="(item, span) => editing.move(item, span)"
 				@select="emit('update:selected', $event === selected ? '' : $event)"
 			/>
-			<CalendarPanel
-				v-if="selectedItem"
+			<AppointmentForm
+				v-if="selectedItem && canChange(selectedItem.entry)"
+				:key="selectedItem.entry.uid"
 				class="flex-none"
 				:class="stacked ? 'max-h-[45%] w-full border-t' : 'w-80 border-l'"
+				:item="selectedItem"
+				:editing="editing"
+				:sogo-url="sogoUrl"
+				:stacked="stacked"
+			/>
+			<CalendarPanel
+				v-else-if="selectedItem"
+				class="flex-none"
+				:class="stacked ? 'max-h-[45%] w-full border-t' : 'w-80 border-l'"
+				:explain="Boolean(editing)"
 				:item="selectedItem"
 				:sogo-url="sogoUrl"
 				@close="emit('update:selected', '')"
@@ -66,12 +85,16 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from "vue"
-import { Button } from "frappe-ui"
-import { addDays, fromIso, isoWeek } from "@spa/configurator/weeks.js"
+import { Button, FeatherIcon } from "frappe-ui"
+import { fromIso, isoWeek, toIso } from "@spa/configurator/weeks.js"
 import { getFirstDayOfWeekIndex, nowInUserTz, parseSystemDatetimeToUserDate as local } from "@spa/utils/datetime.js"
 import { __ } from "@spa/utils/i18n.js"
+import { minuteOfDay } from "@spa/utils/timelineLayout.js"
+import AppointmentForm from "./AppointmentForm.vue"
 import CalendarGrid from "./CalendarGrid.vue"
 import CalendarPanel from "./CalendarPanel.vue"
+import { nextFreeStart } from "./drag.js"
+import { draftItem, spanOf } from "./edit.js"
 import { shiftDays, weekOf } from "./layout.js"
 import { daysTitle, updatedText } from "./text.js"
 
@@ -93,6 +116,8 @@ const props = defineProps({
 	connecting: { type: Boolean, default: false },
 	/** id of the entry whose details are open */
 	selected: { type: String, default: "" },
+	/** from useEditing.js; without it everything is read-only */
+	editing: { type: Object, default: null },
 })
 // update:date with "" means today
 const emit = defineEmits(["update:date", "update:selected", "refresh", "connect"])
@@ -110,20 +135,29 @@ function step(direction) {
 const OWN_COLOR = "var(--chart-series-1)"
 const items = computed(() => {
 	const people = new Map(props.people.map((person) => [person.id, person]))
-	return props.entries.map((entry) => {
+	const entries = props.editing ? props.editing.shown.value : props.entries
+	const shown = entries.map((entry) => {
 		const person = people.get(entry.person)
 		return {
 			entry,
-			allDay: entry.all_day,
-			// a whole day is that date everywhere, whatever the time zone
-			start: entry.all_day ? fromIso(entry.start_date) : local(entry.start),
-			end: entry.all_day ? addDays(fromIso(entry.end_date), 1) : local(entry.end),
+			...spanOf(entry),
 			color: person?.color || OWN_COLOR,
 			person: person?.label || "",
 		}
 	})
+	const draft = props.editing?.state.draft
+	return draft ? [...shown, { ...draftItem(draft), color: OWN_COLOR, person: "" }] : shown
 })
 const selectedItem = computed(() => items.value.find((item) => item.entry.id === props.selected))
+
+// Also when it can't be changed again before it has arrived: the form says where it is.
+const canChange = (entry) => Boolean(props.editing) && (entry.read_only === null || Boolean(entry.state))
+
+/** A new appointment without pointing at a time. */
+function begin() {
+	props.editing.begin(nextFreeStart(days.value, toIso(now.value), minuteOfDay(now.value)))
+}
+defineExpose({ begin })
 
 const notice = computed(() => {
 	const only = __("You only see appointments from ERPNext.")
