@@ -314,6 +314,9 @@ unit_tests_2:
       phamos.phamos.doctype.implementation_chapter.test_implementation_chapter
       phamos.phamos.doctype.implementation_chapter.test_implementation_chapter_rules
       phamos.phamos.doctype.implementation.test_implementation_review_cadence
+      phamos.phamos.doctype.monthly_implementation_summary.test_monthly_implementation_summary
+      phamos.phamos.doctype.monthly_implementation_summary.test_mis_running_month
+      phamos.phamos.doctype.monthly_implementation_summary.test_mis_dashboard
       phamos.tests.test_backfill_chapter_revision_status_and_levels
       phamos.tests.test_web_page_editing
       phamos.phamos.doctype.timesheet_record.test_timesheet_record
