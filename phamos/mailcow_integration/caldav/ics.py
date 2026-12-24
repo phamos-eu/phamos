@@ -31,6 +31,26 @@ def _fmt(dt: datetime) -> str:
     return dt.strftime("%Y%m%dT%H%M%S")
 
 
+# A closing tag, a line break or a picture: "1 < 2" or a lone "<b>" can also be somebody's text
+HTML_SIGN = re.compile(
+    r"</(?:p|div|span|a|ul|ol|li|b|i|u|s|strong|em|pre|code|blockquote|table|tr|td|h\d|html|body)>"
+    r"|<(?:br|hr|img)\b[^>]*>",
+    re.I,
+)
+HTML_LINK = re.compile(r"<a\b[^>]*\bhref=[\"']([^\"']+)[\"'][^>]*>(.*?)</a>", re.I | re.S)
+HTML_LINE_END = re.compile(r"<br\s*/?>|</(?:p|div|li|tr|pre|blockquote|h\d)>", re.I)
+
+
+def html_to_text(value: str | None) -> str:
+    """HTML as text: line ends stay, links stay as addresses. Text without HTML comes back unchanged,
+    also with "<https://...>" in it."""
+    text = value or ""
+    if not HTML_SIGN.search(text):
+        return text
+    text = HTML_LINK.sub(lambda m: m[2] if m[1] in m[2] else f"{m[2]} {m[1]}", text)
+    return html.unescape(strip_html(HTML_LINE_END.sub("\n", text)))
+
+
 ALLOWED_STATUS = ("CONFIRMED", "TENTATIVE", "CANCELLED")
 
 
@@ -82,7 +102,8 @@ def vevent(uid: str, seq: int, subject: str, starts_on, ends_on,
            all_day: bool = False,
            status: str = "CONFIRMED",
            url: str | None = None,
-           method: str | None = None) -> str:
+           method: str | None = None,
+           visibility: str | None = None) -> str:
     """Build one VEVENT as iCalendar text for SOGo.
 
     Milestone 68 additions, all defaulted so older callers are unchanged:
@@ -92,10 +113,11 @@ def vevent(uid: str, seq: int, subject: str, starts_on, ends_on,
     - `url`: a URL property, which SOGo and phones show as a clickable link.
     - `method`: REQUEST when attendees are invited, otherwise PUBLISH. SOGo treats a REQUEST
       without attendees as a foreign invitation, so the default is derived from the attendees.
+    - `visibility`: "PRIVATE" or "CONFIDENTIAL" as CLASS; colleagues then see "Busy" (#2483).
     """
     tz = get_site_timezone()
     summary = _escape_ics_text((subject or "").replace("\n", " "))
-    desc = _escape_ics_text(strip_html(description or ""))
+    desc = _escape_ics_text(html_to_text(description).strip())
     loc = _escape_ics_text((location or "").replace("\n", " "))
 
     organizer = _escape_ics_text((organizer_email or frappe.session.user or "").strip())
@@ -135,6 +157,8 @@ def vevent(uid: str, seq: int, subject: str, starts_on, ends_on,
         f"DESCRIPTION:{desc}",
         f"LOCATION:{loc}",
     ]
+    if visibility:
+        ics_lines.append(f"CLASS:{visibility}")
     if url:
         # URI values are not text-escaped (RFC 5545 section 3.3.13)
         ics_lines.append(f"URL:{url}")

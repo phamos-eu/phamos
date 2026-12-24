@@ -101,7 +101,7 @@ class TestDepartmentEventSchedule(EventScheduleCase):
 		fieldnames = [field.fieldname for field in meta.fields]
 		self.assertEqual(
 			fieldnames[:3],
-			["custom_implementation_specific", "event_schedule", "custom_implementation_specific_end"],
+			["custom_implementation_specific", "custom_department_mailbox", "event_schedule"],
 		)
 
 	def test_company_has_no_events_tab_any_more(self):

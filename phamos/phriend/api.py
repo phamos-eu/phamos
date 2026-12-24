@@ -16,6 +16,7 @@ from frappe.desk.form.assign_to import add as assign_to
 from frappe.utils import cint, cstr, escape_html, get_url, pretty_date, to_markdown
 from frappe.utils.password import get_decrypted_password
 
+from phamos.phriend import clarify as phriend_clarify
 from phamos.phriend import events as phriend_events
 from phamos.phriend import feedback as phriend_feedback
 from phamos.phriend import quiet as phriend_quiet
@@ -25,6 +26,7 @@ from phamos.phriend.boot import is_for_user, web_boot
 from phamos.phriend.gitlab_issues import link_created
 
 MAX_SCREENSHOT_BYTES = 15 * 1024 * 1024
+MAX_IMAGES = 5  # images a report may add besides the page screenshot
 REPORT_DOCTYPE = "Issue"
 REPORT_TYPES = ("Bug", "Improvement", "Question", "Other")  # "Other" is "Something else" in the flow (#1900)
 # "Improvement" was "Idea" (#1924); a tab still running the old flow, or its saved draft, sends "Idea"
@@ -66,7 +68,10 @@ REPORT_FIELDS = (
 	"ref_docname",
 	"context",
 	"screenshot",
+	"images",
 	"page_title",
+	"validation",
+	"questions",
 )
 
 
@@ -83,11 +88,20 @@ def create_report(
 	context=None,
 	screenshot=None,
 	page_title=None,
+	images=None,
+	validation=None,
+	questions=None,
+	question_feedback=None,
 ):
 	"""Every step of the report flow can be skipped, so only the page is required (#1899).
 
 	`page_title` is what the flow showed as "Reported on" (for example "Issue ISS-2026-00012");
-	an empty title becomes that.
+	an empty title becomes that. `images`: data URLs of the images the user added besides the
+	page screenshot (a list, or its JSON). `validation`: the answers of the step
+	"A few questions", [{"q", "a"}] or its JSON; `questions`: its questions when they were skipped, asked
+	again in "Create GitLab Issue" (phamos.phriend.clarify).
+	`question_feedback`: {"answered", "removed"}, the question texts of that step, kept for the next
+	reports (phamos.phriend.question_feedback).
 
 	On a system with a target system (Phriend Settings), the report becomes an Issue there and
 	nothing is created here: returns {"name", "url"} of that Issue (phamos.phriend.remote).
@@ -104,7 +118,10 @@ def create_report(
 		"ref_docname": ref_docname,
 		"context": context,
 		"screenshot": screenshot,
+		"images": images,
 		"page_title": page_title,
+		"validation": validation,
+		"questions": questions,
 	}
 	if settings.target_url:
 		from phamos.phriend.remote import forward_report
@@ -112,13 +129,36 @@ def create_report(
 		return forward_report(settings, fields)
 
 	reporter = frappe.session.user
-	return make_report(
+	result = make_report(
 		settings,
 		fields,
 		reporter=reporter,
 		reporter_name=_full_name(reporter),
 		reporter_email=frappe.db.get_value("User", reporter, "email") or reporter,
 	)
+	if question_feedback:
+		from phamos.phriend import question_feedback as feedback
+
+		issue = frappe.db.get_value(REPORT_DOCTYPE, result["name"], ["phriend_route", "phriend_ref_doctype", "phriend_type"], as_dict=True)
+		feedback.save(result["name"], issue.phriend_route, issue.phriend_ref_doctype, issue.phriend_type, question_feedback)
+	return result
+
+
+@frappe.whitelist(methods=["POST"])
+def get_clarifying_questions(
+	title=None, comment=None, report_type=None, route=None, ref_doctype=None, ref_docname=None, screenshot=None,
+	use_ai=1, keep=None, rejected=None,
+):
+	"""The flow's step "A few questions": {"questions": [{"text", "options"}]}. use_ai=0: the built-in
+	ones at once, when the model took too long. keep, rejected: question texts, for "Other questions"
+	(phamos.phriend.clarify.questions_for)."""
+	settings = _check_allowed()
+	return {
+		"questions": phriend_clarify.questions_for(
+			settings, title, comment, report_type, route, ref_doctype, ref_docname, screenshot, cint(use_ai),
+			keep, rejected,
+		)
+	}
 
 
 IMPLEMENTATION_COCKPIT_ROUTE = "implementation-cockpit/"
@@ -210,26 +250,33 @@ def make_report(settings, fields, reporter, reporter_name, reporter_email, sourc
 	issue.description = _description(
 		comment, route, page_url, ref_doctype, ref_docname, reporter_name, record_base, source and source["system"]
 	)
+	issue.description += phriend_clarify.validation_html(f["validation"])
+	if not phriend_clarify.validation_of(issue.description):
+		issue.phriend_questions = phriend_clarify.questions_json(f["questions"])
 
 	# A screenshot that can't be used costs the screenshot, never the report (#1899).
 	shot, shot_problem = _decode_screenshot(f["screenshot"]) if f["screenshot"] else (None, None)
 	if shot_problem:
 		issue.description += f"<p><small>{escape_html(_('The screenshot could not be saved: {0}').format(shot_problem))}</small></p>"
+	images, image_problems = _decode_images(f["images"])
+	for problem in image_problems:
+		issue.description += f"<p><small>{escape_html(_('An image could not be saved: {0}').format(problem))}</small></p>"
 	issue.insert(ignore_permissions=True)
 	if not reporter:
 		# Reporter Name fetches from Reported By; with no user here, keep the name that was sent
 		issue.db_set("phriend_reported_by_name", reporter_name, update_modified=False)
 
+	shown, updates = "", {}
 	if shot:
 		file_url = _save_screenshot(issue.name, *shot)
-		issue.db_set(
-			{
-				"phriend_screenshot": file_url,
-				"description": issue.description
-				+ f'<p><img src="{file_url}" alt="Screenshot" style="max-width: 100%"></p>',
-			},
-			update_modified=False,
-		)
+		updates["phriend_screenshot"] = file_url
+		shown += f'<p><img src="{file_url}" alt="Screenshot" style="max-width: 100%"></p>'
+	for n, (ext, content) in enumerate(images, 1):
+		file_url = _save_file(issue.name, f"phriend-{issue.name}-{n}.{ext}", content)
+		shown += f'<p><img src="{file_url}" alt="{escape_html(_("Image {0}").format(n))}" style="max-width: 100%"></p>'
+	if shown:
+		updates["description"] = issue.description + shown
+		issue.db_set(updates, update_modified=False)
 
 	assignee = settings.assign_to or reporter
 	if assignee:
@@ -679,20 +726,62 @@ def _decode_screenshot(data_url):
 	return (kind[0], content), None
 
 
+def _decode_images(images):
+	"""The images added to a report: [(ext, content)] and, in words, what was dropped. A broken
+	image costs that image, never the report; past MAX_IMAGES the rest is dropped."""
+	if isinstance(images, str):
+		try:
+			images = json.loads(images) if images.strip() else []
+		except ValueError:
+			images = None
+	if images is None:
+		return [], []
+	if not isinstance(images, list):
+		return [], [_("not a list of images")]
+	kept, problems = [], []
+	for data_url in images[:MAX_IMAGES]:
+		image, problem = _decode_screenshot(data_url)
+		if image:
+			kept.append(image)
+		else:
+			problems.append(problem)
+	if len(images) > MAX_IMAGES:
+		problems.append(_("only {0} images are kept").format(MAX_IMAGES))
+	return kept, problems
+
+
 def _save_screenshot(docname, ext, content):
+	return _save_file(docname, f"phriend-{docname}.{ext}", content, "phriend_screenshot")
+
+
+def _save_file(docname, file_name, content, field=None):
 	file_doc = frappe.get_doc(
 		{
 			"doctype": "File",
-			"file_name": f"phriend-{docname}.{ext}",
+			"file_name": file_name,
 			"attached_to_doctype": REPORT_DOCTYPE,
 			"attached_to_name": docname,
-			"attached_to_field": "phriend_screenshot",
+			"attached_to_field": field,
 			"is_private": 1,
 			"content": content,
 		}
 	)
 	file_doc.insert(ignore_permissions=True)
 	return file_doc.file_url
+
+
+def _image_files(docname):
+	"""The Files of the images added to a report (_save_file names them), in their order."""
+	return frappe.get_all(
+		"File",
+		filters={
+			"attached_to_doctype": REPORT_DOCTYPE,
+			"attached_to_name": docname,
+			"file_name": ["like", f"phriend-{docname}-%"],
+		},
+		fields=["name", "file_name", "file_url", "attached_to_doctype", "attached_to_name", "is_private"],
+		order_by="file_name asc",
+	)
 
 
 # --------------------------------------------------------------------------
@@ -725,26 +814,44 @@ def _project_api(base, project):
 	return f"{base}/api/v4/projects/{quote(project, safe='')}"
 
 
-def _gitlab_username_for(base, headers, user):
-	"""The reporter's GitLab username, matched by email; None when not found.
+def _gitlab_username_for(base, headers, user, name=None):
+	"""The reporter's GitLab username; None when not found.
 
-	Only an admin token sees users' emails, so with any other token this finds no one.
+	By the "Reported by" name first: only when exactly one active GitLab user has that name.
+	Then by email, as ERPNext and GitLab names can differ (only an admin token sees emails).
 	"""
 	if not user or user in ("Administrator", "Guest"):
 		return None
+
+	name = " ".join(cstr(name or frappe.db.get_value("User", user, "full_name")).split())
+	if name:
+		matches = [
+			u.get("username") for u in _gitlab_users(base, headers, name)
+			if _plain_name(u.get("name")) == _plain_name(name) and u.get("state") == "active"
+		]
+		if len(matches) == 1:
+			return matches[0]
+
 	email = cstr(frappe.db.get_value("User", user, "email") or user).strip().lower()
 	if "@" not in email:
 		return None
+	for gitlab_user in _gitlab_users(base, headers, email):
+		if cstr(gitlab_user.get("email")).strip().lower() == email:
+			return gitlab_user.get("username")
+	return None
+
+
+def _plain_name(name):
+	return " ".join(cstr(name).lower().split())
+
+
+def _gitlab_users(base, headers, search):
 	try:
-		response = requests.get(f"{base}/api/v4/users", headers=headers, params={"search": email}, timeout=TIMEOUT)
-		if not response.ok:
-			return None
-		for gitlab_user in response.json():
-			if cstr(gitlab_user.get("email")).strip().lower() == email:
-				return gitlab_user.get("username")
+		response = requests.get(f"{base}/api/v4/users", headers=headers, params={"search": search}, timeout=TIMEOUT)
+		return response.json() if response.ok else []
 	except Exception:
 		frappe.log_error(frappe.get_traceback(), "Phriend: GitLab user lookup failed")
-	return None
+		return []
 
 
 def _raise_for_gitlab(response, what, sudo=None):
@@ -799,6 +906,15 @@ def get_gitlab_defaults(issue):
 		"gitlab_labels": settings.gitlab_labels,
 		"has_token": bool(token),
 	}
+
+
+@frappe.whitelist()
+def get_validation_questions(issue):
+	"""The questions "Create GitLab Issue" asks: {"questions": [{"text", "options"}]}, empty when the Issue
+	has its "Validation" (or is no Phriend report)."""
+	doc = frappe.get_doc(REPORT_DOCTYPE, issue)
+	doc.check_permission("write")
+	return {"questions": phriend_clarify.questions_for_issue(doc)}
 
 
 @frappe.whitelist()
@@ -920,16 +1036,20 @@ def test_gitlab_connection():
 
 
 @frappe.whitelist(methods=["POST"])
-def create_gitlab_issue(issue, labels=None, title=None, gitlab_project=None, milestone=None):
+def create_gitlab_issue(issue, labels=None, title=None, gitlab_project=None, milestone=None, validation=None):
 	"""A GitLab issue from an Issue, linked to it as a GitLab Issue record.
 
 	Any Issue, and as often as needed: one Issue can hold several GitLab issues (PM, 2026-11-17).
 	`gitlab_issue_url` keeps the first one. It goes to a GitLab Project of the Issue's
 	Implementation; `gitlab_project` picks one when it has several (#2167). Only the project's
 	existing labels are used; `milestone` is the id of one of its open milestones (#2258).
+	A Phriend report needs a "Validation": without one, `validation` [{"q", "a"}] (the answers to
+	get_validation_questions) becomes it, and without answers there is no GitLab issue.
 	"""
 	doc = frappe.get_doc(REPORT_DOCTYPE, issue)
 	doc.check_permission("write")
+	if phriend_clarify.needs_validation(doc) and not phriend_clarify.add_validation(doc, validation):
+		frappe.throw(_("Answer the validation questions first."), title=_("Validation missing"))
 
 	settings = _settings()
 	target = _gitlab_target(doc, gitlab_project)
@@ -947,17 +1067,19 @@ def create_gitlab_issue(issue, labels=None, title=None, gitlab_project=None, mil
 				escape_html(cstr(milestone))))
 
 	# GitLab shows the token's owner as author unless we act as the reporter (Sudo, admin token only)
-	sudo = _gitlab_username_for(base, headers, doc.get("phriend_reported_by") or doc.owner)
+	sudo = _gitlab_username_for(base, headers, doc.get("phriend_reported_by") or doc.owner,
+		doc.get("phriend_reported_by_name"))
 	if sudo:
 		headers = {**headers, "Sudo": sudo}
 
 	screenshot_md = (
 		_upload_screenshot(api, headers, doc.phriend_screenshot, sudo) if doc.get("phriend_screenshot") else ""
 	)
+	images_md = [_upload_file(api, headers, f.name, sudo) for f in _image_files(doc.name)]
 
 	payload = {
 		"title": cstr(title or doc.subject)[:255],
-		"description": _issue_markdown(doc, screenshot_md),
+		"description": _issue_markdown(doc, screenshot_md, images_md),
 		"labels": labels,
 	}
 	if milestone_id:
@@ -993,7 +1115,12 @@ def create_gitlab_issue(issue, labels=None, title=None, gitlab_project=None, mil
 
 
 def _upload_screenshot(api, headers, file_url, sudo=None):
-	file_doc = frappe.get_doc("File", {"file_url": file_url})
+	return _upload_file(api, headers, {"file_url": file_url}, sudo)
+
+
+def _upload_file(api, headers, file, sudo=None):
+	"""file: a File's name, or filters that find it"""
+	file_doc = frappe.get_doc("File", file)
 	content = file_doc.get_content()
 	if isinstance(content, str):
 		content = content.encode()
@@ -1124,6 +1251,7 @@ def add_test_evidence(
 	context=None,
 	screenshot=None,
 	status=None,
+	images=None,
 ):
 	"""Post a test result (screenshot + note) as a comment on a GitLab issue and, when a status
 	is chosen, make it the issue's one status label."""
@@ -1153,6 +1281,12 @@ def add_test_evidence(
 		ext, content = shot
 		stamp = frappe.utils.now_datetime().strftime("%Y%m%d-%H%M%S")
 		screenshot_md = _upload_image(api, headers, f"phriend-test-{iid}-{stamp}.{ext}", content)
+	images, image_problems = _decode_images(images)
+	stamp = frappe.utils.now_datetime().strftime("%Y%m%d-%H%M%S")
+	images_md = [
+		_upload_image(api, headers, f"phriend-test-{iid}-{stamp}-{n}.{ext}", content)
+		for n, (ext, content) in enumerate(images, 1)
+	]
 
 	body = _test_markdown(
 		result=result,
@@ -1164,6 +1298,8 @@ def add_test_evidence(
 		screenshot_md=screenshot_md,
 		shot_problem=shot_problem,
 		status=status,
+		images_md=images_md,
+		image_problems=image_problems,
 	)
 	response = requests.post(f"{api}/issues/{iid}/notes", headers=headers, data={"body": body}, timeout=TIMEOUT)
 	_raise_for_gitlab(response, _("comment"))
@@ -1207,7 +1343,10 @@ def _set_status_label(api, headers, iid, status, current_labels):
 	return None
 
 
-def _test_markdown(result, title, comment, route, page_url, context, screenshot_md, shot_problem, status=None):
+def _test_markdown(
+	result, title, comment, route, page_url, context, screenshot_md, shot_problem, status=None,
+	images_md=(), image_problems=(),
+):
 	lines = [f"### {TEST_HEADINGS[result]}: {' '.join(title.split())}", ""]
 	if status:
 		lines += [f"**Status → {status}**", ""]
@@ -1217,6 +1356,10 @@ def _test_markdown(result, title, comment, route, page_url, context, screenshot_
 		lines += [screenshot_md, ""]
 	elif shot_problem:
 		lines += [f"_The screenshot could not be added: {shot_problem}_", ""]
+	for image_md in images_md:
+		lines += [image_md, ""]
+	for problem in image_problems:
+		lines += [f"_An image could not be added: {problem}_", ""]
 
 	lines += [
 		f"- Page: {_page_markdown(route, page_url)}",
@@ -1242,13 +1385,17 @@ def _page_markdown(route, page_url):
 	return f"`{route}`" if route else "-"
 
 
-def _issue_markdown(report, screenshot_md):
+def _issue_markdown(report, screenshot_md, images_md=()):
 	if not report.get("phriend_type"):
 		return _plain_issue_markdown(report)
 
 	lines = []
 	if report.get("phriend_comment"):
 		lines += ["## What happened", "", report.phriend_comment, ""]
+
+	validation = phriend_clarify.validation_of(report.get("description"))
+	if validation:
+		lines += [f"## {phriend_clarify.HEADING}", "", *(f"- [ ] {point}" for point in validation), ""]
 
 	lines += ["## Where", ""]
 	if report.get("phriend_ref_doctype"):
@@ -1267,6 +1414,10 @@ def _issue_markdown(report, screenshot_md):
 
 	if screenshot_md:
 		lines += ["## Screenshot", "", screenshot_md, ""]
+	if images_md:
+		lines += ["## Images", ""]
+		for image_md in images_md:
+			lines += [image_md, ""]
 
 	if report.get("phriend_context"):
 		lines += [

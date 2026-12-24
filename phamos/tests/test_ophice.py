@@ -85,10 +85,12 @@ class OphicePresenceTestCase(FrappeTestCase):
 	def setUp(self):
 		frappe.set_user("Administrator")
 		frappe.cache.delete_value(ophice.PRESENCE_CACHE_KEY)
+		frappe.cache.delete_value(ophice.VIEW_CACHE_KEY)
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
 		frappe.cache.delete_value(ophice.PRESENCE_CACHE_KEY)
+		frappe.cache.delete_value(ophice.VIEW_CACHE_KEY)
 		frappe.db.rollback()
 
 	def _put(self, user, x, y, age=0):
@@ -97,10 +99,13 @@ class OphicePresenceTestCase(FrappeTestCase):
 		)
 
 	def test_heartbeat_joins_and_publishes(self):
+		# Someone whose map shows the spot (#2432: only maps that show it get it).
+		ophice._store_view("viewer@example.com", (0, 0, 0, 0))
 		with patch.object(ophice.frappe, "publish_realtime") as publish:
 			chip = ophice.heartbeat(4, 5)
 		self.assertEqual((chip["user"], chip["x"], chip["y"]), ("Administrator", 4.0, 5.0))
 		self.assertEqual(publish.call_args.args[0], ophice.EVENT_PRESENCE)
+		self.assertEqual(publish.call_args.kwargs["user"], "viewer@example.com")
 		self.assertIn("Administrator", {c["user"] for c in ophice._online()})
 
 	def test_others_online_but_not_me_and_not_stale(self):
@@ -115,6 +120,7 @@ class OphicePresenceTestCase(FrappeTestCase):
 		self.assertIsNone(frappe.cache.hget(ophice.PRESENCE_CACHE_KEY, "gone@example.com"))
 
 	def test_move_needs_presence_and_is_clamped(self):
+		ophice._store_view("viewer@example.com", (0, 0, 9, 9))
 		with patch.object(ophice.frappe, "publish_realtime") as publish:
 			self.assertIsNone(ophice.move(3, 3))
 			publish.assert_not_called()
@@ -164,6 +170,9 @@ class OphicePresenceTestCase(FrappeTestCase):
 	def test_reload_spot_stays_out_of_spaces(self):
 		# Review of !1349: the free spot must not put me into a meeting space I did not walk into.
 		frappe.db.delete(ophice.AREA_DOCTYPE)
+		# Spaces too (#2436): areas lie inside them; rolled back like the areas.
+		frappe.db.delete("Ophice Space Owner")
+		frappe.db.delete("Ophice Space")
 		frappe.get_doc(
 			{"doctype": ophice.AREA_DOCTYPE, "title": "Room", "kind": "Meeting", "x": 9, "y": 7, "width": 6, "height": 3}
 		).insert(ignore_permissions=True)
@@ -201,6 +210,152 @@ class OphicePresenceTestCase(FrappeTestCase):
 			ophice.heartbeat(1, 1)
 
 
+class OphiceRegionTestCase(FrappeTestCase):
+	"""#2432: the map gets the areas and chips near its view, moves reach only the maps that show them."""
+
+	def setUp(self):
+		frappe.set_user("Administrator")
+		frappe.cache.delete_value(ophice.PRESENCE_CACHE_KEY)
+		frappe.cache.delete_value(ophice.VIEW_CACHE_KEY)
+		frappe.cache.delete_value(f"phamos_ophice_moves:{frappe.session.user}")
+		# A big world: 6 × 4 regions of 20 tiles.
+		self.patches = [
+			patch.object(ophice, "_grid", return_value=(120, 80)),
+			patch.object(ophice, "_cols", return_value=120),
+			patch.object(ophice, "_rows", return_value=80),
+			patch.object(ophice, "_away_offline", return_value=[]),
+			patch.dict(frappe.conf, {ophice.DUMMIES_CONF_KEY: None}),
+			# The site's own areas are closed to the made-up viewers here (#2442): not what this tests.
+			patch.object(ophice.access, "closed_areas", return_value=[]),
+		]
+		for p in self.patches:
+			p.start()
+
+	def tearDown(self):
+		for p in self.patches:
+			p.stop()
+		frappe.set_user("Administrator")
+		frappe.cache.delete_value(ophice.PRESENCE_CACHE_KEY)
+		frappe.cache.delete_value(ophice.VIEW_CACHE_KEY)
+		frappe.db.rollback()
+
+	def _put(self, user, x, y):
+		frappe.cache.hset(
+			ophice.PRESENCE_CACHE_KEY, user, {"user": user, "full_name": user, "user_image": "", "x": x, "y": y, "ts": ophice.time.time()}
+		)
+
+	def _area(self, title, x, y, kind="Meeting"):
+		frappe.get_doc(
+			{"doctype": ophice.AREA_DOCTYPE, "title": title, "kind": kind, "x": x, "y": y, "width": 4, "height": 3}
+		).insert(ignore_permissions=True)
+
+	def _sent(self, publish):
+		return sorted((c.kwargs.get("user"), c.args[0]) for c in publish.call_args_list)
+
+	def test_get_space_sends_only_what_is_near_the_view(self):
+		frappe.db.delete(ophice.AREA_DOCTYPE)
+		# Areas lie inside spaces (#2436): the first one makes "phamos office" over the whole
+		# 120 × 80 world. Rolled back like the areas.
+		frappe.db.delete("Ophice Space Owner")
+		frappe.db.delete("Ophice Space")
+		self._area("Near", 5, 5)
+		self._area("Edge", 38, 30)  # starts in region (1, 1), the margin around the view
+		self._area("Far", 60, 60)
+		self._area("Start far away", 100, 70, kind="Start")  # every map needs the start space
+		self._put("near@example.com", 30, 30)
+		self._put("far@example.com", 45, 10)
+		self._put("below@example.com", 10, 70)
+		space = ophice.get_space(view=json.dumps({"x0": 0, "y0": 0, "x1": 10, "y1": 10}))
+		# The view lies in region (0, 0); one region around it: tiles 0–39.
+		self.assertEqual(space["regions"], [0, 0, 1, 1])
+		self.assertEqual(space["region_size"], ophice.REGION_SIZE)
+		self.assertEqual({o["user"] for o in space["others"]}, {"near@example.com"})
+		self.assertEqual({a.title for a in space["areas"]}, {"Near", "Edge", "Start far away"})
+		# The view is kept, so moves there reach me.
+		self.assertEqual(ophice._viewers()["Administrator"], (0, 0, 1, 1))
+
+	def test_get_space_without_view_takes_the_regions_around_my_chip(self):
+		frappe.cache.hset(ophice.LAST_SEEN_CACHE_KEY, frappe.session.user, ophice.time.time())
+		ophice.save_my_position(70, 50)  # region (3, 2)
+		self._put("someone@example.com", 75, 55)
+		self._put("far@example.com", 5, 5)
+		space = ophice.get_space()
+		self.assertEqual(space["regions"], [2, 1, 4, 3])
+		self.assertEqual([o["user"] for o in space["others"]], ["someone@example.com"])
+
+	def test_get_regions_loads_another_part_and_keeps_the_view(self):
+		self._put("far@example.com", 110, 75)
+		result = ophice.get_regions({"x0": 100, "y0": 60, "x1": 119, "y1": 79})
+		self.assertEqual(result["regions"], [4, 2, 5, 3])
+		self.assertEqual([o["user"] for o in result["others"]], ["far@example.com"])
+		self.assertEqual(ophice._viewers()["Administrator"], (4, 2, 5, 3))
+		with self.assertRaises(frappe.ValidationError):
+			ophice.get_regions({"x0": 5, "y0": 5, "x1": 1, "y1": 1})
+		with self.assertRaises(frappe.ValidationError):
+			ophice.get_regions("not json")
+
+	def test_view_is_clamped_to_the_grid(self):
+		self.assertEqual(ophice._parse_view({"x0": -50, "y0": -50, "x1": 9999, "y1": 9999}), (0, 0, 5, 3))
+		self.assertIsNone(ophice._parse_view({"x0": "nan", "y0": 0, "x1": 1, "y1": 1}))
+		self.assertIsNone(ophice._parse_view({"x0": 0}))
+
+	def test_move_reaches_only_maps_that_show_it(self):
+		ophice.heartbeat(10, 5)
+		ophice._store_view("here@example.com", (0, 0, 1, 1))
+		ophice._store_view("far@example.com", (4, 0, 5, 3))
+		with patch.object(ophice.frappe, "publish_realtime") as publish:
+			ophice.move(12, 5)
+		self.assertEqual(self._sent(publish), [("here@example.com", ophice.EVENT_MOVE)])
+
+	def test_move_across_a_border_reaches_both_regions(self):
+		ophice.heartbeat(39, 5)  # region (1, 0)
+		ophice._store_view("west@example.com", (0, 0, 1, 3))
+		ophice._store_view("east@example.com", (2, 0, 3, 3))
+		ophice._store_view("far@example.com", (5, 0, 5, 3))
+		with patch.object(ophice.frappe, "publish_realtime") as publish:
+			ophice.move(41, 5)  # region (2, 0)
+		# The west map sees the step out; the east map gets the whole chip (it had not had it).
+		self.assertEqual(
+			self._sent(publish), [("east@example.com", ophice.EVENT_PRESENCE), ("west@example.com", ophice.EVENT_MOVE)]
+		)
+		arrival = next(c.args[1] for c in publish.call_args_list if c.kwargs["user"] == "east@example.com")
+		self.assertEqual((arrival["user"], arrival["x"], arrival["y"]), ("Administrator", 41.0, 5.0))
+		self.assertIn("full_name", arrival)
+
+	def test_heartbeat_reaches_only_maps_that_show_it_and_keeps_a_view(self):
+		ophice._store_view("here@example.com", (0, 0, 1, 1))
+		ophice._store_view("far@example.com", (4, 2, 5, 3))
+		with patch.object(ophice.frappe, "publish_realtime") as publish:
+			ophice.heartbeat(10, 10)
+		self.assertEqual(self._sent(publish), [("here@example.com", ophice.EVENT_PRESENCE)])
+		# A page that never sent a view (from before #2432) gets the regions around its chip.
+		self.assertEqual(ophice._viewers()["Administrator"], (0, 0, 1, 1))
+
+	def test_closed_tabs_drop_out(self):
+		ophice._store_view("gone@example.com", (0, 0, 5, 3))
+		entry = frappe.cache.hget(ophice.VIEW_CACHE_KEY, "gone@example.com")
+		frappe.cache.hset(ophice.VIEW_CACHE_KEY, "gone@example.com", {**entry, "ts": entry["ts"] - ophice.VIEW_TTL - 1})
+		self.assertNotIn("gone@example.com", ophice._viewers())
+		ophice.heartbeat(1, 1)
+		with patch.object(ophice.frappe, "publish_realtime"):
+			ophice.leave()
+		self.assertNotIn("Administrator", ophice._viewers())
+
+	def test_guest_moves_go_by_region_too(self):
+		from phamos.api import ophice_guest
+
+		entry = {"name": "Visitor"}
+		ophice._store_view("here@example.com", (0, 0, 1, 1))
+		ophice._store_view("far@example.com", (4, 2, 5, 3))
+		with patch.object(ophice.frappe, "publish_realtime") as publish:
+			ophice_guest._put("g1", entry, 5, 5, publish_event=ophice.EVENT_PRESENCE)
+			ophice_guest._put("g1", entry, 6, 5, publish_event=ophice.EVENT_MOVE)
+		self.assertEqual(
+			self._sent(publish), [("here@example.com", ophice.EVENT_MOVE), ("here@example.com", ophice.EVENT_PRESENCE)]
+		)
+		frappe.cache.hdel(ophice.PRESENCE_CACHE_KEY, ophice_guest.GUEST_PREFIX + "g1")
+
+
 @NEEDS_RAVEN
 class OphiceEncounterTestCase(FrappeTestCase):
 	"""Slice 3 (#2056): two chips that meet get a temporary private Raven channel."""
@@ -224,6 +379,9 @@ class OphiceEncounterTestCase(FrappeTestCase):
 		frappe.cache.delete_value(ophice.PRESENCE_CACHE_KEY)
 		# Independent of the site's map: no encounters inside its spaces with a call (rolled back).
 		frappe.db.delete(ophice.AREA_DOCTYPE)
+		# Spaces too (#2436): areas lie inside them; rolled back like the areas.
+		frappe.db.delete("Ophice Space Owner")
+		frappe.db.delete("Ophice Space")
 		self._put(self.A, 5, 5)
 		self._put(self.B, 6, 5)
 		self._put(self.C, 30, 20)
@@ -385,7 +543,7 @@ class OphiceEncounterTestCase(FrappeTestCase):
 		enqueue.assert_not_called()
 
 
-	# --- Burn notice, save, burn (#2057)
+	# --- Keep or burn (#2057): kept unless both burn it
 
 	def _chat(self):
 		"""A opens the encounter with B and writes one message; returns the encounter row."""
@@ -401,13 +559,13 @@ class OphiceEncounterTestCase(FrappeTestCase):
 			frappe.db.exists("Deleted Document", {"deleted_doctype": ("in", ["Raven Message", "Raven Channel", "Ophice Encounter"]), "deleted_name": ("in", [doc.name, doc.raven_channel, *messages])})
 		)
 
-	def test_parting_starts_the_burn_notice_for_both(self):
+	def test_parting_starts_the_countdown_for_both(self):
 		doc = self._chat()
 		with patch.object(ophice.frappe, "publish_realtime") as publish:
 			notice = ophice.part_encounter(doc.name)
 		self.assertEqual(frappe.db.get_value("Ophice Encounter", doc.name, "status"), "Parting")
 		self.assertAlmostEqual(notice["burn_in"], ophice.BURN_SECONDS, delta=2)
-		self.assertEqual((notice["with"], notice["saved_by_me"]), (self.B, False))
+		self.assertEqual((notice["with"], notice["burn_by_me"], notice["burn_by_peer"]), (self.B, False, False))
 		notices = [c for c in publish.call_args_list if c.args[0] == ophice.EVENT_BURN_NOTICE]
 		self.assertEqual({c.kwargs["user"] for c in notices}, {self.A, self.B})
 
@@ -435,43 +593,96 @@ class OphiceEncounterTestCase(FrappeTestCase):
 		self.assertEqual(locked, [ophice._pair_key(self.A, self.B)])
 		self._no_trace(doc, [])
 
-	def test_meeting_again_cancels_the_burn(self):
+	def test_meeting_again_cancels_the_countdown(self):
 		doc = self._chat()
 		ophice.part_encounter(doc.name)
+		ophice.answer_burn(doc.name, 1)
 		again = self._open(self.B, self.A)
 		self.assertEqual(again["encounter"], doc.name)
 		self.assertEqual([m["text"] for m in again["messages"]], ["Lunch?"])
-		self.assertEqual(frappe.db.get_value("Ophice Encounter", doc.name, ["status", "burn_at"]), ("Open", None))
+		self.assertEqual(frappe.db.get_value("Ophice Encounter", doc.name, ["status", "burn_at", "burn_by_a", "burn_by_b"]), ("Open", None, 0, 0))
 
-	def test_one_save_is_not_enough_both_saves_move_into_the_dm(self):
-		doc = self._chat()
-		messages = frappe.get_all("Raven Message", filters={"channel_id": doc.raven_channel}, pluck="name")
-		ophice.part_encounter(doc.name)
-		with patch.object(ophice.frappe, "publish_realtime"):
-			self.assertEqual(ophice.save_encounter(doc.name), {"saved": False})
-			frappe.set_user(self.B)
-			result = ophice.save_encounter(doc.name)
-		self.assertTrue(result["saved"])
-		dm = frappe.get_doc("Raven Channel", result["dm_channel"])
-		self.assertTrue(dm.is_direct_message)
-		moved = frappe.get_all("Raven Message", filters={"channel_id": dm.name}, fields=["name", "owner"])
-		self.assertEqual({(m.name, m.owner) for m in moved}, {(name, self.A) for name in messages})
-		self._no_trace(doc, [])
+	def _messages(self, doc):
+		return frappe.get_all("Raven Message", filters={"channel_id": doc.raven_channel}, pluck="name")
 
-	def test_burn_only_when_due(self):
-		doc = self._chat()
-		messages = frappe.get_all("Raven Message", filters={"channel_id": doc.raven_channel}, pluck="name")
-		ophice.part_encounter(doc.name)
-		ophice.save_encounter(doc.name)  # only one of the two
-		self.assertEqual(ophice.burn_if_due(doc.name), {"burned": False})
+	def _due(self, doc):
 		frappe.db.set_value("Ophice Encounter", doc.name, "burn_at", ophice.add_to_date(ophice.now_datetime(), seconds=-1))
-		with patch.object(ophice.frappe, "publish_realtime"):
-			self.assertEqual(ophice.burn_if_due(doc.name), {"burned": True})
+
+	def _assert_in_dm(self, doc, messages):
+		channel = frappe.db.get_value("Raven Message", messages[0], "channel_id")
+		dm = frappe.get_doc("Raven Channel", channel)
+		self.assertTrue(dm.is_direct_message)
+		self.assertEqual({dm.dm_user_1, dm.dm_user_2}, {self.A, self.B})
+		moved = frappe.get_all("Raven Message", filters={"name": ("in", messages)}, fields=["channel_id", "owner"])
+		self.assertEqual([(m.channel_id, m.owner) for m in moved], [(channel, self.A)] * len(messages))
+		self._no_trace(doc, [])
+		return channel
+
+	def test_one_burn_is_only_a_question_both_delete_it(self):
+		doc = self._chat()
+		messages = self._messages(doc)
+		ophice.part_encounter(doc.name)
+		with patch.object(ophice.frappe, "publish_realtime") as publish:
+			self.assertEqual(ophice.answer_burn(doc.name, 1), {"state": "asked"})
+			asked = {c.kwargs["user"]: c.args[1] for c in publish.call_args_list if c.args[0] == ophice.EVENT_BURN_VOTE}
+			self.assertTrue(asked[self.B]["burn_by_peer"])
+			self.assertFalse(asked[self.B]["burn_by_me"])
+			self.assertTrue(frappe.db.exists("Raven Message", messages[0]))
+			frappe.set_user(self.B)
+			self.assertEqual(ophice.answer_burn(doc.name, 1), {"state": "burned"})
 		self.assertFalse(frappe.db.exists("Raven Message", {"name": ("in", messages)}))
 		self._no_trace(doc, messages)
 
-	def test_scheduler_burns_overdue_and_parts_when_someone_is_gone(self):
+	def test_one_keep_settles_it(self):
+		doc = self._chat()
+		messages = self._messages(doc)
+		ophice.part_encounter(doc.name)
+		with patch.object(ophice.frappe, "publish_realtime"):
+			ophice.answer_burn(doc.name, 1)
+			frappe.set_user(self.B)
+			result = ophice.answer_burn(doc.name, 0)
+		self.assertEqual(result["state"], "kept")
+		self.assertEqual(self._assert_in_dm(doc, messages), result["dm_channel"])
+
+	def test_only_the_two_can_answer(self):
+		doc = self._chat()
+		ophice.part_encounter(doc.name)
+		frappe.set_user(self.C)
+		for burn in (0, 1):
+			with self.assertRaises(frappe.PermissionError):
+				ophice.answer_burn(doc.name, burn)
+
+	def test_kept_when_the_countdown_ends_also_when_one_wanted_to_burn(self):
+		doc = self._chat()
+		messages = self._messages(doc)
+		ophice.part_encounter(doc.name)
+		ophice.answer_burn(doc.name, 1)  # only one of the two
+		self.assertEqual(ophice.finish_if_due(doc.name), {"done": False})
+		self._due(doc)
+		with patch.object(ophice.frappe, "publish_realtime"):
+			self.assertEqual(ophice.finish_if_due(doc.name), {"done": True, "state": "kept"})
+		# The other page asks a moment later: settled, and it must not claim which way.
+		self.assertEqual(ophice.finish_if_due(doc.name), {"done": True})
+		self._assert_in_dm(doc, messages)
+
+	def test_a_kept_chat_is_unread_only_for_someone_who_left(self):
+		doc = self._chat()
+		messages = self._messages(doc)
+		ophice.part_encounter(doc.name)
+		frappe.cache.hdel(ophice.PRESENCE_CACHE_KEY, self.B)  # B closed the tab
+		with patch.object(ophice.frappe, "publish_realtime"):
+			ophice.answer_burn(doc.name, 0)
+		dm = self._assert_in_dm(doc, messages)
+		sent = frappe.db.get_value("Raven Message", messages[-1], "creation")
+		visit = lambda user: frappe.db.get_value("Raven Channel Member", {"channel_id": dm, "user_id": user}, "last_visit")
+		self.assertGreaterEqual(visit(self.A), sent)
+		# B's DM: as it was, so the messages after it count as unread.
+		frappe.db.set_value("Raven Channel Member", {"channel_id": dm, "user_id": self.B}, "last_visit", ophice.add_to_date(sent, seconds=-5))
+		self.assertEqual(ophice._up_to_date(dm, (self.B,)), [])
+
+	def test_scheduler_keeps_overdue_and_parts_when_someone_is_gone(self):
 		overdue = self._chat()
+		messages = self._messages(overdue)
 		ophice.part_encounter(overdue.name)
 		frappe.db.set_value("Ophice Encounter", overdue.name, "burn_at", ophice.add_to_date(ophice.now_datetime(), seconds=-5))
 		self._put(self.C, 7, 5)
@@ -483,8 +694,121 @@ class OphiceEncounterTestCase(FrappeTestCase):
 			frappe.cache.hdel(ophice.PRESENCE_CACHE_KEY, self.C)  # C closed the tab
 			with patch.object(ophice.frappe.db, "commit"), patch.object(ophice.frappe, "publish_realtime"):
 				ophice.burn_due_encounters()
-		self.assertFalse(frappe.db.exists("Ophice Encounter", overdue.name))
+		self._assert_in_dm(overdue, messages)
 		self.assertEqual(frappe.db.get_value("Ophice Encounter", open_one, "status"), "Parting")
+
+	def test_a_chat_that_cannot_move_is_not_deleted_and_tried_again_later(self):
+		doc = self._chat()
+		messages = self._messages(doc)
+		ophice.part_encounter(doc.name)
+		self._due(doc)
+		frappe.set_user("Administrator")
+		db = ophice.frappe.db
+		with (
+			patch.object(db, "commit"),
+			patch.object(db, "rollback"),
+			patch.object(ophice.frappe, "publish_realtime"),
+			patch.object(ophice.frappe, "log_error") as log,
+			patch.object(ophice, "_keep", side_effect=frappe.ValidationError("no Raven")),
+		):
+			ophice.burn_due_encounters()
+		log.assert_called_once()
+		self.assertEqual(frappe.session.user, "Administrator")
+		self.assertTrue(frappe.db.exists("Raven Message", messages[0]))
+		self.assertGreater(
+			frappe.db.get_value("Ophice Encounter", doc.name, "burn_at"), ophice.add_to_date(ophice.now_datetime(), hours=23)
+		)
+
+	def test_someone_without_raven_loses_no_chat(self):
+		doc = self._chat()
+		messages = self._messages(doc)
+		ophice.part_encounter(doc.name)
+		with patch.object(ophice.frappe, "publish_realtime"):
+			ophice.answer_burn(doc.name, 1)
+			with patch("raven.api.raven_channel.get_raven_user", return_value=None):
+				# A changes their mind, but the chat can't be moved now: still kept, not an error.
+				self.assertEqual(ophice.answer_burn(doc.name, 0), {"state": "kept", "dm_channel": None})
+				self.assertFalse(frappe.local.message_log)
+				# A's "Burn" from before does not count any more: B alone can't delete it.
+				frappe.set_user(self.B)
+				self.assertEqual(ophice.answer_burn(doc.name, 1), {"state": "asked"})
+				self.assertEqual(set(self._messages(doc)), set(messages))
+				# The scheduler can't move it either: again in a day, and no flame until then.
+				self._due(doc)
+				frappe.set_user("Administrator")
+				real_rollback = frappe.db.rollback
+				with (
+					patch.object(frappe.db, "commit"),
+					patch.object(frappe.db, "rollback", side_effect=lambda **kw: real_rollback(**kw) if kw else None),
+					patch.object(ophice.frappe, "log_error"),
+				):
+					ophice.burn_due_encounters()
+			self.assertEqual(set(self._messages(doc)), set(messages))
+			self.assertEqual(frappe.db.get_value("Ophice Encounter", doc.name, ["burn_by_a", "burn_by_b"]), (0, 0))
+			self.assertEqual(ophice._my_notices(self.B), [])
+			# Raven is back: the next try moves it.
+			self._due(doc)
+			with patch.object(frappe.db, "commit"):
+				ophice.burn_due_encounters()
+		self._assert_in_dm(doc, messages)
+
+	def test_a_deadlock_while_keeping_leaves_it_to_the_scheduler(self):
+		doc = self._chat()
+		messages = self._messages(doc)
+		ophice.part_encounter(doc.name)
+		with (
+			patch.object(ophice.frappe, "publish_realtime"),
+			patch.object(ophice, "_keep", side_effect=frappe.QueryDeadlockError("deadlock")),
+			# MariaDB has dropped the savepoint: rolling back to it would fail.
+			patch.object(frappe.db, "rollback", side_effect=AssertionError),
+		):
+			self.assertEqual(ophice.answer_burn(doc.name, 0)["state"], "kept")
+		self.assertEqual(set(self._messages(doc)), set(messages))
+		self.assertLessEqual(frappe.db.get_value("Ophice Encounter", doc.name, "burn_at"), ophice.now_datetime())
+
+	def test_a_message_sent_while_the_other_parts_is_not_lost(self):
+		# The parting page's transaction began before the message: its plain read finds none.
+		doc = self._chat()
+		messages = self._messages(doc)
+		with patch.object(ophice.frappe.db, "exists", return_value=None), patch.object(ophice, "_burn") as burn:
+			ophice._start_parting(doc)
+		burn.assert_not_called()
+		self.assertEqual(set(self._messages(doc)), set(messages))
+		self.assertEqual(frappe.db.get_value("Ophice Encounter", doc.name, "status"), "Parting")
+
+	def test_sending_waits_for_the_other_page_to_part(self):
+		encounter = self._open(self.A, self.B)["encounter"]
+		doc = frappe.db.get_value("Ophice Encounter", encounter, ophice.ENCOUNTER_FIELDS, as_dict=True)
+		with patch.object(ophice, "_lock_pair", side_effect=lambda key: ophice._burn(doc, silent=True)):
+			# Told so, instead of a message in a channel that no longer exists.
+			with self.assertRaisesRegex(frappe.ValidationError, "This chat has ended."):
+				ophice.send_encounter_message(encounter, "Lunch?")
+		self.assertEqual(self._messages(doc), [])
+
+	def test_a_page_from_before_the_change_never_deletes(self):
+		"""Production's old page (Save, 60 seconds) until it is reloaded."""
+		doc = self._chat()
+		messages = self._messages(doc)
+		ophice.part_encounter(doc.name)
+		ophice.answer_burn(doc.name, 1)
+		frappe.set_user(self.B)
+		self.assertEqual(ophice.burn_if_due(doc.name), {"burned": False})
+		self._due(doc)
+		with patch.object(ophice.frappe, "publish_realtime") as publish:
+			self.assertEqual(ophice.burn_if_due(doc.name), {"burned": False})
+		# The event the old page knows: it says "Kept" instead of waiting at 0:00.
+		self.assertEqual({c.kwargs["user"] for c in publish.call_args_list if c.args[0] == "ophice_saved"}, {self.A, self.B})
+		self.assertEqual(ophice.burn_if_due(doc.name), {"burned": False})
+		self._assert_in_dm(doc, messages)
+
+	def test_save_on_a_page_from_before_the_change_keeps(self):
+		doc = self._chat()
+		messages = self._messages(doc)
+		ophice.part_encounter(doc.name)
+		with patch.object(ophice.frappe, "publish_realtime"):
+			result = ophice.save_encounter(doc.name)
+		self.assertTrue(result["saved"])
+		self.assertEqual(self._assert_in_dm(doc, messages), result["dm_channel"])
 
 	def test_leaving_locks_pairs_in_one_order(self):
 		# Review of !1349: a request locking several pairs takes them sorted by pair key, so two
@@ -608,7 +932,8 @@ class OphiceBackgroundTestCase(FrappeTestCase):
 		with (
 			patch.object(ophice.frappe, "publish_realtime"),
 			patch.object(ophice, "_require_map_editor"),
-			patch.object(ophice, "_areas", return_value=[]),  # the site's own areas must not block shrinking
+			patch.object(ophice, "_land_areas", return_value=[]),  # the site's own areas must not block shrinking
+			patch.object(ophice.ophice_spaces, "land_spaces", return_value=[]),  # nor its spaces (#2436, #2439)
 		):
 			ophice._store_background(self._png(), "map.png")
 			ophice.set_background_layout(0, 2, 1, 30, 1.5)
@@ -698,9 +1023,13 @@ class OphiceAreaTestCase(FrappeTestCase):
 	def test_save_reads_the_room_from_the_url_and_shows_in_the_space(self):
 		name = ophice.save_area("Standup", " https://meet.systemli.org/FullTimeDefencesRejectOverly ", 2, 3, 4, 2)
 		area = next(a for a in ophice.get_space()["areas"] if a.name == name)
-		self.assertEqual((area.jitsi_domain, area.jitsi_room), ("meet.systemli.org", "FullTimeDefencesRejectOverly"))
+		# The room stays on the server (#2445): the map says there is a call, not its name.
+		self.assertEqual((area.jitsi_domain, area.has_call), ("meet.systemli.org", 1))
+		self.assertNotIn("jitsi_room", area)
 		self.assertEqual((area.x, area.y, area.width, area.height), (2, 3, 4, 2))
-		self.assertEqual(area.meeting_url, "https://meet.systemli.org/FullTimeDefencesRejectOverly")
+		stored = frappe.db.get_value("Ophice Area", name, ["jitsi_room", "meeting_url"], as_dict=True)
+		self.assertEqual(stored.jitsi_room, "FullTimeDefencesRejectOverly")
+		self.assertEqual(stored.meeting_url, "https://meet.systemli.org/FullTimeDefencesRejectOverly")
 
 	def test_an_old_meet_jit_si_link_keeps_its_room_on_the_site_server(self):
 		"""#2108: meet.jit.si links still work; only the server changes."""
@@ -783,6 +1112,9 @@ class OphiceAreaTestCase(FrappeTestCase):
 	def test_every_area_gets_its_own_color(self):
 		# Independent of the spaces on the site's map (rolled back in tearDown).
 		frappe.db.delete(ophice.AREA_DOCTYPE)
+		# Spaces too (#2436): areas lie inside them; rolled back like the areas.
+		frappe.db.delete("Ophice Space Owner")
+		frappe.db.delete("Ophice Space")
 		hues = []
 		for i in range(5):
 			name = ophice.save_area(f"Room {i}", f"https://meet.jit.si/ColorRoom{i}", i * 3, 0, 2, 2)
@@ -858,7 +1190,9 @@ class OphiceStatusTestCase(FrappeTestCase):
 		ophice.save_my_position(4, 5)
 		ophice.set_status("away", "Lunch", self._in(hours=1))
 		frappe.set_user("Administrator")
-		chips = [c for c in ophice.get_space()["others"] if c["user"] == self.USER]
+		# A view over the whole map (#2432: only chips near the view come).
+		everything = {"x0": 0, "y0": 0, "x1": ophice._cols(), "y1": ophice._rows()}
+		chips = [c for c in ophice.get_space(view=everything)["others"] if c["user"] == self.USER]
 		self.assertEqual(len(chips), 1)
 		self.assertTrue(chips[0]["offline"])
 		self.assertEqual(chips[0]["status"]["note"], "Lunch")
@@ -933,7 +1267,8 @@ class OphiceAreaChatTestCase(_OphiceRoomBase):
 
 	def _grace_over(self, batch):
 		frappe.db.set_value(ophice.BATCH_DOCTYPE, batch.name, "grace_until", ophice.add_to_date(ophice.now_datetime(), minutes=-1))
-		ophice._settle_batches()
+		with patch.object(frappe.db, "commit"):  # one per row; the test rolls back
+			ophice._settle_batches()
 
 	def test_batch_has_everyone_inside_and_only_people_inside_may_read(self):
 		area = self._area("Saved")
@@ -949,6 +1284,109 @@ class OphiceAreaChatTestCase(_OphiceRoomBase):
 		self.assertEqual(self._recipients(), {self.A, self.B})
 		channel = frappe.db.get_value(ophice.BATCH_DOCTYPE, chat["batches"][0]["name"], "raven_channel")
 		self.assertTrue(frappe.db.exists("Raven Message", {"channel_id": channel}))
+
+	def test_locking_the_running_batch_stays_in_its_area(self):
+		"""#2453: the locking read uses the area index, so it never locks another area's batches."""
+		area, batch = self._meeting("Saved")
+		with patch.object(frappe.db, "sql", wraps=frappe.db.sql) as sql:
+			self.assertEqual(ophice._running_batch_name(area, for_update=True), batch.name)
+		locking = [str(c.args[0]) for c in sql.call_args_list if "FOR UPDATE" in str(c.args[0]).upper()]
+		self.assertEqual(len(locking), 1)
+		self.assertRegex(locking[0], r"FORCE INDEX \(`area(_index)?`\)")
+		self.assertNotIn("ORDER BY", locking[0].upper())
+
+	def _lose_one_deadlock(self, inner, call):
+		"""Run `call` while the function `inner` of ophice loses a deadlock once. Only what the
+		request wrote is undone, not the test's own data."""
+		original, rollback, failed = getattr(ophice, inner), frappe.db.rollback, []
+
+		def lose_once(*args, **kwargs):
+			if not failed:
+				failed.append(1)
+				raise frappe.QueryDeadlockError
+			return original(*args, **kwargs)
+
+		frappe.db.savepoint("before_request")
+		with (
+			patch.object(ophice, inner, side_effect=lose_once),
+			patch.object(frappe.db, "rollback", side_effect=lambda: rollback(save_point="before_request")),
+		):
+			result = call()
+		self.assertTrue(failed)
+		return result
+
+	def test_requests_survive_a_deadlock_without_doing_things_twice(self):
+		"""#2453: lost after the writes, run again: one batch, one channel, one message."""
+		area = self._area("Saved")
+		self._put(self.A, 1, 1)
+		self._put(self.B, 2, 2)
+		channels = frappe.db.count("Raven Channel")
+		chat = self._lose_one_deadlock("_batch_row", lambda: ophice.get_area_chat(area))
+		self.assertEqual(len(chat["batches"]), 1)
+		self.assertEqual(frappe.db.count(ophice.BATCH_DOCTYPE, {"area": area}), 1)
+		self.assertEqual(frappe.db.count("Raven Channel"), channels + 1)
+		message = self._lose_one_deadlock("_message_row", lambda: ophice.send_area_message(area, "Once"))
+		channel = frappe.db.get_value(ophice.BATCH_DOCTYPE, message["batch"], "raven_channel")
+		self.assertEqual(
+			frappe.db.count("Raven Message", {"channel_id": channel, "text": ("like", "%Once%")}), 1
+		)
+		position = self._lose_one_deadlock("_clamp", lambda: ophice.save_my_position(2, 3))
+		self.assertEqual(position, {"x": 2.0, "y": 3.0})
+
+	def test_failed_grace_end_does_not_let_one_vote_burn_a_kept_chat(self):
+		"""#2453: the grace time decides first that the chat is kept. When that step loses a
+		deadlock, the vote waits for the next run instead of burning with one vote."""
+		area, batch = self._meeting("Saved")
+		self._empty(area)
+		past = ophice.add_to_date(ophice.now_datetime(), minutes=-1)
+		frappe.db.set_value(ophice.BATCH_DOCTYPE, batch.name, {"grace_until": past, "vote_until": past})
+		voter = frappe.db.get_value("Ophice Chat Batch Participant", {"parent": batch.name, "user": self.A})
+		frappe.db.set_value("Ophice Chat Batch Participant", voter, "vote", "Burn")
+		area_of, failed = ophice._area, []
+
+		def lose_once(name):
+			if not failed:
+				failed.append(name)
+				raise frappe.QueryDeadlockError
+			return area_of(name)
+
+		with (
+			patch.object(frappe.db, "commit"),
+			patch.object(frappe.db, "rollback"),
+			patch.object(ophice, "_area", side_effect=lose_once),
+		):
+			ophice._settle_batches()
+		self.assertEqual(frappe.db.get_value(ophice.BATCH_DOCTYPE, batch.name, "status"), "Ending")
+		self.assertEqual(failed, [area])
+		with patch.object(frappe.db, "commit"):
+			ophice._settle_batches()
+		self.assertEqual(frappe.db.get_value(ophice.BATCH_DOCTYPE, batch.name, "status"), "Kept")
+
+	def test_vote_opened_again_during_the_run_is_not_decided(self):
+		"""#2453: the list of due votes is read once; a newer vote on the same chat gets its time."""
+		_area, batch = self._meeting("Saved")
+		voter = frappe.db.get_value("Ophice Chat Batch Participant", {"parent": batch.name, "user": self.A})
+		frappe.db.set_value("Ophice Chat Batch Participant", voter, "vote", "Burn")
+		tomorrow = ophice.add_to_date(ophice.now_datetime(), days=1)
+		frappe.db.set_value(ophice.BATCH_DOCTYPE, batch.name, "vote_until", tomorrow)
+		get_all = frappe.get_all
+
+		def stale_list(doctype, *args, **kwargs):
+			if doctype == ophice.BATCH_DOCTYPE and "vote_until" in (kwargs.get("filters") or {}):
+				return [batch.name]
+			return get_all(doctype, *args, **kwargs)
+
+		with patch.object(frappe.db, "commit"), patch.object(frappe, "get_all", side_effect=stale_list):
+			ophice._settle_batches()
+		self.assertTrue(frappe.db.exists(ophice.BATCH_DOCTYPE, batch.name))
+
+	def test_locking_read_finds_the_newest_running_batch(self):
+		area, batch = self._meeting("Saved")
+		older = frappe.copy_doc(batch).insert(ignore_permissions=True)
+		frappe.db.set_value(ophice.BATCH_DOCTYPE, older.name, "creation", "2020-01-01", update_modified=False)
+		self.assertEqual(ophice._running_batch_name(area, for_update=True), batch.name)
+		frappe.db.set_value(ophice.BATCH_DOCTYPE, {"area": area}, "status", "Kept")
+		self.assertIsNone(ophice._running_batch_name(area, for_update=True))
 
 	def test_grace_time_continues_the_batch_and_saved_mode_keeps_it(self):
 		area, batch = self._meeting("Saved")
@@ -1023,7 +1461,8 @@ class OphiceAreaChatTestCase(_OphiceRoomBase):
 		frappe.set_user(self.A)
 		ophice.vote_batch(batch.name, "Burn")
 		frappe.db.set_value(ophice.BATCH_DOCTYPE, batch.name, "vote_until", ophice.add_to_date(ophice.now_datetime(), minutes=-1))
-		ophice._settle_batches()
+		with patch.object(frappe.db, "commit"):  # one per row; the test rolls back
+			ophice._settle_batches()
 		self.assertFalse(frappe.db.exists(ophice.BATCH_DOCTYPE, batch.name))
 
 	def test_timeline_shows_who_joined_and_left(self):
@@ -1069,6 +1508,15 @@ class OphicePeopleTestCase(_OphiceRoomBase):
 		self.assertTrue(a["online"])
 		self.assertTrue(a["hidden"])
 		self.assertEqual(a["area"], "")
+
+	def test_only_people_online_are_sent(self):
+		"""#2448: no list of everyone; someone offline is found with search_people instead."""
+		frappe.set_user(self.B)
+		self.assertIn(self.A, {p["user"] for p in ophice.get_people()["people"]})
+		frappe.cache.hdel(ophice.PRESENCE_CACHE_KEY, self.A)
+		users = {p["user"] for p in ophice.get_people()["people"]}
+		self.assertNotIn(self.A, users)
+		self.assertIn(self.B, users)  # me, online or not
 
 	def test_chat_options_and_new_dm(self):
 		frappe.set_user(self.A)
@@ -1217,12 +1665,16 @@ class OphiceStartSpaceTestCase(_OphiceRoomBase):
 		frappe.cache.hdel(ophice.LAST_SEEN_CACHE_KEY, self.A)
 		# Independent of the spaces on the site's map; the rollback in tearDown brings them back.
 		frappe.db.delete(ophice.AREA_DOCTYPE)
+		# Spaces too (#2436): areas lie inside them; rolled back like the areas.
+		frappe.db.delete("Ophice Space Owner")
+		frappe.db.delete("Ophice Space")
 		frappe.set_user(self.A)
 		self.start = ophice.save_area("Entrance", "", 20, 10, 3, 2, kind="Start")
 
 	def tearDown(self):
 		frappe.cache.hdel(ophice.LAST_SEEN_CACHE_KEY, self.A)
 		frappe.cache.delete_value(ophice._beam_key(self.A))
+		frappe.cache.hdel(ophice.VIEW_CACHE_KEY, "watcher@example.com")
 		super().tearDown()
 
 	def _inside_start(self, me):
@@ -1239,7 +1691,8 @@ class OphiceStartSpaceTestCase(_OphiceRoomBase):
 		first = ophice.get_space()
 		self.assertTrue(first["beam_in"])
 		self.assertTrue(self._inside_start(first["me"]))
-		# The first heartbeat tells the others to play the beam-in, once.
+		# The first heartbeat tells the others to play the beam-in, once (someone whose map shows it, #2432).
+		ophice._store_view("watcher@example.com", (0, 0, 99, 99))
 		ophice.heartbeat(first["me"]["x"], first["me"]["y"])
 		ophice.heartbeat(first["me"]["x"], first["me"]["y"])
 		beams = [
@@ -1337,6 +1790,9 @@ class OphiceGuestAreaTestCase(_OphiceRoomBase):
 		super().setUp()
 		# Independent of the spaces on the site's map; the rollback in tearDown brings them back.
 		frappe.db.delete(ophice.AREA_DOCTYPE)
+		# Spaces too (#2436): areas lie inside them; rolled back like the areas.
+		frappe.db.delete("Ophice Space Owner")
+		frappe.db.delete("Ophice Space")
 		frappe.set_user(self.A)
 
 	def test_one_guest_area_and_many_customer_meeting_areas(self):
@@ -1367,14 +1823,19 @@ class _OphiceGuestBase(_OphiceRoomBase):
 		from phamos.api import ophice_guest
 
 		self.g = ophice_guest
+		# Confined to the guest area: the open floor (#2443) has tests of its own.
+		frappe.db.set_single_value("Ophice Settings", "guests_open_floor", 0)
 		frappe.db.delete(ophice.AREA_DOCTYPE)
+		# Spaces too (#2436): areas lie inside them; rolled back like the areas.
+		frappe.db.delete("Ophice Space Owner")
+		frappe.db.delete("Ophice Space")
 		frappe.set_user(self.A)
 		ophice.save_area("Lobby", "https://jitsi.example.org/Lobby", 10, 10, 4, 3, kind="Guest")
 		frappe.set_user("Guest")
 		frappe.local.ophice_guest_token = None
 
 	# Only the sessions these tests made: real guests on the site stay in (PM tests as a guest).
-	TEST_GUESTS = ("Ada Guest", "Bob Guest")
+	TEST_GUESTS = ("Ada Guest", "Bob Guest", "Cleo Guest")
 
 	def tearDown(self):
 		frappe.local.ophice_guest_token = None
@@ -1445,6 +1906,9 @@ class OphiceGuestEntryTestCase(_OphiceGuestBase):
 
 	def test_no_guest_area_no_entry(self):
 		frappe.db.delete(ophice.AREA_DOCTYPE)
+		# Spaces too (#2436): areas lie inside them; rolled back like the areas.
+		frappe.db.delete("Ophice Space Owner")
+		frappe.db.delete("Ophice Space")
 		with self.assertRaises(frappe.ValidationError):
 			self._enter()
 
@@ -1595,6 +2059,9 @@ class OphiceCockpitSpaceTestCase(_OphiceRoomBase):
 	def setUp(self):
 		super().setUp()
 		frappe.db.delete(ophice.AREA_DOCTYPE)
+		# Spaces too (#2436): areas lie inside them; rolled back like the areas.
+		frappe.db.delete("Ophice Space Owner")
+		frappe.db.delete("Ophice Space")
 		frappe.set_user(self.A)
 
 	def test_cockpit_space_needs_a_known_cockpit_and_may_skip_the_meeting(self):
@@ -1616,6 +2083,13 @@ class OphiceCockpitSpaceTestCase(_OphiceRoomBase):
 		self.assertFalse(ophice.get_space()["auto_cockpit"])
 		ophice.set_auto_cockpit(1)
 		self.assertTrue(ophice.get_space()["auto_cockpit"])
+
+	def test_switch_off_the_timer_reminders(self):
+		self.assertTrue(ophice.get_space()["timer_reminders"])
+		ophice.set_timer_reminders(0)
+		self.assertFalse(ophice.get_space()["timer_reminders"])
+		ophice.set_timer_reminders(1)
+		self.assertTrue(ophice.get_space()["timer_reminders"])
 
 
 class OphiceStartPageTestCase(FrappeTestCase):
@@ -1787,19 +2261,20 @@ class OphiceGuestReviewTestCase(_OphiceGuestBase):
 
 
 class OphiceServerReviewTestCase(_OphiceRoomBase):
-	"""Fixes from the review of the develop release: saves racing the countdown, kept chats, the
+	"""Fixes from the review of the develop release: answers racing the countdown, kept chats, the
 	scheduler, threads."""
 
-	def test_a_save_that_raced_the_countdown_is_saved_not_burned(self):
-		doc = frappe._dict(saved_by_a=1, saved_by_b=1, user_a=self.A, user_b=self.B)
-		with patch.object(ophice, "_save") as save, patch.object(ophice, "_burn") as burn:
-			self.assertEqual(ophice._burn_or_save(doc), "saved")
-			save.assert_called_once()
-			burn.assert_not_called()
-		doc.saved_by_b = 0
-		with patch.object(ophice, "_save") as save, patch.object(ophice, "_burn") as burn:
-			self.assertEqual(ophice._burn_or_save(doc), "burned")
+	def test_two_burns_that_raced_the_countdown_burn(self):
+		doc = frappe._dict(burn_by_a=1, burn_by_b=1, user_a=self.A, user_b=self.B)
+		with patch.object(ophice, "_keep") as keep, patch.object(ophice, "_burn") as burn:
+			self.assertEqual(ophice._finish(doc), "burned")
 			burn.assert_called_once()
+			keep.assert_not_called()
+		doc.burn_by_b = 0
+		with patch.object(ophice, "_keep") as keep, patch.object(ophice, "_burn") as burn:
+			self.assertEqual(ophice._finish(doc), "kept")
+			keep.assert_called_once()
+			burn.assert_not_called()
 
 	def test_one_burn_vote_and_silence_keep_an_old_chat(self):
 		frappe.set_user(self.A)
@@ -1812,7 +2287,8 @@ class OphiceServerReviewTestCase(_OphiceRoomBase):
 		frappe.db.set_value(
 			ophice.BATCH_DOCTYPE, name, "vote_until", ophice.add_to_date(ophice.now_datetime(), minutes=-1)
 		)
-		ophice._settle_batches()
+		with patch.object(frappe.db, "commit"):  # one per row; the test rolls back
+			ophice._settle_batches()
 		self.assertTrue(frappe.db.exists(ophice.BATCH_DOCTYPE, name))
 		self.assertFalse(frappe.db.get_value(ophice.BATCH_DOCTYPE, name, "vote_until"))
 
@@ -1824,7 +2300,7 @@ class OphiceServerReviewTestCase(_OphiceRoomBase):
 				raise frappe.DoesNotExistError("gone meanwhile")
 			done.append(row)
 
-		with patch.object(ophice.frappe, "log_error") as logged:
+		with patch.object(ophice.frappe, "log_error") as logged, patch.object(frappe.db, "commit"):
 			ophice._each([1, 2, 3], step, "test")
 		self.assertEqual(done, [1, 3])
 		logged.assert_called_once()
@@ -1864,6 +2340,9 @@ class OphiceAreaJitsiTestCase(FrappeTestCase):
 
 	def test_untrusted_server_refused_in_desk(self):
 		frappe.db.delete(ophice.AREA_DOCTYPE)
+		# Spaces too (#2436): areas lie inside them; rolled back like the areas.
+		frappe.db.delete("Ophice Space Owner")
+		frappe.db.delete("Ophice Space")
 		doc = frappe.get_doc(
 			{
 				"doctype": ophice.AREA_DOCTYPE,
@@ -1889,6 +2368,9 @@ class OphicePhriendPlaceTestCase(_OphiceRoomBase):
 	def setUp(self):
 		super().setUp()
 		frappe.db.delete(ophice.AREA_DOCTYPE)
+		# Spaces too (#2436): areas lie inside them; rolled back like the areas.
+		frappe.db.delete("Ophice Space Owner")
+		frappe.db.delete("Ophice Space")
 
 	def test_one_place_without_meeting(self):
 		frappe.set_user(self.A)  # map editor
@@ -1930,6 +2412,9 @@ class OphiceFlagTestCase(FrappeTestCase):
 		frappe.set_user("Administrator")
 		frappe.db.delete("DefaultValue", {"defkey": ophice.FLAG_KEY})
 		frappe.db.delete(ophice.AREA_DOCTYPE)
+		# Spaces too (#2436): areas lie inside them; rolled back like the areas.
+		frappe.db.delete("Ophice Space Owner")
+		frappe.db.delete("Ophice Space")
 		self.other = "flag-tester@example.com"
 		if not frappe.db.exists("User", self.other):
 			frappe.get_doc(
@@ -2007,3 +2492,66 @@ class OphiceFlagTestCase(FrappeTestCase):
 			ophice.set_my_flag(1, 1)
 		with self.assertRaises(frappe.PermissionError):
 			ophice.take_down_my_flag()
+
+
+class OphiceDeadlockTestCase(FrappeTestCase):
+	"""#2453: a request or scheduler row that loses a deadlock does not fail for the user."""
+
+	def _failing(self, times):
+		calls = []
+
+		@ophice._retry_deadlock
+		def request(area):
+			calls.append(area)
+			if len(calls) <= times:
+				raise frappe.QueryDeadlockError
+			return "done"
+
+		return request, calls
+
+	def test_request_runs_again_after_a_deadlock(self):
+		request, calls = self._failing(ophice.DEADLOCK_RETRIES)
+		with patch.object(frappe.db, "rollback") as rollback:
+			self.assertEqual(request("A1"), "done")
+		self.assertEqual(calls, ["A1"] * 3)
+		self.assertEqual(rollback.call_count, 2)
+
+	def test_request_gives_up_after_the_retries(self):
+		request, calls = self._failing(99)
+		with patch.object(frappe.db, "rollback"), self.assertRaises(frappe.QueryDeadlockError):
+			request("A1")
+		self.assertEqual(len(calls), ophice.DEADLOCK_RETRIES + 1)
+
+	def test_retried_endpoints_keep_their_arguments(self):
+		for endpoint, args in (
+			(ophice.get_area_chat, {"area": 1}),
+			(ophice.send_area_message, {"area": 1, "text": 2}),
+			(ophice.save_my_position, {"x": 1, "y": 2}),
+		):
+			self.assertEqual(frappe.get_newargs(endpoint, {**args, "cmd": "x"}), args)
+			self.assertIn(endpoint, frappe.whitelisted)
+
+	def test_scheduler_goes_on_after_a_deadlock(self):
+		done = []
+
+		def step(row):
+			if row.name == "row-2":
+				raise frappe.QueryDeadlockError
+			done.append(row.name)
+
+		with (
+			patch.object(frappe.db, "rollback") as rollback,
+			patch.object(frappe.db, "commit") as commit,
+			patch.object(frappe, "log_error") as log,
+			patch.object(frappe, "logger") as logger,
+		):
+			ophice._each([frappe._dict(name=f"row-{i}", user_a="a@example.com") for i in (1, 2, 3)], step, "test")
+		self.assertEqual(done, ["row-1", "row-3"])
+		# Error level: production drops warnings. The people of an encounter stay out of the log.
+		line = logger.return_value.error.call_args.args[0]
+		self.assertIn("row-2", line)
+		self.assertNotIn("a@example.com", line)
+		rollback.assert_called_once_with()
+		# Every row is its own transaction: a later deadlock cannot undo a finished one.
+		self.assertEqual(commit.call_count, 3)
+		log.assert_not_called()

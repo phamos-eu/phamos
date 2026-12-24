@@ -17,7 +17,7 @@ export function buildStages(__) {
 			hint: __("2–3 minutes"),
 			intro: [
 				__("ERPNext is made of modules such as Sales, Purchase, Inventory and Accounting. Choose the ones you want to use."),
-				__("For each module you say how far it should go: from trying it out with a few power users to working with it live every day. Some modules work best together; we tell you when one usually needs another, and why."),
+				__("For each module you set how deeply it should reach into your work: from 0, not needed, to 10, deeply in all processes. Some modules work best together; we tell you when one usually needs another, and why."),
 			],
 		},
 		{
@@ -103,8 +103,8 @@ export function buildScreens(__, available = { hosting: [], sla: [], apps: [] })
 			type: "cards",
 			key: "modules",
 			kinds: ["ERPNext module"],
-			question: __("Which modules do you need, and how far should each go?"),
-			why: __("The modules and how far each goes decide most of the effort."),
+			question: __("Which modules do you need?"),
+			why: __("The modules you choose decide most of the effort."),
 		},
 		{
 			id: "apps",
@@ -114,26 +114,38 @@ export function buildScreens(__, available = { hosting: [], sla: [], apps: [] })
 			kinds: "other",
 			question: __("Which add-ons and apps would help you?"),
 			why: __("Apps add what ERPNext does not cover, for example HR and payroll or a helpdesk."),
+			// under the cards: apps the catalog doesn't list (#2377)
+			other: {
+				type: "list",
+				answer: "other_apps",
+				question: __("Other apps we don't list"),
+				placeholder: __("For example an app from the Frappe marketplace"),
+			},
 		},
 		{
-			id: "hosting",
+			// hosting and support as two tables on one screen (#2378); a block without Items is left out
+			id: "operation",
 			stage: "D",
-			type: "items",
-			key: "hosting",
-			field: "hosting",
-			source: "hosting",
-			question: __("Where should your system run?"),
-			why: __("Hosting decides who runs updates and backups, and what it costs per month."),
-		},
-		{
-			id: "sla",
-			stage: "D",
-			type: "items",
-			key: "sla",
-			field: "sla",
-			source: "sla",
-			question: __("Which support do you want after go-live?"),
-			why: __("How quickly we answer once you work with the system every day."),
+			type: "operation",
+			key: "operation",
+			question: __("How should your system run?"),
+			why: __("Both are optional: if you don't know yet, we advise you."),
+			blocks: [
+				{
+					key: "hosting",
+					field: "hosting",
+					source: "hosting",
+					title: __("Hosting: where your system runs"),
+					intro: __("Hosting decides who runs updates and backups."),
+				},
+				{
+					key: "sla",
+					field: "sla",
+					source: "sla",
+					title: __("Support: how quickly we help once you are live"),
+					intro: __("How quickly we answer once you work with the system every day."),
+				},
+			],
 		},
 		{
 			id: "migration",
@@ -175,23 +187,17 @@ export function buildScreens(__, available = { hosting: [], sla: [], apps: [] })
 			],
 		},
 		{
-			id: "start_date",
+			// start and go-live as weeks in one calendar (#2379); per-module go-live weeks on the same screen
+			id: "timeline",
 			stage: "E",
-			type: "date",
-			key: "start_date",
-			field: "start_date",
-			question: __("When would you like to start?"),
-			why: __("So we can plan the people for your project."),
-		},
-		{
-			id: "go_live_target",
-			stage: "E",
-			// one date for the whole system, then one per chosen module (Configuration Module.go_live_date)
-			type: "golive",
-			key: "go_live_target",
-			field: "go_live_target",
-			question: __("When should the system be live?"),
-			why: __("Together with the modules it tells us how much needs to happen each week."),
+			type: "timeline",
+			key: "timeline",
+			question: __("When should the project begin with us, and when should you be live?"),
+			why: __("We mean the first joint workshop. From then on your team and ours work together. You go live later."),
+			blocks: [
+				{ key: "start_date", field: "start_date", title: __("Project start") },
+				{ key: "go_live_target", field: "go_live_target", title: __("Live by") },
+			],
 		},
 		{
 			id: "special_dates",
@@ -281,20 +287,11 @@ export function buildScreens(__, available = { hosting: [], sla: [], apps: [] })
 	]
 	return screens.filter((screen) => {
 		if (screen.type === "items") return (available[screen.source] || []).length > 0
-		if (screen.id === "apps") return (available.apps || []).length > 0
+		if (screen.type === "operation") return screen.blocks.some((block) => (available[block.source] || []).length > 0)
+		// without catalog apps the screen stays for apps the visitor types in (#2377)
+		if (screen.id === "apps") return (available.apps || []).length > 0 || Boolean(screen.other)
 		return true
 	})
-}
-
-/** The level names of "how far", for 2–6 (Implementation Item target levels). */
-export function levelLabels(__) {
-	return {
-		2: __("Try it out with power users"),
-		3: __("Adapted to our processes"),
-		4: __("Live with real data"),
-		5: __("Further development while live"),
-		6: __("Support only"),
-	}
 }
 
 /** Whether `screen` is the last of its stage, where "Download my answers" is offered. */

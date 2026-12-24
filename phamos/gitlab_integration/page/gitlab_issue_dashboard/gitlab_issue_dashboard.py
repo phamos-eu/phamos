@@ -53,6 +53,10 @@ def get_gitlab_issue_dashboard_data(projects=None, year=None, from_date=None, to
 
 DRILLDOWN_ROW_LIMIT = 200
 
+# Issues deleted in GitLab stay in the table (timesheets link to them) but are
+# left out of every dashboard number
+NOT_DELETED_SQL = "gi.deleted_in_gitlab = 0"
+
 # Shared with _build_touch_time_kpis: a Timesheet Record counts as long as its
 # parent Timesheet is Draft or Submitted (not Cancelled).
 TOUCH_TIME_SUBQUERY_SQL = """
@@ -115,7 +119,7 @@ def _build_drilldown_where(
 	if aging_bucket and not state:
 		state = "closed"
 
-	conditions = ["1=1"]
+	conditions = [NOT_DELETED_SQL]
 	params = {}
 
 	if selected_projects:
@@ -385,7 +389,7 @@ def _month_sequence(start_date, end_date):
 
 
 def _build_flow_rows_and_aging(from_date, to_date, selected_projects, issue_scope="both"):
-    conditions = ["1=1"]
+    conditions = [NOT_DELETED_SQL]
     params = {
         "from_date": from_date,
         "to_date": to_date,
@@ -620,7 +624,7 @@ def _build_lifetime_ticket_rows(from_date, to_date, selected_projects, issue_sco
 	the same way the "Status as of the end of {month}" drilldown note already
 	promises. So it counts every ticket created on/before that month, minus every
 	ticket closed on/before that month — not just tickets created in that month."""
-	conditions = ["1=1"]
+	conditions = [NOT_DELETED_SQL]
 	params = {"to_date": to_date}
 
 	if selected_projects:
@@ -748,6 +752,7 @@ def get_lifetime_ticket_drilldown(projects=None, issue_scope=None, year=None, mo
 	# (or already closed) as of that same month end — not just tickets created
 	# in this particular month.
 	conditions = [
+		NOT_DELETED_SQL,
 		"gi.created_at IS NOT NULL",
 		"DATE(gi.created_at) <= %(month_end)s",
 	]
@@ -823,7 +828,7 @@ LEAD_TIME_ROLLING_PERIODS = {
 
 
 def _build_lead_time_kpis(from_date, to_date, selected_projects, issue_scope="both"):
-    conditions = ["1=1"]
+    conditions = [NOT_DELETED_SQL]
     params = {}
 
     if selected_projects:
@@ -925,7 +930,7 @@ def _build_touch_time_kpis(from_date, to_date, selected_projects, issue_scope="b
     Time's days), averaged over the same closed-ticket population used for Lead
     Time. Tickets with no counted timesheet are excluded from the average, same
     as Lead Time already excludes tickets without a closed_at."""
-    conditions = ["1=1"]
+    conditions = [NOT_DELETED_SQL]
     params = {}
 
     if selected_projects:
@@ -1034,7 +1039,7 @@ def _build_cycle_time_kpis(from_date, to_date, selected_projects, issue_scope="b
     logged on the issue on/before it closed. Negative results (a Timesheet
     Record logged after closed_at resolved cycle_time_started_at) are treated
     as NULL — see _cycle_time_days_expr."""
-    conditions = ["1=1"]
+    conditions = [NOT_DELETED_SQL]
     params = {}
 
     if selected_projects:

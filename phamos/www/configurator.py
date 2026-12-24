@@ -35,7 +35,7 @@ def get_context(context):
 	context.no_cache = 1
 	context.lang = lang
 	title = _("Configure your implementation")
-	description = _("Choose the modules and apps you need, how far each should go, and how you want to run it.")
+	description = _("Choose the modules and apps you need, when you want to start and how you want to run it.")
 	set_seo(context, title=f"{title} · phamos", description=description, path=f"/{CONFIGURATOR_ROUTES[lang]}",
 		alternates={code: f"/{route}" for code, route in CONFIGURATOR_ROUTES.items()})
 

@@ -397,9 +397,9 @@ class TestImplementationChange(FrappeTestCase):
 		name = propose_change(
 			self.implementation.name, "Implementation Feature", "Priority", {"priority": "High"}, self.feature.name
 		)
-		reject_change(name, "Not needed")
+		withdraw_change(name, "Not needed")
 		frappe.set_user(OUTSIDER_USER)
-		# an existing (rejected) change and a missing one give the same answer
+		# an existing (withdrawn) change and a missing one give the same answer
 		self.assertRaises(frappe.PermissionError, agree_change, name)
 		self.assertRaises(frappe.PermissionError, agree_change, "CHG-99999")
 
@@ -455,6 +455,9 @@ class TestImplementationChange(FrappeTestCase):
 		# only the side that proposed takes it back
 		self.assertRaises(frappe.ValidationError, withdraw_change, first)
 		frappe.set_user("Administrator")
+		# the proposer withdraws, it doesn't reject its own proposal
+		with self.assertRaisesRegex(frappe.ValidationError, "Withdraw your own proposal"):
+			reject_change(first, "Changed my mind")
 		self.assertEqual(withdraw_change(first, "Wrong month"), "Withdrawn")
 		self.assertEqual(frappe.db.get_value("Implementation Change", first, "decision_reason"), "Wrong month")
 		self.assertRaises(frappe.ValidationError, withdraw_change, first)
@@ -566,7 +569,7 @@ class TestImplementationChange(FrappeTestCase):
 	def test_a_proposed_level_is_a_number_from_1_to_6(self):
 		# found in the review of #2219: the level fields are plain integers
 		chapter = make_chapter(self.implementation.name, title="Warehouse")
-		for level in (0, 7, 99, -2, 2.5, "x", True):
+		for level in (0, 7, 99, -2, 2.5, "x", True, "inf", 1e999):
 			with self.subTest(level=level), self.assertRaisesRegex(frappe.ValidationError, "number from 1 to 6"):
 				self.propose_chapter(chapter.name, {"target_level": level}, "Target level")
 		with self.assertRaisesRegex(frappe.ValidationError, "number from 1 to 6"):

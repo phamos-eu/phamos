@@ -10,11 +10,13 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import frappe
+import requests
 from frappe.tests.utils import FrappeTestCase
 
 from phamos.mailcow_integration.caldav import client
 from phamos.mailcow_integration.caldav import sync_event
 from phamos.mailcow_integration.caldav import slot_cache
+from phamos.mailcow_integration.caldav.client import CalendarNotConnected, CalendarUnavailable
 
 OWNER = "mc-owner@example.com"
 OTHER = "mc-other@example.com"
@@ -118,10 +120,12 @@ class TestMailcowEventSync(FrappeTestCase):
 		_ensure_user(OWNER)
 		_ensure_user(OTHER)
 		self.put = MagicMock(return_value=_response(201))
+		self.get = MagicMock(return_value=_response(404))
 		self.delete = MagicMock(return_value=_response(204))
 		self.passwords = {OWNER: "owner-pw", OTHER: "other-pw"}
 		for patcher in (
 			patch.object(client.requests, "put", self.put),
+			patch.object(client.requests, "get", self.get),
 			patch.object(client.requests, "delete", self.delete),
 			patch.object(client, "settings", lambda: SimpleNamespace(base_url=BASE_URL)),
 			patch.object(sync_event, "settings", lambda: SimpleNamespace(base_url=BASE_URL)),
@@ -288,7 +292,7 @@ class TestMailcowEventSync(FrappeTestCase):
 
 	def test_the_calendar_read_back_keeps_a_start_outside_the_weekdays(self):
 		frappe.set_user(OWNER)
-		with patch("requests.request", self._report(content=WEEKLY_FROM_THURSDAY)):
+		with patch("requests.Session.request", self._report(content=WEEKLY_FROM_THURSDAY)):
 			slots = sync_event.pull_event_slots("2026-12-01T00:00:00", "2026-12-11T00:00:00")
 		days = [s["start"][:10] for s in slots if s["uid"] == "weekly-1"]
 		self.assertEqual(days, ["2026-12-03", "2026-12-07", "2026-12-09"])
@@ -337,6 +341,60 @@ class TestMailcowEventSync(FrappeTestCase):
 		self.assertIn(f"ORGANIZER;CN={OWNER}:mailto:{OWNER}", self._body())
 		self.assertNotIn("Administrator", self._body())
 
+	# --- #2483: private in SOGo stays private -------------------------------------------------
+
+	def _in_sogo(self, *lines):
+		text = "\r\n".join(["BEGIN:VCALENDAR", "BEGIN:VEVENT", "UID:x", *lines, "END:VEVENT", "END:VCALENDAR", ""])
+		self.get.return_value = SimpleNamespace(status_code=200, text=text)
+
+	def _save_again(self, doc, **values):
+		doc = frappe.get_doc("Event", doc.name)
+		doc.update({"subject": "Changed in ERPNext", **values})
+		doc.flags.mailcow_sync_now = True
+		doc.save()
+		return frappe.db.get_value("Event", doc.name, [sync_event.PRIVATE_FIELD, sync_event.SYNC_ERROR_FIELD])
+
+	def test_a_mark_set_in_sogo_survives_every_push(self):
+		for mark in ("PRIVATE", "CONFIDENTIAL"):
+			doc = self._event()
+			self.assertNotIn("CLASS", self._body())
+			self._in_sogo(f"CLASS:{mark}")
+			self.assertEqual(self._save_again(doc), (1, ""))
+			self.assertIn(f"CLASS:{mark}\r\n", self._body())
+			self.assertIn("SUMMARY:Changed in ERPNext", self._body())
+
+	def test_private_is_sent_and_only_unticking_takes_it_away(self):
+		doc = self._event(**{sync_event.PRIVATE_FIELD: 1})
+		self.assertIn("CLASS:PRIVATE\r\n", self._body())
+		self._in_sogo("CLASS:PRIVATE")
+		self.assertEqual(self._save_again(doc, **{sync_event.PRIVATE_FIELD: 0}), (0, ""))
+		self.assertNotIn("CLASS", self._body())
+
+	def test_unticking_that_did_not_arrive_does_not_look_public(self):
+		doc = self._event(**{sync_event.PRIVATE_FIELD: 1})
+		self.put.return_value = _response(503)
+		private, error = self._save_again(doc, **{sync_event.PRIVATE_FIELD: 0})
+		self.assertEqual(private, 1)
+		self.assertIn("503", error)
+
+	def test_nothing_is_sent_while_sogo_does_not_say_whether_it_is_private(self):
+		doc = self._event()
+		self.get.return_value = _response(503)
+		self.assertIn("503", self._save_again(doc)[1])
+		self.assertEqual(self.put.call_count, 1)
+
+	def test_a_queued_push_knows_that_the_field_was_unticked(self):
+		doc = self._event(**{sync_event.PRIVATE_FIELD: 1})
+		doc = frappe.get_doc("Event", doc.name)
+		doc.set(sync_event.PRIVATE_FIELD, 0)
+		with patch.object(sync_event.frappe, "enqueue") as enqueue:
+			doc.save()
+		self.assertTrue(enqueue.call_args.kwargs["make_public"])
+
+	def test_lines_and_signs_of_a_description_arrive(self):
+		self._event(description='<div class="ql-editor read-mode"><p>A &amp; B</p><p>1 &lt; 2</p></div>')
+		self.assertIn("DESCRIPTION:A & B\\n1 < 2\r\n", self._body())
+
 	# --- pull_event_slots: all-day flag and timeout, slot cache ----------------------------
 
 	def _report(self, status=207, content=MULTISTATUS):
@@ -345,7 +403,7 @@ class TestMailcowEventSync(FrappeTestCase):
 	def test_pull_event_slots_marks_all_day_and_forwards_the_timeout(self):
 		frappe.set_user(OWNER)
 		report = self._report()
-		with patch("requests.request", report):
+		with patch("requests.Session.request", report):
 			slots = sync_event.pull_event_slots("2026-11-02T00:00:00", "2026-11-08T00:00:00", timeout=8)
 		self.assertEqual(report.call_args.kwargs["timeout"], 8)
 		by_uid = {s["uid"]: s for s in slots}
@@ -358,15 +416,129 @@ class TestMailcowEventSync(FrappeTestCase):
 	def test_pull_event_slots_timeout_is_clamped(self):
 		frappe.set_user(OWNER)
 		report = self._report()
-		with patch("requests.request", report):
+		with patch("requests.Session.request", report):
 			sync_event.pull_event_slots("2026-11-02T00:00:00", "2026-11-08T00:00:00", timeout="0")
 		self.assertEqual(report.call_args.kwargs["timeout"], 30)
+
+	# --- #2479: single dates of a repeat, flags, and calendars of others ---------------------
+
+	def _slots(self, *vevents, start="2026-12-01T00:00:00", end="2026-12-31T00:00:00"):
+		"""Slots read from one calendar object with these VEVENTs (their inner lines)."""
+		blocks = "".join(f"BEGIN:VEVENT\nDTSTAMP:20261001T000000Z\n{lines}\nEND:VEVENT\n" for lines in vevents)
+		data = f"BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//test//EN\n{blocks}END:VCALENDAR\n"
+		content = MULTISTATUS.split("<D:response>")[0] + (
+			"<D:response><D:href>/x.ics</D:href><D:propstat><D:prop><C:calendar-data>"
+			f"{data}</C:calendar-data></D:prop></D:propstat></D:response></D:multistatus>"
+		)
+		with patch("requests.Session.request", self._report(content=content)):
+			return sync_event.read_slots(OWNER, OWNER, start, end)
+
+	WEEKLY = (
+		"UID:w\nSUMMARY:Weekly\nRRULE:FREQ=WEEKLY;UNTIL=20261231T000000Z\n"
+		"DTSTART;TZID=Europe/Berlin:20261203T100000\nDTEND;TZID=Europe/Berlin:20261203T110000"
+	)
+
+	def test_a_moved_date_shows_only_at_its_new_time(self):
+		slots = self._slots(
+			self.WEEKLY,
+			"UID:w\nSUMMARY:Moved\nRECURRENCE-ID;TZID=Europe/Berlin:20261210T100000\n"
+			"DTSTART;TZID=Europe/Berlin:20261211T150000\nDTEND;TZID=Europe/Berlin:20261211T160000",
+		)
+		self.assertEqual(
+			[(s["start"][:16], s["subject"]) for s in slots],
+			[
+				("2026-12-03T09:00", "Weekly"),
+				("2026-12-11T14:00", "Moved"),
+				("2026-12-17T09:00", "Weekly"),
+				("2026-12-24T09:00", "Weekly"),
+			],
+		)
+
+	def test_a_date_moved_out_of_the_range_leaves_no_trace(self):
+		slots = self._slots(
+			self.WEEKLY,
+			"UID:w\nSUMMARY:Moved\nRECURRENCE-ID:20261210T090000Z\nDTSTART:20270111T090000Z\nDTEND:20270111T100000Z",
+			end="2026-12-12T00:00:00",
+		)
+		self.assertEqual([s["start"][:10] for s in slots], ["2026-12-03"])
+
+	def test_a_cancelled_date_and_an_excluded_date_are_gone(self):
+		slots = self._slots(
+			self.WEEKLY + "\nEXDATE;TZID=Europe/Berlin:20261217T100000",
+			"UID:w\nSTATUS:CANCELLED\nRECURRENCE-ID;TZID=Europe/Berlin:20261210T100000\n"
+			"DTSTART;TZID=Europe/Berlin:20261210T100000\nDTEND;TZID=Europe/Berlin:20261210T110000",
+		)
+		self.assertEqual([s["start"][:10] for s in slots], ["2026-12-03", "2026-12-24"])
+
+	def test_a_repeat_keeps_its_hour_when_the_clocks_change(self):
+		slots = self._slots(
+			"UID:w\nRRULE:FREQ=WEEKLY;COUNT=60\nDTSTART;TZID=Europe/Berlin:20260105T100000\n"
+			"DTEND;TZID=Europe/Berlin:20260105T110000",
+			start="2026-03-23T00:00:00",
+			end="2026-04-01T00:00:00",
+		)
+		self.assertEqual([s["start"][:16] for s in slots], ["2026-03-23T09:00", "2026-03-30T08:00"])
+
+	def test_a_repeat_with_a_date_as_its_end_still_shows(self):
+		slots = self._slots(
+			"UID:w\nRRULE:FREQ=DAILY;UNTIL=20261205\nDTSTART:20261203T090000Z\nDTEND:20261203T100000Z"
+		)
+		self.assertEqual([s["start"][:10] for s in slots], ["2026-12-03", "2026-12-04", "2026-12-05"])
+
+	def test_an_all_day_repeat_lasts_whole_days(self):
+		slots = self._slots(
+			"UID:w\nRRULE:FREQ=WEEKLY;COUNT=2\nDTSTART;VALUE=DATE:20261203\nDTEND;VALUE=DATE:20261205"
+		)
+		self.assertEqual(
+			[(s["start_date"], s["end_date"]) for s in slots],
+			[("2026-12-03", "2026-12-04"), ("2026-12-10", "2026-12-11")],
+		)
+
+	def test_private_free_and_cancelled(self):
+		base = "UID:a\nDTSTART:20261203T090000Z\nDTEND:20261203T100000Z"
+		for lines, flags in (
+			("", (False, False, False)),
+			("\nCLASS:PUBLIC\nTRANSP:OPAQUE\nSTATUS:CONFIRMED", (False, False, False)),
+			("\nCLASS:PRIVATE", (True, False, False)),
+			("\nCLASS:CONFIDENTIAL", (True, False, False)),
+			("\nTRANSP:TRANSPARENT", (False, True, False)),
+			("\nSTATUS:CANCELLED", (False, False, True)),
+		):
+			(slot,) = self._slots(base + lines)
+			self.assertEqual((slot["private"], slot["free"], slot["cancelled"]), flags, lines)
+
+	def test_another_calendar_is_read_with_the_viewers_login(self):
+		report = self._report()
+		with patch("requests.Session.request", report):
+			sync_event.read_slots(OWNER, OTHER, "2026-11-02T00:00:00", "2026-11-08T00:00:00")
+		self.assertIn(f"/SOGo/dav/{OWNER}/Calendar/personal/", report.call_args.args[1])
+		self.assertEqual(report.call_args.kwargs["auth"], (OTHER, "other-pw"))
+
+	def test_a_long_error_page_or_a_long_network_error_is_logged_not_raised(self):
+		page = SimpleNamespace(status_code=502, text="x" * 500, content=b"")
+		for requested in (MagicMock(return_value=page), MagicMock(side_effect=requests.ConnectionError("x" * 500))):
+			with patch("requests.Session.request", requested), self.assertRaises(CalendarUnavailable):
+				sync_event.read_slots(OWNER, OWNER, "2026-11-02T00:00:00", "2026-11-08T00:00:00")
+
+	def test_a_rejected_password_counts_as_not_connected(self):
+		with patch("requests.Session.request", MagicMock(return_value=SimpleNamespace(status_code=401, text=""))):
+			with self.assertRaises(CalendarNotConnected):
+				sync_event.read_slots(OWNER, OWNER, "2026-11-02T00:00:00", "2026-11-08T00:00:00")
+
+	def test_the_cache_keeps_viewers_apart(self):
+		args = (OWNER, "2026-11-02T00:00:00", "2026-11-08T00:00:00")
+		report = self._report()
+		with patch("requests.Session.request", report):
+			for viewer in (OWNER, OTHER):
+				frappe.set_user(viewer)
+				slot_cache.get_slots(*args)
+		self.assertEqual([c.kwargs["auth"][0] for c in report.call_args_list], [OWNER, OTHER])
 
 	def test_slot_cache_reuses_one_report_until_refreshed_or_invalidated(self):
 		frappe.set_user(OWNER)
 		report = self._report()
 		args = (OWNER, "2026-11-02T00:00:00", "2026-11-08T00:00:00")
-		with patch("requests.request", report):
+		with patch("requests.Session.request", report):
 			first = slot_cache.get_slots(*args)
 			slot_cache.get_slots(*args)
 			self.assertEqual(report.call_count, 1)
@@ -380,7 +552,7 @@ class TestMailcowEventSync(FrappeTestCase):
 	def test_a_push_drops_the_owners_cached_slots(self):
 		frappe.set_user(OWNER)
 		args = (OWNER, "2026-11-02T00:00:00", "2026-11-08T00:00:00")
-		with patch("requests.request", self._report()):
+		with patch("requests.Session.request", self._report()):
 			slot_cache.get_slots(*args)
 		self.assertIsNotNone(frappe.cache.get_value(slot_cache._key(*args), expires=True))
 		self._event()  # pushes to OWNER's calendar

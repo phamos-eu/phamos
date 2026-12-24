@@ -3,6 +3,7 @@
 
 import frappe
 from frappe.utils import getdate, today
+from rq.timeouts import BaseTimeoutException
 
 from phamos.gitlab_integration.gitlab_utils import (
 	_parse_gitlab_datetime,
@@ -99,8 +100,9 @@ def sync_issue_label_ledger(issue_doc_name, source="Sync"):
 					**interval,
 				}
 			).insert(ignore_permissions=True)
-		except frappe.DuplicateEntryError:
-			# Backfill and a sync job filled the same event at the same time
+		except (frappe.DuplicateEntryError, frappe.UniqueValidationError):
+			# Backfill and a sync job filled the same event at the same time. A taken
+			# gitlab_event_id (a unique field) raises UniqueValidationError (#2451).
 			continue
 		changed += 1
 
@@ -175,6 +177,9 @@ def backfill_label_ledger(project_name=None, limit=None, since=None):
 		try:
 			if sync_issue_label_ledger(issue_doc_name, source="Backfill"):
 				synced += 1
+		except BaseTimeoutException:
+			# the job ran out of time (#2451): stop, don't log it as this issue's error
+			raise
 		except Exception:
 			frappe.log_error(frappe.get_traceback(), f"Label Ledger Backfill Failed - {issue_doc_name}")
 

@@ -183,11 +183,11 @@ async function doResumeProjectTimer() {
   startProjectTick();
 }
 
-async function onStopProjectTimer({ result, valueAdd, percentBillable, activityType }) {
+async function onStopProjectTimer({ result, valueAdd, percentBillable, workingMode }) {
   if (!activeProjectSession.value) return;
   const r = await frappe.call({
     method: `${DAP}.stop_timer`,
-    args: { name: activeProjectSession.value.name, result, activity_type: activityType, ...ratingArgs(valueAdd, percentBillable) },
+    args: { name: activeProjectSession.value.name, result, working_mode: workingMode, ...ratingArgs(valueAdd, percentBillable) },
   });
   if (r.message) {
     stopProjectTick();
@@ -217,11 +217,11 @@ async function onBreakConfirmNo() {
 function onBreakConfirmClose() { showBreakConfirm.value = false; }
 function onBreakModalClose()   { showBreakModal.value = false; }
 
-async function onBreakSubmit({ project, activityType, goal, result, valueAdd, percentBillable }) {
+async function onBreakSubmit({ project, workingMode, goal, result, valueAdd, percentBillable }) {
   showBreakModal.value = false;
   await frappe.call({
     method: `${DAP}.create_break_timesheet`,
-    args: { from_time: breakFrom.value, project, goal, result, activity_type: activityType || null, ...ratingArgs(valueAdd, percentBillable) },
+    args: { from_time: breakFrom.value, project, goal, result, working_mode: workingMode, ...ratingArgs(valueAdd, percentBillable) },
   });
   breakFrom.value = null;
   await doResumeProjectTimer();

@@ -240,5 +240,7 @@ describe("proposals (#2243)", () => {
 		])
 		expect(proposalsToSend(chapter(), { planned_start: "2026-11-02", target_date: "2026-11-30", target_level: "4" })).toEqual([])
 		expect(proposalsToSend(chapter({ proposals: [dates] }), form)).toEqual([{ change_type: "Target level", values: { target_level: 5 } }])
+		// an empty level never becomes a proposal
+		expect(proposalsToSend(chapter(), { ...form, planned_start: "", target_date: "", target_level: "" })).toEqual([])
 	})
 })

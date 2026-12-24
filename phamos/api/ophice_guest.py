@@ -9,6 +9,10 @@ Everything here is reachable without login (allow_guest), so it stays small and 
   database;
 - a guest moves only inside the guest area (the server clamps every position) and sees only the
   chips there; the rest of the map is blurred on their page.
+- with "Guests walk the open floor" on (Ophice Settings, #2443) a guest walks everywhere that is
+  open to everyone; closed areas are walls (#2442). Everyone they meet is an anonymous figure,
+  employees with a "phamos" mark, unless the employee shows their name to guests; inside the guest
+  area and an invited meeting, names as before.
 Employees see guests as chips in the normal presence list ("guest": True).
 """
 
@@ -25,6 +29,8 @@ from frappe.rate_limiter import rate_limit
 from frappe.utils import strip_html
 
 from phamos.api import ophice
+from phamos.api import ophice_access as access
+from phamos.api import ophice_fog
 from phamos.api import ophice_shapes as shapes
 
 GUEST_CACHE_KEY = "phamos_ophice_guests"
@@ -77,6 +83,7 @@ def _end_visit(guest_id, publish=True):
 	frappe.cache.hdel(GUEST_CACHE_KEY, guest_id)
 	frappe.cache.hdel(INVITE_CACHE_KEY, guest_id)
 	frappe.cache.hdel(ophice.PRESENCE_CACHE_KEY, GUEST_PREFIX + guest_id)
+	_end_talks_of(guest_id)
 	if publish:
 		ophice._publish(ophice.EVENT_LEAVE, {"user": GUEST_PREFIX + guest_id})
 
@@ -102,6 +109,16 @@ def purge_guests():
 		guest_id = frappe.safe_decode(guest_id)
 		if guest_id not in live:
 			frappe.cache.hdel(INVITE_CACHE_KEY, guest_id)
+	# Talks between guests (#2444): none outlives a visit, nor any of its messages.
+	talk_ids = set(_talks(live))
+	prefix = frappe.safe_decode(frappe.cache.make_key(TALK_KEY_PREFIX))
+	for key in frappe.cache.get_keys(TALK_KEY_PREFIX):
+		if frappe.safe_decode(key).removeprefix(prefix) not in talk_ids:
+			frappe.cache.delete_value(key, make_keys=False)
+	for guest_id in list((frappe.cache.hgetall(NO_ASK_CACHE_KEY) or {}).keys()):
+		guest_id = frappe.safe_decode(guest_id)
+		if guest_id not in live:
+			frappe.cache.hdel(NO_ASK_CACHE_KEY, guest_id)
 
 
 def _current_guest():
@@ -144,21 +161,78 @@ def _set_cookie(token, seconds):
 # --- Where a guest may be
 
 
-def guest_area():
-	return next((a for a in ophice._areas() if a.kind == "Guest"), None)
+def guest_area(live=None):
+	"""`live`: the live areas when the caller has read them already (guest_space, each second)."""
+	return next((a for a in (ophice._areas() if live is None else live) if a.kind == "Guest"), None)
 
 
-def allowed_areas(guest_id):
-	"""The areas this guest may stand in: the guest area, plus the customer meeting area of an
-	accepted invite (#2084)."""
-	area = guest_area()
-	areas = [area] if area else []
+def open_floor():
+	"""Guests walk the open floor (#2443) and talk to each other (#2444): a switch in Ophice
+	Settings, off until the privacy questions of #2418 are answered."""
+	return bool(frappe.db.get_single_value("Ophice Settings", "guests_open_floor"))
+
+
+def _invited_area(guest_id):
+	"""The customer meeting of an accepted invite (#2084): the guest may go in, closed or not."""
 	invite = _invite(guest_id)
-	if invite and invite["status"] in ("accepted", "arrived"):
-		meeting = next((a for a in ophice._areas() if a.name == invite["area"]), None)
-		if meeting:
-			areas.append(meeting)
+	return invite["area"] if invite and invite["status"] in ("accepted", "arrived") else None
+
+
+def allowed_areas(guest_id, live=None):
+	"""The areas this guest may stand in: the guest area first, plus the customer meeting area of an
+	accepted invite (#2084); on the open floor (#2443) also every area open to everyone."""
+	live = ophice._areas() if live is None else live
+	area = guest_area(live)
+	areas = [area] if area else []
+	invited = _invited_area(guest_id)
+	floor = open_floor()
+	if invited or floor:
+		user = GUEST_PREFIX + guest_id
+		for other in live:
+			if area and other.name == area.name:
+				continue
+			if other.name == invited or (floor and access.may_enter(other, user)):
+				areas.append(other)
 	return areas
+
+
+def _place(guest_id, x, y, old=None, areas=None):
+	"""Where the guest's chip may stand when it wants to go to x, y: inside their areas (`areas`
+	when the caller has them); on the open floor (#2443) anywhere but in an area closed to them,
+	which stops it at its edge."""
+	if not open_floor():
+		return clamp_to(allowed_areas(guest_id) if areas is None else areas, x, y, _corridor(guest_id))
+	cols, rows = ophice._cols(), ophice._rows()
+	x, y = ophice._clamp(x, cols), ophice._clamp(y, rows)
+	invited = _invited_area(guest_id)
+	# On the way to an invite's pin (#2084) the corridor goes through walls.
+	corridor = _corridor(guest_id)
+	if corridor and _onto_band(corridor, x + 0.5, y + 0.5) == (x + 0.5, y + 0.5):
+		return x, y
+	return access.stop_at_edge(
+		GUEST_PREFIX + guest_id,
+		old,
+		(x, y),
+		cols,
+		rows,
+		exempt=(invited,) if invited else (),
+	)
+
+
+def _walls(guest_id):
+	"""The areas closed to this guest (#2442), for the page: outline and lock only. No title and no
+	space name: they may name people (personal spaces), and a visitor has no account (GDPR review
+	of #2443)."""
+	if not open_floor():
+		return []
+	invited = _invited_area(guest_id)
+	user = GUEST_PREFIX + guest_id
+	label = _("Not open to guests")
+	return [
+		{**_rect(a), "title": "", "closed": 1, "enter_label": label}
+		for a in access.closed_areas()
+		if a.name != invited and not access.may_enter(a, user)
+	]
 
 
 def _corridor(guest_id):
@@ -238,11 +312,14 @@ def _guest_chip(guest_id, entry, x, y):
 
 def _put(guest_id, entry, x, y, publish_event=None, beam=False):
 	chip = _guest_chip(guest_id, entry, x, y)
+	before = frappe.cache.hget(ophice.PRESENCE_CACHE_KEY, chip["user"])
 	frappe.cache.hset(ophice.PRESENCE_CACHE_KEY, chip["user"], {**chip, "ts": time.time()})
+	# Only to the maps that show the guest (#2432), like the employees' chips.
 	if publish_event == ophice.EVENT_PRESENCE:
-		ophice._publish(ophice.EVENT_PRESENCE, {**chip, "beam": True} if beam else chip)
+		ophice._publish_presence({**chip, "beam": True} if beam else chip)
 	elif publish_event == ophice.EVENT_MOVE:
-		ophice._publish(ophice.EVENT_MOVE, {"user": chip["user"], "x": x, "y": y})
+		old = (before.get("x", x), before.get("y", y)) if isinstance(before, dict) else (x, y)
+		ophice._publish_move({"user": chip["user"], "x": x, "y": y}, old, chip)
 	return chip
 
 
@@ -261,7 +338,8 @@ def _throttled(guest_id):
 def guest_info():
 	"""Before the check: is there a guest area to come into?"""
 	area = guest_area()
-	return {"open": bool(area), "title": area.title if area else ""}
+	# `open_floor`: the privacy text names what the page then offers (talks, #2444).
+	return {"open": bool(area), "title": area.title if area else "", "open_floor": open_floor()}
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
@@ -333,8 +411,11 @@ def enter(name, challenge, x, path):
 def guest_space():
 	"""My chip, where I may go, and the chips there. Also my heartbeat (the page asks every second)."""
 	guest_id, entry = _require_guest()
-	areas = allowed_areas(guest_id)
-	if not areas:
+	# Read once for the whole call: the page asks every second.
+	live = ophice._areas()
+	areas = allowed_areas(guest_id, live)
+	# allowed_areas puts the guest area first; on the open floor other areas come without it.
+	if not areas or (areas[0].kind != "Guest" and not _invited_area(guest_id)):
 		# The guest area was removed: there is nowhere a guest may stand, so the visit ends.
 		_end_visit(guest_id)
 		frappe.throw(_("Ophice has no guest area at the moment."), frappe.PermissionError)
@@ -344,7 +425,7 @@ def guest_space():
 		frappe.cache.hset(GUEST_CACHE_KEY, guest_id, entry)
 	me = frappe.cache.hget(ophice.PRESENCE_CACHE_KEY, GUEST_PREFIX + guest_id)
 	if isinstance(me, dict):
-		x, y = clamp_to(areas, me["x"], me["y"], _corridor(guest_id))
+		x, y = _place(guest_id, me["x"], me["y"], areas=areas)
 		# Pulled back (invite taken back, area changed): the employees see it at once.
 		event = ophice.EVENT_MOVE if (x, y) != (me["x"], me["y"]) else None
 	else:
@@ -352,20 +433,25 @@ def guest_space():
 		x, y = spot["x"], spot["y"]
 		event = ophice.EVENT_PRESENCE
 	chip = _put(guest_id, entry, x, y, publish_event=event)
-	_check_arrival(guest_id, x, y)
-	# Only chips inside my areas: nothing about anyone elsewhere in the office. Employees appear
-	# under an opaque id, never their user id (their e-mail address).
-	others = [
-		{**{k: c.get(k) for k in ("full_name", "user_image", "x", "y", "guest")}, "user": public_id(c["user"])}
-		for c in ophice._online(exclude=chip["user"])
-		if any(_inside(a, c["x"], c["y"]) for a in areas)
-	]
+	_check_arrival(guest_id, x, y, live)
+	talks = _talks_of(guest_id)
+	partners = {GUEST_PREFIX + t["other_id"] for t in talks if t["status"] == "accepted"}
+	others = _others_for_guest(guest_id, chip, areas, partners)
 	background = ophice._background()
+	invited = _invited_area(guest_id)
 	return {
 		"cols": ophice._cols(),
 		"rows": ophice._rows(),
 		"me": chip,
-		"areas": [_rect(a) for a in areas],
+		# `home` (#2486): where they arrive and where they are invited to, never under the fog.
+		"areas": [{**_rect(a), "home": a.kind == "Guest" or a.name == invited} for a in areas],
+		# Fog of war (#2486), or None while it is off.
+		"fog": ophice_fog.for_guest(chip["x"], chip["y"]),
+		# The open floor (#2443): walk everywhere but into these.
+		"open_floor": open_floor(),
+		"walls": _walls(guest_id),
+		# Talks with other guests (#2444): asked, answered, private chats.
+		"talks": [_talk_view(t) for t in talks],
 		"others": others,
 		"background": background.get("url") or "",
 		"background_layout": ophice._background_layout(background),
@@ -384,7 +470,9 @@ def guest_move(x, y):
 	guest_id, entry = _require_guest()
 	if _throttled(guest_id):
 		return None
-	x, y = clamp_to(allowed_areas(guest_id), x, y, _corridor(guest_id))
+	me = frappe.cache.hget(ophice.PRESENCE_CACHE_KEY, GUEST_PREFIX + guest_id)
+	old = (me["x"], me["y"]) if isinstance(me, dict) else None
+	x, y = _place(guest_id, x, y, old)
 	_put(guest_id, entry, x, y, publish_event=ophice.EVENT_MOVE)
 	_check_arrival(guest_id, x, y)
 	return {"x": x, "y": y}
@@ -399,6 +487,59 @@ def guest_leave():
 	_end_visit(guest_id)
 	_set_cookie("", 1)
 	return True
+
+
+def _others_for_guest(guest_id, chip, areas, partners=()):
+	"""The people a guest sees, under opaque ids (never an employee's user id, their e-mail).
+
+	Without the open floor: the chips inside the guest's areas, by name as before. On the open
+	floor (#2443): the chips around them, but none inside an area closed to the guest. Everyone is
+	an anonymous figure (no name, photo or status) unless both stand in the guest area or the
+	invited meeting, or the employee shows their name to guests. Employees always carry `staff`,
+	the "phamos" mark, so a guest can tell staff from other visitors (#2418 Decisions 5, 10)."""
+	me = chip["user"]
+	invited = _invited_area(guest_id)
+	if open_floor():
+		rect = ophice._regions_around(chip["x"], chip["y"], chip["x"], chip["y"])
+		closed = access.closed_areas()
+		exempt = (invited,) if invited else ()
+		chips = [
+			c
+			for c in ophice._online(exclude=me)
+			if ophice._covers(rect, c["x"], c["y"]) and not access.walls_at(c["x"], c["y"], me, closed, exempt)
+		]
+	else:
+		chips = [c for c in ophice._online(exclude=me) if any(_inside(a, c["x"], c["y"]) for a in areas)]
+	# Where names are shown: the places a guest goes to on purpose.
+	meeting_places = [a for a in areas if a.kind == "Guest" or a.name == invited]
+	mine = [a for a in meeting_places if _inside(a, chip["x"], chip["y"])]
+	opted_in = ophice.names_shown_to_guests([c["user"] for c in chips if not c.get("guest")])
+	others = []
+	for c in chips:
+		staff = not c.get("guest")
+		together = any(_inside(a, c["x"], c["y"]) for a in mine)
+		# A guest I talk with (#2444, both said yes) is named too.
+		named = together or (staff and c["user"] in opted_in) or (not staff and c["user"] in partners)
+		others.append(
+			{
+				# Anonymous: an id of its own for this viewer, so it never links to the same
+				# person's named chip or chat messages (GDPR review of #2443).
+				"user": public_id(c["user"]) if named else _anonymous_id(guest_id, c["user"]),
+				"x": c["x"],
+				"y": c["y"],
+				"guest": bool(c.get("guest")),
+				"staff": 1 if staff else 0,
+				"full_name": c.get("full_name") if named else "",
+				"user_image": (c.get("user_image") or "") if named and staff else "",
+			}
+		)
+	return others
+
+
+def _anonymous_id(viewer, user):
+	"""How an anonymous figure appears to one guest: stable for that guest's visit, different for
+	every other guest and from the person's named id."""
+	return "anon:" + _sign(f"anon:{viewer}:{user}")[:16]
 
 
 def public_id(user):
@@ -494,7 +635,7 @@ def _add_message(area, owner, author, text, guest):
 	_keep_alive(area.name)
 	# Employees in the area get it live; guests get it with their next poll (every second).
 	for chip in ophice._online():
-		if not chip.get("guest") and _inside(area, chip["x"], chip["y"]):
+		if not chip.get("guest") and _inside(area, chip["x"], chip["y"]) and access.may_enter(area, chip["user"]):
 			frappe.publish_realtime(EVENT_GUEST_CHAT, {"area": area.name, "message": message}, user=chip["user"])
 	return message
 
@@ -538,10 +679,8 @@ def _chat_for_guest(guest_id, chip, areas):
 def guest_send(text):
 	"""A guest writes into the chat of the area they stand in."""
 	guest_id, entry = _require_guest()
-	key = frappe.cache.make_key(f"phamos_ophice_guest_sends:{guest_id}")
-	if frappe.cache.incrby(key, 1) > 5:
+	if _limited("sends", guest_id, SEND_LIMIT, SEND_WINDOW):
 		frappe.throw(_("Not so fast, please."))
-	frappe.cache.expire(key, 5)
 	me = frappe.cache.hget(ophice.PRESENCE_CACHE_KEY, GUEST_PREFIX + guest_id)
 	area = _guest_chat_area_of(me["x"], me["y"], allowed_areas(guest_id)) if isinstance(me, dict) else None
 	if not area:
@@ -555,6 +694,9 @@ def _employee_area(area_name):
 	area = ophice._area(area_name)
 	if area.kind not in GUEST_CHAT_KINDS:
 		frappe.throw(_("This space has no guest chat."))
+	# Only in an area I may enter (#2442, #2418 Decision 8), and standing in it.
+	if not access.may_enter(area, frappe.session.user):
+		frappe.throw(_("You may not enter this area."), frappe.PermissionError)
 	if not ophice._inside_area(area, frappe.session.user):
 		frappe.throw(_("Step into the area to use its chat."), frappe.PermissionError)
 	return area
@@ -643,6 +785,10 @@ def withdraw_invite(guest):
 	"""Employees: take an invite back. A guest on the way is pulled back to where they may be."""
 	ophice._require_user()
 	guest_id, _entry = _guest_of(guest)
+	invite = _invite(guest_id)
+	# Only who sent it, or a Map Editor (#2443, #2418 Decision 8).
+	if invite and invite.get("by") != frappe.session.user and not ophice.can_edit_map():
+		frappe.throw(_("Only who sent the invite, or an Ophice map editor, can take it back."), frappe.PermissionError)
 	frappe.cache.hdel(INVITE_CACHE_KEY, guest_id)
 	return True
 
@@ -673,13 +819,13 @@ def answer_invite(accept):
 	return _invite_for_guest(guest_id) if accepted else None
 
 
-def _check_arrival(guest_id, x, y):
+def _check_arrival(guest_id, x, y, live=None):
 	"""Arrived in the customer meeting area: the corridor closes. Walked out again after arriving:
 	the invite is over, so the guest cannot come back later into someone else's meeting."""
 	invite = _invite(guest_id)
 	if not invite or invite["status"] not in ("accepted", "arrived"):
 		return
-	room = next((a for a in ophice._areas() if a.name == invite["area"]), None)
+	room = next((a for a in (ophice._areas() if live is None else live) if a.name == invite["area"]), None)
 	inside = bool(room and _inside(room, x, y))
 	if invite["status"] == "accepted" and inside:
 		invite["status"] = "arrived"
@@ -687,3 +833,235 @@ def _check_arrival(guest_id, x, y):
 		frappe.cache.hset(INVITE_CACHE_KEY, guest_id, invite)
 	elif invite["status"] == "arrived" and not inside:
 		frappe.cache.hdel(INVITE_CACHE_KEY, guest_id)
+
+
+# --- Guest to guest (#2444, #2418 Decision 10): a guest asks another guest to talk; nothing
+# happens until the other says yes, and the request says it comes from another visitor, not from
+# phamos. Accepted: both see each other's names and share a private chat. Redis only; it ends when
+# either ends it or leaves. phamos has no way to read it. After a no or an end, nobody asks the
+# same guest again during this visit.
+
+TALK_CACHE_KEY = "phamos_ophice_guest_talks"
+TALK_KEY_PREFIX = "phamos_ophice_guest_talk:"
+GONE_KEY_PREFIX = "phamos_ophice_guest_talk_gone:"
+NO_ASK_CACHE_KEY = "phamos_ophice_guest_no_ask"
+TALK_KEEP = 200
+SEND_LIMIT, SEND_WINDOW = 10, 10
+ASK_LIMIT, ASK_WINDOW = 3, 60
+
+
+def _talk_key(talk_id):
+	return TALK_KEY_PREFIX + talk_id
+
+
+def _drop_talk(talk_id):
+	# A mark first: an answer or a message written at the same moment sees it and undoes itself
+	# (an ended talk must not come back, nor its messages outlive it).
+	frappe.cache.set_value(GONE_KEY_PREFIX + talk_id, 1, expires_in_sec=SESSION_SECONDS)
+	frappe.cache.hdel(TALK_CACHE_KEY, talk_id)
+	frappe.cache.delete_value(_talk_key(talk_id))
+
+
+def _gone(talk_id):
+	frappe.local.cache.pop(frappe.cache.make_key(GONE_KEY_PREFIX + talk_id), None)
+	return bool(frappe.cache.get_value(GONE_KEY_PREFIX + talk_id))
+
+
+def _limited(kind, guest_id, limit, window):
+	"""True once a guest did `kind` more than `limit` times in the window (fixed, from the first)."""
+	key = frappe.cache.make_key(f"phamos_ophice_guest_{kind}:{guest_id}")
+	count = frappe.cache.incrby(key, 1)
+	# Also when an earlier request died between the two calls: a key without expiry would limit
+	# this guest for the rest of the visit.
+	if count == 1 or frappe.cache.ttl(key) == -1:
+		frappe.cache.expire(key, window)
+	return count > limit
+
+
+def _talks(live=None):
+	"""Every talk {id: talk}; one whose guest left is removed on the way, and all of them once the
+	open floor is switched off."""
+	live = _sessions() if live is None else live
+	if not open_floor():
+		live = {}
+	talks = {}
+	for talk_id, talk in (frappe.cache.hgetall(TALK_CACHE_KEY) or {}).items():
+		talk_id = frappe.safe_decode(talk_id)
+		if not isinstance(talk, dict) or talk.get("from") not in live or talk.get("to") not in live:
+			_drop_talk(talk_id)
+			continue
+		talks[talk_id] = talk
+	return talks
+
+
+def _end_talks_of(guest_id):
+	for talk_id, talk in (frappe.cache.hgetall(TALK_CACHE_KEY) or {}).items():
+		if not isinstance(talk, dict) or guest_id in (talk.get("from"), talk.get("to")):
+			_drop_talk(frappe.safe_decode(talk_id))
+	frappe.cache.hdel(NO_ASK_CACHE_KEY, guest_id)
+
+
+def _no_ask(guest_id):
+	return frappe.cache.hget(NO_ASK_CACHE_KEY, guest_id) or []
+
+
+def _block(asker, other):
+	"""`asker` may not ask `other` again during this visit."""
+	blocked = _no_ask(asker)
+	if other not in blocked:
+		frappe.cache.hset(NO_ASK_CACHE_KEY, asker, [*blocked, other])
+
+
+def _talks_of(guest_id, live=None):
+	"""My talks, each with `mine` (I asked) and `other_id` (the other guest's id, server side only)."""
+	result = []
+	for talk in _talks(live).values():
+		if guest_id in (talk["from"], talk["to"]):
+			other = talk["to"] if talk["from"] == guest_id else talk["from"]
+			result.append({**talk, "me": guest_id, "mine": talk["from"] == guest_id, "other_id": other})
+	return result
+
+
+def _talk_view(talk):
+	"""A talk as my page gets it: the other one anonymous until both said yes."""
+	accepted = talk["status"] == "accepted"
+	other = GUEST_PREFIX + talk["other_id"]
+	view = {
+		"id": talk["id"],
+		"status": talk["status"],
+		"mine": talk["mine"],
+		"other": other if accepted else _anonymous_id(talk["me"], other),
+		"other_name": "",
+		"messages": [],
+	}
+	if accepted:
+		entry = frappe.cache.hget(GUEST_CACHE_KEY, talk["other_id"]) or {}
+		view["other_name"] = entry.get("name") or ""
+		# Frappe's list calls add the site prefix themselves (as for area chats).
+		view["messages"] = [json.loads(m) for m in frappe.cache.lrange(_talk_key(talk["id"]), 0, -1)]
+	return view
+
+
+def _seen_guest(guest_id, seen):
+	"""The guest behind an id as this guest's page shows it now ("guest:<id>" or "anon:…"): only
+	someone this guest can see at the moment, never staff."""
+	me = frappe.cache.hget(ophice.PRESENCE_CACHE_KEY, GUEST_PREFIX + guest_id)
+	if not isinstance(me, dict):
+		return None
+	visible = {o["user"] for o in _others_for_guest(guest_id, me, allowed_areas(guest_id)) if o["guest"]}
+	if seen not in visible:
+		return None
+	for chip in ophice._online(exclude=GUEST_PREFIX + guest_id):
+		if chip.get("guest") and seen in (chip["user"], _anonymous_id(guest_id, chip["user"])):
+			return chip["user"].removeprefix(GUEST_PREFIX)
+	return None
+
+
+def _my_talk(guest_id, talk_id):
+	if not open_floor():
+		frappe.throw(_("This talk has ended."))
+	talk = frappe.cache.hget(TALK_CACHE_KEY, talk_id) if isinstance(talk_id, str) else None
+	if not isinstance(talk, dict) or guest_id not in (talk.get("from"), talk.get("to")):
+		frappe.throw(_("This talk has ended."))
+	return talk
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+def ask_to_talk(other):
+	"""Ask another guest to talk. They are told it is another visitor, not phamos."""
+	guest_id, _entry = _require_guest()
+	if not open_floor():
+		frappe.throw(_("Visitors cannot talk to each other here."))
+	if _limited("asks", guest_id, ASK_LIMIT, ASK_WINDOW):
+		frappe.throw(_("Not so fast, please."))
+	target = _seen_guest(guest_id, other) if isinstance(other, str) else None
+	if not target or target == guest_id:
+		frappe.throw(_("This visitor is no longer here."))
+	if target in _no_ask(guest_id):
+		frappe.throw(_("You cannot ask this visitor again during this visit."))
+	for talk in _talks().values():
+		if {talk["from"], talk["to"]} == {guest_id, target}:
+			frappe.throw(_("You have already asked this visitor."))
+		# One talk at a time, asked or open, for both of them.
+		if guest_id in (talk["from"], talk["to"]):
+			frappe.throw(_("End your talk first."))
+		if target in (talk["from"], talk["to"]):
+			frappe.throw(_("This visitor is talking with someone else."))
+	# The same id for a double click (the same pair in the same second): one request, not two.
+	pair = ":".join(sorted((guest_id, target)))
+	talk = {"id": _sign(f"talk:{pair}:{int(time.time())}")[:16], "from": guest_id, "to": target, "status": "pending"}
+	frappe.cache.hset(TALK_CACHE_KEY, talk["id"], talk)
+	return _talk_view({**talk, "me": guest_id, "mine": True, "other_id": target})
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+def answer_talk(talk, accept):
+	"""Yes: names and a private chat for both. No: gone, and they cannot ask me again."""
+	guest_id, _entry = _require_guest()
+	found = _my_talk(guest_id, talk)
+	if found["to"] != guest_id or found["status"] != "pending":
+		frappe.throw(_("This request is no longer open."))
+	if frappe.utils.cint(accept):
+		found["status"] = "accepted"
+		frappe.cache.hset(TALK_CACHE_KEY, found["id"], found)
+		# Taken back at the same moment: it stays gone.
+		if _gone(found["id"]):
+			frappe.cache.hdel(TALK_CACHE_KEY, found["id"])
+			frappe.throw(_("This talk has ended."))
+		return _talk_view({**found, "me": guest_id, "mine": False, "other_id": found["from"]})
+	_drop_talk(found["id"])
+	_block(found["from"], guest_id)
+	return None
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+def end_talk(talk):
+	"""Either side ends it: gone for both.
+	- An accepted talk: neither asks the other again.
+	- A request still pending, taken back by the asker or ended by the one asked (then it is a
+	  decline): only the asker may not ask again. The one asked did nothing, so they still may."""
+	guest_id, _entry = _require_guest()
+	found = _my_talk(guest_id, talk)
+	_drop_talk(found["id"])
+	_block(found["from"], found["to"])
+	if found["status"] == "accepted":
+		_block(found["to"], found["from"])
+	return True
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+def talk_send(talk, text):
+	"""A message in a talk both said yes to. Shares the guest's message limit."""
+	guest_id, entry = _require_guest()
+	if _limited("sends", guest_id, SEND_LIMIT, SEND_WINDOW):
+		frappe.throw(_("Not so fast, please."))
+	found = _my_talk(guest_id, talk)
+	if found["status"] != "accepted":
+		frappe.throw(_("This request is no longer open."))
+	text = strip_html(text or "").strip()
+	if not text:
+		frappe.throw(_("Write something first."))
+	message = {
+		"name": frappe.generate_hash(length=12),
+		"owner": GUEST_PREFIX + guest_id,
+		"author": entry["name"],
+		"guest": True,
+		"text": text[:CHAT_TEXT_LENGTH],
+		"ts": time.time(),
+	}
+	key = _talk_key(found["id"])
+	try:
+		frappe.cache.rpush(key, json.dumps(message))
+		frappe.cache.ltrim(key, -TALK_KEEP, -1)
+		# Never longer than a visit (12 h); ending the talk deletes it at once. expire needs the prefix.
+		frappe.cache.expire(frappe.cache.make_key(key), SESSION_SECONDS)
+	except Exception:
+		# Not into the Error Log with the request: the text is between the two visitors only.
+		frappe.local.form_dict.pop("text", None)
+		frappe.logger("ophice").error("ophice guest talk: a message could not be stored")
+		frappe.throw(_("The message could not be sent."))
+	# Ended at the same moment: the message goes with it.
+	if _gone(found["id"]):
+		frappe.cache.delete_value(key)
+		frappe.throw(_("This talk has ended."))
+	return message

@@ -5,7 +5,7 @@
 		<div class="flex flex-wrap items-start gap-x-2 gap-y-1">
 			<span class="rounded bg-surface-gray-2 px-1.5 py-0.5 text-xs text-ink-gray-7">{{ __(change.change_type) }}</span>
 			<router-link :to="targetRoute(change, implementation)" class="min-w-0 flex-1 font-medium text-ink-gray-9 hover:underline">
-				{{ change.target?.label || change.target?.name }}
+				{{ targetName(change) }}
 			</router-link>
 			<span class="whitespace-nowrap rounded px-1.5 py-0.5 text-xs" :class="statusTone">{{ __(change.status) }}</span>
 		</div>
@@ -33,11 +33,12 @@
 				v-for="action in change.actions"
 				:key="action"
 				size="sm"
-				:variant="action === 'agree' || action === 'confirm' ? 'solid' : 'subtle'"
-				:loading="busy"
+				:variant="actionVariant(action)"
+				:loading="busy && busyAction === action"
+				:disabled="busy && busyAction !== action"
 				@click="$emit('act', action)"
 			>
-				{{ labels[action] }}
+				{{ actionLabel(action, __) }}
 			</Button>
 		</div>
 	</article>
@@ -47,23 +48,18 @@
 import { computed } from "vue"
 import dayjs from "dayjs"
 import { __ } from "@spa/utils/i18n.js"
-import { AWAITING, shiftLabel, targetRoute, valueLines } from "../utils/decisions.js"
+import { actionLabel, actionVariant, AWAITING, shiftLabel, targetName, targetRoute, valueLines } from "../utils/decisions.js"
 
 const props = defineProps({
 	/** a row of get_changes (#2241) */
 	change: { type: Object, required: true },
 	implementation: { type: String, required: true },
+	/** this change's decision is on its way (useDecision) */
 	busy: { type: Boolean, default: false },
+	/** which of its decisions: that button spins, the others wait */
+	busyAction: { type: String, default: null },
 })
 defineEmits(["act"])
-
-const labels = {
-	agree: __("Agree"),
-	reject: __("Reject"),
-	withdraw: __("Withdraw"),
-	confirm: __("Confirm"),
-	dispute: __("Dispute"),
-}
 
 const lines = computed(() => valueLines(props.change))
 
@@ -71,7 +67,8 @@ const statusTone = computed(
 	() =>
 		({
 			Proposed: "bg-surface-blue-1 text-ink-blue-3",
-			Agreed: "bg-surface-blue-1 text-ink-blue-3",
+			// agreed by both, waiting for its meeting: nothing to decide any more
+			Agreed: "bg-surface-gray-2 text-ink-gray-7",
 			[AWAITING]: "bg-surface-amber-1 text-ink-amber-3",
 			Disputed: "bg-surface-red-1 text-ink-red-4",
 			Applied: "bg-surface-green-2 text-ink-green-4",

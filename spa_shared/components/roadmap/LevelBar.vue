@@ -21,8 +21,9 @@
 		<span class="roadmap-level-bar__text">
 			<span v-if="levelStep" class="roadmap-level-bar__step">{{ levelStep }}</span>
 			<span class="truncate">{{ bar.label || bar.name }}</span>
-			<!-- an open proposal waits for a decision (#2243) -->
-			<span v-if="bar.proposed" class="roadmap-level-bar__proposed">{{ __("proposed") }}</span>
+			<!-- an open proposal waits for a decision (#2243); on a short bar the pill would squeeze
+			     the title away, and the tooltip and the dashed outline say it there -->
+			<span v-if="bar.proposed && rect.width >= PILL_MIN_WIDTH" class="roadmap-level-bar__proposed">{{ __("proposed") }}</span>
 		</span>
 	</div>
 </template>
@@ -40,6 +41,9 @@ const props = defineProps({
 	rect: { type: Object, required: true },
 	selected: { type: Boolean, default: false },
 })
+
+// px a bar needs before it carries the "proposed" pill next to its title ("vorgeschlagen" included)
+const PILL_MIN_WIDTH = 140
 
 const fill = computed(() => levelFill(props.bar.currentLevel, props.bar.toLevel, props.bar.fromLevel))
 

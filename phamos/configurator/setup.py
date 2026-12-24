@@ -35,6 +35,14 @@ LEAD_FIELDS = {
 }
 
 
+def after_install():
+	"""A new site marks every patch as done without running it, so the starting devices are seeded here too (#2341).
+	Not on every migrate: a device a System Manager deleted on purpose would come back."""
+	from phamos.patches.v1_0.seed_configurator_devices import execute as seed_devices
+
+	seed_devices()
+
+
 def after_migrate():
 	ensure_lead_fields()
 	ensure_followup_templates()

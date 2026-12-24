@@ -392,6 +392,9 @@ def _serialize_lead_detail(doc):
 		"creation": doc.creation,
 		"modified": doc.modified,
 		"desk_url": f"/app/lead/{doc.name}",
+		# The follow-up band (#1793) shows only for a Lead with a sent configurator request.
+		"has_configuration": bool(frappe.db.exists("Implementation Configuration",
+			{"lead": doc.name, "submitted_on": ["is", "set"]})),
 	}
 
 

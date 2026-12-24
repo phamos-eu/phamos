@@ -1373,6 +1373,7 @@ Nobody,Niemand
 Reason,Grund
 Edit,Bearbeiten
 Withdraw,Zurückziehen
+Withdraw proposal,Vorschlag zurückziehen
 Decided leave can no longer be changed here. Ask HR if something needs to change.,"Entschiedener Urlaub kann hier nicht mehr geändert werden. Wenden Sie sich an HR, wenn etwas geändert werden muss."
 Waiting for {0},Wartet auf {0}
 Leave saved,Urlaub gespeichert
@@ -1475,8 +1476,9 @@ Value Add (%),Wertschöpfung (%)
 Percent Billable,Abrechenbar (%)
 "How much of this time added value? Was I working the whole time? Would I pay for this work myself? Did I take breaks I didn't track? Was I distracted? Was I at my best?","Wie viel dieser Zeit hat Wert geschaffen? Habe ich die ganze Zeit gearbeitet? Würde ich diese Arbeit selbst bezahlen? Habe ich Pausen gemacht, die ich nicht erfasst habe? War ich abgelenkt? War ich in Bestform?"
 Share of this time the customer is billed for. Preset from the project.,"Anteil dieser Zeit, der dem Kunden in Rechnung gestellt wird. Vorbelegt aus dem Projekt."
-"Value Add must be 0, 25, 50, 75 or 100 %.","Die Wertschöpfung muss 0, 25, 50, 75 oder 100 % sein."
-"Percent Billable must be 0, 25, 50, 75 or 100 %.","Abrechenbar muss 0, 25, 50, 75 oder 100 % sein."
+Value Add must be a whole number from 0 to 100 %.,Die Wertschöpfung muss eine ganze Zahl von 0 bis 100 % sein.
+Percent Billable must be a whole number from 0 to 100 %.,Abrechenbar muss eine ganze Zahl von 0 bis 100 % sein.
+A whole number from 0 to 100.,Eine ganze Zahl von 0 bis 100.
 {0} % value add,{0} % Wertschöpfung
 Value Add reduces billable hours,Wertschöpfung verringert die abrechenbaren Stunden
 "On: billable hours = actual time × Percent Billable × Value Add. Off: actual time × Percent Billable. Changes only records submitted afterwards.","An: abrechenbare Stunden = tatsächliche Zeit × Abrechenbar × Wertschöpfung. Aus: tatsächliche Zeit × Abrechenbar. Gilt nur für danach gebuchte Einträge."
@@ -2414,7 +2416,6 @@ Dropping a feature sets its status to Dropped and nothing else.,Das Streichen ei
 A change of type {0} may set only: {1},Eine Änderung der Art {0} darf nur Folgendes setzen: {1}
 This change is {0} and cannot be changed that way.,Diese Änderung ist {0} und kann so nicht geändert werden.
 Your side has agreed already. The other side decides now.,Ihre Seite hat bereits zugestimmt. Jetzt entscheidet die andere Seite.
-Say why you dispute the change.,"Sagen Sie, warum Sie der Änderung widersprechen."
 Name the customer contact who decided.,"Nennen Sie den Kundenkontakt, der entschieden hat."
 {0} is not a customer stakeholder of this implementation.,{0} ist kein Kunden-Stakeholder dieser Implementierung.
 Agree,Zustimmen
@@ -2791,15 +2792,16 @@ The image can be at most {0} MB.,Das Bild darf höchstens {0} MB groß sein.
 "This file is not an image Ophice can show (PNG, JPEG, WebP or GIF).","Diese Datei ist kein Bild, das Ophice zeigen kann (PNG, JPEG, WebP oder GIF)."
 Background,Hintergrund
 Kept,Behalten
-Moved to your Raven chat with {0}.,In Ihren Raven-Chat mit {0} verschoben.
-Burned,Verbrannt
 The chat with {0} is gone.,Der Chat mit {0} ist gelöscht.
-Chat with {0} burns in {1},Chat mit {0} verbrennt in {1}
 Saved,Gespeichert
-"You want to keep it. Waiting for {0}.","Sie möchten ihn behalten. Warten auf {0}."
-"{0} wants to keep it. Save to keep it.","{0} möchte ihn behalten. Speichern Sie, um ihn zu behalten."
-Kept only if you both save it.,"Er bleibt nur, wenn Sie beide speichern."
-The chat could not be saved.,Der Chat konnte nicht gespeichert werden.
+{0} would like to burn your last chat,{0} möchte Ihren letzten Chat verbrennen
+Burn your chat with {0}?,Ihren Chat mit {0} verbrennen?
+Without an answer the chat stays in your direct messages.,Ohne Antwort bleibt der Chat in Ihren Direktnachrichten.
+"Deleted for good, only if you both want it. Otherwise it stays in your direct messages.","Endgültig gelöscht, aber nur, wenn Sie es beide möchten. Sonst bleibt er in Ihren Direktnachrichten."
+Your chat with {0} is kept. You can still burn it together for {1} min.,Ihr Chat mit {0} wird behalten. Sie können ihn noch {1} Min. gemeinsam verbrennen.
+Close: the chat is kept unless you both burn it,"Schließen: Der Chat bleibt, außer Sie verbrennen ihn beide"
+Your chat with {0} is kept.,Ihr Chat mit {0} wird behalten.
+Your answer could not be saved.,Ihre Antwort konnte nicht gespeichert werden.
 The video call could not be started.,Der Videoanruf konnte nicht gestartet werden.
 Joining the call…,Anruf wird verbunden…
 The chat is just being opened. Please try again.,Der Chat wird gerade geöffnet. Bitte versuchen Sie es noch einmal.
@@ -2837,13 +2839,75 @@ Upload a background first.,Laden Sie zuerst einen Hintergrund hoch.
 Away,Abwesend
 Be right back,Gleich zurück
 Available,Verfügbar
-"Set a status: be right back, or away until a time","Status setzen: gleich zurück oder abwesend bis zu einer Uhrzeit"
 "{0} (away, page closed)","{0} (abwesend, Seite geschlossen)"
 Was due back at {0},Wollte um {0} zurück sein
 Back at {0},Zurück um {0}
 {0} local time in {1},{0} Ortszeit in {1}
 My status,Mein Status
-Doctor's appointment,Arzttermin
+Priorities,Prioritäten
+The timer could not be loaded.,Der Timer konnte nicht geladen werden.
+Open again: {0},Wieder öffnen: {0}
+Done: {0},Erledigt: {0}
+paused,pausiert
+Start the timer for this,Timer dafür starten
+Start the timer for {0},Timer für {0} starten
+Find or add a ToDo,ToDo suchen oder anlegen
+Open ToDos,Offene ToDos
+None found. Enter adds it as a new one.,Nichts gefunden. Enter legt es neu an.
+Put it on today,Auf heute setzen
+Your priorities could not be loaded.,Ihre Prioritäten konnten nicht geladen werden.
+left over,übrig geblieben
+due today,heute fällig
+this week,diese Woche
+Nothing planned for today yet.,Für heute ist noch nichts geplant.
+That did not work.,Das hat nicht geklappt.
+Your calendar is not connected.,Ihr Kalender ist nicht verbunden.
+Your calendar does not answer right now.,Ihr Kalender antwortet gerade nicht.
+all day,ganztägig
+(No title),(Ohne Titel)
+and {0} more,und {0} weitere
+busy until {0},belegt bis {0}
+free until {0},frei bis {0}
+nothing more today,heute nichts mehr
+"GitLab, in work","GitLab, in Arbeit"
+Your GitLab issues could not be loaded.,Ihre GitLab-Issues konnten nicht geladen werden.
+No issue of yours has the label Working.,Keines Ihrer Issues hat das Label Working.
+On today's priorities,In den heutigen Prioritäten
+Put {0} on today,{0} auf heute setzen
+"{0}: click for your appointments, GitLab issues, status and settings","{0}: Klicken für Termine, GitLab-Issues, Status und Einstellungen"
+"This GitLab issue is not assigned to you, or not in work any more.",Dieses GitLab-Issue ist Ihnen nicht zugewiesen oder nicht mehr in Arbeit.
+Not today,Nicht heute
+Take {0} off today,{0} von heute herunternehmen
+Put it on today and start the timer,Auf heute setzen und den Timer starten
+Shared with the customer the next day.,Wird am nächsten Tag mit dem Kunden geteilt.
+This day is already shut down.,Dieser Tag ist bereits abgeschlossen.
+Only open ToDos can be planned.,Nur offene ToDos können geplant werden.
+Type to find the other {0}.,"Tippen Sie, um die übrigen {0} zu finden."
+Out for lunch,In der Mittagspause
+Timer,Timer
+No timer for {0},Seit {0} läuft kein Timer
+"You are away, the timer is running","Sie sind abwesend, der Timer läuft"
+{0} over the expected time,{0} über der geplanten Zeit
+Not again today,Heute nicht mehr
+Remind me about the timer,An den Timer erinnern
+"The Timer menu changes its colour when you may have forgotten to start, pause or stop your timer. Only you see it.","Das Menü „Timer“ ändert seine Farbe, wenn Sie vielleicht vergessen haben, Ihren Timer zu starten, zu pausieren oder zu stoppen. Nur Sie sehen das."
+Booked on GitLab issue #{0},Wird auf GitLab-Issue #{0} gebucht
+The GitLab Project of this issue is not linked to a Project. Please pick one.,Das GitLab-Projekt dieses Issues ist mit keinem Projekt verknüpft. Bitte wählen Sie eines aus.
+This GitLab issue no longer exists.,Dieses GitLab-Issue gibt es nicht mehr.
+{0} today,{0} heute
+Tick off the ToDo,ToDo abhaken
+This ToDo is not open any more.,Dieses ToDo ist nicht mehr offen.
+"The ToDo this time was spent on: the one the timer was started from. Set by the system, never by hand.","Das ToDo, für das diese Zeit aufgewendet wurde: von ihm aus wurde der Timer gestartet. Wird vom System gesetzt, nie von Hand."
+Fits this place: {0},Passt zu diesem Ort: {0}
+Timesheet Project,Projekt für die Zeiterfassung
+Timesheet project (optional),Projekt für die Zeiterfassung (optional)
+Offered in the Timer menu to whoever stands here.,"Wird im Menü „Timer“ allen angeboten, die hier stehen."
+"Without one, it is {0}, from the space.","Ohne Auswahl ist es {0}, vom Bereich darum herum."
+Offered in the Timer menu to whoever stands in this space. An area can have its own.,"Wird im Menü „Timer“ allen angeboten, die in diesem Bereich stehen. Ein Besprechungsbereich darin kann ein eigenes haben."
+"Now it is {0}, the Implementation's project.","Jetzt ist es {0}, das Projekt der Implementierung."
+Only the space's owners can set its timesheet project.,Nur die Verantwortlichen des Bereichs können sein Projekt für die Zeiterfassung festlegen.
+Only people with an active Employee can pick a project.,"Nur wer einen aktiven Mitarbeiter-Datensatz hat, kann ein Projekt auswählen."
+Please pick an open project.,Bitte wählen Sie ein offenes Projekt.
 Getting a coffee,Hole mir einen Kaffee
 Back at,Zurück um
 30 min,30 Min.
@@ -2877,7 +2941,6 @@ Unknown chat mode.,Unbekannter Chat-Modus.
 Step into the area to use its chat.,"Betreten Sie den Bereich, um seinen Chat zu nutzen."
 Ophice area chat: {0},Ophice-Bereichschat: {0}
 You can't chat: no Raven access.,Sie können nicht chatten: kein Zugang zu Raven.
-Find a person,Person suchen
 you,Sie
 Hide my details,Meine Details ausblenden
 "Others then only see that you are online, not where or on what.","Andere sehen dann nur, dass Sie online sind, nicht wo oder woran."
@@ -2888,12 +2951,10 @@ In {0},In {0}
 Around in Ophice,Unterwegs in Ophice
 Direct message,Direktnachricht
 New direct message,Neue Direktnachricht
-Recent chats together,Letzte gemeinsame Chats
 The chats could not be loaded.,Die Chats konnten nicht geladen werden.
 The setting could not be saved.,Die Einstellung konnte nicht gespeichert werden.
 Open the Implementation,Implementation öffnen
 Working on,Arbeitet an
-"{0}: click for your timesheet timer and availability","{0}: Klicken für Ihren Zeiterfassungs-Timer und Ihre Verfügbarkeit"
 Burn chats: pick which meetings to delete,Chats verbrennen: Besprechungen zum Löschen auswählen
 Tick the meetings whose chat should be burned. The people who were there vote; a tie keeps it.,"Kreuzen Sie die Besprechungen an, deren Chat verbrannt werden soll. Die Teilnehmenden stimmen ab; bei Gleichstand bleibt er erhalten."
 Only the people who were in this meeting can burn its chat.,"Nur wer bei dieser Besprechung dabei war, kann ihren Chat verbrennen."
@@ -2984,13 +3045,15 @@ phamos Ophice,phamos Ophice
 Move with WASD or the arrow keys,Mit WASD oder den Pfeiltasten bewegen
 Welcome to the phamos Ophice,Willkommen im phamos Ophice
 Come in and meet us in {0}.,Kommen Sie herein und treffen Sie uns in {0}.
-Nobody can welcome guests at the moment. Please come back later.,Gerade kann niemand Gäste empfangen. Bitte kommen Sie später wieder.
+"The Ophice is not open to guests at the moment. If someone from phamos invited you, please get in touch with them.","Das Ophice ist im Moment nicht für Gäste geöffnet. Wenn Sie jemand von phamos eingeladen hat, melden Sie sich bitte dort."
 First and last name,Vor- und Nachname
 Drag your chip to the entrance to come in,"Ziehen Sie Ihren Chip zum Eingang, um hereinzukommen"
 Your chip: drag it to the entrance,Ihr Chip: zum Eingang ziehen
 Tell us your name first.,Bitte zuerst Ihren Namen angeben.
 Coming in…,Sie kommen herein …
-"Privacy: we use your name and where your chip stands only for this visit. Chats are not stored for long. Video runs through Jitsi. Your visit ends when you close this page, after 12 hours at the latest.","Datenschutz: Ihren Namen und den Ort Ihres Chips verwenden wir nur für diesen Besuch. Chats werden nicht lange gespeichert. Video läuft über Jitsi. Ihr Besuch endet, wenn Sie diese Seite schließen, spätestens nach 12 Stunden."
+"Privacy: we use your name and where your chip stands only for this visit. Chats are not stored for long. Another visitor sees your name only if you both agree to talk; that chat is between the two of you, phamos does not read it, and it is deleted when one of you ends it or leaves. Video runs through Jitsi. Your visit ends when you close this page or click “End my visit”, after 12 hours at the latest.","Datenschutz: Ihren Namen und den Ort Ihres Chips verwenden wir nur für diesen Besuch. Chats werden nicht lange gespeichert. Ein anderer Besucher sieht Ihren Namen nur, wenn Sie beide einem Gespräch zustimmen; dieser Chat ist nur zwischen Ihnen beiden, phamos liest ihn nicht, und er wird gelöscht, sobald einer von Ihnen ihn beendet oder geht. Video läuft über Jitsi. Ihr Besuch endet, wenn Sie diese Seite schließen oder auf „Besuch beenden“ klicken, spätestens nach 12 Stunden."
+"Privacy: we use your name and where your chip stands only for this visit. Chats are not stored for long. Video runs through Jitsi. Your visit ends when you close this page or click “End my visit”, after 12 hours at the latest.","Datenschutz: Ihren Namen und den Ort Ihres Chips verwenden wir nur für diesen Besuch. Chats werden nicht lange gespeichert. Video läuft über Jitsi. Ihr Besuch endet, wenn Sie diese Seite schließen oder auf „Besuch beenden“ klicken, spätestens nach 12 Stunden."
+Visitors cannot talk to each other here.,Besucher können hier nicht miteinander sprechen.
 Something went wrong. Please try again.,Etwas ist schiefgegangen. Bitte versuchen Sie es noch einmal.
 Almost: drop your chip right on the entrance.,Fast: Lassen Sie Ihren Chip genau auf dem Eingang los.
 Guest · {0},Gast · {0}
@@ -3098,6 +3161,12 @@ Grid too small,Raster zu klein
 Keep the people list open,Personenliste offen halten
 Fold the list back to the chips,Liste zu den Chips zusammenklappen
 Text size of Ophice and the cockpits in it,Textgröße von Ophice und den Cockpits darin
+Map tools,Kartenwerkzeuge
+Only icons,Nur Symbole
+Names and descriptions,Namen und Beschreibungen
+Fold to one icon,Auf ein Symbol zuklappen
+"Drag to move, double-click to put it back","Ziehen zum Verschieben, Doppelklick setzt es zurück"
+Back to the menu on your chip. Drag the flag on the map to move it.,"Zurück in das Menü an Ihrem Chip. Ziehen Sie die Fahne auf der Karte, um sie zu versetzen."
 Smaller text,Kleinere Schrift
 Normal text size,Normale Schriftgröße
 Larger text,Größere Schrift
@@ -3157,11 +3226,7 @@ AI model may be used: customer {0} allows AI processing.,KI-Modell darf genutzt 
 AI model may be used: internal Issue.,KI-Modell darf genutzt werden: interne Anfrage.
 The brief could not be posted in the Issue chat.,Die Kurzinfo konnte nicht im Anfrage-Chat gepostet werden.
 AI model not used: the check could not run.,KI-Modell nicht genutzt: Die Prüfung konnte nicht laufen.
-Test settings,Testeinstellungen
 Remove background,Hintergrund entfernen
-Unfold the sidebar: names and descriptions,Seitenleiste aufklappen: Namen und Beschreibungen
-Fold the sidebar to icons,Seitenleiste auf Symbole zuklappen
-"Be right back, or away until a time. Shown above your chip.","Gleich zurück, oder abwesend bis zu einer Uhrzeit. Wird über Ihrem Chip angezeigt."
 Text size of Ophice and the cockpits in it. The map has its own zoom.,Textgröße von Ophice und den Cockpits darin. Die Karte hat ihren eigenen Zoom.
 "Drag on the map to draw an area, click an area to edit it. Everyone sees the changes.","Auf der Karte ziehen, um einen Bereich zu zeichnen, auf einen Bereich klicken, um ihn zu bearbeiten. Alle sehen die Änderungen."
 "Upload an image as the background of Ophice, for everyone.","Ein Bild als Hintergrund von Ophice hochladen, für alle."
@@ -3214,6 +3279,73 @@ Unsigned,Nicht unterschrieben
 Active,Aktiv
 Inactive,Inaktiv
 Supplier,Lieferant
+"Supplier this person invoices through (freelancers, subcontractors)","Lieferant, über den diese Person abrechnet (Freelancer, Subunternehmer)"
+"Your invoices and expenses, and where accounting stands with them.",Ihre Rechnungen und Auslagen und der Stand in der Buchhaltung.
+Loading your receipts…,Ihre Belege werden geladen …
+Could not load your receipts,Ihre Belege konnten nicht geladen werden
+Could not load the receipt,Der Beleg konnte nicht geladen werden
+"Your user has no active Employee record, so there are no receipts to show.","Ihrem Benutzer ist kein aktiver Mitarbeiter zugeordnet, daher gibt es keine Belege."
+Accounting Receipts are not switched on in the Personal Cockpit.,Accounting Receipts sind im persönlichen Cockpit nicht eingeschaltet.
+Receipt details,Belegdetails
+Accounting has the receipt and has not started on it yet.,Der Beleg liegt der Buchhaltung vor; die Bearbeitung hat noch nicht begonnen.
+The receipt has been read; accounting decides what happens next.,"Der Beleg ist ausgelesen; die Buchhaltung entscheidet, wie es weitergeht."
+Accounting approved the receipt; the payment follows.,Die Buchhaltung hat den Beleg freigegeben; die Zahlung folgt.
+Accounting will not pay this receipt.,Die Buchhaltung zahlt diesen Beleg nicht.
+The receipt went to the tax advisor for booking.,Der Beleg ging zur Buchung an die Steuerberatung.
+The receipt is paid.,Der Beleg ist bezahlt.
+Accounting cancelled this receipt; nothing more happens with it.,Die Buchhaltung hat diesen Beleg storniert; er wird nicht weiter bearbeitet.
+You took this receipt back; accounting does not work on it.,Sie haben diesen Beleg zurückgezogen; die Buchhaltung bearbeitet ihn nicht.
+This receipt is not available to you.,Dieser Beleg ist für Sie nicht verfügbar.
+This receipt has no file.,Zu diesem Beleg gibt es keine Datei.
+Accounting Receipts in the Personal Cockpit,Accounting Receipts im persönlichen Cockpit
+"Please hand in a PDF, JPG or PNG.","Bitte reichen Sie ein PDF, JPG oder PNG ein."
+The file is larger than {0} MB.,Die Datei ist größer als {0} MB.
+The file is empty.,Die Datei ist leer.
+The PDF cannot be read. Please save it again and retry.,Das PDF ist nicht lesbar. Bitte speichern Sie es neu und versuchen Sie es noch einmal.
+The PDF is protected with a password. Please hand in a copy without one.,Das PDF ist mit einem Passwort geschützt. Bitte reichen Sie eine Kopie ohne Passwort ein.
+The PDF has more than {0} pages.,Das PDF hat mehr als {0} Seiten.
+The picture is too large.,Das Bild ist zu groß.
+The picture cannot be read. Please take it again and retry.,Das Bild ist nicht lesbar. Bitte nehmen Sie es neu auf und versuchen Sie es noch einmal.
+You cannot hand in receipts here.,Sie können hier keine Belege einreichen.
+The comment is longer than {0} characters.,Der Kommentar ist länger als {0} Zeichen.
+Could not hand in the file,Die Datei konnte nicht eingereicht werden
+Hand in to accounting,Bei der Buchhaltung einreichen
+Show receipt,Beleg anzeigen
+Each file becomes a receipt of its own.,Jede Datei wird ein eigener Beleg.
+Comment for accounting (optional),Kommentar für die Buchhaltung (optional)
+Hand in,Einreichen
+Accounting already has this file.,Die Buchhaltung hat diese Datei bereits.
+Drop to hand in to accounting,"Ablegen, um bei der Buchhaltung einzureichen"
+"Drop an invoice or an expense receipt here, or choose Hand in. PDF, JPG or PNG.","Legen Sie eine Rechnung oder einen Auslagenbeleg hier ab oder wählen Sie Einreichen. PDF, JPG oder PNG."
+Your comment,Ihr Kommentar
+Handed in to accounting,Bei der Buchhaltung eingereicht
+{0} receipts handed in to accounting,{0} Belege bei der Buchhaltung eingereicht
+Receipt,Beleg
+"The employee who handed this receipt in or paid it privately. They see it in the Personal Cockpit, and an Expense Claim made from it reimburses them.","Der Mitarbeiter, der diesen Beleg eingereicht oder privat bezahlt hat. Er sieht ihn im persönlichen Cockpit, und eine daraus erstellte Auslagenabrechnung erstattet ihm den Betrag."
+"After handing in, the receipt cannot be changed. You can revoke it until accounting starts on it.","Nach dem Einreichen lässt sich der Beleg nicht mehr ändern. Sie können ihn zurückziehen, bis die Buchhaltung mit der Bearbeitung beginnt."
+Revoke,Zurückziehen
+Revoke this receipt? Accounting then no longer works on it. This cannot be undone.,Diesen Beleg zurückziehen? Die Buchhaltung bearbeitet ihn dann nicht mehr. Das lässt sich nicht rückgängig machen.
+Receipt revoked,Beleg zurückgezogen
+Could not revoke the receipt,Der Beleg konnte nicht zurückgezogen werden
+revoked this receipt,hat diesen Beleg zurückgezogen
+The receipt is being read right now. Please try again in a minute.,Der Beleg wird gerade ausgelesen. Bitte versuchen Sie es in einer Minute noch einmal.
+Accounting has already started on this receipt. Please ask them to stop it.,Die Buchhaltung bearbeitet diesen Beleg bereits. Bitte wenden Sie sich direkt an die Buchhaltung.
+{0} was revoked by the employee and cannot be changed.,{0} wurde vom Mitarbeiter zurückgezogen und lässt sich nicht ändern.
+{0} was revoked by the employee.,{0} wurde vom Mitarbeiter zurückgezogen.
+"Only the employee who handed the receipt in can revoke it, in the Personal Cockpit.","Nur wer den Beleg eingereicht hat, kann ihn zurückziehen, und zwar im persönlichen Cockpit."
+The employee revoked this receipt. It cannot be changed.,Der Mitarbeiter hat diesen Beleg zurückgezogen. Er lässt sich nicht ändern.
+My receipt,Mein Beleg
+In the Accounting Cockpit,Im Accounting Cockpit
+{0} revoked the receipt.,{0} hat den Beleg zurückgezogen.
+Only accounting and the employee can join the chat of a receipt.,Nur die Buchhaltung und die einreichende Person können dem Chat eines Belegs beitreten.
+The chat of a receipt is private and stays with its receipt.,Der Chat eines Belegs ist privat und bleibt bei seinem Beleg.,
+No chat about this receipt yet.,Zu diesem Beleg gibt es noch keinen Chat.
+Only accounting and the employee are in it. Messages also show up in Raven.,Nur die Buchhaltung und die einreichende Person sind darin. Die Nachrichten erscheinen auch in Raven.
+Start a Raven chat about this receipt,Raven-Chat zu diesem Beleg starten
+Join the Raven chat about this receipt,Dem Raven-Chat zu diesem Beleg beitreten
+Read the chat of this finished receipt,Chat dieses abgeschlossenen Belegs lesen
+Open the Raven chat about this receipt,Raven-Chat zu diesem Beleg öffnen
+Only accounting and the employee can join this chat.,Nur die Buchhaltung und die einreichende Person können diesem Chat beitreten.
 Unknown contract status: {0},Unbekannter Vertragsstatus: {0}
 Days must be a whole number from 0 to {0}.,Die Tage müssen eine ganze Zahl von 0 bis {0} sein.
 Dock in the corner,In der Ecke andocken
@@ -3343,14 +3475,10 @@ Dots,Punkte
 Stripes,Streifen
 Waves,Wellen
 Take down,Einholen
-Back to the sidebar. Drag the flag on the map to move it.,"Zurück in die Seitenleiste. Ziehen Sie die Fahne auf der Karte, um sie zu versetzen."
 "Plant your flag: click it, then click on the map, or drag it onto the map","Fahne aufstellen: anklicken, dann auf die Karte klicken, oder auf die Karte ziehen"
-Click on the map,Auf die Karte klicken
 Plant your flag,Fahne aufstellen
 "Your flag is planted. Drag it on the map to move it; click it for colour, pattern or to take it down.","Ihre Fahne steht. Ziehen Sie sie auf der Karte, um sie zu versetzen; klicken Sie darauf für Farbe, Muster oder zum Einholen."
 Your flag is planted,Ihre Fahne steht
-"Drag it on the map to move it; click it for colour, pattern or to take it down.","Auf der Karte ziehen, um sie zu versetzen; anklicken für Farbe, Muster oder zum Einholen."
-"Click it, then click on the map, or drag it onto the map.","Anklicken, dann auf die Karte klicken, oder auf die Karte ziehen."
 Click on the map where your flag should stand · Esc to cancel,"Klicken Sie auf die Karte, wo Ihre Fahne stehen soll · Esc zum Abbrechen"
 A flag can't stand inside an area.,Eine Fahne kann nicht in einem Bereich stehen.
 There is already a flag on this spot.,Hier steht schon eine Fahne.
@@ -3470,6 +3598,26 @@ vs {0},ggü. {0}
 {0} of {1} h,{0} von {1} h
 "{0} without working hours (no Weekly Working Hours, no contract): left out of the rates.","{0} ohne Arbeitszeit (keine Wochenarbeitszeit, kein Vertrag): in den Quoten nicht berücksichtigt."
 "{0} · this month to {1}, compared with the same days of the previous month and of last year","{0} · dieser Monat bis {1}, verglichen mit denselben Tagen des Vormonats und des Vorjahres"
+The Issue has no reporter e-mail address to write to.,"Die Anfrage hat keine E-Mail-Adresse des Meldenden, an die geschrieben werden kann."
+E-mail draft {0} not found.,E-Mail-Entwurf {0} nicht gefunden.
+It names another customer: {0},Er nennt einen anderen Kunden: {0}
+It contains another customer's e-mail address: {0},Er enthält die E-Mail-Adresse eines anderen Kunden: {0}
+It contains another customer's domain: {0},Er enthält die Domain eines anderen Kunden: {0}
+It contains another party's phone number.,Er enthält die Telefonnummer einer anderen Partei.
+Not an e-mail address: {0},Keine E-Mail-Adresse: {0}
+Recipient {0} is not a contact of this Issue's customer.,Empfänger {0} ist kein Kontakt des Kunden dieser Anfrage.
+e-mail draft to {0},E-Mail-Entwurf an {0}
+Open the e-mail draft,E-Mail-Entwurf öffnen
+Draft (not sent),Entwurf (nicht gesendet)
+Draft for Issue,Entwurf für Anfrage
+"An e-mail draft by the Issue Assistant (#2229). A person reviews and sends it from the Issue; nothing goes out by itself.","Ein E-Mail-Entwurf des Anfrage-Assistenten (#2229). Eine Person prüft ihn und sendet ihn an der Anfrage; nichts wird von selbst versendet."
+The Issue Assistant prepared an e-mail draft to the reporter. It is not sent yet.,Der Anfrage-Assistent hat einen E-Mail-Entwurf an den Meldenden vorbereitet. Er ist noch nicht gesendet.
+The Issue Assistant prepared {0} e-mail drafts to the reporter. They are not sent yet.,Der Anfrage-Assistent hat {0} E-Mail-Entwürfe an den Meldenden vorbereitet. Sie sind noch nicht gesendet.
+Review and send,Prüfen und senden
+E-mail draft,E-Mail-Entwurf
+Discard this e-mail draft?,Diesen E-Mail-Entwurf verwerfen?
+The e-mail draft has no text.,Der E-Mail-Entwurf hat keinen Text.
+an e-mail draft without text,einen E-Mail-Entwurf ohne Text
 setting {0} without you naming it; please write which one,"{0} setzen, ohne dass Sie ihn nennen; bitte schreiben Sie, welchen"
 it could not be saved ({0}),es konnte nicht gespeichert werden ({0})
 Average first response,Durchschnittliche erste Antwort
@@ -3503,6 +3651,10 @@ Average,Durchschnitt
 Internal,Intern
 assigning {0} without you naming them,"{0} zuweisen, ohne dass Sie die Person nennen"
 The reply could not be posted: {0},Die Antwort konnte nicht gepostet werden: {0}
+E-mail draft by the Issue Assistant,E-Mail-Entwurf vom Issue-Assistenten
+Please check before sending:,Bitte vor dem Senden prüfen:
+This e-mail may not be meant for this customer:,Diese E-Mail ist vielleicht nicht für diesen Kunden bestimmt:
+Send it anyway?,Trotzdem senden?
 Learning,Lernen
 Accept after (days),Akzeptiert nach (Tagen)
 Statistics window (days),Statistikzeitraum (Tage)
@@ -3558,6 +3710,11 @@ Reply in this thread or @mention me to ask me something.,"Antworten Sie in diese
 Ask me here.,Fragen Sie mich hier.
 Customer portal,Kundenportal
 E-mail,E-Mail
+Which {0} is it?,Welche/r {0} ist es?
+Whom should I assign?,Wem soll ich die Anfrage zuweisen?
+Vote in the poll below.,Bitte unten in der Umfrage abstimmen.
+Only someone who may change {0} decides here; {1}'s vote changes nothing.,"Hier entscheidet nur, wer {0} ändern darf; die Stimme von {1} ändert nichts."
+{0} chose none of these; nothing changed.,{0} hat „Nichts davon“ gewählt; nichts wurde geändert.
 Follow-up window (minutes),Nachfrage-Zeitfenster (Minuten)
 "After the assistant answered in an Issue chat, the next messages in the same chat or thread are answered without @mention for this many minutes, by anyone. ""stop"" / ""Ruhe"" silences it in that chat until it is @mentioned. 0: only thread replies under its messages and @mentions (#2231).","Nachdem der Assistent im Anfrage-Chat geantwortet hat, beantwortet er weitere Nachrichten im selben Chat oder Thread so viele Minuten lang ohne @-Erwähnung, von allen. „stopp“ / „Ruhe“ bringt ihn in diesem Chat zum Schweigen, bis er mit @ erwähnt wird. 0: nur Antworten im Thread unter seinen Nachrichten und @-Erwähnungen (#2231)."
 "OK, I'll stay quiet in this chat. @mention me when you need me.","OK, ich bin in diesem Chat still. Erwähnen Sie mich mit @, wenn Sie mich brauchen."
@@ -3697,6 +3854,7 @@ Reason for the decision,Begründung der Entscheidung
 Why the proposal was rejected or withdrawn. The proposer's own reason stays in Reason.,Warum der Vorschlag abgelehnt oder zurückgezogen wurde. Die Begründung des Vorschlags bleibt unter Begründung.
 "Proposed: one side asked. Agreed: both sides agreed, applied at the planning session. Withdrawn: the proposer took it back. Applied – awaiting customer: a PM changed it directly; the customer confirms or disputes it.","Vorgeschlagen: eine Seite hat gefragt. Vereinbart: beide Seiten haben zugestimmt, wird im Planungsmeeting angewendet. Zurückgezogen: die vorschlagende Seite hat ihn zurückgenommen. Angewendet – wartet auf Kunden: ein PM hat es direkt geändert; der Kunde bestätigt oder widerspricht."
 Give a short reason.,Bitte kurz begründen.
+Withdraw your own proposal instead.,"Ziehen Sie Ihren Vorschlag zurück, statt ihn abzulehnen."
 "A proposal for this is open: agree, reject or withdraw it first.","Dazu ist ein Vorschlag offen: erst zustimmen, ablehnen oder zurückziehen."
 A Draft chapter isn't agreed yet: edit it directly.,Ein Kapitel im Entwurf ist noch nicht vereinbart: bearbeiten Sie es direkt.
 A cancelled chapter is not planned any more.,Ein abgesagtes Kapitel ist nicht mehr geplant.
@@ -3863,7 +4021,7 @@ Start date,Startdatum
 Support agreement (SLA),Supportvereinbarung (SLA)
 Support only,Nur Support
 Thank you for your configuration. You will find the summary attached as a PDF.,Vielen Dank für Ihre Konfiguration. Die Zusammenfassung finden Sie als PDF im Anhang.
-Thank you. We have sent you a summary by email.,Vielen Dank. Wir haben Ihnen eine Zusammenfassung per E-Mail geschickt.
+Thank you. We have sent you a summary by email and will get in touch with you about the next steps.,Vielen Dank. Wir haben Ihnen eine Zusammenfassung per E-Mail geschickt und melden uns bei Ihnen zu den nächsten Schritten.
 The configuration could not be read.,Die Konfiguration konnte nicht gelesen werden.
 The configuration is too large.,Die Konfiguration ist zu groß.
 The configurator can't send configurations at the moment.,Der Konfigurator kann im Moment keine Konfigurationen senden.
@@ -3890,13 +4048,13 @@ Your configuration,Ihre Konfiguration
 Your configuration for phamos,Ihre Konfiguration für phamos
 Your wishes,Ihre Wünsche
 User training,Anwenderschulung
-Configure your implementation,Konfigurieren Sie Ihre Einführung
+Configure your implementation,Konfigurieren Sie Ihre Implementierung
 "Choose the modules and apps you need, how far each should go, and how you want to run it. It takes about 10 minutes.","Wählen Sie die Module und Apps, die Sie brauchen, wie weit jedes gehen soll und wie Sie das System betreiben möchten. Das dauert etwa 10 Minuten."
 "Choose the modules and apps you need, how far each should go, and how you want to run it.","Wählen Sie die Module und Apps, die Sie brauchen, wie weit jedes gehen soll und wie Sie das System betreiben möchten."
 "Nothing is sent to us until you choose to. Your answers stay in this browser, and you can download them at any time.","Nichts wird an uns gesendet, bevor Sie es möchten. Ihre Antworten bleiben in diesem Browser, und Sie können sie jederzeit herunterladen."
 Pick up where you left off,"Dort weitermachen, wo Sie aufgehört haben"
 Continue from a file,Aus Datei fortsetzen
-"Keyboard: 1–9 choose, Enter continues, ← goes back, S skips, ? shows the step's introduction again.","Tastatur: 1–9 wählen, Enter geht weiter, ← geht zurück, S überspringt, ? zeigt die Einführung des Schritts erneut."
+"Keyboard: 1–9 choose, Enter continues, ← goes back, S skips, ? shows the step's introduction again.","Tastatur: 1–9 wählen, Enter geht weiter, ← geht zurück, S überspringt, ? zeigt die Erklärung des Schritts erneut."
 Your answers,Ihre Antworten
 Download my answers,Meine Antworten herunterladen
 Start over,Neu beginnen
@@ -3909,7 +4067,7 @@ Start over? Your answers in this browser will be deleted.,Neu beginnen? Ihre Ant
 How far?,Wie weit?
 Usually needs {0} ({1}),Braucht meist {0} ({1})
 "ERPNext is made of modules such as Sales, Purchase, Inventory and Accounting. Choose the ones you want to use.","ERPNext besteht aus Modulen wie Verkauf, Einkauf, Lager und Buchhaltung. Wählen Sie die aus, die Sie nutzen möchten."
-"For each module you say how far it should go: from trying it out with a few power users to working with it live every day. Some modules work best together; we tell you when one usually needs another, and why.","Für jedes Modul legen Sie fest, wie weit es gehen soll: vom Ausprobieren mit einigen Power-Usern bis zur täglichen Arbeit im Live-Betrieb. Manche Module funktionieren am besten zusammen; wir sagen Ihnen, wann eines meist ein anderes braucht, und warum."
+"For each module you set how deeply it should reach into your work: from 0, not needed, to 10, deeply in all processes. Some modules work best together; we tell you when one usually needs another, and why.","Für jedes Modul stellen Sie ein, wie tief es in Ihre Abläufe reichen soll: von 0, nicht nötig, bis 10, tief in allen Abläufen. Manche Module funktionieren am besten zusammen; wir sagen Ihnen, wann eines meist ein anderes braucht, und warum."
 "Apps add what ERPNext does not cover on its own: official Frappe apps such as HR & Payroll or Helpdesk, apps we built, and community apps many companies use, such as ALYF E-Invoice.","Apps ergänzen, was ERPNext allein nicht abdeckt: offizielle Frappe-Apps wie HR & Payroll oder Helpdesk, Apps von uns und Community-Apps, die viele Unternehmen nutzen, etwa ALYF E-Invoice."
 Next to each app you see how often our customers use it.,"Bei jeder App sehen Sie, wie oft unsere Kunden sie nutzen."
 "Here you decide how your system is run: where it is hosted, which support you want after go-live, which data we take over, which systems it should talk to and who needs training.","Hier entscheiden Sie, wie Ihr System betrieben wird: wo es läuft, welchen Support Sie nach dem Go-Live wünschen, welche Daten wir übernehmen, mit welchen Systemen es sprechen soll und wer eine Schulung braucht."
@@ -3929,7 +4087,6 @@ Open the module page,Modulseite öffnen
 Source code,Quellcode
 Why?,Warum?
 Add {0},{0} hinzufügen
-"Tap them in order, the most important first.","Tippen Sie sie der Reihe nach an, das Wichtigste zuerst."
 Nothing chosen yet,Noch nichts gewählt
 Skipped questions,Übersprungene Fragen
 Skipped,Übersprungen
@@ -4248,7 +4405,7 @@ Prior ERP experience,Bisherige ERP-Erfahrung
 "Your earlier ERP projects — what worked, what did not.","Ihre bisherigen ERP-Projekte – was gut lief, was nicht."
 "A few questions about ERP projects you have been through. If there were several, please answer for the most recent one.","Ein paar Fragen zu ERP-Projekten, die Sie schon erlebt haben. Wenn es mehrere waren, antworten Sie bitte für das jüngste."
 Have you implemented an ERP system before?,Haben Sie schon einmal ein ERP-System eingeführt?
-How many ERP implementations have you been through?,Wie viele ERP-Einführungen haben Sie schon erlebt?
+How many ERP implementations have you been through?,Wie viele ERP-Implementierungen haben Sie schon erlebt?
 3 or more,3 oder mehr
 Which system was the most recent?,Welches System war das jüngste?
 DATEV-based,DATEV-basiert
@@ -4272,7 +4429,7 @@ Not involved,Nicht beteiligt
 Was it successful?,War es erfolgreich?
 What went well?,Was lief gut?
 "What went wrong, or what would you do differently?","Was lief schief, oder was würden Sie heute anders machen?"
-How long did the implementation take?,Wie lange hat die Einführung gedauert?
+How long did the implementation take?,Wie lange hat die Implementierung gedauert?
 Less than 3 months,Weniger als 3 Monate
 3–6 months,3–6 Monate
 6–12 months,6–12 Monate
@@ -4327,8 +4484,11 @@ Who looks after your IT systems today?,Wer betreut heute Ihre IT-Systeme?
 In-house IT,Eigene IT
 External partner,Externer Partner
 One person on the side,Eine Person nebenbei
-How many people will work in the new system every day?,Wie viele Menschen werden täglich im neuen System arbeiten?
 More than 50,Mehr als 50
+Confirm,Bestätigen
+Required: the other side reads it before deciding.,"Pflichtfeld: Die andere Seite liest ihn, bevor sie entscheidet."
+The dates are proposed; the target level was not: {0},"Die Termine sind vorgeschlagen, das Ziel-Level nicht: {0}"
+"A dashed outline shows the dates someone proposed for a chapter, and “proposed” marks a chapter with an open proposal. Open the chapter to agree or reject it.","Ein gestrichelter Rahmen zeigt die für ein Kapitel vorgeschlagenen Termine, „vorgeschlagen“ markiert ein Kapitel mit offenem Vorschlag. Öffnen Sie das Kapitel, um zuzustimmen oder abzulehnen."
 Which direction?,In welche Richtung?
 Out of ERPNext only,Nur aus ERPNext heraus
 How deep?,Wie tief?
@@ -4424,3 +4584,919 @@ Only active entries are read. Suggested entries start inactive.,Nur aktive Eintr
 Lower numbers are read first.,Kleinere Zahlen werden zuerst gelesen.
 Only a trainer can change a playbook entry.,Nur ein Trainer kann einen Leitfaden-Eintrag ändern.
 "Procedures and decisions every AI assistant reads (#2313). Assistants may only suggest entries; a trainer activates them.","Abläufe und Entscheidungen, die jeder KI-Assistent liest (#2313). Assistenten dürfen Einträge nur vorschlagen; ein Trainer aktiviert sie."
+AI assistant: {0},KI-Assistent: {0}
+No questions answered yet.,Noch keine Fragen beantwortet.
+Not answered,Nicht beantwortet
+No answers.,Keine Antworten.
+You may not change the follow-up questions of {0}.,Sie dürfen die Rückfragen zu {0} nicht ändern.
+Unknown action.,Unbekannte Aktion.
+This can't be done with follow-up questions in status {0}.,Das geht bei Rückfragen im Status {0} nicht.
+The follow-up questions of this configuration are paused. Resume them first.,Die Rückfragen zu dieser Konfiguration sind pausiert. Setzen Sie sie zuerst fort.
+These questions can't be sent: {0}.,Diese Fragen können nicht gesendet werden: {0}.
+The reminder for these questions was already sent.,Die Erinnerung zu diesen Fragen wurde bereits gesendet.
+This question set no longer exists.,Diesen Fragenblock gibt es nicht mehr.
+The prospect has not agreed to receive customer references.,Der Interessent hat Kundenreferenzen nicht zugestimmt.
+Please pick a published customer reference.,Bitte wählen Sie eine veröffentlichte Kundenreferenz.
+Sent.,Gesendet.
+Skipped.,Übersprungen.
+Sent again.,Erneut gesendet.
+Asked again: {0},Erneut gefragt: {0}
+Reference set and sent.,Referenz gesetzt und gesendet.
+Follow-up questions: all answered,Rückfragen: alle beantwortet
+Send these questions to the prospect now?,Diese Fragen jetzt an den Interessenten senden?
+Skip this set? The chain moves on without a mail.,Diesen Block überspringen? Es geht ohne Mail mit dem nächsten weiter.
+Resend,Erneut senden
+Send the invite again? It counts as the reminder.,Die Einladung erneut senden? Sie zählt als Erinnerung.
+Ask again,Erneut fragen
+Send the same questions again as a new follow-up?,Dieselben Fragen als neue Rückfrage erneut senden?
+Pick reference,Referenz wählen
+Answers of the prospect; they can't be changed.,Antworten des Interessenten; sie können nicht geändert werden.
+Show answers,Antworten anzeigen
+Customer reference,Kundenreferenz
+Set and send,Setzen und senden
+Follow-up questions,Rückfragen
+Digest,Zusammenfassung
+Follow-up digest,Zusammenfassung der Rückfragen
+Resume chain,Rückfragen fortsetzen
+Pause chain,Rückfragen pausieren
+No configurator request,Keine Konfigurator-Anfrage
+Closing {0},Abschluss {0}
+Paused: nothing is sent until you resume.,"Pausiert: Nichts wird gesendet, bis Sie fortsetzen."
+No follow-up questions yet,Noch keine Rückfragen
+Could not save,Konnte nicht gespeichert werden
+{0} of {1} answered,{0} von {1} beantwortet
+Open ToDo,Offenes ToDo
+Opted out,Abgemeldet
+Time,Zeit,Configurator follow-up
+Budget,Budget,Configurator follow-up
+Scope,Umfang,Configurator follow-up
+Chosen order,Gewählte Reihenfolge
+Sent {0},Gesendet {0}
+answered {0},beantwortet {0}
+after {0} h,nach {0} h
+Company facts,Eckdaten des Unternehmens
+"The size of your business, in rough ranges.","Die Größe Ihres Unternehmens, in groben Spannen."
+A few quick questions about the size of your business. Rough ranges are enough.,Ein paar kurze Fragen zur Größe Ihres Unternehmens. Grobe Spannen genügen.
+How many employees does your company have?,Wie viele Mitarbeitende hat Ihr Unternehmen?
+1–10,1–10
+11–50,11–50
+51–200,51–200
+201–500,201–500
+"501–1,000",501–1.000
+"more than 1,000",mehr als 1.000
+"Annual revenue, roughly","Jahresumsatz, ungefähr"
+"Why we ask: the size of your business tells us which reference projects compare with yours. A rough range is enough, and you can skip it.","Warum wir fragen: Die Größe Ihres Unternehmens zeigt uns, welche Referenzprojekte mit Ihrem vergleichbar sind. Eine grobe Spanne genügt, und Sie können die Frage überspringen."
+less than 1 million EUR,weniger als 1 Mio. EUR
+1–2 million EUR,1–2 Mio. EUR
+2–5 million EUR,2–5 Mio. EUR
+5–10 million EUR,5–10 Mio. EUR
+10–50 million EUR,10–50 Mio. EUR
+more than 50 million EUR,mehr als 50 Mio. EUR
+How many people will need their own login (system users)?,Wie viele Personen brauchen einen eigenen Zugang (Systembenutzer)?
+1–5,1–5
+6–20,6–20
+21–50,21–50
+51–100,51–100
+more than 100,mehr als 100
+How many active customers?,Wie viele aktive Kunden?
+How many active suppliers?,Wie viele aktive Lieferanten?
+up to 100,bis 100
+"101–1,000",101–1.000
+"1,001–10,000",1.001–10.000
+"more than 10,000",mehr als 10.000
+"How many items (products, spare parts, services)?","Wie viele Artikel (Produkte, Ersatzteile, Dienstleistungen)?"
+"up to 1,000",bis 1.000
+"10,001–100,000",10.001–100.000
+"more than 100,000",mehr als 100.000
+"Per week, roughly: how many …","Pro Woche, ungefähr: wie viele …"
+Sales orders,Kundenaufträge,Configurator follow-up
+Outgoing deliveries,Ausgehende Lieferungen
+Sales invoices,Ausgangsrechnungen,Configurator follow-up
+Purchase orders,Bestellungen,Configurator follow-up
+"201–1,000",201–1.000
+Today's systems,Ihre heutigen Systeme
+The programs you use today and what is good about them.,"Die Programme, die Sie heute nutzen, und was an ihnen gut ist."
+"Which programs do you work with today, and what do you like about them? What works well today should not get worse with ERPNext.","Mit welchen Programmen arbeiten Sie heute, und was gefällt Ihnen daran? Was heute gut funktioniert, soll mit ERPNext nicht schlechter werden."
+The programs you use today,"Die Programme, die Sie heute nutzen"
+"One row per program, spreadsheets included.","Eine Zeile pro Programm, Tabellenkalkulationen eingeschlossen."
+Add another program,Weiteres Programm hinzufügen
+Program,Programm
+"Used for, e.g. invoices, stock","Wofür, z. B. Rechnungen, Lager"
+"What is good about it, what must not get worse?","Was ist daran gut, was darf nicht schlechter werden?"
+Which of your programs must keep running next to ERPNext?,Welche Ihrer Programme müssen neben ERPNext weiterlaufen?
+How satisfied are you with your systems today overall?,Wie zufrieden sind Sie insgesamt mit Ihren heutigen Systemen?
+"1 = not satisfied, 5 = very satisfied","1 = nicht zufrieden, 5 = sehr zufrieden"
+Handheld scanners,Handscanner
+Label printers,Etikettendrucker
+RFID terminals,RFID-Terminals
+Tablets on the shop floor,Tablets in der Produktion oder im Lager
+Scales,Waagen,Configurator follow-up
+Cameras,Kameras,Configurator follow-up
+Machines,Maschinen,Configurator follow-up
+Time clocks,Zeiterfassungsterminals
+Hardware and devices,Hardware und Geräte
+"The devices that should work with ERPNext, from day one or later.","Die Geräte, die mit ERPNext arbeiten sollen, ab dem ersten Tag oder später."
+"Scanners, printers, terminals or machines often decide how smooth daily work is. Which of them should work with ERPNext?","Scanner, Drucker, Terminals oder Maschinen entscheiden oft, wie reibungslos die tägliche Arbeit läuft. Welche davon sollen mit ERPNext arbeiten?"
+Which devices must work from day one?,Welche Geräte müssen ab dem ersten Tag funktionieren?
+Which would you like to add later?,Welche möchten Sie später ergänzen?
+"Do you already have these devices, or will you buy new ones?","Haben Sie diese Geräte schon, oder kaufen Sie neue?"
+Already have,Schon vorhanden
+Buy new,Neu kaufen
+Both,Beides,Configurator follow-up
+Not decided yet,Noch nicht entschieden
+If machines or other systems should send or receive data: which ones?,Falls Maschinen oder andere Systeme Daten senden oder empfangen sollen: welche?
+Anything else we should know about devices or the shop floor?,"Gibt es noch etwas, das wir über Geräte oder die Produktion wissen sollten?"
+Which other devices?,Welche anderen Geräte?
+Step {0} of {1}: {2},Schritt {0} von {1}: {2}
+A few questions,Ein paar Fragen
+Skip questions,Fragen überspringen
+Phriend is reading your report…,Phriend liest Ihre Meldung…
+Questions are not available right now. You can send your report without them.,Fragen sind gerade nicht verfügbar. Sie können Ihre Meldung auch so senden.
+Or in your own words,Oder in eigenen Worten
+Your answer,Ihre Antwort
+Anything else?,Sonst noch etwas?
+Confirm and send,Bestätigen und senden
+Where should it be?,Wo soll es sein?
+At the top of the page,Oben auf der Seite
+In the form,Im Formular
+In the list,In der Liste
+In a menu,In einem Menü
+What should it look like?,Wie soll es aussehen?
+Like the others on the page,Wie die anderen auf der Seite
+Highlighted in a colour,Farbig hervorgehoben
+What should happen when someone uses it?,"Was soll passieren, wenn jemand es benutzt?"
+What happens exactly?,Was passiert genau?
+Nothing happens,Nichts passiert
+An error message appears,Eine Fehlermeldung erscheint
+The result is wrong,Das Ergebnis ist falsch
+It keeps loading,Es lädt endlos
+Where does it happen?,Wo passiert es?
+Only on this record,Nur bei diesem Datensatz
+On all records,Bei allen Datensätzen
+What should happen instead?,Was soll stattdessen passieren?
+What do you want to get done?,Was möchten Sie erledigen?
+Who needs it?,Wer braucht es?
+Only me,Nur ich
+My team,Mein Team
+Everyone,Alle
+Validation: did we get this right?,Prüfpunkte: Haben wir das richtig verstanden?
+Change answers,Antworten ändern
+The work is checked against your answers. Remove a question with × or Not relevant if it doesn't fit.,Die Arbeit wird an Ihren Antworten geprüft. Entfernen Sie eine unpassende Frage mit × oder Nicht relevant.
+Not relevant,Nicht relevant
+"Answer each question, remove it with ×, or press Skip questions.","Beantworten Sie jede Frage, entfernen Sie sie mit × oder klicken Sie auf Fragen überspringen."
+Not relevant: remove this question,Nicht relevant: Frage entfernen
+Not relevant: remove {0},Nicht relevant: {0} entfernen
+Other questions,Andere Fragen
+Not the right questions? Phriend thinks again.,Nicht die richtigen Fragen? Phriend denkt noch einmal nach.
+Phriend is thinking again…,Phriend denkt noch einmal nach…
+No other questions came up.,Es sind keine anderen Fragen aufgekommen.
+No questions left.,Keine Fragen mehr.
+Preparing the validation questions...,Die Prüffragen werden vorbereitet...
+Validation,Prüfpunkte
+Required: the answers become the Validation of the Issue and the GitLab issue.,Pflicht: Die Antworten werden die Prüfpunkte des Issues und des GitLab-Issues.
+For example: {0},Zum Beispiel: {0}
+Answer the validation questions first.,Beantworten Sie zuerst die Prüffragen.
+Validation missing,Prüfpunkte fehlen
+Open Questions,Offene Fragen
+After which field should it come?,Nach welchem Feld soll es kommen?,
+What kind of field should it be?,Was für ein Feld soll es sein?,
+Link to another record,Verknüpfung zu einem anderen Datensatz,
+Selection list,Auswahlliste,
+Checkbox,Kontrollkästchen,
+Must it always be filled?,Muss es immer ausgefüllt sein?,
+"Yes, required","Ja, Pflichtfeld",
+"No, optional","Nein, optional",
+Add screenshot,Screenshot hinzufügen,
+Go to another page or ERP tab and take a screenshot there. The report waits in a small box.,Gehen Sie zu einer anderen Seite oder einem ERP-Tab und nehmen Sie dort einen Screenshot auf. Die Meldung wartet in einem kleinen Fenster.,
+Upload image,Bild hochladen,
+Should it be removed completely or only hidden?,Soll es ganz entfernt oder nur ausgeblendet werden?,
+Removed completely,Ganz entfernt,
+Only hidden,Nur ausgeblendet,
+Hidden for some roles,Für einige Rollen ausgeblendet,
+What should happen to the values already saved in it?,Was soll mit den schon gespeicherten Werten passieren?,
+Keep them,Behalten,
+Delete them,Löschen,
+Is it used anywhere else?,Wird es noch woanders verwendet?,
+In reports,In Berichten,
+On the print,Im Druck,
+In other documents,In anderen Dokumenten,
+Not that I know,Nicht dass ich wüsste,
+Why should it go?,Warum soll es weg?,
+Nobody uses it,Niemand nutzt es,
+It confuses people,Es verwirrt die Leute,
+It is wrong,Es ist falsch,
+Which records does it concern?,Welche Datensätze betrifft es?,
+Only new ones,Nur neue,
+"All, also old ones","Alle, auch alte",
+Who may change it?,Wer darf es ändern?,
+Only some roles,Nur einige Rollen,
+"Nobody, it fills itself","Niemand, es füllt sich selbst",
+Where else should it show?,Wo soll es noch erscheinen?,
+Only in the form,Nur im Formular,
+Why is it needed?,Wofür wird es gebraucht?,
+Who will use it?,Wer wird es nutzen?,
+Did it work before?,Hat es vorher funktioniert?,
+"Yes, until recently","Ja, bis vor Kurzem",
+"No, never","Nein, nie",
+What did you do just before?,Was haben Sie direkt davor gemacht?,
+What have you tried so far?,Was haben Sie bisher versucht?,
+Where did you get stuck?,Wo kommen Sie nicht weiter?,
+Phriend Page Guide,Phriend-Seitenbeschreibung,
+Use for the questions,Für die Fragen verwenden,
+Checked by a person,Von einer Person geprüft,
+Set when you change the text. Then a new run doesn't overwrite it: it is only marked as out of date.,"Wird gesetzt, wenn Sie den Text ändern. Ein neuer Lauf überschreibt ihn dann nicht, er wird nur als veraltet markiert.",
+"The page's code changed since the text was written. Generate again, or check the text.","Der Code der Seite hat sich geändert, seit der Text geschrieben wurde. Neu erstellen oder den Text prüfen.",
+Written on,Geschrieben am,
+What the page is,Was die Seite ist,
+Sent to the AI model with every report from this page. Correct it if it is wrong.,"Wird mit jeder Meldung von dieser Seite an das KI-Modell gesendet. Korrigieren Sie ihn, wenn er falsch ist.",
+Generate again,Neu erstellen,
+Reading the page's code...,Der Code der Seite wird gelesen...,
+This replaces the checked text. Go on?,Das ersetzt den geprüften Text. Fortfahren?,
+No code found for the page {0}.,Kein Code für die Seite {0} gefunden.,
+The AI model wrote no guide for the page {0}.,Das KI-Modell hat keine Beschreibung für die Seite {0} geschrieben.,
+Phriend could not be reached. Try again.,Phriend ist gerade nicht erreichbar. Bitte erneut versuchen.,
+OKR Review,OKR-Review
+Key Results,Key Results
+Key Result,Key Result
+Create Child OKR,Untergeordnetes OKR erstellen
+Parent OKR,Übergeordnetes OKR
+Parent KR,Übergeordnetes KR
+No Parent KR,Kein übergeordnetes KR
+This OKR was due on {0}. A child OKR needs a parent that is due today or later.,"Dieses OKR war am {0} fällig. Ein untergeordnetes OKR braucht ein übergeordnetes, das heute oder später fällig ist."
+Parent OKR {0} has no target date in the future. Choose an OKR that is due today or later.,"Das übergeordnete OKR {0} hat kein Zieldatum in der Zukunft. Wählen Sie ein OKR, das heute oder später fällig ist."
+on track,im Plan
+behind,im Verzug
+done,erledigt
+no date,ohne Datum
+On track,Im Plan
+Behind,Im Verzug
+Overdue key results,Überfällige Key Results
+No change in 14 days,Seit 14 Tagen unverändert
+Time used,Verstrichene Zeit
+Days left,Verbleibende Tage
+No OKRs match these filters.,Keine OKRs passen zu diesen Filtern.
+No key results,Keine Key Results
+Status Update,Status-Update
+Confidence,Zuversicht
+Last Check-in,Letzter Check-in
+Current Value,Aktueller Wert
+Baseline → Target,Ausgangswert → Ziel
+Calculated from the child OKRs,Aus den untergeordneten OKRs berechnet
+Add key results to this OKR before you post a status update.,"Füge diesem OKR Key Results hinzu, bevor du ein Status-Update erstellst."
+Save the OKR before you post a status update.,"Speichere das OKR, bevor du ein Status-Update erstellst."
+"KR '{0}': value {1} → {2} ({3} %), confidence {4} → {5} %","KR '{0}': Wert {1} → {2} ({3} %), Zuversicht {4} → {5} %"
+Confidence of key result {0} must be between 1 and 100 %.,Die Zuversicht von Key Result {0} muss zwischen 1 und 100 % liegen.
+Key result {0} is calculated from its child OKRs. Update the child OKRs instead.,Key Result {0} wird aus seinen untergeordneten OKRs berechnet. Aktualisiere stattdessen die untergeordneten OKRs.
+Key result {0} is not part of OKR {1}.,Key Result {0} gehört nicht zu OKR {1}.
+Key result {0}: {1} is not a number.,Key Result {0}: {1} ist keine Zahl.
+Measurable Result,Messbares Ergebnis
+The result in words,Das Ergebnis in Worten
+Fed by Child OKRs,Von untergeordneten OKRs gespeist
+Override progress update from Child OKR,Fortschritt aus untergeordnetem OKR überschreiben
+Ref Link,Referenzlink
+Open link,Link öffnen
+On: Current Value and Confidence are entered here. Off: progress and confidence come from the child OKRs,An: Aktueller Wert und Zuversicht werden hier eingetragen. Aus: Fortschritt und Zuversicht kommen aus den untergeordneten OKRs
+Configurator Device,Konfigurator-Gerät
+German Label,Deutsche Bezeichnung
+Device,Gerät
+"""Other"" and ""None"" are always offered after the devices; please choose another name.",„Andere“ und „Keine“ stehen immer nach den Geräten; bitte einen anderen Namen wählen.
+Allow past dates,Vergangene Daten erlauben
+"Allow OKRs, key results and parents with dates before today, for example to record past periods.","OKRs, Key Results und übergeordnete Elemente mit Daten vor heute erlauben, zum Beispiel um vergangene Zeiträume zu erfassen."
+"Target Date {0} is in the past. Choose today or a later date, or turn on Allow past dates in OKR Setting.","Das Zieldatum {0} liegt in der Vergangenheit. Wählen Sie heute oder ein späteres Datum, oder aktivieren Sie Vergangene Daten erlauben in den OKR-Einstellungen."
+"Key result {0}: Target Date {1} is in the past. Choose today or a later date, or turn on Allow past dates in OKR Setting.","Key Result {0}: Das Zieldatum {1} liegt in der Vergangenheit. Wählen Sie heute oder ein späteres Datum, oder aktivieren Sie Vergangene Daten erlauben in den OKR-Einstellungen."
+Often needed as well,Oft zusätzlich gebraucht
+{0} usually needs {1} ({2}).,{0} braucht meist {1} ({2}).
+Which modules do you need?,Welche Module brauchen Sie?
+The modules you choose decide most of the effort.,Die gewählten Module bestimmen den größten Teil des Aufwands.
+"Choose the modules and apps you need, when you want to start and how you want to run it. It takes about 10 minutes.","Wählen Sie die Module und Apps, die Sie brauchen, wann Sie starten möchten und wie Sie das System betreiben wollen. Das dauert etwa 10 Minuten."
+"Choose the modules and apps you need, when you want to start and how you want to run it.","Wählen Sie die Module und Apps, die Sie brauchen, wann Sie starten möchten und wie Sie das System betreiben wollen."
+Other apps we don't list,"Andere Apps, die wir nicht aufführen"
+For example an app from the Frappe marketplace,Zum Beispiel eine App aus dem Frappe Marketplace
+Other apps,Andere Apps
+How should your system run?,Wie soll Ihr System betrieben werden?
+"Both are optional: if you don't know yet, we advise you.","Beides ist freiwillig: Wenn Sie es noch nicht wissen, beraten wir Sie."
+Hosting: where your system runs,Hosting: wo Ihr System läuft
+Hosting decides who runs updates and backups.,"Das Hosting entscheidet, wer Updates und Sicherungen übernimmt."
+Support: how quickly we help once you are live,"Support: wie schnell wir helfen, sobald Sie live sind"
+We advise you on it,Wir beraten Sie dazu
+Choice,Auswahl
+Option,Option
+What it means,Was es bedeutet
+"When should the project begin with us, and when should you be live?","Wann soll das Projekt mit uns beginnen, und wann möchten Sie live sein?"
+We mean the first joint workshop. From then on your team and ours work together. You go live later.,Gemeint ist der erste gemeinsame Workshop. Ab dann arbeiten Ihr Team und unseres zusammen. Live gehen Sie später.
+As soon as possible,So bald wie möglich
+Don't know yet,Weiß ich noch nicht
+Choose the week {0} should be live.,"Wählen Sie die Woche, in der {0} live sein soll."
+About {0} weeks from start to go-live.,Etwa {0} Wochen vom Start bis zum Go-Live.
+Should a module go live at another time?,Soll ein Modul zu einer anderen Zeit live gehen?
+Together with the system,Zusammen mit dem System
+Pick in calendar,Im Kalender wählen
+Week {0} (from {1}),KW {0} (ab {1})
+Earlier,Früher
+Wk,KW
+"Week {0}, {1}","Kalenderwoche {0}, {1}"
+Go-live,Go-Live
+What the next click sets,Was der nächste Klick festlegt
+Not chosen yet,Noch nicht gewählt
+Next click,Nächster Klick
+Click the week you want to start.,"Klicken Sie die Woche, in der Sie starten möchten."
+Now click the week you want to be live.,"Klicken Sie jetzt die Woche, in der Sie live sein möchten."
+"Click a week to move the go-live, or choose Project start above to move the start.","Klicken Sie eine Woche, um den Go-Live zu verschieben, oder wählen Sie oben Projektstart, um den Start zu verschieben."
+Felt depth,Gefühlte Tiefe,
+0 Not needed,0 Nicht nötig,
+10 Deeply in all processes,10 Tief in allen Abläufen,
+{0} of 10,{0} von 10,
+Not needed,Nicht nötig,
+"Drag them into order, the most important on top.","Ziehen Sie sie in eine Reihenfolge, das Wichtigste nach oben."
+"Move {0}: use the up and down arrow keys","{0} verschieben: mit den Pfeiltasten nach oben und unten"
+Move {0} up,{0} nach oben,
+Move {0} down,{0} nach unten,
+Your order: {0},Ihre Reihenfolge: {0},
+Not sorted yet.,Noch nicht sortiert.,
+This order is right,Diese Reihenfolge passt,
+
+Phone,Telefon
+Put your implementation together (10 min.),Implementierung zusammenstellen (10 Min.)
+Rough figures for an implementation are on our pricing page.,Erste Richtwerte für eine Implementierung finden Sie auf unserer Preisseite.
+Row {0}: the felt depth must be between 0 and 10.,Zeile {0}: Die gefühlte Tiefe muss zwischen 0 und 10 liegen.
+Working Mode,Arbeitsweise
+Working Alone,Alleine arbeiten
+Working in the Team,Im Team arbeiten
+Working with Customer,Mit Kunden arbeiten
+Working with other External Party,Mit anderen Externen arbeiten
+Who did you work with?,Mit wem haben Sie gearbeitet?
+Who did you spend the break with?,Mit wem haben Sie die Pause verbracht?
+Please pick a Working Mode.,Bitte wählen Sie eine Arbeitsweise.
+Please pick a Working Mode to submit the timesheet record.,"Bitte wählen Sie eine Arbeitsweise, um den Zeiterfassungseintrag einzureichen."
+Could not load the working modes. Please reload the page.,Die Arbeitsweisen konnten nicht geladen werden. Bitte laden Sie die Seite neu.
+Who you worked with. Required to submit.,"Mit wem Sie gearbeitet haben. Zum Einreichen erforderlich."
+"Software development, working on issues, documentation, internal activities (HR, sales, accounting, ...).","Softwareentwicklung, Arbeit an Tickets, Dokumentation, interne Tätigkeiten (Personal, Vertrieb, Buchhaltung, …)."
+"Aligning on tasks, internal meetings on and off tasks.","Abstimmung zu Aufgaben, interne Besprechungen zu Aufgaben und darüber hinaus."
+"Consulting in weekly meetings, sales calls, on-site meetings of all kinds, discussing requirements.","Beratung in Wochenterminen, Vertriebsgespräche, Vor-Ort-Termine aller Art, Besprechen von Anforderungen."
+"Partners, suppliers, authorities or anyone else outside phamos who is not the customer.","Partner, Lieferanten, Behörden oder andere Externe außerhalb von phamos, die nicht der Kunde sind."
+Not permitted to read Working Modes.,Keine Berechtigung zum Lesen der Arbeitsweisen.
+No Working Mode is enabled. Please ask a Projects Manager to enable one.,Keine Arbeitsweise ist aktiviert. Bitte wenden Sie sich an einen Projektmanager.
+Fallback Activity Type,Standard-Aktivitätsart
+"Every new timesheet record gets this Activity Type; nobody is asked for one. ERPNext takes the costing rate from it. A record without an Activity Type, or with a disabled one, gets it on submit. It must be enabled, or timesheet records cannot be submitted.","Jeder neue Zeiterfassungs-Datensatz bekommt diese Aktivitätsart; niemand wird danach gefragt. ERPNext nimmt den Kostensatz von ihr. Ein Datensatz ohne Aktivitätsart oder mit einer deaktivierten bekommt sie beim Buchen. Sie muss aktiviert sein, sonst können keine Zeiterfassungs-Datensätze gebucht werden."
+"The Fallback Activity Type {0} is disabled. Please enable it, or pick another one in Phamos Settings → Timesheet Settings.","Die Standard-Aktivitätsart {0} ist deaktiviert. Bitte aktivieren Sie sie oder wählen Sie eine andere in Phamos Settings → Timesheet Settings."
+No Fallback Activity Type is set. Please pick one in Phamos Settings → Timesheet Settings.,Es ist keine Standard-Aktivitätsart eingestellt. Bitte wählen Sie eine in Phamos Settings → Timesheet Settings.
+Working Mode {0} is disabled. Please pick another one.,Die Arbeitsweise {0} ist deaktiviert. Bitte wählen Sie eine andere.
+The Fallback Activity Type {0} does not exist. Please pick another one in Phamos Settings → Timesheet Settings.,Die Standard-Aktivitätsart {0} existiert nicht. Bitte wählen Sie eine andere in Phamos Settings → Timesheet Settings.
+Update Activity Cost from Employment Contract,Leistungskosten aus dem Arbeitsvertrag aktualisieren
+"On: whenever an Employment Contract is submitted, changed after submit or cancelled, and once a day as contracts start and end, each employee's Activity Cost for the Fallback Activity Type gets the hourly cost from the contract that applies today. Only the costing rate changes; billing rates stay. Off: nothing happens automatically, the button below still works.","An: Sobald ein Arbeitsvertrag gebucht, nach dem Buchen geändert oder storniert wird, und einmal täglich, wenn Verträge beginnen oder enden, erhalten die Leistungskosten jedes Mitarbeitenden für die Standard-Aktivitätsart den Stundensatz aus dem heute geltenden Vertrag. Nur der Kostensatz ändert sich, Abrechnungssätze bleiben. Aus: Nichts passiert automatisch, die Schaltfläche unten funktioniert weiterhin."
+Employer Cost Surcharge,Arbeitgeber-Kostenaufschlag
+"Added to the gross salary of employed contracts for the employer's own costs (social security and the like). Not added to External contracts, whose agreed amount is already the full cost.","Wird bei angestellten Verträgen auf das Bruttogehalt aufgeschlagen, für die eigenen Kosten des Arbeitgebers (Sozialversicherung u. Ä.). Nicht bei externen Verträgen, deren vereinbarter Betrag bereits die vollen Kosten sind."
+Update Activity Costs,Leistungskosten aktualisieren
+Recalculate the Activity Cost of every employee with an Employment Contract now: yearly cost ÷ yearly working hours (52 weeks minus leave). Works whether the switch is on or off. HR Manager and System Manager only.,Berechnet jetzt die Leistungskosten aller Mitarbeitenden mit Arbeitsvertrag neu: Jahreskosten ÷ Jahresarbeitsstunden (52 Wochen abzüglich Urlaub). Funktioniert mit und ohne Schalter. Nur für HR Manager und System Manager.
+Activity Costs,Leistungskosten
+Updating Activity Costs...,Leistungskosten werden aktualisiert...
+Please save the settings first.,Bitte speichern Sie zuerst die Einstellungen.
+Activity Type: {0},Aktivitätsart: {0}
+Updated: {0},Aktualisiert: {0}
+Unchanged: {0},Unverändert: {0}
+Set to 0 (no contract applies today): {0},Auf 0 gesetzt (heute gilt kein Vertrag): {0}
+Skipped: {0},Übersprungen: {0}
+No enabled Fallback Activity Type is set in Phamos Settings → Timesheet Settings. No Activity Cost was changed.,In Phamos Settings → Timesheet Settings ist keine aktive Standard-Aktivitätsart eingestellt. Keine Leistungskosten wurden geändert.
+Only an HR Manager or System Manager can update Activity Costs.,Nur ein HR Manager oder System Manager kann Leistungskosten aktualisieren.
+Activity Cost for {0} was not updated: {1}.,Die Leistungskosten für {0} wurden nicht aktualisiert: {1}.
+no weekly hours,keine Wochenstunden
+no working days per week,keine Arbeitstage pro Woche
+no working hours left after leave,nach Abzug des Urlaubs bleiben keine Arbeitsstunden
+no monthly amount,kein Monatsbetrag
+no fallback activity type,keine Standard-Aktivitätsart
+error, see Error Log,"Fehler, siehe Error Log"
+Space,Bereich
+Spaces,Bereiche
+Owners,Verantwortliche
+No owner,Ohne Verantwortliche
+Office,Büro
+Personal,Persönlich
+Team,Team
+Space Name,Name des Bereichs
+Space Type,Art des Bereichs
+Linked Type,Verknüpfte Art
+Linked Record,Verknüpfter Datensatz
+Ophice Space,Ophice-Bereich
+Ophice Space Owner,Verantwortliche des Ophice-Bereichs
+Ophice Settings,Ophice-Einstellungen
+Personal space,Persönlicher Bereich
+Implementation space,Implementierungsbereich
+Team space,Teambereich
+Department space,Abteilungsbereich
+Height,Höhe
+Give the space a name.,Geben Sie dem Bereich einen Namen.
+Unknown type of space.,Unbekannte Art von Bereich.
+Pick the {0} this space belongs to.,"Wählen Sie, zu welchem {0} dieser Bereich gehört."
+A space is at least one tile wide and high.,Ein Bereich ist mindestens ein Feld breit und hoch.
+The space must lie on the map ({0} × {1} tiles).,Der Bereich muss auf der Karte liegen ({0} × {1} Felder).
+This overlaps the space {0}.,Das überschneidet den Bereich {0}.
+The area {0} would end up outside the space. Move it first.,Der Besprechungsbereich {0} läge dann außerhalb des Bereichs. Verschieben Sie ihn zuerst.
+The space {0} no longer exists.,Den Bereich {0} gibt es nicht mehr.
+The area {0} must lie inside its space {1}.,Der Besprechungsbereich {0} muss in seinem Bereich {1} liegen.
+Owners must be a list of users.,Verantwortliche müssen eine Liste von Benutzern sein.
+{0} cannot own a space.,{0} kann nicht für einen Bereich verantwortlich sein.
+This space no longer exists.,Diesen Bereich gibt es nicht mehr.
+Ophice has room for at most {0} spaces.,Ophice hat Platz für höchstens {0} Bereiche.
+Move or delete the areas of this space first.,Verschieben oder löschen Sie zuerst die Besprechungsbereiche dieses Bereichs.
+Draw the area inside a space.,Zeichnen Sie den Besprechungsbereich innerhalb eines Bereichs.
+{0} must be at least one tile.,{0} muss mindestens ein Feld sein.
+"Drag on free land to mark a space, or click for the default size; click a space to edit it","Auf freiem Land ziehen, um einen Bereich zu markieren, oder klicken für die Standardgröße; auf einen Bereich klicken, um ihn zu bearbeiten"
+Pick one,Bitte wählen
+"Default size for this type, from Ophice Settings","Standardgröße dieser Art, aus den Ophice-Einstellungen"
+Default size,Standardgröße
+From the linked record; follows it,Aus dem verknüpften Datensatz; folgt ihm
+Add an owner,Verantwortliche hinzufügen
+The team lead and co-lead are owners and follow the team.,Teamleitung und Co-Leitung sind verantwortlich und folgen dem Team.
+The account manager is owner and follows the implementation.,Der Account Manager ist verantwortlich und folgt der Implementierung.
+"Owners set here. Without owners, only map editors can change the space.",Verantwortliche werden hier gesetzt. Ohne Verantwortliche können nur Kartenbearbeiter den Bereich ändern.
+The space could not be saved.,Der Bereich konnte nicht gespeichert werden.
+The space could not be deleted.,Der Bereich konnte nicht gelöscht werden.
+"+ the team lead and co-lead, when saved","+ Teamleitung und Co-Leitung, beim Speichern"
+"+ the account manager, when saved","+ der Account Manager, beim Speichern"
+New meeting area,Neuer Besprechungsbereich
+Edit meeting area,Besprechungsbereich bearbeiten
+Claim my space,Meinen Bereich anlegen
+Move space,Bereich verschieben
+"A piece of land of your own, next to your team. You see the spot before you confirm.","Ein eigenes Stück Land, neben Ihrem Team. Sie sehen den Platz, bevor Sie bestätigen."
+Your space,Ihr Bereich
+"Your space, next to your team","Ihr Bereich, neben Ihrem Team"
+"Your space, where the map grows","Ihr Bereich, dort wo die Karte wächst"
+Claim,Anlegen
+No spot found for your space.,Kein Platz für Ihren Bereich gefunden.
+Your space could not be claimed.,Ihr Bereich konnte nicht angelegt werden.
+The space could not be moved.,Der Bereich konnte nicht verschoben werden.
+"Drag on free land to mark a space, or click for the default size; click a space to edit it; drag a space to move it","Auf freiem Land ziehen, um einen Bereich zu markieren, oder klicken für die Standardgröße; auf einen Bereich klicken, um ihn zu bearbeiten; einen Bereich ziehen, um ihn zu verschieben"
+Only Ophice map editors can place this kind of area.,Nur Ophice-Kartenbearbeiter können diese Art von Besprechungsbereich anlegen.
+You can only build inside your own spaces.,Sie können nur in Ihren eigenen Bereichen bauen.
+There is no free land left on the map. Ask a map editor.,Auf der Karte ist kein freies Land mehr. Fragen Sie einen Kartenbearbeiter.
+You already have a personal space.,Sie haben schon einen persönlichen Bereich.
+This spot is not on the map.,Dieser Platz liegt nicht auf der Karte.
+Only the space's owners can move it.,Nur die Verantwortlichen können den Bereich verschieben.
+Only Ophice map editors can give an area a Raven channel.,Nur Ophice-Kartenbearbeiter können einem Besprechungsbereich einen Raven-Kanal geben.
+"This spot is no longer free. Look at the new suggestion.","Dieser Platz ist nicht mehr frei. Sehen Sie sich den neuen Vorschlag an."
+"The area {0} has broken corner points. Ask a map editor.","Der Besprechungsbereich {0} hat fehlerhafte Eckpunkte. Fragen Sie einen Kartenbearbeiter."
+Only the space's owners can ask for more room.,Nur die Verantwortlichen des Bereichs können mehr Platz anfragen.
+Ask for a size bigger than {0} × {1}.,Fragen Sie eine Größe über {0} × {1} an.
+A space can be at most {0} × {1}.,Ein Bereich kann höchstens {0} × {1} groß sein.
+There is already an open request for this space.,Für diesen Bereich gibt es schon eine offene Anfrage.
+{0} asks for more room for the space {1}: {2} × {3} tiles (now {4} × {5}).,{0} fragt mehr Platz für den Bereich {1} an: {2} × {3} Felder (jetzt {4} × {5}).
+Reason: {0},Grund: {0}
+This request was already decided.,Über diese Anfrage wurde schon entschieden.
+Your space {0} now has {1} × {2} tiles.,Ihr Bereich {0} hat jetzt {1} × {2} Felder.
+Your request for more room for {0} was declined: {1},Ihre Anfrage nach mehr Platz für {0} wurde abgelehnt: {1}
+Give a reason for declining.,Geben Sie einen Grund für die Ablehnung an.
+Ask for more room,Mehr Platz anfragen
+now {0} × {1},jetzt {0} × {1}
+You asked for {0} × {1}. A map editor decides; you get a notification.,Sie haben {0} × {1} angefragt. Ein Kartenbearbeiter entscheidet; Sie bekommen eine Benachrichtigung.
+What do you need the room for?,Wofür brauchen Sie den Platz?
+The request could not be sent.,Die Anfrage konnte nicht gesendet werden.
+{0} asks for {1} × {2},{0} fragt {1} × {2} an
+"Reason, to decline","Grund, zum Ablehnen"
+Drag your space to other free land; its areas move along. Click it to ask for more room,"Ziehen Sie Ihren Bereich auf anderes freies Land; seine Besprechungsbereiche wandern mit. Klicken Sie darauf, um mehr Platz anzufragen"
+Ophice Space Request,Ophice Bereichsanfrage
+Wanted Width (tiles),Gewünschte Breite (Felder)
+Wanted Height (tiles),Gewünschte Höhe (Felder)
+Requested By,Angefragt von
+Decided By,Entschieden von
+Reason for the Decision,Grund der Entscheidung
+"Nobody can decide on it yet: no one has the Ophice Map Editor role.","Noch kann niemand darüber entscheiden: Niemand hat die Rolle Ophice Map Editor."
+Your request for more room for {0} ended: the space was removed.,Ihre Anfrage nach mehr Platz für {0} ist beendet: Der Bereich wurde entfernt.
+"{0} Move the space or grow the map first, then approve again.","{0} Verschieben Sie zuerst den Bereich oder vergrößern Sie die Karte, dann genehmigen Sie erneut."
+No room here,Hier ist kein Platz
+The space doesn't fit here.,Der Bereich passt hier nicht hin.
+{0} asked for {1} × {2}. A map editor decides.,{0} hat {1} × {2} angefragt. Ein Kartenbearbeiter entscheidet.
+The end date lies before the start date.,Das Enddatum liegt vor dem Startdatum.
+The space {0} has ended. Reuse it first.,Der Bereich {0} ist beendet. Verwenden Sie ihn zuerst wieder.
+The land is taken at these dates. Reuse it at another free spot.,Das Land ist an diesen Tagen belegt. Verwenden Sie es an einem anderen freien Platz wieder.
+Only the space's owners can reuse it.,Nur die Verantwortlichen des Bereichs können ihn wiederverwenden.
+Unknown kind.,Unbekannte Art.
+Pick an end date from today on.,Wählen Sie ein Enddatum ab heute.
+Empty: on the map from now. Later: planned until then (#2439).,Leer: ab jetzt auf der Karte. Später: bis dahin geplant (#2439).
+Empty: stays. After this day it leaves the map and goes into the history; nothing is deleted.,Leer: bleibt. Nach diesem Tag verschwindet er von der Karte und kommt in den Verlauf; nichts wird gelöscht.
+Empty: stays. After this day it leaves the map with its areas and goes into the history; nothing is deleted.,Leer: bleibt. Nach diesem Tag verschwindet er mit seinen Besprechungsbereichen von der Karte und kommt in den Verlauf; nichts wird gelöscht.
+End date,Enddatum
+Both optional. Before the start it is planned; after the end it leaves the map and stays in the history.,Beides optional. Vor dem Start ist es geplant; nach dem Ende verschwindet es von der Karte und bleibt im Verlauf.
+Planned and history,Geplant und Verlauf
+Nothing planned and nothing ended yet. Give an area or a space a start or end date in its dialog.,Noch nichts geplant und nichts beendet. Geben Sie einem Besprechungsbereich oder Bereich in seinem Dialog ein Start- oder Enddatum.
+Planned,Geplant
+Reuse,Wiederverwenden
+Reuse at the free spot nearby,Am freien Platz in der Nähe wiederverwenden
+ended {0},beendet {0}
+It could not be reused.,Das konnte nicht wiederverwendet werden.
+No free spot at these dates. Try other dates.,An diesen Tagen ist kein Platz frei. Versuchen Sie andere Tage.
+Change dates,Daten ändern
+It is on the map now. Change its dates in its dialog.,Es ist jetzt auf der Karte. Ändern Sie die Daten in seinem Dialog.
+There is already an area of this kind: {0}.,Es gibt schon einen Besprechungsbereich dieser Art: {0}.
+This area is not on the map today.,Dieser Besprechungsbereich ist heute nicht auf der Karte.
+Change image,Bild ändern
+Uploading…,Lädt hoch…
+Only the space's owners can change its background.,Nur die Verantwortlichen des Bereichs können seinen Hintergrund ändern.
+"The office shows the map's background. Change it under ""Background"".",Das Büro zeigt den Hintergrund der Karte. Ändern Sie ihn unter „Hintergrund“.
+Background Image,Hintergrundbild
+The background image must be an uploaded public file.,Das Hintergrundbild muss eine hochgeladene öffentliche Datei sein.
+Visible to everyone with the link: no photos of people.,Für alle mit dem Link sichtbar: keine Fotos von Personen.
+{0} key results are due for an update,{0} Key Results brauchen ein Update
+All key results are up to date,Alle Key Results sind aktuell
+All OKRs,Alle OKRs
+Review my OKRs,Meine OKRs prüfen
+Due for an update,Update fällig
+All up to date,Alles aktuell
+Look at these first,Zuerst ansehen
+Most urgent first,Dringendste zuerst
+Company first (tree),Unternehmen zuerst (Baum)
+Nobody responsible,Niemand verantwortlich
+{0} of {1} reviewed,{0} von {1} geprüft
+No OKRs in this review.,Keine OKRs in dieser Prüfung.
+part of {0},Teil von {0}
+Progress,Fortschritt
+Only {0} or an OKR Manager can update this,Nur {0} oder ein OKR Manager kann das aktualisieren
+Only an OKR Manager can update this,Nur ein OKR Manager kann das aktualisieren
+Last check-in {0},Letzter Check-in {0}
+Never checked in,Noch kein Check-in
+This OKR has no key results.,Dieses OKR hat keine Key Results.
+Save and next,Speichern und weiter
+That was the last OKR of this review.,Das war das letzte OKR dieser Prüfung.
+KR '{0}': no change,KR '{0}': keine Änderung
+Progress {0} %,Fortschritt {0} %
+Confidence {0} %,Zuversicht {0} %
+No confidence yet,Noch keine Zuversicht
+Target {0},Ziel {0}
+Offline,Offline
+Go to their flag,Zu ihrer Fahne
+End my visit,Besuch beenden
+Click again to end,Zum Beenden nochmal klicken
+Raven channel (optional),Raven-Kanal (optional)
+No channel,Kein Kanal
+"A Raven channel needs the chat to be ""Saved"": a channel is stored and readable by its members, not only by who is in the room.","Mit einem Raven-Kanal muss der Chat auf „Gespeichert“ stehen: Ein Kanal wird gespeichert und ist für seine Mitglieder lesbar, nicht nur für die, die gerade im Raum sind."
+"Whoever stands here sees the channel's chat and can write in it, if Raven lets them read it.","Wer hier steht, sieht den Chat des Kanals und kann mitschreiben, sofern er den Kanal in Raven lesen darf."
+Without a link there is no video meeting here.,Ohne Link gibt es hier kein Videomeeting.
+Give it a meeting link or a Raven channel.,Bitte einen Meeting-Link oder einen Raven-Kanal angeben.
+Go to,Hingehen
+Drag to move the chat,"Ziehen, um den Chat zu verschieben"
+Nothing said here yet.,Hier wurde noch nichts geschrieben.
+No replies yet. Write the first one below.,Noch keine Antworten. Schreiben Sie unten die erste.
+Replying to {0},Antwort an {0}
+Esc: back,Esc: zurück
+Fold the thread,Thread einklappen
+Reply in the thread… (Enter),Im Thread antworten … (Enter)
+Say something to everyone here… (Enter),Allen hier etwas schreiben … (Enter)
+"Enter sends, Esc goes back to the channel","Enter sendet, Esc führt zurück zum Kanal"
+"Enter sends, Esc closes the chat","Enter sendet, Esc schließt den Chat"
+Drag to resize the chat,"Ziehen, um die Größe des Chats zu ändern"
+Approve,Genehmigen
+Could not be saved.,Konnte nicht gespeichert werden.
+Click to close the thread,"Klicken, um den Thread zu schließen"
+Click to reply in a thread,"Klicken, um in einem Thread zu antworten"
+1 reply,1 Antwort
+{0} replies,{0} Antworten
+Drag to make the chat wider or narrower,"Ziehen, um den Chat breiter oder schmaler zu machen"
+This space's chat is a Raven channel you cannot read.,"Der Chat dieses Bereichs ist ein Raven-Kanal, den Sie nicht lesen dürfen."
+Invalid view.,Ungültiger Kartenausschnitt.
+"A Raven channel needs the chat to be ""Saved"". Switch the chat to Saved first.",Mit einem Raven-Kanal muss der Chat auf „Gespeichert“ stehen. Bitte zuerst umstellen.
+Give this space a meeting link or a Raven channel.,Bitte für diesen Bereich einen Meeting-Link oder einen Raven-Kanal angeben.
+Pick a Raven channel.,Bitte einen Raven-Kanal auswählen.
+This message is not in a chat on the map.,Diese Nachricht gehört zu keinem Chat auf der Karte.
+{0} key results are due for an update,{0} Key Results brauchen ein Update
+All key results are up to date,Alle Key Results sind aktuell
+All OKRs,Alle OKRs
+Review my OKRs,Meine OKRs prüfen
+Due for an update,Update fällig
+All up to date,Alles aktuell
+Look at these first,Zuerst ansehen
+Most urgent first,Dringendste zuerst
+Company first (tree),Unternehmen zuerst (Baum)
+Nobody responsible,Niemand verantwortlich
+{0} of {1} reviewed,{0} von {1} geprüft
+No OKRs in this review.,Keine OKRs in dieser Prüfung.
+part of {0},Teil von {0}
+Progress,Fortschritt
+Only {0} or an OKR Manager can update this,Nur {0} oder ein OKR Manager kann das aktualisieren
+Only an OKR Manager can update this,Nur ein OKR Manager kann das aktualisieren
+Last check-in {0},Letzter Check-in {0}
+Never checked in,Noch kein Check-in
+This OKR has no key results.,Dieses OKR hat keine Key Results.
+Save and next,Speichern und weiter
+That was the last OKR of this review.,Das war das letzte OKR dieser Prüfung.
+KR '{0}': no change,KR '{0}': keine Änderung
+Progress {0} %,Fortschritt {0} %
+Confidence {0} %,Zuversicht {0} %
+No confidence yet,Noch keine Zuversicht
+Target {0},Ziel {0}
+Who may enter,Wer darf eintreten
+Employees only,Nur Mitarbeitende
+This space's people,Die Leute dieses Bereichs
+Selected roles,Ausgewählte Rollen
+{0} only,Nur {0}
+Who may enter: {0},Wer darf eintreten: {0}
+Roles that may enter,Rollen mit Zutritt
+Add a role,Rolle hinzufügen
+Access,Zutritt
+Unknown choice for who may enter.,Unbekannte Auswahl für „Wer darf eintreten“.
+Unknown role: {0},Unbekannte Rolle: {0}
+Pick at least one role that may enter.,Wählen Sie mindestens eine Rolle mit Zutritt.
+You may not enter this area.,Diesen Bereich dürfen Sie nicht betreten.
+Only Ophice map editors and the owners of this space can change who may enter.,"Nur Ophice-Kartenbearbeiter und die Besitzer dieses Bereichs können ändern, wer eintreten darf."
+Open to everyone on the map.,Offen für alle auf der Karte.
+Only employees go in; anyone else sees its outline and name.,Nur Mitarbeitende gehen hinein; alle anderen sehen Umriss und Namen.
+"Only the owners and people of this space go in; everyone else sees its outline and name. A Raven channel's members still read it in Raven.","Nur die Besitzer und Leute dieses Bereichs gehen hinein; alle anderen sehen Umriss und Namen. Mitglieder eines Raven-Kanals lesen ihn weiterhin in Raven."
+"Only people with one of these roles go in; everyone else sees its outline and name. A Raven channel's members still read it in Raven.","Nur Personen mit einer dieser Rollen gehen hinein; alle anderen sehen Umriss und Namen. Mitglieder eines Raven-Kanals lesen ihn weiterhin in Raven."
+"You may not enter this area, so its meeting and chat are not shown here. They stay as they are.","Diesen Bereich dürfen Sie nicht betreten, deshalb werden sein Meeting und Chat hier nicht gezeigt. Sie bleiben, wie sie sind."
+Only Ophice map editors and the owners of this space can change an area you may not enter.,"Nur Ophice-Kartenbearbeiter und die Besitzer dieses Bereichs können einen Bereich ändern, den Sie nicht betreten dürfen."
+Show my name and photo to guests,Meinen Namen und mein Foto für Gäste anzeigen
+Website visitors without an account see them while you are near them on the map.,"Besucher der Website ohne Konto sehen sie, wenn Sie auf der Karte in ihrer Nähe sind."
+Not open to guests,Nicht für Gäste geöffnet
+Someone from phamos,Jemand von phamos
+Another visitor,Ein anderer Besucher
+"Only who sent the invite, or an Ophice map editor, can take it back.","Nur wer die Einladung geschickt hat oder ein Ophice-Kartenbearbeiter kann sie zurücknehmen."
+Guests walk the open floor,Gäste bewegen sich frei auf der Karte
+"On: guests walk everywhere that is open to everyone, not only in the guest area; employees stay anonymous to them unless they show their name (#2443). Two guests can also talk privately if both agree (#2444). Keep it off on production until the privacy questions of #2418 are answered.","An: Gäste bewegen sich überall, wo alle eintreten dürfen, nicht nur im Gästebereich; Mitarbeitende bleiben für sie anonym, außer sie zeigen ihren Namen (#2443). Zwei Gäste können auch privat miteinander sprechen, wenn beide zustimmen (#2444). Auf Produktion aus lassen, bis die Datenschutzfragen aus #2418 beantwortet sind."
+This space has no call.,Dieser Bereich hat keinen Anruf.
+Step into the area to join its call.,"Treten Sie in den Bereich, um an seinem Anruf teilzunehmen."
+The call could not be joined.,Dem Anruf konnte nicht beigetreten werden.
+Ask to talk,Gespräch anfragen
+"Another visitor (not a phamos employee) would like to talk with you.","Ein anderer Besucher (kein phamos-Mitarbeiter) möchte mit Ihnen sprechen."
+Waiting for the other visitor to answer.,Warten auf die Antwort des anderen Besuchers.
+End the talk,Gespräch beenden
+{0} (another visitor),{0} (anderer Besucher)
+This visitor is no longer here.,Dieser Besucher ist nicht mehr da.
+You cannot ask this visitor again during this visit.,Sie können diesen Besucher während dieses Besuchs nicht noch einmal fragen.
+You have already asked this visitor.,Sie haben diesen Besucher bereits gefragt.
+This request is no longer open.,Diese Anfrage ist nicht mehr offen.
+This talk has ended.,Dieses Gespräch ist beendet.
+"If they say yes, you both see each other's names and can write to each other.","Wenn die Person zustimmt, sehen Sie beide Ihre Namen und können sich schreiben."
+"If you say yes, you both see each other's names and can write to each other. Don't share anything sensitive: the other visitor can copy the chat.","Wenn Sie zustimmen, sehen Sie beide Ihre Namen und können sich schreiben. Teilen Sie nichts Vertrauliches: Der andere Besucher kann den Chat kopieren."
+End your talk first.,Beenden Sie zuerst Ihr Gespräch.
+This visitor is talking with someone else.,Dieser Besucher spricht gerade mit jemand anderem.
+New chat,Neuer Chat
+Guests have no Raven chat,Gäste haben keinen Raven-Chat
+None of them can chat in Raven.,Keiner von ihnen kann in Raven chatten.
+Chat with the people selected,Mit den ausgewählten Personen chatten
+"New chat: another chat with the same people, for a separate topic","Neuer Chat: ein weiterer Chat mit denselben Personen, für ein eigenes Thema"
+Write to {0}… (Enter),An {0} schreiben… (Enter)
+Close the chat (Esc),Chat schließen (Esc)
+You can't read this chat.,Sie können diesen Chat nicht lesen.
+Choose the people to chat with.,Wählen Sie die Personen für den Chat aus.
+Here now,Jetzt hier
+In this chat,In diesem Chat
+Shared chats,Gemeinsame Chats
+Only us,Nur wir
+Also with others,Auch mit anderen
+Older chats ({0}),Ältere Chats ({0})
+"Drag to move, double-click to put it back","Ziehen zum Verschieben, Doppelklick setzt es zurück"
+No chats together yet.,Noch keine gemeinsamen Chats.
+Too many records for chat states: {0},Zu viele Datensätze für den Chat-Status: {0}
+This cockpit has no chat.,Dieses Cockpit hat keinen Chat.
+Set the {0} department in Cockpit Settings first.,Bitte zuerst die Abteilung für {0} in den Cockpit Settings eintragen.
+Chat of the {0} Cockpit,Chat des {0} Cockpits
+Open the chat first.,Bitte zuerst den Chat öffnen.
+This message is not in the cockpit's chat.,Diese Nachricht gehört nicht zum Chat des Cockpits.
+{0} is not in this chat.,{0} ist nicht in diesem Chat.
+You are not in this chat.,Sie sind nicht in diesem Chat.
+Pick a chat first.,Bitte zuerst einen Chat auswählen.
+This message is gone.,Diese Nachricht gibt es nicht mehr.
+Only those who may open the cockpit can join its chat.,"Nur wer das Cockpit öffnen darf, kann seinem Chat beitreten."
+Chats with {0},Chats mit {0}
+Chats,Chats
+Chats together,Gemeinsame Chats
+Write in this chat… (Enter),In diesen Chat schreiben… (Enter)
+Direct message with {0},Direktnachricht mit {0}
+The chat is off on this site (Raven or Issue Chat in phamos Settings).,Der Chat ist auf dieser Site ausgeschaltet (Raven oder Issue Chat in den phamos Settings).
+People in this chat,Personen in diesem Chat
+In this chat ({0}),In diesem Chat ({0})
+You have direct messages,Sie haben Direktnachrichten
+Search the map,Karte durchsuchen
+Flags,Fahnen
+Meeting points,Treffpunkte
+You are over there: click for your menu,Sie sind dort drüben: Klicken für Ihr Menü
+My Calendar,Mein Kalender
+Week {0},KW {0}
+Today (T),Heute (T)
+Day before (←),Tag davor (←)
+Day after (→),Tag danach (→)
+Week before (←),Woche davor (←)
+Week after (→),Woche danach (→)
+Week before or after,Woche davor oder danach
+Close the details,Details schließen
+Refresh,Aktualisieren
+Refresh (R),Aktualisieren (R)
+all day,ganztägig
+"New appointment (N)","Neuer Termin (N)"
+"New appointment for the whole day","Neuer ganztägiger Termin"
+"All day","Ganztägig"
+"Private","Privat"
+"Colleagues only see “Busy”","Kolleginnen und Kollegen sehen nur „Beschäftigt“"
+"First day","Erster Tag"
+"Last day","Letzter Tag"
+"Start time","Beginn"
+"End time","Ende (Uhrzeit)"
+"Save (Enter)","Speichern (Enter)"
+"Delete (Del)","Löschen (Entf)"
+"Delete the open appointment","Geöffneten Termin löschen"
+"Delete this appointment?","Diesen Termin löschen?"
+"Delete it and send a cancellation to 1 person?","Löschen und 1 Person absagen?"
+"Delete it and send a cancellation to {0} people?","Löschen und {0} Personen absagen?"
+"Send invitation to 1 person?","Einladung an 1 Person senden?"
+"Send invitation to {0} people?","Einladung an {0} Personen senden?"
+"Send update to 1 person?","Änderung an 1 Person senden?"
+"Send update to {0} people?","Änderung an {0} Personen senden?"
+"Discard change","Änderung verwerfen"
+"Waiting for your answer","Wartet auf Ihre Antwort"
+"The last change did not reach Mailcow","Die letzte Änderung ist nicht in Mailcow angekommen"
+"The last change was not saved","Die letzte Änderung wurde nicht gespeichert"
+"This appointment was changed elsewhere","Dieser Termin wurde woanders geändert"
+"You see the new version now.","Sie sehen jetzt den neuen Stand."
+"Please enter a title.","Bitte einen Titel eingeben."
+"Please enter a date and a time.","Bitte Datum und Uhrzeit eingeben."
+"The end must be after the start.","Das Ende muss nach dem Beginn liegen."
+"An appointment needs a title and a time.","Ein Termin braucht einen Titel und eine Uhrzeit."
+"Only colleagues can be invited here.","Hier können nur Kolleginnen und Kollegen eingeladen werden."
+This list of people is not valid.,Diese Liste von Personen ist nicht gültig.
+Every proposal needs a start and an end.,Jeder Vorschlag braucht einen Beginn und ein Ende.
+Please check the start and end of proposal {0}.,Bitte prüfen Sie Beginn und Ende von Vorschlag {0}.
+"This appointment is in someone else's calendar.","Dieser Termin steht im Kalender einer anderen Person."
+"Someone else invited to this appointment. Only they can change it.","Zu diesem Termin hat jemand anderes eingeladen. Nur diese Person kann ihn ändern."
+"Repeating appointments can only be changed in SOGo.","Wiederkehrende Termine lassen sich nur in SOGo ändern."
+"This appointment was made from another record. Please change it there.","Dieser Termin wurde aus einem anderen Datensatz erstellt. Bitte dort ändern."
+"This appointment can be changed once Mailcow answers again.","Dieser Termin lässt sich ändern, sobald Mailcow wieder antwortet."
+"Mailcow did not accept the change ({0}).","Mailcow hat die Änderung nicht angenommen ({0})."
+"SOGo did not say where this appointment is stored.","SOGo hat nicht mitgeteilt, wo dieser Termin gespeichert ist."
+"Private in Calendar","Im Kalender privat"
+"Colleagues who may see the owner's Mailcow calendar only see ""Busy"" for this appointment, without title, place and description. Not the same as Event Type, which decides who sees this Event in ERPNext. If the appointment is marked private in SOGo, this is ticked after the next change.","Kolleginnen und Kollegen, die den Mailcow-Kalender der Person sehen dürfen, sehen bei diesem Termin nur „Beschäftigt“, ohne Titel, Ort und Beschreibung. Nicht dasselbe wie die Ereignisart, die regelt, wer dieses Ereignis in ERPNext sieht. Ist der Termin in SOGo als privat markiert, wird das nach der nächsten Änderung hier angehakt."
+No title,Ohne Titel
+Place,Ort
+Details,Details
+Appointment details,Details zum Termin
+Private appointment,Privater Termin
+Shown as free,Als frei angezeigt
+Open in SOGo,In SOGo öffnen
+Updated just now,Gerade aktualisiert
+Updated 1 minute ago,Vor 1 Minute aktualisiert
+Updated {0} minutes ago,Vor {0} Minuten aktualisiert
+Updated at {0},Um {0} aktualisiert
+Calendar not connected,Kalender nicht verbunden
+Connect my calendar,Meinen Kalender verbinden
+You only see appointments from ERPNext.,Sie sehen nur Termine aus ERPNext.
+You see the last copy.,Sie sehen den letzten Stand.
+Mailcow is slow to answer,Mailcow antwortet langsam
+Mailcow is not answering,Mailcow antwortet nicht
+The calendar could not be loaded,Der Kalender konnte nicht geladen werden
+Could not connect your calendar,Ihr Kalender konnte nicht verbunden werden
+Please ask for 1 to {0} days.,Bitte 1 bis {0} Tage abfragen.
+You do not have permission to open the calendar.,"Sie haben keine Berechtigung, den Kalender zu öffnen."
+Your user has no mailbox to connect.,"Ihr Benutzer hat kein Postfach, das verbunden werden kann."
+"Mailcow did not answer, so it is unclear whether this was changed. Please check the list.","Mailcow hat nicht geantwortet. Es ist deshalb unklar, ob die Änderung angekommen ist. Bitte prüfen Sie die Liste."
+"Mailcow did not answer, so it is unclear whether the share was changed.","Mailcow hat nicht geantwortet. Es ist deshalb unklar, ob die Freigabe geändert wurde."
+Unclear whether that worked,"Unklar, ob das geklappt hat"
+Mailcow is not answering. Please try again later.,Mailcow antwortet nicht. Bitte versuchen Sie es später erneut.
+Mailcow could not connect your calendar. Please ask your administrator.,Mailcow konnte Ihren Kalender nicht verbinden. Bitte wenden Sie sich an Ihren Administrator.
+There is no mailbox {0} in Mailcow yet.,In Mailcow gibt es noch kein Postfach {0}.
+Date range too large; max {0} days,Zeitraum zu groß; höchstens {0} Tage
+Missing DAV password for {0},Kein DAV-Passwort für {0}
+Mailcow no longer accepts the DAV password of {0},Mailcow akzeptiert das DAV-Passwort von {0} nicht mehr
+Mailcow Settings have no Base URL.,In den Mailcow Settings fehlt die Base URL.
+Mailcow calendar REPORT failed: {0},Kalenderabfrage bei Mailcow fehlgeschlagen: {0}
+Mailcow did not answer within {0} seconds.,Mailcow hat nicht innerhalb von {0} Sekunden geantwortet.
+Could not connect to Mailcow CalDAV.,Keine Verbindung zu Mailcow (CalDAV).
+Invalid XML returned by Mailcow.,Mailcow hat ungültiges XML geliefert.
+Earlier appointments,Frühere Termine
+Later appointments,Spätere Termine
+You can only open your own calendar.,Sie können nur Ihren eigenen Kalender öffnen.
+This calendar is not shared with you in SOGo.,Dieser Kalender ist in SOGo nicht für Sie freigegeben.
+No DAV app password is configured for {0},Für {0} ist kein DAV-App-Passwort hinterlegt
+This Email Account has no email address.,Dieses E-Mail-Konto hat keine E-Mail-Adresse.
+Lift the fog,Nebel lichten
+"You see the whole map, also where you have not been yet.","Du siehst die ganze Karte, auch wo du noch nicht warst."
+Fog of war,Nebel
+Everyone discovers the map under fog,Alle entdecken die Karte unter Nebel
+"On: everyone discovers the map by walking it; places they have not been to stay under fog (#2090). What each person has discovered is stored for them alone, without times. Keep it off on production until the privacy question of #2090 is answered.","An: Alle entdecken die Karte, indem sie sie ablaufen; Orte, an denen sie noch nicht waren, bleiben im Nebel (#2090). Was jede Person entdeckt hat, wird nur für sie gespeichert, ohne Zeiten. Auf der Produktion aus lassen, bis die Datenschutzfrage aus #2090 geklärt ist."
+Clears around the chip,Sicht rund um den Chip
+"How far around their chip people clear the fog, in tiles (3 to 20).","Wie weit rund um den eigenen Chip sich der Nebel lichtet, in Feldern (3 bis 20)."
+Ophice Fog,Ophice Nebel
+Fog lifted,Nebel gelichtet
+This person sees the whole map; nothing is recorded meanwhile.,Diese Person sieht die ganze Karte; solange wird nichts gespeichert.
+Not met yet,Noch nicht getroffen
+"The people this person has met on the map (a sorted list of users). No times, no order.","Die Personen, die diese Person auf der Karte getroffen hat (sortierte Liste). Ohne Zeiten, ohne Reihenfolge."
+Sharing,Freigaben
+Sharing (S),Freigaben (S)
+Sharing: who sees my calendar,Freigaben: wer meinen Kalender sieht
+Sharing could not be loaded,Die Freigaben konnten nicht geladen werden
+Open requests,Offene Anfragen
+Busy,Beschäftigt
+{0} asks to see your calendar,{0} möchte Ihren Kalender sehen
+{0} asks to see details of your calendar,{0} möchte Details Ihres Kalenders sehen
+{0} asks to see your calendar.,{0} möchte Ihren Kalender sehen.
+Decide in My Calendar,In „Mein Kalender“ entscheiden
+Busy times only,Nur belegte Zeiten
+"Approve shows title, place and description. Private and confidential appointments show as “Busy”.","Genehmigen zeigt Titel, Ort und Beschreibung. Private und vertrauliche Termine erscheinen als „Beschäftigt“."
+Who sees my calendar,Wer meinen Kalender sieht
+Connect your calendar to share it.,"Verbinden Sie Ihren Kalender, um ihn freizugeben."
+All colleagues can see when I'm busy,"Alle Kolleginnen und Kollegen sehen, wann ich beschäftigt bin"
+"Date and time only, without titles","Nur Datum und Uhrzeit, ohne Titel"
+Everyone with a mailbox sees your appointments with title and place.,Jede Person mit einem Postfach sieht Ihre Termine mit Titel und Ort.
+Everyone with a mailbox sees when you are busy.,"Jede Person mit einem Postfach sieht, wann Sie beschäftigt sind."
+Change in SOGo,In SOGo ändern
+This share was made in SOGo and is changed there,Diese Freigabe wurde in SOGo erstellt und wird dort geändert
+Withdraw access for {0},Zugriff für {0} zurückziehen
+Nobody found,Niemand gefunden
+Calendars of colleagues,Kalender der Kolleginnen und Kollegen
+Search colleagues,Kolleginnen und Kollegen suchen
+Reason for your next request (optional),Begründung für Ihre nächste Anfrage (optional)
+"When I ask, also show them mine",Bei einer Anfrage auch meinen zeigen
+Ask {0},{0} fragen
+Asked,Angefragt
+Ask for access,Zugriff anfragen
+Ask to see details,Details anfragen
+May change appointments,Darf Termine ändern
+Sees details,Sieht Details
+Sees busy times,Sieht belegte Zeiten
+You see details,Sie sehen Details
+You see busy times,Sie sehen belegte Zeiten
+Not shared with you,Nicht für Sie freigegeben
+SOGo did not answer,SOGo hat nicht geantwortet
+Calendars of colleagues are switched off on this site.,Kalender anderer Personen sind auf dieser Site ausgeschaltet.
+There is no calendar to ask for.,"Es gibt keinen Kalender, den Sie anfragen können."
+{0} has not connected their calendar yet.,{0} hat den eigenen Kalender noch nicht verbunden.
+You have already asked {0}.,Sie haben {0} bereits gefragt.
+{0} already shares their calendar with you.,{0} gibt den Kalender bereits für Sie frei.
+Please approve or decline.,Bitte genehmigen oder ablehnen.
+Only the owner of the calendar can decide.,"Nur die Person, der der Kalender gehört, kann entscheiden."
+This person can no longer log in. Please decline the request.,Diese Person kann sich nicht mehr anmelden. Bitte lehnen Sie die Anfrage ab.
+{0} declined your request to see their calendar.,"{0} hat Ihre Anfrage, den Kalender zu sehen, abgelehnt."
+{0} now shares their calendar with you.,{0} gibt den Kalender jetzt für Sie frei.
+{0} now shows you when they are busy.,{0} zeigt Ihnen jetzt die eigenen belegten Zeiten.
+This share was made or changed in SOGo. Please change it there.,Diese Freigabe wurde in SOGo erstellt oder geändert. Bitte ändern Sie sie dort.
+{0} may already change appointments in this calendar. Please change that share in SOGo.,{0} darf in diesem Kalender bereits Termine ändern. Bitte ändern Sie diese Freigabe in SOGo.
+Your calendar is not connected. Connect it in My Calendar first.,Ihr Kalender ist nicht verbunden. Verbinden Sie ihn zuerst in „Mein Kalender“.
+SOGo refused to change who sees this calendar. Nothing was changed.,SOGo hat die Änderung der Freigabe abgelehnt. Es wurde nichts geändert.
+SOGo refused to change who sees this calendar.,SOGo hat die Änderung der Freigabe abgelehnt.
+SOGo answered with an error: {0},SOGo hat mit einem Fehler geantwortet: {0}
+SOGo did not say whether this calendar is shared with you.,"SOGo hat nicht gesagt, ob dieser Kalender für Sie freigegeben ist."
+Mailcow did not answer in time.,Mailcow hat nicht rechtzeitig geantwortet.
+Calendar Access Request,Kalenderanfrage
+Calendar Sharing,Kalenderfreigabe
+Shared Calendar,Gemeinsamer Kalender
+Show Colleagues' Calendars,Kalender anderer Personen zeigen
+Colleagues See Busy Times,Andere sehen belegte Zeiten
+Shares Set by phamos,Von phamos gesetzte Freigaben
+Mailbox of the calendar the person wants to see.,"Postfach des Kalenders, den die Person sehen möchte."
+Who asks to see the calendar.,Wer den Kalender sehen möchte.
+Requested until the calendar's owner decides.,"Angefragt, bis die Person entscheidet, der der Kalender gehört."
+Decided requests are deleted 180 days after this.,Entschiedene Anfragen werden 180 Tage danach gelöscht.
+"Why the person asks, in their own words. Can be empty.","Warum die Person fragt, in eigenen Worten. Kann leer sein."
+"On: people can ask to see each other's calendars, approve requests and manage their sharing in My Calendar. Everyone sees only what the owner shares in SOGo. Off: nobody sees or asks for another person's calendar in phamos; shares that exist in SOGo stay as they are.","An: Personen können gegenseitig ihre Kalender anfragen, Anfragen genehmigen und ihre Freigaben unter „Mein Kalender“ verwalten. Alle sehen nur, was die jeweilige Person in SOGo freigibt. Aus: niemand sieht oder fragt in phamos nach dem Kalender einer anderen Person; bestehende Freigaben in SOGo bleiben, wie sie sind."
+"On: every active colleague with a connected calendar sees when this person is busy, date and time only, without titles. Only the owner turns this on or off, under Sharing in My Calendar.","An: alle aktiven Kolleginnen und Kollegen mit verbundenem Kalender sehen, wann diese Person beschäftigt ist, nur Datum und Uhrzeit, ohne Titel. Nur die Person selbst schaltet das unter „Freigaben“ in „Mein Kalender“ ein oder aus."
+"What phamos set in SOGo for this calendar, so that it changes only its own shares. The rights themselves are in SOGo.","Was phamos in SOGo für diesen Kalender gesetzt hat, damit es nur die eigenen Freigaben ändert. Die Rechte selbst liegen in SOGo."
+GitLab URL not set,GitLab-URL ist nicht eingetragen
+Webhook Base URL not set,Webhook-Basis-URL ist nicht eingetragen
+"Enter the Webhook Secret in GitLab Settings first: it is missing or can't be read.","Tragen Sie zuerst das Webhook Secret in den GitLab Settings ein: Es fehlt oder ist nicht lesbar."
+{0} people at most,Höchstens {0} Personen
+Show their calendars,Kalender anzeigen
+Guests have no calendar here,Gäste haben hier keinen Kalender
+"{0}, all day","{0}, ganztägig"
+Busy for the rest of the day,Beschäftigt für den Rest des Tages
+Busy until {0},Beschäftigt bis {0}
+Some appointments are hidden,Einige Termine sind verborgen
+Free until {0},Frei bis {0}
+Free for the rest of the day,Frei für den Rest des Tages
+Me,Ich
+Please choose 1 to {0} people.,Bitte 1 bis {0} Personen auswählen.
+Asking…,Wird angefragt…
+All free,Alle frei
+Calendars shown,Gezeigte Kalender
+Common free times are not shown: not everything is visible for {0},Gemeinsame freie Zeiten fehlen: nicht alles sichtbar bei {0}
+With it you can see the calendars colleagues share with you.,"Damit sehen Sie die Kalender, die andere für Sie freigeben."
+Your calendar is not connected,Ihr Kalender ist nicht verbunden
+Connect your calendar first,Zuerst den eigenen Kalender verbinden
+"{0}, {1} and {2}","{0}, {1} und {2}"
+"{0}, {1} and {2} more","{0}, {1} und {2} weitere"
+Show mine,Meinen zeigen
+Show the week,Woche anzeigen
+08:00 to 18:00 today,Heute von 08:00 bis 18:00
+Asked for access,Zugriff angefragt
+Add people,Personen hinzufügen
+Add people (P),Personen hinzufügen (P)
+Colleagues,Kolleginnen und Kollegen
+The list could not be loaded,Die Liste konnte nicht geladen werden
+Department Mailbox,Abteilungspostfach
+"The shared mailbox whose calendar belongs to this department, for example sales@. Not a person's own mailbox, that one is ignored here. It needs a Mailcow DAV Password. Employees of this department then see its calendar, others can ask for it. Leave empty if the department has no calendar.","Das gemeinsame Postfach, dessen Kalender zu dieser Abteilung gehört, zum Beispiel sales@. Nicht das eigene Postfach einer Person, das wird hier nicht beachtet. Es braucht ein Mailcow DAV Password. Mitarbeitende dieser Abteilung sehen dann den Kalender, andere können darum bitten. Leer lassen, wenn die Abteilung keinen Kalender hat."
+Membership,Mitgliedschaft
+Approved Before,Vorher genehmigt
+Request: the owner approved this person. Busy Times: the owner lets all colleagues see when they are busy. Membership: this person is in the team or department with this mailbox.,"Anfrage: Die Person, der der Kalender gehört, hat zugestimmt. Belegte Zeiten: Alle Kolleginnen und Kollegen sehen, wann die Person belegt ist. Mitgliedschaft: Diese Person ist in dem Team oder der Abteilung mit diesem Postfach."
+What a request had given this person before they joined the team or department. They keep it when they leave.,"Was eine Anfrage dieser Person gegeben hatte, bevor sie in das Team oder die Abteilung kam. Das behält sie, wenn sie geht."
+{0} asks to see the calendar of {1}.,{0} möchte den Kalender von {1} sehen.
+{0} declined your request to see the calendar of {1}.,{0} hat Ihre Anfrage zum Kalender von {1} abgelehnt.
+{0} now shares the calendar of {1} with you.,{0} gibt den Kalender von {1} jetzt für Sie frei.
+{0} now shows you when {1} is busy.,"{0} zeigt Ihnen jetzt, wann {1} belegt ist."
+The mailbox of {0} has no working DAV password. Please ask your administrator.,Das Postfach von {0} hat kein gültiges DAV-Passwort. Bitte wenden Sie sich an Ihre Administration.
+Nobody decides about the calendar of {0} yet.,Über den Kalender von {0} entscheidet noch niemand.
+{0} is a member and sees this calendar anyway.,{0} ist Mitglied und sieht diesen Kalender ohnehin.
+This calendar belongs to no team or department.,Dieser Kalender gehört zu keinem Team und keiner Abteilung.
+Only System Managers and General Management can change the mailbox of a department.,Nur System Manager und General Management können das Postfach einer Abteilung ändern.
+Show members,Mitglieder zeigen
+Only people you have met,"Nur Personen, denen Sie begegnet sind"
+{0} calendars,{0} Kalender
+Calendar of {0},Kalender von {0}
+Show the calendar of {0},Kalender von {0} zeigen
+Who sees the calendar of {0},Wer den Kalender von {0} sieht
+And all its members,Und alle Mitglieder
+{0} asks to see the calendar of {1},{0} möchte den Kalender von {1} sehen

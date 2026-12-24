@@ -220,7 +220,7 @@ def duplicates(doc, params):
 	reference = _normalized_reference(doc.supplier_reference)
 	others = frappe.get_all(
 		"Accounting Receipt",
-		filters={"supplier": doc.supplier, "name": ("!=", doc.name), "status": ("!=", "Cancelled")},
+		filters={"supplier": doc.supplier, "name": ("!=", doc.name), "status": ("not in", ("Cancelled", "Revoked"))},
 		fields=["name", "supplier_reference", "sum", "posting_date"],
 	)
 	for other in others:
