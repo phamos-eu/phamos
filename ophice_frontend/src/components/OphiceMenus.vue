@@ -12,7 +12,7 @@
 	>
 		<!-- My timer and "Today" (#2489), in a column of their own beside the others: they keep their
 		     height however many menus there are. In a meeting's tiles they come first in the one column,
-		     so they never lie over the video. -->
+		     which is as wide as the strips every meeting starts with. -->
 		<div class="flex min-h-0 flex-col items-end gap-2" :class="docked ? 'max-h-full flex-shrink-0' : 'self-stretch'" data-testid="menus-first">
 			<slot name="first" />
 		</div>

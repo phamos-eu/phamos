@@ -1039,6 +1039,7 @@ import HistoryDialog from "../components/HistoryDialog.vue"
 import SpaceLayer from "../components/SpaceLayer.vue"
 import { placeDefault } from "../utils/ophiceSpaces.js"
 import { timerPreset } from "../utils/today.js"
+import { meetingSizes } from "../utils/menuSizes.js"
 import MeetingPanel from "../components/MeetingPanel.vue"
 import AreaChat from "../components/AreaChat.vue"
 import FoundMark from "../components/FoundMark.vue"
@@ -3141,10 +3142,21 @@ function foldNarrowMenus() {
 	if (Object.values(narrowSizes.value).some((size) => size !== "icon")) narrowSizes.value = allMenus("icon")
 }
 watch(narrow, foldNarrowMenus)
-const menuSizes = computed(() => (narrow.value ? narrowSizes.value : wideSizes.value))
+// In a meeting's tiles an open menu lies over the video and its buttons: each meeting starts with
+// strips. What I open there is for that meeting only.
+const callSizes = ref(meetingSizes(wideSizes.value))
+watch(inTiles, (on) => on && (callSizes.value = meetingSizes(wideSizes.value)), { flush: "sync" })
+const menuSizes = computed(() => {
+	if (narrow.value) return narrowSizes.value
+	return inTiles.value ? callSizes.value : wideSizes.value
+})
 function setMenuSize(name, size) {
 	if (narrow.value) {
 		narrowSizes.value = { ...narrowSizes.value, [name]: size }
+		return
+	}
+	if (inTiles.value) {
+		callSizes.value = { ...callSizes.value, [name]: size }
 		return
 	}
 	wideSizes.value = { ...wideSizes.value, [name]: size }
