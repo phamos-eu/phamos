@@ -238,6 +238,19 @@ class TestCalendarEdit(CalendarTestCase):
 			self.assertRaises(AppointmentChanged, self._change, entry, **LATER)
 		self.assertEqual(self._file("phone-1"), newer)
 
+	def test_a_change_between_reading_and_deleting_wins_too(self):
+		entry = self._phone()
+		newer = FROM_PHONE.replace("Lunch", "Lunch with Kim")
+		remove = shared_calendar.remove_appointment
+
+		def phone_is_faster(mailbox, found):
+			self.sogo.put(ME, newer)
+			return remove(mailbox, found)
+
+		with patch.object(shared_calendar, "remove_appointment", phone_is_faster):
+			self.assertRaises(AppointmentChanged, self._delete, entry)
+		self.assertEqual(self._file("phone-1"), newer)
+
 	def test_with_an_event_both_change(self):
 		self._create(description="Agenda")
 		entry = self._entry()
