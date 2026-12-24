@@ -480,7 +480,6 @@ class TestRevokeReceipt(ReceiptCase):
 		self.assertNotIn(self.receipt, names())
 
 
-@skipUnless("raven" in frappe.get_installed_apps(), "Raven is not installed")
 class TestReceiptAccess(ReceiptCase):
 	"""Ways around the cockpit's own checks."""
 
@@ -521,6 +520,7 @@ class TestReceiptAccess(ReceiptCase):
 		self.assertTrue(pr.get_my_receipt(self.receipt)["file"])
 
 
+@skipUnless("raven" in frappe.get_installed_apps(), "Raven is not installed")
 class TestReceiptChat(ReceiptCase):
 	"""One Raven chat per receipt, for the employee and accounting (phamos/phamos#2300)."""
 
