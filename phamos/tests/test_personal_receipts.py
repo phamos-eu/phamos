@@ -18,11 +18,14 @@ from phamos.api import accounting_spa
 from phamos.api import issue_chat
 from phamos.api import personal_cockpit as pc
 from phamos.api import personal_receipts as pr
+from phamos.phamos.doctype.accounting_receipt import mistral_pdf
 from phamos.setup.employee_supplier import ensure_employee_supplier_field
-from phamos.tests.test_accounting_receipt_intake import blank_pdf
 from phamos.tests.test_employee_supplier import make_supplier
 from phamos.tests.test_personal_checkin import _ensure_employee, _ensure_user
 
+
+# the real function: ReceiptCase replaces it in its module
+EXTRACT = mistral_pdf.extract_from_pdf_and_update_ar
 
 ME = "pr-me@example.com"
 OTHER = "pr-other@example.com"
@@ -40,10 +43,22 @@ def _pdf():
 PDF = _pdf()
 
 
+def blank_pdf(pages=1):
+	"""A PDF whose content no other test has."""
+	writer, buffer = PdfWriter(), BytesIO()
+	for _page in range(pages):
+		writer.add_blank_page(width=200, height=200)
+	writer.add_metadata({"/Title": frappe.generate_hash()})
+	writer.write(buffer)
+	return buffer.getvalue()
+
+
 class ReceiptCase(FrappeTestCase):
 	"""Two employees with a receipt each, one user without an Employee, the switch on."""
 
 	def setUp(self):
+		# after every test: `title` is unique on version-15. Added first, so it runs after the files are deleted.
+		self.addCleanup(frappe.db.rollback)
 		frappe.set_user("Administrator")
 		for user in (ME, OTHER, NO_EMPLOYEE):
 			_ensure_user(user)
@@ -51,8 +66,8 @@ class ReceiptCase(FrappeTestCase):
 		self.me = _ensure_employee(ME)
 		self.other = _ensure_employee(OTHER)
 		self._switch(1)
-		# no AI run for test receipts
-		runner = patch("phamos.ai_agents.runner.enqueue_run")
+		# no PDF reading for test receipts
+		runner = patch("phamos.phamos.doctype.accounting_receipt.mistral_pdf.extract_from_pdf_and_update_ar")
 		runner.start()
 		self.addCleanup(runner.stop)
 		self.mine = self._receipt("PR mine", self.me)
@@ -200,18 +215,24 @@ class TestHandInReceipt(ReceiptCase):
 				self.addCleanup(frappe.delete_doc, "File", file, force=True, ignore_permissions=True)
 		return result
 
-	def test_a_pdf_becomes_my_receipt_in_the_inbox_and_is_read_by_the_ai(self):
-		with patch("phamos.ai_agents.runner.enqueue_run") as enqueue:
+	def test_a_pdf_becomes_my_receipt_and_is_read(self):
+		with patch.object(frappe, "enqueue") as enqueue:
 			result = self._hand_in()
 		doc = frappe.get_doc(pr.DOCTYPE, result["receipt"])
-		self.assertEqual((doc.employee, doc.uploaded_by, doc.status), (self.me, ME, "Inbox"))
+		self.assertEqual((doc.employee, doc.uploaded_by), (self.me, ME))
 		self.assertEqual(doc.title, "Invoice November")
 		file = frappe.db.get_value(
 			"File", {"attached_to_name": doc.name}, ["file_url", "is_private"], as_dict=True
 		)
 		self.assertEqual((doc.attachment, file.is_private), (file.file_url, 1))
-		enqueue.assert_called_once()
+		readings = [call for call in enqueue.call_args_list if call.kwargs.get("accounting_receipt_name") == doc.name]
+		self.assertEqual(len(readings), 1)
 		self.assertIn(doc.name, [row.name for row in pc.get_my_receipts()["receipts"]])
+
+	def test_files_with_the_same_name_do_not_clash(self):
+		# `title` is unique on version-15
+		titles = [self._hand_in(user=user)["title"] for user in (ME, OTHER, ME)]
+		self.assertEqual(titles, ["Invoice November", "Invoice November (2)", "Invoice November (3)"])
 
 	def test_the_supplier_comes_only_from_my_employee(self):
 		self.assertFalse(frappe.db.get_value(pr.DOCTYPE, self._hand_in()["receipt"], "supplier"))
@@ -307,9 +328,9 @@ class TestRevokeReceipt(ReceiptCase):
 		_ensure_user(self.AI)
 		_ensure_user(self.ACCOUNTANT)
 		frappe.get_doc("User", self.ACCOUNTANT).add_roles("Accounts User", "Accounts Manager")
-		frappe.db.set_single_value("phamos Settings", "ai_accountant_user", self.AI)
 		frappe.set_user(ME)
 		self.receipt = self._receipt("PR handed in", self.me).name
+		self.extract = EXTRACT
 
 	def _as(self, user, change):
 		"""Change the receipt as someone else, then be the employee again."""
@@ -328,19 +349,41 @@ class TestRevokeReceipt(ReceiptCase):
 			pc.revoke_receipt(self.receipt)
 		self.assertEqual(self._status(), status)
 
+	def _version(self, owner):
+		"""Frappe writes no Version in tests."""
+		doc = frappe.get_doc({"doctype": "Version", "ref_doctype": pr.DOCTYPE, "docname": self.receipt, "data": "{}"})
+		doc.insert(ignore_permissions=True)
+		frappe.db.set_value("Version", doc.name, "owner", owner, update_modified=False)
+
+	def test_not_after_accounting_changed_something_and_the_pdf_was_read_again(self):
+		# the last change is mine, but accounting has been on it
+		self._version(self.ACCOUNTANT)
+		self._assert_cannot_revoke()
+
 	def test_i_can_revoke_a_fresh_receipt(self):
 		self.assertTrue(pc.get_my_receipt(self.receipt)["can_revoke"])
 		detail = pc.revoke_receipt(self.receipt)
 		self.assertEqual((detail["status"], detail["can_revoke"]), ("Revoked", False))
 
-	def test_the_ai_reading_it_is_not_accounting_starting(self):
-		def read(doc):
-			doc.supplier_reference = "INV-1"
-			doc.status = "Needs Decision"
-			doc.save(ignore_permissions=True)
+	def test_the_pdf_reading_is_not_accounting_starting(self):
+		# it runs as the employee, whose hand-in queued it
+		from phamos.phamos.doctype.accounting_receipt.data_extract import update_accounting_receipt_from_extracted
 
-		self._as(self.AI, read)
+		self.assertTrue(update_accounting_receipt_from_extracted(self.receipt, {"sum": 12})["updated"])
+		self._version(ME)
 		self.assertEqual(pc.revoke_receipt(self.receipt)["status"], "Revoked")
+
+	def test_a_late_pdf_reading_ends_quietly(self):
+		pc.revoke_receipt(self.receipt)
+		with patch.object(frappe, "log_error") as log:
+			self.assertEqual(self.extract(self.receipt), {"ok": False, "reason": "revoked"})
+		log.assert_not_called()
+
+	def test_paid_and_sent_show_without_a_status(self):
+		for field, status in (("sent_to_datev", "Sent to DATEV"), ("is_paid", "Paid")):
+			frappe.db.set_value(pr.DOCTYPE, self.receipt, field, 1, update_modified=False)
+			self.assertEqual(pc.get_my_receipt(self.receipt)["status"], status)
+			self._assert_cannot_revoke()
 
 	def test_comments_do_not_count(self):
 		self._as(self.ACCOUNTANT, lambda doc: doc.add_comment("Comment", "Which project?"))
@@ -355,11 +398,11 @@ class TestRevokeReceipt(ReceiptCase):
 		self._assert_cannot_revoke()
 
 	def test_not_after_a_booking_that_leaves_no_version(self):
-		self._as(self.ACCOUNTANT, lambda doc: doc.db_set("payment_reference", "X"))
+		self._as(self.ACCOUNTANT, lambda doc: doc.db_set("supplier_reference", "X"))
 		self._assert_cannot_revoke()
 
 	def test_not_once_a_record_is_linked_or_it_was_sent(self):
-		for field, value in (("expense_claim", "HR-EXP-TEST"), ("sent_to_datev", 1)):
+		for field, value in (("purchase_invoice", "PINV-TEST"), ("sent_to_datev", 1)):
 			with self.subTest(field):
 				frappe.db.set_value(pr.DOCTYPE, self.receipt, field, value, update_modified=False)
 				self._assert_cannot_revoke()
@@ -383,19 +426,17 @@ class TestRevokeReceipt(ReceiptCase):
 			doc.status = "Inbox"
 			doc.save(ignore_permissions=True)
 
-		for change in (save, reopen, lambda doc: doc.db_set("expense_claim", "X")):
+		for change in (save, reopen, lambda doc: doc.db_set("purchase_invoice", "X")):
 			with self.assertRaisesRegex(frappe.ValidationError, "revoked by the employee"):
 				self._as(self.ACCOUNTANT, change)
 		self.assertEqual(self._status(), "Revoked")
 
 	def test_an_open_document_from_before_cannot_undo_it(self):
-		"""An AI run or an open form holds the receipt as it was before."""
-		from phamos.accounting.decide import DEFAULT_PARAMS, apply_decision
-
+		"""A PDF reading or an open form holds the receipt as it was before."""
 		held = frappe.get_doc(pr.DOCTYPE, self.receipt)
 		pc.revoke_receipt(self.receipt)
 		with self.assertRaisesRegex(frappe.ValidationError, "revoked by the employee"):
-			apply_decision(held, {"decision": "needs_human", "confidence": 50}, DEFAULT_PARAMS)
+			held.db_set("supplier_reference", "late")
 		self.assertEqual(self._status(), "Revoked")
 
 	def test_it_is_not_sent_to_datev(self):
@@ -404,7 +445,7 @@ class TestRevokeReceipt(ReceiptCase):
 		pc.revoke_receipt(self.receipt)
 		frappe.set_user("Administrator")
 		with patch("frappe.sendmail") as sendmail:
-			result = send_to_datev(self.receipt, recipient="test@example.com")
+			result = send_to_datev(self.receipt)
 		self.assertFalse(result["ok"])
 		self.assertIn("revoked", result["message"])
 		sendmail.assert_not_called()
@@ -417,30 +458,6 @@ class TestRevokeReceipt(ReceiptCase):
 		with self.assertRaisesRegex(frappe.ValidationError, "Only the employee"):
 			self._as(self.ACCOUNTANT, revoke)
 
-	def test_a_waiting_ai_run_ends_without_reading_or_failing(self):
-		from phamos.ai_agents import runner
-
-		frappe.set_user("Administrator")
-		agent = frappe.get_doc(
-			{
-				"doctype": "AI Agent",
-				"agent_name": "PR Test Agent",
-				"applies_to_doctype": pr.DOCTYPE,
-				"handler_module": "phamos.ai_agents.agents.accounting",
-				"user": self.AI,
-			}
-		)
-		agent.insert(ignore_permissions=True, ignore_mandatory=True)
-		run = runner._new_run(agent, pr.DOCTYPE, self.receipt, "Field Change", "Fill Empty")
-		frappe.set_user(ME)
-		pc.revoke_receipt(self.receipt)
-		with patch.object(runner, "_run_phases") as phases:
-			runner.execute(run.name, commit=False)
-		phases.assert_not_called()
-		run.reload()
-		self.assertEqual((run.status, run.error), ("Completed", None))
-		self.assertIn("revoked", run.summary)
-
 	def test_the_same_file_can_be_handed_in_again(self):
 		from phamos.accounting.intake import find_duplicate
 
@@ -450,22 +467,16 @@ class TestRevokeReceipt(ReceiptCase):
 		frappe.db.set_value(pr.DOCTYPE, self.mine.name, "status", "Revoked")
 		self.assertIsNone(find_duplicate(content))
 
-	def test_accounting_queues_leave_it_out(self):
-		from phamos.api.accounting_receipts import get_receipt_queue
-		from phamos.api.accounting_spa import get_receipts
-
+	def test_the_accounting_board_leaves_it_out(self):
 		def names():
 			frappe.set_user("Administrator")
-			queue = {item["name"] for section in get_receipt_queue()["sections"] for item in section["items"]}
-			board = {row["name"] for row in get_receipts()}
+			board = {row["name"] for row in accounting_spa.get_receipts()}
 			frappe.set_user(ME)
-			return queue, board
+			return board
 
-		for found in names():
-			self.assertIn(self.receipt, found)
+		self.assertIn(self.receipt, names())
 		pc.revoke_receipt(self.receipt)
-		for found in names():
-			self.assertNotIn(self.receipt, found)
+		self.assertNotIn(self.receipt, names())
 
 
 @skipUnless("raven" in frappe.get_installed_apps(), "Raven is not installed")
@@ -479,7 +490,10 @@ class TestReceiptChat(ReceiptCase):
 	def setUp(self):
 		super().setUp()
 		_ensure_user(self.ACCOUNTANT)
-		frappe.get_doc("User", self.ACCOUNTANT).add_roles("Accounts User", "Accounts Manager", "Raven User")
+		# version-15 lets only System Managers read receipts, unless the site has its own permissions
+		frappe.get_doc("User", self.ACCOUNTANT).add_roles(
+			"Accounts User", "Accounts Manager", "Raven User", "System Manager"
+		)
 		for user in (ME, OTHER):
 			frappe.get_doc("User", user).add_roles("Raven User")
 		if not frappe.db.exists("Raven Workspace", self.WORKSPACE):
@@ -550,6 +564,18 @@ class TestReceiptChat(ReceiptCase):
 		self.assertIsNone(self._channel(doc))
 		self.assertEqual([c["text"] for c in pc.get_my_receipt(doc.name)["comments"]], ["Two nights"])
 
+	def test_a_comment_nobody_would_read_in_the_chat_stays_a_comment(self):
+		with patch.object(issue_chat, "receipt_accountants", return_value=[]):
+			doc = self._hand_in("Two nights")
+		self.assertIsNone(self._channel(doc))
+		self.assertEqual([c["text"] for c in pc.get_my_receipt(doc.name)["comments"]], ["Two nights"])
+
+	def test_accounting_without_read_permission_is_left_out(self):
+		doc = self._hand_in("")
+		self.assertIn(self.ACCOUNTANT, issue_chat.receipt_accountants(doc))
+		with patch.object(frappe, "has_permission", return_value=False):
+			self.assertEqual(issue_chat.receipt_accountants(doc), [])
+
 	def test_a_failing_chat_does_not_stop_the_hand_in(self):
 		with patch.object(issue_chat, "_post_receipt_intro", side_effect=frappe.ValidationError("raven")):
 			doc = self._hand_in("Two nights")
@@ -566,6 +592,6 @@ class TestReceiptChat(ReceiptCase):
 		doc = self._hand_in("Hello")
 		frappe.set_user(self.ACCOUNTANT)
 		doc = frappe.get_doc(pr.DOCTYPE, doc.name)
-		doc.status, doc.cancel_reason = "Cancelled", "Duplicate"
+		doc.status = "Paid"
 		doc.save()
 		self.assertTrue(self._channel(doc).is_archived)

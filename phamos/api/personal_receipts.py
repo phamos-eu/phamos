@@ -39,6 +39,8 @@ LIST_FIELDS = (
 	"supplier_name",
 	"sum",
 	"currency",
+	"is_paid",
+	"sent_to_datev",
 )
 LAYOUT_FIELDTYPES = ("Section Break", "Column Break", "Tab Break", "HTML", "Button", "Heading", "Fold")
 # Shown elsewhere on the page, or needed only by the form. `employee` is always the reader.
@@ -59,6 +61,19 @@ INLINE_TYPES = ("application/pdf", "image/jpeg", "image/png")
 
 def is_enabled():
 	return bool(cint(frappe.db.get_single_value(COCKPIT_SETTINGS, SWITCH)))
+
+
+def _status(row):
+	"""The status as accounting sees it. On version-15 paying and sending to DATEV mostly set only
+	their checkbox, so those count before a status from the board (develop writes the status)."""
+	status = row.get("status") or DEFAULT_STATUS
+	if status == REVOKED:
+		return status
+	if row.get("is_paid"):
+		return "Paid"
+	if row.get("sent_to_datev") and status != "Paid":
+		return "Sent to DATEV"
+	return status
 
 
 def _my_employee():
@@ -99,7 +114,7 @@ def get_my_receipts():
 			limit=LIST_LIMIT,
 		)
 		for row in receipts:
-			row.status = row.status or DEFAULT_STATUS
+			row.status = _status(row)
 	return {"enabled": enabled, "has_employee": bool(employee), "receipts": receipts}
 
 
@@ -107,7 +122,7 @@ def get_my_receipt(name):
 	doc = _my_receipt(name)
 	return {
 		**{field: doc.get(field) for field in LIST_FIELDS},
-		"status": doc.status or DEFAULT_STATUS,
+		"status": _status(doc),
 		"cancel_reason": doc.get("cancel_reason"),
 		"file": _file_info(doc),
 		"fields": _filled_fields(doc),
@@ -195,9 +210,15 @@ def hand_in(filename, content, comment=None):
 
 
 def _post_comment(doc, comment):
-	"""The comment opens the receipt's Raven chat (#2300). Without Raven, or when the chat fails, it
-	stays a Comment on the receipt: handing in never fails because of the chat."""
-	if issue_chat.is_enabled() and issue_chat._raven_user(frappe.session.user):
+	"""The comment opens the receipt's Raven chat (#2300). Without Raven, without anyone from accounting
+	to read it there, or when the chat fails, it stays a Comment on the receipt: handing in never
+	fails because of the chat, and no comment ends where nobody reads it."""
+	me = frappe.session.user
+	if (
+		issue_chat.is_enabled()
+		and issue_chat._raven_user(me)
+		and any(user != me for user in issue_chat.receipt_accountants(doc))
+	):
 		frappe.db.savepoint("receipt_chat")
 		try:
 			issue_chat.ensure_chat(doc, intro=comment)
@@ -220,16 +241,17 @@ def ensure_chat(name):
 def _can_revoke(doc):
 	"""I handed it in and accounting has not started on it. The AI does not count as accounting
 	(PM, 2026-12-04), nor do comments and chat messages."""
-	if doc.owner != frappe.session.user or doc.status not in (None, "", DEFAULT_STATUS, "Needs Decision"):
+	if doc.owner != frappe.session.user or _status(doc) not in (DEFAULT_STATUS, "Needs Decision"):
 		return False
-	if doc.get("sent_to_datev") or any(doc.get(field) for field in LINKED_RECORDS):
+	if any(doc.get(field) for field in LINKED_RECORDS):
 		return False
 	ai = ai_users()
 	# a booking writes without a Version, but it leaves its user as the last one to change the receipt
 	if doc.modified_by not in {doc.owner, *ai}:
 		return False
+	# the employee too: the PDF reading after a hand-in runs, and saves, as them
 	return not frappe.db.exists(
-		"Version", {"ref_doctype": DOCTYPE, "docname": doc.name, "owner": ("not in", list(ai) or [""])}
+		"Version", {"ref_doctype": DOCTYPE, "docname": doc.name, "owner": ("not in", [doc.owner, *ai])}
 	)
 
 

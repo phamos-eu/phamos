@@ -53,7 +53,7 @@ def _receipt_with_pdf(
 	receipt = frappe.get_doc(
 		{
 			"doctype": DOCTYPE,
-			"title": title[:140],
+			"title": _free_title(title),
 			"company": company,
 			"currency": currency,
 			"conversion_rate": 1,
@@ -69,6 +69,17 @@ def _receipt_with_pdf(
 
 	_sync_attachment_field(receipt.name)  # sets the attachment and queues the AI reading
 	return {"title": receipt.title, "receipt": receipt.name}
+
+
+def _free_title(title):
+	"""The title, numbered when it is taken: on version-15 `title` is unique, and many people call
+	their file "invoice.pdf"."""
+	free, number = title[:140], 1
+	while frappe.db.exists(DOCTYPE, {"title": free}):
+		number += 1
+		suffix = f" ({number})"
+		free = title[: 140 - len(suffix)] + suffix
+	return free
 
 
 def find_duplicate(content):

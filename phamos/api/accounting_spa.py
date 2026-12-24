@@ -528,6 +528,7 @@ def _serialize_receipt_row(row):
 		"modified": row.get("modified"),
 		"attachment": attachment,
 		"has_pdf": has_pdf,
+		"employee": row.get("employee"),  # only in the detail; decides whether there is a chat
 		"desk_url": f"/app/accounting-receipt/{row.get('name')}",
 	}
 
@@ -595,6 +596,7 @@ def get_receipt(name):
 			"receipt_type": doc.receipt_type,
 			"modified": doc.modified,
 			"attachment": doc.attachment or "",
+			"employee": doc.employee,
 		}
 	)
 
