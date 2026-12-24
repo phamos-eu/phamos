@@ -247,6 +247,10 @@ unit_tests_2:
       phamos.phamos.doctype.implementation_chapter.test_implementation_chapter
       phamos.phamos.doctype.monthly_implementation_summary.test_monthly_implementation_summary
       phamos.tests.test_web_page_editing
+      phamos.tests.test_web_docs
+      phamos.tests.test_bookstack_website_sync
+      phamos.tests.test_website_font
+      phamos.tests.test_web_profile_chrome
       phamos.tests.test_accounting_receivables
       phamos.phamos.doctype.accounting_receipt.test_data_extract
       phamos.tests.test_personal_ideas
