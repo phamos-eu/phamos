@@ -624,9 +624,9 @@ def get_timer_project_info(project):
 
 
 @frappe.whitelist(methods=["POST"])
-def start_timer(project, expected_seconds, goal, task=None, manual_start_time=None, gitlab_issue=None):
+def start_timer(project, expected_seconds, goal, task=None, manual_start_time=None, gitlab_issue=None, todo=None):
 	return personal_timer.start_timer(
-		project, expected_seconds, goal, task=task, manual_start_time=manual_start_time, gitlab_issue=gitlab_issue
+		project, expected_seconds, goal, task=task, manual_start_time=manual_start_time, gitlab_issue=gitlab_issue, todo=todo
 	)
 
 
@@ -653,7 +653,7 @@ def resume_timer(name, track_break=0, break_project=None, break_goal=None, break
 
 
 @frappe.whitelist(methods=["POST"])
-def stop_timer(name, result, percent_billable=100, activity_type=None, manual_end_time=None, value_add=100, working_mode=None):
+def stop_timer(name, result, percent_billable=100, activity_type=None, manual_end_time=None, value_add=100, working_mode=None, close_todo=0):
 	# activity_type is ignored: records get the fallback from Phamos Settings (#2409); kept for older clients.
 	return personal_timer.stop_timer(
 		name,
@@ -662,6 +662,7 @@ def stop_timer(name, result, percent_billable=100, activity_type=None, manual_en
 		working_mode=working_mode,
 		manual_end_time=manual_end_time,
 		value_add=value_add,
+		close_todo=close_todo,
 	)
 
 
