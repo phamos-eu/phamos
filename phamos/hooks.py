@@ -535,6 +535,10 @@ doc_events = {
 		# the first vote by someone who may write the Issue answers the assistant's question (#2232)
 		"after_insert": "phamos.ai_agents.agents.issue_polls.on_poll_vote",
 	},
+    # Reactions go live to the chats on the map (#2476); taking one back is Raven's own hook below.
+    "Raven Message Reaction": {
+        "after_insert": "phamos.api.ophice_channel.on_reaction_insert",
+    },
     "Raven Message": {
 		# Mentioned people join the record chat before Raven notifies them (#1620), and are
 		# assigned to the record once the message is saved (#1784).
@@ -942,3 +946,6 @@ export_python_type_annotations = True
 # auth_hooks = [
 #	"phamos.auth.validate"
 # ]
+
+# A reaction taken back in Raven or on the map goes live to the chats on the map (#2476).
+raven_message_reaction_after_delete = ["phamos.api.ophice_channel.on_reaction_delete"]

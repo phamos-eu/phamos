@@ -7,6 +7,7 @@ import { extraArgs, pendingQuote, toggledReactions, withReactions } from "@spa/u
 
 const API = "phamos.api.ophice_channel"
 const EVENT = "ophice_channel_message"
+const REACTED = "ophice_message_reacted"
 // Realtime may be down: poll as a fallback, so the chats still catch up. Often while it is down and
 // one is reading a chat, else now and then.
 const POLL_MS = 30000
@@ -180,20 +181,23 @@ export function useChannelSpaces(socket, { me, watching = () => false }) {
 	}
 
 	/** My reaction on a message of a space's chat or its open thread (#2476): shown at once, then the
-	 * server's; the old ones again if it fails. Others' reactions come with the next load. */
+	 * server's; the old ones again if it fails. Others' reactions come live (onReacted). */
+	/** `fn` applied to the reactions of the message called `name`, wherever it is shown. */
+	function setReactions(name, fn) {
+		for (const space of Object.values(spaces.value)) {
+			if (space.messages.some((m) => m.name === name)) space.messages = withReactions(space.messages, name, fn)
+		}
+		const open = thread.value
+		if (open) {
+			open.messages = withReactions(open.messages, name, fn)
+			if (open.root.name === name) open.root = { ...open.root, reactions: fn(open.root.reactions) }
+		}
+	}
+
 	async function react(message, emoji) {
 		if (message.pending) return
 		const user = me()?.user
-		const swap = (fn) => {
-			for (const space of Object.values(spaces.value)) {
-				if (space.messages.some((m) => m.name === message.name)) space.messages = withReactions(space.messages, message.name, fn)
-			}
-			const open = thread.value
-			if (open) {
-				open.messages = withReactions(open.messages, message.name, fn)
-				if (open.root.name === message.name) open.root = { ...open.root, reactions: fn(open.root.reactions) }
-			}
-		}
+		const swap = (fn) => setReactions(message.name, fn)
 		const before = message.reactions || []
 		swap((list) => toggledReactions(list, emoji, user))
 		try {
@@ -203,6 +207,11 @@ export function useChannelSpaces(socket, { me, watching = () => false }) {
 			swap(() => before)
 			failed(e)
 		}
+	}
+
+	// A reaction given or taken back by anyone, on the map or in Raven (#2476).
+	const onReacted = (data) => {
+		if (data?.message && Array.isArray(data.reactions)) setReactions(data.message, () => data.reactions)
 	}
 
 	const onEvent = (data) => {
@@ -228,11 +237,13 @@ export function useChannelSpaces(socket, { me, watching = () => false }) {
 	function start() {
 		load()
 		socket?.on?.(EVENT, onEvent)
+		socket?.on?.(REACTED, onReacted)
 		timer = setInterval(tick, FAST_POLL_MS)
 	}
 
 	function stop() {
 		socket?.off?.(EVENT, onEvent)
+		socket?.off?.(REACTED, onReacted)
 		clearInterval(timer)
 	}
 

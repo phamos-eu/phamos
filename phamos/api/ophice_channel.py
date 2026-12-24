@@ -29,6 +29,8 @@ from phamos.api import ophice_access as access
 from phamos.api.ophice import _message_row, _require_user
 
 EVENT_MESSAGE = "ophice_channel_message"
+# A reaction given or taken back, on the map or in Raven (#2476): { message, reactions }.
+EVENT_REACTED = "ophice_message_reacted"
 MESSAGES_SHOWN = 40
 THREAD_SHOWN = 100
 MAX_MESSAGE_LENGTH = 2000
@@ -394,18 +396,34 @@ def on_raven_message(doc, method=None):
 		frappe.log_error(title="Ophice: chat message not sent to the map")
 
 
-def _publish_message(doc):
+def _space_of(channel_id):
+	"""(the space channel, the thread or None) a message in `channel_id` belongs to, or (None, None)
+	when it is in no space's chat."""
 	channels = _space_channels()
 	if not channels:
-		return
-	channel, thread = doc.channel_id, None
+		return None, None
+	channel, thread = channel_id, None
 	if channel not in channels:
 		# Maybe a reply in a thread of such a channel: a thread is named after its message.
 		if not frappe.get_cached_value("Raven Channel", channel, "is_thread"):
-			return
+			return None, None
 		thread, channel = channel, frappe.db.get_value("Raven Message", channel, "channel_id")
 		if channel not in channels:
-			return
+			return None, None
+	return channel, thread
+
+
+def _space_readers(channel):
+	"""Who sees a space channel's chat on the map: its readers who may enter one of its spaces."""
+	areas = [a for a, ch in _channels() if ch == channel]
+	readers = _readers(channel) if areas else []
+	return {r for r in readers if any(access.may_enter(a, r) for a in areas)}
+
+
+def _publish_message(doc):
+	channel, thread = _space_of(doc.channel_id)
+	if not channel:
+		return
 	areas = [a for a, ch in _channels() if ch == channel]
 	if not areas:
 		return
@@ -417,6 +435,53 @@ def _publish_message(doc):
 		for user in (r for r in readers if access.may_enter(area, r)):
 			frappe.publish_realtime(EVENT_MESSAGE, payload, user=user, after_commit=True)
 	_ask_test_people(doc, areas, thread or channel)
+
+
+def on_reaction_insert(doc, method=None):
+	"""Raven Message Reaction after_insert: a reaction given, on the map or in Raven (#2476)."""
+	publish_reactions(doc.message)
+
+
+def on_reaction_delete(message_id):
+	"""Raven's raven_message_reaction_after_delete hook: a reaction taken back (#2476)."""
+	publish_reactions(message_id)
+
+
+def publish_reactions(message_id):
+	"""A message's reactions, live to the maps of those who get its chat live: the readers of a
+	space's chat, the members of a DM or Private chat. Others catch up with the next load.
+
+	Read from Raven's reaction rows, as Raven has not counted them into the message yet. It runs
+	inside every reaction of the site: it must never stop one."""
+	try:
+		channel_id = frappe.db.get_value("Raven Message", message_id, "channel_id")
+		if not channel_id:
+			return
+		users = set()
+		space, _thread = _space_of(channel_id)
+		if space:
+			users |= _space_readers(space)
+		from phamos.api.ophice_chat import chat_members
+
+		users |= set(chat_members(channel_id))
+		if not users:
+			return
+		rows = frappe.get_all(
+			"Raven Message Reaction",
+			filters={"message": message_id, "is_custom": 0},
+			fields=["reaction", "owner"],
+			order_by="creation asc",
+		)
+		reactions = {}
+		for row in rows:
+			r = reactions.setdefault(row.reaction, {"emoji": row.reaction, "count": 0, "users": []})
+			r["users"].append(row.owner)
+			r["count"] += 1
+		payload = {"message": message_id, "reactions": list(reactions.values())}
+		for user in users:
+			frappe.publish_realtime(EVENT_REACTED, payload, user=user, after_commit=True)
+	except Exception:
+		frappe.log_error(title="Ophice: reaction not sent to the map")
 
 
 def _ask_test_people(doc, areas, where):

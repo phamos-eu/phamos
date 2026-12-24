@@ -336,27 +336,37 @@ def _kind(channel):
 	return frappe._dict(zip(fields, values, strict=True)) if values else None
 
 
+def _main_chat(channel_id):
+	"""(the chat, the thread or None) of a message in `channel_id`."""
+	if frappe.get_cached_value("Raven Channel", channel_id, "is_thread"):
+		return frappe.get_cached_value("Raven Message", channel_id, "channel_id"), channel_id
+	return channel_id, None
+
+
+def _live_members(channel):
+	"""The people a DM or Private chat goes to live; none for open channels (they poll)."""
+	# It runs on every Raven message of the site: cached reads (a channel's kind does not change).
+	row = _kind(channel)
+	if not row or not (row.is_direct_message or row.type == "Private"):
+		return []
+	members = frappe.get_all("Raven Channel Member", filters={"channel_id": channel}, pluck="user_id")
+	return frappe.get_all("Raven User", filters={"name": ("in", members or [""]), "type": "User"}, pluck="user")
+
+
+def chat_members(channel_id):
+	"""Who gets the chat of a message in `channel_id` (maybe a thread) live in their chat box."""
+	return _live_members(_main_chat(channel_id)[0])
+
+
 def publish_message(doc):
 	"""A message in a DM or Private channel (or a thread of one) to the chat boxes of its members.
 
 	Called from the Raven Message hook of channel spaces; open channels are left to polling, so a
 	message does not go to a whole workspace."""
-	# It runs on every Raven message of the site: cached reads (a channel's kind does not change).
-	channel, thread = doc.channel_id, None
-	row = _kind(channel)
-	if not row:
+	channel, thread = _main_chat(doc.channel_id)
+	users = _live_members(channel)
+	if not users:
 		return
-	if row.is_thread:
-		thread, channel = channel, frappe.get_cached_value("Raven Message", channel, "channel_id")
-		row = _kind(channel)
-		if not row:
-			return
-	if not (row.is_direct_message or row.type == "Private"):
-		return
-	members = frappe.get_all("Raven Channel Member", filters={"channel_id": channel}, pluck="user_id")
-	users = frappe.get_all(
-		"Raven User", filters={"name": ("in", members or [""]), "type": "User"}, pluck="user"
-	)
 	payload = {"channel": channel, "thread": thread, "message": channels._row(doc)}
 	for user in users:
 		frappe.publish_realtime(EVENT_MESSAGE, payload, user=user, after_commit=True)

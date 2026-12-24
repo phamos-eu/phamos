@@ -307,3 +307,16 @@ class OphiceChannelTestCase(FrappeTestCase):
 		frappe.set_user(self.C)
 		with self.assertRaises(frappe.PermissionError):
 			channels.react_channel_message(answer["name"], "👍")
+
+	def test_reactions_go_live_to_the_readers_of_a_space_chat(self):
+		# #2476: given and taken back, on the map or in Raven, live to those who see the chat
+		root = self._say(self.A, "Lunch?")
+		frappe.set_user(self.B)
+		for expected in ([{"emoji": "👍", "count": 1, "users": [self.B]}], []):
+			with patch("frappe.publish_realtime") as publish:
+				channels.react_channel_message(root["name"], "👍")
+			sent = [c for c in publish.call_args_list if c.args and c.args[0] == channels.EVENT_REACTED]
+			self.assertTrue(sent)
+			self.assertEqual({c.kwargs["user"] for c in sent} & {self.C}, set())  # C may not read it
+			self.assertIn(self.A, {c.kwargs["user"] for c in sent})
+			self.assertEqual(sent[0].args[1], {"message": root["name"], "reactions": expected})

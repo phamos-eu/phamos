@@ -407,3 +407,13 @@ class OphiceChatTestCase(FrappeTestCase):
 		frappe.set_user(self.C)
 		with self.assertRaises(frappe.PermissionError):
 			chat.react_chat_message(root["name"], "🎉")
+
+	def test_reactions_go_live_to_the_members_of_a_chat(self):
+		# #2476: a reaction in a chat of the people selected reaches its members' chat boxes
+		opened = chat.open_chat([self.A, self.B])
+		root = chat.send_chat_message(opened["channel"], "Lunch?")
+		frappe.set_user(self.A)
+		with patch("frappe.publish_realtime") as publish:
+			chat.react_chat_message(root["name"], "🎉")
+		sent = {c.kwargs["user"] for c in publish.call_args_list if c.args and c.args[0] == "ophice_message_reacted"}
+		self.assertEqual(sent, {self.ME, self.A, self.B})
