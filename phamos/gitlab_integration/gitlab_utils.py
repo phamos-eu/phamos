@@ -1108,8 +1108,10 @@ def _set_project_webhook(hooks_url, payload, headers):
 
     ours.sort(key=lambda hook: hook["url"] != payload["url"])
     kept, *duplicates = ours
-    # GitLab never tells which secret a webhook has, so it is always sent.
-    response = requests.put(f"{hooks_url}/{kept['id']}", json=payload, headers=headers, timeout=WEBHOOK_TIMEOUT)
+    # GitLab never tells which secret a webhook has, so it is always sent. The TLS check stays as it is
+    # on the webhook: someone may have switched it on.
+    update = {key: value for key, value in payload.items() if key != "enable_ssl_verification"}
+    response = requests.put(f"{hooks_url}/{kept['id']}", json=update, headers=headers, timeout=WEBHOOK_TIMEOUT)
     if response.status_code != 200:
         return False, f"failed to update the webhook: {response.text}"
     result = "webhook updated"

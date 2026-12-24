@@ -171,6 +171,12 @@ class TestSetWebhooks(FrappeTestCase):
 		# GitLab wants the address in every change
 		self.assertEqual(gitlab.hooks[1]["url"], BASE + RECEIVER)
 
+	def test_the_tls_check_of_an_existing_webhook_stays_on(self):
+		gitlab = FakeGitLab([hook(1, enable_ssl_verification=True)])
+		self.register(gitlab)
+		self.assertEqual(gitlab.hooks[1]["token"], "new-secret")
+		self.assertTrue(gitlab.hooks[1]["enable_ssl_verification"])
+
 	def test_an_older_webhook_also_gets_the_new_events(self):
 		gitlab = FakeGitLab([hook(1, note_events=False, merge_requests_events=False)])
 		self.register(gitlab)
