@@ -99,6 +99,18 @@ class TestExtractPermissions(FrappeTestCase):
 			data_extract.create_address_for_supplier(self.supplier, ADDRESS)
 		self.assertEqual(self._addresses(), [])
 
+	def test_user_permissions_on_the_supplier_count(self):
+		other = frappe.copy_doc(frappe.get_doc("Supplier", self.supplier))
+		other.supplier_name = "AR Extract Other"
+		other.insert()
+		frappe.get_doc(
+			{"doctype": "User Permission", "user": BUYER, "allow": "Supplier", "for_value": other.name}
+		).insert()
+		frappe.set_user(BUYER)
+		with self.assertRaises(frappe.PermissionError):
+			data_extract.create_address_for_supplier(self.supplier, ADDRESS)
+		self.assertTrue(data_extract.create_address_for_supplier(other.name, ADDRESS))
+
 	def test_a_buyer_adds_an_address_to_a_supplier(self):
 		frappe.set_user(BUYER)
 		name = data_extract.create_address_for_supplier(self.supplier, ADDRESS)
@@ -112,3 +124,8 @@ class TestExtractPermissions(FrappeTestCase):
 			data_extract.resolve_link_values(links)
 		frappe.set_user(RECEIPT_READER)
 		self.assertEqual(data_extract.resolve_link_values(links), {"supplier": self.supplier})
+
+	def test_only_link_fields_of_the_receipt_are_resolved(self):
+		frappe.set_user(RECEIPT_READER)
+		links = [{"fieldname": "supplier", "doctype": "User", "value": EMPLOYEE}]
+		self.assertEqual(data_extract.resolve_link_values(links), {})
