@@ -92,6 +92,9 @@ const NARROW = "(max-width: 799px)"
 // A change made in SOGo shows on its own within five minutes: ask again a little earlier.
 const REFRESH_AFTER_MS = 4.5 * 60 * 1000
 const CHECK_EVERY_MS = 15 * 1000
+// SOGo may make a change it did not answer a little later; the server has settled it by then
+// (SETTLE_AFTER in calendar_access.py).
+const SECOND_LOOK_MS = 15 * 1000
 
 const props = defineProps({ date: { type: String, default: "" } })
 const route = useRoute()
@@ -185,6 +188,7 @@ const sharingOpen = computed(() => Boolean(sharing.value) && route.query.sharing
 const access = ref(null)
 const accessFailed = ref(false)
 const acting = ref("")
+let secondLook = null
 let changes = 0 // counts them, so a list asked for before a change doesn't undo it on screen
 
 function toggleSharing(open) {
@@ -210,16 +214,24 @@ watch(sharingOpen, (open) => open && loadAccess())
 async function change(name, method, args, apply) {
 	acting.value = name
 	changes++
+	let failed = null
 	try {
 		apply(await call(`${ACCESS_API}.${method}`, args))
-		return true
 	} catch (e) {
-		notify.error(__("That did not work"), e?.messages?.[0] || "")
-		return false
+		failed = e
 	} finally {
 		changes++ // also at the end: a list may have been asked for in between
 		acting.value = ""
 	}
+	if (!failed) return true
+	const unclear = failed.exc_type === "SharingUnclear"
+	notify.error(unclear ? __("Unclear whether that worked") : __("That did not work"), failed.messages?.[0] || "")
+	loadAccess({ refresh: true }) // what SOGo really has now
+	if (unclear) {
+		clearTimeout(secondLook)
+		secondLook = setTimeout(() => sharingOpen.value && !acting.value && loadAccess({ refresh: true }), SECOND_LOOK_MS)
+	}
+	return false
 }
 
 function decide(request, decision) {
@@ -302,5 +314,6 @@ onBeforeUnmount(() => {
 	window.removeEventListener("keydown", onKeydown)
 	document.removeEventListener("visibilitychange", keepFresh)
 	clearInterval(ticker)
+	clearTimeout(secondLook)
 })
 </script>

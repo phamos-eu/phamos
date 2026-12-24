@@ -8,7 +8,6 @@ import time
 from unittest.mock import patch
 
 import frappe
-import requests
 from frappe.utils import getdate
 
 from phamos.api import calendar_access as access
@@ -176,7 +175,7 @@ class TestPeopleCalendars(CalendarCase):
 	def test_the_question_about_my_rights_has_as_much_time_as_the_appointments(self):
 		self.sogo.share(CARLA, ANNA, *BUSY)
 		self.sogo.delays[CARLA] = 0.6
-		with patch.object(sharing._post, "__defaults__", (requests, 0.2)):  # the usual limit
+		with patch.object(sharing, "TIMEOUT", 0.2):  # the usual limit
 			found = dict(read_many.read_many([CARLA], ANNA, *AS_MOMENTS, timeout=3))
 		self.assertEqual((found[CARLA].slots, found[CARLA].error), ([], None))
 

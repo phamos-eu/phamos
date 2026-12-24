@@ -68,7 +68,7 @@ def read_many(
 
 	def send(question, *args):
 		sessions.append(CancellableSession())  # one for each request, so that each can be ended
-		return pool.submit(_in_session, sessions[-1], question, *args)
+		return pool.submit(sessions[-1].run, question, *args)
 
 	try:
 		sent = {}
@@ -90,11 +90,6 @@ def read_many(
 		pool.shutdown(wait=False, cancel_futures=True)
 		for session in sessions:
 			session.cancel()  # ends the requests that are still waiting, and with them their threads
-
-
-def _in_session(session, question, *args):
-	with session:
-		return question(session, *args)
 
 
 def _reading(report, roles, viewer: str, start: str, end: str) -> Reading:

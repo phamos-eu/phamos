@@ -28,12 +28,14 @@ import frappe
 import requests
 from frappe import _
 
+from .cancellable import CancellableSession
 from .client import (
 	CalendarNotConnected,
 	CalendarNotShared,
 	CalendarSlow,
 	CalendarUnavailable,
 	SharingRefused,
+	SharingUnclear,
 	dav_password,
 	settings,
 )
@@ -86,17 +88,17 @@ def _sees(roles, klass: str) -> bool:
 # --- asking SOGo ----------------------------------------------------------------------------------
 
 
-def list_shares(calendar: str) -> dict[str, list[str]]:
+def list_shares(calendar: str, timeout: float | None = None) -> dict[str, list[str]]:
 	"""Everyone with an entry in this calendar's sharing and their roles, with the owner's login.
 	EVERYONE is always in it and stands for all who have no entry of their own."""
-	users = _ask(calendar, [(calendar, '<user-list params="nocn,noemail"/>')])[0]
+	users = _ask(calendar, [(calendar, '<user-list params="nocn,noemail"/>')], timeout=timeout)[0]
 	people = [element.text for element in users.iterfind("user/id") if element.text]
-	return read_roles(calendar, [EVERYONE, *people])
+	return read_roles(calendar, [EVERYONE, *people], timeout)
 
 
-def read_roles(calendar: str, people: list[str]) -> dict[str, list[str]]:
+def read_roles(calendar: str, people: list[str], timeout: float | None = None) -> dict[str, list[str]]:
 	"""The rights these people have in effect, with the owner's login."""
-	answers = _ask(calendar, [(calendar, _roles_of(person)) for person in people])
+	answers = _ask(calendar, [(calendar, _roles_of(person)) for person in people], timeout=timeout)
 	return {person: _names(answer) for person, answer in zip(people, answers, strict=True)}
 
 
@@ -111,7 +113,7 @@ def read_my_roles(
 
 def ask_my_roles(session, url: str, auth: tuple[str, str], timeout: float):
 	"""The question of `read_my_roles` for one calendar's address, to run in a thread (#2481)."""
-	return _post(url, auth, _roles_of(auth[0]), session, timeout)
+	return _post(session, url, auth, _roles_of(auth[0]), timeout)
 
 
 def my_roles(request, viewer: str) -> tuple[list[str] | None, CalendarUnavailable | None]:
@@ -125,10 +127,20 @@ def my_roles(request, viewer: str) -> tuple[list[str] | None, CalendarUnavailabl
 
 def set_roles(calendar: str, people: list[str], roles) -> None:
 	"""Give these people exactly these roles, with the owner's login. No roles: they see nothing.
-	SOGo sends no mails about it."""
-	if people:
-		names = "".join(f"<{role}/>" for role in roles)
-		_ask(calendar, [(calendar, f"<set-roles users={quoteattr(','.join(people))}>{names}</set-roles>")])
+	SOGo sends no mails about it.
+
+	Raises SharingUnclear when SOGo's answer doesn't say whether it was done. It may even do it later:
+	hanging up doesn't take the request back.
+	"""
+	if not people:
+		return
+	names = "".join(f"<{role}/>" for role in roles)
+	command = f"<set-roles users={quoteattr(','.join(people))}>{names}</set-roles>"
+	answer = _ask(calendar, [(calendar, command)], keep_errors=True)[0]
+	if isinstance(answer, CalendarNotShared | SharingRefused):
+		raise answer
+	if isinstance(answer, Exception):
+		raise SharingUnclear(_("Mailcow did not answer, so it is unclear whether the share was changed."))
 
 
 def _roles_of(person: str) -> str:
@@ -165,22 +177,32 @@ def _ask(
 		raise CalendarUnavailable(_("Mailcow Settings have no Base URL."))
 
 	pool = ThreadPoolExecutor(max_workers=min(PARALLEL, len(questions)))
-	requests_sent = [
-		pool.submit(_post, f"{base_url}/SOGo/dav/{calendar}/Calendar/personal/", (login, password), command)
-		for calendar, command in questions
-	]
-	# The timeout of `requests` counts every wait on its own, so what is late is left behind here.
-	wait(requests_sent, timeout=timeout)
-	pool.shutdown(wait=False, cancel_futures=True)
-
-	answers = [_answer(request, login) for request in requests_sent]
+	sessions = [CancellableSession() for _question in questions]
+	try:
+		requests_sent = [
+			pool.submit(
+				session.run,
+				_post,
+				f"{base_url}/SOGo/dav/{calendar}/Calendar/personal/",
+				(login, password),
+				command,
+				timeout,
+			)
+			for session, (calendar, command) in zip(sessions, questions, strict=True)
+		]
+		wait(requests_sent, timeout=timeout)
+		answers = [_answer(request, login) for request in requests_sent]
+	finally:
+		pool.shutdown(wait=False, cancel_futures=True)
+		for session in sessions:
+			session.cancel()  # what is late ends here, and its thread with it
 	for answer in answers:
 		if isinstance(answer, CalendarNotConnected) or (isinstance(answer, Exception) and not keep_errors):
 			raise answer
 	return answers
 
 
-def _post(url: str, auth: tuple[str, str], command: str, session=requests, timeout: float = TIMEOUT):
+def _post(session, url: str, auth: tuple[str, str], command: str, timeout: float):
 	"""One request. Runs in a thread of its own, so nothing of frappe may be used here."""
 	return session.post(
 		url,
