@@ -17,6 +17,8 @@ export const pile = reactive({
 	inside: [],
 	/** The open box with its ToDos, or null: {start, count, rows} */
 	box: null,
+	/** `start` of the box that is being read, so that my click shows at once; else null */
+	opening: null,
 	/** ToDos on their way: {todo: "take" | "back"} */
 	saving: {},
 })
@@ -37,20 +39,25 @@ export async function loadPile() {
 
 /** Close every box: the pile lies there again. */
 export function closeBoxes() {
-	askedBox += 1
-	pile.box = null
+	closeBox()
 	pile.inside = []
 }
 
 export function closeBox() {
 	askedBox += 1
 	pile.box = null
+	pile.opening = null
 }
 
 export async function openBox({ start, count }) {
 	const mine = ++askedBox
-	const answer = await call(`${API}.get_box`, { start })
-	if (mine === askedBox) pile.box = { start, count, rows: answer.rows }
+	pile.opening = start
+	try {
+		const answer = await call(`${API}.get_box`, { start, count })
+		if (mine === askedBox) pile.box = { start, count, rows: answer.rows }
+	} finally {
+		if (mine === askedBox) pile.opening = null
+	}
 }
 
 /** "taken", "done" or "" for a ToDo, from today's plan; what is being saved counts already. */

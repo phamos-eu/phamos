@@ -20,6 +20,7 @@ from frappe.utils import cint, getdate, today
 from phamos.api import ophice, personal_day_plan, personal_todos
 
 PILE = 99
+# At most this many ToDos are read for one box; bigger boxes open into smaller ones.
 BOX = 100
 # How long the boxes keep the order they had when I arrived (seconds). Taking a ToDo must not move
 # the others from one box to the next while I look through them.
@@ -45,8 +46,9 @@ def get_pile():
 
 
 @frappe.whitelist()
-def get_box(start):
-	"""The ToDos of one box: BOX of them from position `start` on (the pile is 0 to PILE - 1)."""
+def get_box(start, count=BOX):
+	"""The ToDos of one box: `count` of them, at most BOX, from position `start` on (the pile is 0 to
+	PILE - 1)."""
 	ophice._require_user()
 	names = frappe.cache.get_value(_visit_key(), expires=True)
 	if names is None:
@@ -54,7 +56,8 @@ def get_box(start):
 		ordered = _ordered(_open_todos(), _left_over(), getdate(today()))
 		names = [name for name, _group in ordered if name not in taken][PILE:]
 	first = max(cint(start) - PILE, 0)
-	return {"rows": _with_texts([(name, None) for name in names[first : first + BOX]], set())}
+	last = first + min(max(cint(count), 0), BOX)
+	return {"rows": _with_texts([(name, None) for name in names[first:last]], set())}
 
 
 def _visit_key():

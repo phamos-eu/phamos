@@ -85,7 +85,7 @@
 				:key="box.start"
 				:type="open ? 'button' : undefined"
 				class="ophice-pile__box tabular-nums"
-				:class="{ 'pointer-events-auto': open, 'ophice-pile__box--open': pile.box?.start === box.start }"
+				:class="[`ophice-pile__box--${sizeOf(box.count)}`, { 'pointer-events-auto': open, 'ophice-pile__box--open': (pile.opening ?? pile.box?.start) === box.start }]"
 				:style="boxSize(box)"
 				:title="rangeOf(box)"
 				:aria-label="__('Box with {0} ToDos', [box.count])"
@@ -109,7 +109,7 @@ import { __ } from "@spa/utils/i18n.js"
 import { notify } from "@spa/utils/notify.js"
 import { closeBox, closeBoxes, loadPile, openBox, pile, stateOf, takeOrPutBack } from "../pileStore.js"
 import { today } from "../todayStore.js"
-import { PILE, boxLines, boxesFor, edgeAt, pileColumns, pileFrame, pileHeights, splitBox } from "../utils/todoPile.js"
+import { PILE, boxLines, boxesFor, edgeAt, pileColumns, pileFrame, pileHeights, sizeOf, splitBox } from "../utils/todoPile.js"
 
 const props = defineProps({
 	/** My personal space: {x, y, width, height} in tiles */
@@ -167,7 +167,7 @@ const closedHeight = (column) => Math.min(Math.max(6, room.value - lineHeight.va
 
 const boxHeight = computed(() => Math.round(font.value * (props.open ? 2.4 : 1.8)))
 function boxPx(box) {
-	const share = box.count >= 2000 ? 1 : box.count >= 500 ? 0.9 : box.count >= 100 ? 0.8 : 0.7
+	const share = { 20: 0.7, 100: 0.8, 500: 0.9, 2000: 1 }[sizeOf(box.count)]
 	const high = Math.round(boxHeight.value * share)
 	return { height: high, width: Math.round(Math.max(high * 1.15, number(box.count).length * font.value * 0.55 + 6)) }
 }
@@ -450,15 +450,40 @@ useUserRealtime("cockpit_todos_changed", () => !props.open && loadPile(), { debo
 	flex-shrink: 0;
 	align-items: center;
 	justify-content: center;
-	border: 1px solid #b07b3f;
+	border: 1px solid var(--box-edge);
 	border-radius: 2px;
-	background: #e9c79a;
+	background: var(--box);
 	font-size: 0.9em;
 	line-height: 1;
-	color: #4a2f10;
+	color: var(--box-ink);
 }
 button.ophice-pile__box:hover {
-	background: #f0d5b0;
+	filter: brightness(1.08);
+}
+/* A colour for each size, darker the more is in it. Not blue (taken) and not red (overdue). */
+.ophice-pile__box--20 {
+	--box: #f7dc6f;
+	--box-lid: #ecc94b;
+	--box-edge: #a87f12;
+	--box-ink: #3d2e05;
+}
+.ophice-pile__box--100 {
+	--box: #f2a65a;
+	--box-lid: #e08e3c;
+	--box-edge: #9a5312;
+	--box-ink: #3b1e04;
+}
+.ophice-pile__box--500 {
+	--box: #dc7fae;
+	--box-lid: #c96498;
+	--box-edge: #86325c;
+	--box-ink: #36071f;
+}
+.ophice-pile__box--2000 {
+	--box: #7a52c0;
+	--box-lid: #653fa9;
+	--box-edge: #432478;
+	--box-ink: #ffffff;
 }
 .ophice-pile__box--open {
 	outline: 2px solid var(--ink-blue-3);
@@ -470,8 +495,8 @@ button.ophice-pile__box:hover {
 	right: -3px;
 	left: -3px;
 	height: 6px;
-	border: 1px solid #b07b3f;
+	border: 1px solid var(--box-edge);
 	border-radius: 2px;
-	background: #dcb27c;
+	background: var(--box-lid);
 }
 </style>

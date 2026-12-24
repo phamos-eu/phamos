@@ -10,7 +10,7 @@ vi.mock("@spa/utils/notify.js", () => ({ notify: { error: vi.fn() } }))
 vi.mock("@spa/utils/i18n.js", () => ({ __: (text, args = []) => text.replace(/\{(\d)\}/g, (_, i) => args[i]) }))
 
 const { today } = await import("../todayStore.js")
-const { pile, stateOf, takeOrPutBack } = await import("../pileStore.js")
+const { openBox, pile, stateOf, takeOrPutBack } = await import("../pileStore.js")
 
 const space = { x: 2, y: 3, width: 10, height: 8 }
 async function render(open) {
@@ -23,7 +23,7 @@ const count = (html, id) => (html.match(new RegExp(`data-testid="${id}"`, "g")) 
 beforeEach(() => {
 	call.mockReset()
 	Object.assign(today, { items: [], suggestions: [], closed: false, loaded: true, failed: false })
-	Object.assign(pile, { rows: Array.from({ length: 99 }, (_, i) => row(`t${i}`)), total: 2000, closed: false, loaded: true, failed: false, inside: [], box: null, saving: {} })
+	Object.assign(pile, { rows: Array.from({ length: 99 }, (_, i) => row(`t${i}`)), total: 2000, closed: false, loaded: true, failed: false, inside: [], box: null, opening: null, saving: {} })
 })
 
 describe("my ToDo pile (#2498)", () => {
@@ -41,6 +41,26 @@ describe("my ToDo pile (#2498)", () => {
 		expect(html).not.toContain("Text of")
 		expect(html).not.toContain("<button")
 		expect(count(html, "pile-box")).toBe(8)
+	})
+
+	it("gives each size of box its own colour, near and far", async () => {
+		pile.total = 2745
+		for (const open of [true, false]) {
+			const html = await render(open)
+			const colours = [...html.matchAll(/ophice-pile__box--(\d+)/g)].map((m) => Number(m[1]))
+			expect(colours).toEqual([20, 20, 100, 500, 2000, 20])
+		}
+	})
+
+	it("marks a box as soon as I click it, not only when its ToDos are there", async () => {
+		let answer
+		call.mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+		const opening = openBox({ start: 99, count: 100 })
+		expect(count(await render(true), "pile-box")).toBe(8)
+		expect((await render(true)).match(/ophice-pile__box--open/g)).toHaveLength(1)
+		answer({ rows: [row("b1")] })
+		await opening
+		expect([pile.opening, pile.box.rows.length]).toEqual([null, 1])
 	})
 
 	it("takes a ToDo onto today and puts it back", async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { boxLines, boxesFor, edgeAt, mySpaceOf, pileColumns, pileFrame, pileHeights, splitBox } from "./todoPile.js"
+import { boxLines, boxesFor, edgeAt, mySpaceOf, pileColumns, pileFrame, pileHeights, sizeOf, splitBox } from "./todoPile.js"
 
 const counts = (boxes) => boxes.map((b) => b.count)
 const rows = (n, more = {}) => Array.from({ length: n }, (_, i) => ({ todo: `t${i}`, group: "late", taken: false, ...more }))
@@ -11,8 +11,10 @@ describe("the boxes next to the pile (#2498)", () => {
 		expect(boxesFor(100)).toEqual([{ start: 99, count: 1 }])
 	})
 
-	it("holds 2,000 open ToDos in eight boxes", () => {
+	it("starts with boxes of 20 and holds 2,000 open ToDos in eight boxes", () => {
+		expect(counts(boxesFor(150))).toEqual([20, 20, 11])
 		expect(counts(boxesFor(2000))).toEqual([100, 100, 100, 100, 500, 500, 500, 1])
+		expect(counts(boxesFor(2745))).toEqual([20, 20, 100, 500, 2000, 6])
 		expect(counts(boxesFor(2099))).toEqual([2000])
 	})
 
@@ -34,6 +36,16 @@ describe("the boxes next to the pile (#2498)", () => {
 		expect(counts(splitBox({ start: 99, count: 2000 }))).toEqual([500, 500, 500, 500])
 		expect(counts(splitBox({ start: 99, count: 500 }))).toEqual([100, 100, 100, 100, 100])
 		expect(splitBox({ start: 99, count: 100 })).toBeNull()
+		expect(splitBox({ start: 99, count: 20 })).toBeNull()
+	})
+
+	it("gives every box one of the four sizes, for its colour", () => {
+		expect([1, 20, 100, 500, 2000].map(sizeOf)).toEqual([20, 20, 100, 500, 2000])
+	})
+
+	it("shows a box of 20 without any edges: all of it can be read", () => {
+		const columns = pileColumns(rows(20, { group: null }), true)
+		expect(columns.map((c) => [c.sheets.length, c.edges.length])).toEqual(Array(4).fill([5, 0]))
 	})
 })
 

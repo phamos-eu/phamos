@@ -101,6 +101,10 @@ class TestOphicePile(FrappeTestCase):
 		first = ophice_pile.get_box(99)["rows"]
 		last = ophice_pile.get_box(199)["rows"]
 		self.assertEqual((len(first), len(last)), (100, 51))
+		# A small box brings its own ToDos only, and nobody gets more than a box of 100 at once.
+		small = ophice_pile.get_box(119, 20)["rows"]
+		self.assertEqual([r["todo"] for r in small], [r["todo"] for r in first[20:40]])
+		self.assertEqual(len(ophice_pile.get_box(99, 5000)["rows"]), 100)
 		# Every ToDo is in exactly one place.
 		seen = [r["todo"] for r in [*pile["rows"], *first, *last]]
 		self.assertEqual(len(seen), 250)

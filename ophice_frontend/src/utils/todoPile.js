@@ -2,28 +2,29 @@
 
 /** At most this many ToDos lie on the pile; the rest waits in boxes. As PILE and BOX on the server. */
 export const PILE = 99
+/** A box up to this size spreads out its ToDos; a bigger one opens into boxes of the size before. */
 export const BOX = 100
-/** The bigger boxes, like the page sizes of a Desk list. Each opens into boxes of the size before. */
-const BIGGER = [500, 2000]
+/** The sizes of the boxes, like the page sizes of a Desk list. Each has its own colour. */
+export const SIZES = [20, 100, 500, 2000]
 /** This many ToDos of a pile are readable sheets; the rest are thin edges below them. */
 export const READABLE = 6
 /** The piles, side by side. */
 export const GROUPS = ["late", "today", "week", "other"]
 
 /**
- * As few boxes as possible for the ToDos that are not on the pile, in the pile's order: boxes of
- * 100, then 500, then 2,000, and one last box with what remains.
+ * As few boxes as possible for the ToDos that are not on the pile, in the pile's order: the small
+ * boxes first, then the bigger ones, and one last box with what remains.
  * @param {number} total  open ToDos, those on the pile included
  * @returns {{start: number, count: number}[]}  `start`: position of the box's first ToDo
  */
 export function boxesFor(total) {
 	let rest = Math.max(0, total - PILE)
 	const numbers = {}
-	for (const size of [...BIGGER].reverse().concat(BOX)) {
+	for (const size of [...SIZES].reverse()) {
 		numbers[size] = Math.floor(rest / size)
 		rest -= numbers[size] * size
 	}
-	const counts = [BOX, ...BIGGER].flatMap((size) => Array(numbers[size]).fill(size))
+	const counts = SIZES.flatMap((size) => Array(numbers[size]).fill(size))
 	if (rest) counts.push(rest)
 	let start = PILE
 	return counts.map((count) => {
@@ -33,10 +34,13 @@ export function boxesFor(total) {
 	})
 }
 
+/** The size a box counts as, for its colour: the smallest one that holds its ToDos. */
+export const sizeOf = (count) => SIZES.find((size) => count <= size) || SIZES[SIZES.length - 1]
+
 /** The boxes inside a bigger box, or null for one that spreads out its ToDos. */
 export function splitBox({ start, count }) {
 	if (count <= BOX) return null
-	const size = count > BIGGER[0] ? BIGGER[0] : BOX
+	const size = [...SIZES].reverse().find((s) => s < count)
 	return Array.from({ length: Math.ceil(count / size) }, (_, i) => ({ start: start + i * size, count: Math.min(size, count - i * size) }))
 }
 
