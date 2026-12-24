@@ -46,12 +46,13 @@ def _resolve_employee_defaults(email: str) -> dict:
 	return defaults
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def create_user(instance: str, name: str, email: str, role: str | None = None,
                 language: str | None = None, send_invite: int | bool = 1) -> dict:
-
+	"""Create one BookStack user with the stored API token. Needs write access to the configuration."""
+	cfg = frappe.get_doc("Bookstack Configuration", instance)
+	cfg.check_permission("write")
 	client = BookstackClient(instance)
-	cfg = frappe.get_cached_doc("Bookstack Configuration", instance)
 
 	existing = _find_remote_user_by_email(client, email)
 	if existing:
@@ -75,8 +76,11 @@ def create_user(instance: str, name: str, email: str, role: str | None = None,
 	return {"status": "created", "user": user}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def bulk_create_users(instance: str, users_csv: str, send_invite: int | bool = 1) -> dict:
+	"""Create one BookStack user per CSV line: name,email[,role[,language]]."""
+	# Checked here too: the loop below turns every exception of create_user into a row error.
+	frappe.get_doc("Bookstack Configuration", instance).check_permission("write")
 
 	results = {"created": [], "existing": [], "errors": []}
 	reader = csv.reader(io.StringIO(users_csv))
