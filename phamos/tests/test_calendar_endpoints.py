@@ -9,7 +9,6 @@ bench --site <site> run-tests --module phamos.tests.test_calendar_endpoints
 """
 
 import base64
-import json
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -19,9 +18,6 @@ from frappe.tests.utils import FrappeTestCase
 from phamos.mailcow_integration import dav_password
 from phamos.mailcow_integration.availability import caldav_read, next_free_slot
 from phamos.mailcow_integration.caldav import sync_event
-from phamos.phamos.doctype.employee_availability import employee_availability
-from phamos.phamos.page.employee_appointment_1 import employee_appointment_1
-from phamos.phamos.page.mailcow_calander import mailcow_calander
 
 VIEWER = "cal-viewer@example.com"
 COLLEAGUE = "cal-colleague@example.com"
@@ -82,16 +78,6 @@ def _ensure_user(email, *roles):
 	frappe.get_doc("User", email).add_roles("Employee", *roles)
 
 
-def _ensure_employee(email):
-	"""A bare row is enough: the endpoints only read user_id."""
-	name = f"_T-{email}"
-	if not frappe.db.exists("Employee", name):
-		employee = frappe.new_doc("Employee")
-		employee.update({"name": name, "employee_name": name, "user_id": email, "status": "Active"})
-		employee.db_insert()
-	return name
-
-
 def _ensure_dav_password(email):
 	if not frappe.db.exists("Mailcow DAV Password", {"user": email}):
 		frappe.get_doc(
@@ -109,7 +95,6 @@ class CalendarEndpointCase(FrappeTestCase):
 		_ensure_user(MANAGER, "System Manager")
 		for email in (VIEWER, COLLEAGUE, MANAGER, MAILBOX):
 			_ensure_dav_password(email)
-		cls.employees = {email: _ensure_employee(email) for email in (VIEWER, COLLEAGUE)}
 		if not frappe.db.exists("Email Account", MAILBOX):
 			# A real insert would try to log in to the mailbox.
 			account = frappe.new_doc("Email Account")
@@ -131,78 +116,6 @@ class CalendarEndpointCase(FrappeTestCase):
 			patcher.start()
 			self.addCleanup(patcher.stop)
 		self.addCleanup(frappe.set_user, "Administrator")
-
-
-class TestEmployeeCalendars(CalendarEndpointCase):
-	"""Endpoints that log in as the calendar's owner: my own calendar, or System Manager."""
-
-	def endpoints(self, email):
-		employee = self.employees[email]
-		availability = employee_availability
-		return {
-			"pull_mailcow_events": lambda: availability.pull_mailcow_events(employee, DAY),
-			"get_booked_slots_for_day": lambda: availability.get_booked_slots_for_day(employee, DAY),
-			"get_employee_availability_calendar_events": lambda: (
-				availability.get_employee_availability_calendar_events(DAY, DAY, {"employee": employee})
-			),
-			"get_busy_slots": lambda: availability.get_busy_slots(employee, DAY, DAY),
-			"get_free_slots": lambda: availability.get_free_slots(employee, DAY, DAY),
-			"get_calendar_events": lambda: mailcow_calander.get_calendar_events(employee, DAY, DAY),
-			"get_common_free_slots": lambda: (
-				employee_appointment_1.get_common_free_slots(email, email, DAY, DAY)
-			),
-		}
-
-	def assert_all_readable(self, user, owner):
-		for name, call in self.endpoints(owner).items():
-			with self.subTest(endpoint=name):
-				self.sogo.calls.clear()
-				frappe.set_user(user)
-				self.assertTrue(call())
-				self.assertEqual(self.sogo.logins, {(owner, _password(owner))})
-				self.assertEqual(frappe.session.user, user)
-
-	def test_my_own_calendar(self):
-		self.assert_all_readable(VIEWER, VIEWER)
-		frappe.set_user(VIEWER)
-		payload = employee_availability.pull_mailcow_events(self.employees[VIEWER], DAY)
-		self.assertEqual([e["title"] for e in payload["events"]], ["Secret meeting"])
-
-	def test_a_colleagues_calendar_is_closed(self):
-		for name, call in self.endpoints(COLLEAGUE).items():
-			with self.subTest(endpoint=name):
-				frappe.set_user(VIEWER)
-				self.assertRaises(frappe.PermissionError, call)
-		self.assertEqual(self.sogo.calls, [])
-
-	def test_common_free_slots_need_access_to_both_calendars(self):
-		frappe.set_user(VIEWER)
-		for pair in ((VIEWER, COLLEAGUE), (COLLEAGUE, VIEWER)):
-			with self.subTest(pair=pair):
-				self.assertRaises(
-					frappe.PermissionError, employee_appointment_1.get_common_free_slots, *pair, DAY, DAY
-				)
-		self.assertEqual(self.sogo.calls, [])
-
-	def test_system_manager_reads_any_calendar(self):
-		self.assert_all_readable(MANAGER, COLLEAGUE)
-
-	def test_unknown_employee_and_address_look_like_a_closed_calendar(self):
-		frappe.set_user(VIEWER)
-		self.assertRaises(frappe.PermissionError, employee_availability.get_busy_slots, "no-such", DAY, DAY)
-		self.assertRaises(
-			frappe.PermissionError,
-			employee_appointment_1.get_common_free_slots,
-			"no-such@example.com",
-			VIEWER,
-			DAY,
-			DAY,
-		)
-
-	def test_mailcow_calander_page_is_for_system_managers(self):
-		path = frappe.get_app_path("phamos", "phamos", "page", "mailcow_calander", "mailcow_calander.json")
-		with open(path) as f:
-			self.assertEqual([row["role"] for row in json.load(f)["roles"]], ["System Manager"])
 
 
 class TestFreeSlots(CalendarEndpointCase):

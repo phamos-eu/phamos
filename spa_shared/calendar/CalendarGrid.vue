@@ -2,7 +2,7 @@
 	<!-- Days side by side with their hours (#2479). Only this box scrolls; day names and whole-day
 	     entries stay at its top. 07:00 to 19:00 fill its height, the rest is one scroll away.
 	     When `editable`, clicking or dragging on free time asks for a new appointment, and my own ones
-	     can be dragged (#2483). -->
+	     can be dragged (#2483). With `people` it is one day with a column for each of them (#2481). -->
 	<div class="relative isolate" :class="drag?.moving ? 'select-none' : ''" @pointerdown="press">
 		<!-- fit() keeps the place itself; the browser's own scroll anchoring would shift it when the
 		     whole-day row appears -->
@@ -11,8 +11,11 @@
 				<div class="grid" :style="columns">
 					<span />
 					<!-- a click is a shortcut for the mouse; by keyboard it is N and "All day" -->
+					<div v-for="person in people" :key="person.id" class="min-w-0 border-l border-outline-gray-1 px-1 py-1 text-center">
+						<slot name="person" :person="person" />
+					</div>
 					<div
-						v-for="day in days"
+						v-for="{ day } in people.length ? [] : slots"
 						:key="day"
 						:title="editable ? __('New appointment for the whole day') : undefined"
 						class="truncate border-l border-outline-gray-1 px-1 py-1 text-center text-xs"
@@ -60,17 +63,36 @@
 					</span>
 				</div>
 				<div
-					v-for="day in days"
-					:key="day"
+					v-for="({ key, day, person }, index) in slots"
+					:key="key"
 					class="relative border-l border-outline-gray-1"
 					:class="isWeekend(day) ? 'bg-surface-gray-1' : ''"
 					:style="hourLines"
 					role="group"
-					:aria-label="daysTitle([day])"
+					:aria-label="person ? person.label : daysTitle([day])"
 					@click.self="pickAt($event)"
 				>
+					<!-- when everybody is free (#2481); a click goes through to the column -->
+					<div
+						v-for="time in free[day]"
+						:key="time.top"
+						class="pointer-events-none absolute border-dashed border-outline-gray-4"
+						:class="person ? 'inset-x-0 border-y' : 'inset-x-0.5 rounded border'"
+						:style="{ top: `${toPixels(time.top) + 1}px`, height: `${toPixels(time.bottom - time.top) - 2}px` }"
+						data-testid="all-free"
+					>
+						<span v-if="!person || !index" class="block truncate px-1 pt-0.5 text-2xs text-ink-gray-6">{{ __("All free") }}</span>
+					</div>
+					<!-- a column that says nothing about free time says why -->
+					<div
+						v-if="person && !person.available"
+						class="calendar-unknown absolute inset-0 flex flex-col items-center gap-2 px-1 text-center text-xs text-ink-gray-6"
+						:style="{ paddingTop: `${toPixels(8.25 * 60)}px` }"
+					>
+						<slot name="unavailable" :person="person" />
+					</div>
 					<CalendarEntry
-						v-for="place in boxes[day]"
+						v-for="place in boxes[key]"
 						:key="place.item.entry.id"
 						class="absolute"
 						:style="{
@@ -138,7 +160,11 @@ import { daysTitle } from "./text.js"
 
 const props = defineProps({
 	days: { type: Array, required: true },
-	/** [{ entry, start, end, allDay, color, person }], see layout.js */
+	/** [{ id, label, available }], one column each on the first of `days`; empty: a column per day */
+	people: { type: Array, default: () => [] },
+	/** common free times (freeTimes.js), per day */
+	free: { type: Object, default: () => ({}) },
+	/** [{ entry, start, end, allDay, color, person, personId }], see layout.js */
 	items: { type: Array, default: () => [] },
 	selected: { type: String, default: "" },
 	/** this moment in the reader's time zone */
@@ -166,9 +192,18 @@ const shown = computed(() => {
 })
 
 const today = computed(() => toIso(props.now))
-const bars = computed(() => layoutBars(shown.value, props.days))
-const boxes = computed(() => Object.fromEntries(props.days.map((day) => [day, layoutDay(shown.value, day)])))
-const columns = computed(() => ({ gridTemplateColumns: `3.5rem repeat(${props.days.length}, minmax(0, 1fr))` }))
+const slots = computed(() =>
+	props.people.length
+		? props.people.map((person) => ({ key: person.id, day: props.days[0], person }))
+		: props.days.map((day) => ({ key: day, day, person: null }))
+)
+const itemsOf = ({ person }) => (person ? shown.value.filter((item) => item.personId === person.id) : shown.value)
+const bars = computed(() => {
+	if (!props.people.length) return layoutBars(shown.value, props.days)
+	return slots.value.flatMap((slot, index) => layoutBars(itemsOf(slot), [slot.day]).map((bar) => ({ ...bar, from: index })))
+})
+const boxes = computed(() => Object.fromEntries(slots.value.map((slot) => [slot.key, layoutDay(itemsOf(slot), slot.day)])))
+const columns = computed(() => ({ gridTemplateColumns: `3.5rem repeat(${slots.value.length}, minmax(0, 1fr))` }))
 const isWeekend = (day) => [0, 6].includes(fromIso(day).getDay())
 
 // --- height of an hour, and the part of the day in view -------------------------------------------
@@ -240,9 +275,9 @@ const movable = (item) => props.editable && item.entry.read_only === null && ite
 function pointAt({ clientX, clientY }) {
 	const area = hours.value.getBoundingClientRect()
 	const left = hours.value.firstElementChild.offsetWidth
-	const index = Math.floor(((clientX - area.left - left) / (area.width - left)) * props.days.length)
+	const index = Math.floor(((clientX - area.left - left) / (area.width - left)) * slots.value.length)
 	return {
-		index: Math.min(props.days.length - 1, Math.max(0, index)),
+		index: Math.min(slots.value.length - 1, Math.max(0, index)),
 		minute: ((clientY - area.top) / hourHeight.value) * 60,
 	}
 }
@@ -250,7 +285,7 @@ function pointAt({ clientX, clientY }) {
 function pickAt(event) {
 	if (!props.editable) return
 	const { index, minute } = pointAt(event)
-	emit("pick", clickRange(props.days[index], minute))
+	emit("pick", clickRange(slots.value[index].day, minute))
 }
 
 /** The mouse went down: on one of my appointments, on its lower edge, or on free time. Fingers scroll. */
@@ -260,10 +295,11 @@ function press(event) {
 	const item = entry && props.items.find((other) => other.entry.id === entry.dataset.entry)
 	const onFreeTime = event.target.parentElement === hours.value && event.target !== hours.value.firstElementChild
 	if (entry ? !item || !movable(item) : !onFreeTime) return
+	const from = pointAt(event)
 	drag.value = {
 		kind: !item ? "new" : event.target.closest("[data-resize]") ? "resize" : "move",
-		item: item || { entry: { id: "", title: "", state: "draft" }, allDay: false, color: "var(--chart-series-1)", person: "" },
-		from: { ...pointAt(event), x: event.clientX, y: event.clientY },
+		item: item || { entry: { id: "", title: "", state: "draft" }, allDay: false, color: "var(--chart-series-1)", person: "", personId: slots.value[from.index].key },
+		from: { ...from, x: event.clientX, y: event.clientY },
 		moving: false,
 		span: null,
 	}
@@ -285,12 +321,14 @@ function onMove(event) {
 function place() {
 	const { kind, item, from } = drag.value
 	const to = pointAt(last)
-	const day = props.days[kind === "new" ? from.index : to.index]
+	const { day } = slots.value[kind === "new" ? from.index : to.index]
+	// another person's column is the same day
+	const days = props.people.length ? 0 : to.index - from.index
 	drag.value.span = {
 		new: () => dragRange(day, from.minute, to.minute),
 		resize: () => resized(item, day, to.minute),
 		// bars above the hours only change their day
-		move: () => moved(item, to.index - from.index, isBar(item) ? 0 : to.minute - from.minute),
+		move: () => moved(item, days, isBar(item) ? 0 : to.minute - from.minute),
 	}[kind]()
 }
 
@@ -360,3 +398,10 @@ onBeforeUnmount(() => {
 	giveUp()
 })
 </script>
+
+<style scoped>
+/* not free, not busy: unknown */
+.calendar-unknown {
+	background: repeating-linear-gradient(135deg, var(--surface-gray-1) 0 6px, var(--surface-gray-2) 6px 12px);
+}
+</style>

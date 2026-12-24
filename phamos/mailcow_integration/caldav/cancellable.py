@@ -26,6 +26,11 @@ class CancellableSession(requests.Session):
 		for scheme in ("https://", "http://"):
 			self.mount(scheme, _Adapter(self._connected))
 
+	def run(self, question, *args):
+		"""Call `question(session, *args)`, for a thread, and close the session after it."""
+		with self:
+			return question(self, *args)
+
 	def cancel(self):
 		"""End the request that is running and refuse new connections. The request then fails in its
 		own thread. One that is still connecting fails as soon as it is connected, or at its timeout."""
