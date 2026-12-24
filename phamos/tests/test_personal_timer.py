@@ -104,6 +104,33 @@ class TestPersonalTimer(FrappeTestCase):
 		self.assertFalse(state["can_start"])
 		self.assertEqual(session["project_percent_billable"], "75")
 
+	def _gitlab_issue(self, number, parent=None):
+		"""Straight into the table: the sync's hooks have no part in this."""
+		doc = frappe.get_doc({"doctype": "GitLab Issue", "issue_id": str(number), "title": f"TM issue {number}", "parent_issue": parent})
+		doc.name = f"tm-{number}"
+		doc.db_insert()
+		return doc.name
+
+	def test_start_books_the_gitlab_issue_and_its_parent(self):
+		"""As the Developer Action Panel stores them (#2492); the issue needs no linked Project."""
+		parent = self._gitlab_issue(1)
+		child = self._gitlab_issue(2, parent=parent)
+		task = self._task(self.project)
+		session = self._start(gitlab_issue=child, task=task)["session"]
+		self.assertEqual((session["gitlab_issue"], session["gitlab_issue_title"], session["kind"]), (child, "TM issue 2", "issue"))
+		doc = frappe.get_doc("Timesheet Record", session["name"])
+		self.assertEqual((doc.gitlab_issue, doc.gitlab_parent_issue, doc.project, doc.task), (child, parent, self.project, task))
+
+		pc.stop_timer(session["name"], "Done", working_mode=WORKING_MODE)
+		self.assertEqual(frappe.db.get_value("Timesheet Record", doc.name, ["docstatus", "gitlab_issue"]), (1, child))
+		session = self._start(gitlab_issue=parent)["session"]
+		self.assertEqual(frappe.db.get_value("Timesheet Record", session["name"], "gitlab_parent_issue"), parent)
+
+	def test_an_unknown_gitlab_issue_starts_nothing(self):
+		with self.assertRaises(frappe.ValidationError):
+			self._start(gitlab_issue="tm-gone")
+		self.assertTrue(pc.get_timer_state()["can_start"])
+
 	def test_task_rules(self):
 		mandatory = self._project("TM Mandatory", task_rule="Task is mandatory")
 		with self.assertRaises(frappe.ValidationError):
