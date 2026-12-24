@@ -349,7 +349,16 @@ def _rest_of_day(slots, day, now, day_end):
 	"""All-day entries first, then what is running or still to come."""
 	whole_day, timed = [], []
 	for slot in slots:
-		row = {"title": slot.get("subject") or "", "start": slot["start"], "end": slot["end"], "all_day": bool(slot.get("all_day"))}
+		# `cancelled` and `free` (does not block the time) come with the reader of #2479.
+		if slot.get("cancelled"):
+			continue
+		row = {
+			"title": slot.get("subject") or "",
+			"start": slot["start"],
+			"end": slot["end"],
+			"all_day": bool(slot.get("all_day")),
+			"free": bool(slot.get("free")),
+		}
 		if row["all_day"]:
 			if getdate(slot["start_date"]) <= day <= getdate(slot["end_date"]):
 				whole_day.append(row)

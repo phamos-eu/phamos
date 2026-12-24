@@ -66,6 +66,16 @@ describe("status menu settings (#2448)", () => {
 		expect(checked(off, "hide-details")).toBe(false)
 	})
 
+	it("switches the timer reminders, only for who has a timer (#2494)", async () => {
+		const onTimerReminders = () => {}
+		expect(checked(await render({ timerReminders: true, onTimerReminders }), "timer-reminders")).toBe(true)
+		expect(checked(await render({ timerReminders: false, onTimerReminders }), "timer-reminders")).toBe(false)
+		expect(await render({ timerReminders: true })).not.toContain("timer-reminders")
+		const page = readFileSync(join(HERE, "../views/Ophice.vue"), "utf8")
+		expect(page).toContain(':on-timer-reminders="timer.state?.available ? setTimerReminders : null"')
+		expect(page).toMatch(/<TodayMenu [^>]*:remind="timerReminders" :status="me\?\.status"/)
+	})
+
 	it("holds my flag and the chat notifications, from the old sidebar (#2496)", async () => {
 		const html = await render({ bell: "muted" })
 		expect(html).toContain('data-testid="flag-button"')

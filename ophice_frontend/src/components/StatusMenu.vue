@@ -56,7 +56,7 @@
 						type="text"
 						maxlength="140"
 						class="form-input h-7 w-full rounded border-outline-gray-2 bg-surface-gray-2 text-sm text-ink-gray-9"
-						:placeholder="kind === 'away' ? __('Doctor\'s appointment') : __('Getting a coffee')"
+						:placeholder="kind === 'away' ? __('Out for lunch') : __('Getting a coffee')"
 						:aria-label="__('Note')"
 						data-testid="status-note"
 						@input="typed"
@@ -189,6 +189,10 @@ const props = defineProps({
 	nameToGuests: { type: Boolean, default: false },
 	/** (on) => void; without it the switch is not shown. */
 	onNameToGuests: { type: Function, default: null },
+	/** The "Today" menu reminds me of my timer (#2494) */
+	timerReminders: { type: Boolean, default: false },
+	/** (on) => void; without it (no active Employee, no timer) the switch is not shown. */
+	onTimerReminders: { type: Function, default: null },
 	/** Where I clicked my chip, window px: the menu opens beside it, inside the window */
 	at: { type: Object, default: () => ({ x: 0, y: 0 }) },
 	/** What the menus take at the right of the window, px */
@@ -350,6 +354,13 @@ const switches = computed(() =>
 			set: (on) => emit("hide", on),
 			label: __("Hide my details"),
 			help: __("Others then only see that you are online, not where or on what."),
+		},
+		props.onTimerReminders && {
+			id: "timer-reminders",
+			on: props.timerReminders,
+			set: props.onTimerReminders,
+			label: __("Remind me about the timer"),
+			help: __("The Today menu changes its colour when you may have forgotten to start, pause or stop your timer. Only you see it."),
 		},
 		// Guests see me as an anonymous figure with a phamos mark, unless I switch this on (#2443).
 		props.onNameToGuests && {

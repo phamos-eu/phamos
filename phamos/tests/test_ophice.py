@@ -1918,6 +1918,13 @@ class OphiceCockpitSpaceTestCase(_OphiceRoomBase):
 		ophice.set_auto_cockpit(1)
 		self.assertTrue(ophice.get_space()["auto_cockpit"])
 
+	def test_switch_off_the_timer_reminders(self):
+		self.assertTrue(ophice.get_space()["timer_reminders"])
+		ophice.set_timer_reminders(0)
+		self.assertFalse(ophice.get_space()["timer_reminders"])
+		ophice.set_timer_reminders(1)
+		self.assertTrue(ophice.get_space()["timer_reminders"])
+
 
 class OphiceStartPageTestCase(FrappeTestCase):
 	"""Ophice as the start page (#2077): the Cockpit Settings switch sets Frappe's default app, whose

@@ -252,6 +252,8 @@ class TestOphiceToday(FrappeTestCase):
 		slots = [
 			slot("over", at(7), at(8)),
 			slot("later", at(14), at(15)),
+			slot("cancelled", at(12), at(13), cancelled=True),
+			slot("reminder", at(16), at(17), free=True),
 			slot("running", at(9), at(11)),
 			slot("tomorrow", at(22), at(23)),
 			slot("trip", at(22, 13), at(22), all_day=True, start_date="2026-10-14", end_date="2026-10-14"),
@@ -260,4 +262,5 @@ class TestOphiceToday(FrappeTestCase):
 		rows = ophice_today._rest_of_day(
 			slots, date(2026, 10, 14), datetime(2026, 10, 14, 10, tzinfo=UTC), datetime(2026, 10, 14, 22, tzinfo=UTC)
 		)
-		self.assertEqual([r["title"] for r in rows], ["trip", "running", "later"])
+		self.assertEqual([r["title"] for r in rows], ["trip", "running", "later", "reminder"])
+		self.assertEqual([r["title"] for r in rows if r["free"]], ["reminder"])

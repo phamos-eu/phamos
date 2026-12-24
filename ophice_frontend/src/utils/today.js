@@ -48,11 +48,12 @@ export function timerPreset(item) {
 }
 
 /**
- * How free I am now, from today's appointments in order (all-day ones say nothing about it).
+ * How free I am now, from today's appointments in order (all-day ones and those that do
+ * not block the time say nothing about it).
  * @returns {{kind: "free"|"busy"|"rest", until: Date|null}}  rest: nothing more today
  */
 export function freeUntil(rows, now = new Date()) {
-	const timed = rows.filter((row) => !row.all_day).map((row) => ({ start: new Date(row.start), end: new Date(row.end) }))
+	const timed = rows.filter((row) => !row.all_day && !row.free).map((row) => ({ start: new Date(row.start), end: new Date(row.end) }))
 	let busyUntil = null
 	for (const { start, end } of timed) {
 		// Back to back or overlapping: busy until the last of them ends.
