@@ -39,6 +39,8 @@ const navItems = computed(() =>
 				{ name: "Overview", label: __("Overview"), icon: "grid" },
 				{ name: "Features", label: __("Features"), icon: "layers", match: ["Features", "FeatureDetail"] },
 				{ name: "Milestones", label: __("Milestones"), icon: "flag" },
+				// The Implementation's chat, for phamos staff (#2475)
+				...(scope.isInternal ? [{ name: "Chat", label: __("Chat"), icon: "message-circle" }] : []),
 				// Reports through Phriend are internal for now; customers follow with #1938.
 				...(scope.isInternal ? [{ name: "Issues", label: __("Issues"), icon: "inbox", match: ["Issues", "IssueDetail"] }] : []),
 				{ name: "Timesheets", label: __("Timesheets"), icon: "clock" },

@@ -36,6 +36,7 @@
   "personal_ideas_show_author",
   "personal_ideas_ai_suggestions",
   "personal_accounting_receipts",
+  "personal_chat_channel",
   "project_management_spa_tab",
   "project_management_open_cockpit",
   "project_management_window_section",
@@ -346,6 +347,14 @@
    "fieldname": "personal_accounting_receipts",
    "fieldtype": "Check",
    "label": "Accounting Receipts in the Personal Cockpit"
+  },
+  {
+   "description": "The Raven channel the Personal Cockpit shows under Chat, for example the Town Square. Everyone who opens it there joins it. Empty: no Chat item.",
+   "fieldname": "personal_chat_channel",
+   "fieldtype": "Link",
+   "label": "Chat Channel",
+   "options": "Raven Channel",
+   "link_filters": "[[\"Raven Channel\",\"is_direct_message\",\"=\",0],[\"Raven Channel\",\"is_archived\",\"=\",0]]"
   },
   {
    "fieldname": "project_management_spa_tab",
@@ -1010,7 +1019,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-24 20:00:00.000000",
+ "modified": "2026-12-24 22:40:00.000000",
  "modified_by": "Administrator",
  "module": "Cockpits",
  "name": "Cockpit Settings",
