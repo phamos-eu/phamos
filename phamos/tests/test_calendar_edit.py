@@ -283,6 +283,15 @@ class TestCalendarEdit(CalendarTestCase):
 		event = frappe.get_doc("Event", entry["event"])
 		self.assertEqual((event.subject, event.location), ("Renamed on the phone", "Room 3"))
 
+	def test_a_long_title_is_never_cut(self):
+		title = "Quarterly planning " * 20  # Event.subject is a text column, without the usual 140 characters
+		self._create(title=title)
+		entry = self._entry()
+		self.assertIsNone(self._change(entry, **LATER)["error"])
+		self.assertIsNone(sync_event.push_event(entry["event"]))  # as after a change in Desk
+		self.assertEqual(self._entry()["title"], title.strip())
+		self.assertEqual(frappe.db.get_value("Event", entry["event"], "subject"), title.strip())
+
 	def test_a_failed_change_changes_nothing(self):
 		self._create()
 		entry = self._entry()
