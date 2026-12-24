@@ -163,6 +163,15 @@ class TestGroupCalendars(CalendarCase):
 		self._work()
 		self.assertEqual(self._roles(ANNA, CARLA), [IN_FULL, []])
 
+	def test_a_member_limited_by_hand_in_sogo_stays_limited(self):
+		by_hand = ["PublicDAndTViewer"]
+		self.sogo.share(TEAM_BOX, ANNA, *by_hand)
+		self.sogo.share(TEAM_BOX, CARLA, "None")
+		self._set_members(self.team, ANNA, CARLA)
+		access.update_member_shares()
+		self._work()
+		self.assertEqual(self._roles(ANNA, BEN, CARLA), [by_hand, IN_FULL, []])
+
 	def test_a_team_assignment_counts_from_its_first_to_its_last_day(self):
 		def assign(user, start, end=None):
 			frappe.get_doc(
