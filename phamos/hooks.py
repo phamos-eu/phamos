@@ -239,6 +239,18 @@ for _section, _slugs in _WEB_PROFILE_SLUGS.items():
             {"from_route": f"/{_lang}/{_slug}/<slug>", "to_route": "web_profile/profile",
              "defaults": {"section": _section, "lang": _lang}},
         ]
+# Documentation from BookStack (phamos/phamos#2005, #2044). The text is German; the English pages
+# show it with English navigation until it is translated. Keep in sync with web_profile/docs.py.
+for _lang, _slug in {"de": "dokumentation", "en": "documentation"}.items():
+    website_route_rules += [
+        {"from_route": f"/{_lang}/{_slug}", "to_route": "documentation/index", "defaults": {"lang": _lang}},
+        # before <book_slug>, which would catch it (#2046)
+        {"from_route": f"/{_lang}/{_slug}/" + {"de": "suche", "en": "search"}[_lang], "to_route": "documentation/search",
+         "defaults": {"lang": _lang}},
+        {"from_route": f"/{_lang}/{_slug}/<book_slug>", "to_route": "documentation/book", "defaults": {"lang": _lang}},
+        {"from_route": f"/{_lang}/{_slug}/<book_slug>/<page_slug>", "to_route": "documentation/page",
+         "defaults": {"lang": _lang}},
+    ]
 # Landing page of the newsletter double opt-in (Email Group "welcome_url", Marketing Content).
 SUBSCRIPTION_CONFIRMED_ROUTES = {"de": "de/anmeldung-bestaetigt", "en": "en/subscription-confirmed"}
 for _lang, _route in SUBSCRIPTION_CONFIRMED_ROUTES.items():
@@ -695,6 +707,14 @@ fixtures = [
 ]
 
 scheduler_events = {
+    # BookStack (#2004): on the long queue, a first copy of a big book takes minutes
+    "hourly_long": [
+        # keep the website copy of published books fresh
+        "phamos.bookstack_integration.sync.sync_published_content",
+    ],
+    "daily_long": [
+        "phamos.bookstack_integration.sync.sync_all_instances",
+    ],
     "daily": [
         # Phriend: rating questions for reports that went live (#2014)
         "phamos.phriend.feedback.create_due_requests",
@@ -707,7 +727,6 @@ scheduler_events = {
         # MIS: on 1st only — previous calendar month; see create_monthly_implementation_summaries docstring
         "phamos.phamos.doctype.monthly_implementation_summary.create_monthly_implementation_summaries.create_monthly_implementation_summaries",
         "phamos.api.send_daily_birthday_wishes",
-        "phamos.bookstack_integration.sync.sync_all_instances",
         # MIS: auto-close open summaries once every linked SO/DN is fully delivered and billed
         "phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary.auto_close_fulfilled_mis",
         # Event tickets: payment status for payments booked without hooks
