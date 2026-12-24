@@ -228,9 +228,13 @@
 					:title="meetingArea.title"
 					:me="me.user"
 					:name-of="nameOf"
-					:on-send="(text) => channelChats.send(meetingArea.name, text)"
+					:on-send="(text, extra) => channelChats.send(meetingArea.name, text, extra)"
 					:thread="threadIn(meetingArea.name)"
 					:on-reply="channelChats.reply"
+					:on-react="channelChats.react"
+					can-quote
+					emoji-menu
+					:mentionables="colleaguesOnMap"
 					:hue="meetingArea.color_hue ?? null"
 					@open-thread="(m) => channelChats.openThread(meetingArea.name, m)"
 					@close-thread="channelChats.closeThread"
@@ -486,6 +490,13 @@
 					@draw="(rect) => (areaDraft = { ...rect })"
 					@pick="(area) => (areaDraft = { ...area })"
 					@change="reshapeArea"
+				/>
+				<!-- Everyone's ToDo pile in their personal space (#2498): numbers only, under the fog. -->
+				<PileLayer
+					v-if="!middle && !meetingArea && !editingAreas && !adjustingBackground"
+					:spaces="shownSpaces"
+					:tile="tile"
+					:known="fog.active.value ? fog.met.value.size : -1"
 				/>
 				<!-- Fog of war (#2090): over the ground I have not been to; under flags, chips and pins. -->
 				<MapFog
@@ -846,6 +857,10 @@
 				:on-send="sendToChannel"
 				:thread="threadIn(myChannelSpace?.name)"
 				:on-reply="channelChats.reply"
+				:on-react="channelChats.react"
+				can-quote
+				emoji-menu
+				:mentionables="colleaguesOnMap"
 				:focus-token="channelFocus"
 				:hue="myChannelSpace?.color_hue ?? null"
 				@close="closeChannelChat"
@@ -868,6 +883,10 @@
 				:on-send="selectionChat.send"
 				:thread="selectionChat.thread.value"
 				:on-reply="selectionChat.reply"
+				:on-react="selectionChat.react"
+				can-quote
+				emoji-menu
+				:mentionables="selectionChat.chat.value.people.map(chatPerson)"
 				:focus-token="selectionChat.focusToken.value"
 				:placeholder="__('Write to {0}… (Enter)', [selectionChat.chat.value.label])"
 				corner="right"
@@ -1081,6 +1100,7 @@ import AreaDialog from "../components/AreaDialog.vue"
 import SpaceDialog from "../components/SpaceDialog.vue"
 import RoomRequestDialog from "../components/RoomRequestDialog.vue"
 import HistoryDialog from "../components/HistoryDialog.vue"
+import PileLayer from "../components/PileLayer.vue"
 import SpaceLayer from "../components/SpaceLayer.vue"
 import { calendarHere, namedSpaces, toggled } from "../utils/spaceCalendars.js"
 import { placeDefault } from "../utils/ophiceSpaces.js"
@@ -4139,7 +4159,9 @@ watch(
 		if (open && open !== space && open !== meeting) channelChats.closeThread()
 	}
 )
-const sendToChannel = (text) => (shownChannel.value ? channelChats.send(shownChannel.value.area, text) : false)
+const sendToChannel = (text, extra) => (shownChannel.value ? channelChats.send(shownChannel.value.area, text, extra) : false)
+// Who "@" offers in a space's chat (#2476): the colleagues on the map; the server tags only those who may read it.
+const colleaguesOnMap = computed(() => [...others.value, me.value].filter((chip) => chip && !chip.guest).map(chatPerson))
 // A channel space drawn, given a channel, renamed or removed: load the chats again. Asks the areas,
 // not the loaded chats: a new one isn't among those yet.
 watch(

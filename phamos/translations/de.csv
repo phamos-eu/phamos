@@ -2674,6 +2674,24 @@ Easter Eggs,Easter Eggs
 "Now and then Phriend plays: when the pointer rests on it for 10 seconds, after 5 minutes without mouse or keyboard, and when it is shaken around. Never with words, never while quiet, not for people who asked for less motion.","Ab und zu spielt Phriend: wenn der Mauszeiger 10 Sekunden auf ihm ruht, nach 5 Minuten ohne Maus und Tastatur, und wenn er herumgeschüttelt wird. Nie mit Worten, nie im Ruhemodus, nicht für Menschen, die weniger Bewegung eingestellt haben."
 "This removes {0} chapters and {1} pages from ERPNext, with their copies on the website. The books stay and come back when ticked again. Continue?","Damit werden {0} Kapitel und {1} Seiten aus ERPNext entfernt, samt ihren Kopien auf der Webseite. Die Bücher bleiben und kommen zurück, wenn sie wieder angehakt werden. Fortfahren?"
 Removes what BookStack no longer has. Books and chapters only when their pages are synced too.,"Entfernt, was es in BookStack nicht mehr gibt. Bücher und Kapitel nur, wenn auch ihre Seiten synchronisiert werden."
+Broken Links on the Website,Defekte Links auf der Webseite
+Issue Project,Projekt für Issues
+"After each sync, every page shown on phamos.eu with links the website can't follow (target deleted in BookStack, or only in an unpublished book) gets one Issue in this project, assigned to the page's owner when that BookStack user is linked to an ERPNext user. Fixed links close the Issue. Leave empty to switch this off.","Nach jeder Synchronisation erhält jede auf phamos.eu gezeigte Seite mit Links, denen die Webseite nicht folgen kann (Ziel in BookStack gelöscht oder nur in einem nicht veröffentlichten Buch), ein Issue in diesem Projekt, zugewiesen an den Seiteneigentümer, wenn dessen BookStack-Benutzer mit einem ERPNext-Benutzer verknüpft ist. Behobene Links schließen das Issue. Leer lassen, um das auszuschalten."
+Broken links,Defekte Links
+Edit in BookStack,In BookStack bearbeiten
+Open on phamos.eu,Auf phamos.eu öffnen
+Target deleted in BookStack: fix or remove the link.,Ziel in BookStack gelöscht: Link korrigieren oder entfernen.
+"Only in an unpublished book: change the link, or publish the target.",Nur in einem nicht veröffentlichten Buch: Link ändern oder das Ziel veröffentlichen.
+These links on the page lead nowhere or away from the website. The BookStack sync updates this list and closes the Issue when all links work.,"Diese Links der Seite führen ins Leere oder weg von der Webseite. Die BookStack-Synchronisation aktualisiert diese Liste und schließt das Issue, wenn alle Links funktionieren."
+Link text,Linktext
+Points to,Zeigt auf
+What to do,Was zu tun ist
+"Broken links: {0} new, {1} fixed.","Defekte Links: {0} neu, {1} behoben."
+All links of this page work on the website now.,Alle Links dieser Seite funktionieren jetzt auf der Webseite.
+The page is no longer shown on the website.,Die Seite wird nicht mehr auf der Webseite gezeigt.
+Broken links → Issues,Defekte Links → Issues
+"Opens, updates or closes an Issue per published page with links the website can't follow. Off without an Issue Project.","Öffnet, aktualisiert oder schließt ein Issue pro veröffentlichter Seite mit Links, denen die Webseite nicht folgen kann. Aus ohne Projekt für Issues."
+"Deleted in BookStack or left out of the sync: fix the link, or include the target in the sync.",In BookStack gelöscht oder von der Synchronisierung ausgenommen: Link korrigieren oder das Ziel in die Synchronisierung aufnehmen.
 Last Full Sync,Letzte vollständige Synchronisierung
 "Set by syncs that run every part. A partial sync shows its result in the Sync dialog only.","Wird von Synchronisierungen gesetzt, die alle Teile ausführen. Eine teilweise Synchronisierung zeigt ihr Ergebnis nur im Dialog."
 Sync Errors (last full sync),Synchronisierungsfehler (letzte vollständige Synchronisierung)
@@ -5209,6 +5227,11 @@ Someone from phamos,Jemand von phamos
 Another visitor,Ein anderer Besucher
 "Only who sent the invite, or an Ophice map editor, can take it back.","Nur wer die Einladung geschickt hat oder ein Ophice-Kartenbearbeiter kann sie zurücknehmen."
 Guests walk the open floor,Gäste bewegen sich frei auf der Karte
+All others,Alle anderen
+Box with {0} ToDos,Kiste mit {0} ToDos
+"ToDos on the pile: {0} overdue, {1} due today, {2} due this week, {3} others. Boxes with more: {4}","ToDos auf dem Stapel: {0} überfällig, {1} heute fällig, {2} diese Woche fällig, {3} andere. Kisten mit weiteren: {4}"
+ToDo piles,ToDo-Stapel
+Everyone sees how many ToDos others have open,"Alle sehen, wie viele ToDos andere offen haben"
 "On: guests walk everywhere that is open to everyone, not only in the guest area; employees stay anonymous to them unless they show their name (#2443). Two guests can also talk privately if both agree (#2444). Keep it off on production until the privacy questions of #2418 are answered.","An: Gäste bewegen sich überall, wo alle eintreten dürfen, nicht nur im Gästebereich; Mitarbeitende bleiben für sie anonym, außer sie zeigen ihren Namen (#2443). Zwei Gäste können auch privat miteinander sprechen, wenn beide zustimmen (#2444). Auf Produktion aus lassen, bis die Datenschutzfragen aus #2418 beantwortet sind."
 This space has no call.,Dieser Bereich hat keinen Anruf.
 Step into the area to join its call.,"Treten Sie in den Bereich, um an seinem Anruf teilzunehmen."
@@ -5500,6 +5523,20 @@ Show the calendar of {0},Kalender von {0} zeigen
 Who sees the calendar of {0},Wer den Kalender von {0} sieht
 And all its members,Und alle Mitglieder
 {0} asks to see the calendar of {1},{0} möchte den Kalender von {1} sehen
+Chat of team {0},Chat von Team {0}
+You may not use this chat.,Sie dürfen diesen Chat nicht nutzen.
+Chat Channel,Chat-Kanal
+"The Raven channel the Personal Cockpit shows under Chat, for example the Town Square. Everyone who opens it there joins it. Empty: no Chat item.","Der Raven-Kanal, den das Personal Cockpit unter Chat zeigt, zum Beispiel der Town Square. Wer ihn dort öffnet, tritt ihm bei. Leer: kein Chat-Eintrag."
+The Personal Cockpit's chat cannot be a direct message.,Der Chat des Personal Cockpits kann keine Direktnachricht sein.
+No chat is linked to this cockpit yet.,Mit diesem Cockpit ist noch kein Chat verknüpft.
+The chat of a closed implementation is archived; it can be read in Raven.,Der Chat einer abgeschlossenen Implementierung ist archiviert; er kann in Raven gelesen werden.
+Only phamos staff who may see the implementation can join its chat.,Nur phamos-Mitarbeitende mit Zugriff auf die Implementierung können ihrem Chat beitreten.
+React with {0},Mit {0} reagieren
+Reply with a quote,Mit Zitat antworten
+Drop the quote,Zitat entfernen
+Emoji,Emoji
+Pick an emoji to react with.,Wählen Sie ein Emoji für Ihre Reaktion.
+The message quoted is not in this chat.,Die zitierte Nachricht gehört nicht zu diesem Chat.
 Danger Zone,Gefahrenzone
 Sync Groups,Gruppen abgleichen
 Sync Projects,Projekte abgleichen

@@ -65,6 +65,17 @@ def check_app_permission():
 	return bool(_allowed_implementations())
 
 
+def can_open_chat(user, implementation):
+	"""Whether `user` may be in the Implementation's chat (#2475): phamos staff who may see it.
+	Customers stay out for now."""
+	if not user or user == "Guest" or not implementation:
+		return False
+	if not is_internal_user(user) or not has_internal_access(user):
+		return False
+	# Respects User Permissions like Desk does (as _allowed_implementations).
+	return bool(frappe.has_permission("Implementation", "read", doc=implementation, user=user))
+
+
 def is_internal_user(user=None):
 	return frappe.get_cached_value("User", user or frappe.session.user, "user_type") == "System User"
 
