@@ -45,6 +45,7 @@ import { checkin, loadCheckin } from "./checkinStore.js"
 import { hasLeaveAccess, loadMyLeave } from "./leaveStore.js"
 import { CHECKINS, MY_DAY } from "./features.js"
 import { hasContracts, loadMyContracts } from "./contractStore.js"
+import { hasReceiptAccess, loadMyReceipts } from "./receiptsStore.js"
 import CheckinButton from "./components/CheckinButton.vue"
 import CheckoutGuardDialog from "./components/CheckoutGuardDialog.vue"
 import CockpitShortcuts from "./components/CockpitShortcuts.vue"
@@ -111,6 +112,7 @@ onMounted(() => {
 	if (CHECKINS) loadCheckin()
 	loadMyLeave()
 	loadMyContracts()
+	loadMyReceipts()
 	loadTimer()
 	document.addEventListener("visibilitychange", onVisible)
 })
@@ -128,12 +130,15 @@ const CHECKIN_ITEM = {
 const CONTRACT_ITEM = { name: "MyContract", label: "My Contract", icon: "file-text", match: ["MyContract"] }
 // My Leave (#1714) appears for users with an active Employee record.
 const LEAVE_ITEM = { name: "MyLeave", label: "My Leave", icon: "umbrella", match: ["MyLeave", "MyLeaveDetail"] }
+// My Accounting Receipts (#2297) appear once switched on in Cockpit Settings, for users with an Employee.
+const RECEIPT_ITEM = { name: "MyReceipts", label: "Accounting Receipt", icon: "file", match: ["MyReceipts", "MyReceiptDetail"] }
 const navItems = computed(() => {
 	const items = BASE_ITEMS.map((item) =>
 		MY_DAY || !item.children ? item : { ...item, children: item.children.filter((c) => c.name !== "TodosPlan") }
 	)
 	if (CHECKINS && checkin.state?.available && checkin.state.employee) items.splice(1, 0, CHECKIN_ITEM)
 	if (hasLeaveAccess()) items.push(LEAVE_ITEM)
+	if (hasReceiptAccess()) items.push(RECEIPT_ITEM)
 	if (hasContracts()) items.push(CONTRACT_ITEM)
 	return items.map(translateItem)
 })
@@ -212,6 +217,8 @@ const PAGE_TITLES = {
 	MyLeave: ["My Leave"],
 	MyLeaveDetail: ["My Leave"],
 	MyContract: ["My Contract"],
+	MyReceipts: ["Accounting Receipt"],
+	MyReceiptDetail: ["Accounting Receipt"],
 	Ideas: ["My Ideas"],
 	IdeaDetail: ["My Ideas"],
 	IdeaWrite: ["My Ideas", "Writing"],

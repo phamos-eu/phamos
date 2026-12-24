@@ -16,6 +16,7 @@
   "receipt_attached",
   "pdf_attachment_choice",
   "attachment",
+  "employee",
   "supplier_reference",
   "sum",
   "currency",
@@ -108,6 +109,14 @@
    "fieldname": "attachment",
    "fieldtype": "Attach",
    "label": "Attachment"
+  },
+  {
+   "description": "The employee who handed this receipt in. They see it in the Personal Cockpit.",
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Employee",
+   "options": "Employee"
   },
   {
    "fieldname": "supplier_reference",

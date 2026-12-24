@@ -21,7 +21,7 @@ def _receipt():
 	# The receipt's fields differ between branches; send_to_datev only reads these.
 	return frappe._dict(name="AR-TEST", title="Test", receipt_type="Rechnung", attachment="/private/files/r.pdf",
 		datev_mail_recipient="up@datev.test", datev_mail_recipient_2=None, sent_to_datev=0,
-		datev_email_queue_ref=None, db_set=MagicMock())
+		datev_email_queue_ref=None, db_set=MagicMock(), throw_if_revoked=MagicMock())
 
 
 class TestDatevSender(FrappeTestCase):
