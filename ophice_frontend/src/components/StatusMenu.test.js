@@ -1,17 +1,19 @@
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { existsSync, readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { createSSRApp, h } from "vue"
+import { createRenderer, createSSRApp, h } from "vue"
 import { renderToString } from "@vue/server-renderer"
 
-// #2448: the people list is gone; its two settings live in the status menu, unchanged.
+// #2448: the people list is gone; its two settings live in the dialog on my own chip. Since #2490
+// that is one sheet: nothing folded, nothing behind another button.
 vi.mock("frappe-ui", () => ({
-	Button: { setup: (_, { slots }) => () => h("button", slots.default?.()) },
 	FeatherIcon: { setup: () => () => h("i") },
-	FormControl: { setup: () => () => h("input") },
 }))
-vi.mock("@spa/utils/i18n.js", () => ({ __: (text) => text }))
+const notified = vi.hoisted(() => [])
+vi.mock("@spa/utils/notify.js", () => ({ notify: { error: (message) => notified.push(message) } }))
+vi.mock("@spa/components/UserAvatar.vue", () => ({ default: { setup: () => () => h("i") } }))
+vi.mock("@spa/utils/i18n.js", () => ({ __: (text, args = []) => text.replace(/\{(\d)\}/g, (_, i) => args[i]) }))
 vi.mock("../utils/ophiceTime.js", () => ({
 	fromLocalInput: () => null,
 	myZone: () => "Europe/Berlin",
@@ -20,11 +22,81 @@ vi.mock("../utils/ophiceTime.js", () => ({
 }))
 const HERE = dirname(fileURLToPath(import.meta.url))
 
-async function render(props) {
+async function render(props, slots) {
 	const { default: StatusMenu } = await import("./StatusMenu.vue")
-	return renderToString(createSSRApp(StatusMenu, { status: null, onSave: async () => {}, ...props }))
+	return renderToString(createSSRApp({ render: () => h(StatusMenu, { status: null, onSave: async () => {}, ...props }, slots) }))
 }
 const checked = (html, id) => new RegExp(`<input[^>]*data-testid="${id}"[^>]*checked`).test(html) || new RegExp(`<input[^>]*checked[^>]*data-testid="${id}"`).test(html)
+
+describe("my day in the dialog on my own chip (#2490)", () => {
+	const cockpit = { route: "/personal-cockpit", title: "Personal Cockpit", logo: "x.png" }
+	const day = { default: () => h("p", "slot content") }
+
+	it("shows everything at once: status, my day, the Personal Cockpit, flag, notifications, switches", async () => {
+		const html = await render({ cockpit }, day)
+		expect(html).toContain("slot content")
+		expect(html).toContain("Open Personal Cockpit")
+		for (const id of ["status-away", "status-settings", "flag-button", "encounter-bell"]) expect(html).toContain(`data-testid="${id}"`)
+	})
+
+	it("has no button for a cockpit I may not open", async () => {
+		expect(await render({}, day)).not.toContain("open-personal-cockpit")
+	})
+
+	it("marks my status and offers note and time only where they apply", async () => {
+		const pressed = (html) => html.match(/aria-pressed="true" data-testid="(status-[a-z]+)"/)?.[1]
+		const available = await render({})
+		expect(pressed(available)).toBe("status-available")
+		expect(available).not.toContain("status-note")
+		const brb = await render({ status: { kind: "brb", note: "Coffee" } })
+		expect(pressed(brb)).toBe("status-brb")
+		expect(brb).toContain('value="Coffee"')
+		expect(brb).not.toContain("status-back-at")
+		expect(await render({ status: { kind: "away", until: "2026-10-14T12:00:00Z" } })).toContain("status-back-at")
+	})
+})
+
+describe("a status that can't be saved (#2490)", () => {
+	const refuse = () => Promise.reject(new Error("No connection"))
+	afterEach(() => vi.unstubAllGlobals())
+
+	/** The dialog as it is open on the page, without its markup; `close()` takes it away. */
+	async function open(props) {
+		const { default: StatusMenu } = await import("./StatusMenu.vue")
+		vi.stubGlobal("window", { addEventListener() {}, removeEventListener() {} })
+		let state
+		const { createApp } = createRenderer({ createComment: () => ({}), insert() {}, remove() {}, parentNode: () => null, nextSibling: () => null })
+		const app = createApp({ ...StatusMenu, render: () => null, setup: (given, context) => (state = StatusMenu.setup(given, context)) }, { status: { kind: "brb", note: "" }, ...props })
+		app.mount({})
+		return { state, close: () => app.unmount() }
+	}
+
+	it("says so in the dialog while it is open", async () => {
+		notified.length = 0
+		const { state, close } = await open({ onSave: refuse })
+		await state.save()
+		expect(state.error.value).toBe("No connection")
+		close()
+		expect(notified).toEqual([])
+	})
+
+	it("says so in a message when the dialog was closed right after typing", async () => {
+		notified.length = 0
+		const { state, close } = await open({ onSave: refuse })
+		state.typed()
+		close()
+		await vi.waitFor(() => expect(notified).toEqual(["No connection"]))
+	})
+
+	it("says so in a message when it was closed while saving", async () => {
+		notified.length = 0
+		const { state, close } = await open({ onSave: refuse })
+		const saving = state.save()
+		close()
+		await saving
+		expect(notified).toEqual(["No connection"])
+	})
+})
 
 describe("status menu settings (#2448)", () => {
 	it("shows both settings with their current values", async () => {
@@ -38,6 +110,16 @@ describe("status menu settings (#2448)", () => {
 		expect(checked(off, "hide-details")).toBe(false)
 	})
 
+	it("switches the timer reminders, only for who has a timer (#2494)", async () => {
+		const onTimerReminders = () => {}
+		expect(checked(await render({ timerReminders: true, onTimerReminders }), "timer-reminders")).toBe(true)
+		expect(checked(await render({ timerReminders: false, onTimerReminders }), "timer-reminders")).toBe(false)
+		expect(await render({ timerReminders: true })).not.toContain("timer-reminders")
+		const page = readFileSync(join(HERE, "../views/Ophice.vue"), "utf8")
+		expect(page).toContain(':on-timer-reminders="timer.state?.available ? setTimerReminders : null"')
+		expect(page).toMatch(/<TimerMenu [^>]*:remind="timerReminders" :status="me\?\.status"/)
+	})
+
 	it("holds my flag and the chat notifications, from the old sidebar (#2496)", async () => {
 		const html = await render({ bell: "muted" })
 		expect(html).toContain('data-testid="flag-button"')
@@ -47,10 +129,13 @@ describe("status menu settings (#2448)", () => {
 		expect(planted).not.toContain('data-testid="flag-button"')
 	})
 
-	it("opens from my chip only, with my timesheet timer in it (#2496)", () => {
+	it("opens from my chip only, with my day in it; the timer is on the map (#2496, #2489)", () => {
 		const page = readFileSync(join(HERE, "../views/Ophice.vue"), "utf8")
 		const menu = page.slice(page.indexOf("<StatusMenu"), page.indexOf("</StatusMenu>"))
-		expect(menu).toContain("<MyTimesheet />")
+		expect(menu).toContain("<MyGitlabIssues @play=\"playFromMyChip\" />")
+		// version-15: the calendar reader is not released here, so there are no appointments (#2491).
+		expect(page).not.toContain("MyAppointments")
+		expect(page).not.toContain("MyTimesheet")
 		for (const wire of ['@flag-place="startFlagPlacing"', '@flag-drag="onFlagDrag"', '@bell="clickBell"', ':at="statusAt"']) expect(menu).toContain(wire)
 		// Planted, the dragged row is gone before its `dragend`: the drop itself ends the drag and
 		// closes the dialog. A cancelled drag or a refused spot leaves it open, to try again.
