@@ -435,7 +435,10 @@ raven_document_link_override = "phamos.api.issue_chat.document_link"
 
 doc_events = {
 	# Ophice channel spaces (#2415): deleting a Raven channel frees the spaces that show it.
-	"Raven Channel": {"on_trash": "phamos.api.ophice_channel.on_channel_trash"},
+	"Raven Channel": {
+		"validate": "phamos.api.issue_chat.guard_receipt_channel",
+		"on_trash": "phamos.api.ophice_channel.on_channel_trash",
+	},
 	# Configurator follow-ups (#1787): Sent may start the chain, Won / Lost / Cancelled end it.
 	"Implementation Configuration": {
 		"on_update": "phamos.configurator.followups.engine.on_configuration_update",
@@ -551,7 +554,9 @@ doc_events = {
         "after_insert": [
             "phamos.phamos.doctype.accounting_receipt.accounting_receipt.sync_attachment_from_files",
             "phamos.phamos.doctype.accounting_receipt.mistral_pdf.run_auto_extract_if_attachment",
-        ]
+        ],
+        # Status changes show up in the receipt's chat; Paid / Cancelled archive it (#2300).
+        "on_update": "phamos.api.issue_chat.on_record_update",
     },
     "Timesheet": {
         # MIS of the running month fills up as timesheets are saved (draft), submitted or cancelled
