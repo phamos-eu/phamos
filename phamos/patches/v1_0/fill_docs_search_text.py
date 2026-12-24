@@ -9,7 +9,7 @@ the HTML already stored. No network.
 
 import frappe
 
-from phamos.bookstack_integration.content import plain_text
+from bookstack.content import plain_text
 
 
 def execute():

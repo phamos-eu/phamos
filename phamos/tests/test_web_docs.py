@@ -388,7 +388,7 @@ class TestDocsSearch(DocsFixture):
 
 	def setUp(self):
 		super().setUp()
-		from phamos.bookstack_integration.content import plain_text
+		from bookstack.content import plain_text
 
 		for name in frappe.get_all("Bookstack Page", filters={"instance": INSTANCE, "html": ["is", "set"]}, pluck="name"):
 			html = frappe.db.get_value("Bookstack Page", name, "html")
@@ -510,7 +510,7 @@ class TestDocsSearch(DocsFixture):
 		self.assertRaises(frappe.ValidationError, book.save, ignore_permissions=True)
 
 	def test_plain_text_for_the_search(self):
-		from phamos.bookstack_integration.content import plain_text
+		from bookstack.content import plain_text
 
 		self.assertEqual(plain_text("<h2>Konten</h2><p>1200 <b>Bank</b></p>"), "Konten 1200 Bank")
 

@@ -212,6 +212,12 @@ variables:
       # apps.txt may not end with a newline.
       if [ -s sites/apps.txt ] && [ -n "$(tail -c1 sites/apps.txt)" ]; then echo >> sites/apps.txt; fi
       grep -qxF phamos sites/apps.txt || echo phamos >> sites/apps.txt
+    # The bookstack app, required by phamos (private project: its CI/CD job token settings must
+    # allow this project). BOOKSTACK_BRANCH: a branch both repositories change together.
+    - git clone -q --depth 1 -b "${BOOKSTACK_BRANCH:-develop}" "https://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/phamos/bookstack.git" apps/bookstack
+    - ./env/bin/pip install -e apps/bookstack
+    - grep -qxF bookstack sites/apps.txt || echo bookstack >> sites/apps.txt
+    - bench --site "$SITE" install-app bookstack
     - bench --site "$SITE" install-app phamos
     # install-app already syncs doctypes, fixtures and customizations and marks
     # the patches as run; of `bench migrate` only phamos's after_migrate hooks
@@ -234,7 +240,7 @@ variables:
       EOF
       )
     - |
-      for app in erpnext hrms phamos; do
+      for app in erpnext hrms bookstack phamos; do
         bench --site "$SITE" list-apps | grep -q "$app" || { echo "Missing app: $app"; exit 1; }
       done
       bench --site "$SITE" mariadb -e "SELECT 1;" > /dev/null
@@ -332,6 +338,7 @@ unit_tests_2:
       phamos.ophice.doctype.ophice_space.test_ophice_space_background
       phamos.tests.test_activity_cost
       phamos.tests.test_calendar_endpoints
+      phamos.tests.test_bookstack_app
 
 tests_required:
   stage: quick

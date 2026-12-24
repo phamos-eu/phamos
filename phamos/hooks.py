@@ -7,7 +7,7 @@ app_description = "Frappe/ERPNext custom app powering phamos.eu: cockpits, integ
 app_email = "support@phamos.eu"
 app_license = "AGPL-3.0"
 
-required_apps = ["erpnext", "hrms"]
+required_apps = ["erpnext", "hrms", "bookstack"]
 
 add_to_apps_screen = [
 	# Ophice (#2069, #2070): where people "go to work"; the cockpits open inside it. Frappe's
@@ -99,16 +99,6 @@ add_to_apps_screen = [
 		"title": "Ophice",
 		"route": "/ophice",
 		"has_permission": "phamos.api.ophice.check_tile_permission",
-	},
-	# Not a cockpit: opens the Desk workspace (#2028). The cockpit switcher only offers routes in
-	# spa_boot.COCKPITS; "Open in Cockpit" only takes tiles whose phamos.api.<name> module has a
-	# CockpitConfig. Neither applies to this tile.
-	{
-		"name": "bookstack",
-		"logo": "/assets/phamos/manifest/bookstack-icon-192.png",
-		"title": "Bookstack",
-		"route": "/app/bookstack",
-		"has_permission": "phamos.bookstack_integration.api.check_app_permission",
 	},
 ]
 
@@ -333,11 +323,15 @@ after_install = [
 	"phamos.setup.timesheet_activity_type.after_install",  # Fallback Activity Type "Execution" (#2409)
 ]
 
+# Stops the migration on a site without the bookstack app
+before_migrate = ["phamos.web_profile.bookstack.before_migrate"]
+
 after_migrate = [
 	"phamos.phriend.setup.after_migrate",  # Phriend fields on Issue, default settings (#1850)
 	"phamos.phriend.page_guide.after_migrate",  # what each Desk page is, for Phriend's questions
 	"phamos.setup.ops_inbox.ensure_ops_inbox_setup",
 	"phamos.web_profile.setup.after_migrate",  # Web Page "Language" / "Translation Of" fields
+	"phamos.web_profile.bookstack.after_migrate",  # Customer and Employee on the BookStack records
 	"phamos.cockpits.setup.after_migrate",  # ToDo fields (#1553), Task Owner on Task (#1751), Team on Issue and Task (#1955)
 	"phamos.setup.accounting_receipt.ensure_accounting_receipt_setup",  # AI Accountant role, user, bot
 	"phamos.setup.issue_assistant.after_migrate",  # Issue Assistant role, user, bot, agent, Customer switch (#2111)
@@ -431,7 +425,16 @@ has_permission = {
 # Raven opens its Issue links in the matching cockpit instead of Desk (#1614).
 raven_document_link_override = "phamos.api.issue_chat.document_link"
 
+# The bookstack app calls this after every sync: fresh documentation pages.
+bookstack_content_changed = ["phamos.web_profile.bookstack.on_content_changed"]
+
 doc_events = {
+	# Books of the bookstack app on the website (#2004, #2005)
+	"Bookstack Book": {
+		"validate": "phamos.web_profile.bookstack.validate_book",
+		"on_update": "phamos.web_profile.bookstack.on_book_update",
+		"on_trash": "phamos.web_profile.bookstack.on_book_trash",
+	},
 	# Ophice channel spaces (#2415): deleting a Raven channel frees the spaces that show it.
 	"Raven Channel": {
 		"validate": "phamos.api.issue_chat.guard_receipt_channel",
@@ -730,8 +733,6 @@ fixtures = [
     {"dt": "Role", "filters": [
         [
             "name", "in", [
-                "Bookstack User",
-                "Bookstack Manager",
                 "Ophice Map Editor",
             ]
         ]
@@ -762,14 +763,6 @@ fixtures = [
 ]
 
 scheduler_events = {
-    # BookStack (#2004): on the long queue, a first copy of a big book takes minutes
-    "hourly_long": [
-        # keep the website copy of published books fresh
-        "phamos.bookstack_integration.sync.sync_published_content",
-    ],
-    "daily_long": [
-        "phamos.bookstack_integration.sync.sync_all_instances",
-    ],
     "daily": [
         # Phriend: rating questions for reports that went live (#2014)
         "phamos.phriend.feedback.create_due_requests",

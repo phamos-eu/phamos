@@ -3,8 +3,9 @@
 
 """Public documentation under /de/dokumentation and /en/documentation, from BookStack books.
 
-Only books with "Publish on website" are shown, and only their pages whose content the sync has
-copied (Bookstack Page.html, phamos/phamos#2004). Nothing is fetched from BookStack per visit.
+The records come from the bookstack app. Only books with "Publish on website" are shown, and only
+their pages whose content the sync has copied (Bookstack Page.html, phamos/phamos#2004). Nothing is
+fetched from BookStack per visit.
 URLs use BookStack's slugs: /de/dokumentation/<book>/<page> (phamos/phamos#2005, #2044).
 
 The content is German. The English pages show it with English navigation and point search
