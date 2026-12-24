@@ -75,7 +75,7 @@ Handles both plain emails and "Name <email@example.com>" format using Python's `
 - Email parsing handles "Name <email@example.com>" format
 - BCC recipients receive the email but are truly "blind" - not listed as attendees in calendar
 - Custom fields are hidden from Event form UI but accessible programmatically
-- Location field syncs bidirectionally: ERPNext → SOGo and SOGo → ERPNext (via pull_events)
+- Location field syncs from ERPNext to SOGo
 
 ---
 
@@ -85,7 +85,7 @@ Handles both plain emails and "Name <email@example.com>" format using Python's `
 
 The system uses CalDAV REPORT queries to fetch actual calendar availability:
 
-1. **Query SOGo Calendar**: `caldav_read.fetch_busy_intervals_from_sogo()` sends a REPORT request to the user's SOGo calendar
+1. **Query SOGo Calendar**: `caldav_read.fetch_busy_intervals_from_sogo()` sends a REPORT request to a SOGo calendar, always with the viewer's own DAV password. Another mailbox's calendar (Event Schedule on Team and Department) opens only if it is shared with the viewer in SOGo
 2. **Get Busy Times**: CalDAV returns all events (including recurring events) within the time window
 3. **Calculate Free Blocks**: Busy intervals are subtracted from the work window to get available time slots
 4. **15-Minute Intervals**: All times are rounded to 15-minute divisions (07:00, 07:15, 07:30, 07:45, etc.)
@@ -142,7 +142,7 @@ This is the actual flow reflected in `hybrid_meeting.py`, `caldav/client.py`, `c
 - Server modules (selected)
 	- `mailcow_integration/dav_password.py` — generates Mailcow app passwords via Mailcow API and stores them in “Mailcow DAV Password”.
 	- `mailcow_integration/caldav/client.py` — CalDAV helpers for PUT/DELETE ICS, resolve organizer email, and read decrypted DAV password.
-	- `mailcow_integration/caldav/sync_event.py` — Hooks to sync ERPNext Event changes to SOGo (on insert/update/delete) and to pull events.
+	- `mailcow_integration/caldav/sync_event.py` — Hooks to sync ERPNext Event changes to SOGo (on insert/update/delete) and to read the current user's calendar.
 	- `mailcow_integration/availability/next_free_slot.py` — Free slot discovery used by the hybrid composer and Event helper dialog.
 	- `mailcow_integration/hybrid_meeting.py` — Orchestrates multi‑slot proposals, emails with “Select” links, and confirmation cleanup.
 	- `mailcow_integration/utils.py` — Shared helpers (Mailcow API headers from decrypted API key, mailbox query, timezone, etc.).
@@ -150,15 +150,13 @@ This is the actual flow reflected in `hybrid_meeting.py`, `caldav/client.py`, `c
 - Client (public) JS
 	- `public/js/hybrid_meeting_composer.js` — The 2‑column “Schedule Meeting & Email” dialog (email on left, event on right). Fetches slots, manages proposals, injects a proposals table into the email body using System Settings date format, submits to backend.
 	- `public/js/event.js` — Adds a “Fetch Free Slots” helper on the Event form with a tabbed slot picker; applies a picked slot to the Event.
-	- `public/js/event_list.js` — Adds a “Pull Events” button on the Event list to import events from Mailcow for the current user.
 	- `public/js/mailcow_user.js` — Adds “Generate DAV Password” button on the User form to create and store a DAV app password.
 
 - Hooks
 	- `hooks.py`
 		- Includes: `hybrid_meeting_composer.js` globally for Desk.
 		- doctype_js: Event (event.js), User (mailcow_user.js), among others.
-		- doctype_list_js: Event list (event_list.js).
-		- doc_events on Event: after_insert/on_update → `caldav/sync_event.on_upsert`, on_trash → `caldav/sync_event.on_delete`.
+		- doc_events on Event: on_update (also runs after insert) → `caldav/sync_event.on_upsert`, on_trash → `caldav/sync_event.on_delete`.
 
 ---
 
@@ -174,6 +172,7 @@ This is the actual flow reflected in `hybrid_meeting.py`, `caldav/client.py`, `c
 2. Generate a DAV password for each user (in User form)
 	 - Go to: User > open a user > “Mailcow” group > click “Generate DAV Password”.
 	 - This calls `phamos.mailcow_integration.dav_password.generate_dav_password`:
+		 - Checks create and write permission on “Mailcow DAV Password” before any call to Mailcow.
 		 - Verifies the mailbox exists in Mailcow (`utils.get_mailbox`).
 		 - Calls `create_app_password` against Mailcow API to create an app password for protocol `dav_access`.
 		 - Creates/updates a “Mailcow DAV Password” record with the app password.
@@ -217,17 +216,16 @@ Confirmation flow:
 	- **All times are rounded to 15-minute intervals** (e.g., 07:15, 07:30, 07:45, 08:00)
 	- No awkward times like 08:13 or 09:47 - only clean 15-minute divisions
 
-- Event list “Pull Events”
-	- Provided by `public/js/event_list.js`.
-	- Lets you fetch recent Mailcow events into ERPNext Events for the current user over a date range (up to 90 days). Uses `caldav/sync_event.pull_events`.
-
 ---
 
 ## 5) How calendar sync works (Plain terms with light detail)
 
 - Outbound (ERPNext → Mailcow):
 	- Event hooks (`hooks.py`) call `caldav/sync_event.on_upsert` on new/updated Events and `on_delete` when deleted.
-	- The hook builds an ICS (`caldav/ics.vevent`) and uses `caldav/client.put_ics`/`delete_ics` to sync with SOGo, using the session user’s DAV password from “Mailcow DAV Password”.
+	- Both enqueue a background job after the commit (`push_event`, `delete_event_object`); `doc.flags.mailcow_sync_now` runs them in the request (manual sync, tests), `doc.flags.skip_mailcow_push` skips the push (Events pulled from SOGo, hybrid meeting proposals).
+	- The job builds an ICS (`caldav/ics.vevent`) and uses `caldav/client.put_ics`/`delete_ics` with the **Event owner's** mailbox and DAV password from “Mailcow DAV Password”.
+	- `put_ics` sends `If-None-Match: *` only for the first push of a UID generated from the Event name (`create_only`); every later push is an update. Before #1558 every update was refused by SOGo (412).
+	- A failed push is stored on the Event in “Calendar Sync Error” (`custom_mailcow_sync_error`) and cleared by the next successful push.
 
 - Proposals (Hybrid):
 	- `hybrid_meeting.py` creates Tentative SOGo entries per proposal (no attendees to avoid auto‑invites), plus ERPNext Events with group/UID markers.
@@ -241,6 +239,31 @@ Confirmation flow:
 - “Select” links are signed and time‑limited; the server validates them before confirming a proposal.
 - DAV app passwords are created through Mailcow’s API and stored encrypted in the “Mailcow DAV Password” doctype; they are used only for CalDAV calls.
 - Only users with permission to create/send emails and Events will see and use these features.
+
+---
+
+### Changing appointments in My Calendar (#2483)
+
+- People change only their own calendar: appointments they made in ERPNext, in SOGo or on the phone. Invitations from others, repeating appointments and appointments made from another record stay read-only.
+- An appointment that is in Mailcow already is changed in its own calendar object, and only if it is still the version on screen (ETag). Alarms, attendees and their answers stay. Its Event follows in the same step.
+- **Private in Calendar** on the Event hides the appointment from colleagues (`CLASS:PRIVATE`). A private or confidential mark set in SOGo survives every change made in ERPNext; only unticking the field takes it away. A public Event that is made private in My Calendar gets the Event Type "Private".
+- Before Mailcow writes to other people, the page asks. Saving the Event form in Desk sends without asking, as before.
+
+---
+
+### Calendars of colleagues (#2480)
+
+- **Mailcow Settings → Show Colleagues' Calendars** (off by default) turns on asking for calendars and the "Sharing" panel in My Calendar. Turning it off hides them in phamos; shares already set stay in SOGo.
+- SOGo's sharing decides who sees what. A colleague's calendar is always read with the login of the person looking. The owner's login only sets shares, after the owner's click, plus once a day for owners who turned on "All colleagues can see when I'm busy".
+- **Check SOGo's default first.** Mailcow's own `sogo.conf` ships with `SOGoCalendarDefaultRoles = ("PublicViewer", "ConfidentialDAndTViewer", "PrivateDAndTViewer")`: every mailbox sees all normal appointments of everyone who changed nothing. With an empty list nobody sees anything until the owner shares it. The Sharing panel warns each owner while everyone sees something.
+- Access is taken away by setting a share without rights, not by removing the person: removing would bring SOGo's default back, and SOGo would mail them.
+
+### Several calendars at once (#2481)
+
+- In the ophice: one click on a chip shows that person's day, "Calendar" opens their week; several selected people open together. In My Calendar: "Add people". At most ten.
+- The answer never waits for Mailcow. What is not in the five-minute cache is read by a job on the `short` queue, up to eight requests at a time, and sent to the person asking over realtime. Without a running worker or realtime the page asks again a few times and then says "Mailcow is slow to answer".
+- A calendar that is not shared, or cannot be read, never counts as free. Common free times show only when every calendar on screen can be read completely: Monday to Friday, 08:00 to 18:00, without public holidays.
+- A mailbox that did not answer gets a minute of rest. The refresh button asks at once.
 
 ---
 

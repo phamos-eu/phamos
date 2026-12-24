@@ -2797,7 +2797,7 @@ Your GitLab issues could not be loaded.,Ihre GitLab-Issues konnten nicht geladen
 No issue of yours has the label Working.,Keines Ihrer Issues hat das Label Working.
 On today's priorities,In den heutigen Prioritäten
 Put {0} on today,{0} auf heute setzen
-"{0}: click for your GitLab issues, status and settings","{0}: Klicken für GitLab-Issues, Status und Einstellungen"
+"{0}: click for your appointments, GitLab issues, status and settings","{0}: Klicken für Termine, GitLab-Issues, Status und Einstellungen"
 "This GitLab issue is not assigned to you, or not in work any more.",Dieses GitLab-Issue ist Ihnen nicht zugewiesen oder nicht mehr in Arbeit.
 Not today,Nicht heute
 Take {0} off today,{0} von heute herunternehmen
@@ -5031,3 +5031,219 @@ Only icons,Nur Symbole
 Names and descriptions,Namen und Beschreibungen
 Fold to one icon,Auf ein Symbol zuklappen
 Back to the menu on your chip. Drag the flag on the map to move it.,"Zurück in das Menü an Ihrem Chip. Ziehen Sie die Fahne auf der Karte, um sie zu versetzen."
+You can only open your own calendar.,Sie können nur Ihren eigenen Kalender öffnen.
+This calendar is not shared with you in SOGo.,Dieser Kalender ist in SOGo nicht für Sie freigegeben.
+No DAV app password is configured for {0},Für {0} ist kein DAV-App-Passwort hinterlegt
+This Email Account has no email address.,Dieses E-Mail-Konto hat keine E-Mail-Adresse.
+My Calendar,Mein Kalender
+Week {0},KW {0}
+Today (T),Heute (T)
+Day before (←),Tag davor (←)
+Day after (→),Tag danach (→)
+Week before (←),Woche davor (←)
+Week after (→),Woche danach (→)
+Week before or after,Woche davor oder danach
+Close the details,Details schließen
+Refresh,Aktualisieren
+Refresh (R),Aktualisieren (R)
+No title,Ohne Titel
+Place,Ort
+Details,Details
+Appointment details,Details zum Termin
+Private appointment,Privater Termin
+Shown as free,Als frei angezeigt
+Open in SOGo,In SOGo öffnen
+Updated just now,Gerade aktualisiert
+Updated 1 minute ago,Vor 1 Minute aktualisiert
+Updated {0} minutes ago,Vor {0} Minuten aktualisiert
+Updated at {0},Um {0} aktualisiert
+Calendar not connected,Kalender nicht verbunden
+Connect my calendar,Meinen Kalender verbinden
+You only see appointments from ERPNext.,Sie sehen nur Termine aus ERPNext.
+You see the last copy.,Sie sehen den letzten Stand.
+Mailcow is slow to answer,Mailcow antwortet langsam
+Mailcow is not answering,Mailcow antwortet nicht
+The calendar could not be loaded,Der Kalender konnte nicht geladen werden
+Could not connect your calendar,Ihr Kalender konnte nicht verbunden werden
+Please ask for 1 to {0} days.,Bitte 1 bis {0} Tage abfragen.
+You do not have permission to open the calendar.,"Sie haben keine Berechtigung, den Kalender zu öffnen."
+Your user has no mailbox to connect.,"Ihr Benutzer hat kein Postfach, das verbunden werden kann."
+Mailcow is not answering. Please try again later.,Mailcow antwortet nicht. Bitte versuchen Sie es später erneut.
+Mailcow could not connect your calendar. Please ask your administrator.,Mailcow konnte Ihren Kalender nicht verbinden. Bitte wenden Sie sich an Ihren Administrator.
+There is no mailbox {0} in Mailcow yet.,In Mailcow gibt es noch kein Postfach {0}.
+Date range too large; max {0} days,Zeitraum zu groß; höchstens {0} Tage
+Missing DAV password for {0},Kein DAV-Passwort für {0}
+Mailcow no longer accepts the DAV password of {0},Mailcow akzeptiert das DAV-Passwort von {0} nicht mehr
+Mailcow Settings have no Base URL.,In den Mailcow Settings fehlt die Base URL.
+Mailcow calendar REPORT failed: {0},Kalenderabfrage bei Mailcow fehlgeschlagen: {0}
+Mailcow did not answer within {0} seconds.,Mailcow hat nicht innerhalb von {0} Sekunden geantwortet.
+Could not connect to Mailcow CalDAV.,Keine Verbindung zu Mailcow (CalDAV).
+Invalid XML returned by Mailcow.,Mailcow hat ungültiges XML geliefert.
+Earlier appointments,Frühere Termine
+Later appointments,Spätere Termine
+Sharing,Freigaben
+Sharing (S),Freigaben (S)
+Sharing: who sees my calendar,Freigaben: wer meinen Kalender sieht
+Sharing could not be loaded,Die Freigaben konnten nicht geladen werden
+Open requests,Offene Anfragen
+Busy,Beschäftigt
+{0} asks to see your calendar,{0} möchte Ihren Kalender sehen
+{0} asks to see details of your calendar,{0} möchte Details Ihres Kalenders sehen
+{0} asks to see your calendar.,{0} möchte Ihren Kalender sehen.
+Decide in My Calendar,In „Mein Kalender“ entscheiden
+Busy times only,Nur belegte Zeiten
+"Approve shows title, place and description. Private and confidential appointments show as “Busy”.","Genehmigen zeigt Titel, Ort und Beschreibung. Private und vertrauliche Termine erscheinen als „Beschäftigt“."
+Who sees my calendar,Wer meinen Kalender sieht
+Connect your calendar to share it.,"Verbinden Sie Ihren Kalender, um ihn freizugeben."
+All colleagues can see when I'm busy,"Alle Kolleginnen und Kollegen sehen, wann ich beschäftigt bin"
+"Date and time only, without titles","Nur Datum und Uhrzeit, ohne Titel"
+Everyone with a mailbox sees your appointments with title and place.,Jede Person mit einem Postfach sieht Ihre Termine mit Titel und Ort.
+Everyone with a mailbox sees when you are busy.,"Jede Person mit einem Postfach sieht, wann Sie beschäftigt sind."
+Change in SOGo,In SOGo ändern
+This share was made in SOGo and is changed there,Diese Freigabe wurde in SOGo erstellt und wird dort geändert
+Withdraw access for {0},Zugriff für {0} zurückziehen
+Nobody found,Niemand gefunden
+Calendars of colleagues,Kalender der Kolleginnen und Kollegen
+Search colleagues,Kolleginnen und Kollegen suchen
+Reason for your next request (optional),Begründung für Ihre nächste Anfrage (optional)
+"When I ask, also show them mine",Bei einer Anfrage auch meinen zeigen
+Ask {0},{0} fragen
+Asked,Angefragt
+Ask for access,Zugriff anfragen
+Ask to see details,Details anfragen
+May change appointments,Darf Termine ändern
+Sees details,Sieht Details
+Sees busy times,Sieht belegte Zeiten
+You see details,Sie sehen Details
+You see busy times,Sie sehen belegte Zeiten
+Not shared with you,Nicht für Sie freigegeben
+SOGo did not answer,SOGo hat nicht geantwortet
+Calendars of colleagues are switched off on this site.,Kalender anderer Personen sind auf dieser Site ausgeschaltet.
+There is no calendar to ask for.,"Es gibt keinen Kalender, den Sie anfragen können."
+{0} has not connected their calendar yet.,{0} hat den eigenen Kalender noch nicht verbunden.
+You have already asked {0}.,Sie haben {0} bereits gefragt.
+{0} already shares their calendar with you.,{0} gibt den Kalender bereits für Sie frei.
+Please approve or decline.,Bitte genehmigen oder ablehnen.
+Only the owner of the calendar can decide.,"Nur die Person, der der Kalender gehört, kann entscheiden."
+This person can no longer log in. Please decline the request.,Diese Person kann sich nicht mehr anmelden. Bitte lehnen Sie die Anfrage ab.
+{0} declined your request to see their calendar.,"{0} hat Ihre Anfrage, den Kalender zu sehen, abgelehnt."
+{0} now shares their calendar with you.,{0} gibt den Kalender jetzt für Sie frei.
+{0} now shows you when they are busy.,{0} zeigt Ihnen jetzt die eigenen belegten Zeiten.
+This share was made or changed in SOGo. Please change it there.,Diese Freigabe wurde in SOGo erstellt oder geändert. Bitte ändern Sie sie dort.
+{0} may already change appointments in this calendar. Please change that share in SOGo.,{0} darf in diesem Kalender bereits Termine ändern. Bitte ändern Sie diese Freigabe in SOGo.
+Your calendar is not connected. Connect it in My Calendar first.,Ihr Kalender ist nicht verbunden. Verbinden Sie ihn zuerst in „Mein Kalender“.
+SOGo refused to change who sees this calendar. Nothing was changed.,SOGo hat die Änderung der Freigabe abgelehnt. Es wurde nichts geändert.
+SOGo refused to change who sees this calendar.,SOGo hat die Änderung der Freigabe abgelehnt.
+SOGo answered with an error: {0},SOGo hat mit einem Fehler geantwortet: {0}
+SOGo did not say whether this calendar is shared with you.,"SOGo hat nicht gesagt, ob dieser Kalender für Sie freigegeben ist."
+Mailcow did not answer in time.,Mailcow hat nicht rechtzeitig geantwortet.
+Calendar Access Request,Kalenderanfrage
+Calendar Sharing,Kalenderfreigabe
+Shared Calendar,Gemeinsamer Kalender
+Show Colleagues' Calendars,Kalender anderer Personen zeigen
+Colleagues See Busy Times,Andere sehen belegte Zeiten
+Shares Set by phamos,Von phamos gesetzte Freigaben
+Mailbox of the calendar the person wants to see.,"Postfach des Kalenders, den die Person sehen möchte."
+Who asks to see the calendar.,Wer den Kalender sehen möchte.
+Requested until the calendar's owner decides.,"Angefragt, bis die Person entscheidet, der der Kalender gehört."
+Decided requests are deleted 180 days after this.,Entschiedene Anfragen werden 180 Tage danach gelöscht.
+"Why the person asks, in their own words. Can be empty.","Warum die Person fragt, in eigenen Worten. Kann leer sein."
+"On: people can ask to see each other's calendars, approve requests and manage their sharing in My Calendar. Everyone sees only what the owner shares in SOGo. Off: nobody sees or asks for another person's calendar in phamos; shares that exist in SOGo stay as they are.","An: Personen können gegenseitig ihre Kalender anfragen, Anfragen genehmigen und ihre Freigaben unter „Mein Kalender“ verwalten. Alle sehen nur, was die jeweilige Person in SOGo freigibt. Aus: niemand sieht oder fragt in phamos nach dem Kalender einer anderen Person; bestehende Freigaben in SOGo bleiben, wie sie sind."
+"On: every active colleague with a connected calendar sees when this person is busy, date and time only, without titles. Only the owner turns this on or off, under Sharing in My Calendar.","An: alle aktiven Kolleginnen und Kollegen mit verbundenem Kalender sehen, wann diese Person beschäftigt ist, nur Datum und Uhrzeit, ohne Titel. Nur die Person selbst schaltet das unter „Freigaben“ in „Mein Kalender“ ein oder aus."
+"What phamos set in SOGo for this calendar, so that it changes only its own shares. The rights themselves are in SOGo.","Was phamos in SOGo für diesen Kalender gesetzt hat, damit es nur die eigenen Freigaben ändert. Die Rechte selbst liegen in SOGo."
+"New appointment (N)","Neuer Termin (N)"
+"New appointment for the whole day","Neuer ganztägiger Termin"
+"All day","Ganztägig"
+"Private","Privat"
+"Colleagues only see “Busy”","Kolleginnen und Kollegen sehen nur „Beschäftigt“"
+"First day","Erster Tag"
+"Last day","Letzter Tag"
+"Start time","Beginn"
+"End time","Ende (Uhrzeit)"
+"Save (Enter)","Speichern (Enter)"
+"Delete (Del)","Löschen (Entf)"
+"Delete the open appointment","Geöffneten Termin löschen"
+"Delete this appointment?","Diesen Termin löschen?"
+"Delete it and send a cancellation to 1 person?","Löschen und 1 Person absagen?"
+"Delete it and send a cancellation to {0} people?","Löschen und {0} Personen absagen?"
+"Send invitation to 1 person?","Einladung an 1 Person senden?"
+"Send invitation to {0} people?","Einladung an {0} Personen senden?"
+"Send update to 1 person?","Änderung an 1 Person senden?"
+"Send update to {0} people?","Änderung an {0} Personen senden?"
+"Discard change","Änderung verwerfen"
+"Waiting for your answer","Wartet auf Ihre Antwort"
+"The last change did not reach Mailcow","Die letzte Änderung ist nicht in Mailcow angekommen"
+"The last change was not saved","Die letzte Änderung wurde nicht gespeichert"
+"This appointment was changed elsewhere","Dieser Termin wurde woanders geändert"
+"You see the new version now.","Sie sehen jetzt den neuen Stand."
+"Please enter a title.","Bitte einen Titel eingeben."
+"Please enter a date and a time.","Bitte Datum und Uhrzeit eingeben."
+"The end must be after the start.","Das Ende muss nach dem Beginn liegen."
+"An appointment needs a title and a time.","Ein Termin braucht einen Titel und eine Uhrzeit."
+"Only colleagues can be invited here.","Hier können nur Kolleginnen und Kollegen eingeladen werden."
+"This appointment is in someone else's calendar.","Dieser Termin steht im Kalender einer anderen Person."
+"Someone else invited to this appointment. Only they can change it.","Zu diesem Termin hat jemand anderes eingeladen. Nur diese Person kann ihn ändern."
+"Repeating appointments can only be changed in SOGo.","Wiederkehrende Termine lassen sich nur in SOGo ändern."
+"This appointment was made from another record. Please change it there.","Dieser Termin wurde aus einem anderen Datensatz erstellt. Bitte dort ändern."
+"This appointment can be changed once Mailcow answers again.","Dieser Termin lässt sich ändern, sobald Mailcow wieder antwortet."
+"Mailcow did not accept the change ({0}).","Mailcow hat die Änderung nicht angenommen ({0})."
+"SOGo did not say where this appointment is stored.","SOGo hat nicht mitgeteilt, wo dieser Termin gespeichert ist."
+"Private in Calendar","Im Kalender privat"
+"Colleagues who may see the owner's Mailcow calendar only see ""Busy"" for this appointment, without title, place and description. Not the same as Event Type, which decides who sees this Event in ERPNext. If the appointment is marked private in SOGo, this is ticked after the next change.","Kolleginnen und Kollegen, die den Mailcow-Kalender der Person sehen dürfen, sehen bei diesem Termin nur „Beschäftigt“, ohne Titel, Ort und Beschreibung. Nicht dasselbe wie die Ereignisart, die regelt, wer dieses Ereignis in ERPNext sieht. Ist der Termin in SOGo als privat markiert, wird das nach der nächsten Änderung hier angehakt."
+"Mailcow did not answer, so it is unclear whether this was changed. Please check the list.","Mailcow hat nicht geantwortet. Es ist deshalb unklar, ob die Änderung angekommen ist. Bitte prüfen Sie die Liste."
+"Mailcow did not answer, so it is unclear whether the share was changed.","Mailcow hat nicht geantwortet. Es ist deshalb unklar, ob die Freigabe geändert wurde."
+Unclear whether that worked,"Unklar, ob das geklappt hat"
+{0} people at most,Höchstens {0} Personen
+Show their calendars,Kalender anzeigen
+Guests have no calendar here,Gäste haben hier keinen Kalender
+"{0}, all day","{0}, ganztägig"
+Busy for the rest of the day,Beschäftigt für den Rest des Tages
+Busy until {0},Beschäftigt bis {0}
+Some appointments are hidden,Einige Termine sind verborgen
+Free until {0},Frei bis {0}
+Free for the rest of the day,Frei für den Rest des Tages
+Me,Ich
+Please choose 1 to {0} people.,Bitte 1 bis {0} Personen auswählen.
+Asking…,Wird angefragt…
+All free,Alle frei
+Calendars shown,Gezeigte Kalender
+Common free times are not shown: not everything is visible for {0},Gemeinsame freie Zeiten fehlen: nicht alles sichtbar bei {0}
+With it you can see the calendars colleagues share with you.,"Damit sehen Sie die Kalender, die andere für Sie freigeben."
+Your calendar is not connected,Ihr Kalender ist nicht verbunden
+Connect your calendar first,Zuerst den eigenen Kalender verbinden
+"{0}, {1} and {2}","{0}, {1} und {2}"
+"{0}, {1} and {2} more","{0}, {1} und {2} weitere"
+Show mine,Meinen zeigen
+Show the week,Woche anzeigen
+08:00 to 18:00 today,Heute von 08:00 bis 18:00
+Asked for access,Zugriff angefragt
+Add people,Personen hinzufügen
+Add people (P),Personen hinzufügen (P)
+Colleagues,Kolleginnen und Kollegen
+The list could not be loaded,Die Liste konnte nicht geladen werden
+This list of people is not valid.,Diese Liste von Personen ist nicht gültig.
+Every proposal needs a start and an end.,Jeder Vorschlag braucht einen Beginn und ein Ende.
+Please check the start and end of proposal {0}.,Bitte prüfen Sie Beginn und Ende von Vorschlag {0}.
+Department Mailbox,Abteilungspostfach
+"The shared mailbox whose calendar belongs to this department, for example sales@. Not a person's own mailbox, that one is ignored here. It needs a Mailcow DAV Password. Employees of this department then see its calendar, others can ask for it. Leave empty if the department has no calendar.","Das gemeinsame Postfach, dessen Kalender zu dieser Abteilung gehört, zum Beispiel sales@. Nicht das eigene Postfach einer Person, das wird hier nicht beachtet. Es braucht ein Mailcow DAV Password. Mitarbeitende dieser Abteilung sehen dann den Kalender, andere können darum bitten. Leer lassen, wenn die Abteilung keinen Kalender hat."
+Membership,Mitgliedschaft
+Approved Before,Vorher genehmigt
+Request: the owner approved this person. Busy Times: the owner lets all colleagues see when they are busy. Membership: this person is in the team or department with this mailbox.,"Anfrage: Die Person, der der Kalender gehört, hat zugestimmt. Belegte Zeiten: Alle Kolleginnen und Kollegen sehen, wann die Person belegt ist. Mitgliedschaft: Diese Person ist in dem Team oder der Abteilung mit diesem Postfach."
+What a request had given this person before they joined the team or department. They keep it when they leave.,"Was eine Anfrage dieser Person gegeben hatte, bevor sie in das Team oder die Abteilung kam. Das behält sie, wenn sie geht."
+{0} asks to see the calendar of {1}.,{0} möchte den Kalender von {1} sehen.
+{0} declined your request to see the calendar of {1}.,{0} hat Ihre Anfrage zum Kalender von {1} abgelehnt.
+{0} now shares the calendar of {1} with you.,{0} gibt den Kalender von {1} jetzt für Sie frei.
+{0} now shows you when {1} is busy.,"{0} zeigt Ihnen jetzt, wann {1} belegt ist."
+The mailbox of {0} has no working DAV password. Please ask your administrator.,Das Postfach von {0} hat kein gültiges DAV-Passwort. Bitte wenden Sie sich an Ihre Administration.
+Nobody decides about the calendar of {0} yet.,Über den Kalender von {0} entscheidet noch niemand.
+{0} is a member and sees this calendar anyway.,{0} ist Mitglied und sieht diesen Kalender ohnehin.
+This calendar belongs to no team or department.,Dieser Kalender gehört zu keinem Team und keiner Abteilung.
+Only System Managers and General Management can change the mailbox of a department.,Nur System Manager und General Management können das Postfach einer Abteilung ändern.
+Show members,Mitglieder zeigen
+Only people you have met,"Nur Personen, denen Sie begegnet sind"
+{0} calendars,{0} Kalender
+Calendar of {0},Kalender von {0}
+Show the calendar of {0},Kalender von {0} zeigen
+Who sees the calendar of {0},Wer den Kalender von {0} sieht
+And all its members,Und alle Mitglieder
+{0} asks to see the calendar of {1},{0} möchte den Kalender von {1} sehen

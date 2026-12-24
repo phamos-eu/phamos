@@ -373,6 +373,12 @@ export function nowInUserTz() {
 	return dayjs()
 }
 
+/** Now as a local Date with the user's wall-clock time, like `parseSystemDatetimeToUserDate`. */
+export function nowAsUserDate() {
+	const m = nowInUserTz()
+	return new Date(m.year(), m.month(), m.date(), m.hour(), m.minute(), m.second())
+}
+
 /** Calendar date YYYY-MM-DD in the user's timezone. */
 export function todayIsoInUserTz() {
 	return nowInUserTz().format("YYYY-MM-DD")

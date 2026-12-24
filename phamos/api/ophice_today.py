@@ -5,20 +5,20 @@
 
 - Priorities (#2489): the ToDos of my Day Plan, the same list as "My Day" in the Personal Cockpit.
 - GitLab issues I work on (#2490): from the synced GitLab Issue records, not live from GitLab.
-
-version-15 adaptation: today's appointments (#2491) need the calendar reader (slot_cache.py), which is
-not released here. They come with the calendar release.
+- Today's appointments (#2491): read from my own Mailcow calendar, nothing is stored.
 
 Everything here is about the session user only; no function takes a user.
 """
 
 import html
 import re
+from datetime import datetime, time, timedelta
 from itertools import islice
 
 import frappe
 from frappe import _
-from frappe.utils import escape_html, getdate, today
+from frappe.utils import escape_html, get_system_timezone, getdate, now_datetime, today
+from pytz import UTC, timezone
 
 from phamos.api import ophice, personal_day_plan, personal_timer, personal_todos
 
@@ -30,6 +30,10 @@ GITLAB_ROWS = 10
 SUGGESTIONS = 100
 SUGGESTIONS_FIRST = ("leftovers", "due_today", "this_week", "important")
 NO_PRIORITY = 9
+# Seconds for Mailcow: the dialog is open already and only this part waits.
+CALENDAR_TIMEOUT = 6
+# Seconds not to ask again after it did not answer: each try keeps a web worker waiting.
+CALENDAR_PAUSE = 60
 
 
 # priorities
@@ -312,3 +316,57 @@ def _priority(labels):
 	"""1 to 3 from the label P:1 to P:3, else None."""
 	found = [int(match.group(1)) for match in (re.fullmatch(r"p:\s*(\d)", label) for label in labels) if match]
 	return min(found) if found else None
+
+
+# appointments
+
+
+@frappe.whitelist()
+def get_appointments():
+	"""What is left of today in my own Mailcow calendar. Never an error: the dialog works without it."""
+	ophice._require_user()
+	from phamos.mailcow_integration.caldav import client, slot_cache
+
+	user = frappe.session.user
+	if user == "Administrator" or not frappe.db.exists("Mailcow DAV Password", {"user": user}):
+		return {"available": False, "reason": "not_connected", "rows": []}
+	paused = f"ophice_calendar_down:{user}"
+	if frappe.cache.get_value(paused, expires=True):
+		return {"available": False, "reason": "unreachable", "rows": []}
+	zone = timezone(get_system_timezone())
+	day = getdate(today())
+	# The whole day, so every look at it today finds the cached copy.
+	start = zone.localize(datetime.combine(day, time.min)).astimezone(UTC)
+	end = zone.localize(datetime.combine(day + timedelta(days=1), time.min)).astimezone(UTC)
+	try:
+		slots = slot_cache.get_slots(client.organizer_email(), start.isoformat(), end.isoformat(), timeout=CALENDAR_TIMEOUT)
+	except Exception:
+		# The reader logged it; its message must not pop up in Ophice.
+		frappe.clear_messages()
+		frappe.cache.set_value(paused, 1, expires_in_sec=CALENDAR_PAUSE)
+		return {"available": False, "reason": "unreachable", "rows": []}
+	now = zone.localize(now_datetime().replace(tzinfo=None)).astimezone(UTC)
+	return {"available": True, "reason": None, "rows": _rest_of_day(slots, day, now, end)}
+
+
+def _rest_of_day(slots, day, now, day_end):
+	"""All-day entries first, then what is running or still to come."""
+	whole_day, timed = [], []
+	for slot in slots:
+		# `cancelled` and `free` (does not block the time) come with the reader of #2479.
+		if slot.get("cancelled"):
+			continue
+		row = {
+			"title": slot.get("subject") or "",
+			"start": slot["start"],
+			"end": slot["end"],
+			"all_day": bool(slot.get("all_day")),
+			"free": bool(slot.get("free")),
+		}
+		if row["all_day"]:
+			if getdate(slot["start_date"]) <= day <= getdate(slot["end_date"]):
+				whole_day.append(row)
+		# The reader also returns what only touches the range.
+		elif datetime.fromisoformat(slot["end"]) > now and datetime.fromisoformat(slot["start"]) < day_end:
+			timed.append(row)
+	return whole_day + sorted(timed, key=lambda row: row["start"])
