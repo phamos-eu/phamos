@@ -5310,6 +5310,8 @@ all day,ganztägig
 "The end must be after the start.","Das Ende muss nach dem Beginn liegen."
 "An appointment needs a title and a time.","Ein Termin braucht einen Titel und eine Uhrzeit."
 "Only colleagues can be invited here.","Hier können nur Kolleginnen und Kollegen eingeladen werden."
+This list of people is not valid.,Diese Liste von Personen ist nicht gültig.
+Every proposal needs a start and an end.,Jeder Vorschlag braucht einen Beginn und ein Ende.
 "This appointment is in someone else's calendar.","Dieser Termin steht im Kalender einer anderen Person."
 "Someone else invited to this appointment. Only they can change it.","Zu diesem Termin hat jemand anderes eingeladen. Nur diese Person kann ihn ändern."
 "Repeating appointments can only be changed in SOGo.","Wiederkehrende Termine lassen sich nur in SOGo ändern."
