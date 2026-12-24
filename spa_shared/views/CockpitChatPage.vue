@@ -41,6 +41,10 @@
 					:on-send="chat.send"
 					:thread="chat.thread.value"
 					:on-reply="chat.reply"
+					:on-react="chat.react"
+					can-quote
+					emoji-menu
+					:mentionables="members"
 					:focus-token="focusToken"
 					@open-thread="chat.openThread"
 					@close-thread="chat.closeThread"
@@ -127,9 +131,23 @@ const chat = useConversation(
 			state.value = { ...state.value, members: data.members }
 			return data
 		},
-		send: (text) => call(`${API}.send_cockpit_chat_message`, { cockpit: props.cockpit, text }),
+		// A quoted reply and the people tagged go along (#2476).
+		send: (text, extra) =>
+			call(`${API}.send_cockpit_chat_message`, {
+				cockpit: props.cockpit,
+				text,
+				reply_to: extra?.reply_to || null,
+				mentions: extra?.mentions?.length ? JSON.stringify(extra.mentions) : null,
+			}),
 		loadThread: (message) => call(`${API}.get_cockpit_chat_thread`, { cockpit: props.cockpit, message }),
-		reply: (message, text) => call(`${API}.send_cockpit_chat_reply`, { cockpit: props.cockpit, message, text }),
+		reply: (message, text, extra) =>
+			call(`${API}.send_cockpit_chat_reply`, {
+				cockpit: props.cockpit,
+				message,
+				text,
+				mentions: extra?.mentions?.length ? JSON.stringify(extra.mentions) : null,
+			}),
+		react: (message, emoji) => call(`${API}.react_cockpit_chat_message`, { cockpit: props.cockpit, message, emoji }),
 	},
 	me
 )

@@ -5149,3 +5149,8 @@ The Personal Cockpit's chat cannot be a direct message.,Der Chat des Personal Co
 No chat is linked to this cockpit yet.,Mit diesem Cockpit ist noch kein Chat verknüpft.
 The chat of a closed implementation is archived; it can be read in Raven.,Der Chat einer abgeschlossenen Implementierung ist archiviert; er kann in Raven gelesen werden.
 Only phamos staff who may see the implementation can join its chat.,Nur phamos-Mitarbeitende mit Zugriff auf die Implementierung können ihrem Chat beitreten.
+React with {0},Mit {0} reagieren
+Reply with a quote,Mit Zitat antworten
+Drop the quote,Zitat entfernen
+Emoji,Emoji
+Pick an emoji to react with.,Wählen Sie ein Emoji für Ihre Reaktion.

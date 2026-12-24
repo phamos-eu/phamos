@@ -438,3 +438,44 @@ class TestCockpitChat(FrappeTestCase):
 		frappe.set_user("Administrator")
 		self._set_status(implementation.name, "Reactivated")
 		self.assertFalse(frappe.db.get_value("Raven Channel", channel, "is_archived"))
+
+	def test_replies_quote_mentions_tag_and_reactions_are_ravens(self):
+		frappe.set_user(COLLEAGUE)
+		api.open_cockpit_chat(GM)
+		frappe.set_user(MANAGER)
+		channel = api.open_cockpit_chat(GM)["channel"]
+		first = api.send_cockpit_chat_message(GM, "Who takes the audit?")
+
+		# a reply quotes the message, as Raven does
+		colleague = frappe.utils.get_fullname(COLLEAGUE)
+		answer = api.send_cockpit_chat_message(
+			GM, f"@{colleague} could you?", reply_to=first["name"], mentions=frappe.as_json([COLLEAGUE, OUTSIDER])
+		)
+		self.assertEqual(answer["reply_to"]["name"], first["name"])
+		self.assertEqual(answer["reply_to"]["text"], "Who takes the audit?")
+		doc = frappe.get_doc("Raven Message", answer["name"])
+		self.assertTrue(doc.is_reply)
+		# only people in the chat are tagged; Raven notifies them
+		self.assertEqual([m.user for m in doc.mentions], [COLLEAGUE])
+		self.assertIn('data-type="userMention"', doc.text)
+		self.assertEqual(answer["text"], f"@{colleague} could you?")
+
+		# a reply to a message of another chat is refused
+		other = frappe.get_doc(
+			{"doctype": "Raven Channel", "channel_name": "cockpit-chat-elsewhere", "type": "Open", "workspace": WORKSPACE}
+		).insert(ignore_permissions=True)
+		elsewhere = frappe.get_doc(
+			{"doctype": "Raven Message", "channel_id": other.name, "message_type": "Text", "text": "<p>x</p>"}
+		).insert(ignore_permissions=True)
+		self.assertRaises(frappe.PermissionError, api.send_cockpit_chat_message, GM, "hi", reply_to=elsewhere.name)
+
+		# reactions: Raven's own; a second click takes mine back
+		self.assertEqual(api.react_cockpit_chat_message(GM, first["name"], "👍"), [{"emoji": "👍", "count": 1, "users": [MANAGER]}])
+		frappe.set_user(COLLEAGUE)
+		self.assertEqual(api.react_cockpit_chat_message(GM, first["name"], "👍")[0]["count"], 2)
+		shown = next(m for m in api.get_cockpit_chat_messages(GM)["messages"] if m["name"] == first["name"])
+		self.assertEqual(sorted(shown["reactions"][0]["users"]), sorted([MANAGER, COLLEAGUE]))
+		self.assertEqual(api.react_cockpit_chat_message(GM, first["name"], "👍")[0]["users"], [MANAGER])
+		self.assertRaises(frappe.ValidationError, api.react_cockpit_chat_message, GM, first["name"], "<b>")
+		self.assertRaises(frappe.PermissionError, api.react_cockpit_chat_message, GM, elsewhere.name, "👍")
+		self.assertEqual(channel, frappe.db.get_value("Raven Message", first["name"], "channel_id"))

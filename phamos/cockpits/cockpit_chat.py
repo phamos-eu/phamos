@@ -273,9 +273,47 @@ def get_messages(key):
 	return _state(key, _channel(key))
 
 
-def send_message(key, text):
+def send_message(key, text, reply_to=None, mentions=None):
+	"""A message in the cockpit's chat; `reply_to` a message of it to quote, `mentions` people in it
+	(#2476)."""
 	channel = _channel(key)
-	return oc._row(oc._post(channel, oc._clean_text(text)))
+	if reply_to and frappe.db.get_value("Raven Message", reply_to, "channel_id") != channel:
+		frappe.throw(_("This message is not in the cockpit's chat."), frappe.PermissionError)
+	return oc._row(oc._post(channel, oc._clean_text(text), mentions=_mentions(channel, mentions), reply_to=reply_to))
+
+
+def _mentions(channel, mentions):
+	"""The users of `mentions` (a list, or JSON of one) who are in the chat: only they are tagged."""
+	users = frappe.parse_json(mentions) if isinstance(mentions, str) else mentions
+	if not users:
+		return []
+	members = set(frappe.get_all("Raven Channel Member", filters={"channel_id": channel}, pluck="user_id"))
+	return [u for u in users if isinstance(u, str) and u in members]
+
+
+# The emoji a reaction may be: one system emoji, maybe with a skin tone or joined (👍🏽, 👨‍💻).
+MAX_REACTION_LENGTH = 12
+
+
+def react(key, message, emoji):
+	"""Give or take back my reaction on a message of the cockpit's chat or of a thread in it, with
+	Raven's own reactions (seen in Raven too, #2476). Returns the message's reactions."""
+	channel = _channel(key)
+	row = frappe.db.get_value("Raven Message", message, ["channel_id"], as_dict=True)
+	root_channel = row and (
+		row.channel_id if row.channel_id == channel else frappe.db.get_value("Raven Message", row.channel_id, "channel_id")
+	)
+	if root_channel != channel:
+		frappe.throw(_("This message is not in the cockpit's chat."), frappe.PermissionError)
+	emoji = (emoji or "").strip()
+	if not emoji or len(emoji) > MAX_REACTION_LENGTH or any(c.isalnum() or c in "<>&\"'" for c in emoji):
+		frappe.throw(_("Pick an emoji to react with."))
+	if row.channel_id != channel:
+		oc._join(row.channel_id)  # a thread: Raven wants its readers in it
+	from raven.api.reactions import react as raven_react
+
+	raven_react(message, emoji)
+	return oc._reactions(frappe.db.get_value("Raven Message", message, "message_reactions"))
 
 
 def _thread_root(key, message):
@@ -296,7 +334,7 @@ def get_thread(key, message):
 	return {"root": oc._row(root, oc._reply_counts([root.name]).get(root.name, 0)), "messages": replies}
 
 
-def send_thread_reply(key, message, text):
+def send_thread_reply(key, message, text, mentions=None):
 	"""A reply in a message's thread; the first reply starts the thread, as in Raven."""
 	root = _thread_root(key, message)
 	text = oc._clean_text(text)
@@ -305,7 +343,8 @@ def send_thread_reply(key, message, text):
 
 		create_thread(root.name)
 	oc._join(root.name)
-	return oc._row(oc._post(root.name, text))
+	# Raven adds the people mentioned to the thread when they are in its channel.
+	return oc._row(oc._post(root.name, text, mentions=_mentions(root.channel_id, mentions)))
 
 
 # --- Chats with one person (a click on their chip): our direct message and the channels we share,

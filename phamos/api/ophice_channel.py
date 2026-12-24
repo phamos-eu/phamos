@@ -15,7 +15,9 @@ Messages written in Raven itself show up on the map too: the Raven Message hook 
 them to the people who may read the channel.
 """
 
+import json
 import random
+import re
 import time
 
 import frappe
@@ -87,13 +89,55 @@ def channel_choices(area=None):
 NOT_TEXT = {"Image": "[Image]", "File": "[File]", "Poll": "[Poll]"}
 
 
-def _row(message, replies=0):
+def _row(message, replies=0, quotes=None):
+	"""A message as the chats show it. `quotes`: {message: its row's quote} read for a whole list
+	at once; without it, a reply reads the message it answers itself."""
 	row = _message_row(message)
 	if not row["text"] and message.get("message_type") in NOT_TEXT:
 		row["text"] = _(NOT_TEXT[message.message_type])
 	row["full_name"] = frappe.utils.get_fullname(row["owner"])
 	row["replies"] = replies
+	# Raven's reactions and replies (#2476), so the chats and Raven show the same.
+	row["reactions"] = _reactions(message.get("message_reactions"))
+	linked = message.get("linked_message")
+	if linked:
+		row["reply_to"] = (quotes if quotes is not None else _quotes([linked])).get(linked)
 	return row
+
+
+def _reactions(raw):
+	"""Raven's message_reactions as [{emoji, count, users}], in the order they were first given.
+	Custom (image) emoji are Raven's own; the chats leave them out."""
+	try:
+		reactions = json.loads(raw) if raw else {}
+	except ValueError:
+		return []
+	return [
+		{"emoji": r["reaction"], "count": r.get("count") or len(r.get("users") or []), "users": r.get("users") or []}
+		for r in (reactions or {}).values()
+		if isinstance(r, dict) and r.get("reaction") and not r.get("is_custom")
+	]
+
+
+QUOTE_LENGTH = 140
+
+
+def _quotes(names):
+	"""{message: {name, owner, full_name, text}} for the messages replies quote."""
+	names = [n for n in set(names) if n]
+	if not names:
+		return {}
+	rows = frappe.get_all("Raven Message", filters={"name": ("in", names)}, fields=["name", "owner", "text", "message_type"])
+	quotes = {}
+	for r in rows:
+		text = _message_row(r)["text"] or _(NOT_TEXT.get(r.message_type, ""))
+		quotes[r.name] = {
+			"name": r.name,
+			"owner": r.owner,
+			"full_name": frappe.utils.get_fullname(r.owner),
+			"text": text[:QUOTE_LENGTH],
+		}
+	return quotes
 
 
 def _reply_counts(names):
@@ -113,12 +157,13 @@ def _messages(channel, limit=MESSAGES_SHOWN):
 	rows = frappe.get_all(
 		"Raven Message",
 		filters={"channel_id": channel, "message_type": ("!=", "System")},
-		fields=["name", "owner", "text", "creation", "is_thread", "message_type"],
+		fields=["name", "owner", "text", "creation", "is_thread", "message_type", "message_reactions", "linked_message"],
 		order_by="creation desc",
 		limit=limit,
 	)
 	counts = _reply_counts([r.name for r in rows if r.is_thread])
-	return [_row(r, counts.get(r.name, 0)) for r in reversed(rows)]
+	quotes = _quotes([r.linked_message for r in rows])
+	return [_row(r, counts.get(r.name, 0), quotes) for r in reversed(rows)]
 
 
 @frappe.whitelist()
@@ -212,16 +257,40 @@ def _join(channel):
 		frappe.get_doc({"doctype": "Raven Channel Member", "channel_id": channel, "user_id": frappe.session.user}).insert()
 
 
-def _post(channel, text, ignore_permissions=False):
+def _post(channel, text, ignore_permissions=False, mentions=(), reply_to=None):
+	"""Write a message. `mentions`: users whose "@Full Name" in the text becomes Raven's mention, so
+	Raven notifies them (#2476). `reply_to`: a message of the same channel it answers, quoted as
+	Raven quotes it."""
 	# The hook below publishes it.
-	return frappe.get_doc(
-		{
-			"doctype": "Raven Message",
-			"channel_id": channel,
-			"message_type": "Text",
-			"text": "<p>{}</p>".format(escape_html(text).replace("\n", "<br>")),
-		}
-	).insert(ignore_permissions=ignore_permissions)
+	doc = {
+		"doctype": "Raven Message",
+		"channel_id": channel,
+		"message_type": "Text",
+		"text": "<p>{}</p>".format(_with_mentions(escape_html(text), mentions).replace("\n", "<br>")),
+	}
+	if reply_to:
+		# Raven checks that it is in the same channel and fills in the quote (replied_message_details).
+		doc.update({"is_reply": 1, "linked_message": reply_to})
+	return frappe.get_doc(doc).insert(ignore_permissions=ignore_permissions)
+
+
+def _with_mentions(markup, mentions):
+	"""The escaped text with "@Full Name" of each mentioned user as Raven's mention span. One pass,
+	the longest names first, so "@Ann Lee" is never taken for "@Ann"."""
+	labels = {}
+	for user in set(mentions or ()):
+		labels.setdefault("@" + escape_html(frappe.utils.get_fullname(user)), user)
+	if not labels:
+		return markup
+	pattern = "|".join(re.escape(at) for at in sorted(labels, key=len, reverse=True))
+
+	def span(match):
+		at = match.group(0)
+		return '<span class="mention" data-type="userMention" data-id="{}" data-label="{}">{}</span>'.format(
+			escape_html(labels[at]), at[1:], at
+		)
+
+	return re.sub(pattern, span, markup)
 
 
 def on_channel_trash(doc, method=None):

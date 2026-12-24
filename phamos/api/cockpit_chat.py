@@ -44,8 +44,17 @@ def get_cockpit_chat_messages(cockpit):
 
 @frappe.whitelist(methods=["POST"])
 @_require_chat
-def send_cockpit_chat_message(cockpit, text):
-	return cc.send_message(cockpit, text)
+def send_cockpit_chat_message(cockpit, text, reply_to=None, mentions=None):
+	"""Write in the chat; `reply_to` quotes a message of it, `mentions` (JSON list of users in the
+	chat) tags them as Raven does (#2476)."""
+	return cc.send_message(cockpit, text, reply_to=reply_to, mentions=mentions)
+
+
+@frappe.whitelist(methods=["POST"])
+@_require_chat
+def react_cockpit_chat_message(cockpit, message, emoji):
+	"""Give or take back my reaction (an emoji) on a message of the chat or of a thread in it."""
+	return cc.react(cockpit, message, emoji)
 
 
 @frappe.whitelist()
@@ -56,8 +65,8 @@ def get_cockpit_chat_thread(cockpit, message):
 
 @frappe.whitelist(methods=["POST"])
 @_require_chat
-def send_cockpit_chat_reply(cockpit, message, text):
-	return cc.send_thread_reply(cockpit, message, text)
+def send_cockpit_chat_reply(cockpit, message, text, mentions=None):
+	return cc.send_thread_reply(cockpit, message, text, mentions=mentions)
 
 
 @frappe.whitelist()
