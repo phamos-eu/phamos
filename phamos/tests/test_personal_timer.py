@@ -131,6 +131,138 @@ class TestPersonalTimer(FrappeTestCase):
 			self._start(gitlab_issue="tm-gone")
 		self.assertTrue(pc.get_timer_state()["can_start"])
 
+	# the ToDo it was started from (#2495)
+
+	def _todo(self, description="Write the report", user=USER, **more):
+		return frappe.get_doc({"doctype": "ToDo", "allocated_to": user, "description": description, **more}).insert(ignore_permissions=True).name
+
+	def _minutes(self, todo):
+		return frappe.db.get_value("ToDo", todo, "cockpit_actual_minutes")
+
+	def test_the_timer_knows_the_todo_it_was_started_from(self):
+		todo = self._todo()
+		session = self._start(todo=todo)["session"]
+		self.assertEqual((session["todo"], session["todo_open"]), (todo, True))
+		# Stored, so it is still there for another browser.
+		self.assertEqual(pc.get_timer_state()["session"]["todo"], todo)
+		pc.stop_timer(session["name"], "Done", working_mode=WORKING_MODE)
+		self.assertEqual(frappe.db.get_value("Timesheet Record", session["name"], "todo"), todo)
+		self.assertEqual(frappe.db.get_value("ToDo", todo, "status"), "Open")
+		self.assertIsNone(self._start()["session"]["todo"])
+
+	def test_only_my_own_open_todo_can_be_linked(self):
+		for todo, error in (
+			(self._todo(user=OTHER), frappe.PermissionError),
+			(self._todo(status="Closed"), frappe.ValidationError),
+			("tm-no-todo", frappe.DoesNotExistError),
+		):
+			with self.subTest(error=error.__name__), self.assertRaises(error):
+				self._start(todo=todo)
+		self.assertTrue(pc.get_timer_state()["can_start"])
+
+	def test_a_timer_on_a_gitlab_issue_counts_for_my_todo_of_it(self):
+		issue = self._gitlab_issue(3)
+		about = {"reference_type": "GitLab Issue", "reference_name": issue}
+		self._todo(user=OTHER, **about)
+		self._todo(status="Closed", **about)
+		self.assertIsNone(self._start(gitlab_issue=issue)["session"]["todo"])
+		pc.stop_timer(pc.get_timer_state()["session"]["name"], "Done", working_mode=WORKING_MODE)
+		mine = self._todo(**about)
+		self.assertEqual(self._start(gitlab_issue=issue)["session"]["todo"], mine)
+
+	def test_stop_ticks_the_todo_off_only_when_asked(self):
+		todo = self._todo()
+		pc.stop_timer(self._start(todo=todo)["session"]["name"], "Half of it", working_mode=WORKING_MODE)
+		self.assertEqual(frappe.db.get_value("ToDo", todo, "status"), "Open")
+		name = self._start(todo=todo)["session"]["name"]
+		with self.assertRaises(frappe.ValidationError):
+			pc.stop_timer(name, " ", working_mode=WORKING_MODE, close_todo=1)
+		self.assertEqual(frappe.db.get_value("ToDo", todo, "status"), "Open")
+		pc.stop_timer(name, "All of it", working_mode=WORKING_MODE, close_todo=1)
+		self.assertEqual(frappe.db.get_value("ToDo", todo, "status"), "Closed")
+
+	def test_a_todo_that_went_to_somebody_else_is_not_ticked_off(self):
+		todo = self._todo()
+		name = self._start(todo=todo)["session"]["name"]
+		frappe.db.set_value("ToDo", todo, "allocated_to", OTHER)
+		self.assertFalse(pc.get_timer_state()["session"]["todo_open"])
+		pc.stop_timer(name, "Done", working_mode=WORKING_MODE, close_todo=1)
+		self.assertEqual(frappe.db.get_value("ToDo", todo, "status"), "Open")
+
+	def test_time_before_and_after_a_break_counts_for_the_todo(self):
+		todo, task = self._todo(), self._task(self.project)
+		doc, outcome, _times = self._stop_after_one_break(track_break=False, todo=todo, task=task)
+		extra = outcome["extra_timesheets"][0]
+		self.assertEqual(frappe.db.get_value("Timesheet Record", extra, ["todo", "task"]), (todo, task))
+		self.assertEqual(self._minutes(todo), 60 + 40)
+		# Cancelling a record takes its time off again.
+		frappe.set_user("Administrator")
+		frappe.get_doc("Timesheet Record", extra).cancel()
+		self.assertEqual(self._minutes(todo), 60)
+
+	def test_minutes_of_focus_mode_are_not_counted_twice(self):
+		"""Focus from 10 minutes before the timer until its 30th minute: 40 there, 60 on the timer."""
+		todo = self._todo()
+		end = now_datetime().replace(microsecond=0)
+		start = add_to_date(end, minutes=-60)
+		frappe.get_doc(
+			{
+				"doctype": "Focus Session",
+				"user": USER,
+				"status": "Ended",
+				"started_at": add_to_date(start, minutes=-10),
+				"ended_at": add_to_date(start, minutes=30),
+				"planned_minutes": 40,
+				"items": [{"todo": todo, "summary": "x", "actual_minutes": 40}],
+			}
+		).insert(ignore_permissions=True)
+		frappe.db.set_value("ToDo", todo, "cockpit_actual_minutes", 40)
+		name = self._start(todo=todo)["session"]["name"]
+		for doctype, key in (("Timesheet Record", name), ("Timesheet Record Item", {"parent": name})):
+			frappe.db.set_value(doctype, key, "from_time", start)
+		pc.stop_timer(name, "Done", working_mode=WORKING_MODE, manual_end_time=str(end))
+		self.assertEqual(self._minutes(todo), 70)
+
+	def test_seconds_today_are_my_own_and_of_today(self):
+		todo, other = self._todo(), self._todo("Something else")
+		noon = f"{frappe.utils.today()} 12:00:00"
+
+		def record(minutes, start=noon, employee=self.employee, docstatus=1, on=todo):
+			doc = frappe.new_doc("Timesheet Record")
+			doc.update({"employee": employee, "project": self.project, "goal": "x", "from_time": start, "actual_time": minutes * 60, "todo": on})
+			doc.name = frappe.generate_hash(length=10)
+			doc.docstatus = docstatus
+			doc.db_insert()
+
+		record(50)
+		record(30, docstatus=0)  # stopped, waits for the time-limit decision
+		record(5, docstatus=2)
+		record(7, start=add_to_date(noon, days=-1))
+		record(9, employee=self.other_employee)
+		record(11, on=other)
+		frappe.set_user(USER)
+		self.assertEqual(timer.seconds_today([todo]), {todo: 80 * 60})
+		self.assertEqual(timer.seconds_today([]), {})
+		frappe.set_user(NO_EMPLOYEE)
+		self.assertEqual(timer.seconds_today([todo]), {})
+
+	def test_a_todo_with_time_on_it_can_be_deleted(self):
+		todo = self._todo()
+		name = self._start(todo=todo)["session"]["name"]
+		pc.stop_timer(name, "Done", working_mode=WORKING_MODE)
+		frappe.set_user("Administrator")
+		frappe.delete_doc("ToDo", todo)
+		self.assertEqual(frappe.db.get_value("Timesheet Record", name, ["docstatus", "todo"]), (1, None))
+
+	def test_a_timer_whose_todo_is_gone_can_be_stopped(self):
+		"""Frappe deletes the ToDos of a deleted record without hooks."""
+		todo = self._todo()
+		name = self._start(todo=todo)["session"]["name"]
+		frappe.db.delete("ToDo", {"name": todo})
+		self.assertFalse(pc.get_timer_state()["session"]["todo_open"])
+		pc.stop_timer(name, "Done", working_mode=WORKING_MODE, close_todo=1)
+		self.assertEqual(frappe.db.get_value("Timesheet Record", name, "docstatus"), 1)
+
 	def test_task_rules(self):
 		mandatory = self._project("TM Mandatory", task_rule="Task is mandatory")
 		with self.assertRaises(frappe.ValidationError):
@@ -297,14 +429,14 @@ class TestPersonalTimer(FrappeTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			pc.stop_timer(name, "Done", activity_type="TM Development", working_mode=WORKING_MODE, manual_end_time=str(now_datetime() - timedelta(days=1)))
 
-	def _stop_after_one_break(self, track_break):
+	def _stop_after_one_break(self, track_break, **start_with):
 		"""Work 60 min, break 20 min, work 40 min, Stop; returns the record and the four times."""
 		start = now_datetime().replace(microsecond=0) - timedelta(hours=3)
 		pause, resume, stop = (add_to_date(start, minutes=m) for m in (60, 80, 120))
 		frappe.db.set_single_value("Projects Settings", {"ignore_user_time_overlap": 0, "ignore_employee_time_overlap": 0})
 		clock = {"now": start}
 		with patch(f"{DAP}.now_datetime", side_effect=lambda: clock["now"]):
-			name = self._start()["session"]["name"]
+			name = self._start(**start_with)["session"]["name"]
 			clock["now"] = pause
 			self._pause(name)
 			clock["now"] = resume

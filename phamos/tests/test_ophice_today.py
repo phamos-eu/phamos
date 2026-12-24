@@ -13,7 +13,7 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 from pytz import UTC
 
-from phamos.api import ophice_today
+from phamos.api import ophice_today, personal_timer
 from phamos.mailcow_integration.caldav import slot_cache
 from phamos.tests.test_cockpits_day_plan import _ensure_user
 
@@ -163,6 +163,17 @@ class TestOphiceToday(FrappeTestCase):
 		frappe.set_user(USER)
 		item = ophice_today.plan_today(todo.name)["items"][0]
 		self.assertEqual((item["task"], item["project"], item["project_name"]), (task.name, project[0].name, project[0].project_name))
+		self.assertEqual(item["task_subject"], "OT")
+
+	def test_my_time_today_comes_with_the_plan_only(self):
+		"""Asked for the ToDos on today's plan, not for all of mine (#2495)."""
+		planned = ophice_today.add_priority("Planned")["items"][0]["todo"]
+		frappe.get_doc({"doctype": "ToDo", "description": "Some day", "allocated_to": USER}).insert()
+		with patch.object(personal_timer, "seconds_today", return_value={planned: 4800}) as seconds:
+			day = ophice_today.get_today()
+		seconds.assert_called_once_with([planned])
+		self.assertEqual([i["seconds_today"] for i in day["items"]], [4800])
+		self.assertEqual(ophice_today.get_today()["items"][0]["seconds_today"], 0)
 
 	# GitLab
 

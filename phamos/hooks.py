@@ -615,10 +615,12 @@ doc_events = {
         "on_change": "phamos.cockpits.timer_hooks.on_change",
         "on_trash": "phamos.cockpits.timer_hooks.on_trash",
         "on_submit": [
+            "phamos.cockpits.timer_hooks.count_on_todo",  # the ToDo's actual minutes (#2495)
             "phamos.gitlab_integration.gitlab_utils.sync_touch_time_on_timesheet_change",
             "phamos.gitlab_integration.gitlab_utils.sync_cycle_time_start_on_timesheet_change",
         ],
         "on_cancel": [
+            "phamos.cockpits.timer_hooks.count_on_todo",
             "phamos.gitlab_integration.gitlab_utils.sync_touch_time_on_timesheet_change",
             "phamos.gitlab_integration.gitlab_utils.sync_cycle_time_start_on_timesheet_change",
         ],

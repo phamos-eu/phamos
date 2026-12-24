@@ -24,6 +24,12 @@
 				</div>
 				<p class="text-xs text-ink-gray-5">{{ __(VALUE_ADD_HELP) }}</p>
 				<FormControl v-model="endTime" type="datetime-local" size="sm" :label="__('End')" @input="endEdited = true" />
+				<!-- Stopping never closes the ToDo by itself (#2495). -->
+				<label v-if="session.todo_open" class="flex items-center gap-2 text-sm text-ink-gray-7" data-testid="stop-close-todo">
+					<!-- Not FormControl: its checkbox stays white in dark mode. -->
+					<input v-model="closeTodo" type="checkbox" class="rounded border-outline-gray-4" :class="{ 'bg-surface-white': !closeTodo }" />
+					{{ __("Tick off the ToDo") }}
+				</label>
 				<ErrorMessage :message="error" />
 				<div class="flex items-center justify-between gap-2">
 					<span v-if="!inline" class="text-xs text-ink-gray-5">{{ __("Ctrl+Enter stops") }}</span>
@@ -66,6 +72,7 @@ const billable = ref(100)
 const valueAdd = ref(VALUE_ADD_DEFAULT)
 const endTime = ref("")
 const endEdited = ref(false)
+const closeTodo = ref(false)
 const error = ref("")
 const saving = ref(false)
 let liveTimer = null
@@ -82,6 +89,7 @@ async function open() {
 	billable.value = billablePreset(props.session?.project_percent_billable)
 	valueAdd.value = VALUE_ADD_DEFAULT
 	endEdited.value = false
+	closeTodo.value = false
 	endTime.value = toDatetimeLocalValue(new Date())
 	liveTimer = setInterval(() => {
 		if (!endEdited.value) endTime.value = toDatetimeLocalValue(new Date())
@@ -109,6 +117,7 @@ async function submit() {
 		working_mode: workingMode.value,
 		percent_billable: billable.value,
 		value_add: valueAdd.value,
+		close_todo: closeTodo.value ? 1 : 0,
 	}
 	if (endEdited.value) {
 		const end = parseDatetimeLocalValue(endTime.value)
