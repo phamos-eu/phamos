@@ -56,7 +56,7 @@ export function requestTimerStart() {
 	timer.startRequest += 1
 }
 
-/** The start dialog for a piece of work (a ToDo on the "Today" menu, #2489), filled in. */
+/** The start dialog for a piece of work (a ToDo on the ophice's "Today" menu, #2489), filled in. */
 export function requestTimerStartFor(preset) {
 	timer.startPreset = preset
 	timer.startRequest += 1

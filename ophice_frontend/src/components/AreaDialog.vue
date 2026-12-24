@@ -296,7 +296,7 @@ const projectKnown = ref(false)
 const projectHint = computed(() =>
 	!project.value && otherProject.value
 		? __("Without one, it is {0}, from the space.", [otherProject.value.project_name])
-		: __("Offered in \"Today\" to whoever stands here.")
+		: __("Offered in the Timer menu to whoever stands here.")
 )
 async function loadProject(area) {
 	projectKnown.value = false
