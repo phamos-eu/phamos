@@ -6,6 +6,8 @@
 Progress is the stored OKR progress (#2309), and the status of an OKR or a key result is
 okr_progress_status, the same as in the OKR form. The page writes only through the pop-ups of
 okr_dialogs.bundle.js; can_create and can_write say which of them a card offers (#2392).
+The Review tab (#2363) saves with okr.check_in: can_check_in and the key result fields below are its data.
+The page filters the data and counts it itself.
 """
 
 import frappe
@@ -13,12 +15,14 @@ from frappe.utils import date_diff, get_fullname, getdate, nowdate
 
 from phamos.okr_addon.doctype.okr.okr import (
 	CADENCE_MONTHS,
+	CHECK_IN_DAYS,
 	okr_progress_status,
 	period_elapsed_percent,
 )
 
 
-STALE_DAYS = 14
+# Days until a key result is due for an update when its OKR has no Check-in Frequency (#2363)
+DEFAULT_CHECK_IN_DAYS = 7
 
 
 @frappe.whitelist(methods=["GET"])
@@ -35,15 +39,18 @@ class OkrReview:
 		self.levels = _okr_type_levels()
 		# Without write on the DocType, no OKR is writable: skip the check per OKR
 		self.may_write = frappe.has_permission("OKR", "write")
+		self.user = frappe.session.user
 
 	def data(self):
 		rows = self._key_result_rows()
+		okrs = [self._okr(okr, rows.get(okr.name, [])) for okr in self.okrs.values()]
+		krs = [self._key_result(row) for okr_rows in rows.values() for row in okr_rows]
 		return {
 			"today": self.today,
 			"can_create": bool(frappe.has_permission("OKR", "create")),
 			"levels": sorted(self.levels.items(), key=lambda item: item[1]),
-			"okrs": [self._okr(okr, rows.get(okr.name, [])) for okr in self.okrs.values()],
-			"krs": [self._key_result(row) for okr_rows in rows.values() for row in okr_rows],
+			"okrs": okrs,
+			"krs": krs,
 		}
 
 	def department(self, okr):
@@ -58,6 +65,7 @@ class OkrReview:
 
 	def _okr(self, okr, rows):
 		months = CADENCE_MONTHS.get(okr.okr_cadence, 3)
+		can_write = self._can_write(okr)
 		return {
 			"name": okr.name,
 			"title": okr.title or okr.name,
@@ -72,25 +80,49 @@ class OkrReview:
 			"time_used": time_used(okr.target_date, months, self.today),
 			"status": status(okr.progress, okr.target_date, months, self.today),
 			"kr_count": len(rows),
-			"stale": date_diff(self.today, okr.modified) > STALE_DAYS,
-			"can_write": bool(self.may_write and frappe.has_permission("OKR", "write", doc=okr.name)),
+			"can_write": can_write,
+			"confidence": okr.confidence_level,
+			"check_in_frequency": okr.check_in_frequency,
+			# The rule of okr.check_in: the responsible person, or a user with write access
+			"can_check_in": can_write
+			or (bool(okr.responsible_person) and okr.responsible_person == self.user),
 		}
+
+	def _can_write(self, okr):
+		return bool(self.may_write and frappe.has_permission("OKR", "write", doc=okr.name))
 
 	def _key_result(self, row):
 		okr = self.okrs[row.parent]
 		due = row.time_bound or okr.target_date
 		# The child OKRs set the % of a calculated row: its Current Value says nothing (#2391)
-		calculated = row.fed_by_child_okrs and not row.override_child_progress
+		calculated = bool(row.fed_by_child_okrs and not row.override_child_progress)
+		kr_status = status(row.percent_complete, due, CADENCE_MONTHS.get(okr.okr_cadence, 3), self.today)
 		return {
 			"okr": okr.name,
+			"row": row.name,
 			"title": row.kr_title or row.metric_name,
+			"measurable_result": row.measurable_result,
 			"percent": row.percent_complete or 0,
+			"baseline": row.baseline_value,
 			"current": None if calculated else row.current_value,
 			"target": row.committed_target,
 			"target_date": due,
 			"days_left": date_diff(due, self.today) if due else None,
-			"status": status(row.percent_complete, due, CADENCE_MONTHS.get(okr.okr_cadence, 3), self.today),
+			"status": kr_status,
+			"confidence": row.confidence,
+			"ref_link": row.ref_link,
+			"notes": row.notes,
+			"last_check_in": row.last_check_in,
+			"calculated": calculated,
+			"due": not calculated and kr_status != "done" and self._due(row.last_check_in, okr),
 		}
+
+	def _due(self, last_check_in, okr):
+		"""Due for an update (#2363): never checked in, or its OKR's Check-in Frequency has passed."""
+		if not last_check_in:
+			return True
+		days = CHECK_IN_DAYS.get(okr.check_in_frequency, DEFAULT_CHECK_IN_DAYS)
+		return date_diff(self.today, last_check_in) >= days
 
 	def _read_okrs(self):
 		return frappe.get_list(
@@ -105,7 +137,8 @@ class OkrReview:
 				"target_date",
 				"okr_cadence",
 				"progress",
-				"modified",
+				"confidence_level",
+				"check_in_frequency",
 			],
 			order_by="lft asc",
 			limit_page_length=0,
@@ -119,15 +152,22 @@ class OkrReview:
 			"Measurable",
 			filters={"parenttype": "OKR", "parent": ["in", list(self.okrs)]},
 			fields=[
+				"name",
 				"parent",
 				"metric_name",
 				"kr_title",
+				"measurable_result",
 				"percent_complete",
 				"current_value",
 				"committed_target",
 				"time_bound",
 				"fed_by_child_okrs",
 				"override_child_progress",
+				"baseline_value",
+				"confidence",
+				"ref_link",
+				"notes",
+				"last_check_in",
 			],
 			order_by="parent asc, idx asc",
 		):

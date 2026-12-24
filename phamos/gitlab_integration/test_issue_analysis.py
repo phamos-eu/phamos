@@ -461,12 +461,10 @@ class TestIssueAnalysis(FrappeTestCase):
         self.assertNotIn("last_changed_by_v16", code)
         self.assertGreaterEqual(kept, 1)
 
-    def test_the_analysis_prompt_uses_the_consultant_and_the_developer(self):
+    def test_the_analysis_prompt_does_not_load_skills(self):
         script = _ci_script()
         text = script.system_prompt("bug")
-        self.assertIn("# Senior Functional Consultant", text)
-        self.assertIn("# Senior Developer", text)
         self.assertIn("This is a bug report", text)
-        self.assertNotIn("disable-model-invocation", text)
-        roles = ("senior-functional-consultant", "senior-developer")
-        self.assertLess(len(script.role_brief(*roles)), len(script.role_preamble(*roles)) // 2)
+        self.assertNotIn("# Senior Functional Consultant", text)
+        self.assertNotIn("# Senior Developer", text)
+        self.assertFalse(hasattr(script, "load_skills"))

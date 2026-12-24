@@ -10,6 +10,7 @@ Milestone 68 started in July 2026 as "let ERPNext know when a user is free" and 
 Employee Availability doctype, a "Mailcow Calander" Desk page and Appointment work
 (#1211, #1212, #1213, #1230, #1231, #1310, #1311). The need behind it, a per-user availability
 scheme (#1292, #1309), was never built, and the Appointment/Raven direction was never agreed.
+The doctype and the Desk pages were removed again with #2481, which shows colleagues' calendars.
 
 New direction: bring mailcow/SOGo into the Personal Cockpit (`/personal-cockpit`) so users do
 their day-to-day calendar work there instead of in SOGo. First an embedded SOGo, then a real
@@ -30,7 +31,7 @@ employee's own calendar, later the leave auto-reply from the Leave Application.
 | 0 | Shared sync groundwork: all-day, STATUS, URL, METHOD in `ics.vevent`; owner as organizer; `pull_event_slots` all-day flag and timeout; `slot_cache`; Event field `custom_mailcow_status` | tbd | branch `feat/mailcow-calendar-groundwork` |
 | 1 | SOGo embedded in the cockpit (`/calendar/sogo`), nginx `frame-ancestors` ops task | tbd | in progress (own session) |
 | 2 | Leave Application → all-day Event in the employee's calendar | tbd | planned |
-| 3 | My Calendar week view (read: Frappe Events + SOGo, dedupe by UID, connect banner) | tbd | planned |
+| 3 | My Calendar week view (read: Frappe Events + SOGo, dedupe by UID, connect banner) | #2479 | `phamos.api.shared_calendar`, page `/personal-cockpit/calendar` |
 | 4 | Create, edit, delete from the cockpit; all-day and multi-day | tbd | planned |
 | 5 | Invites, recurrence, reminders | tbd | planned |
 | 6 | Leave auto-reply from the Leave Application (ManageSieve spike first) | tbd | planned |

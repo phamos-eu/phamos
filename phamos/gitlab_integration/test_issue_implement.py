@@ -408,6 +408,35 @@ class TestIssueImplement(FrappeTestCase):
             "remove_labels": "plan-drafted",
         }])
 
+    def test_an_existing_app_feature_needs_no_custom_app_change(self):
+        script = _ci_script()
+        plan = _plan_script().comment_body(
+            3,
+            "plan",
+            "6",
+            "## 3. Which files we change\n\n"
+            "No code change. ERPNext already lets a user save the form.\n\n"
+            "Files to change:\n- none\n",
+        )
+        gl = RecordingGitLab([{"id": 8, "body": plan, "system": False}])
+
+        def implement(*args):
+            return {"kind": "no-change", "body": "ERPNext already lets a user save the form."}
+
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch.object(script, "call_implement", side_effect=implement),
+            patch.dict(os.environ, {"AI_ISSUE_REPO": root}),
+        ):
+            script.analysis()._SOURCE_CACHE = None
+            posted = script.implement_issue(gl, _issue())
+
+        self.assertTrue(posted)
+        self.assertFalse(script.plan_requires_code(script.draft_text([{"id": 8, "body": plan}])))
+        note = next(payload["body"] for path, payload in gl.posts if path.endswith("/notes"))
+        self.assertIn("kind=no-change", note)
+        self.assertEqual(gl.puts[0]["add_labels"], "no-change")
+
     def test_a_failed_plan_point_is_named_in_the_merge_request(self):
         script = _ci_script()
         body = (
@@ -1136,10 +1165,10 @@ class TestIssueImplement(FrappeTestCase):
         self.assertIn("renderTouchTimeKpis", seen["code"])
         self.assertIn("phamos/gitlab_issue_dashboard.js", seen["code"])
 
-    def test_the_implement_prompt_uses_the_senior_developer_skill(self):
+    def test_the_implement_prompt_does_not_load_skills(self):
         script = _ci_script()
         text = script.system_prompt()
-        self.assertIn("# Senior Developer", text)
+        self.assertNotIn("# Senior Developer", text)
         self.assertNotIn("# Senior Software Developer", text)
         self.assertNotIn("# Senior Automation Tester", text)
         self.assertNotIn("# Senior Software Tester", text)
@@ -1155,13 +1184,10 @@ class TestIssueImplement(FrappeTestCase):
         self.assertIn('"edits"', text)
         self.assertIn("Files to change", text)
         self.assertIn("Do not stop after the new Python file", text)
-        self.assertIn("The senior developer implements the approved plan and writes the tests that prove it.", text)
+        self.assertIn("You implement the approved plan and write the tests that prove it.", text)
         self.assertIn("Do not hand this work to another role.", text)
         self.assertIn("A change includes a test that fails without it.", text)
-        self.assertIn("Prefer `frappe.get_doc`", text)
         self.assertNotIn("disable-model-invocation", text)
-        shared = script.analysis()
-        self.assertIn(shared.role_preamble("senior-developer"), text)
         self.assertEqual(script.MAX_TOKENS, 6000)
         self.assertIn("smallest edit", text)
         self.assertIn("Do not rewrite a file", text)

@@ -4,7 +4,9 @@
 // onStop / onStopProjectTimer handle it unchanged.
 import { ref, onMounted } from "vue";
 import FrappeDatetime from "./FrappeDatetime.vue";
-import { RATING_OPTIONS, VALUE_ADD_DEFAULT, VALUE_ADD_HELP, percentBillablePreset } from "../timesheetRating.js";
+import WorkingModePicker from "./WorkingModePicker.vue";
+import PercentField from "./PercentField.vue";
+import { VALUE_ADD_DEFAULT, VALUE_ADD_HELP, invalidRating, percentBillablePreset } from "../timesheetRating.js";
 
 const props = defineProps({
   session: Object,
@@ -12,12 +14,10 @@ const props = defineProps({
 });
 const emit = defineEmits(["confirm", "cancel"]);
 
-const activityTypes = ["Working Alone", "Working with Customer", "Working With Team"];
 const userTz = frappe.boot?.time_zone?.user || frappe.boot?.sysdefaults?.time_zone || "";
 const t = {
   title: __("Stop & Submit Timesheet"),
   result: __("What did you accomplish?"),
-  activity: __("Activity Type"),
   endTime: __("End time"),
   cancel: __("Cancel"),
   complete: __("Complete"),
@@ -29,7 +29,7 @@ const labels = {
 };
 
 const result = ref("");
-const activityType = ref("");
+const workingMode = ref("");
 const valueAdd = ref(VALUE_ADD_DEFAULT);
 // The project's preset: 100 for a customer project, 0 for phamos' own (#1896).
 const percentBillable = ref(percentBillablePreset(props.session?.project_percent_billable));
@@ -43,12 +43,14 @@ function onEndTimeChange(value) { endTime.value = value; endTimeModified.value =
 
 function submit() {
   if (!result.value.trim()) { frappe.msgprint(__("Please describe what you accomplished.")); return; }
-  if (!activityType.value) { frappe.msgprint(__("Please select an Activity Type.")); return; }
+  if (!workingMode.value) { frappe.msgprint(__("Please pick a Working Mode.")); return; }
+  const ratingError = invalidRating(valueAdd.value, percentBillable.value);
+  if (ratingError) { frappe.msgprint(__(ratingError)); return; }
   const payload = {
     result: result.value.trim(),
     valueAdd: valueAdd.value,
     percentBillable: percentBillable.value,
-    activityType: activityType.value,
+    workingMode: workingMode.value,
   };
   if (endTimeModified.value && endTime.value) payload.manualEndTime = endTime.value;
   emit("confirm", payload);
@@ -85,25 +87,16 @@ function onKey(e) {
           <textarea ref="resultRef" v-model="result" class="ssm__input" rows="3" placeholder="Completed the task, resolved the issue…"></textarea>
         </div>
 
+        <WorkingModePicker v-model="workingMode" />
+
         <div class="ssm__row">
-          <div class="ssm__field ssm__field--grow">
-            <label class="ssm__label">{{ t.activity }} <span class="ssm__req">*</span></label>
-            <select v-model="activityType" class="ssm__input">
-              <option value="">— Select —</option>
-              <option v-for="at in activityTypes" :key="at" :value="at">{{ at }}</option>
-            </select>
-          </div>
           <div class="ssm__field">
             <label class="ssm__label" :title="labels.valueAddHelp">{{ labels.valueAdd }}</label>
-            <select v-model.number="valueAdd" class="ssm__input" :title="labels.valueAddHelp">
-              <option v-for="v in RATING_OPTIONS" :key="v" :value="v">{{ v }}%</option>
-            </select>
+            <PercentField v-model="valueAdd" :label="labels.valueAdd" :title="labels.valueAddHelp" />
           </div>
           <div class="ssm__field">
             <label class="ssm__label">{{ labels.percentBillable }}</label>
-            <select v-model.number="percentBillable" class="ssm__input">
-              <option v-for="v in RATING_OPTIONS" :key="v" :value="v">{{ v }}%</option>
-            </select>
+            <PercentField v-model="percentBillable" :label="labels.percentBillable" :buttons="false" />
           </div>
         </div>
         <p class="ssm__hint">{{ labels.valueAdd }}: {{ labels.valueAddHelp }}</p>

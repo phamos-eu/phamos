@@ -101,60 +101,90 @@ phamos.okr.open_status_update = async function (okr, on_saved) {
 	dialog.show();
 };
 
+// Inline: the plain Float format wraps each number in a block of its own.
+const su_number = (value) => frappe.format(value, { fieldtype: "Float" }, { inline: true });
+const su_escape = (value) => frappe.utils.escape_html(value || "");
+
 function status_update_table(rows) {
-	// Inline: the plain Float format wraps each number in a block of its own.
-	const number = (value) => frappe.format(value, { fieldtype: "Float" }, { inline: true });
 	const date = (value) => (value ? frappe.datetime.str_to_user(value) : "–");
-	const escape = (value) => frappe.utils.escape_html(value || "");
 	const body = rows
 		.map((row) => {
-			const percent = Math.round(row.percent_complete || 0);
 			const head = `
-				<td class="okr-su-title">${escape(row.title)}</td>
-				<td><span class="text-nowrap">${number(row.baseline_value)}</span> →
-					<span class="text-nowrap">${number(row.committed_target)}</span></td>
+				<td>${key_result_title(row)}</td>
+				<td><span class="text-nowrap">${su_number(row.baseline_value)}</span> →
+					<span class="text-nowrap">${su_number(row.committed_target)}</span></td>
 				<td class="text-nowrap">${date(row.target_date)}<br>
 					<span class="text-muted">${date(row.last_check_in)}</span></td>`;
-			if (row.calculated) {
-				return `<tr class="text-muted">${head}
-					<td>${percent} %</td>
-					<td>${number(row.confidence)} %</td>
-					<td class="okr-su-link">${ref_link_html(row.ref_link) || escape(row.ref_link)}</td>
-					<td><i>${__("Calculated from the child OKRs")}</i></td></tr>`;
-			}
-			return `<tr data-name="${escape(row.name)}">${head}
-				<td><input type="number" step="any" class="form-control input-xs" data-field="current_value"
-					value="${row.current_value ?? ""}">
-					<div class="okr-su-percent text-muted">${percent} %</div></td>
-				<td><input type="number" min="1" max="100" class="form-control input-xs" data-field="confidence"
-					value="${row.confidence || ""}"></td>
-				<td><input type="text" maxlength="1000" class="form-control input-xs" data-field="ref_link"
-					value="${escape(row.ref_link)}">
-					<div class="okr-su-link">${ref_link_html(row.ref_link, __("Open link"))}</div></td>
-				<td><textarea rows="2" class="form-control input-xs" data-field="notes">${escape(
-					row.notes
-				)}</textarea></td></tr>`;
+			if (row.calculated)
+				return `<tr class="text-muted">${head}${status_update_cells(row)}</tr>`;
+			return `<tr data-name="${su_escape(row.name)}">${head}${status_update_cells(
+				row
+			)}</tr>`;
 		})
 		.join("");
-	return `<style>
-			.okr-su { table-layout: fixed; }
-			.okr-su td { vertical-align: top; }
-			.okr-su .okr-su-title { font-weight: 600; }
-			.okr-su .okr-su-percent { font-size: var(--text-xs); margin-top: 2px; }
-			.okr-su .okr-su-link { font-size: var(--text-xs); margin-top: 2px; overflow-wrap: anywhere; }
-			.okr-su .okr-su-link a { text-decoration: underline; }
-			.okr-su textarea { resize: vertical; min-height: 48px; overflow: hidden; }
-		</style>
+	return `${STATUS_UPDATE_STYLE}
 		<table class="table table-bordered table-sm okr-su">
 		<colgroup><col style="width:18%"><col style="width:11%"><col style="width:12%">
-			<col style="width:10%"><col style="width:10%"><col style="width:17%"><col style="width:22%"></colgroup>
+			<col style="width:10%"><col style="width:10%"><col style="width:22%"><col style="width:17%"></colgroup>
 		<thead><tr>
 			<th>${__("Key Result")}</th><th>${__("Baseline → Target")}</th>
 			<th>${__("Target Date")}<br><span class="text-muted">${__("Last Check-in")}</span></th>
 			<th>${__("Current Value")}</th><th>${__("Confidence")} %</th>
-			<th>${__("Ref Link")}</th><th>${__("Note")}</th>
+			<th>${__("Note")}</th><th>${__("Ref Link")}</th>
 		</tr></thead>
 		<tbody>${body}</tbody></table>`;
+}
+
+const STATUS_UPDATE_STYLE = `<style>
+		.okr-su { table-layout: fixed; }
+		.okr-su td { vertical-align: top; }
+		.okr-su .okr-su-title { font-weight: 600; }
+		.okr-su .okr-su-result { font-size: var(--text-sm); white-space: pre-line; overflow-wrap: anywhere; }
+		.okr-su .okr-su-percent { font-size: var(--text-xs); margin-top: 2px; }
+		.okr-su .okr-su-link { font-size: var(--text-xs); margin-top: 2px; overflow-wrap: anywhere; }
+		.okr-su .okr-su-link a { text-decoration: underline; }
+		.okr-su textarea { resize: vertical; min-height: 48px; overflow: hidden; }
+	</style>`;
+
+// The KR title with its Measurable Result below, read-only: a status update does not change what was
+// agreed (#2452). The Review tab uses it too.
+function key_result_title(row) {
+	const result = row.measurable_result
+		? `<div class="okr-su-result text-muted">${su_escape(row.measurable_result)}</div>`
+		: "";
+	return `<div class="okr-su-title">${su_escape(row.title)}</div>${result}`;
+}
+
+// The four cells Current Value, Confidence, Note and Ref Link of a key result row: inputs, or text
+// for a calculated row. The OKR Review's Review tab (#2363) uses them too, with the target after the %
+// and read_only for a row the user may not check in.
+function status_update_cells(row, { target = false, read_only = false } = {}) {
+	const percent = Math.round(row.percent_complete || 0);
+	const of_target = target ? ` · ${__("Target {0}", [su_number(row.committed_target)])}` : "";
+	const percent_line = `<div class="okr-su-percent text-muted"><span class="okr-su-pct">${percent} %</span>${of_target}</div>`;
+	if (row.calculated) {
+		return `<td>${percent} %</td>
+			<td>${su_number(row.confidence)} %</td>
+			<td><i>${__("Calculated from the child OKRs")}</i></td>
+			<td class="okr-su-link">${ref_link_html(row.ref_link) || su_escape(row.ref_link)}</td>`;
+	}
+	if (read_only) {
+		return `<td>${su_number(row.current_value)}${percent_line}</td>
+			<td>${su_number(row.confidence)} %</td>
+			<td>${su_escape(row.notes)}</td>
+			<td class="okr-su-link">${ref_link_html(row.ref_link) || su_escape(row.ref_link)}</td>`;
+	}
+	return `<td><input type="number" step="any" class="form-control input-xs" data-field="current_value"
+			value="${row.current_value ?? ""}">
+			${percent_line}</td>
+		<td><input type="number" min="1" max="100" class="form-control input-xs" data-field="confidence"
+			value="${row.confidence || ""}"></td>
+		<td><textarea rows="2" class="form-control input-xs" data-field="notes">${su_escape(
+			row.notes
+		)}</textarea></td>
+		<td><input type="text" maxlength="1000" class="form-control input-xs" data-field="ref_link"
+			value="${su_escape(row.ref_link)}">
+			<div class="okr-su-link">${ref_link_html(row.ref_link, __("Open link"))}</div></td>`;
 }
 
 // A ref link is free text: only a web address becomes a link; else "". Same rule as WEB_ADDRESS in okr.py (#2391).
@@ -176,7 +206,7 @@ function bind_status_update_table($wrapper, rows) {
 	$wrapper.on("input", '[data-field="current_value"]', (e) => {
 		const $tr = $(e.target).closest("tr[data-name]");
 		const row = rows.find((r) => r.name === $tr.attr("data-name"));
-		$tr.find(".okr-su-percent").text(`${key_result_percent(row, e.target.value)} %`);
+		$tr.find(".okr-su-pct").text(`${key_result_percent(row, e.target.value)} %`);
 	});
 	// Only the click that focuses it selects, so a second click places the cursor
 	$wrapper.on("mousedown", '[data-field="current_value"]', (e) => {
@@ -207,14 +237,27 @@ function read_status_update_rows(dialog) {
 	return dialog.fields_dict.rows_html.$wrapper
 		.find("tr[data-name]")
 		.toArray()
-		.map((tr) => {
-			const value = (field) => $(tr).find(`[data-field="${field}"]`).val();
-			return {
-				name: tr.dataset.name,
-				current_value: value("current_value"),
-				confidence: value("confidence"),
-				ref_link: value("ref_link"),
-				notes: value("notes"),
-			};
-		});
+		.map(read_status_update_row);
 }
+
+// One row for check_in in okr.py
+function read_status_update_row(tr) {
+	const value = (field) => $(tr).find(`[data-field="${field}"]`).val();
+	return {
+		name: tr.dataset.name,
+		current_value: value("current_value"),
+		confidence: value("confidence"),
+		ref_link: value("ref_link"),
+		notes: value("notes"),
+	};
+}
+
+// For the Review tab of the OKR Review page (#2363): the same cells, rules and row reading.
+Object.assign(phamos.okr, {
+	status_update_style: STATUS_UPDATE_STYLE,
+	key_result_title,
+	status_update_cells,
+	bind_status_update_table,
+	read_status_update_row,
+	ref_link_html,
+});

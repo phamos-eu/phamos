@@ -1,13 +1,17 @@
 from frappe.auth import get_decrypted_password
 import requests
 import frappe
+from frappe import _
 from frappe.utils import cint, cstr, flt, get_datetime, get_system_timezone, getdate, now_datetime
 import json
 import hashlib
 import hmac
+import re
 import time
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
+
+from rq.timeouts import BaseTimeoutException
 
 
 def _set_gitlab_issue_value_with_retry(name, data, max_retries=3):
@@ -124,6 +128,46 @@ def get_gitlab_headers():
     }
 
 
+WEBHOOK_RECEIVER_PATH = "/api/method/phamos.gitlab_integration.gitlab_utils.gitlab_webhook_receiver"
+# Set for an hour after the missing secret was logged: anyone can call the receiver.
+WEBHOOK_SECRET_WARNED_KEY = "gitlab_webhook_secret_warned"
+WEBHOOK_TIMEOUT = 30
+
+
+def get_webhook_secret():
+    """The webhook secret of GitLab Settings; None when it is not set or can't be read, for example
+    after the site's encryption_key was changed (#2507)."""
+    messages = len(frappe.local.message_log)
+    try:
+        return get_decrypted_password(
+            "GitLab Settings", "GitLab Settings", "webhook_secret", raise_exception=False
+        ) or None
+    except Exception:
+        return None
+    finally:
+        # Frappe's hint about the encryption key must not reach a guest with the answer.
+        del frappe.local.message_log[messages:]
+
+
+def require_webhook_secret():
+    secret = get_webhook_secret()
+    if not secret:
+        frappe.throw(_("Enter the Webhook Secret in GitLab Settings first: it is missing or can't be read."))
+    return secret
+
+
+def webhook_payload(webhook_base_url, secret):
+    """What GitLab gets for our webhook, on a new project and on an existing one."""
+    return {
+        "url": webhook_base_url.rstrip("/") + WEBHOOK_RECEIVER_PATH,
+        "token": secret,
+        "issues_events": True,
+        "note_events": True,
+        "merge_requests_events": True,
+        "enable_ssl_verification": False,
+    }
+
+
 # Cache so we don't call /api/v4/users/{id} more than once per user per sync run
 _user_email_cache = {}
 
@@ -150,6 +194,9 @@ def get_user_email(user_id):
             email = data.get("public_email") or data.get("email") or None
             _user_email_cache[user_id] = email
             return email
+    except BaseTimeoutException:
+        # the job ran out of time (#2451): stop, don't swallow it
+        raise
     except Exception:
         pass
 
@@ -487,13 +534,85 @@ def get_issue_parent(project_path, issue_iid):
                 break
         
         return None
-        
+
+    except BaseTimeoutException:
+        raise
     except Exception as e:
         frappe.log_error(
             title="GitLab Parent Fetch Error",
             message=f"Project: {project_path}, Issue IID: {issue_iid}, Error: {str(e)}"
         )
         return None
+
+
+_PARENT_BATCH_SIZE = 100
+
+_PARENTS_QUERY = """
+query GetWorkItemParents($projectPath: ID!, $iids: [String!], $first: Int) {
+  project(fullPath: $projectPath) {
+    workItems(iids: $iids, first: $first) {
+      nodes {
+        iid
+        widgets {
+          ... on WorkItemWidgetHierarchy {
+            parent {
+              iid
+              namespace { fullPath }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+
+def get_issue_parents(project_path, issue_iids):
+    """Parents of many issues of one project, {issue iid: parent iid}, both as strings.
+
+    One GraphQL request per 100 issues instead of one per issue (#2451): a full sync of a large
+    project made thousands of calls and ran past its time limit. Only parents in the same project
+    are returned, since the sync maps the parent's iid to an issue of this project. Issues without
+    a parent are left out. A request that fails is logged, and its issues keep their parent."""
+    settings = frappe.get_single("GitLab Settings")
+    graphql_url = f"{settings.gitlab_url}/api/graphql"
+    headers = {
+        "Content-Type": "application/json",
+        "PRIVATE-TOKEN": get_decrypted_password("GitLab Settings", "GitLab Settings", "access_token"),
+    }
+    iids = [str(iid) for iid in issue_iids]
+    parents = {}
+    for start in range(0, len(iids), _PARENT_BATCH_SIZE):
+        batch = iids[start : start + _PARENT_BATCH_SIZE]
+        payload = {
+            "query": _PARENTS_QUERY,
+            "variables": {"projectPath": project_path, "iids": batch, "first": len(batch)},
+        }
+        try:
+            response = requests.post(graphql_url, json=payload, headers=headers, timeout=60)
+            response.raise_for_status()
+            data = response.json()
+            if data.get("errors"):
+                frappe.log_error(
+                    title="GitLab GraphQL Error",
+                    message=f"Project: {project_path}, Issue IIDs: {batch[0]}–{batch[-1]}, Errors: {data['errors']}",
+                )
+                continue
+            nodes = ((((data.get("data") or {}).get("project") or {}).get("workItems") or {}).get("nodes")) or []
+            for node in nodes:
+                for widget in node.get("widgets") or []:
+                    parent = widget.get("parent")
+                    if parent and (parent.get("namespace") or {}).get("fullPath") == project_path:
+                        parents[str(node["iid"])] = str(parent["iid"])
+        except BaseTimeoutException:
+            raise
+        except Exception:
+            frappe.log_error(
+                title="GitLab Parent Fetch Error",
+                message=f"Project: {project_path}, Issue IIDs: {batch[0]}–{batch[-1]}\n{frappe.get_traceback()}",
+            )
+    return parents
 
 
 def get_label_events_for_project_issue(project_id, issue_iid):
@@ -603,6 +722,8 @@ def _sync_label_ledger_safely(issue_doc_name, issue):
     try:
         if label_ledger_needs_sync(issue_doc_name, issue.get("labels", []), recently_updated):
             enqueue_issue_label_ledger_sync(issue_doc_name, source="Sync")
+    except BaseTimeoutException:
+        raise
     except Exception:
         frappe.log_error(frappe.get_traceback(), f"Label Ledger Sync Failed - {issue_doc_name}")
 
@@ -787,25 +908,33 @@ def _sync_project_issues(project, full=False):
 
             _sync_label_ledger_safely(issue_names[iid], issue)
 
+        except BaseTimeoutException:
+            # The job ran out of time: stop here instead of logging it as an error of this issue
+            # and running on into the next one (#2451). The job fails and Frappe logs it once.
+            raise
         except Exception:
             frappe.log_error(
                 title="GitLab Issue Sync Error",
                 message=f"Project: {project.title}, Issue IID: {iid}\n{frappe.get_traceback()}",
             )
 
-    # Parent linking: one GraphQL call per issue, so only for issues that changed, and for every
-    # issue in a full sync (a new parent doesn't always change the child's updated_at)
+    # Parent linking: only for issues that changed, and for every issue in a full sync (a new
+    # parent doesn't always change the child's updated_at). Fetched 100 issues per GraphQL request.
     if project.namespace:
-        for issue in issues:
-            iid = str(issue["iid"])
-            if iid not in issue_names or not (full or iid in changed_iids):
-                continue
+        lookup = [
+            str(issue["iid"])
+            for issue in issues
+            if str(issue["iid"]) in issue_names and (full or str(issue["iid"]) in changed_iids)
+        ]
+        parents = get_issue_parents(project.namespace, lookup) if lookup else {}
+        for iid, parent_iid in parents.items():
             try:
-                parent_info = get_issue_parent(project.namespace, issue["iid"])
-                parent_name = issue_names.get(str((parent_info or {}).get("iid")))
+                parent_name = issue_names.get(parent_iid)
                 current = stored[iid].parent_issue if iid in stored else None
                 if parent_name and parent_name != current:
                     frappe.db.set_value("GitLab Issue", issue_names[iid], "parent_issue", parent_name)
+            except BaseTimeoutException:
+                raise
             except Exception:
                 frappe.log_error(
                     title="GitLab Parent Link Error",
@@ -837,6 +966,8 @@ def sync_all_issues(full=True):
     for project in frappe.get_all("GitLab Project", fields=_PROJECT_SYNC_FIELDS):
         try:
             _sync_project_issues(project, full=full)
+        except BaseTimeoutException:
+            raise
         except Exception:
             frappe.db.rollback()
             frappe.log_error(
@@ -853,6 +984,8 @@ def sync_project_issues_job(project_name, full=True):
         return
     try:
         _sync_project_issues(project, full=full)
+    except BaseTimeoutException:
+        raise
     except Exception:
         frappe.db.rollback()
         frappe.log_error(
@@ -915,6 +1048,8 @@ def sync_gitlab_milestones():
                 doc.web_url        = milestone.get("web_url") or ""
                 doc.save(ignore_permissions=True)
 
+            except BaseTimeoutException:
+                raise
             except Exception as ex:
                 # Roll back the failed statement so the transaction stays usable
                 frappe.db.rollback()
@@ -932,83 +1067,78 @@ def sync_gitlab_milestones():
 
 @frappe.whitelist()
 def register_webhooks_for_all_projects():
+    """Every GitLab project gets one webhook to this site, with the secret of GitLab Settings. Run it
+    again after changing the secret: existing webhooks get the new one (#2507)."""
+    frappe.has_permission("GitLab Settings", "write", throw=True)
     settings = frappe.get_single("GitLab Settings")
-    
+
     if not settings.gitlab_url:
-        frappe.throw("GitLab URL not set")
+        frappe.throw(_("GitLab URL not set"))
+    if not settings.webhook_base_url:
+        frappe.throw(_("Webhook Base URL not set"))
 
-    # Webhook secret get 
-    try:
-        webhook_secret = get_decrypted_password(
-            "GitLab Settings", "GitLab Settings", "webhook_secret"
-        )
-    except Exception:
-        webhook_secret = None
-
-    # Webhook receiver URL — ngrok/server URL 
-    webhook_url = f"{settings.webhook_base_url}/api/method/phamos.gitlab_integration.gitlab_utils.gitlab_webhook_receiver"
-
+    payload = webhook_payload(settings.webhook_base_url, require_webhook_secret())
     headers = get_gitlab_headers()
-    projects = frappe.get_all(
-        "GitLab Project",
-        fields=["name", "project_id", "title"]
-    )
-
     results = []
 
-    for project in projects:
+    for project in frappe.get_all("GitLab Project", fields=["name", "project_id", "title"]):
+        hooks_url = f"{settings.gitlab_url.rstrip('/')}/api/v4/projects/{project['project_id']}/hooks"
         try:
-            project_id = project["project_id"]
-
-            # ── Step 1: Existing webhooks check (duplicate avoid) ──
-            existing_url = f"{settings.gitlab_url}/api/v4/projects/{project_id}/hooks"
-            existing_resp = requests.get(existing_url, headers=headers)
-            existing_hooks = existing_resp.json() if existing_resp.status_code == 200 else []
-
-            existing_hook = next(
-                (hook for hook in existing_hooks if hook.get("url") == webhook_url),
-                None,
-            )
-
-            if existing_hook:
-                if existing_hook.get("note_events") and existing_hook.get("merge_requests_events"):
-                    results.append(f"⏭ {project['title']} — already registered")
-                    continue
-                # Hook exists from before Note or Merge Request Hook support (#1977) — enable them.
-                update_resp = requests.put(
-                    f"{existing_url}/{existing_hook['id']}",
-                    json={"note_events": True, "merge_requests_events": True, "enable_ssl_verification": False},
-                    headers=headers,
-                )
-                if update_resp.status_code == 200:
-                    results.append(f"🔄 {project['title']} — enabled note and merge request events on existing webhook")
-                else:
-                    results.append(f"❌ {project['title']} — failed to enable note and merge request events: {update_resp.text}")
-                continue
-
-            # ── Step 2: Webhook register ──
-            payload = {
-                "url": webhook_url,
-                "issues_events": True,
-                "note_events": True,
-                "merge_requests_events": True,
-                "enable_ssl_verification": False,
-            }
-
-            if webhook_secret:
-                payload["token"] = webhook_secret
-
-            resp = requests.post(existing_url, json=payload, headers=headers)
-
-            if resp.status_code == 201:
-                results.append(f"✅ {project['title']} — webhook registered")
-            else:
-                results.append(f"❌ {project['title']} — failed: {resp.text}")
-
+            ok, result = _set_project_webhook(hooks_url, payload, headers)
         except Exception as ex:
-            results.append(f"❌ {project['title']} — error: {str(ex)}")
+            ok, result = False, f"error: {ex}"
+        results.append(f"{'✅' if ok else '❌'} {project['title']} — {result}")
 
     return "\n".join(results)
+
+
+def _set_project_webhook(hooks_url, payload, headers):
+    """Create or update the project's webhook to this site. Returns (worked, what happened)."""
+    response = requests.get(hooks_url, headers=headers, params={"per_page": 100}, timeout=WEBHOOK_TIMEOUT)
+    if response.status_code != 200:
+        return False, f"webhooks could not be read: {response.text}"
+
+    # The address was registered with a double slash before, while the base URL ended with one.
+    ours = [hook for hook in response.json() if _same_webhook_url(hook.get("url"), payload["url"])]
+    if not ours:
+        response = requests.post(hooks_url, json=payload, headers=headers, timeout=WEBHOOK_TIMEOUT)
+        if response.status_code == 201:
+            return True, "webhook registered"
+        return False, f"failed: {response.text}"
+
+    ours.sort(key=lambda hook: hook["url"] != payload["url"])
+    kept, *duplicates = ours
+    # GitLab never tells which secret a webhook has, so it is always sent. The TLS check stays as it is
+    # on the webhook: someone may have switched it on.
+    update = {key: value for key, value in payload.items() if key != "enable_ssl_verification"}
+    response = requests.put(f"{hooks_url}/{kept['id']}", json=update, headers=headers, timeout=WEBHOOK_TIMEOUT)
+    if response.status_code != 200:
+        return False, f"failed to update the webhook: {response.text}"
+    result = "webhook updated"
+
+    if kept.get("alert_status") not in (None, "executable"):
+        # GitLab switches a webhook off after some refused events, and on again after a test that
+        # works. The receiver answers a push event without doing anything.
+        test = requests.post(
+            f"{hooks_url}/{kept['id']}/test/push_events", headers=headers, timeout=WEBHOOK_TIMEOUT
+        )
+        result += ", test sent to switch it on again" if test.status_code == 201 else (
+            ", but GitLab has switched it off: send a test event in GitLab"
+        )
+
+    for hook in duplicates:
+        response = requests.delete(f"{hooks_url}/{hook['id']}", headers=headers, timeout=WEBHOOK_TIMEOUT)
+        result += ", duplicate removed" if response.status_code == 204 else ", duplicate could not be removed"
+    return True, result
+
+
+def _same_webhook_url(url, expected):
+    def normal(value):
+        scheme, _sep, rest = cstr(value).partition("://")
+        return scheme, re.sub(r"/{2,}", "/", rest)
+
+    return normal(url) == normal(expected)
+
 
 def _warn_sync_failed():
     # a warning on the Phriend of the warning role (#2012); the job still fails as before
@@ -1091,22 +1221,31 @@ def sync_gitlab_data_incremental_background():
     )
 
 
+def _webhook_token_is_valid():
+    """The request has our secret. Without a readable secret nobody gets in (#2507)."""
+    expected = get_webhook_secret()
+    if not expected:
+        if not frappe.cache.get_value(WEBHOOK_SECRET_WARNED_KEY, expires=True):
+            frappe.cache.set_value(WEBHOOK_SECRET_WARNED_KEY, 1, expires_in_sec=3600)
+            frappe.log_error(
+                title="GitLab Webhook: secret missing or unreadable",
+                message=(
+                    "Events from GitLab are refused. Enter the Webhook Secret in GitLab Settings and save, "
+                    "then click Set Webhooks there. After a change of the site's encryption_key the stored "
+                    "secret can't be read any more."
+                ),
+            )
+        return False
+    # as bytes: compare_digest takes no str with other than ASCII characters
+    token = cstr(frappe.request.headers.get("X-Gitlab-Token"))
+    return hmac.compare_digest(token.encode(), expected.encode())
+
+
 @frappe.whitelist(allow_guest=True)
 def gitlab_webhook_receiver():
-    settings = frappe.get_single("GitLab Settings")
-    
-    try:
-        expected_secret = get_decrypted_password(
-            "GitLab Settings", "GitLab Settings", "webhook_secret"
-        )
-    except Exception:
-        expected_secret = None
-
-    if expected_secret:
-        incoming_token = frappe.request.headers.get("X-Gitlab-Token", "")
-        if incoming_token != expected_secret:
-            frappe.response.http_status_code = 401
-            return {"error": "Unauthorized"}
+    if not _webhook_token_is_valid():
+        frappe.response.http_status_code = 401
+        return {"error": "Unauthorized"}
 
     try:
         payload = json.loads(frappe.request.data)
@@ -1727,6 +1866,8 @@ def sync_gitlab_releases():
 		# one unreachable project (timeout, 404, expired token) must not stop the others
 		try:
 			releases = get_releases_for_project(project.project_id)
+		except BaseTimeoutException:
+			raise
 		except Exception:
 			frappe.log_error(frappe.get_traceback(), f"GitLab Release Sync Error - {project.name}")
 			continue
@@ -1735,6 +1876,8 @@ def sync_gitlab_releases():
 			frappe.db.savepoint("gitlab_release_sync")
 			try:
 				upsert_release(project.name, release)
+			except BaseTimeoutException:
+				raise
 			except Exception:
 				frappe.db.rollback(save_point="gitlab_release_sync")
 				frappe.log_error(frappe.get_traceback(), f"GitLab Release Sync Error - {project.name}")

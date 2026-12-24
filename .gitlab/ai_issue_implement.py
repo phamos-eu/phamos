@@ -683,6 +683,8 @@ def plan_requires_code(plan):
     """
     if files_to_change(plan):
         return True
+    if re.search(r"(?i)no code change", plan or ""):
+        return False
     return bool(re.search(
         r"(?im)^#{0,3}[ \t]*(?:\d+\.[ \t]*)?(?:which files we change|files to change)\b",
         plan or "",
@@ -1411,8 +1413,7 @@ def push_change(gl, issue, change, *, branch=None, read_ref=None, start=None):
 
 def system_prompt():
     return (
-        analysis().role_preamble("senior-developer")
-        + "The senior developer implements the approved plan and writes the tests that prove it. "
+        "You implement the approved plan and write the tests that prove it. "
         + "This merge request is the change and the tests, nothing else. "
         + "You implement one approved plan for this custom app. The plan is already "
         + "approved: do not present a design and wait. Do not hand this work to another role. You do not merge. "
@@ -1447,7 +1448,7 @@ def system_prompt():
         + "or an empty case when the plan has one. "
         + "Every path under Files to change in the plan is one of these files. "
         + "When that list names a .vue, .js or .html page, that file gets the control "
-        + "section 2 describes. Do not stop after the new Python file. "
+        + "the plan describes. Do not stop after the new Python file. "
         + "For a file that already exists, send edits. old is a short exact copy from the excerpt. "
         + "new is only the replacement. Do not send the rest of the file. "
         + "For a file that does not exist yet, send content, the whole new file. "

@@ -190,12 +190,7 @@ doctype_js = {
 
 doctype_list_js = {
     "Accounting Receipt": "public/js/accounting_receipt_list.js",
-    "Event": "public/js/event_list.js",
     "Monthly Implementation Summary": "public/js/monthly_implementation_summary_list.js",
-}
-
-doctype_calendar_js = {
-    "Employee Availability": "public/js/employee_availability_calendar.js",
 }
 
 override_doctype_class = {
@@ -335,6 +330,7 @@ after_install = [
 	"phamos.setup.ops_inbox.ensure_ops_inbox_setup",
 	"phamos.cockpits.setup.after_install",  # Cockpit Settings defaults: colours, glow (#1933)
 	"phamos.configurator.setup.after_install",  # the starting devices of "Hardware and devices" (#2341)
+	"phamos.setup.timesheet_activity_type.after_install",  # Fallback Activity Type "Execution" (#2409)
 ]
 
 after_migrate = [
@@ -354,6 +350,9 @@ after_migrate = [
 	"phamos.setup.implementation_cockpit.after_migrate",  # Implementation Cockpit role (#1671)
 	"phamos.setup.issue_chat_card.after_migrate",  # fields on the Issue chat's card (#2234)
 	"phamos.configurator.setup.after_migrate",  # follow-up consent on Lead, Lead Source "Configurator" (#2247)
+	"phamos.setup.timesheet_working_mode.after_migrate",  # Working Mode on the Timesheet row (#2408)
+	"phamos.setup.activity_cost_privacy.after_migrate",  # costing rates: permlevel 1, Activity Cost for HR/Accounts (#2411)
+	"phamos.setup.employee_supplier.ensure_employee_supplier_field",  # Supplier on Employee (#2296)
 ]
 
 # Uninstallation
@@ -393,6 +392,7 @@ permission_query_conditions = {
 	# trainers see only the Issue Assistant's skills (#2225)
 	"AI Skill": "phamos.ai_agents.permissions.ai_skill_query",
 	"AI Agent Run": "phamos.ai_agents.permissions.ai_agent_run_query",
+	"Calendar Access Request": "phamos.mailcow_integration.doctype.calendar_access_request.calendar_access_request.get_permission_query_conditions",
 }
 
 has_permission = {
@@ -405,6 +405,7 @@ has_permission = {
 	"Version": "phamos.cockpits.permissions.version_has_permission",
 	"AI Skill": "phamos.ai_agents.permissions.ai_skill_has_permission",
 	"AI Agent Run": "phamos.ai_agents.permissions.ai_agent_run_has_permission",
+	"Calendar Access Request": "phamos.mailcow_integration.doctype.calendar_access_request.calendar_access_request.has_permission",
 }
 
 # DocType Class
@@ -431,6 +432,16 @@ has_permission = {
 raven_document_link_override = "phamos.api.issue_chat.document_link"
 
 doc_events = {
+	# Ophice channel spaces (#2415): deleting a Raven channel frees the spaces that show it.
+	"Raven Channel": {
+		"validate": "phamos.api.issue_chat.guard_receipt_channel",
+		"on_trash": "phamos.api.ophice_channel.on_channel_trash",
+	},
+	# Ophice's fog of war (#2090): what someone has discovered goes when they leave.
+	"User": {
+		"on_update": "phamos.api.ophice_fog.on_user_update",
+		"on_trash": "phamos.api.ophice_fog.on_user_trash",
+	},
 	# Configurator follow-ups (#1787): Sent may start the chain, Won / Lost / Cancelled end it.
 	"Implementation Configuration": {
 		"on_update": "phamos.configurator.followups.engine.on_configuration_update",
@@ -482,8 +493,15 @@ doc_events = {
             "phamos.web_profile.mirror.push_to_profiles",
             # the team chat's members follow the team (#1978)
             "phamos.cockpits.team_chat.on_team_update",
+            # its Ophice spaces' owners follow the lead and co-lead (#2436)
+            "phamos.api.ophice_spaces.on_record_update",
+            # who sees the team's calendar follows its members (#2482)
+            "phamos.api.group_calendars.on_record_update",
         ],
-        "on_trash": "phamos.events.team_daily_schedule.cleanup_events_on_parent_trash"
+        "on_trash": [
+            "phamos.events.team_daily_schedule.cleanup_events_on_parent_trash",
+            "phamos.api.group_calendars.on_record_trash",
+        ],
     },
     # a team's chat is for the team's people only (#1978)
     "Raven Channel Member": {
@@ -532,6 +550,10 @@ doc_events = {
 			"phamos.events.raven_bot.handle_lead_option_reply",
 			# staff address the Issue Assistant in an Issue chat (#2116)
 			"phamos.ai_agents.agents.issue_chat_answer.on_raven_message",
+			# channel spaces on the Ophice map: a channel's messages to the map
+			"phamos.api.ophice_channel.on_raven_message",
+			# test people answer in a cockpit chat (local trials only, site config)
+			"phamos.cockpits.cockpit_chat.on_raven_message",
 		],
 	},
     "Account": {"on_update": "phamos.accounting.expense_accounts.clear_account_cache"},
@@ -540,7 +562,9 @@ doc_events = {
         "after_insert": [
             "phamos.phamos.doctype.accounting_receipt.accounting_receipt.sync_attachment_from_files",
             "phamos.phamos.doctype.accounting_receipt.mistral_pdf.run_auto_extract_if_attachment",
-        ]
+        ],
+        # Status changes show up in the receipt's chat; Paid / Cancelled archive it (#2300).
+        "on_update": "phamos.api.issue_chat.on_record_update",
     },
     "Timesheet": {
         # MIS of the running month fills up as timesheets are saved (draft), submitted or cancelled
@@ -609,6 +633,8 @@ doc_events = {
             "phamos.web_profile.mirror.push_to_profiles",
             # direct edits of agreed plan values wait for the customer's confirmation (#1971)
             "phamos.phamos.doctype.implementation_change.implementation_change.record_direct_edits",
+            # its Ophice spaces' owners follow the account manager (#2436)
+            "phamos.api.ophice_spaces.on_record_update",
         ],
     },
     "Implementation Release": {
@@ -618,12 +644,20 @@ doc_events = {
         "on_update": "phamos.phamos.doctype.implementation_change.implementation_change.record_direct_edits",
         "after_insert": "phamos.phamos.doctype.implementation_change.implementation_change.record_feature_added",
     },
+    # Activity Cost from the contract that applies today, while the switch is on (#2411)
+    "Employment Contract": {
+        "on_submit": "phamos.phamos.activity_cost.on_contract_change",
+        "on_cancel": "phamos.phamos.activity_cost.on_contract_change",
+        "on_update_after_submit": "phamos.phamos.activity_cost.on_contract_change",
+    },
     # Mirror facts onto the Web Profiles (phamos/phamos#1492).
     "Employee": {
         "on_update": [
             "phamos.web_profile.mirror.push_to_profiles",
             # Employment Contract: a leaver's open contract ends on the relieving date (#1596)
             "phamos.phamos.doctype.employment_contract.employment_contract.cap_contracts_at_relieving_date",
+            # the calendars of their team and department (#2482)
+            "phamos.api.group_calendars.on_employee_update",
         ]
     },
     "Contact": {"on_update": "phamos.web_profile.mirror.push_to_profiles"},
@@ -639,10 +673,20 @@ doc_events = {
             "phamos.web_profile.mirror.push_to_profiles",
             # Event Schedule (phamos/setup/event_schedule.py, #1949), synced like Team's.
             "phamos.events.team_daily_schedule.sync_events_from_parent",
+            "phamos.api.group_calendars.on_record_update",
         ],
-        "validate": "phamos.events.team_daily_schedule.validate_schedule_rows",
-        "on_trash": "phamos.events.team_daily_schedule.cleanup_events_on_parent_trash",
+        "validate": [
+            "phamos.events.team_daily_schedule.validate_schedule_rows",
+            "phamos.api.group_calendars.check_mailbox",
+        ],
+        "on_trash": [
+            "phamos.events.team_daily_schedule.cleanup_events_on_parent_trash",
+            "phamos.api.group_calendars.on_record_trash",
+        ],
     },
+    # Shared calendar (#2482): a mailbox that is connected now can share, or be shared with
+    "Mailcow DAV Password": {"on_update": "phamos.api.group_calendars.on_connection_update"},
+    "Mailcow Settings": {"on_update": "phamos.api.calendar_access.on_settings_update"},
     "Implementation Module": {"on_update": "phamos.web_profile.mirror.push_to_profiles"},
     "Interview Feedback": {
         "on_update": "phamos.phamos.hr.interview_summary.trigger_interview_summary",
@@ -657,10 +701,12 @@ doc_events = {
         "on_change": "phamos.cockpits.timer_hooks.on_change",
         "on_trash": "phamos.cockpits.timer_hooks.on_trash",
         "on_submit": [
+            "phamos.cockpits.timer_hooks.count_on_todo",  # the ToDo's actual minutes (#2495)
             "phamos.gitlab_integration.gitlab_utils.sync_touch_time_on_timesheet_change",
             "phamos.gitlab_integration.gitlab_utils.sync_cycle_time_start_on_timesheet_change",
         ],
         "on_cancel": [
+            "phamos.cockpits.timer_hooks.count_on_todo",
             "phamos.gitlab_integration.gitlab_utils.sync_touch_time_on_timesheet_change",
             "phamos.gitlab_integration.gitlab_utils.sync_cycle_time_start_on_timesheet_change",
         ],
@@ -738,8 +784,15 @@ scheduler_events = {
         "phamos.marketing.billing.sync_payment_status",
         # Employment Contract: Upcoming -> Active -> Expired as dates pass (#1596)
         "phamos.phamos.doctype.employment_contract.employment_contract.update_contract_statuses",
+        # Activity Cost follows contracts that start or end, while the switch is on (#2411)
+        "phamos.phamos.activity_cost.daily_sync",
         # Issue Assistant: runs nobody corrected become Accepted (#2225)
         "phamos.ai_agents.agents.issue_feedback.mark_accepted_daily",
+        # Shared calendar (#2480): busy times follow who joined and left; old requests are deleted
+        "phamos.api.calendar_access.update_busy_times",
+        # The calendars of teams and departments follow their members (#2482)
+        "phamos.api.calendar_access.update_member_shares",
+        "phamos.api.calendar_access.delete_decided_requests",
     ],
     "weekly": [
         # Personal Cockpit: checklists left behind by ToDos deleted without hooks (#1554)
@@ -751,6 +804,14 @@ scheduler_events = {
         "phamos.api.send_monthly_comment_summary"
     ],
     "cron": {
+        # Ophice (#2439): just after midnight, planned areas and spaces turn up and ended ones leave
+        # every open map, without a reload.
+        "1 0 * * *": [
+            "phamos.api.ophice_history.publish_day",
+            # Fog of war (#2487): the spaces that start today turn up in fog. A job of its own, so an
+            # error in it never keeps the maps from their update.
+            "phamos.api.ophice_fog.cover_starting_today",
+        ],
         # Configurator follow-ups (#1787): send what is due, remind, pause. Working days at 08:00, never at night.
         "0 8 * * 1-5": [
             "phamos.configurator.followups.engine.send_due_followups",
@@ -775,7 +836,7 @@ scheduler_events = {
         "*/5 * * * *": [
             "phamos.api.personal_focus.expire_focus_sessions",
         ],
-        # Ophice: burn encounter chats whose burn notice ran out, also for closed tabs (#2057).
+        # Ophice: keep (or burn) encounter chats whose countdown ran out, also for closed tabs (#2057).
         "* * * * *": [
             "phamos.api.ophice.burn_due_encounters",
         ],
@@ -798,6 +859,12 @@ before_tests = "phamos.install.before_tests"
 # override_whitelisted_methods = {
 #	"frappe.desk.doctype.event.event.get_events": "phamos.event.get_events"
 # }
+
+override_whitelisted_methods = {
+	# ERPNext's version reads Activity Cost without a permission check; the costing rate comes from
+	# salary, so users who may not read Activity Cost get 0 (#2411)
+	"erpnext.projects.doctype.timesheet.timesheet.get_activity_cost": "phamos.phamos.activity_cost.get_activity_cost",
+}
 #
 # each overriding function accepts a `data` argument;
 # generated from the base implementation of the doctype dashboard,
@@ -813,6 +880,7 @@ override_doctype_dashboards = {
     "Issue": "phamos.custom_scripts.custom_python.issue_dashboard.get_issue_dashboard_data",
     "Opportunity": "phamos.custom_scripts.custom_python.opportunity_dashboard.get_opportunity_dashboard_data",
     "Lead": "phamos.custom_scripts.custom_python.lead_dashboard.get_lead_dashboard_data",
+    "Supplier": "phamos.custom_scripts.custom_python.supplier_dashboard.get_supplier_dashboard_data",
 }
 
 # exempt linked doctypes from being automatically cancelled
@@ -870,6 +938,12 @@ user_data_fields = [
 	},
 	{"doctype": "Idea Writing Session", "filter_by": "user"},
 	{"doctype": "Idea Vote", "filter_by": "user"},
+	# Requests for more room on the Ophice map (#2438)
+	{"doctype": "Ophice Space Request", "filter_by": "requested_by", "redact_fields": ["reason", "decision_reason"]},
+	# Who asked whom for their calendar, and what was shared with them (#2480)
+	{"doctype": "Calendar Access Request", "filter_by": "requested_by", "redact_fields": ["reason"]},
+	{"doctype": "Calendar Access Request", "filter_by": "calendar", "redact_fields": ["reason"]},
+	{"doctype": "Mailcow DAV Share", "filter_by": "shared_with"},
 	# Phriend's rating questions and answers (#2014)
 	{"doctype": "Phriend Feedback", "filter_by": "user", "redact_fields": ["comment"]},
 	# Configurator follow-ups and their answers, by the prospect's address (#1787)

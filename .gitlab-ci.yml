@@ -60,15 +60,15 @@
 #   must set AI_ISSUE_POLL=true so the unit-test jobs do not run with it.
 #
 # ai_issue_plan
-#   For an open issue labelled "implementation plan", posts one planning step
-#   from the same checkout: what the code shows and one question, or a summary
-#   once the answers are enough. The label stays until a reply of "approved"
-#   on that summary, which posts the draft and replaces the label with
-#   plan-drafted. A comment on the issue starts the same job again. This does
-#   not write code. The job image already holds Frappe, ERPNext and HRMS on
-#   version-15. The script reads this app's major version and uses only the
-#   standard apps on that same version. Set AI_ISSUE_PLAN_ENABLED=false to
-#   turn the job off.
+#   For an open issue labelled "implementation plan", researches the bench
+#   (this app and the other apps on the same bench), then posts a plan:
+#   user story and acceptance criteria, a short summary, the files we change,
+#   and the decisions still open. The label stays until a reply of "approved",
+#   which replaces the label with plan-drafted. A comment on the issue starts
+#   the same job again. This does not write code. The job searches every site
+#   app already on the bench image. If another app already fulfills the
+#   request, the plan says no code change. Set AI_ISSUE_PLAN_ENABLED=false
+#   to turn the job off.
 #
 # ai_issue_implement
 #   For an open issue labelled plan-drafted, reads the draft plan and opens
@@ -274,6 +274,21 @@ unit_tests_1:
       phamos.tests.test_ai_playbook_prompt
       phamos.tests.test_party_account_settings
       phamos.tests.test_gitlab_issue_dashboard
+      phamos.tests.test_activity_cost
+      phamos.tests.test_shared_calendar
+      phamos.tests.test_calendar_edit
+      phamos.tests.test_calendar_access
+      phamos.tests.test_people_calendars
+      phamos.tests.test_group_calendars
+      phamos.tests.test_fake_sogo
+      phamos.tests.test_mailcow_sync_event
+      phamos.tests.test_ophice_loadtest
+      phamos.ophice.doctype.ophice_space.test_ophice_space
+      phamos.ophice.doctype.ophice_space.test_ophice_space_building
+      phamos.ophice.doctype.ophice_space_request.test_ophice_space_request
+      phamos.ophice.doctype.ophice_space.test_ophice_dates
+      phamos.ophice.doctype.ophice_space.test_ophice_space_background
+      phamos.tests.test_personal_receipts
 
 unit_tests_2:
   extends: .unit_tests
@@ -293,10 +308,13 @@ unit_tests_2:
       phamos.tests.test_web_page_editing
       phamos.phamos.doctype.timesheet_record.test_timesheet_record
       phamos.tests.test_accounting_receivables
+      phamos.phamos.doctype.accounting_receipt.test_data_extract
+      phamos.tests.test_employee_supplier
       phamos.tests.test_personal_ideas
       phamos.tests.test_idea_import
       phamos.tests.test_idea_votes
       phamos.tests.test_ophice
+      phamos.tests.test_calendar_endpoints
 
 tests_required:
   stage: test

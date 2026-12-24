@@ -20,6 +20,7 @@ not set them:
 	"ophice_dummies": [{"user": "chip-buddy@example.com", "x": 24, "y": 12}]
 """
 
+import functools
 import hashlib
 import html
 import json
@@ -36,6 +37,12 @@ from frappe import _
 from frappe.utils import add_to_date, escape_html, flt, get_datetime, now_datetime, strip_html
 
 from phamos.api import ophice_shapes as shapes
+from phamos.api import ophice_access as access
+from phamos.api import calendar_access
+from phamos.api import group_calendars
+from phamos.api import ophice_dates
+from phamos.api import ophice_fog
+from phamos.api import ophice_spaces
 from phamos.cockpits.settings import COCKPITS as _COCKPITS
 
 # One shared world for everyone; the frontend draws exactly this grid.
@@ -79,13 +86,18 @@ ENCOUNTER_DOCTYPE = "Ophice Encounter"
 MAX_MESSAGE_LENGTH = 2000
 MESSAGES_SHOWN = 100
 
-# Burn notice (#2057): after parting, the chat burns this many seconds later unless both save it.
-BURN_SECONDS = 60
+# After parting (#2057; PM, 2026-12-23): for this many seconds the two can burn the chat together;
+# then it is kept in their direct messages. As long as a meeting chat's grace time.
+BURN_SECONDS = 10 * 60
+# A chat that could not be moved to the direct messages waits this long for the next try.
+KEEP_RETRY_HOURS = 24
 EVENT_BURN_NOTICE = "ophice_burn_notice"
 EVENT_BURN_CANCEL = "ophice_burn_cancel"
-EVENT_SAVE_VOTE = "ophice_save_vote"
-EVENT_SAVED = "ophice_saved"
+EVENT_BURN_VOTE = "ophice_burn_vote"
+EVENT_KEPT = "ophice_kept"
 EVENT_BURNED = "ophice_burned"
+# What pages loaded before this change listen to; goes with save_encounter and burn_if_due.
+EVENT_SAVED_OLD = "ophice_saved"
 
 # Video call on encounter (#2059): a Jitsi room per encounter, joined muted with the camera off.
 # Site config: "ophice_jitsi_domain" (default meet.systemli.org), "ophice_video": 0 turns it off.
@@ -132,6 +144,10 @@ EVENT_AREA_MESSAGE = "ophice_area_message"
 EVENT_AREA_BATCHES = "ophice_area_batches"
 # Chat batches (#2066): one per meeting; grace time after the area empties, then a Keep/Burn vote.
 BATCH_DOCTYPE = "Ophice Chat Batch"
+# A batch people can still write in.
+RUNNING = ("Open", "Ending")
+# How often a request that lost a deadlock is run again (#2453).
+DEADLOCK_RETRIES = 2
 BATCH_GRACE_MINUTES = 10
 BATCH_VOTE_HOURS = 24
 BATCHES_SHOWN = 20
@@ -139,6 +155,8 @@ BATCHES_SHOWN = 20
 HIDE_KEY = "phamos_ophice_hide_details"
 # Cockpit spaces (#2076): stopping inside opens the cockpit, unless switched off (per user).
 AUTO_COCKPIT_KEY = "phamos_ophice_no_auto_cockpit"
+# The timer's menu reminds me of my timesheet timer (#2494), unless switched off (per user).
+TIMER_REMINDERS_KEY = "phamos_ophice_no_timer_reminders"
 RECENT_CHATS = 5
 # Which cockpit someone is in (#2065): a heartbeat from every cockpit tab while it is visible.
 COCKPIT_CACHE_KEY = "phamos_ophice_cockpits"
@@ -241,6 +259,25 @@ def _request_grid():
 	return cached[1]
 
 
+def _retry_deadlock(fn):
+	"""Run a request again when MariaDB picked it as the victim of a deadlock (#2453). By then its
+	whole transaction is undone, so the second run starts from scratch. Only for whitelisted
+	functions that do all their work in this one transaction. Raven's own push and realtime events
+	of a new message are not undone: nothing after the message insert may take a lock."""
+
+	@functools.wraps(fn)
+	def wrapper(*args, **kwargs):
+		for _attempt in range(DEADLOCK_RETRIES):
+			try:
+				return fn(*args, **kwargs)
+			except frappe.QueryDeadlockError:
+				# Also drops queued realtime events and releases the named locks (_lock_pair).
+				frappe.db.rollback()
+		return fn(*args, **kwargs)
+
+	return wrapper
+
+
 @frappe.whitelist(methods=["POST"])
 def set_grid(cols, rows):
 	"""Grow or shrink the walkable grid, for everyone (map editors only, #2089). Shrinking is
@@ -249,16 +286,30 @@ def set_grid(cols, rows):
 	(cmin, cmax), (rmin, rmax) = GRID_LIMITS
 	cols = max(cmin, min(cmax, frappe.utils.cint(cols)))
 	rows = max(rmin, min(rmax, frappe.utils.cint(rows)))
-	for area in _areas():
+	for area in _land_areas():
 		if area.x + area.width > cols + 1e-9 or area.y + area.height > rows + 1e-9:
 			frappe.throw(
 				_("The space {0} would be cut off. Move or shrink it first.").format(area.title),
 				title=_("Grid too small"),
 			)
+	for space in ophice_spaces.land_spaces():
+		if space.x + space.width > cols + ophice_spaces.EPS or space.y + space.height > rows + ophice_spaces.EPS:
+			frappe.throw(
+				_("The space {0} would be cut off. Move or shrink it first.").format(space.space_name),
+				title=_("Grid too small"),
+			)
+	_store_grid(cols, rows)
+	return {"cols": cols, "rows": rows}
+
+
+def _store_grid(cols, rows, after_commit=False):
+	"""Store the grid size and tell every map (also when a claimed space grows it, #2437: then
+	only after commit, so a failed claim doesn't show a bigger grid)."""
 	frappe.db.set_default(GRID_KEY, json.dumps({"cols": cols, "rows": rows}, separators=(",", ":")))
 	frappe.local.ophice_grid = None
-	_publish(EVENT_GRID, {"cols": cols, "rows": rows, "by": frappe.session.user})
-	return {"cols": cols, "rows": rows}
+	frappe.publish_realtime(
+		EVENT_GRID, {"cols": cols, "rows": rows, "by": frappe.session.user}, after_commit=after_commit
+	)
 
 
 def _clamp(value, cells):
@@ -333,6 +384,153 @@ def _online(exclude=None):
 def _publish(event, message):
 	# No user and no room: the site room, i.e. every System User's open cockpit tab.
 	frappe.publish_realtime(event, message, after_commit=False)
+
+
+# --- Regions (#2432): the map is cut into REGION_SIZE × REGION_SIZE tiles. Every open map tells the
+# server which tiles it shows (its view); get_space and get_regions send only the areas and chips of
+# those regions plus REGION_MARGIN around them, and moves and presence reach only the maps that show
+# them. Frappe's Socket.IO server has no handler for joining app-defined rooms (and its task rooms
+# take anyone, guests included), so the views are kept here and each message goes to its users.
+
+REGION_SIZE = 20
+REGION_MARGIN = 1
+VIEW_CACHE_KEY = "phamos_ophice_views"
+# A view the page has not refreshed for this long belongs to a closed tab: dropped on the next read.
+# The heartbeat refreshes it.
+VIEW_TTL = 5 * 60
+# Spaces every map gets wherever it looks: the start space (arrivals beam in there), the guest
+# space and Phriend's place (found by kind), and the cockpit spaces (which cockpits are placed).
+GLOBAL_AREA_KINDS = ("Start", "Guest", "Phriend", "Cockpit")
+
+
+def _region_of(x, y):
+	return int(max(0.0, x) // REGION_SIZE), int(max(0.0, y) // REGION_SIZE)
+
+
+def _regions_around(x0, y0, x1, y1):
+	"""The regions covering the tiles x0..x1, y0..y1, plus REGION_MARGIN around, inside the grid:
+	(rx0, ry0, rx1, ry1), both ends included."""
+	last_x, last_y = (_cols() - 1) // REGION_SIZE, (_rows() - 1) // REGION_SIZE
+	rx0, ry0 = _region_of(x0, y0)
+	rx1, ry1 = _region_of(x1, y1)
+	return (
+		min(last_x, max(0, rx0 - REGION_MARGIN)),
+		min(last_y, max(0, ry0 - REGION_MARGIN)),
+		min(last_x, rx1 + REGION_MARGIN),
+		min(last_y, ry1 + REGION_MARGIN),
+	)
+
+
+def _parse_view(view):
+	"""The regions of a view the page sent: {x0, y0, x1, y1} in tiles (a dict or JSON). None when
+	missing or broken, so the caller falls back to the regions around the chip."""
+	if isinstance(view, str):
+		try:
+			view = json.loads(view)
+		except ValueError:
+			return None
+	if not isinstance(view, dict):
+		return None
+	try:
+		x0, y0, x1, y1 = (float(view[k]) for k in ("x0", "y0", "x1", "y1"))
+	except (KeyError, TypeError, ValueError):
+		return None
+	if not all(math.isfinite(v) for v in (x0, y0, x1, y1)) or x1 < x0 or y1 < y0:
+		return None
+	return _regions_around(x0, y0, x1, y1)
+
+
+def _covers(rect, x, y):
+	rx, ry = _region_of(x, y)
+	return rect[0] <= rx <= rect[2] and rect[1] <= ry <= rect[3]
+
+
+def _area_near(rect, area):
+	"""The area's box overlaps the regions, or it is one every map needs."""
+	if area.kind in GLOBAL_AREA_KINDS:
+		return True
+	left, top = rect[0] * REGION_SIZE, rect[1] * REGION_SIZE
+	right, bottom = (rect[2] + 1) * REGION_SIZE, (rect[3] + 1) * REGION_SIZE
+	ax, ay = flt(area.x), flt(area.y)
+	return ax < right and ax + flt(area.width) > left and ay < bottom and ay + flt(area.height) > top
+
+
+def _store_view(user, rect):
+	frappe.cache.hset(VIEW_CACHE_KEY, user, {"rect": list(rect), "ts": time.time()})
+
+
+def _viewers():
+	"""{user: regions} of every open map; views of closed tabs are dropped on the way."""
+	now = time.time()
+	viewers = {}
+	for user, entry in (frappe.cache.hgetall(VIEW_CACHE_KEY) or {}).items():
+		user = frappe.safe_decode(user)
+		rect = entry.get("rect") if isinstance(entry, dict) else None
+		if not isinstance(rect, list) or len(rect) != 4 or now - entry.get("ts", 0) > VIEW_TTL:
+			frappe.cache.hdel(VIEW_CACHE_KEY, user)
+			continue
+		viewers[user] = tuple(rect)
+	return viewers
+
+
+def _publish_presence(chip):
+	"""A chip joined or is still here: to every map that shows its spot (not its own). Inside a
+	closed area only to the people who may enter it (#2442)."""
+	closed = access.closed_areas()
+	for viewer, rect in _viewers().items():
+		if (
+			viewer != chip["user"]
+			and _covers(rect, chip["x"], chip["y"])
+			and access.sees_spot(chip["x"], chip["y"], viewer, closed)
+		):
+			frappe.publish_realtime(EVENT_PRESENCE, chip, user=viewer, after_commit=False)
+
+
+def _publish_move(message, old, chip):
+	"""A chip moved from `old` (x, y) to the spot in `message`.
+
+	Maps that showed the old spot get the move: also the step out of their regions, after which
+	they drop the chip. Maps that only show the new spot have not had the chip yet: they get it
+	whole, as a presence, and its moves from then on. A step across a region border so reaches
+	the maps of both regions.
+
+	Inside a closed area (#2442) the chip is only for the people who may enter it: whoever saw it
+	outside gets `gone` when it steps in, and it turns up for them when it steps out again.
+	"""
+	closed = access.closed_areas()
+	for viewer, rect in _viewers().items():
+		if viewer == message["user"]:
+			continue
+		covers_new = _covers(rect, message["x"], message["y"])
+		saw_old = _covers(rect, *old) and (not closed or access.sees_spot(old[0], old[1], viewer, closed))
+		if not saw_old and not covers_new:
+			continue
+		sees_new = not closed or access.sees_spot(message["x"], message["y"], viewer, closed)
+		if saw_old:
+			frappe.publish_realtime(
+				EVENT_MOVE, message if sees_new else {"user": message["user"], "gone": 1}, user=viewer, after_commit=False
+			)
+		elif sees_new:
+			arrival = {**chip, "x": message["x"], "y": message["y"]}
+			if message.get("beam"):
+				arrival["beam"] = True
+			frappe.publish_realtime(EVENT_PRESENCE, arrival, user=viewer, after_commit=False)
+
+
+def _chips_near(rect, user):
+	"""The other chips in these regions: online ones and the away chips of closed pages."""
+	dummies = _dummies(user)
+	dummy_users = {d["user"] for d in dummies}
+	online = [c for c in _online(exclude=user) if c["user"] not in dummy_users]
+	present = dummy_users | {c["user"] for c in online} | {user}
+	chips = dummies + online + [c for c in _away_offline() if c["user"] not in present]
+	closed = access.closed_areas()
+	# Nobody inside an area closed to me (#2442).
+	return [c for c in chips if _covers(rect, c["x"], c["y"]) and access.sees_spot(c["x"], c["y"], user, closed)]
+
+
+def _areas_near(rect, user=None):
+	return [a for a in _public_areas(user) if _area_near(rect, a)]
 
 
 def _throttled():
@@ -453,45 +651,66 @@ def _present(user):
 
 
 @frappe.whitelist()
-def get_space():
-	"""The grid size, my chip (where it stands, or the spawn) and the other chips."""
+def get_space(view=None):
+	"""The grid size, my chip (where it stands, or the spawn), and the areas and other chips near
+	my view (#2432).
+
+	`view`: the tiles the page shows, {x0, y0, x1, y1}. Without it (the page does not know its view
+	before it knows where my chip stands) the regions around my chip; the page sends its real view
+	with get_regions once the map is drawn.
+	"""
 	_require_user()
 	user = frappe.session.user
-	dummies = _dummies(user)
-	dummy_users = {d["user"] for d in dummies}
-	online = [c for c in _online(exclude=user) if c["user"] not in dummy_users]
-	present = dummy_users | {c["user"] for c in online} | {user}
 	arriving = _arriving(user)
+	# Spaces read once for "where may I build / move" below (#2437).
+	space_rows = ophice_spaces.spaces()
+	# The fog (#2090), before the stored position changes: its first clear ground is around it.
+	fog = ophice_fog.for_page(space_rows)
 	if arriving:
 		# Came in: the chip lands in the start space.
 		position = _start_spot(user)
-		frappe.defaults.set_user_default(POSITION_KEY, json.dumps(position, separators=(",", ":")))
 	else:
 		stored = _stored_position() or _spawn()
 		position = _clear_spot(stored, user)
-		if position != stored:
-			frappe.defaults.set_user_default(POSITION_KEY, json.dumps(position, separators=(",", ":")))
+	# Never inside an area closed to me (#2442): it may have closed since I stood there.
+	spot = access.stop_at_edge(user, None, (position["x"], position["y"]), _cols(), _rows())
+	position = {"x": spot[0], "y": spot[1]}
+	if arriving or position != _stored_position():
+		frappe.defaults.set_user_default(POSITION_KEY, json.dumps(position, separators=(",", ":")))
 	# Every re-join beams in (PM, 2026-11-22): a reload too, at the spot it had. Not a second tab
 	# while the chip is already on the map. The others see it with my first heartbeat.
 	beam_in = arriving or not _present(user)
 	if beam_in:
 		frappe.cache.set_value(_beam_key(user), 1, expires_in_sec=60)
 	_touch(user)
+	rect = _parse_view(view) or _regions_around(position["x"], position["y"], position["x"], position["y"])
+	_store_view(user, rect)
+	calendars = calendar_access.shows_colleagues_calendars()
 	return {
 		"cols": _cols(),
 		"rows": _rows(),
 		"me": {**_chip(user, position), "cols": _cols(), "rows": _rows()},
 		"beam_in": beam_in,
-		"others": dummies + online + [c for c in _away_offline() if c["user"] not in present],
+		"others": _chips_near(rect, user),
+		# Which regions the areas and chips are of (#2432): the page asks for more when its view leaves them.
+		"regions": list(rect),
+		"region_size": REGION_SIZE,
 		"presence_ttl": PRESENCE_TTL,
 		# Meeting points set for me (or by me), e.g. after a reload.
 		"pins": _my_pins(user),
-		# Burn notices still running for me (#2057), e.g. after a reload.
+		# Chats I can still burn (#2057), e.g. after a reload.
 		"notices": _my_notices(user),
 		"background": _background().get("url") or "",
 		"background_layout": _background_layout(_background()),
 		"background_ratio": _background_ratio(_background()),
-		"areas": _areas(),
+		"areas": _areas_near(rect, user),
+		# Spaces with owners (#2436), and the default size of each type (Ophice Settings).
+		"spaces": ophice_spaces.public_spaces(),
+		"space_sizes": ophice_spaces.default_sizes(),
+		# Where I may build and which spaces I may move (#2437); whether I can still claim my own.
+		"buildable_spaces": ophice_spaces.buildable(user, rows=space_rows),
+		"movable_spaces": ophice_spaces.movable(user, rows=space_rows),
+		"can_claim_space": not ophice_spaces.personal_space_of(user),
 		# Everyone's flags (#2130), and how mine looks while it waits in the sidebar.
 		"flags": _flags(),
 		"flag_look": _my_flag_look(user),
@@ -499,9 +718,33 @@ def get_space():
 		"can_edit_map": can_edit_map(user),
 		# Cockpit spaces open their cockpit when I stop inside (#2076), unless I switched it off.
 		"auto_cockpit": _auto_cockpit(user),
+		# Whether the timer's menu reminds me of my timer (#2494).
+		"timer_reminders": _timer_reminders(user),
+		# Whether I can see calendars of colleagues here (#2481).
+		"calendars": calendars,
+		# The teams and departments with a calendar (#2482), for their spaces.
+		"group_calendars": group_calendars.by_record() if calendars else {},
 		# The pause after a stop before an encounter opens, in ms (#2303).
 		"encounter_delay": _encounter_delay(),
+		# Whether guests see my name and photo (#2443).
+		"name_to_guests": bool(names_shown_to_guests([user])),
+		"guests_open_floor": bool(frappe.db.get_single_value("Ophice Settings", "guests_open_floor")),
+		# The places I have been to (#2090), or None while the fog of war is off.
+		"fog": fog,
 	}
+
+
+@frappe.whitelist(methods=["POST"])
+def get_regions(view):
+	"""The map moved to other regions (#2432): its areas and other chips, and from now on the moves
+	there. `view`: the tiles the page shows, {x0, y0, x1, y1}."""
+	_require_user()
+	user = frappe.session.user
+	rect = _parse_view(view)
+	if not rect:
+		frappe.throw(_("Invalid view."))
+	_store_view(user, rect)
+	return {"regions": list(rect), "areas": _areas_near(rect, user), "others": _chips_near(rect, user)}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -509,7 +752,11 @@ def heartbeat(x, y):
 	"""I am here (join, and every few seconds while the page is open), standing at x, y."""
 	_require_user()
 	user = frappe.session.user
-	chip = _chip(user, {"x": _clamp(x, _cols()), "y": _clamp(y, _rows())})
+	entry = frappe.cache.hget(PRESENCE_CACHE_KEY, user)
+	old = (entry["x"], entry["y"]) if isinstance(entry, dict) else None
+	# Not into an area closed to me (#2442): the chip stays where it was, or is put outside.
+	spot = access.stop_at_edge(user, old, (_clamp(x, _cols()), _clamp(y, _rows())), _cols(), _rows())
+	chip = _chip(user, {"x": spot[0], "y": spot[1]})
 	# Just came in (#2072), or back after the chip had dropped off the map (sleep, lost
 	# connection): the others play the beam-in once, and so does my own page.
 	beam = bool(frappe.cache.get_value(_beam_key(user))) or not _present(user)
@@ -517,8 +764,19 @@ def heartbeat(x, y):
 	_touch(user)
 	if beam:
 		frappe.cache.delete_value(_beam_key(user))
-	_publish(EVENT_PRESENCE, {**chip, "beam": True} if beam else chip)
+	_keep_view(user, chip)
+	_publish_presence({**chip, "beam": True} if beam else chip)
 	return {**chip, "beam": True} if beam else chip
+
+
+def _keep_view(user, chip):
+	"""The page is still open: its view stays. A page from before #2432 never sends one; it gets
+	the regions around its chip, so it still sees the moves nearby."""
+	entry = frappe.cache.hget(VIEW_CACHE_KEY, user)
+	rect = entry.get("rect") if isinstance(entry, dict) else None
+	if not isinstance(rect, list) or len(rect) != 4:
+		rect = _regions_around(chip["x"], chip["y"], chip["x"], chip["y"])
+	_store_view(user, rect)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -533,7 +791,10 @@ def move(x, y, lift=0, beam=0):
 	entry = frappe.cache.hget(PRESENCE_CACHE_KEY, user)
 	if not isinstance(entry, dict):
 		return None
-	entry.update({"x": _clamp(x, _cols()), "y": _clamp(y, _rows()), "ts": time.time()})
+	old = (entry.get("x", 0.0), entry.get("y", 0.0))
+	# A closed area (#2442) stops the chip at its edge: it stays where it was.
+	spot = access.stop_at_edge(user, old, (_clamp(x, _cols()), _clamp(y, _rows())), _cols(), _rows())
+	entry.update({"x": spot[0], "y": spot[1], "ts": time.time()})
 	frappe.cache.hset(PRESENCE_CACHE_KEY, user, entry)
 	# Over the limit only the broadcast is dropped: the spot is kept, so the distance check of
 	# open_encounter sees where the chip stands (#2161).
@@ -544,7 +805,7 @@ def move(x, y, lift=0, beam=0):
 		message["lift"] = 1
 	if frappe.utils.cint(beam):
 		message["beam"] = 1
-	_publish(EVENT_MOVE, message)
+	_publish_move(message, old, {k: v for k, v in entry.items() if k != "ts"})
 	return message
 
 
@@ -560,10 +821,11 @@ def leave(x=None, y=None):
 	if x is not None and y is not None:
 		save_my_position(x, y)
 	frappe.cache.hdel(PRESENCE_CACHE_KEY, user)
+	frappe.cache.hdel(VIEW_CACHE_KEY, user)
 	status = _status_of(user)
 	if status and status["kind"] == "away":
 		# Away chips stay on the map, greyed out, so the others see when I am back.
-		_publish(EVENT_PRESENCE, {**_chip(user, _stored_position() or _spawn()), "offline": True})
+		_publish_presence({**_chip(user, _stored_position() or _spawn()), "offline": True})
 	else:
 		_publish(EVENT_LEAVE, {"user": user})
 	# Leaving the page is parting from everyone I was chatting with (#2057).
@@ -659,6 +921,7 @@ def remove_meeting_pin():
 
 
 @frappe.whitelist(methods=["POST"])
+@_retry_deadlock
 def save_my_position(x, y):
 	"""Remember where my chip stands; values outside the grid are moved onto its edge."""
 	_require_user()
@@ -1113,6 +1376,10 @@ def _set_background(value):
 		value["grid"] = _grid_from_box(*_cover_box(_background_ratio(value) or cols / rows, cols, rows))
 		value["zoom"] = 1.0
 	frappe.db.set_default(BACKGROUND_KEY, json.dumps(value, separators=(",", ":")) if value else "")
+	# The map's background is the Office space's (#2433): its record says so too.
+	office = ophice_spaces.office()
+	if office:
+		frappe.db.set_value(ophice_spaces.SPACE_DOCTYPE, office, "background_image", value.get("url") or None)
 	if previous and previous != value.get("file") and frappe.db.exists("File", previous):
 		frappe.delete_doc("File", previous, ignore_permissions=True, delete_permanently=True)
 	_publish(
@@ -1129,6 +1396,14 @@ def _set_background(value):
 def _store_background(content, filename):
 	"""Check that the bytes are a real image of an allowed format, save them as a public File and
 	make it the background. Returns the URL."""
+	file_doc, (width, height) = _image_file(content, filename)
+	# The ratio places the image in grid tiles (#2089).
+	_set_background({"url": file_doc.file_url, "file": file_doc.name, "ratio": round(width / height, 6) if height else None})
+	return file_doc.file_url
+
+
+def _image_file(content, filename, attach=None):
+	"""A public File from the bytes, if they are a real image of an allowed format, and its size."""
 	from io import BytesIO
 
 	from PIL import Image, UnidentifiedImageError
@@ -1156,11 +1431,11 @@ def _store_background(content, filename):
 			# Public: every Ophice user loads it as a CSS background (see "Verify before production").
 			"is_private": 0,
 			"folder": "Home",
+			# A space's own image belongs to the space (#2433): only its own File is ever removed.
+			**(attach or {}),
 		}
 	).insert(ignore_permissions=True)
-	# The ratio places the image in grid tiles (#2089).
-	_set_background({"url": file_doc.file_url, "file": file_doc.name, "ratio": round(width / height, 6) if height else None})
-	return file_doc.file_url
+	return file_doc, (width, height)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -1219,20 +1494,20 @@ def _pair_key(user_a, user_b):
 
 
 def _open_encounter_name(pair_key, for_update=False):
-	# Open or Parting: the record exists only until it is saved or burned. `for_update` is a
+	# Open or Parting: the record exists only until it is kept or burned. `for_update` is a
 	# locking read: it sees a row another request committed after this transaction began.
 	return frappe.db.get_value(ENCOUNTER_DOCTYPE, {"pair_key": pair_key}, "name", for_update=for_update)
 
 
 ENCOUNTER_FIELDS = [
-	"name", "user_a", "user_b", "status", "raven_channel", "jitsi_room", "burn_at", "saved_by_a", "saved_by_b"
+	"name", "user_a", "user_b", "status", "raven_channel", "jitsi_room", "burn_at", "burn_by_a", "burn_by_b"
 ]
 
 
 def _require_party(encounter, statuses=("Open",), for_update=False):
 	"""The encounter, if the session user is one of its two people and it is in one of `statuses`.
 
-	A saved or burned encounter no longer exists: "This chat has ended." `for_update` reads the
+	A kept or burned encounter no longer exists: "This chat has ended." `for_update` reads the
 	latest committed row (see open_encounter).
 	"""
 	doc = frappe.db.get_value(ENCOUNTER_DOCTYPE, encounter, ENCOUNTER_FIELDS, as_dict=True, for_update=for_update)
@@ -1349,6 +1624,11 @@ def open_encounter(with_user):
 	if not isinstance(with_user, str) or with_user == me or not frappe.db.get_value("User", with_user, "enabled"):
 		frappe.throw(_("Nobody to chat with here."))
 	mine, theirs = _position_of(me), _position_of(with_user)
+	# Not across the wall of a closed area (#2442): either of us standing where the other may not
+	# go. Asked first, so the answer says nothing about where someone inside stands.
+	closed = access.closed_areas()
+	if theirs and (not access.sees_spot(*theirs, me, closed) or (mine and not access.sees_spot(*mine, with_user, closed))):
+		frappe.throw(_("Nobody to chat with here."))
 	if not theirs:
 		# Reloading or gone (#2161): standing next to them is not the problem. No name: `with_user`
 		# comes from the caller, and the reply must not turn any e-mail address into a full name.
@@ -1368,7 +1648,7 @@ def open_encounter(with_user):
 	# A locking read: it sees what the other request committed while this one waited.
 	name = _open_encounter_name(pair_key, for_update=True)
 	if name:
-		# Met again while the burn notice ran: the chat goes on.
+		# Met again while the countdown ran: the chat goes on.
 		_cancel_burn(_require_party(name, ("Open", "Parting"), for_update=True))
 	else:
 		user_a, user_b = sorted((me, with_user))
@@ -1400,6 +1680,8 @@ def open_encounter(with_user):
 			name = doc.name
 	# Locking read again: this transaction's snapshot may predate the other page's commit.
 	payload = _encounter_payload(_require_party(name, for_update=True))
+	# Now they have met (#2485): the fog hides neither from the other any more.
+	ophice_fog.meet(me, with_user)
 	# Chats start on a key press now (standing next to someone), not by walking past: tell the
 	# other page, so its bubble opens without a key press there.
 	frappe.publish_realtime(EVENT_STARTED, {"encounter": name, "with": me}, user=with_user, after_commit=True)
@@ -1416,6 +1698,9 @@ def send_encounter_message(encounter, text):
 		frappe.throw(_("Write something first."))
 	if len(text) > MAX_MESSAGE_LENGTH:
 		frappe.throw(_("A message can be at most {0} characters.").format(MAX_MESSAGE_LENGTH))
+	# Not while the other page parts: it would remove a chat it still sees as empty (#2057).
+	_locked(doc)
+	doc = _require_party(encounter, for_update=True)
 	# The party check above is the permission: the sender is a member of this private channel.
 	message = frappe.get_doc(
 		{
@@ -1463,24 +1748,25 @@ def dummy_reply(encounter, dummy):
 		pass
 
 
-# --- Burn notice, save, burn (#2057).
+# --- Keep or burn (#2057; PM, 2026-12-23: kept unless both burn it).
 #
-# Parting starts a countdown (status Parting, burn_at). Meeting again cancels it. When both press
-# Save, the messages move into the two people's Raven DM; otherwise the channel and its messages
-# are deleted for good when the countdown ends (the page asks at zero; burn_due_encounters runs
-# every minute for closed tabs). Either way the encounter record itself is deleted.
+# Parting starts a countdown (status Parting, burn_at). Meeting again cancels it. While it runs, the
+# two can burn the chat: when both say so, the channel and its messages are deleted for good. One
+# "Keep", or the end of the countdown, keeps it: the messages move into the two people's Raven DM
+# (the page asks at zero; burn_due_encounters runs every minute for closed tabs). Either way the
+# encounter record itself is deleted.
 
 
-def _saved_flags(doc, user):
-	"""(I saved, they saved) from `user`'s point of view."""
+def _burn_flags(doc, user):
+	"""(I want to burn it, they want to burn it) from `user`'s point of view."""
 	if user == doc.user_a:
-		return bool(doc.saved_by_a), bool(doc.saved_by_b)
-	return bool(doc.saved_by_b), bool(doc.saved_by_a)
+		return bool(doc.burn_by_a), bool(doc.burn_by_b)
+	return bool(doc.burn_by_b), bool(doc.burn_by_a)
 
 
 def _notice_for(doc, user):
 	peer = doc.user_b if user == doc.user_a else doc.user_a
-	saved_me, saved_peer = _saved_flags(doc, user)
+	burn_me, burn_peer = _burn_flags(doc, user)
 	full_name, user_image = frappe.db.get_value("User", peer, ["full_name", "user_image"]) or ("", "")
 	return {
 		"encounter": doc.name,
@@ -1489,8 +1775,9 @@ def _notice_for(doc, user):
 		"user_image": user_image or "",
 		# Seconds, not a timestamp: browser and server clocks need not agree.
 		"burn_in": max(0, round((get_datetime(doc.burn_at) - now_datetime()).total_seconds(), 1)),
-		"saved_by_me": saved_me,
-		"saved_by_peer": saved_peer,
+		"total": BURN_SECONDS,
+		"burn_by_me": burn_me,
+		"burn_by_peer": burn_peer,
 	}
 
 
@@ -1505,9 +1792,14 @@ def _publish_both(doc, event, message):
 
 
 def _has_messages(doc):
+	if not doc.raven_channel:
+		return False
+	filters = {"channel_id": doc.raven_channel, "message_type": ("!=", "System")}
+	# "Empty" means it gets deleted: ask again with a locking read, which also sees a message
+	# committed after this transaction began.
 	return bool(
-		doc.raven_channel
-		and frappe.db.exists("Raven Message", {"channel_id": doc.raven_channel, "message_type": ("!=", "System")})
+		frappe.db.exists("Raven Message", filters)
+		or frappe.db.get_value("Raven Message", filters, "name", order_by=None, for_update=True)
 	)
 
 
@@ -1522,10 +1814,10 @@ def _start_parting(doc):
 	frappe.db.set_value(
 		ENCOUNTER_DOCTYPE,
 		doc.name,
-		{"status": "Parting", "burn_at": burn_at, "saved_by_a": 0, "saved_by_b": 0},
+		{"status": "Parting", "burn_at": burn_at, "burn_by_a": 0, "burn_by_b": 0},
 		update_modified=False,
 	)
-	doc.update({"status": "Parting", "burn_at": burn_at, "saved_by_a": 0, "saved_by_b": 0})
+	doc.update({"status": "Parting", "burn_at": burn_at, "burn_by_a": 0, "burn_by_b": 0})
 	_publish_notice(doc)
 
 
@@ -1535,7 +1827,7 @@ def _cancel_burn(doc):
 	frappe.db.set_value(
 		ENCOUNTER_DOCTYPE,
 		doc.name,
-		{"status": "Open", "burn_at": None, "saved_by_a": 0, "saved_by_b": 0},
+		{"status": "Open", "burn_at": None, "burn_by_a": 0, "burn_by_b": 0},
 		update_modified=False,
 	)
 	_publish_both(doc, EVENT_BURN_CANCEL, {"encounter": doc.name})
@@ -1574,15 +1866,46 @@ def _burn(doc, silent=False):
 		_publish_both(doc, EVENT_BURNED, {"encounter": doc.name})
 
 
-def _save(doc):
-	"""Both said save: move the messages into the two people's Raven DM, unchanged (sender, time,
-	files, reactions) and without notifying anyone again; then drop the temporary channel."""
+def _up_to_date(dm_channel, users):
+	"""Who of them is on the map and has read their DM so far: for them the messages about to move
+	in are not news. Someone who left may have missed the last ones: those stay unread."""
+	from phamos.api.issue_chat import _raven_user
+
+	read = []
+	for user in users:
+		member = frappe.db.get_value(
+			"Raven Channel Member",
+			{"channel_id": dm_channel, "user_id": _raven_user(user)},
+			["name", "last_visit"],
+			as_dict=True,
+		)
+		if not member or not _present(user):
+			continue
+		unread = {"channel_id": dm_channel, "message_type": ("!=", "System")}
+		if member.last_visit:
+			unread["creation"] = (">", member.last_visit)
+		if not frappe.db.exists("Raven Message", unread):
+			read.append(member.name)
+	return read
+
+
+def _keep(doc):
+	"""Move the messages into the two people's Raven DM, unchanged (sender, time, files,
+	reactions) and without notifying anyone again; then drop the temporary channel."""
 	from raven.api.raven_channel import create_direct_message_channel
 
 	peer = _peer(doc)
 	dm_channel = create_direct_message_channel(peer)
-	messages = frappe.get_all(
-		"Raven Message", filters={"channel_id": doc.raven_channel}, fields=["name", "creation"], order_by="creation"
+	read = _up_to_date(dm_channel, (doc.user_a, doc.user_b))
+	# A locking read, so none is missed: Raven deletes what is left in the channel along with it.
+	message = frappe.qb.DocType("Raven Message")
+	messages = (
+		frappe.qb.from_(message)
+		.select(message.name, message.creation)
+		.where(message.channel_id == doc.raven_channel)
+		.orderby(message.creation)
+		.for_update()
+		.run(as_dict=True)
 	)
 	names = [m.name for m in messages]
 	if names:
@@ -1596,12 +1919,42 @@ def _save(doc):
 		if not current or get_datetime(current) < get_datetime(latest):
 			frappe.db.set_value("Raven Channel", dm_channel, "last_message_timestamp", latest, update_modified=False)
 		_reindex_messages(names)
+	for member in read:
+		frappe.db.set_value("Raven Channel Member", member, "last_visit", now_datetime(), update_modified=False)
 	# The temporary channel is empty now; Raven's on_trash removes its members.
 	if frappe.db.exists("Raven Channel", doc.raven_channel):
 		_delete_permanently("Raven Channel", doc.raven_channel)
 	_delete_permanently(ENCOUNTER_DOCTYPE, doc.name)
-	_publish_both(doc, EVENT_SAVED, {"encounter": doc.name, "dm_channel": dm_channel})
+	for event in (EVENT_KEPT, EVENT_SAVED_OLD):
+		_publish_both(doc, event, {"encounter": doc.name, "dm_channel": dm_channel})
 	return dm_channel
+
+
+def _postpone(doc, burn_at):
+	"""Kept, but not moved yet: the scheduler tries at `burn_at`. An earlier "Burn" no longer counts,
+	or the other person's "Burn" could still delete a chat that was decided to stay."""
+	frappe.db.set_value(
+		ENCOUNTER_DOCTYPE,
+		doc.name,
+		{"burn_at": burn_at, "burn_by_a": 0, "burn_by_b": 0},
+		update_modified=False,
+	)
+
+
+def _keep_from_page(doc):
+	"""Keep, asked by one of the two. If it can't be moved from their side (they lost the Raven
+	role, a deadlock), it stays kept and the scheduler moves it within a minute, or logs why not."""
+	frappe.db.savepoint("ophice_keep")
+	try:
+		return _keep(doc)
+	except Exception as e:
+		# After a deadlock MariaDB has undone the whole transaction, the savepoint too. The pair's
+		# lock is still ours either way.
+		if not isinstance(e, frappe.QueryDeadlockError):
+			frappe.db.rollback(save_point="ophice_keep")
+		frappe.clear_messages()
+		_postpone(doc, now_datetime())
+		return None
 
 
 def _reindex_messages(names):
@@ -1614,7 +1967,7 @@ def _reindex_messages(names):
 			search.index_doc("Raven Message", name)
 	except Exception:  # noqa: BLE001
 		# No index on this site (or another Raven version): search catches up on its next
-		# rebuild. Saving the chat must not fail because of the search index.
+		# rebuild. Keeping the chat must not fail because of the search index.
 		pass
 
 
@@ -1638,7 +1991,7 @@ def _locked(doc):
 
 @frappe.whitelist(methods=["POST"])
 def part_encounter(encounter):
-	"""The two chips walked apart: start the burn notice (both pages call this; once is enough)."""
+	"""The two chips walked apart: start the countdown (both pages call this; once is enough)."""
 	_require_user()
 	doc = _locked(_require_party(encounter, ("Open", "Parting")))
 	if not doc:
@@ -1651,95 +2004,141 @@ def part_encounter(encounter):
 
 
 @frappe.whitelist(methods=["POST"])
-def save_encounter(encounter):
-	"""I want to keep this chat. Saved for real only when the other person says so too."""
+def answer_burn(encounter, burn):
+	"""Burn the chat I just had, or keep it. Burned only when both say so; one "Keep" settles it."""
 	_require_user()
-	# When both press Save at the same moment, the second waits for the first and then sees its
-	# flag, so one of the two requests does the save (review of the release). The pair's lock
-	# keeps a burn from the other page or the scheduler out meanwhile (#2161).
+	# When both answer at the same moment, the second waits for the first and then sees its flag.
+	# The pair's lock keeps the other page and the scheduler out meanwhile (#2161).
 	_locked(_require_party(encounter, ("Parting",)))
 	doc = _require_party(encounter, ("Parting",), for_update=True)
-	field = "saved_by_a" if frappe.session.user == doc.user_a else "saved_by_b"
+	if not frappe.utils.cint(burn):
+		return {"state": "kept", "dm_channel": _keep_from_page(doc)}
+	field = "burn_by_a" if frappe.session.user == doc.user_a else "burn_by_b"
 	frappe.db.set_value(ENCOUNTER_DOCTYPE, doc.name, field, 1, update_modified=False)
 	doc[field] = 1
-	if doc.saved_by_a and doc.saved_by_b:
-		return {"saved": True, "dm_channel": _save(doc)}
-	_publish_notice(doc, EVENT_SAVE_VOTE)
+	if doc.burn_by_a and doc.burn_by_b:
+		_burn(doc)
+		return {"state": "burned"}
+	_publish_notice(doc, EVENT_BURN_VOTE)
 	peer = _peer(doc)
 	if peer in _dummy_users() and frappe.session.user not in _dummy_users():
-		# A test dummy agrees, so the save path can be tried alone.
+		# A test dummy agrees, so burning can be tried alone.
 		frappe.enqueue(
-			"phamos.api.ophice.dummy_save", queue="short", enqueue_after_commit=True, encounter=doc.name, dummy=peer
+			"phamos.api.ophice.dummy_burn", queue="short", enqueue_after_commit=True, encounter=doc.name, dummy=peer
 		)
-	return {"saved": False}
+	return {"state": "asked"}
 
 
-def dummy_save(encounter, dummy):
-	"""Background job: a test dummy (site config only) also presses Save."""
+def dummy_burn(encounter, dummy):
+	"""Background job: a test dummy (site config only) also says Burn."""
 	if dummy not in _dummy_users():
 		return
 	time.sleep(DUMMY_REPLY_DELAY)
 	frappe.set_user(dummy)
 	try:
-		save_encounter(encounter)
+		answer_burn(encounter, 1)
 	except frappe.ValidationError:
-		pass  # burned or met again meanwhile
+		pass  # kept or met again meanwhile
+
+
+@frappe.whitelist(methods=["POST"])
+def finish_if_due(encounter):
+	"""The countdown on the page reached zero: keep the chat now, unless they met again.
+
+	`state` says what became of it ("kept" or "burned") when this call settled it. Without it the
+	chat was settled before: the page then says nothing, it may have missed which way."""
+	_require_user()
+	doc = frappe.db.get_value(ENCOUNTER_DOCTYPE, encounter, ENCOUNTER_FIELDS, as_dict=True)
+	if not doc or frappe.session.user not in (doc.user_a, doc.user_b):
+		return {"done": True}
+	# Both pages reach zero at the same moment: the second finds it gone (#2161).
+	doc = _locked(doc)
+	if not doc:
+		return {"done": True}
+	# One second of slack for the page's clock.
+	if doc.status == "Parting" and get_datetime(doc.burn_at) <= add_to_date(now_datetime(), seconds=1):
+		return {"done": True, "state": _finish(doc)}
+	return {"done": False}
+
+
+# Pages loaded before this change (#2057) still show "Save" and call these two until they are
+# reloaded. Neither deletes a chat unless both answered "Burn". Remove them in a later release.
+
+
+@frappe.whitelist(methods=["POST"])
+def save_encounter(encounter):
+	"""An old page's "Save": keep the chat."""
+	return {"saved": True, "dm_channel": answer_burn(encounter, 0)["dm_channel"]}
 
 
 @frappe.whitelist(methods=["POST"])
 def burn_if_due(encounter):
-	"""The countdown on the page reached zero: burn now, unless it was saved or met again."""
-	_require_user()
-	doc = frappe.db.get_value(ENCOUNTER_DOCTYPE, encounter, ENCOUNTER_FIELDS, as_dict=True)
-	if not doc or frappe.session.user not in (doc.user_a, doc.user_b):
-		return {"burned": True}
-	# Both pages reach zero at the same moment: the second finds it gone (#2161).
-	doc = _locked(doc)
-	if not doc:
-		return {"burned": True}
-	# One second of slack for the page's clock.
-	if doc.status == "Parting" and get_datetime(doc.burn_at) <= add_to_date(now_datetime(), seconds=1):
-		return {"burned": _burn_or_save(doc) == "burned"}
-	return {"burned": False}
+	"""An old page's countdown reached zero."""
+	return {"burned": finish_if_due(encounter).get("state") == "burned"}
 
 
-def _burn_or_save(doc):
-	"""The countdown is over: burned, unless both saved it (a save that raced with the countdown)."""
-	if doc.saved_by_a and doc.saved_by_b:
-		# _save works from one of the two people's side (their DM): act as user_a.
-		user = frappe.session.user
-		frappe.set_user(doc.user_a)
-		try:
-			_save(doc)
-		finally:
-			frappe.set_user(user)
-		return "saved"
-	_burn(doc)
-	return "burned"
+def _finish(doc):
+	"""The countdown is over: kept, unless both burned it (an answer that raced with the countdown)."""
+	if doc.burn_by_a and doc.burn_by_b:
+		_burn(doc)
+		return "burned"
+	if frappe.session.user in (doc.user_a, doc.user_b):
+		_keep_from_page(doc)
+		return "kept"
+	# The scheduler: _keep works from one of the two people's side (their DM). Someone with the
+	# role, because only they may make a new DM.
+	user = frappe.session.user
+	frappe.set_user(doc.user_a if "Raven User" in frappe.get_roles(doc.user_a) else doc.user_b)
+	try:
+		_keep(doc)
+	finally:
+		frappe.set_user(user)
+	return "kept"
 
 
 def _each(rows, step, what):
-	"""Scheduler: one row at a time. A row that fails (deleted meanwhile, a concurrent save) is
-	rolled back to its savepoint and logged; the other rows still get done."""
+	"""Scheduler: one row at a time, each in its own transaction. A row that fails (deleted
+	meanwhile, a concurrent save) is rolled back and logged; the other rows still get done. The
+	commit after each row keeps the finished ones and lets go of their locks, so the job never
+	holds many chats at once while pages want them (#2453)."""
 	for row in rows:
 		try:
-			frappe.db.savepoint("ophice_row")
 			step(row)
+		except frappe.QueryDeadlockError:
+			# The next run, a minute later, does this row again. Only its name goes into the log: an
+			# encounter row says who met whom.
+			frappe.db.rollback()
+			name = getattr(row, "name", row)
+			frappe.logger("ophice").error(f"Scheduler: {what}: deadlock, trying again next run: {name}")
 		except Exception:
-			frappe.db.rollback(save_point="ophice_row")
+			frappe.db.rollback()
 			frappe.log_error(title=f"Ophice scheduler: {what}", reference_doctype=None)
+		frappe.db.commit()
 
 
 def burn_due_encounters():
-	"""Scheduler, every minute: burn what is overdue, and start the countdown for encounters whose
-	other person has left (tab closed, connection gone) without anyone walking away."""
+	"""Scheduler, every minute: keep (or burn) what is overdue, and start the countdown for
+	encounters whose other person has left (tab closed, connection gone) without anyone walking away."""
 	from phamos.api.ophice_guest import purge_guests
 
-	def burn_if_still_due(doc):
-		# A page may have burned, saved or reopened it since the list was read (#2161).
+	def finish_if_still_due(doc):
+		# A page may have burned, kept or reopened it since the list was read (#2161).
 		doc = _locked(doc)
-		if doc and doc.status == "Parting" and get_datetime(doc.burn_at) <= now_datetime():
-			_burn_or_save(doc)
+		if not (doc and doc.status == "Parting" and get_datetime(doc.burn_at) <= now_datetime()):
+			return
+		try:
+			_finish(doc)
+		except frappe.QueryDeadlockError:
+			raise
+		except Exception:
+			# It can't be moved (say, one of them lost Raven): never deleted for that, and not tried
+			# again every minute. One that both burn is: it should be gone soon.
+			frappe.db.rollback()
+			frappe.log_error(title="Ophice scheduler: finish encounter", reference_doctype=None)
+			# The rollback let go of the lock: they may have met again since.
+			again = _locked(doc)
+			if again and again.status == "Parting" and not (again.burn_by_a and again.burn_by_b):
+				_postpone(again, add_to_date(now_datetime(), hours=KEEP_RETRY_HOURS))
 
 	_each(
 		_by_pair(
@@ -1749,12 +2148,9 @@ def burn_due_encounters():
 				fields=ENCOUNTER_FIELDS,
 			)
 		),
-		burn_if_still_due,
-		"burn encounter",
+		finish_if_still_due,
+		"finish encounter",
 	)
-	# Releases this round's pair locks, so the next round takes its own in order again (_by_pair).
-	frappe.db.commit()
-
 	def part_if_alone(doc):
 		if not (_position_of(doc.user_a) and _position_of(doc.user_b)):
 			doc = _locked(doc)
@@ -1776,7 +2172,8 @@ def burn_due_encounters():
 def _my_notices(user):
 	rows = frappe.get_all(
 		ENCOUNTER_DOCTYPE,
-		filters={"status": "Parting"},
+		# Later than a countdown: kept already, waiting to be moved (_postpone). Nothing to decide.
+		filters={"status": "Parting", "burn_at": ("<=", add_to_date(now_datetime(), seconds=BURN_SECONDS))},
 		or_filters={"user_a": user, "user_b": user},
 		fields=ENCOUNTER_FIELDS,
 	)
@@ -1834,11 +2231,32 @@ def _parse_meeting_url(url):
 
 
 def _areas():
+	"""The live areas: on today by their own dates and their space's (#2439). Everything on the
+	map (chips, meetings, chats, the start spot) goes by these."""
+	hidden = {s.name for s in ophice_spaces._space_rows() if not ophice_dates.is_live(s)}
+	return [a for a in _all_areas() if ophice_dates.is_live(a) and a.space not in hidden]
+
+
+def _land_areas():
+	"""The areas that hold land: live and planned ones; ended areas free theirs (#2439). Dates are
+	narrowed to their space's, so the areas of an ended space hold nothing either."""
+	by_name = {s.name: s for s in ophice_spaces._space_rows()}
+	result = []
+	for area in _all_areas():
+		area.update(ophice_dates.narrowed(area, by_name.get(area.space)))
+		if not ophice_dates.is_ended(area):
+			result.append(area)
+	return result
+
+
+def _all_areas():
+	"""Every area, ended and planned ones too (#2439), dates as "YYYY-MM-DD" or ""."""
 	areas = frappe.get_all(
 		AREA_DOCTYPE,
 		fields=[
 			"name", "title", "x", "y", "width", "height", "meeting_url", "jitsi_domain", "jitsi_room",
-			"color_hue", "chat_mode", "kind", "cockpit", "shape", "points",
+			"color_hue", "chat_mode", "kind", "cockpit", "shape", "points", "raven_channel", "space",
+			"start_date", "end_date", "who_may_enter",
 		],
 		order_by="creation asc",
 		limit=MAX_AREAS,
@@ -1847,6 +2265,7 @@ def _areas():
 	# name: this runs on reads, which Frappe does not commit, so nothing random here.
 	tiles = None
 	for area in areas:
+		area.start_date, area.end_date = ophice_dates.day(area.start_date), ophice_dates.day(area.end_date)
 		area.chat_mode = area.chat_mode or "Saved"
 		# Shapes (#2144): the points as a list for the page; a broken polygon falls back to its box.
 		area.points = [list(p) for p in shapes.points_of(area)]
@@ -1863,7 +2282,23 @@ def _areas():
 			area.cockpit_color = COCKPIT_COLORS.get(area.cockpit, "")
 		if area.color_hue is None or area.color_hue == "":
 			area.color_hue = int(hashlib.md5(area.name.encode()).hexdigest(), 16) % 360
-	return areas
+		area.who_may_enter = access.who_of(area)
+	# Who may enter (#2442): the roles of "Selected roles" areas.
+	return access.attach_roles(areas)
+
+
+def _stored_access(name):
+	"""The stored area with what access needs (who may enter, roles, space) and what someone
+	outside it may not change; None for a new one."""
+	if not name or not frappe.db.exists(AREA_DOCTYPE, name):
+		return None
+	row = frappe.db.get_value(
+		AREA_DOCTYPE,
+		name,
+		["name", "space", "who_may_enter", "meeting_url", "chat_mode", "cockpit", "timesheet_project"],
+		as_dict=True,
+	)
+	return access.attach_roles([row])[0]
 
 
 def _random_hue(taken):
@@ -1889,10 +2324,11 @@ def _clean_rect(x, y, width, height):
 	return x, y, width, height
 
 
-def _overlaps(name, candidate):
-	"""The title of an area the candidate shares ground with (#2144: by shape, not by box)."""
-	for area in _areas():
-		if area.name == name:
+def _overlaps(name, candidate, land=None):
+	"""The title of an area the candidate shares ground with (#2144: by shape, not by box), at the
+	same time (#2439: ended areas free their land, planned ones hold it from their start)."""
+	for area in _land_areas() if land is None else land:
+		if area.name == name or not ophice_dates.meet(candidate, area):
 			continue
 		if shapes.overlaps(candidate, area):
 			return area.title
@@ -1902,7 +2338,7 @@ def _overlaps(name, candidate):
 @frappe.whitelist(methods=["POST"])
 def save_area(
 	title,
-	meeting_url="",
+	meeting_url=None,
 	x=0,
 	y=0,
 	width=1,
@@ -1913,12 +2349,41 @@ def save_area(
 	cockpit="",
 	shape="Rectangle",
 	points=None,
+	raven_channel=None,
+	start_date=None,
+	end_date=None,
+	who_may_enter=None,
+	enter_roles=None,
+	timesheet_project=None,
 ):
 	"""Create or change a space, for everyone (map editors only, #2071). A meeting space has a
 	Jitsi meeting and a chat; the start space (#2072, only one) has neither; a cockpit space
 	(#2076) belongs to a cockpit and may have a meeting. Shape (#2144): a rectangle, an ellipse
-	filling the box, or a polygon whose corner points set the box."""
-	_require_map_editor()
+	filling the box, or a polygon whose corner points set the box. Map editors build anywhere;
+	everyone else meeting areas inside the spaces they may build in (#2437).
+
+	Who may enter (#2442): not sent, it stays; a new area is open to everyone. Only Map Editors and
+	the owners of the area's space change it, and only they change an area closed to them; its
+	meeting, chat, channel and project (which they never got) then stay as they are.
+
+	Timesheet project (#2493): not sent, it stays; "" removes it."""
+	_require_user()
+	ophice_spaces.require_may_build(kind, area=name)
+	stored_area = _stored_access(name)
+	# Not sent (#2445: the dialog had no link to show yet): the meeting stays as it is.
+	if meeting_url is None:
+		meeting_url = (stored_area.meeting_url or "") if stored_area else ""
+	if stored_area and not access.may_change_outside(stored_area):
+		frappe.throw(_("Only Ophice map editors and the owners of this space can change an area you may not enter."), frappe.PermissionError)
+	if stored_area and not access.may_enter(stored_area, frappe.session.user):
+		meeting_url, chat_mode, raven_channel = stored_area.meeting_url or "", stored_area.chat_mode or "Saved", None
+		timesheet_project = None
+		if kind == "Cockpit":
+			cockpit = stored_area.cockpit or ""
+	# Raven channels stay with map editors (they pick from every channel of the site): nobody
+	# else sets or clears one.
+	if raven_channel is not None and not can_edit_map():
+		frappe.throw(_("Only Ophice map editors can give an area a Raven channel."), frappe.PermissionError)
 	if chat_mode not in CHAT_MODES:
 		frappe.throw(_("Unknown chat mode."))
 	if kind not in AREA_KINDS:
@@ -1926,19 +2391,18 @@ def save_area(
 	title = (title or "").strip()[:AREA_TITLE_LENGTH]
 	if not title:
 		frappe.throw(_("Give the area a name."))
-	if kind in SINGLE_KINDS:
-		other = frappe.db.get_value(AREA_DOCTYPE, {"kind": kind, "name": ("!=", name or "")}, "title")
-		if other:
-			if kind == "Start":
-				frappe.throw(_("There is already a start space: {0}.").format(other))
-			if kind == "Phriend":
-				frappe.throw(_("Phriend already has a place on the map: {0}.").format(other))
-			frappe.throw(_("There is already a guest area: {0}.").format(other))
+	# Dates (#2439): not sent, they stay; "" removes one.
+	stored = frappe.db.get_value(AREA_DOCTYPE, name, ["start_date", "end_date"], as_dict=True) if name else None
+	start_date, end_date = ophice_dates.clean(
+		stored.start_date if start_date is None and stored else start_date,
+		stored.end_date if end_date is None and stored else end_date,
+	)
 	cockpit = (cockpit or "").strip() if kind == "Cockpit" else ""
 	if kind == "Cockpit" and cockpit not in _cockpit_tiles():
 		frappe.throw(_("Pick the cockpit this space belongs to."))
-	# No meeting: the start space, Phriend's place (#2053), a cockpit space without a link.
-	if kind in ("Start", "Phriend") or (kind == "Cockpit" and not (meeting_url or "").strip()):
+	# No meeting: the start space, Phriend's place (#2053), a cockpit or meeting space without a
+	# link (a meeting space may just hold a Raven channel's chat).
+	if kind in ("Start", "Phriend") or (kind in ("Cockpit", "Meeting") and not (meeting_url or "").strip()):
 		domain = room = ""
 	else:
 		domain, room = _parse_meeting_url(meeting_url)
@@ -1950,10 +2414,35 @@ def save_area(
 		x, y, width, height = shapes.box_of(corners)
 	else:
 		x, y, width, height = _clean_rect(x, y, width, height)
-	candidate = {"x": x, "y": y, "width": width, "height": height, "shape": shape, "points": corners}
-	clash = _overlaps(name, candidate)
+	candidate = {
+		"x": x, "y": y, "width": width, "height": height, "shape": shape, "points": corners,
+		"start_date": start_date, "end_date": end_date,
+	}
+	# Every area lies inside a space (#2436). A site without any space gets "phamos office" over
+	# the whole grid first, as the release patch does.
+	space = ophice_spaces.space_for(candidate)
+	if not space and can_edit_map() and ophice_spaces.ensure_office():
+		space = ophice_spaces.space_for(candidate)
+	# An ended area needs no free land (#2439); the area is on only while its space is.
+	on = {**candidate, **ophice_dates.narrowed(candidate, space)}
+	if kind in SINGLE_KINDS and not ophice_dates.is_ended(on):
+		# Ended ones don't count (they are history), nor do those on the map at other dates (#2439).
+		other = next(
+			(a.title for a in _land_areas() if a.kind == kind and a.name != (name or "") and ophice_dates.meet(on, a)),
+			None,
+		)
+		if other:
+			if kind == "Start":
+				frappe.throw(_("There is already a start space: {0}.").format(other))
+			if kind == "Phriend":
+				frappe.throw(_("Phriend already has a place on the map: {0}.").format(other))
+			frappe.throw(_("There is already a guest area: {0}.").format(other))
+	clash = None if ophice_dates.is_ended(on) else _overlaps(name, on)
 	if clash:
 		frappe.throw(_("This overlaps the area {0}.").format(clash))
+	ophice_spaces.require_builder(space, kind, area=name)
+	if not space:
+		frappe.throw(_("Draw the area inside a space."))
 	values = {
 		"title": title,
 		"kind": kind,
@@ -1968,32 +2457,79 @@ def save_area(
 		"points": json.dumps(corners, separators=(",", ":")) if corners else None,
 		"chat_mode": chat_mode,
 		"cockpit": cockpit,
+		"space": space.name,
+		"start_date": start_date,
+		"end_date": end_date,
 	}
+	# Not sent (moving or resizing a space): the channel stays; "" removes it.
+	if raven_channel is not None:
+		current = frappe.db.get_value(AREA_DOCTYPE, name, "raven_channel") if name else None
+		values["raven_channel"] = _clean_channel(raven_channel, keep=current)
+	# A channel replaces the meeting's own chat; a "Not saved" or "Confidential" room must not end up
+	# in a stored channel others can read (decision on #2415).
+	channel_now = values["raven_channel"] if "raven_channel" in values else (
+		frappe.db.get_value(AREA_DOCTYPE, name, "raven_channel") if name else ""
+	)
+	if channel_now and kind == "Meeting" and chat_mode != "Saved":
+		frappe.throw(_("A Raven channel needs the chat to be \"Saved\". Switch the chat to Saved first."))
+	# A meeting space without a link is there for a channel's chat; with neither it has no purpose.
+	if kind == "Meeting" and not room:
+		channel = values["raven_channel"] if "raven_channel" in values else (
+			frappe.db.get_value(AREA_DOCTYPE, name, "raven_channel") if name else ""
+		)
+		if not channel:
+			frappe.throw(_("Give this space a meeting link or a Raven channel."))
+	if timesheet_project is not None:
+		from phamos.api.ophice_timesheet import clean_project
+
+		values["timesheet_project"] = clean_project(timesheet_project, stored_area.timesheet_project if stored_area else None)
+	roles = None
+	if who_may_enter is not None:
+		who, roles = access.clean_access(who_may_enter, enter_roles)
+		before = (access.who_of(stored_area), sorted(access.roles_of(stored_area))) if stored_area else (access.EVERYONE, [])
+		# Owner of where it goes and of where it is now (moving it between spaces).
+		spaces_touched = [{"space": space.name}] + ([stored_area] if stored_area else [])
+		if (who, sorted(roles)) != before and not all(access.may_set_access(s) for s in spaces_touched):
+			frappe.throw(
+				_("Only Ophice map editors and the owners of this space can change who may enter."), frappe.PermissionError
+			)
+		values["who_may_enter"] = who
 	if name:
 		if not frappe.db.exists(AREA_DOCTYPE, name):
 			frappe.throw(_("This area no longer exists."))
 		doc = frappe.get_doc(AREA_DOCTYPE, name)
 		doc.update(values)
+		if roles is not None:
+			doc.set(access.ROLE_FIELD, [{"role": r} for r in roles])
 		doc.save(ignore_permissions=True)
 	else:
 		if frappe.db.count(AREA_DOCTYPE) >= MAX_AREAS:
 			frappe.throw(_("Ophice has room for at most {0} meeting areas.").format(MAX_AREAS))
 		values["color_hue"] = _random_hue([a.color_hue for a in _areas()])
+		values.setdefault("who_may_enter", access.EVERYONE)
+		if roles:
+			values[access.ROLE_FIELD] = [{"role": r} for r in roles]
 		doc = frappe.get_doc({"doctype": AREA_DOCTYPE, **values}).insert(ignore_permissions=True)
-	_publish(EVENT_AREAS, {"areas": _areas()})
+	_publish_areas()
 	return doc.name
 
 
 @frappe.whitelist(methods=["POST"])
 def delete_area(name):
-	"""Remove a meeting area, for everyone."""
-	_require_map_editor()
+	"""Remove a meeting area, for everyone. Map editors, or who may build in its space (#2437)."""
+	_require_user()
 	if frappe.db.exists(AREA_DOCTYPE, name):
+		kind = frappe.db.get_value(AREA_DOCTYPE, name, "kind") or "Meeting"
+		space = frappe.db.get_value(AREA_DOCTYPE, name, "space")
+		ophice_spaces.require_builder(ophice_spaces.with_owners(space) if space else None, kind, area=name)
+		# Closed to me (#2442): only Map Editors and the space's owners remove it, chats inside and all.
+		if not access.may_change_outside(_stored_access(name)):
+			frappe.throw(_("Only Ophice map editors and the owners of this space can change an area you may not enter."), frappe.PermissionError)
 		# Its chat goes with it: the batches only make sense inside the area.
 		for batch in frappe.get_all(BATCH_DOCTYPE, filters={"area": name}, pluck="name"):
 			_burn_batch(frappe.get_doc(BATCH_DOCTYPE, batch))
 		frappe.delete_doc(AREA_DOCTYPE, name, ignore_permissions=True)
-	_publish(EVENT_AREAS, {"areas": _areas()})
+	_publish_areas()
 
 
 # --- Area chat (#2062, #2066): every meeting area has a chat, for whoever stands in it.
@@ -2037,8 +2573,51 @@ def _people_in(area, exclude=None):
 	return [
 		c["user"]
 		for c in _online()
-		if c["user"] != exclude and not c.get("guest") and _inside_area(area, c["user"])
+		if c["user"] != exclude
+		and not c.get("guest")
+		and _inside_area(area, c["user"])
+		and access.may_enter(area, c["user"])
 	]
+
+
+def _public_areas(user=None):
+	"""The areas as this user's map gets them: whether a space has a Raven channel, not which one
+	(a private channel's name is not everyone's business; the chat comes from ophice_channel).
+	An area closed to the user (#2442) comes only as outline, name and who may enter."""
+	return access.view_for(_map_areas(), user or frappe.session.user)
+
+
+def _map_areas():
+	areas = _areas()
+	for a in areas:
+		a["has_channel"] = 1 if a.pop("raven_channel", None) else 0
+	return areas
+
+
+def _publish_areas(after_commit=False):
+	"""The areas changed: every open map gets the whole list again, each as its user may see it
+	(#2442: an area closed to someone comes without its insides)."""
+	areas = _map_areas()
+	names = access.space_names()
+	for viewer in _viewers():
+		frappe.publish_realtime(
+			EVENT_AREAS, {"areas": access.view_for(areas, viewer, names)}, user=viewer, after_commit=after_commit
+		)
+
+
+def _clean_channel(channel, keep=None):
+	"""A Raven channel for a space: an existing channel, not a DM, a thread or archived. The space's
+	current channel (`keep`) stays as it is, even if archived since: saving the space again must
+	not fail over it."""
+	channel = (channel or "").strip()
+	if not channel:
+		return ""
+	if keep and channel == keep:
+		return channel
+	row = frappe.db.get_value("Raven Channel", channel, ["is_direct_message", "is_thread", "is_archived"], as_dict=True)
+	if not row or row.is_direct_message or row.is_thread or row.is_archived:
+		frappe.throw(_("Pick a Raven channel."))
+	return channel
 
 
 def _area(name):
@@ -2049,13 +2628,55 @@ def _area(name):
 	return area
 
 
+@frappe.whitelist(methods=["POST"])
+def join_call(area, x=None, y=None):
+	"""The call of the area I stand in (#2445): domain and room, only for someone inside who may
+	enter (inside with the same slack as the area chat). The map itself never carries room names.
+	`x`, `y`: where the page stands now, stored first as a move would (one request, so an older
+	move still on its way cannot make this refuse)."""
+	_require_user()
+	if x is not None and y is not None:
+		move(x, y)
+	if area not in {a.name for a in _areas()}:
+		frappe.throw(_("This area no longer exists."))
+	doc = _area(area)
+	if not access.may_enter(doc, frappe.session.user):
+		frappe.throw(_("You may not enter this area."), frappe.PermissionError)
+	if not doc.get("jitsi_room") or (doc.kind or "Meeting") not in MEETING_KINDS:
+		frappe.throw(_("This space has no call."))
+	if not _inside_area(doc, frappe.session.user):
+		frappe.throw(_("Step into the area to join its call."), frappe.PermissionError)
+	return {"area": doc.name, "jitsi_domain": doc.jitsi_domain, "jitsi_room": doc.jitsi_room}
+
+
+@frappe.whitelist()
+def area_meeting_url(area):
+	"""The meeting link, for the area dialog of someone who may change the area (#2445)."""
+	_require_user()
+	doc = _area(area)
+	ophice_spaces.require_may_build(doc.kind or "Meeting", area=doc.name)
+	if not access.may_enter(doc, frappe.session.user):
+		return ""
+	return doc.get("meeting_url") or ""
+
+
 def _require_inside(name):
 	"""The area, if I stand in it: being there is the permission to read and write its chat."""
 	area = _area(name)
-	if (area.kind or "Meeting") not in AREA_CHAT_KINDS or not area.jitsi_room and area.kind == "Cockpit":
+	# A space with a Raven channel chats there (phamos.api.ophice_channel), not in meeting batches.
+	if (
+		(area.kind or "Meeting") not in AREA_CHAT_KINDS
+		or not area.jitsi_room and (area.kind or "Meeting") in ("Cockpit", "Meeting")
+		or area.get("raven_channel")
+	):
 		frappe.throw(_("This space has no chat."))
+	if not access.may_enter(area, frappe.session.user):
+		frappe.throw(_("You may not enter this area."), frappe.PermissionError)
 	if not _inside_area(area, frappe.session.user):
 		frappe.throw(_("Step into the area to use its chat."), frappe.PermissionError)
+	# Ended or planned (#2439): no new messages; a kept chat stays readable in Raven.
+	if name not in {a.name for a in _areas()}:
+		frappe.throw(_("This area is not on the map today."))
 	return area
 
 
@@ -2069,13 +2690,25 @@ def _clean_text(text):
 
 
 def _running_batch_name(area_name, for_update=False):
-	return frappe.db.get_value(
-		BATCH_DOCTYPE,
-		{"area": area_name, "status": ("in", ("Open", "Ending"))},
-		"name",
-		order_by="creation desc",
-		for_update=for_update,
+	if not for_update:
+		return frappe.db.get_value(
+			BATCH_DOCTYPE, {"area": area_name, "status": ("in", RUNNING)}, "name", order_by="creation desc"
+		)
+	# Lock this area's rows (and the index gap next to them) only (#2453). Sorted by creation, MariaDB walks the creation index and
+	# locks the batches of the other areas on its way, which deadlocks with the scheduler. Without
+	# the index hint it may scan the whole table. The index is called `area` or `area_index`,
+	# depending on whether it came with the table or later.
+	batch = frappe.qb.DocType(BATCH_DOCTYPE)
+	query = (
+		frappe.qb.from_(batch)
+		.select(batch.name, batch.creation)
+		.where((batch.area == area_name) & batch.status.isin(RUNNING))
+		.for_update()
 	)
+	if index := frappe.db.get_column_index(f"tab{BATCH_DOCTYPE}", "area"):
+		query = query.force_index(index.Key_name)
+	rows = query.run(as_dict=True)
+	return max(rows, key=lambda row: row.creation).name if rows else None
 
 
 def _new_batch(area):
@@ -2221,6 +2854,7 @@ def _notify_batch(batch_or_area, extra=()):
 
 
 @frappe.whitelist(methods=["POST"])
+@_retry_deadlock
 def get_area_chat(area):
 	"""The chat of the area I stand in: its mode and its batches (kept ones and the running one)."""
 	_require_user()
@@ -2237,6 +2871,7 @@ def get_area_chat(area):
 
 
 @frappe.whitelist(methods=["POST"])
+@_retry_deadlock
 def send_area_message(area, text):
 	"""Write into the chat of the area I stand in; everyone in the area gets it right away."""
 	_require_user()
@@ -2250,6 +2885,8 @@ def send_area_message(area, text):
 		after_commit = False
 	else:
 		batch = _current_batch(doc, create=True)
+		# The last step that may take a lock: Raven sends its push and "message_created" event from
+		# here without waiting for the commit, so a deadlock after it would send them twice.
 		message = frappe.get_doc(
 			{
 				"doctype": "Raven Message",
@@ -2396,13 +3033,16 @@ def _settle_batches():
 	"""Scheduler: start the grace time of meetings nobody is in any more (tabs closed), end grace
 	times and decide votes that are due."""
 	now = now_datetime()
+	# An ended (or not yet started) area is empty for its chat (#2439): its batch ends as when the
+	# room empties; a saved chat is kept and stays readable.
+	live = {a.name for a in _areas()}
 
 	def check_open(name):
 		batch = frappe.get_doc(BATCH_DOCTYPE, name, for_update=True)
 		if not frappe.db.exists(AREA_DOCTYPE, batch.area):
 			_burn_batch(batch)
 			return
-		people = _people_in(_area(batch.area))
+		people = _people_in(_area(batch.area)) if batch.area in live else []
 		if _sync_inside(batch, people):
 			batch.save(ignore_permissions=True)
 			_notify_batch(batch)
@@ -2412,7 +3052,7 @@ def _settle_batches():
 	def end_grace(name):
 		batch = frappe.get_doc(BATCH_DOCTYPE, name, for_update=True)
 		area = _area(batch.area) if frappe.db.exists(AREA_DOCTYPE, batch.area) else None
-		if area and _people_in(area):
+		if area and batch.area in live and _people_in(area):
 			return  # somebody is back; their page continues the batch
 		if area and (area.chat_mode == "Saved" or batch.saved):
 			batch.status = "Kept"
@@ -2423,8 +3063,16 @@ def _settle_batches():
 			_burn_batch(batch)
 
 	def end_vote(name):
-		if frappe.db.exists(BATCH_DOCTYPE, name):
-			_decide_vote(frappe.get_doc(BATCH_DOCTYPE, name, for_update=True), timed_out=True)
+		if not frappe.db.exists(BATCH_DOCTYPE, name):
+			return
+		batch = frappe.get_doc(BATCH_DOCTYPE, name, for_update=True)
+		if not batch.vote_until or get_datetime(batch.vote_until) > now:
+			return  # decided meanwhile, perhaps with a new vote running
+		if batch.status == "Ending" and batch.grace_until and get_datetime(batch.grace_until) <= now:
+			# end_grace failed for it just now. It decides first whether the chat is kept, because a
+			# kept chat needs more votes to be burned (_decide_vote). The next run does both.
+			return
+		_decide_vote(batch, timed_out=True)
 
 	_each(frappe.get_all(BATCH_DOCTYPE, filters={"status": "Open"}, pluck="name"), check_open, "open batch")
 	_each(
@@ -2461,18 +3109,23 @@ def _in_encounter(users):
 
 @frappe.whitelist()
 def get_people():
-	"""All Raven users, online in Ophice first, with their status (as far as they show it)."""
+	"""The Raven users online in Ophice (and me), with their status (as far as they show it).
+
+	Only those online (#2448): the people list is gone, their chips need the details. Anyone
+	else is found by name with search_people, so no list of everyone goes to every page.
+	"""
 	_require_user()
 	me = frappe.session.user
+	online = {c["user"]: c for c in _online()}
 	users = frappe.get_all(
 		"Raven User",
-		filters={"type": "User", "enabled": 1},
+		filters={"type": "User", "enabled": 1, "user": ("in", [*online, me])},
 		fields=["user", "full_name", "user_image"],
 		limit=500,
 	)
-	online = {c["user"]: c for c in _online()}
 	# Only meeting spaces say where someone is; standing in the start space is just "around".
-	areas = [a for a in _areas() if a.kind in MEETING_KINDS]
+	# Only areas I may enter (#2442): who stands in a closed one is not mine to know.
+	areas = [a for a in _areas() if a.kind in MEETING_KINDS and access.may_enter(a, me)]
 	working = _working_on([u.user for u in users if u.user == me or not _hides_details(u.user)])
 	cockpits = _cockpits_now()
 	chatting = _in_encounter([u.user for u in users if u.user in online])
@@ -2508,6 +3161,96 @@ def get_people():
 	return {"people": online_guests() + people, "hide_details": _hides_details(me)}
 
 
+SEARCH_MIN_CHARS = 2
+SEARCH_LIMIT = 8
+
+
+@frappe.whitelist()
+def search_people(query="", limit=SEARCH_LIMIT):
+	"""Find a person by name (#2448): enabled System Users, online or not.
+
+	Replaces the people list: nobody gets everyone up front, only the matches for what they typed.
+	An online match carries its status (as far as they show it); anyone else is "offline". The
+	session user is left out.
+
+	#2432: an online match also carries where its chip stands (`x`, `y`), so the page can jump
+	there even when that part of the map isn't loaded, and the place it stands in (`place`: the
+	meeting space, else the space; not for people who hide their details).
+	"""
+	_require_user()
+	query = (query or "").strip()
+	if len(query) < SEARCH_MIN_CHARS:
+		return []
+	limit = max(1, min(frappe.utils.cint(limit) or SEARCH_LIMIT, 20))
+	# `%` and `_` in a name are taken literally. Through frappe.qb, as get_all escapes the
+	# backslash of a LIKE value once more and would turn `\_` into "a backslash, then any char".
+	pattern = "%{}%".format(query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_"))
+	online = {c["user"]: c for c in _online()}
+	User = frappe.qb.DocType("User")
+	matches = (
+		frappe.qb.from_(User)
+		.select(User.name, User.full_name, User.user_image)
+		.where(User.enabled == 1)
+		.where(User.user_type == "System User")
+		.where(User.name.notin(["Guest", "Administrator", frappe.session.user]))
+		.where(User.full_name.like(pattern))
+		.orderby(User.full_name)
+		.limit(limit)
+	)
+	# People online come first, also when more offline people match than the list holds: they are
+	# asked for on their own, the rest fills up.
+	users = matches.where(User.name.isin(list(online))).run(as_dict=True) if online else []
+	if len(users) < limit:
+		rest = matches.where(User.name.notin(list(online))) if online else matches
+		users += rest.run(as_dict=True)[: limit - len(users)]
+	places = None
+	people = []
+	for row in users:
+		chip = online.get(row.name)
+		hidden = bool(chip) and _hides_details(row.name)
+		person = {
+			"user": row.name,
+			"full_name": row.full_name or row.name,
+			"user_image": row.user_image or "",
+			"presence": "online" if chip else "offline",
+			"status": _status_of(row.name) if chip and not hidden else None,
+		}
+		if chip:
+			person["x"], person["y"] = chip["x"], chip["y"]
+			if not hidden:
+				places = places if places is not None else _places()
+				person["place"] = _place_at(places, chip["x"], chip["y"])
+		people.append(person)
+	# Online first, then by name.
+	people.sort(key=lambda p: (p["presence"] != "online", (p["full_name"] or "").lower()))
+	return people
+
+
+def _places():
+	"""Where people can be said to be (#2432): the meeting spaces, then the live spaces.
+
+	Only a label: area and space land is on every map, so a spot already tells the place. Left
+	out for people who hide their details, as in get_people."""
+	return (
+		[a for a in _areas() if a.kind in MEETING_KINDS],
+		[s for s in ophice_spaces._space_rows() if ophice_dates.is_live(s)],
+	)
+
+
+def _place_at(places, x, y):
+	"""The name of the meeting space the chip at x, y stands in, else of its space, else ""."""
+	areas, spaces = places
+	cx, cy = x + 0.5, y + 0.5
+	area = next((a for a in areas if shapes.contains(a, cx, cy)), None)
+	if area:
+		return area.title
+	space = next(
+		(s for s in spaces if flt(s.x) <= cx < flt(s.x) + flt(s.width) and flt(s.y) <= cy < flt(s.y) + flt(s.height)),
+		None,
+	)
+	return space.space_name if space else ""
+
+
 @frappe.whitelist(methods=["POST"])
 def set_auto_cockpit(on=1):
 	"""Cockpit spaces (#2076): open the cockpit when I stop in its space, or not."""
@@ -2521,6 +3264,22 @@ def set_auto_cockpit(on=1):
 
 def _auto_cockpit(user):
 	return frappe.db.get_value("DefaultValue", {"parent": user, "defkey": AUTO_COCKPIT_KEY}, "defvalue") != "1"
+
+
+@frappe.whitelist(methods=["POST"])
+def set_timer_reminders(on=1):
+	"""Remind me on the timer's menu to start, pause or stop my timer (#2494), or not. Only the switch
+	is stored: which reminders I got or put away stays in my browser."""
+	_require_user()
+	if frappe.utils.cint(on):
+		frappe.defaults.clear_user_default(TIMER_REMINDERS_KEY, frappe.session.user)
+	else:
+		frappe.defaults.set_user_default(TIMER_REMINDERS_KEY, "1", frappe.session.user)
+	return bool(frappe.utils.cint(on))
+
+
+def _timer_reminders(user):
+	return frappe.db.get_value("DefaultValue", {"parent": user, "defkey": TIMER_REMINDERS_KEY}, "defvalue") != "1"
 
 
 def _encounter_delay():
@@ -2550,8 +3309,11 @@ def cockpit_choices():
 @frappe.whitelist()
 def new_meeting_url():
 	"""Map editors: a ready meeting URL for a new space (#2094), on the site's Jitsi server with an
-	unguessable room like the encounters get. The space creator fills it in; it stays editable."""
-	_require_map_editor()
+	unguessable room like the encounters get. The space creator fills it in; it stays editable.
+	Also for people who build in their own spaces (#2437)."""
+	_require_user()
+	if not can_edit_map() and not ophice_spaces.buildable():
+		frappe.throw(_("Only Ophice map editors can change the map."), frappe.PermissionError)
 	# The same domain save_area checks against, so the ready URL always passes.
 	return f"https://{_jitsi_domain()}/{_new_jitsi_room()}"
 
@@ -2567,6 +3329,36 @@ def set_hide_details(hide=0):
 	else:
 		frappe.defaults.clear_user_default(HIDE_KEY, frappe.session.user)
 	return bool(hide)
+
+
+# --- Show my name to guests (#2443, #2418 Decision 5): employees are anonymous figures to guests
+# unless they switch this on (status menu); off for everyone, revocable any time.
+
+NAME_TO_GUESTS_KEY = "phamos_ophice_name_to_guests"
+
+
+def names_shown_to_guests(users):
+	"""The users among `users` who show their name and photo to guests (one query)."""
+	if not users:
+		return set()
+	return set(
+		frappe.get_all(
+			"DefaultValue",
+			filters={"parent": ("in", list(users)), "defkey": NAME_TO_GUESTS_KEY, "defvalue": "1"},
+			pluck="parent",
+		)
+	)
+
+
+@frappe.whitelist(methods=["POST"])
+def set_name_to_guests(on=0):
+	"""Show my name and photo to guests, or not (the default)."""
+	_require_user()
+	if frappe.utils.cint(on):
+		frappe.defaults.set_user_default(NAME_TO_GUESTS_KEY, "1", frappe.session.user)
+	else:
+		frappe.defaults.clear_user_default(NAME_TO_GUESTS_KEY, frappe.session.user)
+	return bool(frappe.utils.cint(on))
 
 
 def _as_instant(value):
@@ -2627,6 +3419,7 @@ def get_chat_options(user):
 		{
 			# Issue and area chats describe themselves ("ISS-…: subject"); others go by their name.
 			"label": (r.channel_description or r.channel_name or "").strip()[:80],
+			"channel": r.name,
 			"type": r.type,
 			"last_message_at": _as_instant(r.last_message_timestamp),
 			"url": channel_url(r.workspace, r.name),
@@ -2634,7 +3427,11 @@ def get_chat_options(user):
 		for r in rows
 	]
 	return {
-		"dm": {"url": f"/raven/dm-channel/{dm.name}", "last_message_at": _as_instant(dm.last_message_timestamp)}
+		"dm": {
+			"channel": dm.name,
+			"url": f"/raven/dm-channel/{dm.name}",
+			"last_message_at": _as_instant(dm.last_message_timestamp),
+		}
 		if dm
 		else None,
 		"chats": chats,

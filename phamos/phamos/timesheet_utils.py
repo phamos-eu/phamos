@@ -1,20 +1,44 @@
+import math
+
 import frappe
+from frappe import _
 from frappe.utils import cint, cstr, flt
 
-RATING_OPTIONS = ("0", "25", "50", "75", "100")
+# Value Add and Percent Billable are whole numbers from 0 to 100 (#2407), typed or, for Value Add,
+# changed by 10 with the Less / More buttons of the dialogs (#2406).
+
+
+def parse_percent(value):
+	"""A typed percentage as a whole number, or None when it is not a whole number from 0 to 100.
+
+	Accepts 50, "50", " 50 " and 50.0; refuses "", None, "abc", "nan", "inf", 12.5, -1 and 101.
+	"""
+	if value is None or isinstance(value, bool):
+		return None
+	text = cstr(value).strip()
+	if not text:
+		return None
+	try:
+		number = float(text)
+	except ValueError:
+		return None
+	# float() also reads "nan" and "inf", which int() can't convert.
+	if not math.isfinite(number) or number != int(number) or not 0 <= number <= 100:
+		return None
+	return int(number)
 
 
 def normalize_percent_billable(value):
-    """Return percent billable as canonical Select value (e.g. "0")."""
-    try:
-        percent = float(value or 0)
-    except (TypeError, ValueError):
-        percent = 0.0
+	"""Percent Billable as a whole number; empty or not a number counts as 0, as it always did.
 
-    if percent <= 0:
-        return "0"
-
-    return cstr(value).strip()
+	Anything else (12.5, 150, -5) is returned unchanged so validation can refuse it.
+	"""
+	try:
+		float(cstr(value).strip())
+	except ValueError:
+		return 0
+	parsed = parse_percent(value)
+	return value if parsed is None else parsed
 
 
 # Presets when the Project has no Percent Billable of its own (#1896): phamos' own projects bill
@@ -102,3 +126,50 @@ def billable_seconds_sql(alias):
     if value_add_in_billing():
         live += f" * {alias}.value_add / 100"
     return f"CASE WHEN {alias}.docstatus = 1 THEN {alias}.billable_hours * 3600 ELSE {live} END"
+
+
+# Activity Type goes back to ERPNext costing (#2409): nobody is asked for one any more. Every
+# Timesheet Record gets the fallback from Phamos Settings → Timesheet Settings, and ERPNext takes
+# the costing rate on the Timesheet row from it.
+FALLBACK_ACTIVITY_TYPE_FIELD = "fallback_activity_type"
+
+
+def is_enabled_activity_type(activity_type):
+	"""True when `activity_type` names an Activity Type that exists and is not disabled."""
+	if not activity_type:
+		return False
+	disabled = frappe.db.get_value("Activity Type", activity_type, "disabled")
+	return disabled is not None and not cint(disabled)
+
+
+def get_fallback_activity_type(throw=False):
+	"""The Activity Type for Timesheet Records: the fallback in Phamos Settings, if it is enabled.
+
+	Without one (not set, deleted or disabled) it returns None, or with `throw` raises an error that
+	says which of the three it is and where to fix it.
+	"""
+	# Not cached, so a fallback changed earlier in the same request counts.
+	activity_type = frappe.db.get_single_value("phamos Settings", FALLBACK_ACTIVITY_TYPE_FIELD, cache=False)
+	if is_enabled_activity_type(activity_type):
+		return activity_type
+	if not throw:
+		return None
+	if activity_type and frappe.db.exists("Activity Type", activity_type):
+		frappe.throw(
+			_(
+				"The Fallback Activity Type {0} is disabled. Please enable it, or pick another one in Phamos Settings → Timesheet Settings."
+			).format(activity_type),
+			title=_("Fallback Activity Type"),
+		)
+	if activity_type:
+		# Set, but the Activity Type is gone (e.g. renamed or deleted past the link check).
+		frappe.throw(
+			_(
+				"The Fallback Activity Type {0} does not exist. Please pick another one in Phamos Settings → Timesheet Settings."
+			).format(activity_type),
+			title=_("Fallback Activity Type"),
+		)
+	frappe.throw(
+		_("No Fallback Activity Type is set. Please pick one in Phamos Settings → Timesheet Settings."),
+		title=_("Fallback Activity Type"),
+	)
