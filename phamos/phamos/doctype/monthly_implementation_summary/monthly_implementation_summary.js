@@ -190,14 +190,6 @@ function _mis_split_hours_across_items(items, hours) {
 	return out;
 }
 
-function _mis_reset_dn_allocation_row(dialog, rows_data, idx, so_items_map) {
-	const row = rows_data.find(r => r.idx === idx);
-	if (!row) return;
-	Object.assign(row, _mis_default_allocation_row(row.sales_order, so_items_map));
-	dialog.fields_dict.allocations.grid.refresh();
-	_mis_render_dn_pool_html(dialog, rows_data);
-}
-
 // Two different figures (#1639): this MIS's billable hours not yet delivered vs. hours still open on the Sales Orders
 function _mis_render_dn_pool_html(dialog, rows_data) {
 	const pool = flt((dialog.__mis_state || {}).pool);
@@ -278,18 +270,9 @@ function _mis_show_create_dn_dialog(frm) {
 						data: state.rows_data,
 						get_data: () => state.rows_data,
 						fields: [
-							{
-								fieldname: "sales_order",
-								fieldtype: "Link",
-								options: "Sales Order",
-								label: __("Sales Order"),
-								in_list_view: 1,
-								reqd: 1,
-								get_query: () => ({ filters: { name: ["in", Object.keys(state.so_items_map)] } }),
-								onchange: function() {
-									_mis_reset_dn_allocation_row(dialog, state.rows_data, this.doc.idx, state.so_items_map);
-								},
-							},
+							// Read-only as on develop: every Sales Order with open hours already has its row, so another
+							// choice only put one order in two rows (total counted twice, hours of one row lost)
+							{ fieldname: "sales_order", fieldtype: "Link", options: "Sales Order", label: __("Sales Order"), in_list_view: 1, read_only: 1 },
 							{ fieldname: "project", fieldtype: "Data", label: __("Project"), in_list_view: 1, read_only: 1 },
 							{ fieldname: "so_remaining_hrs", fieldtype: "Float", label: __("SO Open Hrs"), in_list_view: 1, read_only: 1, precision: 2 },
 							{ fieldname: "hours", fieldtype: "Float", label: __("Hours to Deliver"), in_list_view: 1, reqd: 1, precision: 2 },
