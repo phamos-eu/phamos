@@ -178,7 +178,7 @@ import { __ } from "@spa/utils/i18n.js"
 import { notify } from "@spa/utils/notify.js"
 import spaConfig from "@/config"
 import HandInReceiptDialog from "../components/HandInReceiptDialog.vue"
-import { RECEIPT_ACCEPT, draggedFiles } from "../receiptHandIn.js"
+import { RECEIPT_ACCEPT, draggedFiles, receiptToOpen } from "../receiptHandIn.js"
 import { receiptStatusHelp, receiptStatusTheme } from "../receiptStatus.js"
 import { hasReceiptAccess, loadMyReceipts, myReceipts, receiptFileUrl } from "../receiptsStore.js"
 
@@ -257,8 +257,10 @@ function onShow(name) {
 	open(name)
 }
 
-async function onHandedIn(names) {
+async function onHandedIn(names, refused) {
 	notify.success(names.length === 1 ? __("Handed in to accounting") : __("{0} receipts handed in to accounting", [names.length]))
+	const name = receiptToOpen(names, refused)
+	if (name) open(name)
 	await loadMyReceipts()
 }
 

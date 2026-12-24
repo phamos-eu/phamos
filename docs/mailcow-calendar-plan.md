@@ -10,6 +10,7 @@ Milestone 68 started in July 2026 as "let ERPNext know when a user is free" and 
 Employee Availability doctype, a "Mailcow Calander" Desk page and Appointment work
 (#1211, #1212, #1213, #1230, #1231, #1310, #1311). The need behind it, a per-user availability
 scheme (#1292, #1309), was never built, and the Appointment/Raven direction was never agreed.
+The doctype and the Desk pages were removed again with #2481, which shows colleagues' calendars.
 
 New direction: bring mailcow/SOGo into the Personal Cockpit (`/personal-cockpit`) so users do
 their day-to-day calendar work there instead of in SOGo. First an embedded SOGo, then a real
