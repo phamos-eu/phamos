@@ -246,7 +246,48 @@ class OphiceFogNewSpaceTestCase(_FogBase):
 		self.assertEqual(self._seen(88, 48), (True, False))
 		self.assertNotIn(fog.EVENT_FOG, [c.args[0] for c in publish.call_args_list])
 
+	def test_the_team_sees_its_new_space_at_once(self):
+		with patch.object(ophice_spaces, "users_of_team", return_value={self.B}) as team, patch.object(
+			fog.frappe, "publish_realtime"
+		) as publish:
+			fog.cover(
+				frappe._dict(space_type="Team", link_name="Team X", x=84, y=44, width=10, height=8, owners=[])
+			)
+		team.assert_called_once_with("Team X")
+		# Nothing taken from the member, and their open map hears that it is home.
+		self.assertEqual(self._seen(88, 48), (False, True))
+		told = {c.kwargs["user"]: c.args[1] for c in publish.call_args_list if c.args[0] == fog.EVENT_FOG}
+		self.assertEqual({user: (m["clear"], m.get("home")) for user, m in told.items()}, {self.A: (False, None), self.B: (True, True)})
+
+	def test_the_daily_run_covers_only_once(self):
+		self._forget_todays_run()
+		today = frappe.utils.nowdate()
+		space = self._space("Later", 84, 44, start_date=frappe.utils.add_days(today, 3))
+		frappe.db.set_value("Ophice Space", space.name, "start_date", today)
+		with patch.object(frappe.db, "after_commit") as later:
+			fog.cover_starting_today()
+		self.assertEqual(self._seen(88, 48), (False, False))
+		# Remembered only when it is stored.
+		self.assertIn(fog._remember_covered, [c.args[0] for c in later.add.call_args_list])
+		fog._remember_covered()
+		frappe.db.set_value(fog.FOG_DOCTYPE, {"user": self.A}, "cleared", fog.encode(self.ground))
+		fog.cover_starting_today()
+		self.assertEqual(self._seen(88, 48), (True, False))
+
+	def test_the_daily_run_is_a_job_of_its_own(self):
+		jobs = frappe.get_hooks("scheduler_events")["cron"]["1 0 * * *"]
+		self.assertIn("phamos.api.ophice_history.publish_day", jobs)
+		self.assertIn("phamos.api.ophice_fog.cover_starting_today", jobs)
+
+	def _forget_todays_run(self):
+		"""The site's own nightly run may have been there before; put its mark back afterwards."""
+		key = fog._covered_key()
+		had = frappe.cache.get_value(key, expires=True)
+		self.addCleanup(fog._remember_covered if had else lambda: frappe.cache.delete_value(key))
+		frappe.cache.delete_value(key)
+
 	def test_planned_it_turns_up_in_fog_on_its_first_day(self):
+		self._forget_todays_run()
 		today = frappe.utils.nowdate()
 		space = self._space("Later", 84, 44, start_date=frappe.utils.add_days(today, 3))
 		self.assertEqual(self._seen(88, 48), (True, True))
