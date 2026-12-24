@@ -44,6 +44,7 @@ import { focus, loadFocus } from "./focusStore.js"
 import { checkin, loadCheckin } from "./checkinStore.js"
 import { hasContracts, loadMyContracts } from "./contractStore.js"
 import { hasLeaveAccess, loadMyLeave } from "./leaveStore.js"
+import { hasReceiptAccess, loadMyReceipts } from "./receiptsStore.js"
 import { hasChat, loadChat } from "./chatStore.js"
 import CheckinButton from "./components/CheckinButton.vue"
 import CheckoutGuardDialog from "./components/CheckoutGuardDialog.vue"
@@ -111,6 +112,7 @@ onMounted(() => {
 	loadCheckin()
 	loadMyContracts()
 	loadMyLeave()
+	loadMyReceipts()
 	loadChat()
 	loadTimer()
 	document.addEventListener("visibilitychange", onVisible)
@@ -129,14 +131,17 @@ const CHECKIN_ITEM = {
 const CONTRACT_ITEM = { name: "MyContract", label: "My Contract", icon: "file-text", match: ["MyContract"] }
 // My Leave (#1714) appears for users with an active Employee record.
 const LEAVE_ITEM = { name: "MyLeave", label: "My Leave", icon: "umbrella", match: ["MyLeave", "MyLeaveDetail"] }
+// My Accounting Receipts (#2297) appear once switched on in Cockpit Settings, for users with an Employee.
+const RECEIPT_ITEM = { name: "MyReceipts", label: "Accounting Receipt", icon: "file", match: ["MyReceipts", "MyReceiptDetail"] }
 // Chat (#2473) appears once a channel is linked in Cockpit Settings; first, as in the other cockpits.
 const CHAT_ITEM = { name: "Chat", label: "Chat", icon: "message-circle", match: ["Chat"] }
 const navItems = computed(() => {
 	const items = [...BASE_ITEMS]
-	if (hasChat.value) items.unshift(CHAT_ITEM)
 	if (checkin.state?.available && checkin.state.employee) items.splice(1, 0, CHECKIN_ITEM)
 	if (hasLeaveAccess()) items.push(LEAVE_ITEM)
+	if (hasReceiptAccess()) items.push(RECEIPT_ITEM)
 	if (hasContracts()) items.push(CONTRACT_ITEM)
+	if (hasChat.value) items.unshift(CHAT_ITEM)
 	return items.map(translateItem)
 })
 
@@ -158,6 +163,8 @@ const BASE_ITEMS = [
 			{ name: "TodosMatrix", label: "Matrix", icon: "grid", match: ["TodosMatrix"] },
 		],
 	},
+	// My Calendar (#2479): my Mailcow appointments and my Events.
+	{ name: "MyCalendar", label: "Calendar", icon: "calendar", match: ["MyCalendar"] },
 	// Ideas (#1771): capture, write out, let them grow.
 	{
 		name: "Ideas",
@@ -209,11 +216,14 @@ const PAGE_TITLES = {
 	TodosList: ["My ToDos", "List"],
 	TodoDetail: ["My ToDos", "List"],
 	TodosMatrix: ["My ToDos", "Matrix"],
+	MyCalendar: ["My Calendar"],
 	Checkins: ["My Check-ins", "Dashboard"],
 	CheckinsList: ["My Check-ins", "List"],
 	MyContract: ["My Contract"],
 	MyLeave: ["My Leave"],
 	MyLeaveDetail: ["My Leave"],
+	MyReceipts: ["Accounting Receipt"],
+	MyReceiptDetail: ["Accounting Receipt"],
 	Ideas: ["My Ideas"],
 	IdeaDetail: ["My Ideas"],
 	IdeaWrite: ["My Ideas", "Writing"],

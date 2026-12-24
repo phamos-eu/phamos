@@ -412,7 +412,7 @@ def next_action(row, run):
 
 	run: {"status", "flags"} of the receipt's latest AI run, or None.
 	"""
-	if row.status == "Cancelled":
+	if row.status in ("Cancelled", "Revoked"):
 		return None, []
 	reasons = []
 	if not cstr(row.attachment).lower().endswith(".pdf"):
@@ -512,7 +512,7 @@ def get_receipt_queue():
 	rows = frappe.get_list(
 		"Accounting Receipt",
 		fields=QUEUE_FIELDS,
-		filters={"status": ("!=", "Cancelled")},
+		filters={"status": ("not in", ("Cancelled", "Revoked"))},
 		order_by="creation asc",
 		limit_page_length=2000,
 	)

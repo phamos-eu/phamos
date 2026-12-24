@@ -190,7 +190,6 @@ doctype_js = {
 
 doctype_list_js = {
     "Accounting Receipt": "public/js/accounting_receipt_list.js",
-    "Event": "public/js/event_list.js",
     "Monthly Implementation Summary": "public/js/monthly_implementation_summary_list.js",
 }
 
@@ -357,6 +356,7 @@ after_migrate = [
 	"phamos.configurator.setup.after_migrate",  # follow-up consent on Lead, Lead Source "Configurator" (#2247)
 	"phamos.setup.timesheet_working_mode.after_migrate",  # Working Mode on the Timesheet row (#2408)
 	"phamos.setup.activity_cost_privacy.after_migrate",  # costing rates: permlevel 1, Activity Cost for HR/Accounts (#2411)
+	"phamos.setup.employee_supplier.ensure_employee_supplier_field",  # Supplier on Employee (#2296)
 ]
 
 # Uninstallation
@@ -435,7 +435,10 @@ raven_document_link_override = "phamos.api.issue_chat.document_link"
 
 doc_events = {
 	# Ophice channel spaces (#2415): deleting a Raven channel frees the spaces that show it.
-	"Raven Channel": {"on_trash": "phamos.api.ophice_channel.on_channel_trash"},
+	"Raven Channel": {
+		"validate": "phamos.api.issue_chat.guard_receipt_channel",
+		"on_trash": "phamos.api.ophice_channel.on_channel_trash",
+	},
 	# Configurator follow-ups (#1787): Sent may start the chain, Won / Lost / Cancelled end it.
 	"Implementation Configuration": {
 		"on_update": "phamos.configurator.followups.engine.on_configuration_update",
@@ -551,7 +554,9 @@ doc_events = {
         "after_insert": [
             "phamos.phamos.doctype.accounting_receipt.accounting_receipt.sync_attachment_from_files",
             "phamos.phamos.doctype.accounting_receipt.mistral_pdf.run_auto_extract_if_attachment",
-        ]
+        ],
+        # Status changes show up in the receipt's chat; Paid / Cancelled archive it (#2300).
+        "on_update": "phamos.api.issue_chat.on_record_update",
     },
     "Timesheet": {
         # MIS of the running month fills up as timesheets are saved (draft), submitted or cancelled
@@ -803,7 +808,7 @@ scheduler_events = {
         "*/5 * * * *": [
             "phamos.api.personal_focus.expire_focus_sessions",
         ],
-        # Ophice: burn encounter chats whose burn notice ran out, also for closed tabs (#2057).
+        # Ophice: keep (or burn) encounter chats whose countdown ran out, also for closed tabs (#2057).
         "* * * * *": [
             "phamos.api.ophice.burn_due_encounters",
         ],
@@ -847,6 +852,7 @@ override_doctype_dashboards = {
     "Issue": "phamos.custom_scripts.custom_python.issue_dashboard.get_issue_dashboard_data",
     "Opportunity": "phamos.custom_scripts.custom_python.opportunity_dashboard.get_opportunity_dashboard_data",
     "Lead": "phamos.custom_scripts.custom_python.lead_dashboard.get_lead_dashboard_data",
+    "Supplier": "phamos.custom_scripts.custom_python.supplier_dashboard.get_supplier_dashboard_data",
 }
 
 # exempt linked doctypes from being automatically cancelled

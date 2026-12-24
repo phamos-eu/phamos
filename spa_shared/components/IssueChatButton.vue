@@ -73,7 +73,7 @@ import { useUserRealtime } from "@spa/composables/useUserRealtime.js"
 import { totalUnread, unreadSummary, unreadTone } from "@spa/utils/chatUnread.js"
 
 const props = defineProps({
-	/** "Issue", "Task", "Idea" or "Team" (#1978): picks the cockpit endpoints (get_issue_chat, get_idea_chat …) and texts */
+	/** "Issue", "Task", "Idea", "Team" (#1978) or "Accounting Receipt" (#2300): picks the cockpit endpoints (get_issue_chat, get_idea_chat …) and texts */
 	doctype: { type: String, default: "Issue" },
 	recordName: { type: String, required: true },
 	subject: { type: String, default: "" },
@@ -82,10 +82,10 @@ const props = defineProps({
 	api: { type: String, required: true },
 })
 
-const method = computed(() => ({
-	get: `${props.api}.get_${props.doctype.toLowerCase()}_chat`,
-	ensure: `${props.api}.ensure_${props.doctype.toLowerCase()}_chat`,
-}))
+const method = computed(() => {
+	const record = props.doctype === "Accounting Receipt" ? "receipt" : props.doctype.toLowerCase()
+	return { get: `${props.api}.get_${record}_chat`, ensure: `${props.api}.ensure_${record}_chat` }
+})
 
 // Whole sentences per record type, so each translates on its own.
 const texts = computed(() =>
@@ -108,6 +108,16 @@ const texts = computed(() =>
 				closed: __("Read the chat of this idea, which is no longer up for vote"),
 				open: __("Open the Raven chat about this idea"),
 				mentionNote: __("When you send, every colleague you mention joins the chat."),
+			}
+		: props.doctype === "Accounting Receipt"
+		? {
+				noChat: __("No chat about this receipt yet."),
+				startHint: __("Only accounting and the employee are in it. Messages also show up in Raven."),
+				start: __("Start a Raven chat about this receipt"),
+				join: __("Join the Raven chat about this receipt"),
+				closed: __("Read the chat of this finished receipt"),
+				open: __("Open the Raven chat about this receipt"),
+				mentionNote: __("Only accounting and the employee can join this chat."),
 			}
 		: props.doctype === "Task"
 		? {

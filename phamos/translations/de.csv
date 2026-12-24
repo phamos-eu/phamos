@@ -2792,15 +2792,16 @@ The image can be at most {0} MB.,Das Bild darf höchstens {0} MB groß sein.
 "This file is not an image Ophice can show (PNG, JPEG, WebP or GIF).","Diese Datei ist kein Bild, das Ophice zeigen kann (PNG, JPEG, WebP oder GIF)."
 Background,Hintergrund
 Kept,Behalten
-Moved to your Raven chat with {0}.,In Ihren Raven-Chat mit {0} verschoben.
-Burned,Verbrannt
 The chat with {0} is gone.,Der Chat mit {0} ist gelöscht.
-Chat with {0} burns in {1},Chat mit {0} verbrennt in {1}
 Saved,Gespeichert
-"You want to keep it. Waiting for {0}.","Sie möchten ihn behalten. Warten auf {0}."
-"{0} wants to keep it. Save to keep it.","{0} möchte ihn behalten. Speichern Sie, um ihn zu behalten."
-Kept only if you both save it.,"Er bleibt nur, wenn Sie beide speichern."
-The chat could not be saved.,Der Chat konnte nicht gespeichert werden.
+{0} would like to burn your last chat,{0} möchte Ihren letzten Chat verbrennen
+Burn your chat with {0}?,Ihren Chat mit {0} verbrennen?
+Without an answer the chat stays in your direct messages.,Ohne Antwort bleibt der Chat in Ihren Direktnachrichten.
+"Deleted for good, only if you both want it. Otherwise it stays in your direct messages.","Endgültig gelöscht, aber nur, wenn Sie es beide möchten. Sonst bleibt er in Ihren Direktnachrichten."
+Your chat with {0} is kept. You can still burn it together for {1} min.,Ihr Chat mit {0} wird behalten. Sie können ihn noch {1} Min. gemeinsam verbrennen.
+Close: the chat is kept unless you both burn it,"Schließen: Der Chat bleibt, außer Sie verbrennen ihn beide"
+Your chat with {0} is kept.,Ihr Chat mit {0} wird behalten.
+Your answer could not be saved.,Ihre Antwort konnte nicht gespeichert werden.
 The video call could not be started.,Der Videoanruf konnte nicht gestartet werden.
 Joining the call…,Anruf wird verbunden…
 The chat is just being opened. Please try again.,Der Chat wird gerade geöffnet. Bitte versuchen Sie es noch einmal.
@@ -2838,7 +2839,6 @@ Upload a background first.,Laden Sie zuerst einen Hintergrund hoch.
 Away,Abwesend
 Be right back,Gleich zurück
 Available,Verfügbar
-"Set a status: be right back, or away until a time","Status setzen: gleich zurück oder abwesend bis zu einer Uhrzeit"
 "{0} (away, page closed)","{0} (abwesend, Seite geschlossen)"
 Was due back at {0},Wollte um {0} zurück sein
 Back at {0},Zurück um {0}
@@ -2888,12 +2888,10 @@ In {0},In {0}
 Around in Ophice,Unterwegs in Ophice
 Direct message,Direktnachricht
 New direct message,Neue Direktnachricht
-Recent chats together,Letzte gemeinsame Chats
 The chats could not be loaded.,Die Chats konnten nicht geladen werden.
 The setting could not be saved.,Die Einstellung konnte nicht gespeichert werden.
 Open the Implementation,Implementation öffnen
 Working on,Arbeitet an
-"{0}: click for your timesheet timer and availability","{0}: Klicken für Ihren Zeiterfassungs-Timer und Ihre Verfügbarkeit"
 Burn chats: pick which meetings to delete,Chats verbrennen: Besprechungen zum Löschen auswählen
 Tick the meetings whose chat should be burned. The people who were there vote; a tie keeps it.,"Kreuzen Sie die Besprechungen an, deren Chat verbrannt werden soll. Die Teilnehmenden stimmen ab; bei Gleichstand bleibt er erhalten."
 Only the people who were in this meeting can burn its chat.,"Nur wer bei dieser Besprechung dabei war, kann ihren Chat verbrennen."
@@ -3100,6 +3098,13 @@ Grid too small,Raster zu klein
 Keep the people list open,Personenliste offen halten
 Fold the list back to the chips,Liste zu den Chips zusammenklappen
 Text size of Ophice and the cockpits in it,Textgröße von Ophice und den Cockpits darin
+Map tools,Kartenwerkzeuge
+Only icons,Nur Symbole
+Names and descriptions,Namen und Beschreibungen
+Fold to one icon,Auf ein Symbol zuklappen
+"Drag to move, double-click to put it back","Ziehen zum Verschieben, Doppelklick setzt es zurück"
+"{0}: click for your timesheet timer, availability, flag and notifications","{0}: Klicken für Ihren Zeiterfassungs-Timer, Ihre Verfügbarkeit, Fahne und Benachrichtigungen"
+Back to the menu on your chip. Drag the flag on the map to move it.,"Zurück in das Menü an Ihrem Chip. Ziehen Sie die Fahne auf der Karte, um sie zu versetzen."
 Smaller text,Kleinere Schrift
 Normal text size,Normale Schriftgröße
 Larger text,Größere Schrift
@@ -3159,11 +3164,7 @@ AI model may be used: customer {0} allows AI processing.,KI-Modell darf genutzt 
 AI model may be used: internal Issue.,KI-Modell darf genutzt werden: interne Anfrage.
 The brief could not be posted in the Issue chat.,Die Kurzinfo konnte nicht im Anfrage-Chat gepostet werden.
 AI model not used: the check could not run.,KI-Modell nicht genutzt: Die Prüfung konnte nicht laufen.
-Test settings,Testeinstellungen
 Remove background,Hintergrund entfernen
-Unfold the sidebar: names and descriptions,Seitenleiste aufklappen: Namen und Beschreibungen
-Fold the sidebar to icons,Seitenleiste auf Symbole zuklappen
-"Be right back, or away until a time. Shown above your chip.","Gleich zurück, oder abwesend bis zu einer Uhrzeit. Wird über Ihrem Chip angezeigt."
 Text size of Ophice and the cockpits in it. The map has its own zoom.,Textgröße von Ophice und den Cockpits darin. Die Karte hat ihren eigenen Zoom.
 "Drag on the map to draw an area, click an area to edit it. Everyone sees the changes.","Auf der Karte ziehen, um einen Bereich zu zeichnen, auf einen Bereich klicken, um ihn zu bearbeiten. Alle sehen die Änderungen."
 "Upload an image as the background of Ophice, for everyone.","Ein Bild als Hintergrund von Ophice hochladen, für alle."
@@ -3216,6 +3217,73 @@ Unsigned,Nicht unterschrieben
 Active,Aktiv
 Inactive,Inaktiv
 Supplier,Lieferant
+"Supplier this person invoices through (freelancers, subcontractors)","Lieferant, über den diese Person abrechnet (Freelancer, Subunternehmer)"
+"Your invoices and expenses, and where accounting stands with them.",Ihre Rechnungen und Auslagen und der Stand in der Buchhaltung.
+Loading your receipts…,Ihre Belege werden geladen …
+Could not load your receipts,Ihre Belege konnten nicht geladen werden
+Could not load the receipt,Der Beleg konnte nicht geladen werden
+"Your user has no active Employee record, so there are no receipts to show.","Ihrem Benutzer ist kein aktiver Mitarbeiter zugeordnet, daher gibt es keine Belege."
+Accounting Receipts are not switched on in the Personal Cockpit.,Accounting Receipts sind im persönlichen Cockpit nicht eingeschaltet.
+Receipt details,Belegdetails
+Accounting has the receipt and has not started on it yet.,Der Beleg liegt der Buchhaltung vor; die Bearbeitung hat noch nicht begonnen.
+The receipt has been read; accounting decides what happens next.,"Der Beleg ist ausgelesen; die Buchhaltung entscheidet, wie es weitergeht."
+Accounting approved the receipt; the payment follows.,Die Buchhaltung hat den Beleg freigegeben; die Zahlung folgt.
+Accounting will not pay this receipt.,Die Buchhaltung zahlt diesen Beleg nicht.
+The receipt went to the tax advisor for booking.,Der Beleg ging zur Buchung an die Steuerberatung.
+The receipt is paid.,Der Beleg ist bezahlt.
+Accounting cancelled this receipt; nothing more happens with it.,Die Buchhaltung hat diesen Beleg storniert; er wird nicht weiter bearbeitet.
+You took this receipt back; accounting does not work on it.,Sie haben diesen Beleg zurückgezogen; die Buchhaltung bearbeitet ihn nicht.
+This receipt is not available to you.,Dieser Beleg ist für Sie nicht verfügbar.
+This receipt has no file.,Zu diesem Beleg gibt es keine Datei.
+Accounting Receipts in the Personal Cockpit,Accounting Receipts im persönlichen Cockpit
+"Please hand in a PDF, JPG or PNG.","Bitte reichen Sie ein PDF, JPG oder PNG ein."
+The file is larger than {0} MB.,Die Datei ist größer als {0} MB.
+The file is empty.,Die Datei ist leer.
+The PDF cannot be read. Please save it again and retry.,Das PDF ist nicht lesbar. Bitte speichern Sie es neu und versuchen Sie es noch einmal.
+The PDF is protected with a password. Please hand in a copy without one.,Das PDF ist mit einem Passwort geschützt. Bitte reichen Sie eine Kopie ohne Passwort ein.
+The PDF has more than {0} pages.,Das PDF hat mehr als {0} Seiten.
+The picture is too large.,Das Bild ist zu groß.
+The picture cannot be read. Please take it again and retry.,Das Bild ist nicht lesbar. Bitte nehmen Sie es neu auf und versuchen Sie es noch einmal.
+You cannot hand in receipts here.,Sie können hier keine Belege einreichen.
+The comment is longer than {0} characters.,Der Kommentar ist länger als {0} Zeichen.
+Could not hand in the file,Die Datei konnte nicht eingereicht werden
+Hand in to accounting,Bei der Buchhaltung einreichen
+Show receipt,Beleg anzeigen
+Each file becomes a receipt of its own.,Jede Datei wird ein eigener Beleg.
+Comment for accounting (optional),Kommentar für die Buchhaltung (optional)
+Hand in,Einreichen
+Accounting already has this file.,Die Buchhaltung hat diese Datei bereits.
+Drop to hand in to accounting,"Ablegen, um bei der Buchhaltung einzureichen"
+"Drop an invoice or an expense receipt here, or choose Hand in. PDF, JPG or PNG.","Legen Sie eine Rechnung oder einen Auslagenbeleg hier ab oder wählen Sie Einreichen. PDF, JPG oder PNG."
+Your comment,Ihr Kommentar
+Handed in to accounting,Bei der Buchhaltung eingereicht
+{0} receipts handed in to accounting,{0} Belege bei der Buchhaltung eingereicht
+Receipt,Beleg
+"The employee who handed this receipt in or paid it privately. They see it in the Personal Cockpit, and an Expense Claim made from it reimburses them.","Der Mitarbeiter, der diesen Beleg eingereicht oder privat bezahlt hat. Er sieht ihn im persönlichen Cockpit, und eine daraus erstellte Auslagenabrechnung erstattet ihm den Betrag."
+"After handing in, the receipt cannot be changed. You can revoke it until accounting starts on it.","Nach dem Einreichen lässt sich der Beleg nicht mehr ändern. Sie können ihn zurückziehen, bis die Buchhaltung mit der Bearbeitung beginnt."
+Revoke,Zurückziehen
+Revoke this receipt? Accounting then no longer works on it. This cannot be undone.,Diesen Beleg zurückziehen? Die Buchhaltung bearbeitet ihn dann nicht mehr. Das lässt sich nicht rückgängig machen.
+Receipt revoked,Beleg zurückgezogen
+Could not revoke the receipt,Der Beleg konnte nicht zurückgezogen werden
+revoked this receipt,hat diesen Beleg zurückgezogen
+The receipt is being read right now. Please try again in a minute.,Der Beleg wird gerade ausgelesen. Bitte versuchen Sie es in einer Minute noch einmal.
+Accounting has already started on this receipt. Please ask them to stop it.,Die Buchhaltung bearbeitet diesen Beleg bereits. Bitte wenden Sie sich direkt an die Buchhaltung.
+{0} was revoked by the employee and cannot be changed.,{0} wurde vom Mitarbeiter zurückgezogen und lässt sich nicht ändern.
+{0} was revoked by the employee.,{0} wurde vom Mitarbeiter zurückgezogen.
+"Only the employee who handed the receipt in can revoke it, in the Personal Cockpit.","Nur wer den Beleg eingereicht hat, kann ihn zurückziehen, und zwar im persönlichen Cockpit."
+The employee revoked this receipt. It cannot be changed.,Der Mitarbeiter hat diesen Beleg zurückgezogen. Er lässt sich nicht ändern.
+My receipt,Mein Beleg
+In the Accounting Cockpit,Im Accounting Cockpit
+{0} revoked the receipt.,{0} hat den Beleg zurückgezogen.
+Only accounting and the employee can join the chat of a receipt.,Nur die Buchhaltung und die einreichende Person können dem Chat eines Belegs beitreten.
+The chat of a receipt is private and stays with its receipt.,Der Chat eines Belegs ist privat und bleibt bei seinem Beleg.,
+No chat about this receipt yet.,Zu diesem Beleg gibt es noch keinen Chat.
+Only accounting and the employee are in it. Messages also show up in Raven.,Nur die Buchhaltung und die einreichende Person sind darin. Die Nachrichten erscheinen auch in Raven.
+Start a Raven chat about this receipt,Raven-Chat zu diesem Beleg starten
+Join the Raven chat about this receipt,Dem Raven-Chat zu diesem Beleg beitreten
+Read the chat of this finished receipt,Chat dieses abgeschlossenen Belegs lesen
+Open the Raven chat about this receipt,Raven-Chat zu diesem Beleg öffnen
+Only accounting and the employee can join this chat.,Nur die Buchhaltung und die einreichende Person können diesem Chat beitreten.
 Unknown contract status: {0},Unbekannter Vertragsstatus: {0}
 Days must be a whole number from 0 to {0}.,Die Tage müssen eine ganze Zahl von 0 bis {0} sein.
 Dock in the corner,In der Ecke andocken
@@ -3345,14 +3413,10 @@ Dots,Punkte
 Stripes,Streifen
 Waves,Wellen
 Take down,Einholen
-Back to the sidebar. Drag the flag on the map to move it.,"Zurück in die Seitenleiste. Ziehen Sie die Fahne auf der Karte, um sie zu versetzen."
 "Plant your flag: click it, then click on the map, or drag it onto the map","Fahne aufstellen: anklicken, dann auf die Karte klicken, oder auf die Karte ziehen"
-Click on the map,Auf die Karte klicken
 Plant your flag,Fahne aufstellen
 "Your flag is planted. Drag it on the map to move it; click it for colour, pattern or to take it down.","Ihre Fahne steht. Ziehen Sie sie auf der Karte, um sie zu versetzen; klicken Sie darauf für Farbe, Muster oder zum Einholen."
 Your flag is planted,Ihre Fahne steht
-"Drag it on the map to move it; click it for colour, pattern or to take it down.","Auf der Karte ziehen, um sie zu versetzen; anklicken für Farbe, Muster oder zum Einholen."
-"Click it, then click on the map, or drag it onto the map.","Anklicken, dann auf die Karte klicken, oder auf die Karte ziehen."
 Click on the map where your flag should stand · Esc to cancel,"Klicken Sie auf die Karte, wo Ihre Fahne stehen soll · Esc zum Abbrechen"
 A flag can't stand inside an area.,Eine Fahne kann nicht in einem Bereich stehen.
 There is already a flag on this spot.,Hier steht schon eine Fahne.
@@ -4996,7 +5060,7 @@ Confidence {0} %,Zuversicht {0} %
 No confidence yet,Noch keine Zuversicht
 Target {0},Ziel {0}
 Offline,Offline
-Go to their flag,Zu ihrer Flagge
+Go to their flag,Zu ihrer Fahne
 End my visit,Besuch beenden
 Click again to end,Zum Beenden nochmal klicken
 Raven channel (optional),Raven-Kanal (optional)
@@ -5115,9 +5179,9 @@ In this chat,In diesem Chat
 Shared chats,Gemeinsame Chats
 Only us,Nur wir
 Also with others,Auch mit anderen
-Show all ({0}),Alle anzeigen ({0})
+Older chats ({0}),Ältere Chats ({0})
+"Drag to move, double-click to put it back","Ziehen zum Verschieben, Doppelklick setzt es zurück"
 No chats together yet.,Noch keine gemeinsamen Chats.
-Every chat you share with the people selected,Alle Chats mit den ausgewählten Personen
 Too many records for chat states: {0},Zu viele Datensätze für den Chat-Status: {0}
 This cockpit has no chat.,Dieses Cockpit hat keinen Chat.
 Set the {0} department in Cockpit Settings first.,Bitte zuerst die Abteilung für {0} in den Cockpit Settings eintragen.
@@ -5141,6 +5205,58 @@ You have direct messages,Sie haben Direktnachrichten
 Search the map,Karte durchsuchen
 Flags,Fahnen
 Meeting points,Treffpunkte
+You are over there: click for your menu,Sie sind dort drüben: Klicken für Ihr Menü
+My Calendar,Mein Kalender
+Week {0},KW {0}
+Today (T),Heute (T)
+Day before (←),Tag davor (←)
+Day after (→),Tag danach (→)
+Week before (←),Woche davor (←)
+Week after (→),Woche danach (→)
+Week before or after,Woche davor oder danach
+Close the details,Details schließen
+Refresh,Aktualisieren
+Refresh (R),Aktualisieren (R)
+all day,ganztägig
+No title,Ohne Titel
+Place,Ort
+Details,Details
+Appointment details,Details zum Termin
+Private appointment,Privater Termin
+Shown as free,Als frei angezeigt
+Open in SOGo,In SOGo öffnen
+Updated just now,Gerade aktualisiert
+Updated 1 minute ago,Vor 1 Minute aktualisiert
+Updated {0} minutes ago,Vor {0} Minuten aktualisiert
+Updated at {0},Um {0} aktualisiert
+Calendar not connected,Kalender nicht verbunden
+Connect my calendar,Meinen Kalender verbinden
+You only see appointments from ERPNext.,Sie sehen nur Termine aus ERPNext.
+You see the last copy.,Sie sehen den letzten Stand.
+Mailcow is slow to answer,Mailcow antwortet langsam
+Mailcow is not answering,Mailcow antwortet nicht
+The calendar could not be loaded,Der Kalender konnte nicht geladen werden
+Could not connect your calendar,Ihr Kalender konnte nicht verbunden werden
+Please ask for 1 to {0} days.,Bitte 1 bis {0} Tage abfragen.
+You do not have permission to open the calendar.,"Sie haben keine Berechtigung, den Kalender zu öffnen."
+Your user has no mailbox to connect.,"Ihr Benutzer hat kein Postfach, das verbunden werden kann."
+Mailcow is not answering. Please try again later.,Mailcow antwortet nicht. Bitte versuchen Sie es später erneut.
+Mailcow could not connect your calendar. Please ask your administrator.,Mailcow konnte Ihren Kalender nicht verbinden. Bitte wenden Sie sich an Ihren Administrator.
+There is no mailbox {0} in Mailcow yet.,In Mailcow gibt es noch kein Postfach {0}.
+Date range too large; max {0} days,Zeitraum zu groß; höchstens {0} Tage
+Missing DAV password for {0},Kein DAV-Passwort für {0}
+Mailcow no longer accepts the DAV password of {0},Mailcow akzeptiert das DAV-Passwort von {0} nicht mehr
+Mailcow Settings have no Base URL.,In den Mailcow Settings fehlt die Base URL.
+Mailcow calendar REPORT failed: {0},Kalenderabfrage bei Mailcow fehlgeschlagen: {0}
+Mailcow did not answer within {0} seconds.,Mailcow hat nicht innerhalb von {0} Sekunden geantwortet.
+Could not connect to Mailcow CalDAV.,Keine Verbindung zu Mailcow (CalDAV).
+Invalid XML returned by Mailcow.,Mailcow hat ungültiges XML geliefert.
+Earlier appointments,Frühere Termine
+Later appointments,Spätere Termine
+You can only open your own calendar.,Sie können nur Ihren eigenen Kalender öffnen.
+This calendar is not shared with you in SOGo.,Dieser Kalender ist in SOGo nicht für Sie freigegeben.
+No DAV app password is configured for {0},Für {0} ist kein DAV-App-Passwort hinterlegt
+This Email Account has no email address.,Dieses E-Mail-Konto hat keine E-Mail-Adresse.
 Chat of team {0},Chat von Team {0}
 You may not use this chat.,Sie dürfen diesen Chat nicht nutzen.
 Chat Channel,Chat-Kanal

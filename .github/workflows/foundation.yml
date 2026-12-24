@@ -214,10 +214,18 @@ jobs:
           bench --site test.localhost run-tests --app phamos --module phamos.tests.$module
         done
 
+        echo "Running My Calendar tests..."
+        for module in test_shared_calendar test_fake_sogo test_mailcow_sync_event; do
+          bench --site test.localhost run-tests --app phamos --module phamos.tests.$module
+        done
+
         echo "Running Accounting Cockpit (statistics, receivables) tests..."
         for module in test_accounting_stats test_accounting_receivables test_party_account test_party_account_settings; do
           bench --site test.localhost run-tests --app phamos --module phamos.tests.$module
         done
+
+        echo "Running calendar endpoint tests..."
+        bench --site test.localhost run-tests --app phamos --module phamos.tests.test_calendar_endpoints
 
         echo "Running Ophice tests..."
         bench --site test.localhost run-tests --app phamos --module phamos.tests.test_ophice

@@ -5,6 +5,17 @@ from frappe.utils.password import get_decrypted_password
 
 class CalDAVError(frappe.ValidationError): pass
 
+class CalendarUnavailable(CalDAVError):
+    """A calendar could not be read; `reason` is what the calendar pages act on (#2479)."""
+    reason = "down"
+
+class CalendarNotConnected(CalendarUnavailable):
+    """No DAV password for the viewer, or Mailcow no longer accepts it."""
+    reason = "not_connected"
+
+class CalendarSlow(CalendarUnavailable):
+    reason = "slow"
+
 def settings():
     s = frappe.get_single("Mailcow Settings")
     return s
