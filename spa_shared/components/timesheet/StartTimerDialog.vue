@@ -1,5 +1,6 @@
 <template>
-	<Dialog
+	<TimerPanel
+		ref="panel"
 		:model-value="modelValue"
 		:options="{ title: __('Start timer'), size: 'lg' }"
 		@update:model-value="emit('update:modelValue', $event)"
@@ -16,7 +17,7 @@
 						<button type="button" class="text-xs text-ink-gray-5 hover:underline" @click="clearProject">{{ __("Change") }}</button>
 					</div>
 					<template v-else>
-						<FormControl v-model="search" type="text" size="sm" :placeholder="__('Search all open projects…')" />
+						<FormControl v-model="search" type="text" size="sm" :placeholder="__('Search all open projects…')" @keydown.enter.exact.stop.prevent="pickFirst" />
 						<div class="mt-2 max-h-56 space-y-3 overflow-y-auto">
 							<div v-for="group in groups" :key="group.label">
 								<div class="mb-1 text-xs font-medium uppercase tracking-wide text-ink-gray-5">{{ __(group.label) }}</div>
@@ -25,7 +26,7 @@
 										<button
 											type="button"
 											class="flex w-full items-center justify-between rounded px-2 py-1 text-left text-sm hover:bg-surface-gray-2"
-											@click="pick(row)"
+											@click="choose(row)"
 										>
 											<span class="truncate text-ink-gray-9">{{ row.project_name || row.name }}</span>
 											<span class="ml-2 truncate text-xs text-ink-gray-5">{{ row.customer }}</span>
@@ -47,7 +48,7 @@
 					:options="taskOptions"
 				/>
 
-				<div class="grid grid-cols-2 gap-3">
+				<div class="grid gap-3" :class="inline ? 'grid-cols-1' : 'grid-cols-2'">
 					<FormControl v-model="minutes" type="number" size="sm" :label="__('Expected minutes')" :step="15" :min="15" />
 					<FormControl v-model="startTime" type="datetime-local" size="sm" :label="__('Start')" @input="startEdited = true" />
 				</div>
@@ -58,31 +59,40 @@
 					:label="__('Goal') + ' *'"
 					:placeholder="__('What will you accomplish? Shared with the customer the next day.')"
 				/>
+				<!-- Filled in from my own note: say who will read it, the placeholder is not to be seen then. -->
+				<p v-if="preset && goal" class="!mt-1.5 text-xs text-ink-gray-5" data-testid="goal-shared">{{ __("Shared with the customer the next day.") }}</p>
 				<ErrorMessage :message="error" />
 				<div class="flex items-center justify-between gap-2">
-					<span class="text-xs text-ink-gray-5">{{ __("Ctrl+Enter starts") }}</span>
-					<div class="flex gap-2">
+					<span v-if="!inline" class="text-xs text-ink-gray-5">{{ __("Ctrl+Enter starts") }}</span>
+					<div class="ml-auto flex gap-2">
 						<Button variant="ghost" @click="emit('update:modelValue', false)">{{ __("Cancel") }}</Button>
 						<Button variant="solid" type="submit" :loading="saving">{{ __("Start timer") }}</Button>
 					</div>
 				</div>
 			</form>
 		</template>
-	</Dialog>
+	</TimerPanel>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from "vue"
+import { computed, inject, onBeforeUnmount, ref, watch } from "vue"
 import { call } from "frappe-ui"
 import { formatForApi, parseDatetimeLocalValue, toDatetimeLocalValue } from "@spa/utils/datetime.js"
 import { __ } from "@spa/utils/i18n.js"
 import { minutesToSeconds } from "@spa/utils/timerClock.js"
 import spaConfig from "@/config"
+import TimerPanel from "./TimerPanel.vue"
 
-const props = defineProps({ modelValue: { type: Boolean, default: false } })
+const props = defineProps({
+	modelValue: { type: Boolean, default: false },
+	/** Filled in at opening: { project, project_name, task, goal, minutes }; the user still starts it. */
+	preset: { type: Object, default: null },
+})
 const emit = defineEmits(["update:modelValue", "started"])
 
 const API = spaConfig.api
+// In a narrow card instead of a dialog (TimerPanel).
+const inline = inject("timerInline", false)
 const options = ref({ my_projects: [], recent_projects: [] })
 const results = ref([])
 const search = ref("")
@@ -97,6 +107,7 @@ const startEdited = ref(false)
 const error = ref("")
 const saving = ref(false)
 const formEl = ref(null)
+const panel = ref(null)
 let liveTimer = null
 let searchTimer = null
 
@@ -132,6 +143,7 @@ async function open() {
 	liveTimer = setInterval(() => {
 		if (!startEdited.value) startTime.value = toDatetimeLocalValue(new Date())
 	}, 15000)
+	if (props.preset) fillIn(props.preset)
 	loading.value = true
 	try {
 		options.value = await call(`${API}.get_timer_options`)
@@ -140,6 +152,15 @@ async function open() {
 	} finally {
 		loading.value = false
 	}
+}
+
+async function fillIn(preset) {
+	goal.value = preset.goal || ""
+	if (preset.minutes) minutes.value = Math.max(15, preset.minutes)
+	if (!preset.project) return
+	await pick({ name: preset.project, project_name: preset.project_name })
+	// Only a task the project offers, and only if the project was not changed meanwhile.
+	if (project.value?.name === preset.project && info.value?.tasks?.some((row) => row.name === preset.task)) task.value = preset.task
 }
 
 async function pick(row) {
@@ -151,10 +172,23 @@ async function pick(row) {
 	}
 }
 
+/** Picked by hand: the row that was clicked is gone, so the keyboard goes on to the next field. */
+async function choose(row) {
+	await pick(row)
+	panel.value?.focus()
+}
+
+/** Enter in the search takes the first hit. */
+function pickFirst() {
+	const row = groups.value[0]?.rows[0]
+	if (row) choose(row)
+}
+
 function clearProject() {
 	project.value = null
 	info.value = null
 	task.value = ""
+	panel.value?.focus()
 }
 
 async function submit() {

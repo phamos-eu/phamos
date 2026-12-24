@@ -4,7 +4,7 @@ import "./main.css"
 
 import { syncThemeFromMediaPreference } from "@spa/theme.js"
 import { createApp } from "vue"
-import { Button, Dialog, FeatherIcon, FormControl, frappeRequest, FrappeUI, setConfig, toast } from "frappe-ui"
+import { Button, Dialog, ErrorMessage, FeatherIcon, FormControl, frappeRequest, FrappeUI, setConfig, toast } from "frappe-ui"
 import App from "./App.vue"
 import { socketioOptions } from "@spa/utils/socketio.js"
 import router from "./router"
@@ -22,6 +22,7 @@ app.use(i18n)
 
 app.component("Button", Button)
 app.component("Dialog", Dialog)
+app.component("ErrorMessage", ErrorMessage)
 app.component("FeatherIcon", FeatherIcon)
 app.component("FormControl", FormControl)
 
