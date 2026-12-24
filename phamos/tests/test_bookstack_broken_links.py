@@ -131,6 +131,24 @@ class TestBookstackBrokenLinks(FrappeTestCase):
 		self.assertEqual(len(comments), 1)
 		self.assertIn("2", comments[0])
 
+	def test_a_renamed_issue_is_still_the_jobs_and_keeps_its_name(self):
+		self._enable()
+		check_links(None, INSTANCE)
+		issue = frappe.get_doc("Issue", self._issues()[0].name)
+		issue.subject = "Anna: Kontenrahmen"  # without the "[Docs]" the job wrote
+		issue.save(ignore_permissions=True)
+		frappe.db.set_value("Bookstack Page", self.page, "html", self._html(dead=False))
+		check_links(None, INSTANCE)
+
+		issues = self._issues()
+		self.assertEqual([i.name for i in issues], [issue.name], "no second Issue for the page")
+		self.assertEqual(set(_listed(issues[0].description)), {f"{BASE}/books/hb-links-alt/page/nur-alt"})
+		self.assertEqual(issues[0].subject, "Anna: Kontenrahmen")
+
+		frappe.db.set_value("Bookstack Page", self.page, "html", self._html(dead=False, unpublished=False))
+		check_links(None, INSTANCE)
+		self.assertEqual([(i.subject, i.status) for i in self._issues()], [("Anna: Kontenrahmen", "Closed")])
+
 	def test_all_links_fixed_closes_the_issue(self):
 		self._enable()
 		check_links(None, INSTANCE)
@@ -302,18 +320,29 @@ class TestBookstackBrokenLinks(FrappeTestCase):
 
 	def test_a_persons_own_report_on_the_page_is_left_alone(self):
 		self._enable()
-		report = frappe.get_doc({"doctype": "Issue", "subject": "Typo on this page", "description": "<p>mine</p>",
-			"phriend_ref_doctype": REF_DOCTYPE, "phriend_ref_docname": self.page})
-		report.flags.skip_issue_assistant = True
-		report.insert(ignore_permissions=True)
+		here = {"phriend_ref_docname": self.page, "phriend_reported_by": OWNER}
+		reports = {
+			"as Phriend writes it": {**here, "phriend_type": "Bug"},
+			"Report Type emptied in Desk": here,
+			"from another system, Report Type emptied": {"phriend_source_system": "develop"},  # no document, no user here
+		}
+		for case, values in reports.items():
+			report = frappe.get_doc({"doctype": "Issue", "subject": "[Bug] Typo on this page",
+				"description": "<p>mine</p>", "phriend_ref_doctype": REF_DOCTYPE, **values})
+			report.flags.skip_issue_assistant = True
+			reports[case] = report.insert(ignore_permissions=True)
 		check_links(None, INSTANCE)
+		self.assertEqual(len(self._issues()), 3, "the job opens its own next to the two on this page")
 		frappe.db.set_value("Bookstack Page", self.page, "html", "")  # page leaves the website
 		check_links(None, INSTANCE)
+		self.assertEqual(len(self._issues("Closed")), 1, "only the job's own")
 
-		report.reload()
-		self.assertEqual(report.description, "<p>mine</p>")
-		self.assertNotEqual(report.status, "Closed")
-		self.assertEqual(self._comments(report.name), [])
+		for case, report in reports.items():
+			with self.subTest(case):
+				report.reload()
+				self.assertEqual(report.description, "<p>mine</p>")
+				self.assertNotEqual(report.status, "Closed")
+				self.assertEqual(self._comments(report.name), [])
 
 	def test_unknown_targets_are_not_called_deleted_when_the_sync_leaves_things_out(self):
 		self._enable()
