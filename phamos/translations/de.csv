@@ -5464,7 +5464,7 @@ Colleagues See Busy Times,Andere sehen belegte Zeiten
 Shares Set by phamos,Von phamos gesetzte Freigaben
 Mailbox of the calendar the person wants to see.,"Postfach des Kalenders, den die Person sehen möchte."
 Who asks to see the calendar.,Wer den Kalender sehen möchte.
-Requested until the calendar's owner decides.,"Angefragt, bis die Person entscheidet, der der Kalender gehört."
+Requested until the calendar's owner decides. Unanswered requests are deleted after 180 days.,"Angefragt, bis die Person entscheidet, der der Kalender gehört. Unbeantwortete Anfragen werden nach 180 Tagen gelöscht."
 Decided requests are deleted 180 days after this.,Entschiedene Anfragen werden 180 Tage danach gelöscht.
 "Why the person asks, in their own words. Can be empty.","Warum die Person fragt, in eigenen Worten. Kann leer sein."
 "On: people can ask to see each other's calendars, approve requests and manage their sharing in My Calendar. Everyone sees only what the owner shares in SOGo. Off: nobody sees or asks for another person's calendar in phamos; shares that exist in SOGo stay as they are.","An: Personen können gegenseitig ihre Kalender anfragen, Anfragen genehmigen und ihre Freigaben unter „Mein Kalender“ verwalten. Alle sehen nur, was die jeweilige Person in SOGo freigibt. Aus: niemand sieht oder fragt in phamos nach dem Kalender einer anderen Person; bestehende Freigaben in SOGo bleiben, wie sie sind."
