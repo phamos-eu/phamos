@@ -5211,8 +5211,7 @@ Another visitor,Ein anderer Besucher
 Guests walk the open floor,Gäste bewegen sich frei auf der Karte
 All others,Alle anderen
 Box with {0} ToDos,Kiste mit {0} ToDos
-{0}: {1} of {2} open ToDos,{0}: {1} von {2} offenen ToDos
-"{0} open ToDos: {1} overdue, {2} due today, {3} due this week","{0} offene ToDos: {1} überfällig, {2} heute fällig, {3} diese Woche fällig"
+"ToDos on the pile: {0} overdue, {1} due today, {2} due this week, {3} others. Boxes with more: {4}","ToDos auf dem Stapel: {0} überfällig, {1} heute fällig, {2} diese Woche fällig, {3} andere. Kisten mit weiteren: {4}"
 ToDo piles,ToDo-Stapel
 Everyone sees how many ToDos others have open,"Alle sehen, wie viele ToDos andere offen haben"
 "On: guests walk everywhere that is open to everyone, not only in the guest area; employees stay anonymous to them unless they show their name (#2443). Two guests can also talk privately if both agree (#2444). Keep it off on production until the privacy questions of #2418 are answered.","An: Gäste bewegen sich überall, wo alle eintreten dürfen, nicht nur im Gästebereich; Mitarbeitende bleiben für sie anonym, außer sie zeigen ihren Namen (#2443). Zwei Gäste können auch privat miteinander sprechen, wenn beide zustimmen (#2444). Auf Produktion aus lassen, bis die Datenschutzfragen aus #2418 beantwortet sind."

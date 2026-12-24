@@ -177,12 +177,12 @@
    "fieldtype": "Check",
    "label": "Everyone sees how many ToDos others have open",
    "default": "0",
-   "description": "On: every personal space shows how many open ToDos its owner has, by urgency, never what they are about (#2498). Off: everyone sees only their own numbers. Keep it off on production until the privacy questions of #2497 are answered."
+   "description": "On: every personal space shows its owner's open ToDos as piles and boxes, by urgency, never what they are about (#2498). Off: everyone sees only their own. Keep it off on production until the privacy questions of #2497 are answered."
   }
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-24 12:00:00.000000",
+ "modified": "2026-12-24 19:00:00.000000",
  "modified_by": "Administrator",
  "module": "Ophice",
  "name": "Ophice Settings",

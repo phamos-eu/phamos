@@ -71,7 +71,7 @@ class TestOphicePile(FrappeTestCase):
 		self._todo(USER, status="Closed")
 		self._todo(OTHER, date=add_days(today(), -3))
 		self._todo(WITHOUT_SPACE)
-		mine = {"late": 0, "today": 1, "week": 0, "other": 1}
+		mine = {"late": 0, "today": 1, "week": 0, "other": 1, "boxed": 0}
 		frappe.set_user(USER)
 		self.assertEqual(ophice_pile.get_piles(), {USER: mine})
 		frappe.set_user(OTHER)
@@ -80,7 +80,7 @@ class TestOphicePile(FrappeTestCase):
 		self._switch(1)
 		piles = ophice_pile.get_piles()
 		self.assertEqual(piles[USER], mine)
-		self.assertEqual(piles[OTHER], {"late": 1, "today": 0, "week": 0, "other": 0})
+		self.assertEqual(piles[OTHER], {"late": 1, "today": 0, "week": 0, "other": 0, "boxed": 0})
 		# No space on the map, no pile. And nothing but numbers.
 		self.assertNotIn(WITHOUT_SPACE, piles)
 		self.assertNotIn("Secret", frappe.as_json(piles))
@@ -97,6 +97,15 @@ class TestOphicePile(FrappeTestCase):
 		# Whom I met is no way around the switch.
 		self._switch(0)
 		self.assertEqual(set(ophice_pile.get_piles()), {USER})
+
+	def test_only_the_first_twenty_lie_on_the_pile(self):
+		pile = ophice_pile._pile
+		self.assertEqual(
+			pile({"late": 987, "today": 9, "week": 5, "other": 1001}),
+			{"late": 6, "today": 9, "week": 5, "other": 0, "boxed": 1982},
+		)
+		self.assertEqual(pile({"today": 30}), {"late": 0, "today": 20, "week": 0, "other": 0, "boxed": 10})
+		self.assertEqual(pile({"other": 20})["boxed"], 0)
 
 	def test_the_groups_follow_the_date(self):
 		day = getdate("2026-12-23")  # a Wednesday

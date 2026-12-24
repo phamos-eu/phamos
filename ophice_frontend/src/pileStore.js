@@ -3,7 +3,7 @@
 import { reactive } from "vue"
 import { call } from "frappe-ui"
 
-/** `byUser`: {user: {late, today, week, other}}; only those the server lets me see. */
+/** `byUser`: {user: {late, today, week, other, boxed}}; only those the server lets me see. */
 export const piles = reactive({ byUser: {}, loadedAt: 0 })
 
 let asked = 0

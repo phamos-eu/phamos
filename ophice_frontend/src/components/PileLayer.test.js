@@ -18,46 +18,38 @@ const count = (html, id) => (html.match(new RegExp(`data-testid="${id}"`, "g")) 
 
 beforeEach(() => {
 	call.mockReset()
-	Object.assign(piles, { byUser: { anna: { late: 930, today: 30, week: 5, other: 1780 }, ben: { late: 0, today: 2, week: 0, other: 0 } }, loadedAt: 0 })
+	Object.assign(piles, { byUser: { anna: { late: 6, today: 9, week: 5, other: 0, boxed: 2620 }, ben: { late: 0, today: 2, week: 0, other: 0, boxed: 0 } }, loadedAt: 0 })
 })
 
 describe("the ToDo piles on the map (#2498)", () => {
 	it("lies in every personal space whose numbers I get, and nowhere else", async () => {
 		const html = await render([space("anna"), space("ben"), space("cara"), space("anna", { name: "team", space_type: "Team" })])
 		expect(count(html, "todo-pile")).toBe(2)
-		expect(html).toContain("2,745 open ToDos: 930 overdue, 30 due today, 5 due this week")
+		expect(html).toContain("ToDos on the pile: 6 overdue, 9 due today, 5 due this week, 0 others. Boxes with more: 4")
 	})
 
-	it("gives each size of box its own colour", async () => {
+	it("shows a sheet for each of the first 20 ToDos and the rest in boxes, but no total", async () => {
 		const html = await render([space("anna")])
-		expect([...html.matchAll(/ophice-pile__box--(\d+)/g)].map((m) => Number(m[1]))).toEqual([20, 20, 100, 500, 2000, 20])
-		expect(count(await render([space("ben")]), "pile-box")).toBe(0)
+		expect(count(html, "pile-sheet")).toBe(20)
+		expect([...html.matchAll(/ophice-pile__box--(\d+)/g)].map((m) => Number(m[1]))).toEqual([20, 100, 500, 2000])
+		expect(html).not.toMatch(/2,6[24]0/)
+		const few = await render([space("ben")])
+		expect([count(few, "pile-sheet"), count(few, "pile-box")]).toEqual([2, 0])
 	})
 
-	it("shows on each stack all ToDos of its kind, also those that are in the boxes", async () => {
-		const html = await render([space("anna")])
-		const lids = [...html.matchAll(/class="ophice-pile__lid[^"]*"[^>]*>([^<]*)</g)].map((m) => m[1].trim())
-		expect(lids).toEqual(["930", "30", "5", "1,780"])
-		// Nothing of "All others" lies on the pile, but it is not empty.
-		expect(html).not.toContain("ophice-pile__lid--empty")
-		expect(html.match(/ophice-pile__edges/g)).toHaveLength(3)
-		expect((await render([space("ben")])).match(/ophice-pile__lid--empty/g)).toHaveLength(3)
-	})
-
-	it("says on hover what a number means, with all ToDos of the group", async () => {
-		expect(await render([space("anna")])).toContain('title="Overdue: 930 of 2,745 open ToDos"')
-	})
-
-	it("names the stacks only where there is room, and offers nothing to click", async () => {
+	it("names the piles only where there is room, and offers nothing to click", async () => {
 		const near = await render([space("anna")])
 		const far = await render([space("anna")], 15)
 		expect(near.match(/ophice-pile__label/g)).toHaveLength(4)
 		expect(far).not.toContain("ophice-pile__label")
-		for (const html of [near, far]) expect(html).not.toMatch(/<button|tabindex/)
+		for (const html of [near, far]) {
+			expect(html).toContain('title="Overdue"')
+			expect(html).not.toMatch(/<button|tabindex/)
+		}
 	})
 
 	it("asks again only when the numbers are old, and keeps them when the server fails", async () => {
-		call.mockResolvedValueOnce({ ben: { late: 1, today: 0, week: 0, other: 0 } })
+		call.mockResolvedValueOnce({ ben: { late: 1, today: 0, week: 0, other: 0, boxed: 0 } })
 		await loadPiles({ maxAge: 60000 })
 		await loadPiles({ maxAge: 60000 })
 		expect(call).toHaveBeenCalledTimes(1)
