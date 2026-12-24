@@ -65,7 +65,7 @@
    "fieldtype": "Link",
    "label": "Timesheet Project",
    "options": "Project",
-   "description": "The project people in this space book their time on, unless their area has its own. Whoever stands here gets it offered in the \"Today\" menu of the map; no timer starts by itself. Leave empty in an Implementation space to use the Implementation's project."
+   "description": "The project people in this space book their time on, unless their area has its own. Whoever stands here gets it offered in the Timer menu of the map; no timer starts by itself. Leave empty in an Implementation space to use the Implementation's project."
   },
   {
    "fieldname": "column_break_land",
@@ -144,7 +144,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-24 00:30:00.000000",
+ "modified": "2026-12-24 02:00:00.000000",
  "modified_by": "Administrator",
  "module": "Ophice",
  "name": "Ophice Space",

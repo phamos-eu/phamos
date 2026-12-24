@@ -2883,12 +2883,13 @@ This day is already shut down.,Dieser Tag ist bereits abgeschlossen.
 Only open ToDos can be planned.,Nur offene ToDos können geplant werden.
 Type to find the other {0}.,"Tippen Sie, um die übrigen {0} zu finden."
 Out for lunch,In der Mittagspause
+Timer,Timer
 No timer for {0},Seit {0} läuft kein Timer
 "You are away, the timer is running","Sie sind abwesend, der Timer läuft"
 {0} over the expected time,{0} über der geplanten Zeit
 Not again today,Heute nicht mehr
 Remind me about the timer,An den Timer erinnern
-"The Today menu changes its colour when you may have forgotten to start, pause or stop your timer. Only you see it.","Das Menü „Heute“ ändert seine Farbe, wenn Sie vielleicht vergessen haben, Ihren Timer zu starten, zu pausieren oder zu stoppen. Nur Sie sehen das."
+"The Timer menu changes its colour when you may have forgotten to start, pause or stop your timer. Only you see it.","Das Menü „Timer“ ändert seine Farbe, wenn Sie vielleicht vergessen haben, Ihren Timer zu starten, zu pausieren oder zu stoppen. Nur Sie sehen das."
 Booked on GitLab issue #{0},Wird auf GitLab-Issue #{0} gebucht
 The GitLab Project of this issue is not linked to a Project. Please pick one.,Das GitLab-Projekt dieses Issues ist mit keinem Projekt verknüpft. Bitte wählen Sie eines aus.
 This GitLab issue no longer exists.,Dieses GitLab-Issue gibt es nicht mehr.
@@ -2899,9 +2900,9 @@ This ToDo is not open any more.,Dieses ToDo ist nicht mehr offen.
 Fits this place: {0},Passt zu diesem Ort: {0}
 Timesheet Project,Projekt für die Zeiterfassung
 Timesheet project (optional),Projekt für die Zeiterfassung (optional)
-"Offered in ""Today"" to whoever stands here.","Wird in „Heute“ allen angeboten, die hier stehen."
+Offered in the Timer menu to whoever stands here.,"Wird im Menü „Timer“ allen angeboten, die hier stehen."
 "Without one, it is {0}, from the space.","Ohne Auswahl ist es {0}, vom Bereich darum herum."
-"Offered in ""Today"" to whoever stands in this space. An area can have its own.","Wird in „Heute“ allen angeboten, die in diesem Bereich stehen. Ein Besprechungsbereich darin kann ein eigenes haben."
+Offered in the Timer menu to whoever stands in this space. An area can have its own.,"Wird im Menü „Timer“ allen angeboten, die in diesem Bereich stehen. Ein Besprechungsbereich darin kann ein eigenes haben."
 "Now it is {0}, the Implementation's project.","Jetzt ist es {0}, das Projekt der Implementierung."
 Only the space's owners can set its timesheet project.,Nur die Verantwortlichen des Bereichs können sein Projekt für die Zeiterfassung festlegen.
 Only people with an active Employee can pick a project.,"Nur wer einen aktiven Mitarbeiter-Datensatz hat, kann ein Projekt auswählen."

@@ -17,7 +17,8 @@ vi.mock("@spa/utils/i18n.js", () => ({ __: (text, args = []) => text.replace(/\{
 
 const { timer } = await import("@spa/timerStore.js")
 const { default: MyGitlabIssues } = await import("./MyGitlabIssues.vue")
-const { default: TodayMenu } = await import("./TodayMenu.vue")
+const { default: TimerMenu } = await import("./TimerMenu.vue")
+const { timerPreset } = await import("../utils/today.js")
 const { default: StartTimerDialog } = await import("@spa/components/timesheet/StartTimerDialog.vue")
 
 const ISSUE = { name: "gl-1", gitlab_issue: "gl-1", issue_id: "12", title: "Fix login", project: "P1", project_name: "One" }
@@ -83,11 +84,11 @@ describe("the GitLab issues in my dialog", () => {
 	})
 })
 
-describe('play in the "Today" menu, from outside', () => {
+describe("play in the timer's menu, from outside", () => {
 	const item = { ...ISSUE, summary: ISSUE.title }
 
 	it("asks for the start form, filled in; nothing is started", async () => {
-		await setup(TodayMenu, { size: "open" }).exposed.play(item)
+		await setup(TimerMenu, { size: "open" }).exposed.startFor(timerPreset(item))
 		expect(timer.startRequest).toBe(1)
 		expect(timer.startPreset).toEqual({ project: "P1", project_name: "One", task: "", goal: "Fix login", minutes: null, gitlab_issue: "gl-1", issue_id: "12", todo: "" })
 		expect(call).not.toHaveBeenCalled()
@@ -98,7 +99,9 @@ describe('play in the "Today" menu, from outside', () => {
 		[false, 0],
 	])("another timer is stopped first (stopped: %s)", async (stopped, started) => {
 		timer.state.session = { state: "running", goal: "Else" }
-		const played = setup(TodayMenu, { size: "open" }).exposed.play(item)
+		const played = setup(TimerMenu, { size: "open" }).exposed.startFor(timerPreset(item))
+		// The menu opens first.
+		await new Promise((resolve) => setTimeout(resolve, 0))
 		expect(timer.startRequest).toBe(0)
 		timer.stopRequest.resolve(stopped)
 		await played
@@ -146,6 +149,6 @@ describe("the start form", () => {
 
 it("the page hands play on to the menu, which must be open for the form", () => {
 	const page = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../views/Ophice.vue"), "utf8")
-	expect(page).toContain('<MyGitlabIssues @play="playInToday" />')
-	expect(page).toMatch(/function playInToday[\s\S]*?statusOpen\.value = false[\s\S]*?back-to-map[\s\S]*?setMenuSize\("today", "open"\)[\s\S]*?await nextTick\(\)[\s\S]*?play\(item\)/)
+	expect(page).toContain('<MyGitlabIssues @play="playFromMyChip" />')
+	expect(page).toMatch(/function playFromMyChip[\s\S]*?statusOpen\.value = false[\s\S]*?back-to-map[\s\S]*?timerMenu\.value\?\.startFor\(timerPreset\(item\)\)/)
 })

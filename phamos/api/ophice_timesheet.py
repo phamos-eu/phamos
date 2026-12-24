@@ -3,7 +3,7 @@
 
 """The fitting timesheet where I stand on the Ophice map (phamos/phamos#2493).
 
-An area or a space may name the Project its people book their time on; the "Today" menu offers it
+An area or a space may name the Project its people book their time on; the timer's menu offers it
 while I stand there. Nothing here starts a timer.
 
 Which place has which project is not part of the map data, which guests get too: the page asks for
@@ -30,7 +30,7 @@ def project_of_place(area=None, space=None, last=None):
 
 	`last`: the project I last started a timer with in this area; only my browser knows it.
 	Returns {own, fitting}: `own` is what is set on this very area or space (for the dialogs),
-	`fitting` what the "Today" menu offers, both {project, project_name} or None. None instead of the
+	`fitting` what the timer's menu offers, both {project, project_name} or None. None instead of the
 	answer for someone who sees no projects, or may not enter the area.
 	"""
 	ophice._require_user()

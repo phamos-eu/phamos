@@ -1,7 +1,7 @@
 <template>
 	<!--
 		Where a step of the timer (start, pause, stop, break) shows: as a dialog in the cockpits, or
-		right below the timer when it sits in a card (Ophice's "Today" menu): there nothing may open
+		right below the timer when it sits in a card (Ophice's timer menu): there nothing may open
 		on top of the page (PM, 2026-12-23). TimerControl provides `timerInline`.
 	-->
 	<section

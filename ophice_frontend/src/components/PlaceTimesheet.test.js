@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { createSSRApp, effectScope, h, nextTick, reactive } from "vue"
 import { renderToString } from "@vue/server-renderer"
 
-// The fitting timesheet where I stand (#2493): the line on the "Today" menu, and setting the project.
+// The fitting timesheet where I stand (#2493): the line on the timer's menu, and setting the project.
 const call = vi.fn()
 const stub = (tag) => ({ setup: (_, { slots }) => () => h(tag, slots.default?.()) })
 vi.mock("frappe-ui", () => ({ call: (...args) => call(...args), FeatherIcon: stub("i"), Button: stub("button"), Dialog: stub("div"), FormControl: stub("div") }))
@@ -12,17 +12,18 @@ vi.mock("@spa/utils/notify.js", () => ({ notify: { error: vi.fn() } }))
 vi.mock("@spa/utils/i18n.js", () => ({ __: (text, args = []) => text.replace(/\{(\d)\}/g, (_, i) => args[i]) }))
 
 const { timer } = await import("@spa/timerStore.js")
-const { default: TodayMenu } = await import("./TodayMenu.vue")
+const { default: TimerMenu } = await import("./TimerMenu.vue")
+const { timerPreset } = await import("../utils/today.js")
 const { default: AreaDialog } = await import("./AreaDialog.vue")
 const { default: SpaceProject } = await import("./SpaceProject.vue")
 
 const OFFER = { project: "P1", project_name: "Accounting", place: "area:books" }
-const LINE = 'data-testid="today-place"'
+const LINE = 'data-testid="timer-place"'
 const REMINDER = 'data-testid="timer-reminder"'
 const running = (project) => ({ available: true, session: { name: "TR-1", state: "running", project, goal: "x", expected_time: 3600, elapsed_seconds: 60 } })
 const idle = { available: true, session: null, can_start: true, idle_since: "2026-12-24 10:00:00", server_now: "2026-12-24 10:45:00" }
 
-const menu = (props = {}) => renderToString(createSSRApp(TodayMenu, { size: "open", offer: OFFER, ...props }))
+const menu = (props = {}) => renderToString(createSSRApp(TimerMenu, { size: "open", offer: OFFER, ...props }))
 
 /** The component's own state and what it emits, without a page around it. */
 function setup(component, props = {}) {
@@ -42,7 +43,7 @@ beforeEach(() => {
 	Object.assign(timer, { state: { available: true, can_start: true, session: null }, loaded: true, loadedAt: Date.now(), stopRequest: null, startPreset: null, startRequest: 0 })
 })
 
-describe('the line on the "Today" menu', () => {
+describe('the line on the timer\'s menu', () => {
 	it("names the project of the place, with one play button", async () => {
 		const html = await menu()
 		expect(html.split(LINE)).toHaveLength(2)
@@ -65,12 +66,14 @@ describe('the line on the "Today" menu', () => {
 	})
 
 	it("play opens the start form with the project; what runs is stopped first", async () => {
-		const { state } = setup(TodayMenu, { size: "open", offer: OFFER })
-		await state.play(state.fitting.value)
+		const { state } = setup(TimerMenu, { size: "open", offer: OFFER })
+		await state.startFor(timerPreset(state.fitting.value))
 		expect(timer.startPreset).toMatchObject({ project: "P1", project_name: "Accounting", goal: "" })
 		expect(timer.startRequest).toBe(1)
 		timer.state = running("P2")
-		const played = state.play(OFFER)
+		const played = state.startFor(timerPreset(OFFER))
+		// The menu opens first.
+		await new Promise((resolve) => setTimeout(resolve, 0))
 		expect([timer.startRequest, Boolean(timer.stopRequest)]).toEqual([1, true])
 		timer.stopRequest.resolve(true)
 		await played
@@ -85,24 +88,24 @@ describe("together with the reminders (#2494)", () => {
 		const html = await menu({ remind: true })
 		expect(html).toContain(REMINDER)
 		expect(html).not.toContain(LINE)
-		await setup(TodayMenu, { size: "open", remind: true, offer: OFFER }).state.react()
+		await setup(TimerMenu, { size: "open", remind: true, offer: OFFER }).state.react()
 		expect(timer.startPreset).toMatchObject({ project: "P1" })
-		await setup(TodayMenu, { size: "open", remind: true, offer: null }).state.react()
+		await setup(TimerMenu, { size: "open", remind: true, offer: null }).state.react()
 		expect(timer.startPreset).toBeNull()
 		expect(timer.startRequest).toBe(2)
 	})
 
 	it("folded, its button takes that project only while the menu reminds me", async () => {
-		await setup(TodayMenu, { size: "strip", remind: true, offer: OFFER }).state.openTimer()
+		await setup(TimerMenu, { size: "strip", remind: true, offer: OFFER }).state.openTimer()
 		expect([timer.startRequest, timer.startPreset]).toEqual([1, null])
 		timer.state = idle
-		await setup(TodayMenu, { size: "strip", remind: true, offer: OFFER }).state.openTimer()
+		await setup(TimerMenu, { size: "strip", remind: true, offer: OFFER }).state.openTimer()
 		expect(timer.startPreset).toMatchObject({ project: "P1" })
 	})
 
 	it("Not now means this line too, until I am somewhere else", async () => {
 		timer.state = idle
-		const { state, props } = setup(TodayMenu, { size: "open", remind: true, offer: OFFER })
+		const { state, props } = setup(TimerMenu, { size: "open", remind: true, offer: OFFER })
 		state.putAway()
 		expect([state.reminder.value, state.fitting.value]).toEqual(["", null])
 		// Asked again for the same place: still not now.

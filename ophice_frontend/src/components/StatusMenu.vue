@@ -3,7 +3,7 @@
 		The dialog on my own chip (#2490): my status, my day (the default slot: appointments, GitLab),
 		the way to the Personal Cockpit for everything bigger, my flag, notifications and switches
 		(#2448). All on one sheet, nothing folded, and everything works with one click (PM,
-		2026-12-23). My timer and priorities are on the map: TodayMenu.
+		2026-12-23). My timer and priorities are on the map: TimerMenu, TodayMenu.
 	-->
 	<div
 		ref="card"
@@ -189,7 +189,7 @@ const props = defineProps({
 	nameToGuests: { type: Boolean, default: false },
 	/** (on) => void; without it the switch is not shown. */
 	onNameToGuests: { type: Function, default: null },
-	/** The "Today" menu reminds me of my timer (#2494) */
+	/** The timer's menu reminds me of my timer (#2494) */
 	timerReminders: { type: Boolean, default: false },
 	/** (on) => void; without it (no active Employee, no timer) the switch is not shown. */
 	onTimerReminders: { type: Function, default: null },
@@ -360,7 +360,7 @@ const switches = computed(() =>
 			on: props.timerReminders,
 			set: props.onTimerReminders,
 			label: __("Remind me about the timer"),
-			help: __("The Today menu changes its colour when you may have forgotten to start, pause or stop your timer. Only you see it."),
+			help: __("The Timer menu changes its colour when you may have forgotten to start, pause or stop your timer. Only you see it."),
 		},
 		// Guests see me as an anonymous figure with a phamos mark, unless I switch this on (#2443).
 		props.onNameToGuests && {
