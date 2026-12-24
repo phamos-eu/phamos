@@ -113,7 +113,7 @@
 						<div class="guest-map__layer" :class="{ 'guest-map__layer--blur': !space.open_floor }" aria-hidden="true" />
 						<!-- Areas closed to me on the open floor (#2443): outline and lock (no title for guests); walls. -->
 						<div
-							v-for="wall in space.walls || []"
+							v-for="wall in shownWalls"
 							:key="`wall-${wall.name}`"
 							class="guest-wall absolute flex flex-col items-center justify-center gap-1 rounded-md"
 							:style="rectStyle(wall)"
@@ -125,14 +125,14 @@
 						</div>
 						<!-- Where I may be, sharp -->
 						<div
-							v-for="area in space.areas"
+							v-for="area in shownAreas"
 							:key="area.name"
 							class="guest-map__layer"
 							:style="{ clipPath: clipOf(area) }"
 							aria-hidden="true"
 						/>
 						<div
-							v-for="area in space.areas"
+							v-for="area in shownAreas"
 							:key="`frame-${area.name}`"
 							class="absolute"
 							:class="
@@ -160,6 +160,15 @@
 								{{ area.title }}
 							</span>
 						</div>
+						<!-- Fog of war (#2486), under the way to an invite: that always shows. -->
+						<MapFog
+							v-if="fog.active.value && tile"
+							:cleared="fog.cleared.value"
+							:canvas="{ x: 0, y: 0, w: space.cols, h: space.rows }"
+							:cols="space.cols"
+							:rows="space.rows"
+							:tile="tile"
+						/>
 						<!-- The way to the pin (#2084): a dotted line from me, and the pin. -->
 						<svg v-if="walkTo" class="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
 							<line
@@ -177,7 +186,7 @@
 						</div>
 						<!-- The people where I may be -->
 						<div
-							v-for="other in space.others"
+							v-for="other in shownOthers"
 							:key="other.user"
 							class="guest-chip absolute flex items-center justify-center"
 							:style="chipStyle(other)"
@@ -379,11 +388,13 @@ import { layer } from "../utils/ophiceLayers.js"
 import { visitLeft } from "../utils/guestVisit.js"
 import { useMapCamera } from "../composables/useMapCamera.js"
 import { useCardInsets } from "../composables/useCardInsets.js"
-import { clipPath, nearestInside, shapeOf, svgPoints } from "../utils/ophiceShapes.js"
+import { clipPath, contains, nearestInside, shapeOf, svgPoints } from "../utils/ophiceShapes.js"
 import { throughWalls } from "../utils/ophiceWalls.js"
 import { Button, call, FeatherIcon, FormControl, toast } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
 import ChipFigure from "../components/ChipFigure.vue"
+import MapFog from "../components/MapFog.vue"
+import { useFog } from "../composables/useFog.js"
 import GuestChat from "../components/GuestChat.vue"
 import VideoCall from "../components/VideoCall.vue"
 
@@ -494,9 +505,35 @@ async function endDrag() {
 
 // --- Inside
 
+// Fog of war (#2486): what I have cleared and whom I met stays in this page and ends with the visit;
+// the next one starts in fog again. Where I arrive and where I am invited to are clear.
+const fog = useFog({
+	me: () => (space.value ? me : null),
+	home: () => (space.value?.areas || []).filter((area) => area.home),
+	areas: () => [...(space.value?.areas || []), ...(space.value?.fog?.land ? [space.value.fog.land] : [])],
+})
+const shownAreas = computed(() => (space.value?.areas || []).filter(fog.shows))
+const shownWalls = computed(() => (space.value?.walls || []).filter(fog.shows))
+// As for employees: people inside my circle or in the same area as me, and whom I have met.
+const shownOthers = computed(() => {
+	const others = space.value?.others || []
+	if (!fog.active.value) return others
+	const mine = (space.value.areas || []).filter((area) => contains(area, me.x + 0.5, me.y + 0.5))
+	return others.filter(
+		(o) => fog.sees(o) || talks.value.some((t) => t.other === o.user) || mine.some((area) => contains(area, o.x + 0.5, o.y + 0.5))
+	)
+})
+// Met: we stood next to each other. Under the id I saw them with, so someone I met by name in the
+// guest area stays anonymous out on the floor.
+const MEET_DISTANCE = 2
+function meetNearby() {
+	for (const other of space.value?.others || []) if (Math.hypot(other.x - me.x, other.y - me.y) < MEET_DISTANCE) fog.meet(other.user)
+}
+
 function comeIn(data) {
 	space.value = data
 	Object.assign(me, data.me)
+	fog.start(data.fog)
 	if (data.beam_in) {
 		beaming.value = true
 		setTimeout(() => (beaming.value = false), 1600)
@@ -792,6 +829,7 @@ async function poll() {
 		// The visit ended while this was on its way (End my visit): an old answer brings nothing back.
 		if (visit !== visitNo || !space.value) return
 		space.value = { ...space.value, ...data, me: undefined }
+		meetNearby()
 		// The visitor I was about to ask walked out of sight.
 		if (askFor.value && !(data.others || []).some((o) => o.user === askFor.value.user)) askFor.value = null
 		// The server keeps me inside my areas: follow it when it disagrees (an invite may also widen them).
@@ -835,6 +873,7 @@ function exitVisit() {
 	autoWalk.value = false
 	beaming.value = false
 	space.value = null
+	fog.start(null)
 }
 
 const leaving = ref(false)

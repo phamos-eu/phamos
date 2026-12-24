@@ -5325,3 +5325,15 @@ And all its members,Und alle Mitglieder
 GitLab URL not set,GitLab-URL ist nicht eingetragen
 Webhook Base URL not set,Webhook-Basis-URL ist nicht eingetragen
 "Enter the Webhook Secret in GitLab Settings first: it is missing or can't be read.","Tragen Sie zuerst das Webhook Secret in den GitLab Settings ein: Es fehlt oder ist nicht lesbar."
+Lift the fog,Nebel lichten
+"You see the whole map, also where you have not been yet.","Du siehst die ganze Karte, auch wo du noch nicht warst."
+Fog of war,Nebel
+Everyone discovers the map under fog,Alle entdecken die Karte unter Nebel
+"On: everyone discovers the map by walking it; places they have not been to stay under fog (#2090). What each person has discovered is stored for them alone, without times. Keep it off on production until the privacy question of #2090 is answered.","An: Alle entdecken die Karte, indem sie sie ablaufen; Orte, an denen sie noch nicht waren, bleiben im Nebel (#2090). Was jede Person entdeckt hat, wird nur für sie gespeichert, ohne Zeiten. Auf der Produktion aus lassen, bis die Datenschutzfrage aus #2090 geklärt ist."
+Clears around the chip,Sicht rund um den Chip
+"How far around their chip people clear the fog, in tiles (3 to 20).","Wie weit rund um den eigenen Chip sich der Nebel lichtet, in Feldern (3 bis 20)."
+Ophice Fog,Ophice Nebel
+Fog lifted,Nebel gelichtet
+This person sees the whole map; nothing is recorded meanwhile.,Diese Person sieht die ganze Karte; solange wird nichts gespeichert.
+Not met yet,Noch nicht getroffen
+"The people this person has met on the map (a sorted list of users). No times, no order.","Die Personen, die diese Person auf der Karte getroffen hat (sortierte Liste). Ohne Zeiten, ohne Reihenfolge."
