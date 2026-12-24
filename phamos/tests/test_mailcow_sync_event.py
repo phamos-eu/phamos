@@ -292,7 +292,7 @@ class TestMailcowEventSync(FrappeTestCase):
 
 	def test_the_calendar_read_back_keeps_a_start_outside_the_weekdays(self):
 		frappe.set_user(OWNER)
-		with patch("requests.request", self._report(content=WEEKLY_FROM_THURSDAY)):
+		with patch("requests.Session.request", self._report(content=WEEKLY_FROM_THURSDAY)):
 			slots = sync_event.pull_event_slots("2026-12-01T00:00:00", "2026-12-11T00:00:00")
 		days = [s["start"][:10] for s in slots if s["uid"] == "weekly-1"]
 		self.assertEqual(days, ["2026-12-03", "2026-12-07", "2026-12-09"])
@@ -403,7 +403,7 @@ class TestMailcowEventSync(FrappeTestCase):
 	def test_pull_event_slots_marks_all_day_and_forwards_the_timeout(self):
 		frappe.set_user(OWNER)
 		report = self._report()
-		with patch("requests.request", report):
+		with patch("requests.Session.request", report):
 			slots = sync_event.pull_event_slots("2026-11-02T00:00:00", "2026-11-08T00:00:00", timeout=8)
 		self.assertEqual(report.call_args.kwargs["timeout"], 8)
 		by_uid = {s["uid"]: s for s in slots}
@@ -416,7 +416,7 @@ class TestMailcowEventSync(FrappeTestCase):
 	def test_pull_event_slots_timeout_is_clamped(self):
 		frappe.set_user(OWNER)
 		report = self._report()
-		with patch("requests.request", report):
+		with patch("requests.Session.request", report):
 			sync_event.pull_event_slots("2026-11-02T00:00:00", "2026-11-08T00:00:00", timeout="0")
 		self.assertEqual(report.call_args.kwargs["timeout"], 30)
 
@@ -430,7 +430,7 @@ class TestMailcowEventSync(FrappeTestCase):
 			"<D:response><D:href>/x.ics</D:href><D:propstat><D:prop><C:calendar-data>"
 			f"{data}</C:calendar-data></D:prop></D:propstat></D:response></D:multistatus>"
 		)
-		with patch("requests.request", self._report(content=content)):
+		with patch("requests.Session.request", self._report(content=content)):
 			return sync_event.read_slots(OWNER, OWNER, start, end)
 
 	WEEKLY = (
@@ -509,7 +509,7 @@ class TestMailcowEventSync(FrappeTestCase):
 
 	def test_another_calendar_is_read_with_the_viewers_login(self):
 		report = self._report()
-		with patch("requests.request", report):
+		with patch("requests.Session.request", report):
 			sync_event.read_slots(OWNER, OTHER, "2026-11-02T00:00:00", "2026-11-08T00:00:00")
 		self.assertIn(f"/SOGo/dav/{OWNER}/Calendar/personal/", report.call_args.args[1])
 		self.assertEqual(report.call_args.kwargs["auth"], (OTHER, "other-pw"))
@@ -517,18 +517,18 @@ class TestMailcowEventSync(FrappeTestCase):
 	def test_a_long_error_page_or_a_long_network_error_is_logged_not_raised(self):
 		page = SimpleNamespace(status_code=502, text="x" * 500, content=b"")
 		for requested in (MagicMock(return_value=page), MagicMock(side_effect=requests.ConnectionError("x" * 500))):
-			with patch("requests.request", requested), self.assertRaises(CalendarUnavailable):
+			with patch("requests.Session.request", requested), self.assertRaises(CalendarUnavailable):
 				sync_event.read_slots(OWNER, OWNER, "2026-11-02T00:00:00", "2026-11-08T00:00:00")
 
 	def test_a_rejected_password_counts_as_not_connected(self):
-		with patch("requests.request", MagicMock(return_value=SimpleNamespace(status_code=401, text=""))):
+		with patch("requests.Session.request", MagicMock(return_value=SimpleNamespace(status_code=401, text=""))):
 			with self.assertRaises(CalendarNotConnected):
 				sync_event.read_slots(OWNER, OWNER, "2026-11-02T00:00:00", "2026-11-08T00:00:00")
 
 	def test_the_cache_keeps_viewers_apart(self):
 		args = (OWNER, "2026-11-02T00:00:00", "2026-11-08T00:00:00")
 		report = self._report()
-		with patch("requests.request", report):
+		with patch("requests.Session.request", report):
 			for viewer in (OWNER, OTHER):
 				frappe.set_user(viewer)
 				slot_cache.get_slots(*args)
@@ -538,7 +538,7 @@ class TestMailcowEventSync(FrappeTestCase):
 		frappe.set_user(OWNER)
 		report = self._report()
 		args = (OWNER, "2026-11-02T00:00:00", "2026-11-08T00:00:00")
-		with patch("requests.request", report):
+		with patch("requests.Session.request", report):
 			first = slot_cache.get_slots(*args)
 			slot_cache.get_slots(*args)
 			self.assertEqual(report.call_count, 1)
@@ -552,7 +552,7 @@ class TestMailcowEventSync(FrappeTestCase):
 	def test_a_push_drops_the_owners_cached_slots(self):
 		frappe.set_user(OWNER)
 		args = (OWNER, "2026-11-02T00:00:00", "2026-11-08T00:00:00")
-		with patch("requests.request", self._report()):
+		with patch("requests.Session.request", self._report()):
 			slot_cache.get_slots(*args)
 		self.assertIsNotNone(frappe.cache.get_value(slot_cache._key(*args), expires=True))
 		self._event()  # pushes to OWNER's calendar

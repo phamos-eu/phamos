@@ -96,6 +96,9 @@ class FakeSogo:
 	def __init__(self, port: int = 0, state: str | None = None):
 		self.delay = 0.0
 		self.down = False
+		self.drip = 0.0  # seconds between two pieces of an answer
+		self.drip_headers = False  # already from the first line, else only the text
+		self.cut_off = threading.Event()  # a caller has hung up before it had the whole answer
 		self.requests: list[tuple[str, str]] = []  # (method, path), for tests to look at
 		self.logins: list[tuple[str, str, str]] = []  # (method, calendar's owner, who logged in)
 		self.mails: list[str] = []  # colleagues SOGo has sent a mail about a share
@@ -222,6 +225,21 @@ def _day(value: str) -> datetime:
 	return datetime.strptime(value[:8], "%Y%m%d")
 
 
+class _Drip:
+	"""Writes a few bytes at a time."""
+
+	def __init__(self, file, pause: float):
+		self.file, self.pause = file, pause
+
+	def write(self, data: bytes):
+		for start in range(0, len(data), 8):
+			self.file.write(data[start : start + 8])
+			time.sleep(self.pause)
+
+	def flush(self):
+		self.file.flush()
+
+
 class _Handler(BaseHTTPRequestHandler):
 	sogo: FakeSogo
 	protocol_version = "HTTP/1.1"
@@ -275,6 +293,9 @@ class _Handler(BaseHTTPRequestHandler):
 
 	def _answer(self, status, body, content_type="text/plain", headers=None):
 		data = body.encode()
+		whole = self.wfile
+		if self.sogo.drip and self.sogo.drip_headers:
+			self.wfile = _Drip(whole, self.sogo.drip)
 		try:
 			self.send_response(status)
 			for name, value in (headers or {}).items():
@@ -282,9 +303,14 @@ class _Handler(BaseHTTPRequestHandler):
 			self.send_header("Content-Type", f"{content_type}; charset=utf-8")
 			self.send_header("Content-Length", str(len(data)))
 			self.end_headers()
+			if self.sogo.drip:
+				self.wfile = _Drip(whole, self.sogo.drip)
 			self.wfile.write(data)
 		except (BrokenPipeError, ConnectionResetError):
-			pass  # the caller did not wait for a slow answer
+			self.sogo.cut_off.set()  # the caller did not wait for a slow answer
+			self.close_connection = True
+		finally:
+			self.wfile = whole
 
 	def _switch(self, query):
 		if "delay" in query:

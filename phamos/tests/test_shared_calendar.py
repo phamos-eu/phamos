@@ -12,6 +12,7 @@ from frappe.tests.utils import FrappeTestCase
 
 from phamos.api import shared_calendar
 from phamos.mailcow_integration.caldav import slot_cache, sync_event
+from phamos.mailcow_integration.caldav.client import CalendarSlow
 from phamos.mailcow_integration.caldav.client import dav_password as stored_password
 from phamos.tests.fake_sogo import FakeSogo, ics
 
@@ -235,6 +236,21 @@ class TestMyCalendar(CalendarTestCase):
 		with patch.object(shared_calendar, "READ_TIMEOUT", 1):
 			self._assert_only_events("slow")
 		self.assertLess(time.monotonic() - started, 2.5)
+
+	def test_an_answer_in_small_pieces_is_cut_off_at_the_timeout(self):
+		self.sogo.put(ME, ics("a", "20261208T080000Z", "20261208T090000Z", "A"))
+		week = (ME, ME, "2026-12-07T00:00:00", "2026-12-14T00:00:00")
+		self.sogo.drip = 0.0001
+		self.assertEqual(len(sync_event.read_slots(*week, timeout=5)), 1)  # slow, but in time
+		self.sogo.drip = 0.1  # every piece comes well within the timeout, all of them take far longer
+		for self.sogo.drip_headers in (False, True):
+			self.sogo.cut_off.clear()
+			started = time.monotonic()
+			with self.subTest(drip_headers=self.sogo.drip_headers), self.assertRaises(CalendarSlow):
+				sync_event.read_slots(*week, timeout=1)
+			self.assertLess(time.monotonic() - started, 1.5)
+			# the request has ended too, not only our waiting for it
+			self.assertTrue(self.sogo.cut_off.wait(1))
 
 	def test_a_mailcow_that_is_down(self):
 		self._event(custom_mailcow_synched=1)

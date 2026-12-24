@@ -19,6 +19,7 @@ from frappe import _
 from datetime import datetime, timedelta
 import pytz
 from email.utils import getaddresses
+from .cancellable import CancellableSession
 from .client import (
 	AppointmentChanged,
 	CalDAVError,
@@ -639,21 +640,27 @@ def _request_within(timeout: int, method: str, url: str, **kwargs):
 	"""One request that is over after `timeout` seconds.
 
 	The timeout of `requests` counts connecting and every single wait for data on its own, so a slow
-	server can take a multiple of it. The request runs in a thread that is left behind instead.
+	server can take a multiple of it. The request runs in a thread instead, and is cancelled when the
+	time is up: neither the thread nor the connection stays behind.
 	"""
+	session = CancellableSession()
 	result = {}
 
 	def run():
 		try:
-			result["response"] = requests.request(method, url, timeout=timeout, **kwargs)
+			with session:
+				result["response"] = session.request(method, url, timeout=timeout, **kwargs)
 		except Exception as error:
 			result["error"] = error
 
 	thread = threading.Thread(target=run, daemon=True)
 	thread.start()
 	thread.join(timeout)
+	late = thread.is_alive()
+	if late:
+		session.cancel()
 	error = result.get("error")
-	if isinstance(error, requests.Timeout) or not result:
+	if late or isinstance(error, requests.Timeout):
 		raise CalendarSlow(_("Mailcow did not answer within {0} seconds.").format(timeout))
 	if error:
 		# by name: a title over 140 characters makes the logging itself fail
