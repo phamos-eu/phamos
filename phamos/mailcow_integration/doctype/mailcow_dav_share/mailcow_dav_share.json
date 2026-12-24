@@ -8,7 +8,8 @@
  "field_order": [
   "shared_with",
   "roles",
-  "set_for"
+  "set_for",
+  "before_membership"
  ],
  "fields": [
   {
@@ -31,18 +32,26 @@
   {
    "fieldname": "set_for",
    "fieldtype": "Select",
-   "options": "Request\nBusy Times",
+   "options": "Request\nBusy Times\nMembership",
    "label": "Set For",
    "reqd": 1,
    "read_only": 1,
    "in_list_view": 1,
-   "description": "Request: the owner approved this person. Busy Times: the owner lets all colleagues see when they are busy."
+   "description": "Request: the owner approved this person. Busy Times: the owner lets all colleagues see when they are busy. Membership: this person is in the team or department with this mailbox."
+  },
+  {
+   "fieldname": "before_membership",
+   "fieldtype": "Select",
+   "options": "\nbusy\ndetails",
+   "label": "Approved Before",
+   "read_only": 1,
+   "description": "What a request had given this person before they joined the team or department. They keep it when they leave."
   }
  ],
  "index_web_pages_for_search": 0,
  "istable": 1,
  "links": [],
- "modified": "2026-12-24 01:00:00.000000",
+ "modified": "2026-12-24 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Mailcow Integration",
  "name": "Mailcow DAV Share",

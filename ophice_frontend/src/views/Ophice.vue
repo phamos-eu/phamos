@@ -466,6 +466,9 @@
 					:can-draw="canEditMap"
 					:movable="movableSpaces"
 					:preview="claimSpot"
+					:named="spacesWithCalendar"
+					:shown-calendar="calendarGroup?.user"
+					@name="toggleGroupCalendar"
 					@draw="drawSpace"
 					@pick="(space) => (spaceDraft = { ...space })"
 					@move="moveSpace"
@@ -877,28 +880,44 @@
 			/>
 			<!-- Zoom (#2089): per person, remembered in this browser. -->
 			<div
-				class="ophice-zoom ophice-card ophice-z-cards absolute flex items-center gap-0.5 p-0.5 text-xs"
+				class="ophice-z-cards pointer-events-none absolute flex items-stretch gap-2 text-xs"
 				:class="meetingArea ? 'right-1.5 top-1.5' : 'bottom-3'"
 				:style="meetingArea ? null : { left: 'var(--ophice-left-inset)' }"
-				data-no-pan
 				:ref="meetingArea ? null : cardInsets.track('zoom', 'bottom')"
-				data-testid="map-zoom"
 			>
-				<button type="button" class="ophice-zoom__button" :title="__('Zoom out')" data-testid="zoom-out" @click="camera().zoomBy(1 / 1.25)">
-					<FeatherIcon name="minus" class="h-3.5 w-3.5" />
-				</button>
-				<span class="w-10 text-center tabular-nums text-ink-gray-7" data-testid="zoom-level">{{ Math.round(camera().zoom.value * 100) }} %</span>
-				<button type="button" class="ophice-zoom__button" :title="__('Zoom in')" data-testid="zoom-in" @click="camera().zoomBy(1.25)">
-					<FeatherIcon name="plus" class="h-3.5 w-3.5" />
-				</button>
+				<div class="ophice-zoom ophice-card pointer-events-auto flex items-center gap-0.5 p-0.5" data-no-pan data-testid="map-zoom">
+					<button type="button" class="ophice-zoom__button" :title="__('Zoom out')" data-testid="zoom-out" @click="camera().zoomBy(1 / 1.25)">
+						<FeatherIcon name="minus" class="h-3.5 w-3.5" />
+					</button>
+					<span class="w-10 text-center tabular-nums text-ink-gray-7" data-testid="zoom-level">{{ Math.round(camera().zoom.value * 100) }} %</span>
+					<button type="button" class="ophice-zoom__button" :title="__('Zoom in')" data-testid="zoom-in" @click="camera().zoomBy(1.25)">
+						<FeatherIcon name="plus" class="h-3.5 w-3.5" />
+					</button>
+					<button
+						type="button"
+						class="ophice-zoom__button px-1.5"
+						:title="background && !meetingArea ? __('Show the whole image') : __('Show the whole grid')"
+						data-testid="zoom-fit"
+						@click="camera().fit(me.x, me.y)"
+					>
+						{{ __("Fit") }}
+					</button>
+				</div>
+				<!-- Standing in the space of a team or department with a calendar (#2482). -->
 				<button
+					v-if="spaceCalendar && !meetingArea"
 					type="button"
-					class="ophice-zoom__button px-1.5"
-					:title="background && !meetingArea ? __('Show the whole image') : __('Show the whole grid')"
-					data-testid="zoom-fit"
-					@click="camera().fit(me.x, me.y)"
+					class="ophice-card pointer-events-auto flex min-w-0 max-w-64 items-center gap-1.5 px-2.5 text-ink-gray-9 hover:bg-surface-gray-2"
+					:class="{ 'ring-2 ring-outline-gray-4': calendarGroup?.user === spaceCalendar.user }"
+					:aria-pressed="calendarGroup?.user === spaceCalendar.user"
+					:title="__('Calendar of {0}', [spaceCalendar.full_name])"
+					data-no-pan
+					data-testid="space-calendar"
+					@click="toggleGroupCalendar(spaceCalendar)"
 				>
-					{{ __("Fit") }}
+					<FeatherIcon name="calendar" class="h-3.5 w-3.5 flex-none text-ink-gray-6" />
+					<span class="flex-none">{{ __("Calendar") }}</span>
+					<span class="truncate text-ink-gray-6">{{ spaceCalendar.full_name }}</span>
 				</button>
 			</div>
 			</div>
@@ -997,10 +1016,10 @@
 		<!-- The calendars of the people selected (#2481). -->
 		<CalendarCard
 			v-if="calendarPeople && me"
-			:people="calendarPeople"
+			:people="calendarsShown"
 			:more="calendarsLeftOut"
 			:style="{ zIndex: layer('over-cockpit', 1) }"
-			@close="calendarPeople = null"
+			@close="closeCalendars"
 			@remove="dropCalendar"
 		/>
 	</div>
@@ -1063,6 +1082,7 @@ import SpaceDialog from "../components/SpaceDialog.vue"
 import RoomRequestDialog from "../components/RoomRequestDialog.vue"
 import HistoryDialog from "../components/HistoryDialog.vue"
 import SpaceLayer from "../components/SpaceLayer.vue"
+import { calendarHere, namedSpaces, toggled } from "../utils/spaceCalendars.js"
 import { placeDefault } from "../utils/ophiceSpaces.js"
 import { timerPreset } from "../utils/today.js"
 import { meetingSizes } from "../utils/menuSizes.js"
@@ -1390,7 +1410,7 @@ function onViewportDown(event) {
 	foldNarrowMenus()
 	rightDown = event.button === 2 ? { x: event.clientX, y: event.clientY } : null
 	if (editingAreas.value || adjustingBackground.value) return
-	if (event.target.closest?.("[data-no-pan], button, a, input, textarea, select")) {
+	if (event.target.closest?.("[data-no-pan], button:not([data-pans]), a, input, textarea, select")) {
 		// A finger on a chip does not pan, but it can pinch with a second finger (#2213).
 		camera().onChipPointerDown(event)
 		return
@@ -1888,7 +1908,7 @@ function onKeydown(event) {
 	}
 	if (event.key === "Escape" && calendarPeople.value && !placingPin.value) {
 		event.preventDefault()
-		calendarPeople.value = null
+		closeCalendars()
 		return
 	}
 	if (event.key === "Escape" && (placingPin.value || (selectedUsers.value.length && !chatWith.value))) {
@@ -3364,7 +3384,12 @@ function onPersonClick(person, event, order = null, options = {}) {
 	selectedUsers.value = [person.user]
 	selectAnchor = person.user
 	glow(person.user)
-	// While calendars are open, a click shows this person's; a guest has none.
+	// While calendars are open, a click shows this person's; a guest has none. It takes the place of a
+	// team's calendar too; ⌘/Ctrl-click keeps that one.
+	if (calendarGroup.value && !person.guest) {
+		calendarGroup.value = null
+		calendarPeople.value = calendarChoice.value
+	}
 	if (options.menu !== false && (!calendarPeople.value || person.guest)) openChatWith(person, event)
 }
 
@@ -3383,12 +3408,44 @@ watch(
 	() => selectedChatUsers.value.join(" "),
 	() => {
 		if (calendarPeople.value && calendarChoice.value.length) calendarPeople.value = calendarChoice.value
-		calendarsLeftOut.value = selectedChatUsers.value.length > MAX_PEOPLE
+		calendarsLeftOut.value = selectedChatUsers.value.length + (calendarGroup.value ? 1 : 0) > MAX_PEOPLE
 	}
 )
 function dropCalendar(user) {
+	if (calendarGroup.value?.user === user) calendarGroup.value = null
 	calendarPeople.value = calendarPeople.value.filter((person) => person.user !== user)
 	selectedUsers.value = selectedUsers.value.filter((other) => other !== user)
+	if (!calendarsShown.value.length) closeCalendars()
+}
+function closeCalendars() {
+	calendarPeople.value = null
+	calendarGroup.value = null
+}
+
+// --- calendars of teams and departments (#2482) ---
+
+/** By record, "Team:<name>": { calendar, full_name }. Empty while calendars are switched off. */
+const groupCalendars = ref({})
+// The team or department in the card, before the people selected (then `calendarPeople` may be empty).
+const calendarGroup = ref(null)
+const calendarsShown = computed(() => [calendarGroup.value, ...(calendarPeople.value || [])].filter(Boolean).slice(0, MAX_PEOPLE))
+// Under the fog only what I have cleared, and nothing of what I fly over: it stays to be discovered.
+// Also while the map shows all of itself for me to pick the spot of my space: so not `foggy`.
+const seesGround = (x, y) => !fog.active.value || fog.isClear(x, y)
+const spacesWithCalendar = computed(() =>
+	placingPin.value || placingFlag.value ? {} : namedSpaces(shownSpaces.value, groupCalendars.value, seesGround)
+)
+const spaceCalendar = computed(() => (flying.value ? null : calendarHere(me.value, spaces.value, groupCalendars.value, seesGround)))
+
+/** A click on a space's name or on the button at the edge: this calendar, or none if it is the one shown. */
+function toggleGroupCalendar(group) {
+	const next = toggled(calendarGroup.value, group)
+	if (!next) return closeCalendars()
+	// Who is selected from here on is added to it with ⌘/Ctrl.
+	clearSelection()
+	chatWith.value = null
+	calendarGroup.value = next
+	calendarPeople.value = []
 }
 
 /** A result of the search: a person's chip and menu, or a place on the map. */
@@ -4864,6 +4921,7 @@ onMounted(async () => {
 		nameToGuests.value = Boolean(data.name_to_guests)
 		timerReminders.value = data.timer_reminders !== false
 		showsCalendars.value = Boolean(data.calendars)
+		groupCalendars.value = data.group_calendars || {}
 		guestsOpenFloor.value = Boolean(data.guests_open_floor)
 		for (const notice of data.notices || []) upsertNotice(notice)
 		pins.value = data.pins || []

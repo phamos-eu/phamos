@@ -495,8 +495,13 @@ doc_events = {
             "phamos.cockpits.team_chat.on_team_update",
             # its Ophice spaces' owners follow the lead and co-lead (#2436)
             "phamos.api.ophice_spaces.on_record_update",
+            # who sees the team's calendar follows its members (#2482)
+            "phamos.api.group_calendars.on_record_update",
         ],
-        "on_trash": "phamos.events.team_daily_schedule.cleanup_events_on_parent_trash"
+        "on_trash": [
+            "phamos.events.team_daily_schedule.cleanup_events_on_parent_trash",
+            "phamos.api.group_calendars.on_record_trash",
+        ],
     },
     # a team's chat is for the team's people only (#1978)
     "Raven Channel Member": {
@@ -651,6 +656,8 @@ doc_events = {
             "phamos.web_profile.mirror.push_to_profiles",
             # Employment Contract: a leaver's open contract ends on the relieving date (#1596)
             "phamos.phamos.doctype.employment_contract.employment_contract.cap_contracts_at_relieving_date",
+            # the calendars of their team and department (#2482)
+            "phamos.api.group_calendars.on_employee_update",
         ]
     },
     "Contact": {"on_update": "phamos.web_profile.mirror.push_to_profiles"},
@@ -666,10 +673,20 @@ doc_events = {
             "phamos.web_profile.mirror.push_to_profiles",
             # Event Schedule (phamos/setup/event_schedule.py, #1949), synced like Team's.
             "phamos.events.team_daily_schedule.sync_events_from_parent",
+            "phamos.api.group_calendars.on_record_update",
         ],
-        "validate": "phamos.events.team_daily_schedule.validate_schedule_rows",
-        "on_trash": "phamos.events.team_daily_schedule.cleanup_events_on_parent_trash",
+        "validate": [
+            "phamos.events.team_daily_schedule.validate_schedule_rows",
+            "phamos.api.group_calendars.check_mailbox",
+        ],
+        "on_trash": [
+            "phamos.events.team_daily_schedule.cleanup_events_on_parent_trash",
+            "phamos.api.group_calendars.on_record_trash",
+        ],
     },
+    # Shared calendar (#2482): a mailbox that is connected now can share, or be shared with
+    "Mailcow DAV Password": {"on_update": "phamos.api.group_calendars.on_connection_update"},
+    "Mailcow Settings": {"on_update": "phamos.api.calendar_access.on_settings_update"},
     "Implementation Module": {"on_update": "phamos.web_profile.mirror.push_to_profiles"},
     "Interview Feedback": {
         "on_update": "phamos.phamos.hr.interview_summary.trigger_interview_summary",
@@ -773,6 +790,8 @@ scheduler_events = {
         "phamos.ai_agents.agents.issue_feedback.mark_accepted_daily",
         # Shared calendar (#2480): busy times follow who joined and left; old requests are deleted
         "phamos.api.calendar_access.update_busy_times",
+        # The calendars of teams and departments follow their members (#2482)
+        "phamos.api.calendar_access.update_member_shares",
         "phamos.api.calendar_access.delete_decided_requests",
     ],
     "weekly": [
@@ -789,6 +808,9 @@ scheduler_events = {
         # every open map, without a reload.
         "1 0 * * *": [
             "phamos.api.ophice_history.publish_day",
+            # Fog of war (#2487): the spaces that start today turn up in fog. A job of its own, so an
+            # error in it never keeps the maps from their update.
+            "phamos.api.ophice_fog.cover_starting_today",
         ],
         # Configurator follow-ups (#1787): send what is due, remind, pause. Working days at 08:00, never at night.
         "0 8 * * 1-5": [

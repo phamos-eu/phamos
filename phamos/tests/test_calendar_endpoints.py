@@ -230,6 +230,28 @@ class TestProposals(CalendarEndpointCase):
 					hybrid_meeting.create_proposals_and_send_email(payload)
 		self.assertEqual(self.sogo.calls, [])
 
+	def test_a_date_that_does_not_work_is_refused_before_anything_is_sent(self):
+		good = {"start": f"{DAY} 10:00:00", "end": f"{DAY} 11:00:00"}
+		broken = [
+			{"start": good["end"], "end": good["start"]},
+			{**good, "end": 5},
+			*({**good, "start": start} for start in ("tomorrow", "2026-02-30 10:00:00")),
+			# the ISO parser reads these, the Event refuses them
+			*({**good, "end": f"{DAY}{end}"} for end in ("T11:00:00+01:00", "T11:00:00Z", " 24:00")),
+		]
+		frappe.set_user(VIEWER)
+		for proposal in broken:
+			with self.subTest(proposal):
+				payload = json.dumps({"proposals": [good, proposal], "recipients": COLLEAGUE})
+				with self.assertRaisesRegex(frappe.ValidationError, "start and end of proposal 2"):
+					hybrid_meeting.create_proposals_and_send_email(payload)
+		self.assertEqual(self.sogo.calls, [])
+
+	def test_dates_that_work_are_read(self):
+		for value in (f"{DAY} 10:00:00", f"{DAY}T10:00", f"{DAY} 10:00:00.000000", str(DAY)):
+			with self.subTest(value):
+				self.assertEqual(str(hybrid_meeting._moment(value).date()), str(DAY))
+
 
 class TestOldCalendarPagesAreGone(FrappeTestCase):
 	"""The patch that removes what #2481 replaced."""

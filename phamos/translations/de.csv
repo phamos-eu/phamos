@@ -5312,6 +5312,7 @@ all day,ganztägig
 "Only colleagues can be invited here.","Hier können nur Kolleginnen und Kollegen eingeladen werden."
 This list of people is not valid.,Diese Liste von Personen ist nicht gültig.
 Every proposal needs a start and an end.,Jeder Vorschlag braucht einen Beginn und ein Ende.
+Please check the start and end of proposal {0}.,Bitte prüfen Sie Beginn und Ende von Vorschlag {0}.
 "This appointment is in someone else's calendar.","Dieser Termin steht im Kalender einer anderen Person."
 "Someone else invited to this appointment. Only they can change it.","Zu diesem Termin hat jemand anderes eingeladen. Nur diese Person kann ihn ändern."
 "Repeating appointments can only be changed in SOGo.","Wiederkehrende Termine lassen sich nur in SOGo ändern."
@@ -5476,5 +5477,28 @@ Add people,Personen hinzufügen
 Add people (P),Personen hinzufügen (P)
 Colleagues,Kolleginnen und Kollegen
 The list could not be loaded,Die Liste konnte nicht geladen werden
+Department Mailbox,Abteilungspostfach
+"The shared mailbox whose calendar belongs to this department, for example sales@. Not a person's own mailbox, that one is ignored here. It needs a Mailcow DAV Password. Employees of this department then see its calendar, others can ask for it. Leave empty if the department has no calendar.","Das gemeinsame Postfach, dessen Kalender zu dieser Abteilung gehört, zum Beispiel sales@. Nicht das eigene Postfach einer Person, das wird hier nicht beachtet. Es braucht ein Mailcow DAV Password. Mitarbeitende dieser Abteilung sehen dann den Kalender, andere können darum bitten. Leer lassen, wenn die Abteilung keinen Kalender hat."
+Membership,Mitgliedschaft
+Approved Before,Vorher genehmigt
+Request: the owner approved this person. Busy Times: the owner lets all colleagues see when they are busy. Membership: this person is in the team or department with this mailbox.,"Anfrage: Die Person, der der Kalender gehört, hat zugestimmt. Belegte Zeiten: Alle Kolleginnen und Kollegen sehen, wann die Person belegt ist. Mitgliedschaft: Diese Person ist in dem Team oder der Abteilung mit diesem Postfach."
+What a request had given this person before they joined the team or department. They keep it when they leave.,"Was eine Anfrage dieser Person gegeben hatte, bevor sie in das Team oder die Abteilung kam. Das behält sie, wenn sie geht."
+{0} asks to see the calendar of {1}.,{0} möchte den Kalender von {1} sehen.
+{0} declined your request to see the calendar of {1}.,{0} hat Ihre Anfrage zum Kalender von {1} abgelehnt.
+{0} now shares the calendar of {1} with you.,{0} gibt den Kalender von {1} jetzt für Sie frei.
+{0} now shows you when {1} is busy.,"{0} zeigt Ihnen jetzt, wann {1} belegt ist."
+The mailbox of {0} has no working DAV password. Please ask your administrator.,Das Postfach von {0} hat kein gültiges DAV-Passwort. Bitte wenden Sie sich an Ihre Administration.
+Nobody decides about the calendar of {0} yet.,Über den Kalender von {0} entscheidet noch niemand.
+{0} is a member and sees this calendar anyway.,{0} ist Mitglied und sieht diesen Kalender ohnehin.
+This calendar belongs to no team or department.,Dieser Kalender gehört zu keinem Team und keiner Abteilung.
+Only System Managers and General Management can change the mailbox of a department.,Nur System Manager und General Management können das Postfach einer Abteilung ändern.
+Show members,Mitglieder zeigen
+Only people you have met,"Nur Personen, denen Sie begegnet sind"
+{0} calendars,{0} Kalender
+Calendar of {0},Kalender von {0}
+Show the calendar of {0},Kalender von {0} zeigen
+Who sees the calendar of {0},Wer den Kalender von {0} sieht
+And all its members,Und alle Mitglieder
+{0} asks to see the calendar of {1},{0} möchte den Kalender von {1} sehen
 Chat of team {0},Chat von Team {0}
 You may not use this chat.,Sie dürfen diesen Chat nicht nutzen.
