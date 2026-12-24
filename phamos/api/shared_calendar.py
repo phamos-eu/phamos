@@ -7,14 +7,19 @@ Mailcow (SOGo) is the master. Appointments come from there through the five-minu
 always with the login of the person looking, and are never stored in the database. ERPNext Events
 that are not in SOGo are added, so nothing is missing while a calendar is not connected.
 
-So far only my own calendar, read-only (#2479). Who may see whose calendar, and asking for it, is in
-`calendar_access` (#2480).
+My own calendar can be changed (#2483). A new appointment is an Event and goes through its sync. One
+that is in Mailcow already is changed there, in its own calendar object and only if nobody else changed
+it since it was read; its Event, if there is one, is brought in line in the same step. Whether an
+appointment is mine to change is decided here for each call, never taken from the browser.
+
+Who may see whose calendar, and asking for it, is in `calendar_access` (#2480).
 """
 
 from __future__ import annotations
 
-import html
 import re
+import uuid
+from contextlib import contextmanager
 from datetime import datetime, time, timedelta
 
 import frappe
@@ -22,14 +27,28 @@ import pytz
 import requests
 from frappe import _
 from frappe.query_builder import DocType
-from frappe.utils import cint, get_absolute_url, getdate, strip_html
+from frappe.utils import cint, escape_html, get_absolute_url, get_datetime, getdate, strip_html
 
 from phamos.api.personal_cockpit import check_app_permission
 from phamos.cockpits.workdays import _employee
 from phamos.mailcow_integration.caldav import slot_cache
-from phamos.mailcow_integration.caldav.client import CalendarNotConnected, CalendarUnavailable
-from phamos.mailcow_integration.caldav.ics_read import expand, overlaps
-from phamos.mailcow_integration.caldav.sync_event import _event_recurrence_rule, read_slots
+from phamos.mailcow_integration.caldav.client import (
+	AppointmentChanged,
+	CalendarNotConnected,
+	CalendarUnavailable,
+)
+from phamos.mailcow_integration.caldav.ics import html_to_text
+from phamos.mailcow_integration.caldav.ics_change import change_appointment as change_ics
+from phamos.mailcow_integration.caldav.ics_read import expand, overlaps, slots_from_ics
+from phamos.mailcow_integration.caldav.sync_event import (
+	PRIVATE_FIELD,
+	_event_recurrence_rule,
+	find_appointment,
+	push_event,
+	read_slots,
+	remove_appointment,
+	replace_appointment,
+)
 from phamos.mailcow_integration.dav_password import create_app_password
 from phamos.mailcow_integration.utils import generate_password, get_mailbox, get_site_timezone
 
@@ -57,7 +76,20 @@ EVENT_FIELDS = (
 	"custom_mailcow_uid",
 	"custom_mailcow_synched",
 	"custom_mailcow_sync_error",
+	PRIVATE_FIELD,
 )
+# Why an appointment can't be changed here
+READ_ONLY = {
+	"other": "This appointment is in someone else's calendar.",
+	"invitation": "Someone else invited to this appointment. Only they can change it.",
+	"repeating": "Repeating appointments can only be changed in SOGo.",
+	"record": "This appointment was made from another record. Please change it there.",
+	"unavailable": "This appointment can be changed once Mailcow answers again.",
+}
+# Not allowed in XML: with one of them in a title, SOGo's answers about the whole calendar can't be read
+CONTROL_CHARACTERS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+# Event.location is a Data field
+MAX_PLACE = 140
 
 
 @frappe.whitelist()
@@ -72,6 +104,10 @@ def get_my_calendar(start: str, end: str, refresh: int = 0) -> dict:
 		dict: `entries` in order of time; `available` says whether they include my Mailcow
 		calendar, and if not `reason` is "not_connected", "slow" or "down". `updated_at` is the
 		time of the Mailcow copy and `sogo_url` my calendar in SOGo; both None without one.
+		Of each entry `read_only` says why I can't change it ("other", "invitation", "repeating",
+		"record", "unavailable"), None if I can; `etag` is its version, needed to change it;
+		`attendees` are the people invited besides me. `event` is my Event behind it and
+		`sync_error` why its last change didn't reach Mailcow (`send_again`).
 		`sharing` is None while the site doesn't show colleagues' calendars, else `requests` in it
 		is the number of people waiting for my answer (`phamos.api.calendar_access`).
 		Times are in the site's time zone, like every Frappe datetime.
@@ -88,7 +124,7 @@ def get_my_calendar(start: str, end: str, refresh: int = 0) -> dict:
 
 	mailbox = _my_mailbox()
 	slots, read_at, reason = _mailcow_slots(mailbox, range_start, range_end, refresh=cint(refresh))
-	entries = _merge(slots, range_start, range_end, available=not reason)
+	entries = _merge(slots, range_start, range_end, mailbox, available=not reason)
 	return {
 		"entries": sorted(entries, key=lambda e: (e["start"], e["end"], e["title"])),
 		"available": not reason,
@@ -120,6 +156,364 @@ def connect_my_calendar() -> dict:
 	except CalendarUnavailable:
 		frappe.throw(_("Mailcow is not answering. Please try again later."))
 	return {"connected": True}
+
+
+# --- changing my own appointments (#2483) -----------------------------------------------------------
+
+
+@frappe.whitelist(methods=["POST"])
+def create_appointment(key: str, values: str | dict, attendees: str | list | None = None, notify: int = 0) -> dict:
+	"""Make a new appointment in my calendar: a Private Event, sent to Mailcow at once.
+
+	Args:
+		key: a new UUID made by the page. It becomes the appointment's UID, so the same call sent
+			twice makes one appointment.
+		values: `title`, `start`, `end`, and optionally `all_day`, `location`, `description`,
+			`private`. Times are "YYYY-MM-DD HH:MM:SS" in the site's time zone; for whole days
+			`start` and `end` are the first and last day, "YYYY-MM-DD".
+		attendees: user ids of colleagues to invite. Mailcow sends the invitations.
+		notify: how many people I agreed to invite.
+
+	Returns:
+		dict: {"ask": number of people} when that isn't `notify`; nothing was done then. Else `id`
+		of the entry and `error`, None once it is in Mailcow. With an error the Event is kept.
+	"""
+	_only_cockpit_users()
+	_my_mailbox_or_throw()
+	uid = _uuid(key)
+	event = _event_behind(uid)
+	if not event:
+		values = _clean(values)
+		if not {"title", "start"} <= values.keys():
+			frappe.throw(_("An appointment needs a title and a time."))
+		people = _colleagues_among(frappe.parse_json(attendees) or [])
+		if len(people) != cint(notify):
+			return {"ask": len(people)}
+		event = frappe.new_doc("Event")
+		event.update({"event_type": "Private", "send_reminder": 0, "custom_mailcow_uid": uid})
+		_put_into_event(event, values)
+		for user in people:
+			event.append(
+				"event_participants",
+				{
+					"reference_doctype": "User",
+					"reference_docname": user,
+					"email": user,
+					"custom_participation": "Required",
+				},
+			)
+		event.flags.skip_mailcow_push = True  # it is sent below, so the page learns how that went
+		event.insert()
+	elif event.owner != frappe.session.user:
+		_refuse("other")
+	return {"id": _event_entry_id(event), "error": push_event(event.name)}
+
+
+@frappe.whitelist(methods=["POST"])
+def change_appointment(uid: str, start: str, changes: str | dict, etag: str = "", notify: int = 0) -> dict:
+	"""Change an appointment of my own calendar.
+
+	Args:
+		uid, start, etag: from the entry (`get_my_calendar`). An entry that isn't in Mailcow has no etag.
+		changes: any of the values of `create_appointment`; `start`, `end` and `all_day` go together.
+		notify: how many people I agreed to tell about it. Mailcow sends them the update.
+
+	Returns:
+		dict: {"ask": number of people} when that isn't `notify`; nothing was done then. Else the new
+		`id` of the entry and `error`, None once it is in Mailcow.
+
+	Raises AppointmentChanged when somebody changed it since it was read, CalendarUnavailable and
+	others when it didn't work. Nothing was changed then; only after a timeout Mailcow may still have
+	taken the change, and the page learns that when it reads again.
+	"""
+	_only_cockpit_users()
+	mailbox = _my_mailbox_or_throw()
+	changes = _clean(changes)
+	event = _event_behind(uid)
+	if not etag:
+		_check_event_only(event)
+		people = _invited_by_event(event)
+		if len(people) != cint(notify):
+			return {"ask": len(people)}
+		_put_into_event(event, changes)
+		event.flags.skip_mailcow_push = True
+		event.save()
+		error = push_event(event.name, make_public=changes.get("private") is False)
+		return {"id": _event_entry_id(event), "error": error}
+
+	found, slot = _my_appointment(mailbox, uid, start, etag, event)
+	people = _others(slot["attendees"], mailbox)
+	if len(people) != cint(notify):
+		return {"ask": len(people)}
+	ics = change_ics(found.ics, _for_ics(changes))
+	slot = _only_slot(ics)
+	if event:
+		_follow_mailcow(event, slot)
+	# last: if this fails, the Event is rolled back with the request
+	with _reasons_shown():
+		replace_appointment(mailbox, found, ics)
+	return {"id": _entry_from_slot(slot, event, mailbox)["id"], "error": None}
+
+
+@frappe.whitelist(methods=["POST"])
+def delete_appointment(uid: str, start: str, etag: str = "", notify: int = 0) -> dict:
+	"""Delete an appointment of my own calendar, in Mailcow and in ERPNext.
+
+	Arguments, {"ask": …} and AppointmentChanged as in `change_appointment`. Mailcow tells the
+	attendees that it is cancelled.
+	"""
+	_only_cockpit_users()
+	mailbox = _my_mailbox_or_throw()
+	event = _event_behind(uid)
+	if etag:
+		found, slot = _my_appointment(mailbox, uid, start, etag, event)
+		people = _others(slot["attendees"], mailbox)
+	else:
+		_check_event_only(event)
+		people = _invited_by_event(event) if event.custom_mailcow_synched else []
+	if len(people) != cint(notify):
+		return {"ask": len(people)}
+	if event:
+		# only System Managers may delete Events in general; that this one is mine was checked above
+		event.flags.skip_mailcow_push = bool(etag)
+		event.delete(ignore_permissions=True)
+	if etag:
+		with _reasons_shown():
+			remove_appointment(mailbox, found)
+	return {"deleted": True}
+
+
+@frappe.whitelist(methods=["POST"])
+def send_again(event: str, notify: int = 0) -> dict:
+	"""Send my Event to Mailcow again after its last change didn't arrive.
+
+	Returns {"ask": number of people} like `create_appointment`, else {"error": reason or None}.
+	"""
+	_only_cockpit_users()
+	_my_mailbox_or_throw()
+	# one answer for "not yours" and "doesn't exist"
+	if frappe.db.get_value("Event", event, "owner") != frappe.session.user:
+		_refuse("other")
+	people = _invited_by_event(frappe.get_doc("Event", event))
+	if len(people) != cint(notify):
+		return {"ask": len(people)}
+	return {"error": push_event(event)}
+
+
+def _my_mailbox_or_throw() -> str:
+	mailbox = _my_mailbox()
+	if not mailbox:
+		frappe.throw(_("Your user has no mailbox to connect."))
+	return mailbox
+
+
+@contextmanager
+def _reasons_shown():
+	"""Why Mailcow couldn't be read or changed, as a message; else people see "Internal Server Error"."""
+	try:
+		yield
+	except CalendarUnavailable as error:
+		frappe.throw(str(error), type(error))
+
+
+def _refuse(reason: str):
+	frappe.throw(_(READ_ONLY[reason]), frappe.PermissionError)
+
+
+def _uuid(key: str) -> str:
+	try:
+		return str(uuid.UUID(key))
+	except (ValueError, TypeError, AttributeError):
+		frappe.throw(_("An appointment needs a title and a time."))
+
+
+def _clean(values: str | dict) -> dict:
+	"""What the page sent, checked and with real types. `start` and `end` are naive site times, or
+	dates for whole days."""
+	sent = frappe.parse_json(values) or {}
+	clean = {}
+	for key in ("title", "location", "description"):
+		if key in sent:
+			text = str(sent[key] or "").replace("\r\n", "\n").replace("\v", "\n").replace("\r", "\n")
+			clean[key] = CONTROL_CHARACTERS.sub("", text).strip()
+			if key != "description":
+				clean[key] = " ".join(clean[key].split())
+	if "title" in clean:
+		if not clean["title"]:
+			frappe.throw(_("Please enter a title."))
+	if "private" in sent:
+		clean["private"] = bool(cint(sent["private"]))
+	if sent.get("start"):
+		all_day = bool(cint(sent.get("all_day")))
+		read = getdate if all_day else get_datetime
+		try:
+			start, end = read(sent["start"]), read(sent.get("end") or sent["start"])
+		except (ValueError, TypeError, OverflowError):
+			frappe.throw(_("An appointment needs a title and a time."))
+		if end < start or (end == start and not all_day):
+			frappe.throw(_("The end must be after the start."))
+		clean.update(start=start, end=end, all_day=all_day)
+	return clean
+
+
+def _for_ics(changes: dict) -> dict:
+	"""The same with aware times, as `ics_change` wants them."""
+	if "start" not in changes or changes["all_day"]:
+		return changes
+	site_tz = _site_timezone()
+	return {**changes, **{key: site_tz.localize(changes[key]) for key in ("start", "end")}}
+
+
+def _colleagues_among(users: list) -> list[str]:
+	from phamos.api.calendar_access import _colleagues  # it needs this module too
+
+	if not users:
+		return []
+	known = {row.calendar for row in _colleagues()}
+	wanted = [user for user in dict.fromkeys(str(user) for user in users) if user != frappe.session.user]
+	if not set(wanted) <= known:
+		frappe.throw(_("Only colleagues can be invited here."))
+	return wanted
+
+
+def _event_behind(uid: str):
+	"""The Event of an appointment, whoever owns it; mine first."""
+	event = DocType("Event")
+	rows = (
+		frappe.qb.from_(event)
+		.select(event.name, event.owner)
+		.where((event.custom_mailcow_uid == uid) | (event.name == uid))
+		.run(as_dict=True)
+	)
+	rows.sort(key=lambda row: row.owner != frappe.session.user)
+	return frappe.get_doc("Event", rows[0].name) if rows else None
+
+
+def _my_appointment(mailbox: str, uid: str, start: str, etag: str, event):
+	"""(calendar object, its slot) of an appointment I may change, read from Mailcow just now."""
+	near = _site_timezone().localize(get_datetime(start))
+	with _reasons_shown():
+		found = find_appointment(mailbox, uid, near, etag, timeout=READ_TIMEOUT)
+	slot = _only_slot(found.ics, near)
+	reason = _why_read_only(slot, event, mailbox)
+	if reason:
+		_refuse(reason)
+	return found, slot
+
+
+def _only_slot(ics: str, near: datetime | None = None) -> dict:
+	"""The slot of an object with one appointment. For a repeating one any date does: it is refused."""
+	first, last = (pytz.UTC.localize(datetime(year, 1, 1)) for year in (1971, 2200))
+	if near:
+		first, last = near - timedelta(days=1), near + timedelta(days=1)
+	slots = slots_from_ics(ics, first, last, _site_timezone())
+	if not slots:
+		raise AppointmentChanged(_("This appointment was changed elsewhere"))
+	return slots[0]
+
+
+def _check_event_only(event):
+	"""An Event that isn't in Mailcow is mine to change; one that was sent has to come with its etag."""
+	reason = _why_event_read_only(event) if event else None
+	if reason:
+		_refuse(reason)
+	if not event or _was_sent(event):
+		raise AppointmentChanged(_("This appointment was changed elsewhere"))
+
+
+def _why_read_only(slot: dict, event, mailbox: str | None) -> str | None:
+	"""Why I can't change an appointment of the calendar `mailbox`, which is mine, or None."""
+	if not mailbox:
+		return "other"
+	reason = _why_event_read_only(event) if event else None
+	if reason:
+		return reason
+	organizer = slot.get("organizer")
+	if organizer and organizer != mailbox.lower():
+		return "invitation"
+	return "repeating" if slot.get("repeating") else None
+
+
+def _why_event_read_only(event) -> str | None:
+	# "[HYBRID-GROUP: …]": one of several proposed times, handled by hybrid_meeting.py
+	if event.reference_doctype or "[HYBRID-GROUP: " in (event.description or ""):
+		return "record"
+	if event.owner != frappe.session.user:
+		return "invitation"
+	return "repeating" if event.repeat_this_event else None
+
+
+def _was_sent(event) -> bool:
+	return bool(event.custom_mailcow_synched and not event.custom_mailcow_sync_error)
+
+
+def _others(attendees: list[dict], mailbox: str) -> list[dict]:
+	return [person for person in attendees if person["email"] != mailbox.lower()]
+
+
+def _invited_by_event(event) -> list[str]:
+	"""Addresses the sync invites for an Event, see `push_event`."""
+	from phamos.mailcow_integration.caldav import sync_event
+
+	invited = sync_event._merge_attendees(
+		f"{event.get('custom_attendees_to') or ''}, {event.get('custom_attendees_cc') or ''}",
+		sync_event._collect_event_participant_emails(event),
+	)
+	return [email for email in invited.split(", ") if email and email.lower() != event.owner.lower()]
+
+
+def _put_into_event(event, values: dict):
+	"""Values as `_clean` returns them, into an Event that isn't saved yet."""
+	for key, fieldname in (("title", "subject"), ("private", PRIVATE_FIELD)):
+		if key in values:
+			event.set(fieldname, values[key])
+	if values.get("private") and event.event_type == "Public":
+		event.event_type = "Private"  # else every user could read the title in ERPNext
+	if "location" in values:
+		event.location = values["location"][:MAX_PLACE]
+	if "description" in values:
+		event.description = _html(values["description"])
+	if "start" in values:
+		event.all_day = int(values["all_day"])
+		if values["all_day"]:
+			event.starts_on = f"{values['start']} 00:00:00"
+			event.ends_on = f"{values['end']} 23:59:59"
+		else:
+			event.starts_on, event.ends_on = values["start"], values["end"]
+
+
+def _html(text: str) -> str:
+	return "<p>" + "<br>".join(escape_html(line) for line in text.split("\n")) + "</p>" if text else ""
+
+
+def _follow_mailcow(event, slot: dict):
+	"""Bring an Event in line with its appointment in Mailcow, also with earlier changes from there."""
+	values = {"title": slot["subject"] or event.subject, "location": slot["location"], "private": slot["private"]}
+	if html_to_text(event.description).split() != slot["description"].split():
+		values["description"] = slot["description"]
+	if slot["all_day"]:
+		values.update(all_day=True, start=slot["start_date"], end=slot["end_date"])
+	else:
+		start, end = (_site_string(datetime.fromisoformat(slot[key])) for key in ("start", "end"))
+		values.update(all_day=False, start=start, end=end)
+	_put_into_event(event, values)
+	event.update(
+		{
+			"custom_mailcow_uid": slot["uid"],
+			"custom_mailcow_synched": 1,
+			"custom_mailcow_sync_error": "",
+			"custom_mailcow_seq": max(slot["sequence"], cint(event.custom_mailcow_seq)),
+		}
+	)
+	event.flags.skip_mailcow_push = True
+	event.save()
+
+
+def _event_entry_id(event) -> str:
+	return f"{event.custom_mailcow_uid or event.name}:{get_datetime(event.starts_on):{DATETIME_FORMAT}}"
+
+
+# --- who I am -------------------------------------------------------------------------------------
 
 
 def _only_cockpit_users():
@@ -179,7 +573,7 @@ def _mailcow_slots(mailbox, start, end, refresh=False) -> tuple[list[dict], floa
 	return result["slots"], result["read_at"], None
 
 
-def _merge(slots: list[dict], start: datetime, end: datetime, available: bool) -> list[dict]:
+def _merge(slots: list[dict], start: datetime, end: datetime, mailbox: str | None, available: bool) -> list[dict]:
 	"""Mailcow's appointments plus my Events that are not among them; each appointment once.
 
 	An Event of mine that was sent to Mailcow is shown only from there: when it is missing, it was
@@ -193,12 +587,11 @@ def _merge(slots: list[dict], start: datetime, end: datetime, available: bool) -
 		for uid in _uids(event):
 			by_uid.setdefault(uid, event)
 
-	entries = [_entry_from_slot(slot, by_uid.get(slot["uid"])) for slot in slots]
+	entries = [_entry_from_slot(slot, by_uid.get(slot["uid"]), mailbox) for slot in slots]
 	for event in events:
 		if in_mailcow.intersection(_uids(event)):
 			continue
-		sent = event.custom_mailcow_synched and not event.custom_mailcow_sync_error
-		if available and sent and event.owner == frappe.session.user:
+		if available and _was_sent(event) and event.owner == frappe.session.user:
 			continue
 		entries += _entries_from_event(event, start, end)
 	return entries
@@ -252,7 +645,8 @@ def _events_i_take_part_in() -> list[str]:
 # --- entries --------------------------------------------------------------------------------------
 
 
-def _entry_from_slot(slot: dict, event) -> dict:
+def _entry_from_slot(slot: dict, event, mailbox: str | None = None) -> dict:
+	"""`mailbox` only when the slot is from my own calendar; without it the entry is someone else's."""
 	start, end = (datetime.fromisoformat(slot[key]) for key in ("start", "end"))
 	return _entry(
 		uid=slot["uid"],
@@ -264,6 +658,10 @@ def _entry_from_slot(slot: dict, event) -> dict:
 		record=_record(event) if event else None,
 		in_mailcow=True,
 		busy_only=slot.get("busy_only", False),
+		read_only=_why_read_only(slot, event, mailbox),
+		etag=slot.get("etag", ""),
+		attendees=_others(slot.get("attendees", []), mailbox) if mailbox else [],
+		**_sync_state(event),
 		**{key: slot[key] for key in ("all_day", "start_date", "end_date", "private", "free", "cancelled")},
 	)
 
@@ -303,13 +701,25 @@ def _entries_from_event(event, start: datetime, end: datetime) -> list[dict]:
 				all_day=bool(event.all_day),
 				start_date=begin.date().isoformat() if event.all_day else None,
 				end_date=(finish.date() - timedelta(days=1)).isoformat() if event.all_day else None,
-				private=False,
+				private=bool(event.get(PRIVATE_FIELD)),
 				free=False,
 				cancelled=False,
 				busy_only=False,
+				read_only=_why_event_read_only(event) or ("unavailable" if _was_sent(event) else None),
+				etag="",
+				attendees=[],
+				**_sync_state(event),
 			)
 		)
 	return entries
+
+
+def _sync_state(event) -> dict:
+	mine = event and event.owner == frappe.session.user
+	return {
+		"event": event.name if mine else None,
+		"sync_error": (event.custom_mailcow_sync_error or None) if mine else None,
+	}
 
 
 def _entry(*, uid, start, title, description, location, record, **values) -> dict:
@@ -332,11 +742,6 @@ def _record(event) -> dict:
 	return {"doctype": "Event", "name": event.name}
 
 
-HTML_TAG = re.compile(
-	r"</?(?:p|div|br|span|a|ul|ol|li|b|i|u|strong|em|table|tr|td|h\d|html|body)\b[^>]*>", re.I
-)
-HTML_LINK = re.compile(r"<a\b[^>]*\bhref=[\"']([^\"']+)[\"'][^>]*>(.*?)</a>", re.I | re.S)
-HTML_LINE_END = re.compile(r"<br\s*/?>|</(?:p|div|li|tr|h\d)>", re.I)
 # what our own sync writes into descriptions, of no use to a reader
 SYNC_MARKERS = re.compile(r"\*{5} Auto Generated \*{5}|\[MAILCOW-UID: [^\]]*\]")
 
@@ -344,11 +749,7 @@ SYNC_MARKERS = re.compile(r"\*{5} Auto Generated \*{5}|\[MAILCOW-UID: [^\]]*\]")
 def _plain_text(description: str | None, record: dict | None) -> str:
 	"""A description as text. Events and some calendar programs write HTML; its links stay as
 	addresses. The link to `record` goes, because the page has its own button for it."""
-	text = description or ""
-	if HTML_TAG.search(text):
-		text = HTML_LINK.sub(lambda m: m[2] if m[1] in m[2] else f"{m[2]} {m[1]}", text)
-		text = html.unescape(HTML_TAG.sub("", HTML_LINE_END.sub("\n", text)))
-	text = SYNC_MARKERS.sub("", text)
+	text = SYNC_MARKERS.sub("", html_to_text(description))
 	if record:
 		# whatever the site was called when the Event was written
 		path = re.escape(get_absolute_url(record["doctype"], record["name"]))

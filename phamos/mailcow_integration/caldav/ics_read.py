@@ -13,6 +13,7 @@ No request, no database: the caller passes the site's time zone.
 
 from __future__ import annotations
 
+import re
 from datetime import date, datetime, time, timedelta
 
 import pytz
@@ -33,6 +34,7 @@ def slots_from_ics(ics: str, start: datetime, end: datetime, site_tz) -> list[di
 	events = [c for c in Calendar.from_ical(ics).walk("VEVENT") if c.get("DTSTART")]
 	single_dates = [e for e in events if e.get("RECURRENCE-ID")]
 	replaced = {_utc(e["RECURRENCE-ID"].dt, site_tz) for e in single_dates}
+	repeating = len(events) > 1 or any(e.get("RRULE") or e.get("RDATE") for e in events)
 
 	slots = []
 	for event in events:
@@ -42,7 +44,11 @@ def slots_from_ics(ics: str, start: datetime, end: datetime, site_tz) -> list[di
 			periods = [_period(event, site_tz)]
 		else:
 			periods = _periods(event, start, end, site_tz, replaced)
-		slots += [_slot(event, *period, site_tz) for period in periods if overlaps(*period, start, end)]
+		slots += [
+			{**_slot(event, *period, site_tz), "repeating": repeating or bool(event.get("RECURRENCE-ID"))}
+			for period in periods
+			if overlaps(*period, start, end)
+		]
 	return slots
 
 
@@ -158,6 +164,9 @@ def _slot(event, first, last, site_tz) -> dict:
 		"free": _text(event, "TRANSP").upper() == "TRANSPARENT",
 		"cancelled": _text(event, "STATUS").upper() == "CANCELLED",
 		"busy_only": busy_only,
+		"organizer": _address(event.get("ORGANIZER")),
+		"attendees": _attendees(event),
+		"sequence": int(event.get("SEQUENCE") or 0),
 	}
 	if all_day:
 		# DTEND is exclusive in iCalendar; people expect the last day itself
@@ -166,6 +175,21 @@ def _slot(event, first, last, site_tz) -> dict:
 		slot["start_date"] = first_day.isoformat()
 		slot["end_date"] = max(first_day, last_day).isoformat()
 	return slot
+
+
+def _attendees(event) -> list[dict]:
+	"""Everyone invited, each address once: `email`, `name` (empty when the file has none)."""
+	lines = event.get("ATTENDEE") or []
+	people = {}
+	for line in lines if isinstance(lines, list) else [lines]:
+		email = _address(line)
+		if email:
+			people.setdefault(email, {"email": email, "name": str(line.params.get("CN") or "")})
+	return list(people.values())
+
+
+def _address(value) -> str:
+	return re.sub(r"^mailto:", "", str(value or "").strip(), flags=re.I).lower()
 
 
 def _dates(event, name: str) -> list:
