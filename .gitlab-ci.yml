@@ -275,6 +275,9 @@ unit_tests_1:
       phamos.tests.test_party_account_settings
       phamos.tests.test_gitlab_issue_dashboard
       phamos.tests.test_activity_cost
+      phamos.tests.test_shared_calendar
+      phamos.tests.test_fake_sogo
+      phamos.tests.test_mailcow_sync_event
       phamos.tests.test_ophice_loadtest
       phamos.ophice.doctype.ophice_space.test_ophice_space
       phamos.ophice.doctype.ophice_space.test_ophice_space_building
@@ -301,11 +304,11 @@ unit_tests_2:
       phamos.tests.test_web_page_editing
       phamos.phamos.doctype.timesheet_record.test_timesheet_record
       phamos.tests.test_accounting_receivables
+      phamos.tests.test_employee_supplier
       phamos.tests.test_personal_ideas
       phamos.tests.test_idea_import
       phamos.tests.test_idea_votes
       phamos.tests.test_ophice
-      phamos.tests.test_employee_supplier
       phamos.tests.test_calendar_endpoints
 
 tests_required:

@@ -158,6 +158,8 @@ const BASE_ITEMS = [
 			{ name: "TodosMatrix", label: "Matrix", icon: "grid", match: ["TodosMatrix"] },
 		],
 	},
+	// My Calendar (#2479): my Mailcow appointments and my Events.
+	{ name: "MyCalendar", label: "Calendar", icon: "calendar", match: ["MyCalendar"] },
 	// Ideas (#1771): capture, write out, let them grow.
 	{
 		name: "Ideas",
@@ -209,6 +211,7 @@ const PAGE_TITLES = {
 	TodosList: ["My ToDos", "List"],
 	TodoDetail: ["My ToDos", "List"],
 	TodosMatrix: ["My ToDos", "Matrix"],
+	MyCalendar: ["My Calendar"],
 	Checkins: ["My Check-ins", "Dashboard"],
 	CheckinsList: ["My Check-ins", "List"],
 	MyContract: ["My Contract"],
