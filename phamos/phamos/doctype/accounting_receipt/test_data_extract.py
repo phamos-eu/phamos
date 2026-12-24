@@ -91,6 +91,14 @@ class TestExtractPermissions(FrappeTestCase):
 			data_extract.create_address_for_supplier(self.supplier, ADDRESS)
 		self.assertEqual(self._addresses(), [])
 
+	def test_an_address_needs_write_on_the_supplier(self):
+		# the new address becomes the supplier's primary address
+		frappe.set_user(EMPLOYEE)
+		self.assertTrue(frappe.has_permission("Address", "create"))
+		with self.assertRaises(frappe.PermissionError):
+			data_extract.create_address_for_supplier(self.supplier, ADDRESS)
+		self.assertEqual(self._addresses(), [])
+
 	def test_a_buyer_adds_an_address_to_a_supplier(self):
 		frappe.set_user(BUYER)
 		name = data_extract.create_address_for_supplier(self.supplier, ADDRESS)
