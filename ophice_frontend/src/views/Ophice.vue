@@ -484,6 +484,13 @@
 					@pick="(area) => (areaDraft = { ...area })"
 					@change="reshapeArea"
 				/>
+				<!-- Everyone's ToDo pile in their personal space (#2498): numbers only, under the fog. -->
+				<PileLayer
+					v-if="!middle && !meetingArea && !editingAreas && !adjustingBackground"
+					:spaces="shownSpaces"
+					:tile="tile"
+					:known="fog.active.value ? fog.met.value.size : -1"
+				/>
 				<!-- Fog of war (#2090): over the ground I have not been to; under flags, chips and pins. -->
 				<MapFog
 					v-if="foggy && tile"
@@ -509,8 +516,6 @@
 					@look="setFlagLook"
 					@take-down="takeDownFlag"
 				/>
-				<!-- Everyone's ToDo pile in their personal space (#2498): numbers only, under the chips. -->
-				<PileLayer v-if="!middle && !meetingArea && !editingAreas && !adjustingBackground" :spaces="spaces" :tile="tile" />
 				<FoundMark v-if="foundPlace" :key="foundPlace.key" :place="foundPlace" :tile="tile" />
 				<!-- Perimeters (#2056): touching circles = in conversation. Below the chips, no clicks. -->
 				<div

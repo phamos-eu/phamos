@@ -5,8 +5,8 @@
 lies with whom, to look at only.
 
 Numbers only: no text, name or date of a ToDo leaves the server here. Everyone gets their own
-numbers. Colleagues' numbers are sent only while "Ophice Settings" allows it; guests and customers
-never get any.
+numbers. Colleagues' numbers are sent only while "Ophice Settings" allows it, and under the fog
+(#2090) only those of people I have met; guests and customers never get any.
 """
 
 import frappe
@@ -14,7 +14,7 @@ from frappe.query_builder import Case
 from frappe.query_builder.functions import Count
 from frappe.utils import add_days, getdate, today
 
-from phamos.api import ophice, personal_todos
+from phamos.api import ophice, ophice_fog, personal_todos
 
 SPACE = "Ophice Space"
 OWNER = "Ophice Space Owner"
@@ -28,6 +28,9 @@ def get_piles():
 	owners = _owners()
 	if not frappe.db.get_single_value("Ophice Settings", "show_todo_counts"):
 		owners &= {frappe.session.user}
+	known = ophice_fog.known_people()
+	if known is not None:
+		owners &= known
 	if not owners:
 		return {}
 	piles = {}

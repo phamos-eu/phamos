@@ -9,7 +9,7 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import add_days, getdate, today
 
-from phamos.api import ophice_pile
+from phamos.api import ophice_fog, ophice_pile
 from phamos.tests.test_cockpits_day_plan import _ensure_user
 
 USER = "op-a@example.com"
@@ -36,6 +36,7 @@ class TestOphicePile(FrappeTestCase):
 				row.parent = space.name
 				row.db_insert()
 		self._switch(0)
+		frappe.db.set_single_value("Ophice Settings", "fog", 0)
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
@@ -83,6 +84,19 @@ class TestOphicePile(FrappeTestCase):
 		# No space on the map, no pile. And nothing but numbers.
 		self.assertNotIn(WITHOUT_SPACE, piles)
 		self.assertNotIn("Secret", frappe.as_json(piles))
+
+	def test_under_the_fog_only_people_i_have_met(self):
+		self._switch(1)
+		frappe.db.set_single_value("Ophice Settings", "fog", 1)
+		self._todo(USER)
+		self._todo(OTHER)
+		frappe.set_user(USER)
+		self.assertEqual(set(ophice_pile.get_piles()), {USER})
+		ophice_fog.meet(USER, OTHER)
+		self.assertEqual(set(ophice_pile.get_piles()), {USER, OTHER})
+		# Whom I met is no way around the switch.
+		self._switch(0)
+		self.assertEqual(set(ophice_pile.get_piles()), {USER})
 
 	def test_the_groups_follow_the_date(self):
 		day = getdate("2026-12-23")  # a Wednesday

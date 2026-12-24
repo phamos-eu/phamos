@@ -53,9 +53,11 @@ import { loadPiles, piles } from "../pileStore.js"
 import { boxLines, pileOf, pileOwner, sizeOf } from "../utils/todoPile.js"
 
 const props = defineProps({
-	/** All spaces of the map: {name, space_type, owners, x, y, width, height}, in tiles */
+	/** The spaces I see on the map: {name, space_type, owners, x, y, width, height}, in tiles */
 	spaces: { type: Array, default: () => [] },
 	tile: { type: Number, required: true },
+	/** How many people I have met (#2485), -1 without fog: when it changes, I get other numbers */
+	known: { type: Number, default: -1 },
 })
 
 const LABELS = { late: __("Overdue"), today: __("Due today"), week: __("This week"), other: __("All others") }
@@ -122,18 +124,24 @@ function summaryOf(pile) {
 // --- When it is read: my own changes at once, everyone else's every few minutes.
 
 const EVERY_MS = 5 * 60 * 1000
+const SOON_MS = 2000
 let timer = null
+let soon = null
 onMounted(() => {
 	loadPiles({ maxAge: 60 * 1000 })
 	timer = setInterval(() => !document.hidden && loadPiles(), EVERY_MS)
 })
-onBeforeUnmount(() => clearInterval(timer))
-useUserRealtime("cockpit_todos_changed", () => loadPiles(), { debounceMs: 2000 })
-// Someone claimed a space: their pile comes with it.
-watch(
-	() => props.spaces.map(pileOwner).filter(Boolean).sort().join(),
-	(owners, before) => before !== undefined && loadPiles()
-)
+onBeforeUnmount(() => {
+	clearInterval(timer)
+	clearTimeout(soon)
+})
+useUserRealtime("cockpit_todos_changed", () => loadPiles(), { debounceMs: SOON_MS })
+// Another space on the map, or I have met someone: their pile comes with it. Not at once: walking
+// can uncover several spaces, and the server first has to keep whom I met.
+watch([() => props.spaces.map(pileOwner).filter(Boolean).sort().join(), () => props.known], () => {
+	clearTimeout(soon)
+	soon = setTimeout(() => loadPiles(), SOON_MS)
+})
 </script>
 
 <style scoped>
