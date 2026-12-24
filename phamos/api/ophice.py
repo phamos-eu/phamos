@@ -2281,7 +2281,7 @@ def _stored_access(name):
 	row = frappe.db.get_value(
 		AREA_DOCTYPE,
 		name,
-		["name", "space", "who_may_enter", "meeting_url", "chat_mode", "cockpit"],
+		["name", "space", "who_may_enter", "meeting_url", "chat_mode", "cockpit", "timesheet_project"],
 		as_dict=True,
 	)
 	return access.attach_roles([row])[0]
@@ -2340,6 +2340,7 @@ def save_area(
 	end_date=None,
 	who_may_enter=None,
 	enter_roles=None,
+	timesheet_project=None,
 ):
 	"""Create or change a space, for everyone (map editors only, #2071). A meeting space has a
 	Jitsi meeting and a chat; the start space (#2072, only one) has neither; a cockpit space
@@ -2349,7 +2350,9 @@ def save_area(
 
 	Who may enter (#2442): not sent, it stays; a new area is open to everyone. Only Map Editors and
 	the owners of the area's space change it, and only they change an area closed to them; its
-	meeting, chat and channel (which they never got) then stay as they are."""
+	meeting, chat, channel and project (which they never got) then stay as they are.
+
+	Timesheet project (#2493): not sent, it stays; "" removes it."""
 	_require_user()
 	ophice_spaces.require_may_build(kind, area=name)
 	stored_area = _stored_access(name)
@@ -2360,6 +2363,7 @@ def save_area(
 		frappe.throw(_("Only Ophice map editors and the owners of this space can change an area you may not enter."), frappe.PermissionError)
 	if stored_area and not access.may_enter(stored_area, frappe.session.user):
 		meeting_url, chat_mode, raven_channel = stored_area.meeting_url or "", stored_area.chat_mode or "Saved", None
+		timesheet_project = None
 		if kind == "Cockpit":
 			cockpit = stored_area.cockpit or ""
 	# Raven channels stay with map editors (they pick from every channel of the site): nobody
@@ -2461,6 +2465,10 @@ def save_area(
 		)
 		if not channel:
 			frappe.throw(_("Give this space a meeting link or a Raven channel."))
+	if timesheet_project is not None:
+		from phamos.api.ophice_timesheet import clean_project
+
+		values["timesheet_project"] = clean_project(timesheet_project, stored_area.timesheet_project if stored_area else None)
 	roles = None
 	if who_may_enter is not None:
 		who, roles = access.clean_access(who_may_enter, enter_roles)

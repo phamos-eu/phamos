@@ -120,8 +120,9 @@ const props = defineProps({
 	// the steps open below the timer instead of as dialogs (TimerPanel).
 	narrow: { type: Boolean, default: false },
 })
-// (open) => one of the steps (start, pause, stop, break, time limit) opened or closed
-const emit = defineEmits(["step"])
+// step(open): one of the steps (start, pause, stop, break, time limit) opened or closed;
+// started(project): a timer was started in here
+const emit = defineEmits(["step", "started"])
 
 const API = spaConfig.api
 const tick = ref(Date.now())
@@ -208,6 +209,7 @@ function startEmpty() {
 function onStarted(next) {
 	setTimer(next)
 	notify.success(next.session?.project_name ? __("Timer started on {0}", [next.session.project_name]) : __("Timer started"))
+	emit("started", next.session?.project)
 }
 
 function onStopped(response) {
