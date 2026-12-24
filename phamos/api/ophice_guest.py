@@ -30,6 +30,7 @@ from frappe.utils import strip_html
 
 from phamos.api import ophice
 from phamos.api import ophice_access as access
+from phamos.api import ophice_fog
 from phamos.api import ophice_shapes as shapes
 
 GUEST_CACHE_KEY = "phamos_ophice_guests"
@@ -437,11 +438,15 @@ def guest_space():
 	partners = {GUEST_PREFIX + t["other_id"] for t in talks if t["status"] == "accepted"}
 	others = _others_for_guest(guest_id, chip, areas, partners)
 	background = ophice._background()
+	invited = _invited_area(guest_id)
 	return {
 		"cols": ophice._cols(),
 		"rows": ophice._rows(),
 		"me": chip,
-		"areas": [_rect(a) for a in areas],
+		# `home` (#2486): where they arrive and where they are invited to, never under the fog.
+		"areas": [{**_rect(a), "home": a.kind == "Guest" or a.name == invited} for a in areas],
+		# Fog of war (#2486), or None while it is off.
+		"fog": ophice_fog.for_guest(chip["x"], chip["y"]),
 		# The open floor (#2443): walk everywhere but into these.
 		"open_floor": open_floor(),
 		"walls": _walls(guest_id),

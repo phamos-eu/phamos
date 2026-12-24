@@ -6,9 +6,17 @@
 		own chip. The layer spans the map, so a moved menu can go anywhere on it.
 	-->
 	<div
-		class="ophice-z-cards pointer-events-none absolute inset-0 flex flex-col items-end gap-2 p-3"
+		class="ophice-z-cards pointer-events-none absolute inset-0 flex gap-2 p-3"
+		:class="docked ? 'flex-col items-end' : 'items-start justify-end'"
 		data-testid="ophice-menus"
 	>
+		<!-- My timer and "Today" (#2489), in a column of their own beside the others: they keep their
+		     height however many menus there are. In a meeting's tiles they come first in the one column,
+		     which is as wide as the strips every meeting starts with. -->
+		<div class="flex min-h-0 flex-col items-end gap-2" :class="docked ? 'max-h-full flex-shrink-0' : 'self-stretch'" data-testid="menus-first">
+			<slot name="first" />
+		</div>
+		<div class="flex min-h-0 flex-col items-end gap-2" :class="{ 'self-stretch': !docked }">
 		<FloatingMenu
 			v-if="cockpits.length"
 			v-slot="{ open }"
@@ -182,6 +190,7 @@
 				</span>
 			</div>
 		</FloatingMenu>
+		</div>
 	</div>
 </template>
 

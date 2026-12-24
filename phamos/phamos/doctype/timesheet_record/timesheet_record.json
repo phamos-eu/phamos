@@ -28,6 +28,7 @@
   "goal",
   "gitlab_issue",
   "gitlab_parent_issue",
+  "todo",
   "column_break_8016u",
   "result",
   "amended_from"
@@ -203,6 +204,17 @@
    "read_only": 1
   },
   {
+   "description": "The ToDo this time was spent on: the one the timer was started from. Set by the system, never by hand.",
+   "fieldname": "todo",
+   "fieldtype": "Link",
+   "label": "ToDo",
+   "no_copy": 1,
+   "options": "ToDo",
+   "print_hide": 1,
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
    "description": "Who you worked with. Required to submit.",
    "fieldname": "working_mode",
    "fieldtype": "Link",
@@ -216,7 +228,7 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-12-19 20:00:00.000000",
+ "modified": "2026-12-24 01:00:00.000000",
  "modified_by": "Administrator",
  "module": "Phamos",
  "name": "Timesheet Record",
