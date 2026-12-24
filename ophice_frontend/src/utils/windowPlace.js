@@ -39,3 +39,19 @@ export function parsePlace(text) {
 		return null
 	}
 }
+
+/** The CSS for the size of a card one can resize: never bigger than the map. */
+export function sizeStyle({ width, height }) {
+	const atMost = (px) => `min(${px}px, 100% - ${2 * PLACE_MARGIN}px)`
+	return { width: atMost(width), height: atMost(height) }
+}
+
+/** What was stored, or null when it is not a size. */
+export function parseSize(text) {
+	try {
+		const { width, height } = JSON.parse(text || "null") || {}
+		return width > 0 && height > 0 ? { width, height } : null
+	} catch {
+		return null
+	}
+}

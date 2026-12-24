@@ -371,7 +371,8 @@
 			<!-- Several people selected with ⌘/Ctrl: a dialog in the middle one can drag away (PM,
 			     2026-12-23). One person has all of this in the dialog at their chip. -->
 			<PeopleDialog
-				v-if="me && selectedUsers.length > 1 && !placingPin"
+				v-if="me && selectedUsers.length > 1 && !placingPin && !calendarPeople"
+				:calendars="showsCalendars"
 				:people="selectedPeople"
 				:chat-users="selectedChatUsers"
 				:any-on-map="selectedOnMap.length > 0"
@@ -382,6 +383,7 @@
 				@new-chat="selectionChat.openNew(selectedChatUsers)"
 				@pin="startPinPlacing(selectedUsers)"
 				@open-channel="selectionChat.openChannel"
+				@calendar="calendarPeople = calendarChoice"
 			/>
 			<!--
 				The map (#2089): a view onto a canvas that can be bigger than the window. Drag or scroll to
@@ -976,13 +978,24 @@
 			@pin="startPinPlacing([chatWith.person.user])"
 			@open-dm="selectionChat.open([chatWith.person.user])"
 			@new-chat="selectionChat.openNew([chatWith.person.user])"
+			:calendars="showsCalendars"
 			@open-channel="selectionChat.openChannel"
+			@open-calendar="calendarPeople = calendarChoice"
+		/>
+		<!-- The calendars of the people selected (#2481). -->
+		<CalendarCard
+			v-if="calendarPeople && me"
+			:people="calendarPeople"
+			:more="calendarsLeftOut"
+			:style="{ zIndex: layer('over-cockpit', 1) }"
+			@close="calendarPeople = null"
+			@remove="dropCalendar"
 		/>
 	</div>
 </template>
 
 <script setup>
-import { computed, getCurrentInstance, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from "vue"
+import { computed, defineAsyncComponent, getCurrentInstance, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from "vue"
 import { Button, call, FeatherIcon, toast } from "frappe-ui"
 import ChipFigure from "../components/ChipFigure.vue"
 import EncounterBubble from "../components/EncounterBubble.vue"
@@ -996,6 +1009,7 @@ import BackgroundImage from "../components/BackgroundImage.vue"
 import { useMapCamera } from "../composables/useMapCamera.js"
 import { useCardInsets } from "../composables/useCardInsets.js"
 import { visibleRect } from "../utils/cardInsets.js"
+import { MAX_PEOPLE } from "@spa/calendar/people.js"
 import { layer } from "../utils/ophiceLayers.js"
 import { meetingPlaces } from "../utils/meetingPlaces.js"
 import { atTile, chipPx, detailLevel, dotPx, imagePlacement, spaceImages } from "../utils/ophiceView.js"
@@ -1854,6 +1868,11 @@ function onKeydown(event) {
 		placingFlag.value = false
 		flagAim.value = null
 		flagMenuOpen.value = false
+		return
+	}
+	if (event.key === "Escape" && calendarPeople.value && !placingPin.value) {
+		event.preventDefault()
+		calendarPeople.value = null
 		return
 	}
 	if (event.key === "Escape" && (placingPin.value || (selectedUsers.value.length && !chatWith.value))) {
@@ -3323,7 +3342,31 @@ function onPersonClick(person, event, order = null, options = {}) {
 	selectedUsers.value = [person.user]
 	selectAnchor = person.user
 	glow(person.user)
-	if (options.menu !== false) openChatWith(person, event)
+	// While calendars are open, a click shows this person's; a guest has none.
+	if (options.menu !== false && (!calendarPeople.value || person.guest)) openChatWith(person, event)
+}
+
+// --- calendars of the people selected (#2481) ---
+
+// Only fetched when somebody opens it: the map needs none of it.
+const CalendarCard = defineAsyncComponent(() => import("../components/CalendarCard.vue"))
+const showsCalendars = ref(false)
+// Whose the card shows, null while it is closed. It follows the selection, but keeps its people
+// when nobody is selected any more: a click on the map must not empty it.
+const calendarPeople = ref(null)
+const calendarsLeftOut = ref(false)
+const calendarChoice = computed(() => selectedPeople.value.filter((p) => !p.guest).slice(0, MAX_PEOPLE))
+// By name: the people themselves are new objects with every step they take.
+watch(
+	() => selectedChatUsers.value.join(" "),
+	() => {
+		if (calendarPeople.value && calendarChoice.value.length) calendarPeople.value = calendarChoice.value
+		calendarsLeftOut.value = selectedChatUsers.value.length > MAX_PEOPLE
+	}
+)
+function dropCalendar(user) {
+	calendarPeople.value = calendarPeople.value.filter((person) => person.user !== user)
+	selectedUsers.value = selectedUsers.value.filter((other) => other !== user)
 }
 
 /** A result of the search: a person's chip and menu, or a place on the map. */
@@ -4742,6 +4785,7 @@ onMounted(async () => {
 		encounterDelay = encounterDelayMs(data.encounter_delay)
 		nameToGuests.value = Boolean(data.name_to_guests)
 		timerReminders.value = data.timer_reminders !== false
+		showsCalendars.value = Boolean(data.calendars)
 		guestsOpenFloor.value = Boolean(data.guests_open_floor)
 		for (const notice of data.notices || []) upsertNotice(notice)
 		pins.value = data.pins || []

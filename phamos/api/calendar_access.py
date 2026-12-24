@@ -12,13 +12,13 @@ and people who have them are never touched.
 A calendar is named by its mailbox, for a person also the user id. Everything here is off until
 "Show Colleagues' Calendars" is ticked in Mailcow Settings.
 
-For the pages that show other people's calendars (#2481): `require_colleagues_calendars` first, then
-`get_levels` for what I may see and `slot_cache.read` for the appointments. For mailboxes of teams
-(#2482): `calendars_decided_by` and `_deciders` say who decides.
+The pages that show other people's calendars read them through `people_calendars` (#2481). For
+mailboxes of teams (#2482): `calendars_decided_by` and `_deciders` say who decides.
 """
 
 from __future__ import annotations
 
+import time
 from contextlib import contextmanager
 
 import frappe
@@ -26,6 +26,7 @@ from frappe import _
 from frappe.query_builder import DocType
 from frappe.utils import add_days, cint, escape_html, now_datetime
 
+from phamos.api.personal_cockpit import check_app_permission
 from phamos.api.shared_calendar import _my_mailbox, _only_cockpit_users, _sogo_url
 from phamos.mailcow_integration.caldav import sharing, slot_cache
 from phamos.mailcow_integration.caldav.client import (
@@ -33,6 +34,7 @@ from phamos.mailcow_integration.caldav.client import (
 	CalendarNotConnected,
 	CalendarUnavailable,
 	SharingRefused,
+	SharingUnclear,
 )
 from phamos.mailcow_integration.caldav.sharing import BUSY, DETAILS, EVERYONE, NONE
 
@@ -45,6 +47,9 @@ FOR_REQUEST, FOR_BUSY_TIMES = "Request", "Busy Times"
 
 REASON_LENGTH = 500
 KEEP_DECIDED_DAYS = 180
+# After a change without an answer: seconds until a job looks what came of it, and how long it may take
+SETTLE_AFTER = 10
+SETTLE_TIMEOUT = 15
 # Opens My Calendar with the Sharing panel
 SHARING_PAGE = "/personal-cockpit/calendar?sharing=1"
 
@@ -54,6 +59,12 @@ SHARING_PAGE = "/personal-cockpit/calendar?sharing=1"
 
 def is_switched_on() -> bool:
 	return bool(cint(frappe.db.get_single_value("Mailcow Settings", "show_colleagues_calendars")))
+
+
+def shows_colleagues_calendars() -> bool:
+	"""Whether the session user gets to see anything about other people's calendars. The same rules
+	as `require_colleagues_calendars`, for pages that leave it out otherwise."""
+	return is_switched_on() and bool(_my_mailbox()) and check_app_permission()
 
 
 def require_colleagues_calendars() -> str:
@@ -267,6 +278,13 @@ def get_levels(calendars: list[str], refresh: bool = False) -> dict[str, dict]:
 		roles = slot_cache.read_my_roles(calendars, mailbox, refresh=refresh)
 	except CalendarUnavailable:
 		roles = {}
+	return describe_levels(calendars, mailbox, roles)
+
+
+def describe_levels(
+	calendars: list[str], mailbox: str, roles: dict[str, list[str] | None]
+) -> dict[str, dict]:
+	"""`get_levels` for rights that are known already."""
 	asked = set(frappe.get_all(REQUEST, {"requested_by": mailbox, "status": "Requested"}, pluck="calendar"))
 	return {
 		calendar: {
@@ -378,7 +396,42 @@ def _set_access(calendar: str, people: list[str], access: str, purpose: str):
 	"""Set a share in SOGo and note that it was us."""
 	if not people:
 		return
-	sharing.set_roles(calendar, people, sharing.ROLES[access])
+	try:
+		sharing.set_roles(calendar, people, sharing.ROLES[access])
+	except SharingUnclear:
+		slot_cache.invalidate(calendar)  # nobody may see a copy they perhaps no longer have access to
+		# now, not after the commit: the error rolls back what else this click did
+		frappe.enqueue(
+			"phamos.api.calendar_access.settle_unclear_share",
+			queue="short",
+			calendar=calendar,
+			people=people,
+			access=access,
+			purpose=purpose,
+		)
+		raise
+	_note_shares(calendar, people, access, purpose)
+	slot_cache.invalidate(calendar)
+
+
+def settle_unclear_share(calendar: str, people: list[str], access: str, purpose: str):
+	"""Job after a change SOGo didn't answer: where it was made after all, note that it was us. Without
+	the note it would count as made in SOGo, and its owner couldn't take it back here."""
+	time.sleep(SETTLE_AFTER)  # SOGo may still be at it; before the lock, so nobody waits for this
+	_lock(calendar)
+	try:
+		found = sharing.list_shares(calendar, timeout=SETTLE_TIMEOUT)
+	except CalDAVError as error:
+		frappe.log_error(title="Calendar: unclear share not settled", message=f"{calendar}: {error}")
+		return
+	made = [person for person in people if set(found.get(person, ["?"])) == set(sharing.ROLES[access])]
+	_note_shares(calendar, made, access, purpose)
+	slot_cache.invalidate(calendar)
+
+
+def _note_shares(calendar: str, people: list[str], access: str, purpose: str):
+	if not people:
+		return
 	parent = _connection(calendar, "name")
 	frappe.db.delete(SHARE, {"parent": parent, "shared_with": ["in", people]})
 	for person in people:
@@ -393,7 +446,6 @@ def _set_access(calendar: str, people: list[str], access: str, purpose: str):
 				"set_for": purpose,
 			}
 		).insert(ignore_permissions=True)
-	slot_cache.invalidate(calendar)
 
 
 def _notes(calendar: str) -> dict[str, frappe._dict]:
@@ -431,6 +483,11 @@ def _explain_errors():
 		frappe.throw(_("Your calendar is not connected. Connect it in My Calendar first."))
 	except SharingRefused:
 		frappe.throw(_("SOGo refused to change who sees this calendar. Nothing was changed."))
+	except SharingUnclear:
+		frappe.throw(
+			_("Mailcow did not answer, so it is unclear whether this was changed. Please check the list."),
+			SharingUnclear,
+		)
 	except CalendarUnavailable:
 		frappe.throw(_("Mailcow is not answering. Please try again later."))
 

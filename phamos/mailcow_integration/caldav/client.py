@@ -26,6 +26,10 @@ class SharingRefused(CalendarUnavailable):
     """SOGo did not carry out a change of a calendar's sharing (#2480)."""
     reason = "refused"
 
+class SharingUnclear(CalendarSlow):
+    """SOGo may or may not have carried out a change of a calendar's sharing: its answer never came (#2481)."""
+    reason = "unclear"
+
 class AppointmentChanged(CalDAVError):
     """Someone changed, moved or deleted the appointment since it was read; nothing was written (#2483)."""
     http_status_code = 409

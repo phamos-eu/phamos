@@ -5190,3 +5190,34 @@ Decided requests are deleted 180 days after this.,Entschiedene Anfragen werden 1
 "SOGo did not say where this appointment is stored.","SOGo hat nicht mitgeteilt, wo dieser Termin gespeichert ist."
 "Private in Calendar","Im Kalender privat"
 "Colleagues who may see the owner's Mailcow calendar only see ""Busy"" for this appointment, without title, place and description. Not the same as Event Type, which decides who sees this Event in ERPNext. If the appointment is marked private in SOGo, this is ticked after the next change.","Kolleginnen und Kollegen, die den Mailcow-Kalender der Person sehen dürfen, sehen bei diesem Termin nur „Beschäftigt“, ohne Titel, Ort und Beschreibung. Nicht dasselbe wie die Ereignisart, die regelt, wer dieses Ereignis in ERPNext sieht. Ist der Termin in SOGo als privat markiert, wird das nach der nächsten Änderung hier angehakt."
+"Mailcow did not answer, so it is unclear whether this was changed. Please check the list.","Mailcow hat nicht geantwortet. Es ist deshalb unklar, ob die Änderung angekommen ist. Bitte prüfen Sie die Liste."
+"Mailcow did not answer, so it is unclear whether the share was changed.","Mailcow hat nicht geantwortet. Es ist deshalb unklar, ob die Freigabe geändert wurde."
+Unclear whether that worked,"Unklar, ob das geklappt hat"
+{0} people at most,Höchstens {0} Personen
+Show their calendars,Kalender anzeigen
+Guests have no calendar here,Gäste haben hier keinen Kalender
+"{0}, all day","{0}, ganztägig"
+Busy for the rest of the day,Beschäftigt für den Rest des Tages
+Busy until {0},Beschäftigt bis {0}
+Some appointments are hidden,Einige Termine sind verborgen
+Free until {0},Frei bis {0}
+Free for the rest of the day,Frei für den Rest des Tages
+Me,Ich
+Please choose 1 to {0} people.,Bitte 1 bis {0} Personen auswählen.
+Asking…,Wird angefragt…
+All free,Alle frei
+Calendars shown,Gezeigte Kalender
+Common free times are not shown: not everything is visible for {0},Gemeinsame freie Zeiten fehlen: nicht alles sichtbar bei {0}
+With it you can see the calendars colleagues share with you.,"Damit sehen Sie die Kalender, die andere für Sie freigeben."
+Your calendar is not connected,Ihr Kalender ist nicht verbunden
+Connect your calendar first,Zuerst den eigenen Kalender verbinden
+"{0}, {1} and {2}","{0}, {1} und {2}"
+"{0}, {1} and {2} more","{0}, {1} und {2} weitere"
+Show mine,Meinen zeigen
+Show the week,Woche anzeigen
+08:00 to 18:00 today,Heute von 08:00 bis 18:00
+Asked for access,Zugriff angefragt
+Add people,Personen hinzufügen
+Add people (P),Personen hinzufügen (P)
+Colleagues,Kolleginnen und Kollegen
+The list could not be loaded,Die Liste konnte nicht geladen werden

@@ -67,6 +67,26 @@
 					<FeatherIcon name="plus" class="h-3.5 w-3.5" />
 				</Button>
 			</span>
+			<!-- Their calendars side by side (#2481), guests left out here too. -->
+			<Button
+				v-if="calendars"
+				size="sm"
+				variant="subtle"
+				:disabled="!chatUsers.length || chatUsers.length > MAX_PEOPLE"
+				:title="
+					chatUsers.length > MAX_PEOPLE
+						? __('{0} people at most', [MAX_PEOPLE])
+						: chatUsers.length
+							? __('Show their calendars')
+							: __('Guests have no calendar here')
+				"
+				class="whitespace-nowrap"
+				data-testid="selection-calendar"
+				@click="$emit('calendar')"
+			>
+				<template #prefix><FeatherIcon name="calendar" class="h-3.5 w-3.5" /></template>
+				{{ __("Calendar") }}
+			</Button>
 			<Button
 				size="sm"
 				variant="subtle"
@@ -89,6 +109,7 @@
 import { computed, ref } from "vue"
 import { Button, FeatherIcon } from "frappe-ui"
 import UserAvatar from "@spa/components/UserAvatar.vue"
+import { MAX_PEOPLE } from "@spa/calendar/people.js"
 import { __ } from "@spa/utils/i18n.js"
 import GoToButton from "./GoToButton.vue"
 import SharedChats from "./SharedChats.vue"
@@ -103,8 +124,10 @@ const props = defineProps({
 	anyOnMap: { type: Boolean, default: false },
 	/** A chat is just being opened */
 	opening: { type: Boolean, default: false },
+	/** Calendars of colleagues can be shown here */
+	calendars: { type: Boolean, default: false },
 })
-defineEmits(["close", "go", "chat", "new-chat", "pin", "open-channel"])
+defineEmits(["close", "go", "chat", "new-chat", "pin", "open-channel", "calendar"])
 
 const box = ref(null)
 const { style, dragging, start, reset } = useMovable("phamos_ophice_people_dialog", box)

@@ -35,7 +35,7 @@ from .client import (
 	settings,
 )
 from .ics import vevent
-from .ics_change import visibility
+from .ics_change import place, visibility
 from .ics_read import slots_from_ics
 from . import sharing, slot_cache
 from ..utils import get_site_timezone
@@ -276,6 +276,7 @@ def _event_recurrence_rule(doc) -> str | None:
 
 SYNC_ERROR_FIELD = "custom_mailcow_sync_error"
 PRIVATE_FIELD = "custom_private_in_calendar"
+MAX_PLACE = 140  # Event.location; Mailcow has no such limit
 
 
 def _owner_email(owner: str | None) -> str | None:
@@ -332,7 +333,8 @@ def push_event(event_name: str, make_public: bool = False) -> str | None:
 
 	An appointment that was marked private or confidential in SOGo stays so, whatever the Event says;
 	the Event's "Private in Calendar" is ticked then. Only `make_public` takes the mark away. If SOGo
-	doesn't say whether there is a mark, nothing is sent (#2483).
+	doesn't say whether there is a mark, nothing is sent (#2483). A place that is too long for the
+	Event stays whole in Mailcow, until somebody changes it on the Event (#2481).
 
 	Returns the error message, or None on success. The message is also kept on the Event
 	(`custom_mailcow_sync_error`), so a missing DAV password is visible instead of only
@@ -348,9 +350,9 @@ def push_event(event_name: str, make_public: bool = False) -> str | None:
 		# and marker UIDs may already exist there and must be updated, not refused.
 		create_only = not doc.get("custom_mailcow_synched") and sync_uid == doc.name
 		mark = "PRIVATE" if doc.get(PRIVATE_FIELD) else None
-		if not create_only and not make_public:
-			current = get_ics(sync_uid, acting_user_id=doc.owner)
-			mark = (visibility(current) if current else None) or mark
+		current = None if create_only else get_ics(sync_uid, acting_user_id=doc.owner)
+		if current and not make_public:
+			mark = visibility(current) or mark
 
 		# bump sequence to force client refresh
 		seq = int(doc.get("custom_mailcow_seq") or 0) + 1
@@ -365,6 +367,10 @@ def push_event(event_name: str, make_public: bool = False) -> str | None:
 
 		# Use the standard Event.location field.
 		location = _event_location(doc)
+		if current and location:
+			whole = place(current)
+			if whole[:MAX_PLACE].strip() == location:
+				location = whole
 		recurrence_rule = _event_recurrence_rule(doc)
 
 		ics = vevent(
@@ -511,6 +517,14 @@ def read_slots(calendar: str, viewer: str, start: str, end: str, timeout: int = 
 		return slots
 	if not slots:
 		_make_sure_it_is_shared(calendar, viewer, timeout - (time.monotonic() - started))
+	return _for_others(slots)
+
+
+# What a slot of somebody else's calendar doesn't say
+ONLY_MINE = ("etag", "repeating", "organizer", "attendees", "sequence")
+
+
+def _for_others(slots: list[dict]) -> list[dict]:
 	return [
 		{key: value for key, value in slot.items() if key not in ONLY_MINE}
 		for slot in slots
@@ -518,8 +532,26 @@ def read_slots(calendar: str, viewer: str, start: str, end: str, timeout: int = 
 	]
 
 
-# What a slot of somebody else's calendar doesn't say
-ONLY_MINE = ("etag", "repeating", "organizer", "attendees", "sequence")
+# --- the same in two steps, for `read_many` (#2481) --------------------------------------------------
+
+
+def send_report(session, url: str, auth: tuple[str, str], start: str, end: str, timeout: float):
+	"""Ask one calendar for its appointments. Runs in a thread, so nothing of frappe is used here."""
+	question = _report(_utc_moment(start), _utc_moment(end))
+	return session.request("REPORT", url, auth=auth, timeout=timeout, **question)
+
+
+def slots_of_report(request, viewer: str, start: str, end: str) -> list[dict]:
+	"""What the Future of `send_report` has brought, like `read_slots` for somebody else's calendar.
+	One thing is left to the caller: whether an empty answer means that nothing is shared."""
+	if not request.done() or request.cancelled():
+		raise CalendarSlow(_("Mailcow did not answer in time."))
+	if request.exception():
+		_raise_for(request.exception(), "REPORT")
+	response = request.result()
+	_check_login(response, viewer)
+	objects = _objects_of_answer(response, others=True)
+	return _for_others(_slots_from_objects(objects, _utc_moment(start), _utc_moment(end)))
 
 
 class CalendarObject(NamedTuple):
@@ -534,18 +566,22 @@ def _read_objects(
 	calendar: str, viewer: str, range_start: datetime, range_end: datetime, timeout: int
 ) -> list[CalendarObject]:
 	"""Every calendar object that touches the range, see `read_slots`."""
+	response = _ask_calendar("REPORT", calendar, viewer, timeout, **_report(range_start, range_end))
+	return _objects_of_answer(response, others=calendar.lower() != viewer.lower())
+
+
+def _report(range_start: datetime, range_end: datetime) -> dict:
 	body = SLOTS_REPORT.format(
 		start=range_start.strftime("%Y%m%dT%H%M%SZ"), end=range_end.strftime("%Y%m%dT%H%M%SZ")
 	)
-	response = _ask_calendar(
-		"REPORT",
-		calendar,
-		viewer,
-		timeout,
-		headers={"Depth": "1", "Content-Type": "application/xml; charset=utf-8"},
-		data=body.encode("utf-8"),
-	)
-	if calendar.lower() != viewer.lower() and response.status_code in (403, 404):
+	return {
+		"headers": {"Depth": "1", "Content-Type": "application/xml; charset=utf-8"},
+		"data": body.encode("utf-8"),
+	}
+
+
+def _objects_of_answer(response, others: bool) -> list[CalendarObject]:
+	if others and response.status_code in (403, 404):
 		raise CalendarNotShared(_("This calendar is not shared with you in SOGo."))
 	if response.status_code != 207:
 		frappe.log_error(title="Mailcow CalDAV REPORT Failed", message=response.text[:5000])
@@ -563,9 +599,13 @@ def _ask_calendar(method: str, calendar: str, viewer: str, timeout: int, file: s
 		raise CalendarUnavailable(_("Mailcow Settings have no Base URL."))
 	url = f"{base_url}/SOGo/dav/{calendar}/Calendar/personal/{file}"
 	response = _request_within(timeout, method, url, auth=(viewer, password), **kwargs)
+	_check_login(response, viewer)
+	return response
+
+
+def _check_login(response, viewer: str):
 	if response.status_code == 401:
 		raise CalendarNotConnected(_("Mailcow no longer accepts the DAV password of {0}").format(viewer))
-	return response
 
 
 # --- one appointment of my own, changed where it is (#2483) -----------------------------------------
@@ -663,12 +703,19 @@ def _request_within(timeout: int, method: str, url: str, **kwargs):
 	if late or isinstance(error, requests.Timeout):
 		raise CalendarSlow(_("Mailcow did not answer within {0} seconds.").format(timeout))
 	if error:
-		# by name: a title over 140 characters makes the logging itself fail
-		frappe.log_error(
-			title=f"Mailcow CalDAV {method} Request Error", message=f"{type(error).__name__}: {error}"
-		)
-		raise CalendarUnavailable(_("Could not connect to Mailcow CalDAV."))
+		_raise_for(error, method)
 	return result["response"]
+
+
+def _raise_for(error: Exception, method: str):
+	"""An error of `requests` as one of ours."""
+	if isinstance(error, requests.Timeout):
+		raise CalendarSlow(_("Mailcow did not answer in time."))
+	# by name: a title over 140 characters makes the logging itself fail
+	frappe.log_error(
+		title=f"Mailcow CalDAV {method} Request Error", message=f"{type(error).__name__}: {error}"
+	)
+	raise CalendarUnavailable(_("Could not connect to Mailcow CalDAV."))
 
 
 def _objects_from_multistatus(content: bytes) -> list[CalendarObject]:
