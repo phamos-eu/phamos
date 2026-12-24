@@ -117,6 +117,16 @@ class OphiceSpaceTestCase(FrappeTestCase):
 		with self.assertRaisesRegex(frappe.ValidationError, "Inside"):
 			self._space("Room", 0, 0, 3, 3, name=space)
 
+	def test_users_of_a_team(self):
+		team = self._team()
+		member = _make_user(PLAIN)
+		team.append("team_members", {"employee": _make_employee(member)})
+		team.save(ignore_permissions=True)
+		self.assertEqual(spaces.users_of_team(team.name), {LEAD, CO_LEAD, member})
+		for user in (LEAD, CO_LEAD, member):
+			self.assertIn(team.name, spaces._teams_of(user))
+		self.assertEqual(spaces.users_of_team(None), set())
+
 	def test_team_space_owners_follow_the_team(self):
 		team = self._team()
 		name = self._space("Team land", 0, 0, 20, 15, space_type="Team", link_name=team.name)

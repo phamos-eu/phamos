@@ -12,8 +12,11 @@ and people who have them are never touched.
 A calendar is named by its mailbox, for a person also the user id. Everything here is off until
 "Show Colleagues' Calendars" is ticked in Mailcow Settings.
 
-The pages that show other people's calendars read them through `people_calendars` (#2481). For
-mailboxes of teams (#2482): `calendars_decided_by` and `_deciders` say who decides.
+The pages that show other people's calendars read them through `people_calendars` (#2481).
+
+Teams and departments with a mailbox have a calendar too (#2482, `group_calendars`). Its members see it
+without asking: we share it with them when they join and take that share back when they leave. Everybody
+else asks, and the lead decides. The mailbox's own login only sets shares, it never shows appointments.
 """
 
 from __future__ import annotations
@@ -26,6 +29,7 @@ from frappe import _
 from frappe.query_builder import DocType
 from frappe.utils import add_days, cint, escape_html, now_datetime
 
+from phamos.api import group_calendars
 from phamos.api.personal_cockpit import check_app_permission
 from phamos.api.shared_calendar import _my_mailbox, _only_cockpit_users, _sogo_url
 from phamos.mailcow_integration.caldav import sharing, slot_cache
@@ -43,7 +47,8 @@ REQUEST = "Calendar Access Request"
 CONNECTION = "Mailcow DAV Password"
 SHARE = "Mailcow DAV Share"
 # Values of "Set For" in our notes about shares
-FOR_REQUEST, FOR_BUSY_TIMES = "Request", "Busy Times"
+FOR_REQUEST, FOR_BUSY_TIMES, FOR_MEMBERSHIP = "Request", "Busy Times", "Membership"
+SET_BY = {FOR_REQUEST: "request", FOR_BUSY_TIMES: "busy_times", FOR_MEMBERSHIP: "membership"}
 
 REASON_LENGTH = 500
 KEEP_DECIDED_DAYS = 180
@@ -79,13 +84,14 @@ def require_colleagues_calendars() -> str:
 
 
 def calendars_decided_by(user: str) -> list[str]:
-	"""Calendars whose requests this user answers: their own. Teams and departments: #2482."""
-	return [user]
+	"""Calendars whose requests this user answers: their own, and those of teams and departments."""
+	return [user, *group_calendars.decided_by(user)]
 
 
 def _deciders(calendar: str) -> list[str]:
 	"""Users who answer requests for a calendar, the other way round."""
-	return [calendar]
+	group = group_calendars.mailboxes().get(calendar)
+	return sorted(group_calendars.deciders(group)) if group else [calendar]
 
 
 # --- endpoints ------------------------------------------------------------------------------------
@@ -98,12 +104,15 @@ def my_access(refresh: int = 0) -> dict:
 	Returns:
 		dict:
 		- `reason`: why my own shares are missing ("not_connected", "slow", "down"), or None
-		- `requests`: open ones for me to answer: name, person, full_name, image, reason
+		- `requests`: open ones for me to answer: name, person, full_name, image, reason, and
+		  `calendar_name`: the team or department it is about, "" for my own calendar
 		- `everyone`: level of all who have no share of their own
 		- `shares`: person, full_name, image, level ("details", "busy"), may_change, set_by
-		  ("request", "busy_times" or "sogo")
+		  ("request", "busy_times", "membership" or "sogo")
+		- `groups`: calendars of teams and departments I decide about, with the `shares` that were
+		  approved here: calendar, full_name, shares
 		- `share_busy_times`: my switch "All colleagues can see when I'm busy"
-		- `calendars`: my colleagues', see `get_levels`, with full_name, image and connected
+		- `calendars`: everybody else's, see `get_levels` and `shared_calendars`
 		- `sogo_url`: my calendar in SOGo
 	"""
 	mailbox = require_colleagues_calendars()
@@ -115,8 +124,8 @@ def my_access(refresh: int = 0) -> dict:
 	except CalendarUnavailable as error:
 		reason = error.reason
 
-	colleagues = _colleagues()
-	connected = [c.calendar for c in colleagues if c.connected]
+	calendars = shared_calendars()
+	connected = [c.calendar for c in calendars if c.connected]
 	# no point in waiting for a Mailcow that has just not answered
 	levels = {} if reason else get_levels(connected, refresh=bool(cint(refresh)))
 	unknown = {"level": None, "complete": False, "requested": False}
@@ -126,29 +135,38 @@ def my_access(refresh: int = 0) -> dict:
 		"everyone": everyone,
 		"shares": shares,
 		"share_busy_times": bool(_connection(mailbox, "share_busy_times")),
-		"calendars": [{**c, **levels.get(c.calendar, unknown)} for c in colleagues],
+		"groups": _groups_i_decide(),
+		"calendars": [{**c, **levels.get(c.calendar, unknown)} for c in calendars],
 		"sogo_url": _sogo_url(mailbox),
 	}
 
 
 @frappe.whitelist(methods=["POST"])
 def ask(calendar: str, reason: str = "", show_mine: int = 0) -> dict:
-	"""Ask a colleague to share their calendar with me, or to show more than busy times.
+	"""Ask a colleague, or whoever decides for a team or department, to share a calendar with me or to
+	show more than busy times. Who decides themselves sees it at once.
 
 	Args:
-		calendar: the colleague's mailbox.
+		calendar: the mailbox.
 		reason: optional, they see it with the request.
-		show_mine: 1 also shows them mine, as if they had asked and I had approved.
+		show_mine: 1 also shows a colleague mine, as if they had asked and I had approved. A team has
+			nobody to show it to.
 
 	Returns:
-		dict: `requested` True, and `share`: their row in my list (see `my_access`) or None.
+		dict: `requested`: False when I decide myself and see it now; `share`: the colleague's row in my
+		list (see `my_access`) or None.
 	"""
 	mailbox = require_colleagues_calendars()
-	colleague = next((c for c in _colleagues() if c.calendar == calendar), None)
+	colleague = next((c for c in shared_calendars() if c.calendar == calendar), None)
 	if not colleague:
 		frappe.throw(_("There is no calendar to ask for."))
 	if not colleague.connected:
+		if colleague.kind:
+			_throw_no_password(colleague.full_name)
 		frappe.throw(_("{0} has not connected their calendar yet.").format(colleague.full_name))
+	deciders = _deciders(calendar)
+	if not deciders:
+		frappe.throw(_("Nobody decides about the calendar of {0} yet.").format(colleague.full_name))
 
 	_lock(calendar, mailbox)
 	if _find_request(calendar, mailbox):
@@ -166,18 +184,25 @@ def ask(calendar: str, reason: str = "", show_mine: int = 0) -> dict:
 			"status": "Requested",
 			"reason": (reason or "").strip()[:REASON_LENGTH],
 		}
-	).insert(ignore_permissions=True)
-	for user in _deciders(calendar):
-		_make_todo(request, user)
-	_notify(request, _deciders(calendar), "{0} asks to see your calendar.")
+	)
+	if mailbox in deciders:
+		# kept all the same: it says who gave themselves access, and when
+		request.update({"status": "Approved", "decided_by": mailbox, "decided_on": now_datetime()})
+		request.insert(ignore_permissions=True)
+		_give(calendar, mailbox, DETAILS)
+		return {"requested": False, "share": None}
+	request.insert(ignore_permissions=True)
+	for user in deciders:
+		_make_todo(request, user, colleague.full_name if colleague.kind else "")
+	_notify(request, deciders, "asks")
 	# last: SOGo can't be rolled back
-	share = _give(mailbox, calendar, DETAILS) if cint(show_mine) else None
+	share = _give(mailbox, calendar, DETAILS) if cint(show_mine) and not colleague.kind else None
 	return {"requested": True, "share": share}
 
 
 @frappe.whitelist(methods=["POST"])
 def decide(request: str, decision: str) -> dict:
-	"""Answer a request for my calendar.
+	"""Answer a request for my calendar, or for that of a team or department I decide about.
 
 	Args:
 		request: name of the Calendar Access Request.
@@ -185,7 +210,8 @@ def decide(request: str, decision: str) -> dict:
 			busy; "busy" shows date and time only; "decline" shows nothing new.
 
 	Returns:
-		dict: `status`, and `share`: the person's row in my list (see `my_access`) or None.
+		dict: `status`, and `share`: the person's row in the list of this calendar (see `my_access`)
+		or None.
 	"""
 	require_colleagues_calendars()
 	if decision not in (DETAILS, BUSY, "decline"):
@@ -206,42 +232,44 @@ def decide(request: str, decision: str) -> dict:
 	_close_todos(doc.name)
 
 	if decision == "decline":
-		_notify(doc, [doc.requested_by], "{0} declined your request to see their calendar.")
+		_notify(doc, [doc.requested_by], "decline")
 		return {"status": doc.status, "share": None}
 	if not frappe.db.get_value("User", doc.requested_by, "enabled"):
 		frappe.throw(_("This person can no longer log in. Please decline the request."))
-	messages = {
-		DETAILS: "{0} now shares their calendar with you.",
-		BUSY: "{0} now shows you when they are busy.",
-	}
-	_notify(doc, [doc.requested_by], messages[decision])
+	_notify(doc, [doc.requested_by], decision)
 	# last: SOGo can't be rolled back. When it refuses, everything above is, and the request stays open
 	return {"status": doc.status, "share": _give(calendar, doc.requested_by, decision)}
 
 
 @frappe.whitelist(methods=["POST"])
-def withdraw(person: str) -> dict:
-	"""Take back access to my calendar that was given here.
+def withdraw(person: str, calendar: str = "") -> dict:
+	"""Take back access that was given here, to my calendar or to one I decide about.
 
 	A share made or changed in SOGo is refused: it is changed there. While "All colleagues can see
-	when I'm busy" is on, a colleague goes back to busy times.
+	when I'm busy" is on, a colleague goes back to busy times. Members of a team keep seeing its calendar.
 
 	Returns:
-		dict: `share`: the person's new row in my list (see `my_access`), None when they see nothing.
+		dict: `share`: the person's new row in the list of this calendar (see `my_access`), None when
+		they see nothing.
 	"""
 	mailbox = require_colleagues_calendars()
-	_lock(mailbox)
-	with _explain_errors():
-		roles = sharing.read_roles(mailbox, [person])[person]
+	calendar = calendar or mailbox
+	if calendar not in calendars_decided_by(frappe.session.user):
+		frappe.throw(_("Only the owner of the calendar can decide."), frappe.PermissionError)
+	_lock(calendar)
+	if person in _members(calendar):
+		frappe.throw(_("{0} is a member and sees this calendar anyway.").format(_full_name(person)))
+	with _explain_errors(calendar):
+		roles = sharing.read_roles(calendar, [person])[person]
 		if sharing.level(roles) == NONE:
 			return {"share": None}
-		if not _is_ours(_notes(mailbox).get(person), roles):
+		if not _is_ours(_notes(calendar).get(person), roles):
 			frappe.throw(_("This share was made or changed in SOGo. Please change it there."))
 		access, purpose = NONE, FOR_REQUEST
-		if _connection(mailbox, "share_busy_times") and person in _connected_colleagues(mailbox):
+		if _connection(calendar, "share_busy_times") and person in _connected_colleagues(calendar):
 			access, purpose = BUSY, FOR_BUSY_TIMES
-		_set_access(mailbox, [person], access, purpose)
-	return {"share": _share_row(mailbox, person)}
+		_set_access(calendar, [person], access, purpose)
+	return {"share": _share_row(calendar, person)}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -330,6 +358,42 @@ def update_busy_times_of(calendar: str):
 		frappe.log_error(title="Calendar: daily busy times failed", message=f"{calendar}: {error}")
 
 
+def update_member_shares():
+	"""Daily: the calendars of teams and departments follow who joined and left, also where a job after
+	a change got lost, and mailboxes that no longer belong to any team."""
+	if not is_switched_on():
+		return
+	calendars = {calendar for calendar, group in group_calendars.mailboxes().items() if group.connected}
+	filters = {"parenttype": CONNECTION, "set_for": FOR_MEMBERSHIP, "roles": ["!=", ""]}
+	noted = frappe.get_all(SHARE, filters, pluck="parent", distinct=True)
+	if noted:
+		names = frappe.get_all(CONNECTION, {"name": ["in", noted]}, pluck="user")
+		calendars.update(user.lower() for user in names)
+	for calendar in sorted(calendars):
+		frappe.enqueue(
+			"phamos.api.calendar_access.update_member_shares_of",
+			calendar=calendar,
+			now=frappe.flags.in_test,
+		)
+
+
+def update_member_shares_of(calendar: str):
+	"""Bring the shares of a team's or department's calendar in line with its members."""
+	_lock(calendar)
+	if not is_switched_on() or not _connection(calendar, "name"):
+		return
+	try:
+		_set_member_shares(calendar)
+	except CalDAVError as error:
+		frappe.log_error(title="Calendar: shares of members failed", message=f"{calendar}: {error}")
+
+
+def on_settings_update(doc, method=None):
+	"""Mailcow Settings: with the switch turned on, members don't wait for the daily job."""
+	if cint(doc.show_colleagues_calendars) and doc.has_value_changed("show_colleagues_calendars"):
+		frappe.enqueue("phamos.api.calendar_access.update_member_shares", enqueue_after_commit=True)
+
+
 def delete_decided_requests():
 	"""Daily: decided requests go after 180 days, with their ToDos and notifications."""
 	filters = {
@@ -337,8 +401,7 @@ def delete_decided_requests():
 		"decided_on": ["<", add_days(now_datetime(), -KEEP_DECIDED_DAYS)],
 	}
 	for name in frappe.get_all(REQUEST, filters, pluck="name"):
-		# permanently: "Deleted Document" would keep a copy
-		frappe.delete_doc(REQUEST, name, ignore_permissions=True, force=True, delete_permanently=True)
+		_delete_request(name)
 
 
 # --- changing shares ------------------------------------------------------------------------------
@@ -346,12 +409,13 @@ def delete_decided_requests():
 
 def _give(calendar: str, person: str, access: str) -> dict:
 	"""Let a person see a calendar after its owner said so. Returns their row in the owner's list."""
-	with _explain_errors():
+	with _explain_errors(calendar):
 		roles = sharing.read_roles(calendar, [person])[person]
 		order = (NONE, BUSY, DETAILS)
 		sees_enough = order.index(sharing.level(roles)) >= order.index(access)
-		if sees_enough and not _is_ours(_notes(calendar).get(person), roles):
-			return _share_row(calendar, person, roles)  # through SOGo, which stays as it is
+		note = _notes(calendar).get(person)
+		if sees_enough and (not _is_ours(note, roles) or note.set_for == FOR_MEMBERSHIP):
+			return _share_row(calendar, person, roles)  # through SOGo or as a member, which stays as it is
 		if sharing.may_change(roles):
 			frappe.throw(
 				_(
@@ -390,6 +454,38 @@ def _set_busy_times(calendar: str, on: bool) -> dict[str, list[str]]:
 	found.update({person: list(sharing.ROLES[BUSY]) for person in add})
 	found.update({person: [] for person in take})
 	return found
+
+
+def _set_member_shares(calendar: str):
+	"""Members of the team or department see its calendar like after an approval. Who left goes back to
+	what a request had given them before, usually nothing. As in `_set_busy_times`, an entry that was
+	made or changed in SOGo is left alone."""
+	members = _members(calendar)
+	found = sharing.list_shares(calendar)
+	notes = _notes(calendar)
+
+	def ours(person):
+		return _is_ours(notes.get(person), found.get(person))
+
+	add = [
+		person
+		for person in sorted(members & _with_password(members))
+		if sharing.level(found.get(person, found[EVERYONE])) != DETAILS
+		and (person not in found or ours(person))
+	]
+	take = [
+		person
+		for person, note in notes.items()
+		if note.set_for == FOR_MEMBERSHIP and note.roles and person not in members and ours(person)
+	]
+	# first: an error with the others must not leave somebody with access they no longer have
+	for access in (NONE, BUSY, DETAILS):
+		people = [person for person in take if (notes[person].before_membership or NONE) == access]
+		_set_access(calendar, people, access, FOR_REQUEST)
+	_set_access(calendar, add, DETAILS, FOR_MEMBERSHIP)
+	for person in add:
+		if request := _find_request(calendar, person):
+			_delete_request(request)  # nothing left to decide
 
 
 def _set_access(calendar: str, people: list[str], access: str, purpose: str):
@@ -433,6 +529,7 @@ def _note_shares(calendar: str, people: list[str], access: str, purpose: str):
 	if not people:
 		return
 	parent = _connection(calendar, "name")
+	notes = _notes(calendar)
 	frappe.db.delete(SHARE, {"parent": parent, "shared_with": ["in", people]})
 	for person in people:
 		frappe.get_doc(
@@ -444,8 +541,19 @@ def _note_shares(calendar: str, people: list[str], access: str, purpose: str):
 				"shared_with": person,
 				"roles": " ".join(sharing.ROLES[access]),
 				"set_for": purpose,
+				"before_membership": _approved(notes.get(person)) if purpose == FOR_MEMBERSHIP else "",
 			}
 		).insert(ignore_permissions=True)
+
+
+def _approved(note) -> str:
+	"""What a request has given a person, whether or not they joined the team since."""
+	if not note:
+		return ""
+	if note.set_for == FOR_MEMBERSHIP:
+		return note.before_membership or ""
+	level = sharing.level((note.roles or "").split())
+	return level if note.set_for == FOR_REQUEST and level != NONE else ""
 
 
 def _notes(calendar: str) -> dict[str, frappe._dict]:
@@ -453,7 +561,7 @@ def _notes(calendar: str) -> dict[str, frappe._dict]:
 	rows = frappe.get_all(
 		SHARE,
 		filters={"parenttype": CONNECTION, "parent": _connection(calendar, "name") or ""},
-		fields=["shared_with", "roles", "set_for"],
+		fields=["shared_with", "roles", "set_for", "before_membership"],
 	)
 	return {row.shared_with: row for row in rows}
 
@@ -475,11 +583,14 @@ def _lock(*calendars: str):
 
 
 @contextmanager
-def _explain_errors():
-	"""SOGo's errors as messages for the person who clicked."""
+def _explain_errors(calendar: str = ""):
+	"""SOGo's errors as messages for the person who clicked. `calendar`: whose login was used, when it
+	may be a team's."""
 	try:
 		yield
 	except CalendarNotConnected:
+		if name := _group_name(calendar):
+			_throw_no_password(name)
 		frappe.throw(_("Your calendar is not connected. Connect it in My Calendar first."))
 	except SharingRefused:
 		frappe.throw(_("SOGo refused to change who sees this calendar. Nothing was changed."))
@@ -492,7 +603,66 @@ def _explain_errors():
 		frappe.throw(_("Mailcow is not answering. Please try again later."))
 
 
+def _throw_no_password(name: str):
+	frappe.throw(
+		_("The mailbox of {0} has no working DAV password. Please ask your administrator.").format(name)
+	)
+
+
 # --- people and rows ------------------------------------------------------------------------------
+
+
+def shared_calendars() -> list[frappe._dict]:
+	"""Calendars I can be shown or ask for: those of my own team and department, my colleagues', then the
+	other teams'. Per calendar: calendar, full_name, image, connected, and kind: "Team", "Department" or
+	"" for a person."""
+	mine = group_calendars.of_member(frappe.session.user)
+	groups = [
+		frappe._dict({key: group[key] for key in ("calendar", "full_name", "kind", "connected")}, image="")
+		for group in group_calendars.mailboxes().values()
+	]
+	groups.sort(key=lambda group: group.full_name.lower())
+	people = [frappe._dict(person, kind="") for person in _colleagues()]
+	return [
+		*(group for group in groups if group.calendar in mine),
+		*people,
+		*(group for group in groups if group.calendar not in mine),
+	]
+
+
+def _members(calendar: str) -> set[str]:
+	group = group_calendars.mailboxes().get(calendar)
+	return group_calendars.members(group) if group else set()
+
+
+def _with_password(people: set[str]) -> set[str]:
+	"""Those of them with a DAV password, which is how we know that their mailbox exists."""
+	return set(frappe.get_all(CONNECTION, {"user": ["in", list(people)]}, pluck="user")) if people else set()
+
+
+def _group_name(calendar: str) -> str:
+	"""Name of the team or department with this calendar, "" for a person's."""
+	group = group_calendars.mailboxes().get(calendar)
+	return group.full_name if group else ""
+
+
+def _groups_i_decide() -> list[dict]:
+	"""The calendars of teams and departments I decide about, with whom a request let in. From our notes:
+	what was changed in SOGo since is noticed when it is withdrawn. Members are not listed, they see it
+	anyway."""
+	rows = []
+	for calendar in group_calendars.decided_by(frappe.session.user):
+		members = _members(calendar)
+		people = {
+			person: note
+			for person, note in _notes(calendar).items()
+			if note.set_for == FOR_REQUEST and note.roles and person not in members
+		}
+		users = _users(people)
+		shares = [_row(person, note.roles.split(), note, users) for person, note in people.items()]
+		shares.sort(key=lambda row: row["full_name"].lower())
+		rows.append({"calendar": calendar, "full_name": _group_name(calendar), "shares": shares})
+	return rows
 
 
 def _colleagues(of: str | None = None) -> list[frappe._dict]:
@@ -543,9 +713,7 @@ def _share_row(calendar: str, person: str, roles: list[str] | None = None) -> di
 
 
 def _row(person: str, roles: list[str], note, users: dict) -> dict:
-	set_by = "sogo"
-	if _is_ours(note, roles):
-		set_by = "busy_times" if note.set_for == FOR_BUSY_TIMES else "request"
+	set_by = SET_BY[note.set_for] if _is_ours(note, roles) else "sogo"
 	return {
 		**_person(person, users),
 		"level": sharing.level(roles),
@@ -559,12 +727,20 @@ def _open_requests() -> list[dict]:
 	rows = frappe.get_all(
 		REQUEST,
 		filters={"calendar": ["in", calendars_decided_by(frappe.session.user)], "status": "Requested"},
-		fields=["name", "requested_by", "reason"],
+		fields=["name", "calendar", "requested_by", "reason"],
 		order_by="creation asc",
 	)
 	users = _users([row.requested_by for row in rows])
+	names = {calendar: _group_name(calendar) for calendar in {row.calendar for row in rows}}
 	return [
-		{"name": row.name, "reason": row.reason or "", **_person(row.requested_by, users)} for row in rows
+		{
+			"name": row.name,
+			"reason": row.reason or "",
+			"calendar": row.calendar,
+			"calendar_name": names[row.calendar],
+			**_person(row.requested_by, users),
+		}
+		for row in rows
 	]
 
 
@@ -599,14 +775,36 @@ def _find_request(calendar: str, person: str) -> str | None:
 	return frappe.db.get_value(REQUEST, filters, "name", for_update=True)
 
 
+def _delete_request(name: str):
+	"""With its ToDos and notifications. Permanently: "Deleted Document" would keep a copy."""
+	frappe.delete_doc(REQUEST, name, ignore_permissions=True, force=True, delete_permanently=True)
+
+
 def _language(user: str) -> str | None:
 	return frappe.db.get_value("User", user, "language")
 
 
-def _make_todo(request, user: str):
+# What people are told: about a person's calendar, and about that of a team or department ({1}).
+MESSAGES = {
+	"asks": ("{0} asks to see your calendar.", "{0} asks to see the calendar of {1}."),
+	"decline": (
+		"{0} declined your request to see their calendar.",
+		"{0} declined your request to see the calendar of {1}.",
+	),
+	DETAILS: ("{0} now shares their calendar with you.", "{0} now shares the calendar of {1} with you."),
+	BUSY: ("{0} now shows you when they are busy.", "{0} now shows you when {1} is busy."),
+}
+
+
+def _message(key: str, name: str, group: str, lang: str | None) -> str:
+	about_person, about_group = MESSAGES[key]
+	return _(about_group if group else about_person, lang=lang).format(name, group)
+
+
+def _make_todo(request, user: str, group: str):
 	"""Without the reason: ToDos are open to more people than the request, which shows it."""
 	lang = _language(user)
-	text = _("{0} asks to see your calendar.", lang=lang).format(_full_name(request.requested_by))
+	text = _message("asks", _full_name(request.requested_by), group, lang)
 	link = f'<a href="{SHARING_PAGE}">{_("Decide in My Calendar", lang=lang)}</a>'
 	frappe.get_doc(
 		{
@@ -630,11 +828,12 @@ def _close_todos(request: str):
 
 
 def _notify(request, users: list[str], message: str):
-	"""Tell people in their language. `message` has {0} for my name; it never repeats the reason."""
+	"""Tell people in their language, with a text of MESSAGES. It never repeats the reason."""
 	from frappe.desk.doctype.notification_log.notification_log import make_notification_logs
 
+	me, group = escape_html(_full_name(frappe.session.user)), escape_html(_group_name(request.calendar))
 	for user in users:
-		subject = _(message, lang=_language(user)).format(escape_html(_full_name(frappe.session.user)))
+		subject = _message(message, me, group, _language(user))
 		notification = {
 			"type": "Alert",
 			"subject": subject,
