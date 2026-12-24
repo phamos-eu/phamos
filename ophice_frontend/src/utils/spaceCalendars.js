@@ -12,11 +12,17 @@ export function calendarOf(space, calendars) {
 }
 
 /**
- * Names of the spaces whose name on the map may open the menu. Under the fog of war the name lies in
- * the space's top left corner: while that is covered there is nothing to click or to reach by keyboard.
+ * The calendars that a click on a space's name on the map opens, by space. Under the fog of war the name
+ * lies in the space's top left corner: while that is covered there is nothing to click or to reach by keyboard.
  */
 export function namedSpaces(spaces, calendars, isClear) {
-	return spaces.filter((space) => calendarOf(space, calendars) && isClear(space.x + 0.5, space.y + 0.5)).map((space) => space.name)
+	const open = spaces.filter((space) => calendarOf(space, calendars) && isClear(space.x + 0.5, space.y + 0.5))
+	return Object.fromEntries(open.map((space) => [space.name, calendarOf(space, calendars)]))
+}
+
+/** The calendar to show after a click on `clicked` while `shown` is open: null closes it. */
+export function toggled(shown, clicked) {
+	return shown?.user === clicked.user ? null : clicked
 }
 
 /** The calendar of the space a chip stands in, or null. Not of the Office, which lies under everything. */

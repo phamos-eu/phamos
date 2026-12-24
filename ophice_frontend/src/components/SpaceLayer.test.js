@@ -15,14 +15,28 @@ async function buttons(props) {
 }
 
 describe("the name of a space (#2482)", () => {
-	it("is a button only where it opens a menu, and never while editing", async () => {
-		const found = await buttons({ named: ["s0"] })
+	it("is a button only where there is a calendar, and never while editing", async () => {
+		const named = { s0: { user: "sales@example.com", full_name: "Sales" } }
+		const found = await buttons({ named })
 		expect(found).toHaveLength(1)
 		expect(found[0]).toContain("Sales")
 		expect(found[0]).toContain('type="button"')
 		expect(found[0]).toContain("data-pans")
 		expect(await buttons({})).toEqual([])
-		expect(await buttons({ named: ["s0"], editing: true })).toEqual([])
+		expect(await buttons({ named, editing: true })).toEqual([])
+	})
+
+	it("says what a click does, and which calendar is open", async () => {
+		const named = {
+			s0: { user: "sales@example.com", full_name: "Sales" },
+			s1: { user: "hr@example.com", full_name: "HR" },
+		}
+		const [sales, hr] = await buttons({ named, shownCalendar: "hr@example.com" })
+		expect(sales).toContain('title="Show the calendar of Sales\n')
+		expect(sales).toContain('aria-label="Show the calendar of Sales"')
+		expect(sales).not.toContain("aria-haspopup")
+		expect(sales).toContain('aria-pressed="false"')
+		expect(hr).toContain('aria-pressed="true"')
 	})
 
 	it("walks with the right button like the ground around it", () => {

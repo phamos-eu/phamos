@@ -7,8 +7,8 @@
 		Owners (#2437) drag their own spaces to other free land; map editors any space. A click on
 		your own space asks for more room (#2438). A claimed
 		space's suggested spot shows as `preview` before it is confirmed.
-		The name of a space in `named` is a button (#2482). Only the name: the ground stays free for
-		walking, and a press on the name still drags the map (data-pans).
+		The name of a space in `named` is a button that shows its calendar (#2482). Only the name: the
+		ground stays free for walking, and a press on the name still drags the map (data-pans).
 	-->
 	<div class="pointer-events-none absolute inset-0" data-testid="space-layer">
 		<div
@@ -23,11 +23,12 @@
 				v-if="isButton(space)"
 				type="button"
 				class="space__tag"
-				:title="ownerText(space)"
-				aria-haspopup="menu"
+				:title="`${__('Show the calendar of {0}', [named[space.name].full_name])}\n${ownerText(space)}`"
+				:aria-label="__('Show the calendar of {0}', [named[space.name].full_name])"
+				:aria-pressed="named[space.name].user === shownCalendar"
 				data-pans
 				data-testid="space-name"
-				@click="emit('name', space, $event)"
+				@click="emit('name', named[space.name])"
 			>
 				<span class="space__name">{{ space.space_name }}</span>
 				<span class="space__owners">{{ ownerText(space) }}</span>
@@ -70,8 +71,10 @@ const props = defineProps({
 	canDraw: { type: Boolean, default: false },
 	/** Names of the spaces I may move */
 	movable: { type: Array, default: () => [] },
-	/** Names of the spaces whose name opens a menu */
-	named: { type: Array, default: () => [] },
+	/** The calendars that the names of spaces open, by space: { "<space>": { user, full_name } } */
+	named: { type: Object, default: () => ({}) },
+	/** `user` of the one that is open */
+	shownCalendar: { type: String, default: "" },
 	/** A suggested spot to show (claiming my space), or null */
 	preview: { type: Object, default: null },
 })
@@ -79,7 +82,7 @@ const emit = defineEmits(["draw", "pick", "move", "ask", "name"])
 
 const shown = computed(() => props.spaces.filter((s) => props.editing || s.space_type !== "Office"))
 
-const isButton = (space) => !props.editing && props.named.includes(space.name)
+const isButton = (space) => !props.editing && Boolean(props.named[space.name])
 
 const TYPE_LABELS = {
 	Personal: __("Personal"),

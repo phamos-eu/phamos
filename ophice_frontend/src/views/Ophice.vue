@@ -466,8 +466,9 @@
 					:can-draw="canEditMap"
 					:movable="movableSpaces"
 					:preview="claimSpot"
-					:named="spacesWithMenu"
-					@name="openSpaceMenu"
+					:named="spacesWithCalendar"
+					:shown-calendar="calendarGroup?.user"
+					@name="toggleGroupCalendar"
 					@draw="drawSpace"
 					@pick="(space) => (spaceDraft = { ...space })"
 					@move="moveSpace"
@@ -912,7 +913,7 @@
 					:title="__('Calendar of {0}', [spaceCalendar.full_name])"
 					data-no-pan
 					data-testid="space-calendar"
-					@click="calendarGroup?.user === spaceCalendar.user ? closeCalendars() : openGroupCalendar(spaceCalendar)"
+					@click="toggleGroupCalendar(spaceCalendar)"
 				>
 					<FeatherIcon name="calendar" class="h-3.5 w-3.5 flex-none text-ink-gray-6" />
 					<span class="flex-none">{{ __("Calendar") }}</span>
@@ -1021,15 +1022,6 @@
 			@close="closeCalendars"
 			@remove="dropCalendar"
 		/>
-		<SpaceMenu
-			v-if="spaceMenu"
-			:key="spaceMenu.name"
-			:name="spaceMenu.name"
-			:at="spaceMenu.at"
-			:style="{ zIndex: layer('over-cockpit', 2) }"
-			@close="closeSpaceMenu"
-			@calendar="openGroupCalendar(spaceMenu.calendar)"
-		/>
 	</div>
 </template>
 
@@ -1090,8 +1082,7 @@ import SpaceDialog from "../components/SpaceDialog.vue"
 import RoomRequestDialog from "../components/RoomRequestDialog.vue"
 import HistoryDialog from "../components/HistoryDialog.vue"
 import SpaceLayer from "../components/SpaceLayer.vue"
-import SpaceMenu from "../components/SpaceMenu.vue"
-import { calendarHere, calendarOf, namedSpaces } from "../utils/spaceCalendars.js"
+import { calendarHere, namedSpaces, toggled } from "../utils/spaceCalendars.js"
 import { placeDefault } from "../utils/ophiceSpaces.js"
 import { timerPreset } from "../utils/today.js"
 import { meetingSizes } from "../utils/menuSizes.js"
@@ -3441,29 +3432,19 @@ const calendarsShown = computed(() => [calendarGroup.value, ...(calendarPeople.v
 // Under the fog only what I have cleared, and nothing of what I fly over: it stays to be discovered.
 // Also while the map shows all of itself for me to pick the spot of my space: so not `foggy`.
 const seesGround = (x, y) => !fog.active.value || fog.isClear(x, y)
-const spacesWithMenu = computed(() =>
-	placingPin.value || placingFlag.value ? [] : namedSpaces(shownSpaces.value, groupCalendars.value, seesGround)
+const spacesWithCalendar = computed(() =>
+	placingPin.value || placingFlag.value ? {} : namedSpaces(shownSpaces.value, groupCalendars.value, seesGround)
 )
 const spaceCalendar = computed(() => (flying.value ? null : calendarHere(me.value, spaces.value, groupCalendars.value, seesGround)))
 
-// The menu under a space's name: { name, at, calendar, button }, or null.
-const spaceMenu = ref(null)
-function openSpaceMenu(space, event) {
-	const button = event.currentTarget
-	spaceMenu.value = { name: space.space_name, at: button.getBoundingClientRect(), calendar: calendarOf(space, groupCalendars.value), button }
-}
-function closeSpaceMenu() {
-	const { button } = spaceMenu.value
-	const hadFocus = document.activeElement?.closest?.("[data-testid=space-menu]")
-	spaceMenu.value = null
-	if (hadFocus) button.focus({ preventScroll: true })
-}
-function openGroupCalendar(group) {
-	spaceMenu.value = null
+/** A click on a space's name or on the button at the edge: this calendar, or none if it is the one shown. */
+function toggleGroupCalendar(group) {
+	const next = toggled(calendarGroup.value, group)
+	if (!next) return closeCalendars()
 	// Who is selected from here on is added to it with ⌘/Ctrl.
 	clearSelection()
 	chatWith.value = null
-	calendarGroup.value = group
+	calendarGroup.value = next
 	calendarPeople.value = []
 }
 

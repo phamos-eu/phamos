@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { calendarHere, calendarOf, namedSpaces } from "./spaceCalendars.js"
+import { calendarHere, calendarOf, namedSpaces, toggled } from "./spaceCalendars.js"
 
 const space = (name, x, link = {}) => ({ name, x, y: 0, width: 4, height: 4, space_type: "Team Room", space_name: name, ...link })
 const sales = space("s1", 0, { link_doctype: "Team", link_name: "Sales" })
@@ -17,8 +17,13 @@ describe("calendars of spaces (#2482)", () => {
 	})
 
 	it("offers the name only where there is a calendar and no fog", () => {
-		expect(namedSpaces([sales, hr, own], calendars, everywhere)).toEqual(["s1"])
-		expect(namedSpaces([sales, hr, own], calendars, () => false)).toEqual([])
+		expect(namedSpaces([sales, hr, own], calendars, everywhere)).toEqual({ s1: calendarOf(sales, calendars) })
+		expect(namedSpaces([sales, hr, own], calendars, () => false)).toEqual({})
+	})
+
+	it("closes with a second click on the same name, and changes with one on another", () => {
+		const [a, b] = [{ user: "sales@x" }, { user: "hr@x" }]
+		expect([toggled(null, a), toggled(a, b), toggled(a, { ...a })]).toEqual([a, b, null])
 	})
 
 	it("knows the space I stand in, but not the Office under everything", () => {
