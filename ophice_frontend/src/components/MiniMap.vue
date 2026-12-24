@@ -12,7 +12,7 @@
 		<div
 			ref="root"
 			class="mini-map flex flex-col overflow-hidden rounded-xl border border-outline-gray-3 bg-surface-white text-ink-gray-9 outline-none focus:ring-2 focus:ring-outline-gray-4"
-			:class="floatTarget ? 'mini-map--floating' : isDocked ? 'fixed z-[60] shadow-sm' : 'fixed z-[60] shadow-2xl'"
+			:class="floatTarget ? 'mini-map--floating' : isDocked ? 'ophice-z-over-cockpit fixed shadow-sm' : 'ophice-z-over-cockpit fixed shadow-2xl'"
 			:style="floatTarget ? {} : panelStyle"
 			:data-layout="wide ? 'wide' : 'tall'"
 			:data-docked="isDocked ? '1' : null"
@@ -119,6 +119,7 @@
 							class="absolute rounded-sm"
 							:style="areaStyle(area)"
 						/>
+						<MapFog v-if="fog" :cleared="fog" :canvas="cam.canvas.value" :cols="cols" :rows="rows" :tile="cam.tile.value" />
 						<span
 							v-for="chip in others"
 							:key="chip.user"
@@ -127,7 +128,7 @@
 							:style="chipStyle(chip, chip.guest ? 'rgb(217,119,6)' : `hsl(${ringHue(chip.user)} 80% 45%)`)"
 							:title="chip.full_name"
 						/>
-						<span v-if="me" class="mini-map__chip mini-map__chip--me absolute rounded-full" :style="chipStyle(me, 'rgb(37,99,235)')" :title="__('You')" />
+						<span v-if="me" class="mini-map__chip mini-map__chip--me absolute rounded-full" :style="chipStyle(me, 'rgb(37,99,235)', true)" :title="__('You')" />
 					</div>
 				</div>
 				<!-- Back to the map by a double click (PM, 2026-11-22); a faint hint says so. -->
@@ -279,12 +280,12 @@
 	<!-- While moving or resizing: catches the pointer, so the cockpit page and the call (embedded
 	     pages, which swallow mouse moves) cannot make the panel jump. -->
 	<Teleport to="body">
-		<div v-if="grabbing" class="fixed inset-0 z-[80]" :style="{ cursor: grabbing }" data-testid="mini-map-grab-layer" />
+		<div v-if="grabbing" class="ophice-z-top fixed inset-0" :style="{ cursor: grabbing }" data-testid="mini-map-grab-layer" />
 		<!-- While it is dragged: where it docks again (#2155). -->
 		<div
 			v-if="moving && !isDocked"
-			class="pointer-events-none fixed z-[59] flex items-center justify-center rounded-xl border-2 border-dashed border-outline-gray-4 bg-surface-gray-1/80 px-4 text-center text-xs text-ink-gray-6 backdrop-blur-sm"
-			:style="dropStyle"
+			class="pointer-events-none fixed flex items-center justify-center rounded-xl border-2 border-dashed border-outline-gray-4 bg-surface-gray-1/80 px-4 text-center text-xs text-ink-gray-6 backdrop-blur-sm"
+			:style="{ ...dropStyle, zIndex: layer('over-cockpit', -1) }"
 			data-testid="mini-map-drop-zone"
 		>
 			{{ __("Drop here to dock the map") }}
@@ -293,14 +294,16 @@
 </template>
 
 <script setup>
+import { layer } from "../utils/ophiceLayers.js"
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from "vue"
 import { FeatherIcon } from "frappe-ui"
+import MapFog from "./MapFog.vue"
 import PopOutIcon from "./PopOutIcon.vue"
 import { __ } from "@spa/utils/i18n.js"
 import { ringHue } from "../utils/ophiceColor.js"
 import { canFloat } from "../utils/pip.js"
 import { useMapCamera } from "../composables/useMapCamera.js"
-import { imagePlacement } from "../utils/ophiceView.js"
+import { imagePlacement, miniChipPx } from "../utils/ophiceView.js"
 import { cornerBox, dropZone, isOverCorner } from "../utils/miniMapCorner.js"
 import { pointsOf, shapeOf } from "../utils/ophiceShapes.js"
 import { keepsContextMenu } from "../utils/ophiceWalk.js"
@@ -311,6 +314,8 @@ const props = defineProps({
 	me: { type: Object, default: null },
 	others: { type: Array, default: () => [] },
 	areas: { type: Array, default: () => [] },
+	/** The ground I have cleared (#2090, utils/fog.js), or null without fog. */
+	fog: { type: Uint8Array, default: null },
 	background: { type: String, default: "" },
 	backgroundLayout: { type: Object, default: () => ({ fit: true }) },
 	/** The image's width / height, to place it in tiles (#2089). */
@@ -400,7 +405,7 @@ const panelHeight = computed(() =>
 	props.floatTarget ? floatSize.h : isDocked.value ? corner.value.height || corner.value.maxHeight : props.meeting ? size.h : 2000
 )
 const wide = computed(() => {
-	// Docked, it is as narrow as the right sidebar: always tall.
+	// Docked, it is as narrow as a folded strip: always tall.
 	if (!props.meeting || isDocked.value) return false
 	const w = props.floatTarget ? floatSize.w : size.w
 	const h = props.floatTarget ? floatSize.h : size.h
@@ -494,14 +499,16 @@ function shapeStyle(area, h) {
 	return { border: "none", background: `hsl(${h} 70% 45% / 0.4)`, clipPath: `polygon(${corners.join(", ")})` }
 }
 
-function chipStyle(chip, color) {
+function chipStyle(chip, color, mine = false) {
 	const t = cam.tile.value
-	const size = Math.max(7, t * 0.9)
+	const size = miniChipPx(t, mine)
 	return {
 		width: `${size}px`,
 		height: `${size}px`,
-		left: `${(chip.x + 0.5) * t - size / 2}px`,
-		top: `${(chip.y + 0.5) * t - size / 2}px`,
+		// In percent of the grid: zooming moves the dots with the map, without a glide (atTile).
+		left: `${((chip.x + 0.5) / props.cols) * 100}%`,
+		top: `${((chip.y + 0.5) / props.rows) * 100}%`,
+		margin: `${-size / 2}px 0 0 ${-size / 2}px`,
 		background: color,
 	}
 }
@@ -821,6 +828,8 @@ function onContextMenu(event) {
 	transition: left 160ms linear, top 160ms linear;
 }
 .mini-map__chip--me {
+	/* The map moves with my own chip: a glide would trail behind it. */
+	transition: none;
 	box-shadow: 0 0 0 2px #fff, 0 0 6px 2px rgba(59, 130, 246, 0.8);
 	z-index: 1;
 }

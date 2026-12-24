@@ -1,8 +1,19 @@
 """Start the implement CI job when a GitLab issue is labelled plan-drafted.
 
+The issue must also have phriend and ready for bot. The same applies to
+mr-opened and Revision Needed. A trigger without both does not start the job.
+
 The job is .gitlab/ai_issue_implement.py. The pipeline is created with the
-Access Token on GitLab Settings. The merge request and the comment are
-created by that job with GITLAB_API_TOKEN.
+Access Token on GitLab Settings. GITLAB_API_TOKEN reads the issue and posts
+the comment. GITLAB_AI_DEVELOPER pushes the branch and opens the merge request.
+
+Adding mr-opened starts the same job again. That run checks the open merge
+request, commits the planned files that are not on it yet, and replaces
+mr-opened with mr ready for merge once every planned file is there.
+
+Adding Revision Needed means the last merge request did not meet the
+requirements. The same job reads that merge request, the person's messages
+and the screenshots, and opens a new merge request.
 """
 
 from urllib.parse import quote
@@ -15,22 +26,26 @@ from phamos.gitlab_integration.issue_analysis import (
     _is_ci_project,
     _label_titles,
     _norm,
+    has_bot_labels,
 )
 
 TRIGGER_LABEL = "plan-drafted"
+CONTINUE_LABEL = "mr-opened"
+REVISION_LABEL = "Revision Needed"
 
 
 def enqueue_issue_implement(payload, labels_list, project_id):
-    """Queue one pipeline when this event adds the plan-drafted label."""
+    """Queue one pipeline when this event adds plan-drafted, mr-opened or Revision Needed."""
     try:
-        if not _trigger_added(payload, labels_list):
+        label = _trigger_added(payload, labels_list)
+        if not label or not has_bot_labels(labels_list):
             return
-        _enqueue_for_issue(payload, project_id)
+        _enqueue_for_issue(payload, project_id, label)
     except Exception:
         frappe.log_error(frappe.get_traceback(), "GitLab issue implement could not be queued")
 
 
-def trigger_implement_pipeline(project_id, issue_iid, ref):
+def trigger_implement_pipeline(project_id, issue_iid, ref, label=TRIGGER_LABEL):
     """Create the pipeline that runs ai_issue_implement for one issue."""
     settings = frappe.get_single("GitLab Settings")
     gitlab_url = (settings.gitlab_url or "").rstrip("/")
@@ -49,7 +64,7 @@ def trigger_implement_pipeline(project_id, issue_iid, ref):
                 "ref": ref,
                 "variables": [
                     {"key": "AI_ISSUE_IID", "value": str(issue_iid)},
-                    {"key": "AI_ISSUE_LABEL", "value": TRIGGER_LABEL},
+                    {"key": "AI_ISSUE_LABEL", "value": label},
                 ],
             },
             timeout=30,
@@ -64,7 +79,7 @@ def trigger_implement_pipeline(project_id, issue_iid, ref):
         )
 
 
-def _enqueue_for_issue(payload, project_id):
+def _enqueue_for_issue(payload, project_id, label):
     if not project_id or not _is_ci_project(payload, project_id):
         return
     issue = payload.get("object_attributes") or {}
@@ -80,6 +95,7 @@ def _enqueue_for_issue(payload, project_id):
         project_id=str(project_id),
         issue_iid=issue_iid,
         ref=ref,
+        label=label,
     )
 
 
@@ -94,11 +110,21 @@ def _trigger_added(payload, labels_list):
         previous = {_norm(title) for title in _label_titles(change.get("previous"))}
         current = _label_titles(change.get("current")) or _label_titles(labels_list)
         added = [title for title in current if _norm(title) not in previous]
-    return _has_trigger(added)
+    return _matched_trigger(added)
 
 
-def _has_trigger(labels):
+def _matched_trigger(labels):
+    """The implement label this event added.
+
+    Revision Needed wins, then plan-drafted, then mr-opened.
+    """
+    found = None
     for title in _label_titles(labels):
-        if title.split("::")[-1].strip().lower() == TRIGGER_LABEL:
-            return True
-    return False
+        leaf = title.split("::")[-1].strip().lower()
+        if leaf == REVISION_LABEL.lower():
+            return REVISION_LABEL
+        if leaf == TRIGGER_LABEL:
+            return TRIGGER_LABEL
+        if leaf == CONTINUE_LABEL:
+            found = CONTINUE_LABEL
+    return found

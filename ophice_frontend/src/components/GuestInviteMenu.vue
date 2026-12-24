@@ -5,20 +5,23 @@
 	-->
 	<div
 		ref="root"
-		class="fixed z-50 w-72 rounded-xl border border-outline-gray-2 bg-surface-white p-2 text-sm text-ink-gray-9 shadow-2xl"
+		class="fixed w-72 rounded-xl border border-outline-gray-2 bg-surface-white p-2 text-sm text-ink-gray-9 shadow-2xl outline-none"
 		:style="position"
 		role="dialog"
 		:aria-label="__('Invite {0}', [guestName])"
 		data-testid="guest-invite-menu"
 		tabindex="-1"
-		@keydown.esc.stop.prevent="$emit('close')"
+		@keydown.esc.stop.prevent="dismiss"
 	>
 		<div class="flex items-center gap-2 px-1.5 pb-2 pt-1">
 			<span class="rounded-full bg-amber-600 px-1.5 text-[10px] font-semibold leading-4 text-white">{{ __("Guest") }}</span>
 			<span class="min-w-0 flex-1 truncate font-medium">{{ guestName }}</span>
-			<button type="button" class="rounded p-0.5 text-ink-gray-5 hover:bg-surface-gray-2" :title="__('Close')" @click="$emit('close')">
+			<button type="button" class="rounded p-0.5 text-ink-gray-5 hover:bg-surface-gray-2" :title="__('Close')" @click="dismiss">
 				<FeatherIcon name="x" class="h-3.5 w-3.5" />
 			</button>
+		</div>
+		<div v-if="onMap" class="px-1.5 pb-2">
+			<GoToButton @go="(mode) => $emit('go', mode)" />
 		</div>
 		<p v-if="loading" class="px-1.5 py-1 text-xs text-ink-gray-5">{{ __("Loading…") }}</p>
 		<p v-else-if="error" class="px-1.5 py-1 text-xs text-ink-red-4">{{ error }}</p>
@@ -85,6 +88,7 @@
 <script setup>
 import { computed, nextTick, onMounted, ref } from "vue"
 import { Button, call, FeatherIcon, toast } from "frappe-ui"
+import GoToButton from "./GoToButton.vue"
 import { __ } from "@spa/utils/i18n.js"
 
 const props = defineProps({
@@ -92,8 +96,10 @@ const props = defineProps({
 	guest: { type: Object, required: true },
 	/** where it was clicked: { x, y } (px) */
 	at: { type: Object, required: true },
+	/** Their chip is on the map: Go to. */
+	onMap: { type: Boolean, default: false },
 })
-const emit = defineEmits(["close"])
+const emit = defineEmits(["close", "dismiss", "go"])
 
 const API = "phamos.api.ophice_guest"
 const STATUS = {
@@ -144,6 +150,12 @@ async function inviteTo(room) {
 	} finally {
 		busy.value = ""
 	}
+}
+
+// Closed by hand: the guest is not selected any more either.
+function dismiss() {
+	emit("dismiss")
+	emit("close")
 }
 
 const confirmOut = ref(false)

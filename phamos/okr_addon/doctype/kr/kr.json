@@ -30,7 +30,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-01-16 16:21:30.233854",
+ "modified": "2026-12-14 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "OKR Addon",
  "name": "KR",
@@ -48,6 +48,10 @@
    "role": "System Manager",
    "share": 1,
    "write": 1
+  },
+  {
+   "read": 1,
+   "role": "Employee"
   }
  ],
  "quick_entry": 1,

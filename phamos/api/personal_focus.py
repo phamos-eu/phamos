@@ -106,6 +106,30 @@ def _minutes_between(start, end):
 	return max(0, math.ceil(seconds / 60)) if seconds > 30 else 0
 
 
+def minutes_in_focus(todo, start, end):
+	"""Minutes that focus mode has counted, or is counting now, for this ToDo between start and end."""
+	start, end = get_datetime(start), get_datetime(end)
+	session, item = frappe.qb.DocType(DOCTYPE), frappe.qb.DocType("Focus Session Item")
+	rows = (
+		frappe.qb.from_(item)
+		.inner_join(session)
+		.on((item.parent == session.name) & (item.parenttype == DOCTYPE))
+		.where(
+			(item.todo == todo)
+			& (session.started_at < end)
+			& (session.ended_at.isnull() | (session.ended_at > start))
+		)
+		.select(item.actual_minutes, item.started_at.as_("current_since"), session.started_at, session.ended_at)
+	).run(as_dict=True)
+	total = 0
+	for row in rows:
+		counted = cint(row.actual_minutes) + (_minutes_between(row.current_since, end) if row.current_since else 0)
+		# When exactly within the session is not stored, so at most the time both ran.
+		both = _minutes_between(max(row.started_at, start), min(row.ended_at or end, end))
+		total += min(counted, both)
+	return total
+
+
 def get_active_focus():
 	"""My active session (ended first if it ran past its limit), or None."""
 	name = _active_name()

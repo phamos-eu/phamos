@@ -115,6 +115,18 @@ class TestPersonalCheckin(FrappeTestCase):
 		self.assertEqual(state["next_action"], "OUT")
 		self.assertEqual(state["today"]["logs"], [])
 
+	def test_checked_in_since_only_counts_an_open_check_in_of_today(self):
+		self.assertIsNone(checkin.checked_in_since(self.employee))
+		self._log("IN", f"{add_days(today(), -1)} 08:00:00")
+		self.assertIsNone(checkin.checked_in_since(self.employee))  # left open yesterday
+		self._log("IN", f"{today()} 08:00:00")
+		self.assertEqual(checkin.checked_in_since(self.employee), get_datetime(f"{today()} 08:00:00"))
+		self.assertIsNone(checkin.checked_in_since(self.other_employee))
+		self._log("OUT", f"{today()} 12:00:00")
+		self.assertIsNone(checkin.checked_in_since(self.employee))
+		with patch.object(checkin, "available", return_value=False):
+			self.assertIsNone(checkin.checked_in_since(self.employee))
+
 	def test_worked_minutes_today(self):
 		day = today()
 		for log_type, time in (("IN", "08:00"), ("OUT", "12:00"), ("IN", "13:00")):

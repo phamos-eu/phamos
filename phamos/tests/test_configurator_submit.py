@@ -416,7 +416,9 @@ class TestConfiguratorSubmit(FrappeTestCase):
 		name = self.configuration_for("send-new@example.com").name
 		status, html = self.summary_page(name, make_token(name, "summary", 90))
 		self.assertEqual(status, 200)
-		self.assertIn("Live mit echten Daten", html)  # in the configuration's language
+		self.assertIn("Ihre Konfiguration", html)  # in the configuration's language
+		self.assertNotIn("Live mit echten Daten", html)  # no target level: step 1 doesn't ask it (#2375)
+		self.assertNotIn("Ziel-Level", html)
 		self.assertIn("Erika Muster", html)
 		self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", html)
 		self.assertNotIn("<script>alert(1)</script>", html)
@@ -456,10 +458,52 @@ class TestConfiguratorSubmit(FrappeTestCase):
 				self.assertNotIn("send-one@example.com", html)
 				self.assertNotIn("_Test Cfg GmbH", html)
 
+	def test_other_apps_are_kept_and_shown_in_the_summary(self):
+		data = json.loads(payload(email="send-other-apps@example.com"))
+		data["answers"]["answers"]["other_apps"] = ["Frappe Insights", "<b>Our own app</b>"]
+		self.send(json.dumps(data))
+		configuration = self.configuration_for("send-other-apps@example.com")
+		self.assertEqual(json.loads(configuration.answers)["other_apps"], ["Frappe Insights", "<b>Our own app</b>"])
+		html = frappe.get_print("Implementation Configuration", configuration.name, print_format="Configuration Summary")
+		self.assertIn("Andere Apps", html)
+		self.assertIn("Frappe Insights, &lt;b&gt;Our own app&lt;/b&gt;", html)
+
+	def test_felt_depth_is_stored_cut_to_ten_and_shown_in_the_summary(self):
+		# #2381: the slider's 0–10 per module; out-of-range values are cut, junk is left empty
+		data = json.loads(payload(email="send-depth@example.com"))
+		data["answers"]["modules"][0]["felt_depth"] = 14
+		self.send(json.dumps(data))
+		configuration = self.configuration_for("send-depth@example.com")
+		self.assertEqual(configuration.modules[0].felt_depth, 10)
+		html = frappe.get_print("Implementation Configuration", configuration.name, print_format="Configuration Summary")
+		self.assertIn("Gefühlte Tiefe", html)
+		self.assertIn("10/10", html)
+
+		data = json.loads(payload(email="send-depth-junk@example.com"))
+		data["answers"]["modules"][0]["felt_depth"] = {"x": 1}
+		self.send(json.dumps(data))
+		self.assertFalse(self.configuration_for("send-depth-junk@example.com").modules[0].felt_depth)
+		# a configuration without any depth (sent before #2381) shows no depth column, not "0/10"
+		html = frappe.get_print("Implementation Configuration", self.configuration_for("send-depth-junk@example.com").name,
+			print_format="Configuration Summary")
+		self.assertNotIn("0/10", html)
+		self.assertNotIn("Gefühlte Tiefe", html)
+
+	def test_not_decided_yet_shows_as_an_answer_not_as_skipped(self):
+		# user test 2026-12-19: "Not decided yet" is unknown but not skipped; "I don't know" is both
+		data = json.loads(payload(email="send-undecided@example.com"))
+		data["answers"]["skipped"] = ["sla"]
+		data["answers"]["answers"]["unknown"] = ["hosting", "sla"]
+		self.send(json.dumps(data))
+		configuration = self.configuration_for("send-undecided@example.com")
+		html = frappe.get_print("Implementation Configuration", configuration.name, print_format="Configuration Summary")
+		self.assertEqual(html.count("Noch nicht entschieden"), 1)  # hosting only; support is listed as skipped
+
 	def test_print_format_renders_in_the_configuration_language(self):
 		self.send()
 		configuration = self.configuration_for("send-new@example.com")
 		html = frappe.get_print("Implementation Configuration", configuration.name, print_format="Configuration Summary")
-		self.assertIn("Live mit echten Daten", html)
+		self.assertIn("Ihre Konfiguration", html)
+		self.assertNotIn("Live mit echten Daten", html)  # no target level (#2375)
 		self.assertIn("&lt;script&gt;", html)
 		self.assertNotIn("<script>alert(1)</script>", html)

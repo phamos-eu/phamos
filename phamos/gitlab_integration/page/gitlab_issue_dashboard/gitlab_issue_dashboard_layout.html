@@ -205,6 +205,7 @@
         }
     </style>
 
+    <!-- GitLab Issue Dashboard page. -->
     <div class="gid-filter-card" style="margin-bottom: 16px;">
         <div class="gid-title">{{ __("Filters") }}</div>
         <div id="gid-filter-summary" class="gid-subtitle"></div>
@@ -259,6 +260,13 @@
         <div class="gid-title">{{ __("Touch Time (Timesheet Time Between Create To Completed)") }}</div>
         <div class="gid-subtitle">{{ __("Average total logged work time (Timesheet) per ticket, shown as a percentage of Lead Time.") }}</div>
         <div id="touch-time-kpis"></div>
+    </div>
+
+    <div class="gid-section-card" style="margin-bottom: 16px;">
+        <div class="gid-title">{{ __("Time per Ticket") }}</div>
+        <div class="gid-subtitle">{{ __("Closed tickets in the selected dates, grouped by logged hours. Cancelled timesheets are left out. Click a bar to list those ticket numbers.") }}</div>
+        <div class="gid-kpi-row" id="time-per-ticket-kpis"></div>
+        <div id="time-per-ticket-chart" style="min-height: 320px;"></div>
     </div>
 
     <div class="gid-section-card" style="margin-bottom: 16px;">

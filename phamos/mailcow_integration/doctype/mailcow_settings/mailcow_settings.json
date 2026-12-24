@@ -12,7 +12,9 @@
   "default_quota",
   "events_section",
   "auto_sync_events",
-  "attach_ics_to_email"
+  "attach_ics_to_email",
+  "section_shared_calendar",
+  "show_colleagues_calendars"
  ],
  "fields": [
   {
@@ -62,13 +64,25 @@
    "fieldname": "attach_ics_to_email",
    "fieldtype": "Check",
    "label": "Attach ICS to Email"
+  },
+  {
+   "fieldname": "section_shared_calendar",
+   "fieldtype": "Section Break",
+   "label": "Shared Calendar"
+  },
+  {
+   "default": "0",
+   "fieldname": "show_colleagues_calendars",
+   "fieldtype": "Check",
+   "label": "Show Colleagues' Calendars",
+   "description": "On: people can ask to see each other's calendars, approve requests and manage their sharing in My Calendar. Everyone sees only what the owner shares in SOGo. Off: nobody sees or asks for another person's calendar in phamos; shares that exist in SOGo stay as they are."
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2025-09-16 06:41:05.608177",
+ "modified": "2026-12-24 01:00:00.000000",
  "modified_by": "Administrator",
  "module": "Mailcow Integration",
  "name": "Mailcow Settings",

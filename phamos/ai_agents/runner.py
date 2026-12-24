@@ -14,7 +14,7 @@ from frappe import _
 from frappe.utils import now_datetime
 
 from phamos.ai_agents import conditions, locks
-from phamos.ai_agents.context import ERROR, FAILED, PASSED, SKIPPED, UNCERTAIN, AgentContext
+from phamos.ai_agents.context import ERROR, FAILED, PASSED, SKIPPED, UNCERTAIN, AgentContext, RunStopped
 from phamos.ai_agents.registry import load_handler_module
 
 PHASES = ("Extract", "Identify", "Classify", "Enrich", "Decide", "Act")
@@ -166,6 +166,17 @@ def execute(run_name, commit=True):
 		if hasattr(module, "finalize"):
 			module.finalize(ctx)
 		_finish(run, ctx, "Completed", started)
+	except RunStopped as e:
+		frappe.db.rollback(save_point="ai_agent_run")
+		run.reload()
+		run.db_set(
+			{
+				"status": "Completed",
+				"summary": str(e)[:140],
+				"finished_at": now_datetime(),
+				"duration": round(time.monotonic() - started, 2),
+			}
+		)
 	except Exception as e:
 		frappe.db.rollback(save_point="ai_agent_run")
 		frappe.log_error(title=_("AI agent run {0} failed").format(run_name), message=frappe.get_traceback())
@@ -271,6 +282,8 @@ def _run_phases(ctx, module):
 				continue
 			try:
 				result = handler(ctx, skill)
+			except RunStopped:
+				raise
 			except Exception as e:
 				frappe.log_error(title=_("AI skill {0} failed").format(skill.name), message=frappe.get_traceback())
 				result = None

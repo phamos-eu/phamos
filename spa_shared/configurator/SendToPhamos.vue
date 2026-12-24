@@ -103,7 +103,7 @@ async function send() {
 				website: website.value,
 			}),
 		})
-		sentMessage.value = result?.message || __("Thank you. We have sent you a summary by email.")
+		sentMessage.value = result?.message || __("Thank you. We have sent you a summary by email and will get in touch with you about the next steps.")
 		sent.value = true
 		emit("sent")
 		await nextTick()

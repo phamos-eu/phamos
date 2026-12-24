@@ -66,6 +66,25 @@ def worked_minutes(logs, now=None):
 	return int(total // 60)
 
 
+def checked_in_since(employee):
+	"""When the employee checked in today, if they still are; None otherwise.
+
+	A check-in left open on an earlier day (`stale_in`) does not count.
+	"""
+	if not available():
+		return None
+	last = frappe.get_all(
+		DOCTYPE,
+		filters={"employee": employee},
+		fields=["log_type", "time"],
+		order_by="time desc, creation desc",
+		limit=1,
+	)
+	if last and last[0].log_type == "IN" and getdate(last[0].time) == getdate(today()):
+		return last[0].time
+	return None
+
+
 def _brief(row):
 	return {"name": row.name, "log_type": row.log_type, "time": row.time}
 

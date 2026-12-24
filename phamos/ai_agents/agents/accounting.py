@@ -3,6 +3,8 @@
 
 """Skill handlers of the AI Accountant (agent "Accounting Agent" on Accounting Receipt)."""
 
+from frappe import _
+
 from phamos.accounting.classify import run_classify_skill
 from phamos.accounting.decide import run_decide_skill
 from phamos.accounting.extraction import run_extract_skill
@@ -33,6 +35,15 @@ def dry_run(handler, doc, params, prompt_rules):
 	from phamos.accounting import dry_run as runs
 
 	return runs.dry_run(handler, doc, params, prompt_rules)
+
+
+def prepare(ctx):
+	"""Do not read a receipt the employee revoked while the run was waiting (#2299)."""
+	from phamos.phamos.doctype.accounting_receipt.accounting_receipt import REVOKED, ReceiptRevokedError
+
+	# Without a lock: reading the document takes long, and saving checks again.
+	if ctx.doc.status == REVOKED:
+		raise ReceiptRevokedError(_("{0} was revoked by the employee.").format(ctx.doc.name))
 
 
 def get_party(doc):

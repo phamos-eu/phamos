@@ -1,5 +1,8 @@
 """Start the issue-analysis CI job when a GitLab issue is labelled bug or question.
 
+The issue must also have phriend and ready for bot. A bug or question without
+both labels does not start the job.
+
 GitLab does not start a pipeline on a label change. The issue webhook does,
 for the project in Phriend Settings (the project whose CI/CD variables already
 hold ANTHROPIC_API_KEY and GITLAB_API_TOKEN for the MR review). The job is
@@ -15,13 +18,18 @@ import requests
 from frappe.utils.password import get_decrypted_password
 
 ANALYSIS_LABELS = ("bug", "question")
+PHRIEND_LABEL = "phriend"
+READY_FOR_BOT_LABEL = "ready for bot"
+BOT_LABELS = (PHRIEND_LABEL, READY_FOR_BOT_LABEL)
 
 
 def enqueue_issue_analysis(payload, labels_list, project_id):
     """Queue one pipeline per newly added bug or question label."""
     try:
         kinds = newly_added_analysis_labels(payload, labels_list)
-        if not kinds or not project_id or not _is_ci_project(payload, project_id):
+        if not kinds or not has_bot_labels(labels_list):
+            return
+        if not project_id or not _is_ci_project(payload, project_id):
             return
         issue_iid = str((payload.get("object_attributes") or {}).get("iid") or "")
         ref = ((payload.get("project") or {}).get("default_branch") or "").strip()
@@ -97,6 +105,14 @@ def newly_added_analysis_labels(payload, labels_list):
         if kind and kind not in kinds:
             kinds.append(kind)
     return kinds
+
+
+def has_bot_labels(labels):
+    """True when the labels include both phriend and ready for bot."""
+    leaves = set()
+    for title in _label_titles(labels):
+        leaves.add(title.split("::")[-1].strip().lower())
+    return all(name in leaves for name in BOT_LABELS)
 
 
 def analysis_label(title):

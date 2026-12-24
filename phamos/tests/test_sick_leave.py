@@ -59,6 +59,7 @@ class TestSickLeave(FrappeTestCase):
 		frappe.db.set_single_value("HR Settings", "restrict_backdated_leave_application", 0)
 		for patcher in (
 			patch.object(client.requests, "put", MagicMock(return_value=_response(201))),
+			patch.object(client.requests, "get", MagicMock(return_value=_response(404))),
 			patch.object(client.requests, "delete", MagicMock(return_value=_response(204))),
 			patch.object(client, "settings", lambda: SimpleNamespace(base_url="https://mail.example.com")),
 			patch.object(client, "dav_password", lambda email: "pw"),

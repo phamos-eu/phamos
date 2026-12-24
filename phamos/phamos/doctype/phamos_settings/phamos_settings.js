@@ -74,6 +74,52 @@ frappe.ui.form.on('phamos Settings', {
 			frm.set_value("year", String(frm.doc.year));
 		}
 	},
+	update_activity_costs: function (frm) {
+		// Activity Cost from the Employment Contract (#2411). The server reads the saved settings.
+		if (frm.is_dirty()) {
+			frappe.msgprint(__("Please save the settings first."));
+			return;
+		}
+		frappe.call({
+			method: "phamos.phamos.activity_cost.update_activity_costs",
+			type: "POST",
+			freeze: true,
+			freeze_message: __("Updating Activity Costs..."),
+			callback(r) {
+				if (r.exc || !r.message) {
+					return;
+				}
+				const m = r.message;
+				if (m.error) {
+					frappe.msgprint({ title: __("Activity Costs"), message: m.error, indicator: "orange" });
+					return;
+				}
+				const esc = frappe.utils.escape_html;
+				const lines = [
+					__("Activity Type: {0}", [esc(m.activity_type)]),
+					__("Created: {0}", [m.created]),
+					__("Updated: {0}", [m.updated]),
+					__("Unchanged: {0}", [m.unchanged]),
+					__("Set to 0 (no contract applies today): {0}", [m.cleared]),
+					__("Skipped: {0}", [m.skipped.length]),
+				];
+				let skipped = "";
+				if (m.skipped.length) {
+					skipped =
+						"<ul>" +
+						m.skipped
+							.map((s) => `<li>${esc(s.employee)} ${esc(s.employee_name || "")}: ${esc(s.reason)}</li>`)
+							.join("") +
+						"</ul>";
+				}
+				frappe.msgprint({
+					title: __("Activity Costs"),
+					message: lines.join("<br>") + skipped,
+					indicator: m.skipped.length ? "orange" : "green",
+				});
+			},
+		});
+	},
 	execute_scheduled_job: function (frm) {
 		if (!frm.doc.month || !frm.doc.year) {
 			frappe.msgprint(__("Please select Month and Year"));
