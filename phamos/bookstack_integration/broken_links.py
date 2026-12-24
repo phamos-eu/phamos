@@ -13,13 +13,14 @@ After every content sync each shown page with such links gets ONE open Issue (de
   reused instead of a new Issue field; design check 2026-12-24)
 - in the project set on the Bookstack Configuration ("Issue Project"; empty = off), type Internal
 - assigned to the page's BookStack owner when that BookStack user is linked to an ERPNext user
-- updated when its links change (one comment saying how many are new and fixed), closed with a
+- updated when its list changes, with one comment only when links are new or fixed; closed with a
   comment when none are left or the page is no longer shown
 """
 
 from __future__ import annotations
 
 import re
+from contextlib import contextmanager
 from urllib.parse import unquote, urlsplit
 
 import frappe
@@ -61,23 +62,41 @@ def check_links(client, instance: str) -> int | str:
 	pages = _shown_pages(instance)
 	found = 0
 	for page in pages:
-		broken = broken_links(page.html, index, known)
-		issue = _open_issue(page.name)
-		if broken:
-			found += 1
-			if issue:
+		with _one_at_a_time(page.name):
+			broken = broken_links(page.html, index, known)
+			found += bool(broken)
+			issue = _open_issue(page.name)
+			if broken and issue:
 				_update_issue(issue, page, broken)
-			else:
+			elif broken:
 				_create_issue(page, broken, project, instance)
-		elif issue:
-			_close_issue(issue, _("All links of this page work on the website now."))
+			elif issue:
+				_close_issue(issue, _("All links of this page work on the website now."))
 	# pages that left the website (unpublished, deleted, draft) keep no open Issue
 	shown = {p.name for p in pages}
 	for issue in frappe.get_all("Issue", filters={**_OWN, "status": _OPEN},
 			fields=["name", "phriend_ref_docname"]):
 		if issue.phriend_ref_docname not in shown and _page_of_instance(issue.phriend_ref_docname, instance):
-			_close_issue(issue.name, _("The page is no longer shown on the website."))
+			with _one_at_a_time(issue.phriend_ref_docname):
+				_close_issue(issue.name, _("The page is no longer shown on the website."))
 	return found
+
+
+@contextmanager
+def _one_at_a_time(page_name):
+	"""One page whose Issue can't be written must not stop the others: it is undone as a whole and
+	logged, and the next sync tries it again."""
+	from phamos.bookstack_integration.sync import _JOB_TIMEOUT
+
+	frappe.db.savepoint("bookstack_broken_links")
+	try:
+		yield
+	except _JOB_TIMEOUT:
+		raise
+	except Exception:
+		traceback = frappe.get_traceback()
+		frappe.db.rollback(save_point="bookstack_broken_links")
+		frappe.log_error(title=f"Bookstack broken links: {page_name}"[:140], message=traceback)
 
 
 def broken_links(html, index, known) -> list[dict]:
@@ -169,7 +188,7 @@ def _description(page, broken):
 		NOT_SYNCED: _("Deleted in BookStack or left out of the sync: fix the link, or include the target in the sync."),
 	}
 	rows = "".join(
-		f"<tr><td>{escape_html(b['text'])}</td><td><a href=\"{escape_html(b['href'])}\">{escape_html(b['href'])}</a></td>"
+		f"<tr data-kind=\"{escape_html(b['kind'])}\"><td>{escape_html(b['text'])}</td><td><a href=\"{escape_html(b['href'])}\">{escape_html(b['href'])}</a></td>"
 		f"<td>{escape_html(todo[b['kind']])}</td></tr>"
 		for b in broken
 	)
@@ -194,29 +213,60 @@ def _create_issue(page, broken, project, instance):
 	issue.insert(ignore_permissions=True)  # written by the sync job, not by a user
 	owner = _erpnext_user(page.owned_by, instance)
 	if owner:
-		from frappe.desk.form.assign_to import add
-
-		add({"doctype": "Issue", "name": issue.name, "assign_to": [owner], "description": issue.subject})
+		_assign(issue, owner)
 	return issue.name
+
+
+def _assign(issue, owner):
+	"""An owner who can't be assigned doesn't cost the page its Issue: it stays unassigned in the project."""
+	from frappe.desk.form.assign_to import add
+
+	from phamos.bookstack_integration.sync import _JOB_TIMEOUT
+
+	frappe.db.savepoint("bookstack_broken_links_assign")
+	try:
+		add({"doctype": "Issue", "name": issue.name, "assign_to": [owner], "description": issue.subject})
+	except _JOB_TIMEOUT:
+		raise
+	except Exception:
+		traceback = frappe.get_traceback()
+		frappe.db.rollback(save_point="bookstack_broken_links_assign")
+		frappe.log_error(title=f"Bookstack broken links: {issue.name} not assigned", message=traceback)
 
 
 def _update_issue(name, page, broken):
 	issue = frappe.get_doc("Issue", name)
-	before = _listed_targets(issue.description)
-	after = {b["href"] for b in broken}
-	if before == after:
+	before = _listed(issue.description)
+	after = {b["href"]: (b["text"], b["kind"]) for b in broken}
+	if _same_list(before, after):
 		return
 	issue.description = _description(page, broken)
 	issue.subject = _subject(page)
 	issue.save(ignore_permissions=True)
-	issue.add_comment("Comment", _("Broken links: {0} new, {1} fixed.").format(len(after - before), len(before - after)))
+	new, fixed = len(after.keys() - before.keys()), len(before.keys() - after.keys())
+	if new or fixed:  # another link text or "What to do" only refreshes the list
+		issue.add_comment("Comment", _("Broken links: {0} new, {1} fixed.").format(new, fixed))
 
 
-def _listed_targets(description):
-	"""The targets in an Issue's table, read with a parser: Frappe re-formats a Text Editor's HTML on
-	save, so a text comparison would see a change on every sync and comment each time."""
-	soup = BeautifulSoup(description or "", "html.parser")
-	return {row.find_all("td")[1].a["href"] for row in soup.select("tbody tr") if len(row.find_all("td")) > 1 and row.find_all("td")[1].a}
+def _same_list(before, after):
+	if before.keys() != after.keys():
+		return False
+	# A row without a kind was saved by a person in Desk (the editor drops it): leave their version
+	# until a link is new or fixed.
+	return all(kind is None or (text, kind) == after[href] for href, (text, kind) in before.items())
+
+
+def _listed(description):
+	"""{target: (link text, kind)} of an Issue's table, read with a parser: Frappe re-formats a Text
+	Editor's HTML on save, so a text comparison would see a change on every sync and comment each time.
+	The kind comes from the row's data-kind, not from "What to do": that text is in the language of
+	whoever started the sync."""
+	listed = {}
+	for row in BeautifulSoup(description or "", "html.parser").find_all("tr"):
+		cells = row.find_all("td")  # none in the header row
+		if len(cells) > 1 and cells[1].a and cells[1].a.get("href"):
+			listed[cells[1].a["href"]] = (" ".join(cells[0].get_text().split()), row.get("data-kind"))
+	return listed
 
 
 def _close_issue(name, reason):

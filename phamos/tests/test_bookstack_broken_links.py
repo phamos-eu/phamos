@@ -12,7 +12,8 @@ from unittest.mock import patch
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from phamos.bookstack_integration.broken_links import REF_DOCTYPE, _listed_targets, check_links
+from phamos.bookstack_integration import broken_links as job
+from phamos.bookstack_integration.broken_links import REF_DOCTYPE, _listed, check_links
 from phamos.web_profile import docs
 
 INSTANCE = "BS Broken Links Test"
@@ -46,6 +47,10 @@ class TestBookstackBrokenLinks(FrappeTestCase):
 		docs.clear_cache()
 		self.assigned = []
 		p = patch("frappe.desk.form.assign_to.add", side_effect=lambda args: self.assigned.append(args))
+		p.start()
+		self.addCleanup(p.stop)
+		self.logged = []  # Error Log rows would survive the rollback
+		p = patch.object(job.frappe, "log_error", side_effect=lambda title=None, message=None: self.logged.append((title, message)))
 		p.start()
 		self.addCleanup(p.stop)
 
@@ -93,7 +98,7 @@ class TestBookstackBrokenLinks(FrappeTestCase):
 		issue = issues[0]
 		self.assertEqual(issue.project, self.project)
 		self.assertIn("Seite mit Links", issue.subject)
-		self.assertEqual(_listed_targets(issue.description), {
+		self.assertEqual(set(_listed(issue.description)), {
 			f"{BASE}/books/hb-links/page/geloescht", f"{BASE}/link/999", f"{BASE}/books/hb-links-alt/page/nur-alt"})
 		self.assertIn(f"{BASE}/books/hb-links/page/mit-links/edit", issue.description, "edit link first")
 		self.assertNotIn("frappe.io", issue.description, "other sites are no doc links")
@@ -116,7 +121,7 @@ class TestBookstackBrokenLinks(FrappeTestCase):
 		frappe.db.set_value("Bookstack Page", self.page, "html", self._html(dead=False))
 		check_links(None, INSTANCE)
 
-		self.assertEqual(_listed_targets(frappe.db.get_value("Issue", issue, "description")),
+		self.assertEqual(set(_listed(frappe.db.get_value("Issue", issue, "description"))),
 			{f"{BASE}/books/hb-links-alt/page/nur-alt"})
 		comments = self._comments(issue)
 		self.assertEqual(len(comments), 1)
@@ -145,6 +150,106 @@ class TestBookstackBrokenLinks(FrappeTestCase):
 		frappe.db.set_value("Bookstack Page", self.page, "html", None)  # unpublished: the copy is cleared
 		check_links(None, INSTANCE)
 		self.assertEqual([i.status for i in self._issues()], ["Closed"])
+
+	def _second_page(self):
+		return self._insert("Bookstack Page", 102, title="Zweite Seite", slug="zweite", book=self.book,
+			url=f"{BASE}/books/hb-links/page/zweite", html=self._html())
+
+	def test_one_failing_page_does_not_stop_the_others(self):
+		self._enable()
+		check_links(None, INSTANCE)
+		first = self._issues()[0]
+		second = self._second_page()
+		left = self._insert("Bookstack Page", 103, title="Dritte Seite", slug="dritte", book=self.book, html=self._html())
+		check_links(None, INSTANCE)
+		frappe.db.set_value("Bookstack Page", self.page, "html", self._html(dead=False))
+		frappe.db.set_value("Bookstack Page", second, "html", self._html(dead=False))
+		frappe.db.set_value("Bookstack Page", left, "html", None)  # its Issue closes in the pass after the pages
+
+		add_comment = frappe.model.document.Document.add_comment
+
+		def fail_for_the_first(doc, *args, **kwargs):
+			if doc.name == first.name:
+				raise frappe.ValidationError("no comment")
+			return add_comment(doc, *args, **kwargs)
+
+		with patch.object(frappe.model.document.Document, "add_comment", fail_for_the_first):
+			self.assertEqual(check_links(None, INSTANCE), 2)
+
+		self.assertEqual(self._issues()[0].description, first.description, "undone as a whole, not half written")
+		self.assertEqual([title for title, _message in self.logged], [f"Bookstack broken links: {self.page}"])
+		self.assertIn("no comment", self.logged[0][1], "with the reason")
+		others = {i.phriend_ref_docname: i for i in frappe.get_all("Issue", fields=["phriend_ref_docname", "status", "description"],
+			filters={"phriend_ref_doctype": REF_DOCTYPE, "phriend_ref_docname": ["in", [second, left]]})}
+		self.assertEqual(len(_listed(others[second].description)), 1, "the next page is still updated")
+		self.assertEqual(others[left].status, "Closed", "and the Issues of pages that left are still closed")
+
+		check_links(None, INSTANCE)
+		self.assertEqual(len(_listed(self._issues()[0].description)), 1, "the next sync tries it again")
+
+	def test_an_owner_who_cannot_be_assigned_does_not_cost_the_page_its_issue(self):
+		self._enable()
+		with patch("frappe.desk.form.assign_to.add", side_effect=frappe.ValidationError("disabled")):
+			self.assertEqual(check_links(None, INSTANCE), 1)
+		self.assertEqual([i.status for i in self._issues()], ["Open"])
+		self.assertEqual([title for title, _message in self.logged],
+			[f"Bookstack broken links: {self._issues()[0].name} not assigned"])
+
+	def test_a_job_out_of_time_stops_the_step(self):
+		from phamos.bookstack_integration.sync import _JOB_TIMEOUT
+
+		self._enable()
+		with patch.object(job, "_create_issue", side_effect=_JOB_TIMEOUT("time is up")):
+			self.assertRaises(_JOB_TIMEOUT, check_links, None, INSTANCE)
+		with patch("frappe.desk.form.assign_to.add", side_effect=_JOB_TIMEOUT("time is up")):
+			self.assertRaises(_JOB_TIMEOUT, check_links, None, INSTANCE)
+
+	def test_what_to_do_and_link_text_stay_right_without_a_comment(self):
+		self._enable()
+		check_links(None, INSTANCE)
+		issue = self._issues()[0]
+		old = f"{BASE}/books/hb-links-alt/page/nur-alt"
+		self.assertEqual(_listed(issue.description)[old], ("alt", "unpublished"))
+
+		frappe.db.delete("Bookstack Page", {"instance": INSTANCE, "bookstack_id": 200})  # deleted in BookStack
+		check_links(None, INSTANCE)
+		self.assertEqual(_listed(self._issues()[0].description)[old], ("alt", "deleted"))
+
+		odd = 'Größe &lt; 5 &amp; "mehr"&nbsp; <b>fett</b>'  # escaped, re-formatted by Frappe and read back
+		frappe.db.set_value("Bookstack Page", self.page, "html", self._html().replace(">alt<", f">{odd}<"))
+		check_links(None, INSTANCE)
+		self.assertEqual(_listed(self._issues()[0].description)[old], ('Größe < 5 & "mehr" fett', "deleted"))
+		self.assertEqual(self._comments(issue.name), [], "no link is new or fixed")
+
+		with patch.object(job, "_description", side_effect=AssertionError("written again")):
+			check_links(None, INSTANCE)
+		self.assertEqual(self.logged, [], "the odd text reads back as it was")
+
+	def test_the_language_of_the_sync_does_not_change_the_list(self):
+		"""The hourly sync runs in the site's language, a manual one in the user's."""
+		self._enable()
+		check_links(None, INSTANCE)
+		before = self._issues()[0].description
+		with patch.object(job, "_", side_effect=lambda text: f"DE {text}"):
+			check_links(None, INSTANCE)
+		self.assertEqual(self._issues()[0].description, before)
+		self.assertEqual(self._comments(self._issues()[0].name), [])
+
+	def test_a_list_saved_by_a_person_is_left_until_a_link_changes(self):
+		self._enable()
+		check_links(None, INSTANCE)
+		issue = self._issues()[0]
+		rows = "".join(f'<tr><td>note</td><td><a href="{href}">x</a></td><td>mine</td></tr>' for href in _listed(issue.description))
+		mine = f"<p>I ask Anna.</p><table>{rows}</table>"  # no tbody and no kinds, as another editor may save it
+		frappe.db.set_value("Issue", issue.name, "description", mine)
+		check_links(None, INSTANCE)
+		self.assertEqual(self._issues()[0].description, mine)
+		self.assertEqual(self._comments(issue.name), [])
+
+		frappe.db.set_value("Bookstack Page", self.page, "html", self._html(dead=False))
+		check_links(None, INSTANCE)
+		self.assertEqual(len(_listed(self._issues()[0].description)), 1)
+		self.assertEqual(len(self._comments(issue.name)), 1)
 
 	def test_the_issue_assistant_leaves_these_issues_alone(self):
 		from phamos.ai_agents.agents import issue as assistant
