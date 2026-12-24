@@ -118,6 +118,17 @@ describe("useFog (#2090)", () => {
 		expect(clearAt(14, 14)).toBe(true)
 	})
 
+	it("my team's new space is clear up to its edges, and not sent as walked (#2487)", async () => {
+		fog.start(START)
+		await vi.advanceTimersByTimeAsync(2100)
+		const before = sent.length
+		// Its edges lie in the middle of blocks.
+		fog.onSpace({ x: 91, y: 61, width: 8, height: 8, clear: true, home: true })
+		expect([clearAt(91, 61), clearAt(98, 68), clearAt(101, 71)]).toEqual([true, true, false])
+		await vi.advanceTimersByTimeAsync(2100)
+		expect(sent).toHaveLength(before)
+	})
+
 	it("my own space is clear from the start; lifted fog hides and records nothing", async () => {
 		state.home = [{ x: 80, y: 60, width: 10, height: 8 }]
 		fog.start(START)
