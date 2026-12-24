@@ -1,8 +1,8 @@
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { existsSync, readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { createSSRApp, h } from "vue"
+import { createRenderer, createSSRApp, h } from "vue"
 import { renderToString } from "@vue/server-renderer"
 
 // #2448: the people list is gone; its two settings live in the dialog on my own chip. Since #2490
@@ -10,6 +10,8 @@ import { renderToString } from "@vue/server-renderer"
 vi.mock("frappe-ui", () => ({
 	FeatherIcon: { setup: () => () => h("i") },
 }))
+const notified = vi.hoisted(() => [])
+vi.mock("@spa/utils/notify.js", () => ({ notify: { error: (message) => notified.push(message) } }))
 vi.mock("@spa/components/UserAvatar.vue", () => ({ default: { setup: () => () => h("i") } }))
 vi.mock("@spa/utils/i18n.js", () => ({ __: (text, args = []) => text.replace(/\{(\d)\}/g, (_, i) => args[i]) }))
 vi.mock("../utils/ophiceTime.js", () => ({
@@ -51,6 +53,48 @@ describe("my day in the dialog on my own chip (#2490)", () => {
 		expect(brb).toContain('value="Coffee"')
 		expect(brb).not.toContain("status-back-at")
 		expect(await render({ status: { kind: "away", until: "2026-10-14T12:00:00Z" } })).toContain("status-back-at")
+	})
+})
+
+describe("a status that can't be saved (#2490)", () => {
+	const refuse = () => Promise.reject(new Error("No connection"))
+	afterEach(() => vi.unstubAllGlobals())
+
+	/** The dialog as it is open on the page, without its markup; `close()` takes it away. */
+	async function open(props) {
+		const { default: StatusMenu } = await import("./StatusMenu.vue")
+		vi.stubGlobal("window", { addEventListener() {}, removeEventListener() {} })
+		let state
+		const { createApp } = createRenderer({ createComment: () => ({}), insert() {}, remove() {}, parentNode: () => null, nextSibling: () => null })
+		const app = createApp({ ...StatusMenu, render: () => null, setup: (given, context) => (state = StatusMenu.setup(given, context)) }, { status: { kind: "brb", note: "" }, ...props })
+		app.mount({})
+		return { state, close: () => app.unmount() }
+	}
+
+	it("says so in the dialog while it is open", async () => {
+		notified.length = 0
+		const { state, close } = await open({ onSave: refuse })
+		await state.save()
+		expect(state.error.value).toBe("No connection")
+		close()
+		expect(notified).toEqual([])
+	})
+
+	it("says so in a message when the dialog was closed right after typing", async () => {
+		notified.length = 0
+		const { state, close } = await open({ onSave: refuse })
+		state.typed()
+		close()
+		await vi.waitFor(() => expect(notified).toEqual(["No connection"]))
+	})
+
+	it("says so in a message when it was closed while saving", async () => {
+		notified.length = 0
+		const { state, close } = await open({ onSave: refuse })
+		const saving = state.save()
+		close()
+		await saving
+		expect(notified).toEqual(["No connection"])
 	})
 })
 

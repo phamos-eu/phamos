@@ -1057,6 +1057,7 @@ import MyGitlabIssues from "../components/MyGitlabIssues.vue"
 import TimerMenu from "../components/TimerMenu.vue"
 import TodayMenu from "../components/TodayMenu.vue"
 import { __ } from "@spa/utils/i18n.js"
+import { notify } from "@spa/utils/notify.js"
 import { mountPhriend } from "@spa/phriend.js"
 import { timer } from "@spa/timerStore.js"
 import router from "../router.js"
@@ -4050,7 +4051,7 @@ async function setTimerReminders(on) {
 		await call(`${API}.set_timer_reminders`, { on: on ? 1 : 0 })
 	} catch (e) {
 		timerReminders.value = !on
-		toast.error(errorText(e) || __("The setting could not be saved."))
+		notify.error(errorText(e) || __("The setting could not be saved."))
 	}
 }
 

@@ -166,6 +166,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { FeatherIcon } from "frappe-ui"
 import UserAvatar from "@spa/components/UserAvatar.vue"
 import { __ } from "@spa/utils/i18n.js"
+import { notify } from "@spa/utils/notify.js"
 import { letGo, spacePresses } from "../utils/cardKeys.js"
 import { inOrder } from "../utils/inOrder.js"
 import FlagIcon from "./FlagIcon.vue"
@@ -305,7 +306,17 @@ function saveSoon() {
 	soon = setTimeout(save, 800)
 }
 // Closed right after typing (Esc, X, a click on the map): that counts too.
-onBeforeUnmount(() => (unsaved ? save() : clearTimeout(soon)))
+let closed = false
+onBeforeUnmount(() => {
+	closed = true
+	if (unsaved) save()
+	else clearTimeout(soon)
+})
+/** What went wrong, in the dialog. Once it is closed nobody would see it there: a message instead. */
+function fail(message) {
+	if (closed) notify.error(message)
+	else error.value = message
+}
 // Moving my chip, or another tab of mine, can end the status while this is open.
 watch(
 	() => props.status?.kind || "",
@@ -325,7 +336,7 @@ async function save() {
 		// The input is on the viewer's clock (their Frappe time zone); toISOString() makes it UTC.
 		const date = fromLocalInput(backAt.value)
 		if (!date || Number.isNaN(date.getTime())) {
-			error.value = __("Please say when you will be back.")
+			fail(__("Please say when you will be back."))
 			return
 		}
 		until = date.toISOString()
@@ -333,7 +344,7 @@ async function save() {
 	try {
 		await send({ kind: kind.value, note: kind.value ? note.value : "", until, tz: zone })
 	} catch (e) {
-		error.value = e?.message || __("The status could not be set.")
+		fail(e?.message || __("The status could not be set."))
 		// The buttons show what is stored.
 		kind.value = props.status?.kind || ""
 	}
