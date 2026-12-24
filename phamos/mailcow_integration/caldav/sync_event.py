@@ -6,18 +6,32 @@ EVENT Handlers
 
 
 from __future__ import annotations
+import threading
+from xml.etree import ElementTree
+
 import frappe
 import requests
+from dateutil.parser import isoparse
+from frappe import _
 from datetime import datetime
 import pytz
 from email.utils import getaddresses
-from datetime import datetime, timedelta, date
-from .client import put_ics, delete_ics, organizer_email, dav_password, settings
+from .client import (
+	CalDAVError,
+	CalendarNotConnected,
+	CalendarSlow,
+	CalendarUnavailable,
+	dav_password,
+	delete_ics,
+	organizer_email,
+	put_ics,
+	settings,
+)
 from .ics import vevent
+from .ics_read import slots_from_ics
 from . import slot_cache
 from ..utils import get_site_timezone
 from frappe.utils import cint, get_datetime, get_url_to_form
-from dateutil.rrule import rrulestr
 
 
 
@@ -201,13 +215,6 @@ def _merge_attendees(existing_csv: str, new_emails: list[str]) -> str:
 def _event_location(doc) -> str:
 	"""Get Event location from the standard Event field."""
 	return (doc.get("location") or "").strip()
-
-
-def _set_event_location(doc, value: str):
-	"""Set Event location on the standard Event field."""
-	meta = frappe.get_meta(doc.doctype)
-	if meta.has_field("location"):
-		doc.location = value
 
 
 def _event_recurrence_rule(doc) -> str | None:
@@ -409,943 +416,135 @@ def manual_sync_event(event_name: str):
 
 
 @frappe.whitelist()
-def pull_events(start: str, end: str) -> list[dict]:
-	"""
-	Fetch events from Mailcow to Events Doctype 
-	for the current user between start and end (ISO strings)
-	"""
-
-	from frappe.utils import date_diff, get_datetime
-	import dateutil.parser
-
-	s = frappe.get_single("Mailcow Settings")
-
-	owner = frappe.session.user
-	if owner == "Administrator":
-		frappe.throw("You're logged in as Administrator; cannot determine organizer email.")
-
-	email = organizer_email()
-	pw = dav_password(email)
-	if not (email and pw):
-		frappe.throw("Missing DAV credentials for organizer")
-
-	start_dt = dateutil.parser.isoparse(start)
-	end_dt = dateutil.parser.isoparse(end)
-	if date_diff(end_dt, start_dt) > 90:
-		frappe.throw("Date range too large; max 90 days")
-
-	# Normalize all comparisons to UTC aware datetimes
-	site_tz = pytz.timezone(get_site_timezone())
-	def to_utc(dt: datetime):
-		# If dt is date-only or naive, localize to site tz first
-		if dt is None:
-			return None
-		if dt.tzinfo is None:
-			dt = site_tz.localize(dt)
-		return dt.astimezone(pytz.UTC)
-
-	start_dt_utc = to_utc(start_dt)
-	end_dt_utc = to_utc(end_dt)
-
-	url = f"{s.base_url.rstrip('/')}/SOGo/dav/{email}/Calendar/personal/"
-	r = requests.request("PROPFIND", url,
-		auth=(email, pw),
-		headers={"Depth": "1"},
-		timeout=30
-	)
-	if r.status_code != 207:
-		frappe.throw(f"SOGo PROPFIND failed: {r.status_code}: {r.text[:500]}")
-
-	from xml.etree import ElementTree as ET
-	ns = {"D": "DAV:", "C": "urn:ietf:params:xml:ns:caldav"}
-	root = ET.fromstring(r.content)
-	events = []
-	for resp in root.findall("D:response", ns):
-		href = resp.find("D:href", ns)
-		if href is None or not href.text.endswith(".ics"):
-			continue
-		etag_el = resp.find("D:propstat/D:prop/D:getetag", ns)
-		etag = etag_el.text if etag_el is not None else None
-
-		# fetch the actual .ics
-		caldav_url = url + href.text.split("/")[-1]
-		r2 = requests.get(caldav_url,
-			auth=(email, pw),
-			timeout=30
-		)
-		if r2.status_code != 200:
-			frappe.log_error(f"SOGo GET failed: {r2.status_code}: {r2.text[:500]}", "CalDAV GET")
-			continue
-
-		from icalendar import Calendar
-		cal = Calendar.from_ical(r2.content)
-		for component in cal.walk():
-			if component.name != "VEVENT":
-				continue
-			uid = str(component.get("UID"))
-			summary = str(component.get("SUMMARY"))
-			desc = str(component.get("DESCRIPTION") or "")
-			loc = str(component.get("LOCATION") or "")
-			raw_start = component.get("DTSTART").dt
-			raw_end = component.get("DTEND").dt
-			dtstart = get_datetime(raw_start)
-			dtend = get_datetime(raw_end)
-
-			# Convert to UTC for comparison and normalize for DB storage (naive)
-			dtstart_utc = to_utc(dtstart)
-			dtend_utc = to_utc(dtend)
-			dtstart_db = dtstart_utc.replace(tzinfo=None) if dtstart_utc else None
-			dtend_db = dtend_utc.replace(tzinfo=None) if dtend_utc else None
-			if (dtend_utc and dtend_utc < start_dt_utc) or (dtstart_utc and dtstart_utc > end_dt_utc):
-				continue
-
-			# Upsert Event
-			existing = frappe.get_all("Event", filters={"custom_mailcow_uid": uid, "owner": owner}, fields=["name"], limit=1)
-			if existing:
-				doc = frappe.get_doc("Event", existing[0]["name"])
-				doc.subject = summary
-				doc.starts_on = dtstart_db
-				doc.ends_on = dtend_db
-				doc.description = desc
-				_set_event_location(doc, loc)
-				doc.custom_mailcow_etag = etag
-				doc.flags.skip_mailcow_push = True  # came from SOGo; pushing back would be lossy
-				doc.save()
-			else:
-				event_payload = {
-					"doctype": "Event",
-					"subject": summary,
-					"starts_on": dtstart_db,
-					"ends_on": dtend_db,
-					"description": desc,
-					"custom_mailcow_uid": uid,
-					"custom_mailcow_etag": etag,
-					"owner": owner,
-					"event_type": "Private",
-					"custom_mailcow_synched": 1,
-				}
-				event_meta = frappe.get_meta("Event")
-				if event_meta.has_field("location"):
-					event_payload["location"] = loc
-				doc = frappe.get_doc(event_payload)
-				doc.flags.skip_mailcow_push = True  # came from SOGo; pushing back would be lossy
-				doc.insert()
-
-			events.append({
-				"uid": uid,
-				"subject": summary,
-				"starts_on": dtstart.isoformat(),
-				"ends_on": dtend.isoformat(),
-				"description": desc,
-				"location": loc,
-			})
-
-	return events
-
-
-@frappe.whitelist()
 def pull_event_slots(start: str, end: str, timeout: int = 30) -> list[dict]:
 	"""
 	Read events from Mailcow/SOGo CalDAV for the current user.
 
-	- `timeout` (seconds, 1 to 120) bounds the CalDAV REPORT; the cockpit passes a short one.
-	- Every slot carries `all_day` (True for VALUE=DATE events).
-
-	- Does NOT create/update ERPNext Events.
-	- Supports normal VEVENTs.
-	- Supports recurring VEVENTs.
-	- Supports RRULE with DAILY/WEEKLY/MONTHLY/YEARLY.
-	- Supports COUNT and UNTIL.
-	- Preserves the original event timezone while expanding recurrence.
-	- Converts returned slots to UTC ISO strings.
+	`start` and `end` are ISO strings, at most 90 days apart; see `read_slots` for the result.
+	Does NOT create or update ERPNext Events.
 	"""
-
-	import datetime
-	from datetime import timedelta
-
-	import dateutil.parser
-	import requests
-	import pytz
-
-	from icalendar import Calendar
-	from dateutil.rrule import rrulestr
-	from xml.etree import ElementTree as ET
-
-	from frappe.utils import get_datetime
-
-	# CONFIG
-
-	s = settings()
-	timeout = min(max(cint(timeout) or 30, 1), 120)
-
-	# Use the current user's organizer email.
-	EMAIL = organizer_email()
-
-	if not EMAIL:
-		frappe.throw(
-			"Could not determine organizer email."
-		)
-
-	# PASSWORD
-
-	pw = dav_password(EMAIL)
-
-	if not pw:
-		frappe.throw(
-			f"Missing DAV password for {EMAIL}"
-		)
-
-	# REQUEST RANGE
-
-	start_dt = dateutil.parser.isoparse(start)
-	end_dt = dateutil.parser.isoparse(end)
-
-	if start_dt.tzinfo is None:
-		start_dt = start_dt.replace(
-			tzinfo=pytz.UTC
-		)
-
-	if end_dt.tzinfo is None:
-		end_dt = end_dt.replace(
-			tzinfo=pytz.UTC
-		)
-
-	# Maximum 90 days
-	if (end_dt - start_dt).days > 90:
-		frappe.throw(
-			"Date range too large; max 90 days"
-		)
-
-	# ALL-DAY DATES
-
-	def all_day_fields(all_day, start_utc, end_utc):
-		"""`start_date` / `end_date` (inclusive, local) of an all-day event; None for timed ones.
-
-		All-day events were localised at the site's midnight, so converting back gives the
-		calendar date; the iCal DTEND is exclusive, hence the minus one day.
-		"""
-		if not all_day:
-			return {"start_date": None, "end_date": None}
-		site_tz = pytz.timezone(get_site_timezone())
-		first = start_utc.astimezone(site_tz).date()
-		last = end_utc.astimezone(site_tz).date() - timedelta(days=1)
-		if last < first:
-			last = first
-		return {"start_date": first.isoformat(), "end_date": last.isoformat()}
-
-	# UTC HELPER
-
-	def to_utc(dt):
-		"""
-		Convert datetime to timezone-aware UTC datetime.
-		"""
-
-		if dt is None:
-			return None
-
-		if (
-			isinstance(dt, datetime.date)
-			and not isinstance(dt, datetime.datetime)
-		):
-			dt = datetime.datetime.combine(
-				dt,
-				datetime.time.min
-			)
-
-		if dt.tzinfo is None:
-			site_timezone = get_site_timezone()
-			site_tz = pytz.timezone(
-				site_timezone
-			)
-
-			dt = site_tz.localize(dt)
-
-		return dt.astimezone(pytz.UTC)
-
-	# REQUEST RANGE IN UTC
-
-	start_dt_utc = to_utc(start_dt)
-	end_dt_utc = to_utc(end_dt)
-
-
-	# OVERLAP CHECK
-
-	def overlaps(event_start, event_end):
-		return (
-			event_end >= start_dt_utc
-			and event_start <= end_dt_utc
-		)
-
-	# RRULE PARSER
-
-	def parse_rrule(component, dtstart):
-		"""
-		Convert iCalendar RRULE into dateutil rrule.
-
-		DTSTART remains in the original event timezone. It is always the first occurrence, also
-		when its weekday is not in the rule's BYDAY (#1991): dateutil would drop it, so it goes in
-		as an extra date, like the RDATE our invites carry for it (ics.vevent).
-		"""
-
-		rrule_prop = component.get("RRULE")
-
-		if not rrule_prop:
-			return None
-
-		try:
-
-			rule_string = (
-				rrule_prop
-				.to_ical()
-				.decode()
-			)
-
-
-			rules = rrulestr(
-				rule_string,
-				dtstart=dtstart,
-				forceset=True,
-			)
-			rules.rdate(dtstart)
-			return rules
-
-		except Exception:
-
-			frappe.log_error(
-				frappe.get_traceback(),
-				"Mailcow CalDAV RRULE Parse Error"
-			)
-
-			return None
-
-	# PARSE ONE VCALENDAR
-
-	def collect_slots_from_ical(cal_raw):
-
-		parsed_slots = []
-
-		if not cal_raw:
-			return parsed_slots
-
-		try:
-
-			cal = Calendar.from_ical(
-				cal_raw
-			)
-
-		except Exception:
-
-			frappe.log_error(
-				frappe.get_traceback(),
-				"Mailcow CalDAV iCalendar Parse Error"
-			)
-
-			return parsed_slots
-
-		# COLLECT EXDATE VALUES
-
-		exdates = set()
-
-		for component in cal.walk():
-
-			if component.name != "VEVENT":
-				continue
-
-			exdate_prop = component.get(
-				"EXDATE"
-			)
-
-			if not exdate_prop:
-				continue
-
-			try:
-
-				values = []
-
-				if isinstance(
-					exdate_prop,
-					list
-				):
-
-					for item in exdate_prop:
-						values.extend(
-							item.dts
-						)
-
-				else:
-
-					values.extend(
-						exdate_prop.dts
-					)
-
-				for item in values:
-
-					exdate = item.dt
-
-					if (
-						isinstance(
-							exdate,
-							datetime.date
-						)
-						and not isinstance(
-							exdate,
-							datetime.datetime
-						)
-					):
-
-						exdate = (
-							datetime.datetime.combine(
-								exdate,
-								datetime.time.min
-							)
-						)
-
-					if exdate.tzinfo is None:
-
-						site_timezone = (
-							get_site_timezone()
-						)
-
-						site_tz = pytz.timezone(
-							site_timezone
-						)
-
-						exdate = site_tz.localize(
-							exdate
-						)
-
-					exdates.add(
-						exdate.astimezone(
-							pytz.UTC
-						)
-					)
-
-			except Exception:
-				pass
-
-		# PROCESS VEVENTS
-
-		for component in cal.walk():
-
-			if component.name != "VEVENT":
-				continue
-
-			uid = str(
-				component.get("UID") or ""
-			)
-
-			summary = str(
-				component.get("SUMMARY") or ""
-			)
-
-			desc = str(
-				component.get("DESCRIPTION") or ""
-			)
-
-			loc = str(
-				component.get("LOCATION") or ""
-			)
-
-			# DTSTART
-
-			dtstart_prop = component.get(
-				"DTSTART"
-			)
-
-			if not dtstart_prop:
-				continue
-
-			raw_start = dtstart_prop.dt
-
-			# VALUE=DATE means an all-day event; keep the flag for the cockpit calendar.
-			is_all_day = (
-				isinstance(raw_start, datetime.date)
-				and not isinstance(raw_start, datetime.datetime)
-			)
-
-			if (
-				isinstance(
-					raw_start,
-					datetime.date
-				)
-				and not isinstance(
-					raw_start,
-					datetime.datetime
-				)
-			):
-
-				raw_start = (
-					datetime.datetime.combine(
-						raw_start,
-						datetime.time.min
-					)
-				)
-
-			# IMPORTANT:
-			# Keep original timezone.
-			dtstart = get_datetime(
-				raw_start
-			)
-
-			if dtstart.tzinfo is None:
-
-				site_timezone = (
-					get_site_timezone()
-				)
-
-				site_tz = pytz.timezone(
-					site_timezone
-				)
-
-				dtstart = site_tz.localize(
-					dtstart
-				)
-
-			# DTEND / DURATION
-
-			dtend_prop = component.get(
-				"DTEND"
-			)
-
-			if dtend_prop:
-
-				raw_end = dtend_prop.dt
-
-				if (
-					isinstance(
-						raw_end,
-						datetime.date
-					)
-					and not isinstance(
-						raw_end,
-						datetime.datetime
-					)
-				):
-
-					raw_end = (
-						datetime.datetime.combine(
-							raw_end,
-							datetime.time.min
-						)
-					)
-
-				dtend = get_datetime(
-					raw_end
-				)
-
-				if dtend.tzinfo is None:
-
-					site_timezone = (
-						get_site_timezone()
-					)
-
-					site_tz = pytz.timezone(
-						site_timezone
-					)
-
-					dtend = site_tz.localize(
-						dtend
-					)
-
-				duration = (
-					dtend - dtstart
-				)
-
-			elif component.get(
-				"DURATION"
-			):
-
-				duration = component.get(
-					"DURATION"
-				).dt
-
-				dtend = (
-					dtstart + duration
-				)
-
-			else:
-
-				duration = timedelta(0)
-
-				dtend = dtstart
-
-			# UTC BASE TIMES
-
-			dtstart_utc = to_utc(
-				dtstart
-			)
-
-			dtend_utc = to_utc(
-				dtend
-			)
-
-			# RECURRENCE ID
-
-			recurrence_id_prop = (
-				component.get(
-					"RECURRENCE-ID"
-				)
-			)
-
-			# NON-RECURRING EVENT
-
-			rrule_prop = component.get(
-				"RRULE"
-			)
-
-			if not rrule_prop:
-
-				if not overlaps(
-					dtstart_utc,
-					dtend_utc
-				):
-					continue
-
-				parsed_slots.append({
-
-					"uid": uid,
-
-					"subject": summary,
-
-					"start":
-						dtstart_utc.isoformat(),
-
-					"end":
-						dtend_utc.isoformat(),
-
-					"duration_minutes":
-						int(
-							duration.total_seconds()
-							/ 60
-						),
-
-					"slot": {
-						"start":
-							dtstart_utc.isoformat(),
-
-						"end":
-							dtend_utc.isoformat(),
-					},
-
-					"description": desc,
-
-					"location": loc,
-
-					"all_day": is_all_day,
-
-					**all_day_fields(is_all_day, dtstart_utc, dtend_utc),
-				})
-
-				continue
-
-			# RECURRING EVENT
-
-			rule = parse_rrule(
-				component,
-				dtstart
-			)
-
-			if not rule:
-				continue
-
-			# IMPORTANT:
-			# Expand in the event's original timezone.
-			event_tz = dtstart.tzinfo
-
-			range_start_local = (
-				start_dt_utc.astimezone(
-					event_tz
-				)
-				- duration
-			)
-
-			range_end_local = (
-				end_dt_utc.astimezone(
-					event_tz
-				)
-			)
-
-			try:
-
-				occurrences = rule.between(
-					range_start_local,
-					range_end_local,
-					inc=True,
-				)
-
-			except Exception:
-
-				frappe.log_error(
-					frappe.get_traceback(),
-					"Mailcow CalDAV Recurrence Expansion Error"
-				)
-
-				continue
-
-			# OCCURRENCES
-
-			for occurrence in occurrences:
-
-				if occurrence.tzinfo is None:
-
-					occurrence = (
-						event_tz.localize(
-							occurrence
-						)
-					)
-
-				occurrence_utc = (
-					occurrence.astimezone(
-						pytz.UTC
-					)
-				)
-
-				occurrence_end_utc = (
-					occurrence_utc
-					+ duration
-				)
-
-				# EXDATE
-
-				if occurrence_utc in exdates:
-					continue
-
-				# RANGE
-
-				if not overlaps(
-					occurrence_utc,
-					occurrence_end_utc
-				):
-					continue
-
-				parsed_slots.append({
-
-					"uid": uid,
-
-					"subject": summary,
-
-					"start":
-						occurrence_utc.isoformat(),
-
-					"end":
-						occurrence_end_utc.isoformat(),
-
-					"duration_minutes":
-						int(
-							duration.total_seconds()
-							/ 60
-						),
-
-					"slot": {
-						"start":
-							occurrence_utc.isoformat(),
-
-						"end":
-							occurrence_end_utc.isoformat(),
-					},
-
-					"description": desc,
-
-					"location": loc,
-
-					"all_day": is_all_day,
-
-					**all_day_fields(is_all_day, occurrence_utc, occurrence_end_utc),
-				})
-
-		return parsed_slots
-
-	# CALDAV URL
-
-	url = (
-		f"{s.base_url.rstrip('/')}"
-		f"/SOGo/dav/{EMAIL}/Calendar/personal/"
-	)
-
-	# CALDAV REPORT RANGE
-
-	start_utc_str = (
-		start_dt_utc.strftime(
-			"%Y%m%dT%H%M%SZ"
-		)
-	)
-
-	end_utc_str = (
-		end_dt_utc.strftime(
-			"%Y%m%dT%H%M%SZ"
-		)
-	)
-
-	# IMPORTANT:
-	# Keep the time-range filter.
-	#
-	# DO NOT replace this with PROPFIND/full-calendar GET,
-	# otherwise SOGo can return the entire calendar.
-
-	query_xml = f"""<?xml version="1.0" encoding="utf-8" ?>
-<C:calendar-query
-	xmlns:D="DAV:"
-	xmlns:C="urn:ietf:params:xml:ns:caldav">
-
-	<D:prop>
-		<D:getetag/>
-		<C:calendar-data/>
-	</D:prop>
-
+	email = organizer_email()
+	try:
+		return read_slots(email, email, start, end, timeout=timeout)
+	except CalDAVError as error:
+		frappe.throw(str(error), type(error))
+
+
+MAX_SLOT_DAYS = 90
+DAV_NAMESPACES = {"D": "DAV:", "C": "urn:ietf:params:xml:ns:caldav"}
+
+# Keep the time-range filter: without it SOGo returns the whole calendar.
+SLOTS_REPORT = """<?xml version="1.0" encoding="utf-8" ?>
+<C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">
+	<D:prop><D:getetag/><C:calendar-data/></D:prop>
 	<C:filter>
 		<C:comp-filter name="VCALENDAR">
 			<C:comp-filter name="VEVENT">
-				<C:time-range
-					start="{start_utc_str}"
-					end="{end_utc_str}"/>
+				<C:time-range start="{start}" end="{end}"/>
 			</C:comp-filter>
 		</C:comp-filter>
 	</C:filter>
-
 </C:calendar-query>"""
 
-	# CALDAV REPORT
 
-	try:
+def read_slots(calendar: str, viewer: str, start: str, end: str, timeout: int = 30) -> list[dict]:
+	"""The appointments in one mailbox's "personal" calendar, read with the viewer's login (#2479).
 
-		r = requests.request(
-			"REPORT",
-			url,
-			auth=(
-				EMAIL,
-				pw
-			),
-			headers={
-				"Depth": "1",
-				"Content-Type":
-					"application/xml; charset=utf-8",
-			},
-			data=query_xml.encode(
-				"utf-8"
-			),
-			timeout=timeout,
-		)
+	Both are email addresses. SOGo decides what the viewer gets to see, so never pass the owner as
+	`viewer` when somebody else is looking. Not whitelisted: the caller decides who the viewer is.
 
-	except Exception:
+	Each slot has `uid`, `subject`, `start` / `end` (UTC, ISO), `duration_minutes`, `slot`,
+	`description`, `location`, `all_day` with `start_date` / `end_date` (both days included, None
+	for timed ones), `private`, `free` and `cancelled`. Repeats are expanded, see `ics_read`.
 
-		frappe.log_error(
-			frappe.get_traceback(),
-			"Mailcow CalDAV REPORT Request Error"
-		)
+	The whole request takes at most `timeout` seconds (1 to 120).
 
-		frappe.throw(
-			"Could not connect to Mailcow CalDAV."
-		)
+	Raises CalendarNotConnected, CalendarSlow or CalendarUnavailable.
+	"""
+	timeout = min(max(cint(timeout) or 30, 1), 120)
+	range_start, range_end = _utc_moment(start), _utc_moment(end)
+	if (range_end - range_start).days > MAX_SLOT_DAYS:
+		raise CalDAVError(_("Date range too large; max {0} days").format(MAX_SLOT_DAYS))
 
-	# RESPONSE
+	password = dav_password(viewer)
+	if not password:
+		raise CalendarNotConnected(_("Missing DAV password for {0}").format(viewer))
+	base_url = (settings().base_url or "").rstrip("/")
+	if not base_url:
+		raise CalendarUnavailable(_("Mailcow Settings have no Base URL."))
 
-	if r.status_code != 207:
-
-		frappe.log_error(
-			r.text[:5000],
-			"Mailcow CalDAV REPORT Failed"
-		)
-
-		frappe.throw(
-			"Mailcow calendar REPORT failed: "
-			f"{r.status_code}"
-		)
-
-	# XML
-
-	ns = {
-		"D": "DAV:",
-		"C": "urn:ietf:params:xml:ns:caldav",
-	}
-
-	try:
-
-		root = ET.fromstring(
-			r.content
-		)
-
-	except Exception:
-
-		frappe.log_error(
-			frappe.get_traceback(),
-			"Mailcow CalDAV XML Parse Error"
-		)
-
-		frappe.throw(
-			"Invalid XML returned by Mailcow."
-		)
-
-	responses = root.findall(
-		"D:response",
-		ns
+	body = SLOTS_REPORT.format(
+		start=range_start.strftime("%Y%m%dT%H%M%SZ"), end=range_end.strftime("%Y%m%dT%H%M%SZ")
 	)
+	response = _request_within(
+		timeout,
+		"REPORT",
+		f"{base_url}/SOGo/dav/{calendar}/Calendar/personal/",
+		auth=(viewer, password),
+		headers={"Depth": "1", "Content-Type": "application/xml; charset=utf-8"},
+		data=body.encode("utf-8"),
+	)
+	if response.status_code == 401:
+		raise CalendarNotConnected(_("Mailcow no longer accepts the DAV password of {0}").format(viewer))
+	if response.status_code != 207:
+		frappe.log_error(title="Mailcow CalDAV REPORT Failed", message=response.text[:5000])
+		raise CalendarUnavailable(_("Mailcow calendar REPORT failed: {0}").format(response.status_code))
+	return _slots_from_multistatus(response.content, range_start, range_end)
 
-	# COLLECT
 
-	slots = []
+def _utc_moment(value: str) -> datetime:
+	moment = isoparse(value)
+	return pytz.UTC.localize(moment) if moment.tzinfo is None else moment.astimezone(pytz.UTC)
 
-	for resp in responses:
 
-		calendar_data_el = resp.find(
-			"D:propstat/D:prop/C:calendar-data",
-			ns
-		)
+def _request_within(timeout: int, method: str, url: str, **kwargs):
+	"""One request that is over after `timeout` seconds.
 
-		if (
-			calendar_data_el is None
-			or not calendar_data_el.text
-		):
-			continue
+	The timeout of `requests` counts connecting and every single wait for data on its own, so a slow
+	server can take a multiple of it. The request runs in a thread that is left behind instead.
+	"""
+	result = {}
 
+	def run():
 		try:
+			result["response"] = requests.request(method, url, timeout=timeout, **kwargs)
+		except Exception as error:
+			result["error"] = error
 
-			new_slots = (
-				collect_slots_from_ical(
-					calendar_data_el.text
-				)
-			)
-
-			slots.extend(
-				new_slots
-			)
-
-		except Exception:
-
-			frappe.log_error(
-				frappe.get_traceback(),
-				"Mailcow Calendar Event Parsing Error"
-			)
-
-	# DEDUPLICATE
-
-	unique_slots = []
-
-	seen = set()
-
-	for slot in slots:
-
-		key = (
-			slot.get("uid"),
-			slot.get("start"),
-			slot.get("end"),
+	thread = threading.Thread(target=run, daemon=True)
+	thread.start()
+	thread.join(timeout)
+	error = result.get("error")
+	if isinstance(error, requests.Timeout) or not result:
+		raise CalendarSlow(_("Mailcow did not answer within {0} seconds.").format(timeout))
+	if error:
+		# by name: a title over 140 characters makes the logging itself fail
+		frappe.log_error(
+			title="Mailcow CalDAV REPORT Request Error", message=f"{type(error).__name__}: {error}"
 		)
+		raise CalendarUnavailable(_("Could not connect to Mailcow CalDAV."))
+	return result["response"]
 
-		if key in seen:
+
+def _slots_from_multistatus(content: bytes, start: datetime, end: datetime) -> list[dict]:
+	"""Slots of every calendar object in a REPORT answer, each once, in order of time."""
+	try:
+		root = ElementTree.fromstring(content)
+	except ElementTree.ParseError:
+		frappe.log_error(frappe.get_traceback(), "Mailcow CalDAV XML Parse Error")
+		raise CalendarUnavailable(_("Invalid XML returned by Mailcow."))
+
+	site_tz = pytz.timezone(get_site_timezone())
+	slots = {}
+	for data in root.iterfind("D:response/D:propstat/D:prop/C:calendar-data", DAV_NAMESPACES):
+		if not data.text:
 			continue
-
-		seen.add(key)
-
-		unique_slots.append(
-			slot
-		)
-
-	# SORT
-
-	unique_slots.sort(
-		key=lambda item: (
-			item.get("start") or "",
-			item.get("end") or "",
-		)
-	)
-
-	return unique_slots
+		try:
+			found = slots_from_ics(data.text, start, end, site_tz)
+		except Exception:
+			# one unreadable appointment must not hide the others
+			frappe.log_error(frappe.get_traceback(), "Mailcow Calendar Event Parsing Error")
+			continue
+		for slot in found:
+			slots.setdefault((slot["uid"], slot["start"], slot["end"]), slot)
+	return sorted(slots.values(), key=lambda slot: (slot["start"], slot["end"]))

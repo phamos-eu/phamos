@@ -35,6 +35,7 @@
   "personal_cockpit_section",
   "personal_ideas_show_author",
   "personal_ideas_ai_suggestions",
+  "personal_accounting_receipts",
   "personal_chat_channel",
   "project_management_spa_tab",
   "project_management_open_cockpit",
@@ -338,6 +339,13 @@
    "fieldname": "personal_ideas_ai_suggestions",
    "fieldtype": "Check",
    "label": "Suggest Related Ideas with AI"
+  },
+  {
+   "default": "0",
+   "description": "Employees see their own Accounting Receipts in the Personal Cockpit, with the status accounting works with. Off: the page and its data are not available. Turn on only once the privacy questions of phamos/phamos#2295 are answered.",
+   "fieldname": "personal_accounting_receipts",
+   "fieldtype": "Check",
+   "label": "Accounting Receipts in the Personal Cockpit"
   },
   {
    "description": "The Raven channel the Personal Cockpit shows under Chat, for example the Town Square. Everyone who opens it there joins it. Empty: no Chat item.",

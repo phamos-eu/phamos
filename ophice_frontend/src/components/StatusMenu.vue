@@ -1,10 +1,14 @@
 <template>
 	<!--
-		My status (#2053): available, be right back, or away until a time. From my own chip, my
-		timesheet timer comes first (#2101, the `top` slot). Below, two settings (#2448).
+		What is about me, on my own chip: my timesheet timer first (#2101, the `top` slot), my status
+		(#2053: available, be right back, or away until a time), my flag and the chat notifications
+		(#2496, from the old sidebar) and a few settings (#2448).
 	-->
 	<div
-		class="max-h-[calc(100vh-1rem)] w-80 space-y-3 overflow-y-auto rounded-xl border border-outline-gray-2 bg-surface-white p-3 text-sm text-ink-gray-9 shadow-xl"
+		ref="card"
+		class="fixed max-h-[calc(100vh-1rem)] w-80 space-y-3 overflow-y-auto rounded-xl border border-outline-gray-2 bg-surface-white p-3 text-sm text-ink-gray-9 shadow-xl"
+		:class="{ 'pointer-events-none opacity-20': draggingFlag }"
+		:style="place"
 		role="dialog"
 		:aria-label="__('My status')"
 		data-testid="status-menu"
@@ -72,6 +76,47 @@
 				<Button variant="solid" :loading="busy" data-testid="status-save" @click="save">{{ __("Set status") }}</Button>
 			</div>
 		</div>
+		<!-- My flag and the chat notifications (#2496): they take effect at once. -->
+		<div class="-mx-1.5 border-t border-outline-gray-1 pt-2 text-xs text-ink-gray-8" data-testid="status-mine">
+			<!-- My flag (#2130): click it then click the map, or drag it there. -->
+			<button
+				v-if="!flag"
+				type="button"
+				class="flex w-full cursor-grab items-center gap-2 rounded-md px-1.5 py-1 text-left hover:bg-surface-gray-2"
+				draggable="true"
+				:title="__('Plant your flag: click it, then click on the map, or drag it onto the map')"
+				data-testid="flag-button"
+				@click="$emit('flag-place')"
+				@dragstart="onFlagDragStart"
+				@dragend="onFlagDragEnd"
+			>
+				<span class="h-5 w-5 flex-shrink-0"><FlagIcon :color="flagLook.color" :pattern="flagLook.pattern" /></span>
+				<span class="truncate">{{ __("Plant your flag") }}</span>
+			</button>
+			<div
+				v-else
+				class="flex items-center gap-2 px-1.5 py-1"
+				:title="__('Your flag is planted. Drag it on the map to move it; click it for colour, pattern or to take it down.')"
+				data-testid="flag-planted"
+			>
+				<span class="h-5 w-5 flex-shrink-0"><FlagIcon :color="flag.color" :pattern="flag.pattern" /></span>
+				<span class="truncate">{{ __("Your flag is planted") }}</span>
+			</div>
+			<!-- Encounter alert (#2135): asks for browser notifications, mutes chime and notification. -->
+			<button
+				type="button"
+				class="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left hover:bg-surface-gray-2"
+				:title="bellTitle"
+				:aria-pressed="bell === 'on' || bell === 'blocked'"
+				data-testid="encounter-bell"
+				@click="$emit('bell')"
+			>
+				<span class="flex h-5 w-5 flex-shrink-0 items-center justify-center text-ink-gray-7">
+					<FeatherIcon :name="bell === 'muted' ? 'bell-off' : 'bell'" class="h-4 w-4" />
+				</span>
+				<span class="truncate">{{ bellLabel }}</span>
+			</button>
+		</div>
 		<!-- Two settings that lived in the people list until #2448; they take effect at once. -->
 		<div class="space-y-2 border-t border-outline-gray-1 pt-3" data-testid="status-settings">
 			<label class="flex cursor-pointer items-start gap-2 text-xs text-ink-gray-6">
@@ -119,9 +164,10 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, ref, watch } from "vue"
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { Button, FeatherIcon, FormControl } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
+import FlagIcon from "./FlagIcon.vue"
 import { fromLocalInput, myZone, toLocalInput, tomorrowAt } from "../utils/ophiceTime.js"
 
 const props = defineProps({
@@ -137,8 +183,54 @@ const props = defineProps({
 	nameToGuests: { type: Boolean, default: false },
 	/** (on) => void; without it the switch is not shown. */
 	onNameToGuests: { type: Function, default: null },
+	/** Where I clicked my chip, window px: the dialog opens beside it, inside the window */
+	at: { type: Object, default: () => ({ x: 0, y: 0 }) },
+	/** My planted flag (#2130), or null, and how it looks while it is not on the map */
+	flag: { type: Object, default: null },
+	flagLook: { type: Object, default: () => ({ color: "red", pattern: "plain" }) },
+	/** The encounter alert (#2135): "ask", "on", "blocked" or "muted", and its tooltip */
+	bell: { type: String, default: "ask" },
+	bellTitle: { type: String, default: "" },
 })
-const emit = defineEmits(["close", "auto-cockpit", "hide"])
+const emit = defineEmits(["close", "auto-cockpit", "hide", "flag-place", "flag-drag", "bell"])
+
+// Beside my chip and always whole in the window: its height changes with the timer and the status.
+const card = ref(null)
+const height = ref(600)
+let observer = null
+onMounted(() => {
+	if (typeof ResizeObserver === "undefined") return
+	observer = new ResizeObserver(() => (height.value = card.value?.offsetHeight || height.value))
+	observer.observe(card.value)
+})
+onBeforeUnmount(() => observer?.disconnect())
+const place = computed(() => ({
+	left: `max(8px, min(${props.at.x + 12}px, 100vw - 20rem - 16px))`,
+	top: `max(8px, min(${props.at.y + 12}px, 100vh - ${height.value + 8}px))`,
+}))
+
+// Dragging my flag onto the map (#2130): the dialog lets the map below it take the drop. Not before
+// the drag has begun: the browser would cancel it.
+const draggingFlag = ref(false)
+function onFlagDragStart(event) {
+	event.dataTransfer?.setData("text/x-ophice-flag", "1")
+	if (event.dataTransfer) event.dataTransfer.effectAllowed = "move"
+	emit("flag-drag", true)
+	setTimeout(() => (draggingFlag.value = true))
+}
+function onFlagDragEnd() {
+	draggingFlag.value = false
+	emit("flag-drag", false)
+}
+const bellLabel = computed(
+	() =>
+		({
+			ask: __("Allow chat notifications"),
+			on: __("Chat notifications on"),
+			blocked: __("Chat sound on"),
+			muted: __("Chat notifications muted"),
+		})[props.bell]
+)
 
 const options = [
 	{ kind: "", icon: "check-circle", label: __("Available") },
