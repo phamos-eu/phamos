@@ -100,12 +100,19 @@ export function usePeopleCalendars({ call, socket, calendars, days }) {
 	)
 	load()
 
-	/** Ask for (more) access. Throws the server's error. */
+	/** Somebody has my request, asked here or elsewhere on the page. */
+	function markAsked(calendar) {
+		for (const copy of seen.values()) if (copy.row.calendar === calendar) copy.row = { ...copy.row, requested: true }
+	}
+
+	/** Ask for (more) access. False: I decide about this one myself and see it now. Throws the server's error. */
 	async function ask(calendar) {
 		asking.value = calendar
 		try {
-			await call("phamos.api.calendar_access.ask", { calendar })
-			for (const copy of seen.values()) if (copy.row.calendar === calendar) copy.row = { ...copy.row, requested: true }
+			const answer = await call("phamos.api.calendar_access.ask", { calendar })
+			if (answer.requested) markAsked(calendar)
+			else await load()
+			return Boolean(answer.requested)
 		} finally {
 			asking.value = ""
 		}
@@ -117,5 +124,5 @@ export function usePeopleCalendars({ call, socket, calendars, days }) {
 		socket?.off?.(EVENT, onRow)
 	})
 
-	return { rows, daysOff, loading, failed, asking, ask, refresh: () => load({ refresh: true }) }
+	return { rows, daysOff, loading, failed, asking, ask, markAsked, reload: () => load(), refresh: () => load({ refresh: true }) }
 }
