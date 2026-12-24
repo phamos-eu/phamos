@@ -42,9 +42,9 @@
 						type="button"
 						class="flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-md px-1 py-1 text-xs"
 						:class="kind === option.kind ? 'bg-surface-white font-medium text-ink-gray-9 shadow-sm' : 'text-ink-gray-6 hover:text-ink-gray-8'"
-						:aria-pressed="kind === option.kind"
 						:aria-label="`${option.label}: ${option.approached}`"
 						:title="option.approached"
+						:aria-pressed="kind === option.kind"
 						:data-testid="`status-${option.kind || 'available'}`"
 						@click="choose(option.kind)"
 					>
