@@ -401,7 +401,7 @@ const panelHeight = computed(() =>
 	props.floatTarget ? floatSize.h : isDocked.value ? corner.value.height || corner.value.maxHeight : props.meeting ? size.h : 2000
 )
 const wide = computed(() => {
-	// Docked, it is as narrow as the right sidebar: always tall.
+	// Docked, it is as narrow as a folded strip: always tall.
 	if (!props.meeting || isDocked.value) return false
 	const w = props.floatTarget ? floatSize.w : size.w
 	const h = props.floatTarget ? floatSize.h : size.h
