@@ -152,6 +152,13 @@ class TestCalendarEdit(CalendarTestCase):
 			self._create(attendees=["stranger@example.com"], notify=1)
 		self.assertEqual(self._writes(), [])
 
+	def test_something_other_than_a_list_of_attendees_is_refused(self):
+		for attendees in ("5", '"ben"', '{"a": 1}', "[[1]]", "[", 5, [{"a": 1}]):
+			with self.subTest(attendees):
+				with self.assertRaisesRegex(frappe.ValidationError, "list of people is not valid"):
+					self._create(attendees=attendees, notify=1)
+		self.assertEqual(self._writes(), [])
+
 	def test_sent_twice_it_is_made_once(self):
 		key = str(uuid.uuid4())
 		self.assertEqual(self._create(key), self._create(key))

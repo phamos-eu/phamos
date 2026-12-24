@@ -179,7 +179,7 @@ def create_appointment(key: str, values: str | dict, attendees: str | list | Non
 		values = _clean(values)
 		if not {"title", "start"} <= values.keys():
 			frappe.throw(_("An appointment needs a title and a time."))
-		people = _colleagues_among(frappe.parse_json(attendees) or [])
+		people = _colleagues_among(list_of_people(attendees))
 		if len(people) != cint(notify):
 			return {"ask": len(people)}
 		event = frappe.new_doc("Event")
@@ -357,13 +357,24 @@ def _for_ics(changes: dict) -> dict:
 	return {**changes, **{key: site_tz.localize(changes[key]) for key in ("start", "end")}}
 
 
-def _colleagues_among(users: list) -> list[str]:
+def list_of_people(sent: str | list | None) -> list[str]:
+	"""User ids or mailboxes as the page sent them, a list or its JSON. Anything else is refused."""
+	try:
+		people = frappe.parse_json(sent) if sent else []
+	except ValueError:
+		people = None
+	if not isinstance(people, list) or not all(isinstance(person, str) for person in people):
+		frappe.throw(_("This list of people is not valid."))
+	return people
+
+
+def _colleagues_among(users: list[str]) -> list[str]:
 	from phamos.api.calendar_access import _colleagues  # it needs this module too
 
 	if not users:
 		return []
 	known = {row.calendar for row in _colleagues()}
-	wanted = [user for user in dict.fromkeys(str(user) for user in users) if user != frappe.session.user]
+	wanted = [user for user in dict.fromkeys(users) if user != frappe.session.user]
 	if not set(wanted) <= known:
 		frappe.throw(_("Only colleagues can be invited here."))
 	return wanted

@@ -3,6 +3,7 @@
 		The calendars of the people selected (#2481), over the map: their week, or one day with a column
 		each from four people on. Dragged by its top, resized at its edges, and it keeps its place. While
 		it is open a click on a chip shows that person's calendar here, ⌘/Ctrl-click adds one.
+		With the calendar of a team or department (#2482), "Show members" adds its people.
 	-->
 	<section
 		ref="box"
@@ -29,16 +30,29 @@
 					<PersonLabel
 						:person="person"
 						:asking="others.asking.value"
-						:removable="people.length > 1"
+						:removable="everyone.length > 1"
 						@ask="askFor(person)"
-						@remove="emit('remove', person.id)"
+						@remove="remove(person)"
 					/>
 				</li>
 			</ul>
-			<span v-else class="min-w-0 flex-1 truncate text-sm font-medium" :title="people.map((p) => p.full_name).join(', ')">
-				{{ __("{0} people", [people.length]) }}
-				<span v-if="more" class="font-normal text-ink-gray-6">· {{ __("{0} people at most", [MAX_PEOPLE]) }}</span>
+			<span v-else class="min-w-0 flex-1 truncate text-sm font-medium" :title="everyone.map((p) => p.full_name).join(', ')">
+				{{ group ? __("{0} calendars", [everyone.length]) : __("{0} people", [everyone.length]) }}
+				<span v-if="more || members.more.value" class="font-normal text-ink-gray-6">· {{ __("{0} people at most", [MAX_PEOPLE]) }}</span>
 			</span>
+			<span v-if="members.hidden.value" class="truncate text-xs text-ink-gray-6" :title="__('Only people you have met')" data-testid="members-met">
+				{{ __("Only people you have met") }}
+			</span>
+			<label v-if="group" class="flex flex-none cursor-pointer items-center gap-1.5 text-sm">
+				<input
+					type="checkbox"
+					class="rounded-sm border-outline-gray-4 bg-surface-white"
+					:checked="members.on.value"
+					data-testid="show-members"
+					@change="members.toggle($event.target.checked)"
+				/>
+				{{ __("Show members") }}
+			</label>
 			<label class="flex flex-none cursor-pointer items-center gap-1.5 text-sm">
 				<input v-model="showMine" type="checkbox" class="rounded-sm border-outline-gray-4 bg-surface-white" data-testid="show-mine" />
 				{{ __("Show mine") }}
@@ -65,7 +79,7 @@
 				:legend="false"
 				:days-off="others.daysOff.value"
 				:asking="others.asking.value"
-				:removable="people.length > 1"
+				:removable="everyone.length > 1"
 				:reason="reason"
 				:updated-at="oldestUpdate([showMine ? mine.page.value.updatedAt : '', ...others.rows.value.map((row) => row.updated_at)])"
 				:sogo-url="mine.page.value.sogoUrl"
@@ -77,7 +91,7 @@
 				@refresh="refresh"
 				@connect="connect"
 				@ask="askFor"
-				@remove="(person) => emit('remove', person.id)"
+				@remove="remove"
 			/>
 		</div>
 		<WindowEdges @start="startResize" />
@@ -98,10 +112,11 @@ import { toIso } from "@spa/configurator/weeks.js"
 import { todayIsoInUserTz } from "@spa/utils/datetime.js"
 import { __ } from "@spa/utils/i18n.js"
 import { notify } from "@spa/utils/notify.js"
+import { useGroupMembers } from "../composables/useGroupMembers.js"
 import { useMovable } from "../composables/useMovable.js"
 
 const props = defineProps({
-	/** [{ user, full_name, user_image }], one or more, without guests */
+	/** [{ user, full_name, user_image }], one or more, without guests; a team or department has `group` */
 	people: { type: Array, required: true },
 	/** more are selected than fit */
 	more: { type: Boolean, default: false },
@@ -141,6 +156,14 @@ watch(showMine, (on) => {
 	}
 })
 
+const members = useGroupMembers({ call, people: () => props.people, onError: failed })
+const { group, everyone } = members
+/** Somebody can be both: clicked on the map and a member. */
+function remove(person) {
+	members.remove(person.id)
+	if (props.people.some((other) => other.user === person.id)) emit("remove", person.id)
+}
+
 const mine = useMyCalendar({
 	call,
 	day,
@@ -152,11 +175,11 @@ const mine = useMyCalendar({
 const others = usePeopleCalendars({
 	call,
 	socket: getCurrentInstance()?.appContext.config.globalProperties.$socket,
-	calendars: computed(() => props.people.map((person) => person.user)),
+	calendars: computed(() => everyone.value.map((person) => person.user)),
 	days: mine.week,
 })
 const shown = computed(() => {
-	const known = new Map(props.people.map((person) => [person.user, person]))
+	const known = new Map(everyone.value.map((person) => [person.user, person]))
 	const rows = others.rows.value.map((row) => ({
 		...row,
 		full_name: row.full_name || known.get(row.calendar)?.full_name || "",
@@ -201,8 +224,11 @@ async function askFor(person) {
 	try {
 		await others.ask(person.id)
 	} catch (e) {
-		notify.error(__("That did not work"), e?.messages?.[0] || "")
+		failed(e)
 	}
+}
+function failed(e) {
+	notify.error(__("That did not work"), e?.messages?.[0] || "")
 }
 
 const calendar = ref(null)
