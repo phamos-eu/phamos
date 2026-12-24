@@ -3739,10 +3739,9 @@ function cellFromPoint(clientX, clientY) {
 	return cellAt(x, y, me.value.cols, me.value.rows)
 }
 
-/** My flag is being dragged out of my chip's dialog; the dialog goes when it is let go. */
+/** My flag is being dragged out of my chip's dialog; the dialog goes when the flag is planted. */
 function onFlagDrag(on) {
 	draggingFlag.value = on
-	if (!on) statusOpen.value = false
 }
 function startFlagPlacing() {
 	statusOpen.value = false
@@ -3774,7 +3773,8 @@ function onFlagDrop(event) {
 	onFlagDrag(false)
 	placingFlag.value = false
 	flagAim.value = null
-	plantFlag(cellFromPoint(event.clientX, event.clientY))
+	// Refused, or the drag was cancelled: the dialog stays, to try again from there.
+	if (plantFlag(cellFromPoint(event.clientX, event.clientY))) statusOpen.value = false
 }
 
 function upsertFlag(flag) {
@@ -3798,17 +3798,19 @@ async function saveFlag(args, { thump = false, previous = null } = {}) {
 	}
 }
 
+// True when the spot is free and the flag stands there.
 function plantFlag(cell) {
-	if (!cell || !me.value) return
+	if (!cell || !me.value) return false
 	const why = flagBlocked(cell, { areas: areas.value, flags: flags.value, user: me.value.user })
 	if (why) {
 		toast({ title: why === "area" ? __("A flag can't stand inside an area.") : __("There is already a flag on this spot."), icon: "alert-circle" })
-		return
+		return false
 	}
 	// Planted where it lands right away; the server's answer (or its refusal) follows.
 	const previous = myFlag.value || null
 	upsertFlag({ ...(myFlag.value || flagLook.value), user: me.value.user, full_name: me.value.full_name, ...cell })
 	saveFlag({ x: cell.x, y: cell.y }, { thump: true, previous })
+	return true
 }
 
 function moveFlag(cell) {
