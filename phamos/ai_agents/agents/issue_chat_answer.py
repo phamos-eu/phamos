@@ -458,7 +458,9 @@ def build_prompt(issue, message, asker, has_image, playbook=""):
 	from phamos.ai_agents import runner
 
 	last_brief = frappe.db.get_value(runner.RUN_DOCTYPE, {"reference_doctype": "Issue", "reference_name": issue.name,
-		"status": "Completed", "trigger": ("!=", CHAT_TRIGGER)}, "summary", order_by="creation desc")
+		# not what another AI user logged it did (#2317): that is no brief of this assistant
+		"status": "Completed", "trigger": ("not in", (CHAT_TRIGGER, runner.EXTERNAL_TRIGGER))}, "summary",
+		order_by="creation desc")
 	from phamos.ai_agents.agents import issue_chat_fields
 	from phamos.ai_agents.agents import issue_context
 

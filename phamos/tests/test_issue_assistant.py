@@ -1741,6 +1741,16 @@ class TestChatContext(IssueAssistantTestCase):
 		self.assertIn(related.name, prompt)
 		self.assertIn('"related_issues"', prompt)
 
+	def test_brief_in_the_prompt_is_the_assistants_own(self):
+		# an action another AI user logged later (External, #2317) is not this assistant's last brief
+		frappe.db.set_value("Customer", CUSTOMER, setup.AI_ALLOWED_FIELD, 1)
+		doc, channel, brief = self.issue_with_brief(customer=CUSTOMER)
+		frappe.set_user(self.assistant)
+		runner.log_external_action(doc.name, "Logged by another AI user")
+		frappe.set_user("Administrator")
+		message = self.reply_in_thread(brief, "what did you find?")
+		self.assertNotIn("Logged by another AI user", self.chat.build_prompt(doc, message, self.CHAT_USER, False))
+
 	def test_linked_records_of_another_customer_stay_out(self):
 		doc, channel, brief = self.issue_with_brief(customer=CUSTOMER)
 		foreign = frappe.get_doc({"doctype": "Project", "project_name": "Context Foreign Project", "status": "Open",

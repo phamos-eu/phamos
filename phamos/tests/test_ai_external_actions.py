@@ -16,18 +16,15 @@ SUPPORT_USER = "external-actions-support@example.com"
 
 
 class TestExternalActions(FrappeTestCase):
-	@classmethod
-	def setUpClass(cls):
-		super().setUpClass()
+	# per test, not per class: tearDown rolls it back, so nothing stays on the site the tests run on
+	def setUp(self):
 		frappe.set_user("Administrator")
 		setup.after_migrate()
-		cls.ai_user = frappe.db.get_value("AI Agent", setup.ASSISTANT_NAME, "user")
+		self.ai_user = frappe.db.get_value("AI Agent", setup.ASSISTANT_NAME, "user")
 		if not frappe.db.exists("User", SUPPORT_USER):
-			frappe.get_doc({"doctype": "User", "email": SUPPORT_USER, "first_name": "Support",
-				"user_type": "System User", "send_welcome_email": 0}).insert(ignore_permissions=True)
-		frappe.get_doc("User", SUPPORT_USER).add_roles("Support Team")
-		# kept for every test: tearDown rolls back what a test does, not the setup all of them need
-		frappe.db.commit()  # nosemgrep
+			frappe.get_doc({"doctype": "User", "email": SUPPORT_USER, "first_name": "Support Colleague",
+				"user_type": "System User", "send_welcome_email": 0,
+				"roles": [{"role": "Support Team"}]}).insert(ignore_permissions=True)
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
@@ -81,6 +78,26 @@ class TestExternalActions(FrappeTestCase):
 			("External", "Completed", "Marked as duplicate of ISS-1"))
 		with patch.object(assistant, "is_desk_user", return_value=False):  # e.g. the reporter on the portal
 			self.assertEqual(assistant.get_assistant_status(doc.name)["action"], "")
+
+	def test_status_line_names_whom_the_ai_user_claims_asked(self):
+		doc = self.issue()
+		frappe.set_user(self.ai_user)
+		runner.log_external_action(doc.name, "Closed it", asked_by=SUPPORT_USER)
+		frappe.set_user(SUPPORT_USER)  # the person named sees it and can object
+		self.assertEqual(assistant.get_assistant_status(doc.name)["asked_by"], "Support Colleague")
+		with patch.object(assistant, "is_desk_user", return_value=False):
+			self.assertEqual(assistant.get_assistant_status(doc.name)["asked_by"], "")
+		frappe.set_user(self.ai_user)
+		runner.log_external_action(doc.name, "Set the priority")  # on its own: nobody is named
+		self.assertEqual(assistant.get_assistant_status(doc.name)["asked_by"], "")
+
+	def test_run_result_gives_the_action_to_staff_only(self):
+		doc = self.issue()
+		frappe.set_user(self.ai_user)
+		name = runner.log_external_action(doc.name, "Closed it")
+		self.assertEqual(assistant.get_run_result(name)["summary"], "Closed it")
+		with patch.object(assistant, "is_desk_user", return_value=False):  # e.g. the reporter on the portal
+			self.assertEqual(assistant.get_run_result(name)["summary"], "")
 
 	def test_agent_run_in_progress_or_failed_stays_visible(self):
 		doc = self.issue()

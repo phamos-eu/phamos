@@ -49,9 +49,12 @@ function phamos_show_issue_assistant_status(frm) {
 					? __("Issue Assistant: failed {0}: {1}", [when(s.finished_at), frappe.utils.escape_html(s.error)])
 					: __("Issue Assistant: failed {0}.", [when(s.finished_at)]), "red"],
 			};
-			// an action an AI user logged itself (#2317): say what it did
+			// an action an AI user logged itself (#2317): say what it did, and whom it named as asking
 			if (s.trigger === "External" && s.action) {
-				return frm.set_intro(__("AI assistant, {0}: {1}", [when(s.finished_at), frappe.utils.escape_html(s.action)]), "green");
+				const action = frappe.utils.escape_html(s.action);
+				return frm.set_intro(s.asked_by
+					? __("AI assistant, {0}, says {1} asked for it: {2}", [when(s.finished_at), frappe.utils.escape_html(s.asked_by), action])
+					: __("AI assistant, {0}: {1}", [when(s.finished_at), action]), "green");
 			}
 			const [text, color] = lines[s.status] || [__("Issue Assistant: {0}", [s.status]), "blue"];
 			frm.set_intro(text, color);

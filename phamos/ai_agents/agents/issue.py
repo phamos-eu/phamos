@@ -489,10 +489,12 @@ def get_run_result(run):
 
 	row = frappe.db.get_value(runner.RUN_DOCTYPE, run,
 		["name", "reference_doctype", "reference_name", "status", "summary", "error", "manual_override",
-			"analysis"], as_dict=True)
+			"analysis", "trigger"], as_dict=True)
 	if not row or row.reference_doctype != "Issue":
 		frappe.throw(_("AI Agent Run {0} not found.").format(run), frappe.DoesNotExistError)
 	frappe.get_doc("Issue", row.reference_name).check_permission("read")
+	if row.pop("trigger") == runner.EXTERNAL_TRIGGER and not is_desk_user(frappe.session.user):
+		row["summary"] = ""  # a logged action is for staff only, as in get_assistant_status (#2317)
 	analysis = frappe.parse_json(row.pop("analysis") or "{}") or {}
 	row["assigned"] = analysis.get("assigned") or []
 	return row
@@ -508,7 +510,8 @@ def get_assistant_status(issue):
 	frappe.get_doc("Issue", issue).check_permission("read")
 	# no agent filter: runner.get_agent gives one agent per doctype, so every run on an Issue is the assistant's
 	# (as in runner.latest_run); a renamed or replaced agent's runs still count
-	fields = ["name", "status", "trigger", "summary", "creation", "started_at", "finished_at", "error"]
+	fields = ["name", "status", "trigger", "summary", "creation", "started_at", "finished_at", "error", "owner",
+		"triggered_by"]
 	row = frappe.db.get_value(runner.RUN_DOCTYPE, {"reference_doctype": "Issue", "reference_name": issue,
 		"trigger": ("!=", "Chat")}, fields, as_dict=True, order_by="creation desc")
 	if not row:
@@ -520,11 +523,14 @@ def get_assistant_status(issue):
 		if own and own.status in ("Queued", "Running", "Failed"):
 			row = own
 	staff = is_desk_user(frappe.session.user)
+	logged = row.trigger == runner.EXTERNAL_TRIGGER and staff
 	return {"run": row.name, "status": row.status, "queued_at": str(row.creation or ""),
 		"started_at": str(row.started_at or ""), "finished_at": str(row.finished_at or ""),
 		"trigger": row.trigger,
 		# what an AI user logged it did (#2317); staff only, like the reason below
-		"action": (row.summary or "")[:200] if row.trigger == runner.EXTERNAL_TRIGGER and staff else "",
+		"action": (row.summary or "")[:200] if logged else "",
+		# whom it named as asking: nobody checked that, so colleagues see the claim and can object
+		"asked_by": frappe.utils.get_fullname(row.triggered_by) if logged and row.triggered_by != row.owner else "",
 		# the reason only for staff: portal users could call this too, and errors may name internals
 		"error": (row.error or "")[:200] if row.status == "Failed" and staff else ""}
 

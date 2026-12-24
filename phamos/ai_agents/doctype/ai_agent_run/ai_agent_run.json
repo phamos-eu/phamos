@@ -107,6 +107,7 @@
    "description": "Fill Empty never replaces values that are already set."
   },
   {
+   "description": "Trigger External: whom the AI user named as asking, not checked. The AI user itself created this run.",
    "fieldname": "triggered_by",
    "fieldtype": "Link",
    "label": "Triggered By",

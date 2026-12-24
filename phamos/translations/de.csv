@@ -4588,7 +4588,10 @@ External,Extern
 Only AI users can log their actions.,Nur KI-Benutzer können ihre Aktionen protokollieren.
 Say what was done.,"Geben Sie an, was getan wurde."
 Raven message {0} not found.,Raven-Nachricht {0} nicht gefunden.
+User {0} not found.,Benutzer {0} nicht gefunden.
 "AI assistant, {0}: {1}","KI-Assistent, {0}: {1}"
+"AI assistant, {0}, says {1} asked for it: {2}","KI-Assistent, {0}, nennt {1} als Auftraggeber: {2}"
+"Trigger External: whom the AI user named as asking, not checked. The AI user itself created this run.","Auslöser Extern: wen der KI-Benutzer als Auftraggeber genannt hat, ungeprüft. Erstellt hat diesen Lauf der KI-Benutzer selbst."
 AI assistant: {0},KI-Assistent: {0}
 No questions answered yet.,Noch keine Fragen beantwortet.
 Not answered,Nicht beantwortet
