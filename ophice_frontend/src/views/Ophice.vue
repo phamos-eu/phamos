@@ -15,7 +15,7 @@
 
 		<!-- Search: people, spaces, meeting areas, flags and meeting points by name. Not in a
 		     meeting's tiles: the chat has the top left there. -->
-		<MapSearch v-if="me && !inTiles" ref="mapSearch" @pick="onSearchPick" @moved="cardInsets.measure()" />
+		<MapSearch v-if="me && !inTiles" ref="mapSearch" :behind="bubbleList.some(isCallBubble)" @pick="onSearchPick" @moved="cardInsets.measure()" />
 		<!-- The stage has no z-index on purpose (#2447): its cards stack with the sidebars by the
 		     layer scale, not inside the map's layer. -->
 		<div
