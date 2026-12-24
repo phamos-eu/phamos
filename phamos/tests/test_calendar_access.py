@@ -5,12 +5,10 @@
 
 import json
 import time
-from contextlib import contextmanager
-from types import SimpleNamespace
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+import requests
 from frappe.utils import add_days, now_datetime
 
 from phamos.api import calendar_access as access
@@ -19,124 +17,31 @@ from phamos.mailcow_integration.caldav import sharing, slot_cache, sync_event
 from phamos.mailcow_integration.caldav.client import (
 	CalendarNotConnected,
 	CalendarNotShared,
+	CalendarSlow,
 	CalendarUnavailable,
+	SharingUnclear,
 )
-from phamos.tests.fake_sogo import EVERYONE, MAILCOW_DEFAULT, FakeSogo, ics
+from phamos.tests.calendar_case import (
+	ANNA,
+	BEN,
+	BUSY,
+	CARLA,
+	DILAN,
+	IN_FULL,
+	PEOPLE,
+	WEEK,
+	CalendarCase,
+	_connect,
+)
+from phamos.tests.fake_sogo import EVERYONE, MAILCOW_DEFAULT
 
 
-ANNA, BEN, CARLA = (f"cal-access-{name}@example.com" for name in ("anna", "ben", "carla"))
-DILAN = "cal-access-dilan@example.com"  # works here, but has not connected a calendar
-PEOPLE = (ANNA, BEN, CARLA, DILAN)
-WEEK = ("2026-12-07T00:00:00+00:00", "2026-12-14T00:00:00+00:00")
-CALDAV = "phamos.mailcow_integration.caldav"
-IN_FULL = ["PublicViewer", "ConfidentialDAndTViewer", "PrivateDAndTViewer"]
-BUSY = ["PublicDAndTViewer", "ConfidentialDAndTViewer", "PrivateDAndTViewer"]
-
-
-def _ensure_person(email):
-	if not frappe.db.exists("User", email):
-		name = email.split("@")[0].rpartition("-")[2].title()
-		frappe.get_doc(
-			{
-				"doctype": "User",
-				"email": email,
-				"first_name": name,
-				"last_name": "Access",
-				"send_welcome_email": 0,
-			}
-		).insert(ignore_permissions=True)
-		frappe.get_doc("User", email).add_roles("Employee")
-	if not frappe.db.exists("Employee", {"user_id": email}):
-		employee = frappe.get_doc(
-			{"doctype": "Employee", "first_name": email, "user_id": email, "status": "Active"}
-		)
-		# only the link between user and employee matters here
-		employee.name = f"TEST-{email}"
-		employee.db_insert()
-
-
-def _connect(email):
-	frappe.db.delete(access.CONNECTION, {"user": email})
-	frappe.get_doc({"doctype": access.CONNECTION, "user": email, "dav_password": f"pw-{email}"}).insert(
-		ignore_permissions=True
-	)
-
-
-class TestCalendarAccess(FrappeTestCase):
-	@classmethod
-	def setUpClass(cls):
-		super().setUpClass()
-		# once for all tests, making users is slow; FrappeTestCase rolls the class back at the end
-		for person in PEOPLE:
-			_ensure_person(person)
-
+class TestCalendarAccess(CalendarCase):
 	def setUp(self):
-		frappe.set_user("Administrator")
-		frappe.db.savepoint("before_test")
-		# on a site with real people nobody but the four counts, and no saved login is read
-		frappe.db.delete(access.CONNECTION)
-		frappe.db.delete(access.SHARE)
-		frappe.db.delete(access.REQUEST)
-		self.sogo = FakeSogo().start()
-		self.addCleanup(self.sogo.stop)
-		for person in PEOPLE:
-			self.sogo.add_user(person, f"pw-{person}")
-			if person != DILAN:
-				_connect(person)
-		for klass in ("PUBLIC", "CONFIDENTIAL", "PRIVATE"):
-			self._appointment(
-				BEN, klass, f"{klass} title", f"CLASS:{klass}", "LOCATION:Room 1", "DESCRIPTION:Notes"
-			)
-		settings = SimpleNamespace(base_url=self.sogo.url)
-		for patcher in (
-			patch(f"{CALDAV}.sync_event.settings", lambda: settings),
-			patch(f"{CALDAV}.sharing.settings", lambda: settings),
-			patch.object(access, "_sogo_url", lambda mailbox: f"{self.sogo.url}/{mailbox}"),
-		):
-			patcher.start()
-			self.addCleanup(patcher.stop)
-		self._switch(1)
-		self._forget()
-		self.addCleanup(self._forget)
-
-	def tearDown(self):
-		frappe.set_user("Administrator")
-		frappe.db.rollback(save_point="before_test")
-		frappe.clear_document_cache("Mailcow Settings")
-		for person in PEOPLE:
-			frappe.clear_cache(user=person)  # roles added in a test
-
-	def _forget(self):
-		for person in PEOPLE:
-			slot_cache.invalidate(person)
-
-	def _switch(self, on):
-		frappe.db.set_single_value("Mailcow Settings", "show_colleagues_calendars", on)
-
-	def _appointment(self, owner, uid, title, *lines):
-		self.sogo.put(owner, ics(uid, "20261208T080000Z", "20261208T090000Z", title, *lines))
-
-	@contextmanager
-	def _as(self, user):
-		before = frappe.session.user
-		frappe.set_user(user)
-		try:
-			yield
-		finally:
-			frappe.set_user(before)
-
-	def _titles(self, viewer=ANNA, calendar=BEN):
-		with self._as(viewer):
-			return sorted(slot["subject"] or "Busy" for slot in slot_cache.get_slots(calendar, *WEEK))
-
-	def _ask(self, person=ANNA, calendar=BEN, **values):
-		with self._as(person):
-			access.ask(calendar, **values)
-		return frappe.db.get_value(access.REQUEST, {"calendar": calendar, "requested_by": person}, "name")
-
-	def _decide(self, request, decision, person=BEN):
-		with self._as(person):
-			return access.decide(request, decision)
+		super().setUp()
+		patcher = patch.object(access, "SETTLE_AFTER", 0)
+		patcher.start()
+		self.addCleanup(patcher.stop)
 
 	def _shares(self, person=BEN):
 		with self._as(person):
@@ -332,6 +237,102 @@ class TestCalendarAccess(FrappeTestCase):
 			# the fake, like SOGo, refuses a share of the owner with themselves
 			self.assertRaises(sharing.SharingRefused, sharing.set_roles, BEN, [BEN], BUSY)
 		self.assertTrue(log.call_args.kwargs["defer_insert"])
+
+	# --- changes that SOGo did not answer (#2481) ---------------------------------------------
+
+	def _unclear(self, change, person=BEN):
+		"""Make a change whose answer doesn't come in time, although SOGo makes it a little later.
+		Returns the job that settles it."""
+		set_roles = sharing.set_roles
+
+		def slowly(*args):
+			self.sogo.delays[person] = 0.6
+			with patch.object(sharing, "TIMEOUT", 0.2):
+				set_roles(*args)
+
+		frappe.db.savepoint("click")
+		with patch.object(sharing, "set_roles", slowly), patch.object(frappe, "enqueue") as enqueue:
+			with self.assertRaisesRegex(SharingUnclear, "unclear whether"), self._as(person):
+				change()
+		frappe.db.rollback(save_point="click")  # what the end of a failed web request does
+		time.sleep(0.6)
+		self.sogo.delays.clear()
+		(job,) = enqueue.call_args_list
+		self.assertNotIn("enqueue_after_commit", job.kwargs)  # there is no commit
+		return lambda: access.settle_unclear_share(
+			**{key: job.kwargs[key] for key in ("calendar", "people", "access", "purpose")}
+		)
+
+	def test_an_approval_without_an_answer_is_unclear_and_not_done(self):
+		request = self._ask()
+		settle = self._unclear(lambda: access.decide(request, "details"))
+		self.assertEqual(frappe.db.get_value(access.REQUEST, request, "status"), "Requested")
+		self.assertEqual(self._notifications(ANNA), [])
+		self.assertEqual(self._shares()[ANNA][0], "details", "the list shows what SOGo has")
+		settle()
+		self.assertEqual(self._shares(), {ANNA: ("details", "request")})
+		self.assertEqual(self._decide(request, "details")["status"], "Approved")
+		with self._as(BEN):
+			self.assertEqual(access.withdraw(ANNA), {"share": None})
+
+	def test_a_withdrawal_without_an_answer_leaves_no_copy(self):
+		self._decide(self._ask(), "details")
+		self._titles()
+		settle = self._unclear(lambda: access.withdraw(ANNA))
+		with self.assertRaises(CalendarNotShared):
+			self._titles()
+		settle()
+		self.assertEqual(self._shares(), {})
+
+	def test_busy_times_without_an_answer_can_be_turned_off_again(self):
+		settle = self._unclear(lambda: access.share_busy_times(1))
+		settle()
+		self.assertEqual({set_by for _level, set_by in self._shares().values()}, {"busy_times"})
+		self._busy_times(1)
+		self.assertEqual(self._busy_times(0)["shares"], [])
+
+	def test_a_change_that_never_arrived_leaves_the_share_as_it_was(self):
+		self._decide(self._ask(), "details")
+		post = sharing._post
+
+		def broken(session, url, auth, command, timeout):
+			if "set-roles" in command:
+				raise requests.ConnectionError("broken")
+			return post(session, url, auth, command, timeout)
+
+		with (
+			patch.object(sharing, "_post", broken),
+			patch.object(frappe, "enqueue") as enqueue,
+			self._as(BEN),
+		):
+			self.assertRaises(SharingUnclear, access.withdraw, ANNA)
+		job = enqueue.call_args.kwargs
+		access.settle_unclear_share(job["calendar"], job["people"], job["access"], job["purpose"])
+		self.assertEqual(self._shares(), {ANNA: ("details", "request")})
+		with self._as(BEN):
+			self.assertEqual(access.withdraw(ANNA), {"share": None})
+
+	def test_the_job_survives_a_mailcow_that_is_down(self):
+		self.sogo.down = True
+		access.settle_unclear_share(BEN, [ANNA], "details", access.FOR_REQUEST)
+		self.assertEqual(frappe.db.count(access.SHARE), 0)
+
+	def test_a_sharing_request_really_ends_at_the_timeout(self):
+		self.sogo.share(BEN, ANNA, *IN_FULL)
+		self.sogo.drip = 0.1  # every piece comes in time, all of them would take minutes
+		self.sogo.drip_headers = True
+		calls = (
+			(CalendarSlow, lambda: sharing.list_shares(BEN)),
+			(CalendarSlow, lambda: sharing.read_roles(BEN, [ANNA])),
+			(SharingUnclear, lambda: sharing.set_roles(BEN, [ANNA], ())),
+		)
+		for error, call in calls:
+			self.sogo.cut_off.clear()
+			before = time.monotonic()
+			with patch.object(sharing, "TIMEOUT", 0.4), self.assertRaises(error):
+				call()
+			self.assertLess(time.monotonic() - before, 1.5)
+			self.assertTrue(self.sogo.cut_off.wait(2), "the request itself has ended too")
 
 	def test_the_owners_login_that_no_longer_works_says_so(self):
 		request = self._ask()

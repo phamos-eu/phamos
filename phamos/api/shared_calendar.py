@@ -12,7 +12,8 @@ that is in Mailcow already is changed there, in its own calendar object and only
 it since it was read; its Event, if there is one, is brought in line in the same step. Whether an
 appointment is mine to change is decided here for each call, never taken from the browser.
 
-Who may see whose calendar, and asking for it, is in `calendar_access` (#2480).
+Who may see whose calendar, and asking for it, is in `calendar_access` (#2480). Several people's
+calendars at once are read by `people_calendars` (#2481).
 """
 
 from __future__ import annotations
@@ -41,6 +42,7 @@ from phamos.mailcow_integration.caldav.ics import html_to_text
 from phamos.mailcow_integration.caldav.ics_change import change_appointment as change_ics
 from phamos.mailcow_integration.caldav.ics_read import expand, overlaps, slots_from_ics
 from phamos.mailcow_integration.caldav.sync_event import (
+	MAX_PLACE,
 	PRIVATE_FIELD,
 	_event_recurrence_rule,
 	find_appointment,
@@ -89,7 +91,6 @@ READ_ONLY = {
 # Not allowed in XML: with one of them in a title, SOGo's answers about the whole calendar can't be read
 CONTROL_CHARACTERS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 # Event.location is a Data field
-MAX_PLACE = 140
 
 
 @frappe.whitelist()
@@ -113,15 +114,7 @@ def get_my_calendar(start: str, end: str, refresh: int = 0) -> dict:
 		Times are in the site's time zone, like every Frappe datetime.
 	"""
 	_only_cockpit_users()
-	first, last = getdate(start), getdate(end)
-	days = (last - first).days + 1
-	if not 1 <= days <= MAX_DAYS:
-		frappe.throw(_("Please ask for 1 to {0} days.").format(MAX_DAYS))
-
-	user_tz = _user_timezone()
-	range_start = user_tz.localize(datetime.combine(first, time.min))
-	range_end = user_tz.localize(datetime.combine(last + timedelta(days=1), time.min))
-
+	range_start, range_end = day_range(getdate(start), getdate(end))
 	mailbox = _my_mailbox()
 	slots, read_at, reason = _mailcow_slots(mailbox, range_start, range_end, refresh=cint(refresh))
 	entries = _merge(slots, range_start, range_end, mailbox, available=not reason)
@@ -533,6 +526,17 @@ def _sharing(mailbox: str | None) -> dict | None:
 	if not mailbox or not calendar_access.is_switched_on():
 		return None
 	return {"requests": calendar_access.count_open_requests()}
+
+
+def day_range(first, last) -> tuple[datetime, datetime]:
+	"""These days (dates, both included) as moments in the session user's time zone."""
+	if not 1 <= (last - first).days + 1 <= MAX_DAYS:
+		frappe.throw(_("Please ask for 1 to {0} days.").format(MAX_DAYS))
+	user_tz = _user_timezone()
+	return (
+		user_tz.localize(datetime.combine(first, time.min)),
+		user_tz.localize(datetime.combine(last + timedelta(days=1), time.min)),
+	)
 
 
 def _user_timezone():

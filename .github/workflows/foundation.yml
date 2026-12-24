@@ -215,7 +215,7 @@ jobs:
         done
 
         echo "Running My Calendar tests..."
-        for module in test_shared_calendar test_calendar_edit test_calendar_access test_fake_sogo test_mailcow_sync_event; do
+        for module in test_shared_calendar test_calendar_edit test_calendar_access test_people_calendars test_fake_sogo test_mailcow_sync_event; do
           bench --site test.localhost run-tests --app phamos --module phamos.tests.$module
         done
 

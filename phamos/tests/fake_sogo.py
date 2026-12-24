@@ -23,12 +23,14 @@ In a test:
 		... Mailcow Settings.base_url = sogo.url ...
 		sogo.delay = 9      # answers slowly
 		sogo.down = True    # answers 503
+		sogo.delays["anna@example.com"] = 9     # only this mailbox is slow
 
 As a server, with made-up people and appointments around today (state survives a restart):
 
 	python phamos/tests/fake_sogo.py --port 8022 --state /path/to/state.json --demo
 
 	curl 'http://127.0.0.1:8022/fake?delay=9'     # slow; delay=0 is normal again
+	curl 'http://127.0.0.1:8022/fake?delay=9&owner=anna@example.com'     # only this mailbox
 	curl 'http://127.0.0.1:8022/fake?down=1'      # down; down=0 is normal again
 
 It listens on 127.0.0.1 only and uses nothing but the standard library. Where SOGo's exact answer is
@@ -95,6 +97,7 @@ def ics(uid: str, start: str, end: str, summary: str, *lines: str, more: str = "
 class FakeSogo:
 	def __init__(self, port: int = 0, state: str | None = None):
 		self.delay = 0.0
+		self.delays: dict[str, float] = {}  # calendar's owner -> seconds, on top of `delay`
 		self.down = False
 		self.drip = 0.0  # seconds between two pieces of an answer
 		self.drip_headers = False  # already from the first line, else only the text
@@ -276,6 +279,7 @@ class _Handler(BaseHTTPRequestHandler):
 			return self._answer(404, "")
 		owner = match["owner"]
 		self.sogo.logins.append((self.command, owner, viewer))
+		time.sleep(self.sogo.delays.get(owner, 0))
 		# assumed for REPORT; SOGo's own tests expect 404 for PROPFIND and PUT without any right
 		if viewer != owner and not set(self.sogo.roles(owner, viewer)) - {"None"}:
 			return self._answer(404, "")
@@ -314,10 +318,14 @@ class _Handler(BaseHTTPRequestHandler):
 
 	def _switch(self, query):
 		if "delay" in query:
-			self.sogo.delay = float(query["delay"][0])
+			delay = float(query["delay"][0])
+			if "owner" in query:
+				self.sogo.delays[query["owner"][0]] = delay
+			else:
+				self.sogo.delay = delay
 		if "down" in query:
 			self.sogo.down = query["down"][0] == "1"
-		self._answer(200, f"delay={self.sogo.delay} down={self.sogo.down}\n")
+		self._answer(200, f"delay={self.sogo.delay} {self.sogo.delays} down={self.sogo.down}\n")
 
 	# --- one appointment --------------------------------------------------------------------------
 

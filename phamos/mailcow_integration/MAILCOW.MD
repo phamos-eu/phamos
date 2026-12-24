@@ -258,6 +258,13 @@ Confirmation flow:
 - **Check SOGo's default first.** Mailcow's own `sogo.conf` ships with `SOGoCalendarDefaultRoles = ("PublicViewer", "ConfidentialDAndTViewer", "PrivateDAndTViewer")`: every mailbox sees all normal appointments of everyone who changed nothing. With an empty list nobody sees anything until the owner shares it. The Sharing panel warns each owner while everyone sees something.
 - Access is taken away by setting a share without rights, not by removing the person: removing would bring SOGo's default back, and SOGo would mail them.
 
+### Several calendars at once (#2481)
+
+- In the ophice: one click on a chip shows that person's day, "Calendar" opens their week; several selected people open together. In My Calendar: "Add people". At most ten.
+- The answer never waits for Mailcow. What is not in the five-minute cache is read by a job on the `short` queue, up to eight requests at a time, and sent to the person asking over realtime. Without a running worker or realtime the page asks again a few times and then says "Mailcow is slow to answer".
+- A calendar that is not shared, or cannot be read, never counts as free. Common free times show only when every calendar on screen can be read completely: Monday to Friday, 08:00 to 18:00, without public holidays.
+- A mailbox that did not answer gets a minute of rest. The refresh button asks at once.
+
 ---
 
 ## 7) Troubleshooting & FAQs

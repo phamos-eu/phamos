@@ -62,6 +62,12 @@ def visibility(text: str) -> str | None:
 	return next((mark for mark in reversed(HIDDEN_CLASSES) if mark in marks), None)
 
 
+def place(text: str) -> str:
+	"""Where the appointment is. Of a repeating one: where it usually is."""
+	events = [event for event in Calendar.from_ical(text).walk("VEVENT") if not event.get("RECURRENCE-ID")]
+	return str(events[0].get("LOCATION") or "").strip() if events else ""
+
+
 def _the_only_vevent(text: str):
 	events = Calendar.from_ical(text).walk("VEVENT")
 	if len(events) != 1 or any(events[0].get(name) for name in ("RRULE", "RDATE", "RECURRENCE-ID")):
