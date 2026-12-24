@@ -550,6 +550,18 @@ class TestReceiptChat(ReceiptCase):
 		self.assertIsNone(self._channel(doc))
 		self.assertEqual([c["text"] for c in pc.get_my_receipt(doc.name)["comments"]], ["Two nights"])
 
+	def test_a_comment_nobody_would_read_in_the_chat_stays_a_comment(self):
+		with patch.object(issue_chat, "receipt_accountants", return_value=[]):
+			doc = self._hand_in("Two nights")
+		self.assertIsNone(self._channel(doc))
+		self.assertEqual([c["text"] for c in pc.get_my_receipt(doc.name)["comments"]], ["Two nights"])
+
+	def test_accounting_without_read_permission_is_left_out(self):
+		doc = self._hand_in("")
+		self.assertIn(self.ACCOUNTANT, issue_chat.receipt_accountants(doc))
+		with patch.object(frappe, "has_permission", return_value=False):
+			self.assertEqual(issue_chat.receipt_accountants(doc), [])
+
 	def test_a_failing_chat_does_not_stop_the_hand_in(self):
 		with patch.object(issue_chat, "_post_receipt_intro", side_effect=frappe.ValidationError("raven")):
 			doc = self._hand_in("Two nights")

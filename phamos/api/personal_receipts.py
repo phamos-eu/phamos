@@ -195,9 +195,15 @@ def hand_in(filename, content, comment=None):
 
 
 def _post_comment(doc, comment):
-	"""The comment opens the receipt's Raven chat (#2300). Without Raven, or when the chat fails, it
-	stays a Comment on the receipt: handing in never fails because of the chat."""
-	if issue_chat.is_enabled() and issue_chat._raven_user(frappe.session.user):
+	"""The comment opens the receipt's Raven chat (#2300). Without Raven, without anyone from accounting
+	to read it there, or when the chat fails, it stays a Comment on the receipt: handing in never
+	fails because of the chat, and no comment ends where nobody reads it."""
+	me = frappe.session.user
+	if (
+		issue_chat.is_enabled()
+		and issue_chat._raven_user(me)
+		and any(user != me for user in issue_chat.receipt_accountants(doc))
+	):
 		frappe.db.savepoint("receipt_chat")
 		try:
 			issue_chat.ensure_chat(doc, intro=comment)

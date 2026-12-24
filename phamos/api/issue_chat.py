@@ -161,16 +161,24 @@ def _record_users(doc):
 
 
 def _receipt_users(doc):
-	"""The employee whose receipt it is, and accounting. Accounting people without Raven are left out
-	silently: the chat is for whoever of them uses Raven."""
+	"""The employee whose receipt it is, and accounting (receipt_accountants)."""
+	employee_user = doc.employee and frappe.db.get_value("Employee", doc.employee, "user_id")
+	accounting = [user for user in receipt_accountants(doc) if user != employee_user]
+	return ([employee_user] if employee_user else []) + accounting
+
+
+def receipt_accountants(doc):
+	"""Accounting people for the receipt's chat: a role alone is not enough, they must use Raven and
+	may read the receipt. The others are left out silently."""
 	from frappe.utils.user import get_users_with_role
 
 	from phamos.phamos.doctype.accounting_receipt.accounting_receipt import ai_users
 
-	employee_user = doc.employee and frappe.db.get_value("Employee", doc.employee, "user_id")
-	accounting = {user for role in ACCOUNTING_ROLES for user in get_users_with_role(role)} - ai_users()
-	return [user for user in [employee_user] if user] + sorted(
-		user for user in accounting if user != employee_user and _raven_user(user)
+	users = {user for role in ACCOUNTING_ROLES for user in get_users_with_role(role)} - ai_users()
+	return sorted(
+		user
+		for user in users
+		if _raven_user(user) and frappe.has_permission(doc.doctype, "read", doc=doc.name, user=user)
 	)
 
 
