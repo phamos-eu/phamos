@@ -290,14 +290,17 @@ def resolve_link_values(link_list):
 	link_list: list of { "fieldname", "doctype", "value" }.
 	Returns dict of fieldname -> resolved doc name (or None if not found).
 	"""
+	frappe.has_permission(DOCTYPE, "read", throw=True)
 	if isinstance(link_list, str):
 		link_list = json.loads(link_list or "[]")
+	# only what the dialog asks for: otherwise a receipt reader could look up names in any DocType
+	allowed = {f["options"] for f in get_extractable_fields_meta() if f["fieldtype"] == "Link"}
 	out = {}
 	for item in (link_list or []):
 		fieldname = item.get("fieldname")
 		doctype = item.get("doctype")
 		value = item.get("value")
-		if fieldname and doctype and value:
+		if fieldname and doctype in allowed and value:
 			out[fieldname] = resolve_link_for_extract(doctype, value)
 	return out
 
@@ -329,8 +332,12 @@ def create_address_for_supplier(supplier, address_data):
 	city, state, country, pincode (any key normalized to these names).
 	Returns the new Address name or None if no address fields present.
 	"""
+	frappe.has_permission("Address", "create", throw=True)
+	# everyone may create addresses (role "All"), and this sets the supplier's primary address
+	frappe.has_permission("Supplier", "write", throw=True)
 	if not supplier or not frappe.db.exists("Supplier", supplier):
 		return None
+	frappe.has_permission("Supplier", "write", doc=supplier, throw=True)
 	if isinstance(address_data, str):
 		address_data = json.loads(address_data or "{}")
 	if not address_data or not isinstance(address_data, dict):
@@ -379,6 +386,7 @@ def create_supplier_with_address(supplier_name, address_data, tax_category=None)
 	address_data: optional dict with address_line1, city, country, etc.
 	Returns the new Supplier name. If supplier_name already exists (by name or supplier_name), returns that.
 	"""
+	frappe.has_permission("Supplier", "create", throw=True)
 	if not supplier_name or not cstr(supplier_name).strip():
 		return None
 	supplier_name = cstr(supplier_name).strip()
