@@ -136,6 +136,8 @@
 				:hide-details="hideDetails"
 				:name-to-guests="nameToGuests"
 				:on-name-to-guests="guestsOpenFloor ? setNameToGuests : null"
+				:timer-reminders="timerReminders"
+				:on-timer-reminders="timer.state?.available ? setTimerReminders : null"
 				@auto-cockpit="setAutoCockpit"
 				@hide="setHideDetails"
 				:flag="myFlag"
@@ -921,7 +923,7 @@
 		>
 			<!-- My timer and today's priorities (#2489), always in view. -->
 			<template #first>
-				<TodayMenu ref="todayMenu" :size="menuSizes.today" :docked="inTiles" :on-card="onTodayCard" @size="(size) => setMenuSize('today', size)" />
+				<TodayMenu ref="todayMenu" :size="menuSizes.today" :docked="inTiles" :on-card="onTodayCard" :remind="timerReminders" :status="me?.status" @size="(size) => setMenuSize('today', size)" />
 			</template>
 		</OphiceMenus>
 		<!-- Over an open cockpit (#2074): the office small, with pings and quick replies. -->
@@ -1051,6 +1053,7 @@ import MyGitlabIssues from "../components/MyGitlabIssues.vue"
 import TodayMenu from "../components/TodayMenu.vue"
 import { __ } from "@spa/utils/i18n.js"
 import { mountPhriend } from "@spa/phriend.js"
+import { timer } from "@spa/timerStore.js"
 import router from "../router.js"
 
 const props = defineProps({
@@ -4002,6 +4005,18 @@ async function setNameToGuests(on) {
 	}
 }
 
+// The "Today" menu reminds me of my timer (#2494). Off until the page knows my switch.
+const timerReminders = ref(false)
+async function setTimerReminders(on) {
+	timerReminders.value = on
+	try {
+		await call(`${API}.set_timer_reminders`, { on: on ? 1 : 0 })
+	} catch (e) {
+		timerReminders.value = !on
+		toast.error(errorText(e) || __("The setting could not be saved."))
+	}
+}
+
 async function saveStatus(values) {
 	try {
 		me.value.status = await call(`${API}.set_status`, values)
@@ -4689,6 +4704,7 @@ onMounted(async () => {
 		autoCockpit.value = data.auto_cockpit !== false
 		encounterDelay = encounterDelayMs(data.encounter_delay)
 		nameToGuests.value = Boolean(data.name_to_guests)
+		timerReminders.value = data.timer_reminders !== false
 		guestsOpenFloor.value = Boolean(data.guests_open_floor)
 		for (const notice of data.notices || []) upsertNotice(notice)
 		pins.value = data.pins || []

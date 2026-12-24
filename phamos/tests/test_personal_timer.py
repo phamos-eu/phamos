@@ -406,3 +406,37 @@ class TestPersonalTimer(FrappeTestCase):
 			self._start()
 		users = {c.kwargs.get("user") for c in publish.call_args_list if c.args[0] == "cockpit_timer_changed"}
 		self.assertEqual(users, {USER})
+
+	# the reminder to start a timer (#2494)
+
+	def _checked_in(self, since):
+		patcher = patch.object(timer.personal_checkin, "checked_in_since", return_value=since)
+		patcher.start()
+		self.addCleanup(patcher.stop)
+
+	def test_idle_since_the_check_in_or_the_end_of_my_last_timer(self):
+		checked_in = add_to_date(now_datetime(), hours=-2)
+		self._checked_in(checked_in)
+		# A colleague's timer that ended meanwhile is not mine.
+		other = self._start(user=OTHER)["session"]["name"]
+		pc.stop_timer(other, "Done", working_mode=WORKING_MODE)
+		frappe.set_user(USER)
+		self.assertEqual(pc.get_timer_state()["idle_since"], checked_in)
+
+		state = self._start()
+		self.assertIsNone(state["idle_since"])
+		name = state["session"]["name"]
+		self.assertIsNone(self._pause(name)["idle_since"])
+		state = pc.stop_timer(name, "Done", working_mode=WORKING_MODE)["state"]
+		ended = max(row.to_time for row in frappe.get_doc("Timesheet Record", name).item)
+		self.assertGreater(ended, checked_in)
+		self.assertEqual(state["idle_since"], ended)
+
+	def test_no_idle_time_without_a_check_in_or_while_a_draft_blocks(self):
+		self._checked_in(None)
+		frappe.set_user(USER)
+		self.assertIsNone(pc.get_timer_state()["idle_since"])
+		self._checked_in(add_to_date(now_datetime(), hours=-2))
+		self.assertIsNotNone(pc.get_timer_state()["idle_since"])
+		with patch.object(timer, "_blocking_drafts", return_value=[{"name": "TR-DRAFT"}]):
+			self.assertIsNone(pc.get_timer_state()["idle_since"])
