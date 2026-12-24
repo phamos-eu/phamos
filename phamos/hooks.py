@@ -798,7 +798,7 @@ scheduler_events = {
         "phamos.api.calendar_access.update_busy_times",
         # The calendars of teams and departments follow their members (#2482)
         "phamos.api.calendar_access.update_member_shares",
-        "phamos.api.calendar_access.delete_decided_requests",
+        "phamos.api.calendar_access.delete_old_requests",
     ],
     "weekly": [
         # Personal Cockpit: checklists left behind by ToDos deleted without hooks (#1554)
