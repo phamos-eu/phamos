@@ -37,7 +37,7 @@ FROM_PHONE = "\r\n".join(
 		"SUMMARY:Lunch",
 		"DESCRIPTION:A long text that the phone has folded because it is longer than",
 		"  seventy-five bytes",
-		"X-PHONE-COLOR;X-A=\"b:c\":red",
+		'X-PHONE-COLOR;X-A="b:c":red',
 		"SEQUENCE:4",
 		"BEGIN:VALARM",
 		"ACTION:DISPLAY",
@@ -76,7 +76,9 @@ class TestCalendarEdit(CalendarTestCase):
 		return next(e for e in entries if title is None or e["title"] == title)
 
 	def _change(self, entry, notify=0, **changes):
-		return shared_calendar.change_appointment(entry["uid"], entry["start"], changes, entry["etag"], notify)
+		return shared_calendar.change_appointment(
+			entry["uid"], entry["start"], changes, entry["etag"], notify
+		)
 
 	def _delete(self, entry, notify=0):
 		return shared_calendar.delete_appointment(entry["uid"], entry["start"], entry["etag"], notify)
@@ -182,7 +184,9 @@ class TestCalendarEdit(CalendarTestCase):
 
 	def test_pasted_control_characters_are_left_out(self):
 		# a line break in Word is "\v"; none of them may be in the XML that SOGo answers with
-		self.assertIsNone(self._create(title="Lunch\x07 with\vKim", description="One\vTwo\rThree\x00")["error"])
+		self.assertIsNone(
+			self._create(title="Lunch\x07 with\vKim", description="One\vTwo\rThree\x00")["error"]
+		)
 		entry = self._entry()
 		self.assertEqual((entry["title"], entry["description"]), ("Lunch with Kim", "One\nTwo\nThree"))
 
@@ -351,7 +355,14 @@ class TestCalendarEdit(CalendarTestCase):
 	def test_an_invitation_from_someone_else_is_read_only(self):
 		self.sogo.put(
 			ME,
-			ics("inv", "20261208T080000Z", "20261208T090000Z", "Theirs", f"ORGANIZER:MAILTO:{OTHER}", f"ATTENDEE:mailto:{ME}"),
+			ics(
+				"inv",
+				"20261208T080000Z",
+				"20261208T090000Z",
+				"Theirs",
+				f"ORGANIZER:MAILTO:{OTHER}",
+				f"ATTENDEE:mailto:{ME}",
+			),
 		)
 		entry = self._entry()
 		self.assertEqual(entry["read_only"], "invitation")
@@ -399,11 +410,16 @@ class TestCalendarEdit(CalendarTestCase):
 
 	def test_an_entry_is_somebody_elses_unless_said_otherwise(self):
 		# #2481 builds colleagues' entries with the same function
-		self._phone()
+		self._phone(
+			FROM_PHONE.replace(
+				"SEQUENCE:4", f"SEQUENCE:4\r\nORGANIZER:mailto:{ME}\r\nATTENDEE:mailto:{OTHER}"
+			)
+		)
 		slot = sync_event.read_slots(ME, ME, "2026-12-07T00:00:00Z", "2026-12-14T00:00:00Z")[0]
-		self.assertTrue(slot["attendees"])
 		mine = shared_calendar._entry_from_slot(slot, None, ME)
-		self.assertIsNone(mine["read_only"])
+		self.assertEqual(
+			(mine["read_only"], [person["email"] for person in mine["attendees"]]), (None, [OTHER])
+		)
 		theirs = shared_calendar._entry_from_slot(slot, None)
 		self.assertEqual((theirs["read_only"], theirs["attendees"]), ("other", []))
 
@@ -442,7 +458,10 @@ class TestIcsChange(CalendarTestCase):
 	def test_a_local_start_in_another_zone_is_the_same_moment(self):
 		berlin = pytz.timezone("Europe/Berlin")
 		start = berlin.localize(datetime(2026, 12, 9, 13))
-		self.assertIn("DTSTART:20261209T120000Z", self._changed(start=start, end=berlin.localize(datetime(2026, 12, 9, 14))))
+		self.assertIn(
+			"DTSTART:20261209T120000Z",
+			self._changed(start=start, end=berlin.localize(datetime(2026, 12, 9, 14))),
+		)
 
 	def test_long_and_special_text(self):
 		title = "Ärger, Öl; und \\ " + "ü" * 80
