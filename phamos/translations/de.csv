@@ -5149,20 +5149,12 @@ None found. Enter adds it as a new one.,Nichts gefunden. Enter legt es neu an.
 Put it on today,Auf heute setzen
 Your priorities could not be loaded.,Ihre Prioritäten konnten nicht geladen werden.
 left over,übrig geblieben
-"Left over, overdue","Übrig, überfällig"
-"Left over from your last plan, and overdue",Vom letzten Plan übrig geblieben und Überfälliges
 All others,Alle anderen
-"All others, important ones first","Alle anderen, wichtige zuerst"
 Box with {0} ToDos,Kiste mit {0} ToDos
-ToDo {0} of {1},ToDo {0} von {1}
-ToDos {0} to {1} of {2},ToDos {0} bis {1} von {2}
-You have closed the day. Tomorrow you can take ToDos again.,Sie haben den Tag abgeschlossen. Morgen können Sie wieder ToDos nehmen.
-"{0} on the pile, {1} in boxes","{0} auf dem Stapel, {1} in Kisten"
-Close the box,Kiste schließen
-All boxes,Alle Kisten
-Put back: {0},Zurücklegen: {0}
-Take: {0},Nehmen: {0}
-{0} more ToDos,{0} weitere ToDos
+{0}: {1} of {2} open ToDos,{0}: {1} von {2} offenen ToDos
+"{0} open ToDos: {1} overdue, {2} due today, {3} due this week","{0} offene ToDos: {1} überfällig, {2} heute fällig, {3} diese Woche fällig"
+ToDo piles,ToDo-Stapel
+Everyone sees how many ToDos others have open,"Alle sehen, wie viele ToDos andere offen haben"
 due today,heute fällig
 this week,diese Woche
 Nothing planned for today yet.,Für heute ist noch nichts geplant.
