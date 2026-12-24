@@ -10,6 +10,7 @@ Run with
 from unittest.mock import patch
 
 import frappe
+from frappe.desk.form.assign_to import _add as REAL_ASSIGN
 from frappe.tests.utils import FrappeTestCase
 
 from phamos.bookstack_integration import broken_links as job
@@ -30,7 +31,8 @@ class TestBookstackBrokenLinks(FrappeTestCase):
 			"instance_url": BASE, "token_id": "id", "token_secret": "secret",
 		}).insert(ignore_permissions=True)
 		if not frappe.db.exists("Project", {"project_name": PROJECT}):
-			frappe.get_doc({"doctype": "Project", "project_name": PROJECT}).insert(ignore_permissions=True)
+			frappe.get_doc({"doctype": "Project", "project_name": PROJECT,
+				"project_owner": "Administrator"}).insert(ignore_permissions=True)  # owner: mandatory custom field
 		self.project = frappe.db.get_value("Project", {"project_name": PROJECT})
 		if not frappe.db.exists("User", OWNER):
 			frappe.get_doc({"doctype": "User", "email": OWNER, "first_name": "Owner", "send_welcome_email": 0}).insert(
@@ -46,7 +48,7 @@ class TestBookstackBrokenLinks(FrappeTestCase):
 			owned_by="7", url=f"{BASE}/books/hb-links/page/mit-links", html=self._html(dead=True))
 		docs.clear_cache()
 		self.assigned = []
-		p = patch("frappe.desk.form.assign_to.add", side_effect=lambda args: self.assigned.append(args))
+		p = patch("frappe.desk.form.assign_to._add", side_effect=lambda args, **kwargs: self.assigned.append(args))
 		p.start()
 		self.addCleanup(p.stop)
 		self.logged = []  # Error Log rows would survive the rollback
@@ -101,6 +103,8 @@ class TestBookstackBrokenLinks(FrappeTestCase):
 		self.assertEqual(set(_listed(issue.description)), {
 			f"{BASE}/books/hb-links/page/geloescht", f"{BASE}/link/999", f"{BASE}/books/hb-links-alt/page/nur-alt"})
 		self.assertIn(f"{BASE}/books/hb-links/page/mit-links/edit", issue.description, "edit link first")
+		self.assertNotIn("<th", issue.description, "Desk's editor would run the headings together")
+		self.assertEqual(issue.description.count("<tr"), 4, "headings and one row per link")
 		self.assertNotIn("frappe.io", issue.description, "other sites are no doc links")
 		self.assertNotIn("/search", issue.description, "BookStack's own pages are no doc links")
 		self.assertEqual(issue.description.count("deleted in BookStack") + issue.description.count("gelöscht"), 2)
@@ -157,6 +161,7 @@ class TestBookstackBrokenLinks(FrappeTestCase):
 
 	def test_one_failing_page_does_not_stop_the_others(self):
 		self._enable()
+		frappe.db.set_value("User", OWNER, "language", "de")
 		check_links(None, INSTANCE)
 		first = self._issues()[0]
 		second = self._second_page()
@@ -178,6 +183,7 @@ class TestBookstackBrokenLinks(FrappeTestCase):
 
 		self.assertEqual(self._issues()[0].description, first.description, "undone as a whole, not half written")
 		self.assertEqual([title for title, _message in self.logged], [f"Bookstack broken links: {self.page}"])
+		self.assertEqual(frappe.local.lang, "en", "a failure doesn't leave the owner's language behind")
 		self.assertIn("no comment", self.logged[0][1], "with the reason")
 		others = {i.phriend_ref_docname: i for i in frappe.get_all("Issue", fields=["phriend_ref_docname", "status", "description"],
 			filters={"phriend_ref_doctype": REF_DOCTYPE, "phriend_ref_docname": ["in", [second, left]]})}
@@ -189,11 +195,28 @@ class TestBookstackBrokenLinks(FrappeTestCase):
 
 	def test_an_owner_who_cannot_be_assigned_does_not_cost_the_page_its_issue(self):
 		self._enable()
-		with patch("frappe.desk.form.assign_to.add", side_effect=frappe.ValidationError("disabled")):
+		with patch("frappe.desk.form.assign_to._add", side_effect=frappe.ValidationError("disabled")):
 			self.assertEqual(check_links(None, INSTANCE), 1)
 		self.assertEqual([i.status for i in self._issues()], ["Open"])
 		self.assertEqual([title for title, _message in self.logged],
 			[f"Bookstack broken links: {self._issues()[0].name} not assigned"])
+
+	def test_the_owner_is_assigned_when_someone_without_issue_rights_starts_the_sync(self):
+		self._enable()
+		starter = "bs-broken-links-starter@example.com"
+		user = frappe.get_doc({"doctype": "User", "email": starter, "first_name": "Starter", "send_welcome_email": 0})
+		user.append_roles("Bookstack User")
+		user.insert(ignore_permissions=True)
+		self.addCleanup(frappe.set_user, frappe.session.user)
+		frappe.set_user(starter)
+		self.assertFalse(frappe.has_permission("Issue", "read"))
+		with patch("frappe.desk.form.assign_to._add", REAL_ASSIGN), \
+				patch("frappe.desk.form.assign_to.notify_assignment"):
+			check_links(None, INSTANCE)
+		self.assertEqual(self.logged, [])
+		self.assertEqual(frappe.get_all("ToDo", filters={"reference_type": "Issue",
+			"reference_name": self._issues()[0].name}, pluck="allocated_to"), [OWNER])
+		self.assertTrue(frappe.has_permission("Issue", "read", doc=self._issues()[0].name, user=OWNER), "and can open it")
 
 	def test_a_job_out_of_time_stops_the_step(self):
 		from phamos.bookstack_integration.sync import _JOB_TIMEOUT
@@ -201,7 +224,7 @@ class TestBookstackBrokenLinks(FrappeTestCase):
 		self._enable()
 		with patch.object(job, "_create_issue", side_effect=_JOB_TIMEOUT("time is up")):
 			self.assertRaises(_JOB_TIMEOUT, check_links, None, INSTANCE)
-		with patch("frappe.desk.form.assign_to.add", side_effect=_JOB_TIMEOUT("time is up")):
+		with patch("frappe.desk.form.assign_to._add", side_effect=_JOB_TIMEOUT("time is up")):
 			self.assertRaises(_JOB_TIMEOUT, check_links, None, INSTANCE)
 
 	def test_what_to_do_and_link_text_stay_right_without_a_comment(self):
@@ -225,15 +248,33 @@ class TestBookstackBrokenLinks(FrappeTestCase):
 			check_links(None, INSTANCE)
 		self.assertEqual(self.logged, [], "the odd text reads back as it was")
 
-	def test_the_language_of_the_sync_does_not_change_the_list(self):
-		"""The hourly sync runs in the site's language, a manual one in the user's."""
+	def test_the_issue_is_in_the_owners_language_else_in_the_sites(self):
+		"""A background job runs in English, whatever the site and the user are set to."""
 		self._enable()
-		check_links(None, INSTANCE)
-		before = self._issues()[0].description
-		with patch.object(job, "_", side_effect=lambda text: f"DE {text}"):
+		get_default = frappe.db.get_default
+		with patch.object(job, "_", side_effect=lambda text: f"{frappe.local.lang.upper()} {text}"), \
+				patch.object(frappe.db, "get_default", side_effect=lambda key, *args: "fr" if key == "lang" else get_default(key, *args)):
+			frappe.db.set_value("User", OWNER, "language", "de")
 			check_links(None, INSTANCE)
-		self.assertEqual(self._issues()[0].description, before)
-		self.assertEqual(self._comments(self._issues()[0].name), [])
+			issue = self._issues()[0]
+			self.assertIn("DE Broken links", issue.subject)
+			self.assertIn("DE What to do", issue.description)
+			self.assertEqual(frappe.local.lang, "en", "the rest of the sync keeps its language")
+
+			frappe.db.set_value("User", OWNER, "language", None)
+			check_links(None, INSTANCE)
+			self.assertEqual(self._issues()[0].description, issue.description, "another language is no change of the links")
+			self.assertEqual(self._comments(issue.name), [])
+
+			frappe.db.set_value("Bookstack Page", self.page, "html", self._html(dead=False))
+			check_links(None, INSTANCE)
+			self.assertIn("FR What to do", self._issues()[0].description)
+			self.assertIn("FR Broken links", self._comments(issue.name)[0])
+
+			frappe.db.set_value("User", OWNER, "language", "de")
+			frappe.db.set_value("Bookstack Page", self.page, "html", None)  # the pass that closes
+			check_links(None, INSTANCE)
+			self.assertEqual(len([c for c in self._comments(issue.name) if "DE The page" in c]), 1)
 
 	def test_a_list_saved_by_a_person_is_left_until_a_link_changes(self):
 		self._enable()

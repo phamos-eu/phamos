@@ -13,6 +13,7 @@ After every content sync each shown page with such links gets ONE open Issue (de
   reused instead of a new Issue field; design check 2026-12-24)
 - in the project set on the Bookstack Configuration ("Issue Project"; empty = off), type Internal
 - assigned to the page's BookStack owner when that BookStack user is linked to an ERPNext user
+- written in that user's language, else in the site's
 - updated when its list changes, with one comment only when links are new or fixed; closed with a
   comment when none are left or the page is no longer shown
 """
@@ -62,14 +63,15 @@ def check_links(client, instance: str) -> int | str:
 	pages = _shown_pages(instance)
 	found = 0
 	for page in pages:
-		with _one_at_a_time(page.name):
+		owner = _erpnext_user(page.owned_by, instance)
+		with _one_at_a_time(page.name, owner):
 			broken = broken_links(page.html, index, known)
 			found += bool(broken)
 			issue = _open_issue(page.name)
 			if broken and issue:
 				_update_issue(issue, page, broken)
 			elif broken:
-				_create_issue(page, broken, project, instance)
+				_create_issue(page, broken, project, owner)
 			elif issue:
 				_close_issue(issue, _("All links of this page work on the website now."))
 	# pages that left the website (unpublished, deleted, draft) keep no open Issue
@@ -77,19 +79,22 @@ def check_links(client, instance: str) -> int | str:
 	for issue in frappe.get_all("Issue", filters={**_OWN, "status": _OPEN},
 			fields=["name", "phriend_ref_docname"]):
 		if issue.phriend_ref_docname not in shown and _page_of_instance(issue.phriend_ref_docname, instance):
-			with _one_at_a_time(issue.phriend_ref_docname):
+			owner = _erpnext_user(frappe.db.get_value("Bookstack Page", issue.phriend_ref_docname, "owned_by"), instance)
+			with _one_at_a_time(issue.phriend_ref_docname, owner):
 				_close_issue(issue.name, _("The page is no longer shown on the website."))
 	return found
 
 
 @contextmanager
-def _one_at_a_time(page_name):
-	"""One page whose Issue can't be written must not stop the others: it is undone as a whole and
-	logged, and the next sync tries it again."""
+def _one_at_a_time(page_name, owner):
+	"""Write one page's Issue, in its owner's language. A page whose Issue can't be written must not
+	stop the others: it is undone as a whole and logged, and the next sync tries it again."""
 	from phamos.bookstack_integration.sync import _JOB_TIMEOUT
 
+	language = frappe.local.lang
 	frappe.db.savepoint("bookstack_broken_links")
 	try:
+		frappe.local.lang = _language(owner)
 		yield
 	except _JOB_TIMEOUT:
 		raise
@@ -97,6 +102,8 @@ def _one_at_a_time(page_name):
 		traceback = frappe.get_traceback()
 		frappe.db.rollback(save_point="bookstack_broken_links")
 		frappe.log_error(title=f"Bookstack broken links: {page_name}"[:140], message=traceback)
+	finally:  # frappe.translate.print_language would not switch back after an error
+		frappe.local.lang = language
 
 
 def broken_links(html, index, known) -> list[dict]:
@@ -192,15 +199,16 @@ def _description(page, broken):
 		f"<td>{escape_html(todo[b['kind']])}</td></tr>"
 		for b in broken
 	)
+	# no <th>: Desk's editor doesn't know it and would show the three headings as one word
+	head = "".join(f"<td><strong>{escape_html(title)}</strong></td>" for title in (_("Link text"), _("Points to"), _("What to do")))
 	return (
 		f"<p>{' · '.join(links)}</p>"
 		f"<p>{escape_html(_('These links on the page lead nowhere or away from the website. The BookStack sync updates this list and closes the Issue when all links work.'))}</p>"
-		f"<table><thead><tr><th>{escape_html(_('Link text'))}</th><th>{escape_html(_('Points to'))}</th>"
-		f"<th>{escape_html(_('What to do'))}</th></tr></thead><tbody>{rows}</tbody></table>"
+		f"<table><tbody><tr>{head}</tr>{rows}</tbody></table>"
 	)
 
 
-def _create_issue(page, broken, project, instance):
+def _create_issue(page, broken, project, owner):
 	issue = frappe.new_doc("Issue")
 	issue.subject = _subject(page)
 	issue.project = project
@@ -211,7 +219,6 @@ def _create_issue(page, broken, project, instance):
 	issue.phriend_ref_docname = page.name
 	issue.flags.skip_issue_assistant = True  # documentation upkeep, no customer request (#2047)
 	issue.insert(ignore_permissions=True)  # written by the sync job, not by a user
-	owner = _erpnext_user(page.owned_by, instance)
 	if owner:
 		_assign(issue, owner)
 	return issue.name
@@ -219,13 +226,20 @@ def _create_issue(page, broken, project, instance):
 
 def _assign(issue, owner):
 	"""An owner who can't be assigned doesn't cost the page its Issue: it stays unassigned in the project."""
-	from frappe.desk.form.assign_to import add
+	from frappe.desk.form.assign_to import _add
+	from frappe.share import add_docshare
 
 	from phamos.bookstack_integration.sync import _JOB_TIMEOUT
 
 	frappe.db.savepoint("bookstack_broken_links_assign")
 	try:
-		add({"doctype": "Issue", "name": issue.name, "assign_to": [owner], "description": issue.subject})
+		# A Bookstack User may start a sync without any rights on Issues: neither the assignment nor the
+		# share it gives an owner who can't read Issues may depend on them.
+		if not frappe.has_permission("Issue", doc=issue, user=owner) and not frappe.get_system_settings(
+				"disable_document_sharing"):
+			add_docshare("Issue", issue.name, owner, flags={"ignore_share_permission": True})
+		_add({"doctype": "Issue", "name": issue.name, "assign_to": [owner], "description": issue.subject},
+			ignore_permissions=True)
 	except _JOB_TIMEOUT:
 		raise
 	except Exception:
@@ -259,11 +273,11 @@ def _same_list(before, after):
 def _listed(description):
 	"""{target: (link text, kind)} of an Issue's table, read with a parser: Frappe re-formats a Text
 	Editor's HTML on save, so a text comparison would see a change on every sync and comment each time.
-	The kind comes from the row's data-kind, not from "What to do": that text is in the language of
-	whoever started the sync."""
+	The kind comes from the row's data-kind, not from "What to do": that text changes with the language
+	of the owner."""
 	listed = {}
 	for row in BeautifulSoup(description or "", "html.parser").find_all("tr"):
-		cells = row.find_all("td")  # none in the header row
+		cells = row.find_all("td")  # the headings have no link
 		if len(cells) > 1 and cells[1].a and cells[1].a.get("href"):
 			listed[cells[1].a["href"]] = (" ".join(cells[0].get_text().split()), row.get("data-kind"))
 	return listed
@@ -280,3 +294,9 @@ def _erpnext_user(bookstack_user_id, instance):
 	if not bookstack_user_id:
 		return None
 	return frappe.db.get_value("Bookstack User", {"instance": instance, "bookstack_id": bookstack_user_id}, "erpnext_user")
+
+
+def _language(owner):
+	"""Background jobs run in English whatever the site or the user is set to, so the language of the
+	texts is chosen here: the page owner's, who gets the Issue, else the site's."""
+	return (owner and frappe.db.get_value("User", owner, "language")) or frappe.db.get_default("lang") or "en"
