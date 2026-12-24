@@ -240,6 +240,7 @@ unit_tests_2:
       phamos.phamos.doctype.implementation_chapter.test_implementation_chapter
       phamos.tests.test_web_page_editing
       phamos.tests.test_accounting_receivables
+      phamos.phamos.doctype.accounting_receipt.test_data_extract
       phamos.tests.test_personal_ideas
       phamos.tests.test_idea_import
       phamos.tests.test_idea_votes
