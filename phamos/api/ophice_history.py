@@ -249,9 +249,6 @@ def reuse_spot(kind, name, start_date=None, end_date=None):
 def publish_day():
 	"""Daily, just after midnight: planned areas and spaces turn up, ended ones leave, on every
 	open map without a reload (hooks.py scheduler)."""
-	from phamos.api import ophice_fog
-
 	ophice = _ophice()
-	ophice_fog.cover_starting_today()
 	ophice._publish_areas(after_commit=True)
 	ophice_spaces.publish()
