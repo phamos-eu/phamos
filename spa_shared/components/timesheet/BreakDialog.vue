@@ -1,5 +1,6 @@
 <template>
-	<Dialog
+	<TimerPanel
+		ref="panel"
 		:model-value="modelValue"
 		:options="{ title: logging ? __('Track the break') : __('Track this break?'), size: logging ? 'lg' : 'md' }"
 		@update:model-value="emit('update:modelValue', $event)"
@@ -21,7 +22,7 @@
 				<FormControl v-model="goal" type="text" size="sm" :label="__('Goal') + ' *'" />
 				<FormControl v-model="result" type="textarea" size="sm" :label="__('What happened?') + ' *'" />
 				<WorkingModePicker v-model="workingMode" :modes="workingModes" :loaded="workingModesLoaded" />
-				<div class="space-y-3">
+				<div :class="inline ? 'flex flex-wrap gap-x-4 gap-y-3' : 'space-y-3'">
 					<PercentInput v-model="valueAdd" :label="__('Value Add (%)')" />
 					<PercentInput v-model="billable" :label="__('Percent Billable')" :buttons="false" />
 				</div>
@@ -33,17 +34,18 @@
 				</div>
 			</form>
 		</template>
-	</Dialog>
+	</TimerPanel>
 </template>
 
 <script setup>
-import { computed, ref, watch } from "vue"
+import { computed, inject, ref, watch } from "vue"
 import { call } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
 import { formatMinutes } from "@spa/utils/timerClock.js"
 import { billablePreset, invalidRating, VALUE_ADD_DEFAULT, VALUE_ADD_HELP } from "@spa/utils/timesheetRating.js"
 import PercentInput from "./PercentInput.vue"
 import spaConfig from "@/config"
+import TimerPanel from "./TimerPanel.vue"
 import WorkingModePicker from "./WorkingModePicker.vue"
 
 const props = defineProps({
@@ -54,7 +56,12 @@ const props = defineProps({
 const emit = defineEmits(["update:modelValue", "resumed"])
 
 const API = spaConfig.api
+// In a narrow card instead of a dialog (TimerPanel).
+const inline = inject("timerInline", false)
+const panel = ref(null)
 const logging = ref(false)
+// The button that was pressed is gone with the question.
+watch(logging, () => props.modelValue && panel.value?.focus())
 const projects = ref([])
 const project = ref("")
 const workingMode = ref("")
