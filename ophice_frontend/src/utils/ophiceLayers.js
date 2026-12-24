@@ -4,7 +4,7 @@
 //
 //   map           viewport, canvas, chips, areas, flags
 //   map-overlay   bubbles, edge markers, hints
-//   cards         sidebar, chat, status menu, zoom, notices
+//   cards         menus, chat, zoom, notices
 //   cockpit       the cockpit frame
 //   over-cockpit  mini map, meeting window and chat over a cockpit, menus
 //   top           grab layer, dialogs

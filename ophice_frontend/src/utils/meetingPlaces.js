@@ -1,7 +1,7 @@
 // The meeting view's fixed places (#2061, #2091, #2414): the chat top left, the map bottom left,
 // the call big on the right; a double click swaps map and call. Measured from the window's edge
-// (#2447): the map is full-window, so no sidebar width goes in. `right` keeps room for the
-// folded sidebar strip, a constant, so folding or unfolding the sidebar moves nothing.
+// (#2447): the map is full-window, so no menu width goes in. `right` keeps room for the
+// menus as strips, a constant, so folding or unfolding a menu moves nothing.
 
 /**
  * @param {{width:number, height:number}} view  the window (the map's stage)

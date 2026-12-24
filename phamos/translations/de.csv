@@ -2715,15 +2715,16 @@ The image can be at most {0} MB.,Das Bild darf höchstens {0} MB groß sein.
 "This file is not an image Ophice can show (PNG, JPEG, WebP or GIF).","Diese Datei ist kein Bild, das Ophice zeigen kann (PNG, JPEG, WebP oder GIF)."
 Background,Hintergrund
 Kept,Behalten
-Moved to your Raven chat with {0}.,In Ihren Raven-Chat mit {0} verschoben.
-Burned,Verbrannt
 The chat with {0} is gone.,Der Chat mit {0} ist gelöscht.
-Chat with {0} burns in {1},Chat mit {0} verbrennt in {1}
 Saved,Gespeichert
-"You want to keep it. Waiting for {0}.","Sie möchten ihn behalten. Warten auf {0}."
-"{0} wants to keep it. Save to keep it.","{0} möchte ihn behalten. Speichern Sie, um ihn zu behalten."
-Kept only if you both save it.,"Er bleibt nur, wenn Sie beide speichern."
-The chat could not be saved.,Der Chat konnte nicht gespeichert werden.
+{0} would like to burn your last chat,{0} möchte Ihren letzten Chat verbrennen
+Burn your chat with {0}?,Ihren Chat mit {0} verbrennen?
+Without an answer the chat stays in your direct messages.,Ohne Antwort bleibt der Chat in Ihren Direktnachrichten.
+"Deleted for good, only if you both want it. Otherwise it stays in your direct messages.","Endgültig gelöscht, aber nur, wenn Sie es beide möchten. Sonst bleibt er in Ihren Direktnachrichten."
+Your chat with {0} is kept. You can still burn it together for {1} min.,Ihr Chat mit {0} wird behalten. Sie können ihn noch {1} Min. gemeinsam verbrennen.
+Close: the chat is kept unless you both burn it,"Schließen: Der Chat bleibt, außer Sie verbrennen ihn beide"
+Your chat with {0} is kept.,Ihr Chat mit {0} wird behalten.
+Your answer could not be saved.,Ihre Antwort konnte nicht gespeichert werden.
 The video call could not be started.,Der Videoanruf konnte nicht gestartet werden.
 Joining the call…,Anruf wird verbunden…
 The chat is just being opened. Please try again.,Der Chat wird gerade geöffnet. Bitte versuchen Sie es noch einmal.
@@ -2761,7 +2762,6 @@ Upload a background first.,Laden Sie zuerst einen Hintergrund hoch.
 Away,Abwesend
 Be right back,Gleich zurück
 Available,Verfügbar
-"Set a status: be right back, or away until a time","Status setzen: gleich zurück oder abwesend bis zu einer Uhrzeit"
 "{0} (away, page closed)","{0} (abwesend, Seite geschlossen)"
 Was due back at {0},Wollte um {0} zurück sein
 Back at {0},Zurück um {0}
@@ -2801,7 +2801,6 @@ Unknown chat mode.,Unbekannter Chat-Modus.
 Step into the area to use its chat.,"Betreten Sie den Bereich, um seinen Chat zu nutzen."
 Ophice area chat: {0},Ophice-Bereichschat: {0}
 You can't chat: no Raven access.,Sie können nicht chatten: kein Zugang zu Raven.
-Find a person,Person suchen
 you,Sie
 Hide my details,Meine Details ausblenden
 "Others then only see that you are online, not where or on what.","Andere sehen dann nur, dass Sie online sind, nicht wo oder woran."
@@ -2812,12 +2811,10 @@ In {0},In {0}
 Around in Ophice,Unterwegs in Ophice
 Direct message,Direktnachricht
 New direct message,Neue Direktnachricht
-Recent chats together,Letzte gemeinsame Chats
 The chats could not be loaded.,Die Chats konnten nicht geladen werden.
 The setting could not be saved.,Die Einstellung konnte nicht gespeichert werden.
 Open the Implementation,Implementation öffnen
 Working on,Arbeitet an
-"{0}: click for your timesheet timer and availability","{0}: Klicken für Ihren Zeiterfassungs-Timer und Ihre Verfügbarkeit"
 Burn chats: pick which meetings to delete,Chats verbrennen: Besprechungen zum Löschen auswählen
 Tick the meetings whose chat should be burned. The people who were there vote; a tie keeps it.,"Kreuzen Sie die Besprechungen an, deren Chat verbrannt werden soll. Die Teilnehmenden stimmen ab; bei Gleichstand bleibt er erhalten."
 Only the people who were in this meeting can burn its chat.,"Nur wer bei dieser Besprechung dabei war, kann ihren Chat verbrennen."
@@ -3068,11 +3065,7 @@ A meeting point was just set. Please wait a moment.,Gerade wurde ein Treffpunkt 
 Call window,Anruffenster
 Open the video call with {0} in its own window,Den Videoanruf mit {0} im eigenen Fenster öffnen
 Close the chat and walk on (Esc),Chat schließen und weitergehen (Esc)
-Test settings,Testeinstellungen
 Remove background,Hintergrund entfernen
-Unfold the sidebar: names and descriptions,Seitenleiste aufklappen: Namen und Beschreibungen
-Fold the sidebar to icons,Seitenleiste auf Symbole zuklappen
-"Be right back, or away until a time. Shown above your chip.","Gleich zurück, oder abwesend bis zu einer Uhrzeit. Wird über Ihrem Chip angezeigt."
 Text size of Ophice and the cockpits in it. The map has its own zoom.,Textgröße von Ophice und den Cockpits darin. Die Karte hat ihren eigenen Zoom.
 "Drag on the map to draw an area, click an area to edit it. Everyone sees the changes.","Auf der Karte ziehen, um einen Bereich zu zeichnen, auf einen Bereich klicken, um ihn zu bearbeiten. Alle sehen die Änderungen."
 "Upload an image as the background of Ophice, for everyone.","Ein Bild als Hintergrund von Ophice hochladen, für alle."
@@ -3262,14 +3255,10 @@ Dots,Punkte
 Stripes,Streifen
 Waves,Wellen
 Take down,Einholen
-Back to the sidebar. Drag the flag on the map to move it.,"Zurück in die Seitenleiste. Ziehen Sie die Fahne auf der Karte, um sie zu versetzen."
 "Plant your flag: click it, then click on the map, or drag it onto the map","Fahne aufstellen: anklicken, dann auf die Karte klicken, oder auf die Karte ziehen"
-Click on the map,Auf die Karte klicken
 Plant your flag,Fahne aufstellen
 "Your flag is planted. Drag it on the map to move it; click it for colour, pattern or to take it down.","Ihre Fahne steht. Ziehen Sie sie auf der Karte, um sie zu versetzen; klicken Sie darauf für Farbe, Muster oder zum Einholen."
 Your flag is planted,Ihre Fahne steht
-"Drag it on the map to move it; click it for colour, pattern or to take it down.","Auf der Karte ziehen, um sie zu versetzen; anklicken für Farbe, Muster oder zum Einholen."
-"Click it, then click on the map, or drag it onto the map.","Anklicken, dann auf die Karte klicken, oder auf die Karte ziehen."
 Click on the map where your flag should stand · Esc to cancel,"Klicken Sie auf die Karte, wo Ihre Fahne stehen soll · Esc zum Abbrechen"
 A flag can't stand inside an area.,Eine Fahne kann nicht in einem Bereich stehen.
 There is already a flag on this spot.,Hier steht schon eine Fahne.
@@ -4761,8 +4750,7 @@ No code found for the page {0}.,Kein Code für die Seite {0} gefunden.,
 The AI model wrote no guide for the page {0}.,Das KI-Modell hat keine Beschreibung für die Seite {0} geschrieben.,
 
 Offline,Offline
-No one found,Niemand gefunden
-Go to their flag,Zu ihrer Flagge
+Go to their flag,Zu ihrer Fahne
 End my visit,Besuch beenden
 Click again to end,Zum Beenden nochmal klicken
 Raven channel (optional),Raven-Kanal (optional)
@@ -4881,9 +4869,9 @@ In this chat,In diesem Chat
 Shared chats,Gemeinsame Chats
 Only us,Nur wir
 Also with others,Auch mit anderen
-Show all ({0}),Alle anzeigen ({0})
+Older chats ({0}),Ältere Chats ({0})
+"Drag to move, double-click to put it back","Ziehen zum Verschieben, Doppelklick setzt es zurück"
 No chats together yet.,Noch keine gemeinsamen Chats.
-Every chat you share with the people selected,Alle Chats mit den ausgewählten Personen
 Too many records for chat states: {0},Zu viele Datensätze für den Chat-Status: {0}
 This cockpit has no chat.,Dieses Cockpit hat keinen Chat.
 Set the {0} department in Cockpit Settings first.,Bitte zuerst die Abteilung für {0} in den Cockpit Settings eintragen.
@@ -4971,3 +4959,13 @@ Join the Raven chat about this receipt,Dem Raven-Chat zu diesem Beleg beitreten
 Read the chat of this finished receipt,Chat dieses abgeschlossenen Belegs lesen
 Open the Raven chat about this receipt,Raven-Chat zu diesem Beleg öffnen
 Only accounting and the employee can join this chat.,Nur die Buchhaltung und die einreichende Person können diesem Chat beitreten.
+Search the map,Karte durchsuchen
+Flags,Fahnen
+Meeting points,Treffpunkte
+You are over there: click for your menu,Sie sind dort drüben: Klicken für Ihr Menü
+Map tools,Kartenwerkzeuge
+Only icons,Nur Symbole
+Names and descriptions,Namen und Beschreibungen
+Fold to one icon,Auf ein Symbol zuklappen
+"{0}: click for your timesheet timer, availability, flag and notifications","{0}: Klicken für Ihren Zeiterfassungs-Timer, Ihre Verfügbarkeit, Fahne und Benachrichtigungen"
+Back to the menu on your chip. Drag the flag on the map to move it.,"Zurück in das Menü an Ihrem Chip. Ziehen Sie die Fahne auf der Karte, um sie zu versetzen."

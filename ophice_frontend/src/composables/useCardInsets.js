@@ -2,8 +2,8 @@
 // as its ref; a ResizeObserver keeps `insets` current (a card opens, closes or changes size), and
 // `measure()` reads the cards afresh before an explicit centring (a card may have been dragged).
 // Opening or closing a card never moves the map: only the next centring uses the new insets.
-import { onBeforeUnmount, reactive } from "vue"
-import { insetsFrom } from "../utils/cardInsets.js"
+import { onBeforeUnmount, reactive, shallowRef, watch } from "vue"
+import { edgeCards, insetsFrom } from "../utils/cardInsets.js"
 
 /**
  * @param {() => {width:number, height:number}} viewSize  the map's view; it starts at the window's top left
@@ -15,6 +15,8 @@ export function useCardInsets(viewSize) {
 	const insets = reactive({ left: 0, right: 0, top: 0, bottom: 0 })
 	/** What each card on the right covers, by key: px from the map's right edge. */
 	const coveredRight = reactive({})
+	/** What the cards mean for the markers at the edge: `edgeCards`. */
+	const edge = shallowRef(edgeCards([], viewSize()))
 	const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => measure())
 
 	function measure() {
@@ -24,8 +26,10 @@ export function useCardInsets(viewSize) {
 			const rect = el.getBoundingClientRect()
 			list.push({ side, rect })
 			if (side === "right") coveredRight[key] = Math.max(0, viewSize().width - rect.left)
+			else delete coveredRight[key]
 		}
 		Object.assign(insets, insetsFrom(list, viewSize()))
+		edge.value = edgeCards(list, viewSize())
 		return { ...insets }
 	}
 
@@ -40,7 +44,7 @@ export function useCardInsets(viewSize) {
 		return (target) => {
 			const el = elementOf(target)
 			const old = cards.get(key)
-			if (old?.el === el) return
+			if (old?.el === el && old?.side === side) return
 			if (old?.el) observer?.unobserve(old.el)
 			if (el) {
 				cards.set(key, { el, side })
@@ -63,6 +67,9 @@ export function useCardInsets(viewSize) {
 		return node
 	}
 
+	// A new window size moves the cards at the right and the bottom without changing their size.
+	watch(() => [viewSize().width, viewSize().height], measure, { flush: "post" })
+
 	onBeforeUnmount(() => observer?.disconnect())
-	return { insets, coveredRight, track, measure }
+	return { insets, edge, coveredRight, track, measure }
 }

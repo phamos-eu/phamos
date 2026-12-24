@@ -38,6 +38,30 @@ describe("status menu settings (#2448)", () => {
 		expect(checked(off, "hide-details")).toBe(false)
 	})
 
+	it("holds my flag and the chat notifications, from the old sidebar (#2496)", async () => {
+		const html = await render({ bell: "muted" })
+		expect(html).toContain('data-testid="flag-button"')
+		expect(html).toContain("Chat notifications muted")
+		const planted = await render({ flag: { color: "red", pattern: "plain" } })
+		expect(planted).toContain('data-testid="flag-planted"')
+		expect(planted).not.toContain('data-testid="flag-button"')
+	})
+
+	it("opens from my chip only, with my timesheet timer in it (#2496)", () => {
+		const page = readFileSync(join(HERE, "../views/Ophice.vue"), "utf8")
+		const menu = page.slice(page.indexOf("<StatusMenu"), page.indexOf("</StatusMenu>"))
+		expect(menu).toContain("<MyTimesheet />")
+		for (const wire of ['@flag-place="startFlagPlacing"', '@flag-drag="onFlagDrag"', '@bell="clickBell"', ':at="statusAt"']) expect(menu).toContain(wire)
+		// Planted, the dragged row is gone before its `dragend`: the drop itself ends the drag and
+		// closes the dialog. A cancelled drag or a refused spot leaves it open, to try again.
+		const drop = page.slice(page.indexOf("function onFlagDrop("), page.indexOf("function upsertFlag("))
+		expect(drop).toContain("onFlagDrag(false)")
+		expect(drop).toMatch(/if \(plantFlag\(.*\)\) statusOpen\.value = false/)
+		expect(page.slice(page.indexOf("function onFlagDrag("), page.indexOf("function startFlagPlacing("))).not.toContain("statusOpen")
+		expect(page).not.toMatch(/OphiceSidebar/)
+		expect(existsSync(join(HERE, "OphiceSidebar.vue"))).toBe(false)
+	})
+
 	it("is wired to the same setters as before, and the people list is gone", () => {
 		const page = readFileSync(join(HERE, "../views/Ophice.vue"), "utf8")
 		const menu = page.slice(page.indexOf("<StatusMenu"), page.indexOf("</StatusMenu>"))
@@ -47,6 +71,6 @@ describe("status menu settings (#2448)", () => {
 		expect(menu).toContain(':hide-details="hideDetails"')
 		expect(page).not.toMatch(/PeopleSidebar/)
 		expect(existsSync(join(HERE, "PeopleSidebar.vue"))).toBe(false)
-		expect(page).toContain("<PersonSearch")
+		expect(page).toContain("<MapSearch")
 	})
 })
