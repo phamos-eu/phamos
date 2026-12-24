@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from "vue";
+import WorkingModePicker from "./WorkingModePicker.vue";
 
 const props = defineProps({
   project: Object,   // { name, project_name, customer_name }
@@ -9,13 +10,12 @@ const emit = defineEmits(["confirm", "close"]);
 
 const goal = ref("");
 const result = ref("");
-const activityType = ref("");
+const workingMode = ref("");
 const percentBillable = ref(0);
 const goalRef = ref(null);
 const liveNow = ref(new Date());
 let liveInterval = null;
 
-const ACTIVITY_TYPES = ["Working Alone", "Working with Customer", "Working With Team"];
 const billableOptions = [
   { value: 100, label: "100%" },
   { value: 75,  label: "75%"  },
@@ -60,11 +60,11 @@ function fmtTime(str) {
 }
 
 function submit() {
-  if (!activityType.value)   { frappe.msgprint(__("Please select an Activity Type.")); return; }
+  if (!workingMode.value)    { frappe.msgprint(__("Please pick a Working Mode.")); return; }
   if (!goal.value.trim())    { frappe.msgprint(__("Please enter a goal.")); return; }
   if (!result.value.trim())  { frappe.msgprint(__("Please describe what was done in the meeting.")); return; }
   emit("confirm", {
-    activityType: activityType.value,
+    workingMode: workingMode.value,
     goal: goal.value.trim(),
     result: result.value.trim(),
     percentBillable: percentBillable.value,
@@ -103,16 +103,9 @@ function onKey(e) {
 
       <!-- Body -->
       <div class="mo__body">
-        <div class="mo__row">
-          <div class="mo__field mo__field--half">
-            <label class="mo__label">Activity Type <span class="mo__req">*</span></label>
-            <p class="mo__hint">Type of activity</p>
-            <select v-model="activityType" class="mo__select">
-              <option value="">— Select type —</option>
-              <option v-for="t in ACTIVITY_TYPES" :key="t" :value="t">{{ t }}</option>
-            </select>
-          </div>
+        <WorkingModePicker v-model="workingMode" />
 
+        <div class="mo__row">
           <div class="mo__field mo__field--half">
             <label class="mo__label">Billable %</label>
             <p class="mo__hint">How much is billable?</p>

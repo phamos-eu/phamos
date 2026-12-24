@@ -1,6 +1,8 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from "vue";
-import { RATING_OPTIONS, VALUE_ADD_DEFAULT, VALUE_ADD_HELP, PERCENT_BILLABLE_DEFAULT, percentBillablePreset } from "../timesheetRating.js";
+import WorkingModePicker from "./WorkingModePicker.vue";
+import PercentField from "./PercentField.vue";
+import { VALUE_ADD_DEFAULT, VALUE_ADD_HELP, PERCENT_BILLABLE_DEFAULT, invalidRating, percentBillablePreset } from "../timesheetRating.js";
 
 const props = defineProps({
   breakFrom: String,  // system-tz "YYYY-MM-DD HH:mm:ss"
@@ -19,16 +21,14 @@ const labels = {
   valueAdd: __("Value Add (%)"),
   valueAddHelp: __(VALUE_ADD_HELP),
   percentBillable: __("Percent Billable"),
+  workingModeHint: __("Who did you spend the break with?"),
 };
-const activityType = ref("");
+const workingMode = ref("");
 const goalRef = ref(null);
 const liveNow = ref(new Date());
 
 let liveInterval = null;
 
-const ACTIVITY_TYPES = ["Working Alone", "Working with Customer", "Working With Team"];
-
-const billableOptions = RATING_OPTIONS.map((value) => ({ value, label: `${value}%` }));
 
 onMounted(() => {
   goalRef.value?.focus();
@@ -97,12 +97,14 @@ function fmtTime(str) {
 
 function submit() {
   if (!project.value)        { frappe.msgprint(__("Please select a project.")); return; }
-  if (!activityType.value)   { frappe.msgprint(__("Please select an Activity Type.")); return; }
+  if (!workingMode.value)    { frappe.msgprint(__("Please pick a Working Mode.")); return; }
   if (!goal.value.trim())    { frappe.msgprint(__("Please enter a goal.")); return; }
   if (!result.value.trim())  { frappe.msgprint(__("Please describe what you did during the break.")); return; }
+  const ratingError = invalidRating(valueAdd.value, percentBillable.value);
+  if (ratingError) { frappe.msgprint(__(ratingError)); return; }
   emit("confirm", {
     project: project.value,
-    activityType: activityType.value,
+    workingMode: workingMode.value,
     goal: goal.value.trim(),
     result: result.value.trim(),
     valueAdd: valueAdd.value,
@@ -142,7 +144,7 @@ function onKey(e) {
 
       <!-- Body -->
       <div class="mo__body">
-        <!-- Row 1: Project + Activity Type -->
+        <!-- Project, then Working Mode -->
         <div class="mo__row">
           <div class="mo__field mo__field--half">
             <label class="mo__label">Project <span class="mo__req">*</span></label>
@@ -173,15 +175,9 @@ function onKey(e) {
             </div>
           </div>
 
-          <div class="mo__field mo__field--half">
-            <label class="mo__label">Activity Type <span class="mo__req">*</span></label>
-            <p class="mo__hint">Type of work done</p>
-            <select v-model="activityType" class="mo__select">
-              <option value="">— Select type —</option>
-              <option v-for="t in ACTIVITY_TYPES" :key="t" :value="t">{{ t }}</option>
-            </select>
-          </div>
         </div>
+
+        <WorkingModePicker v-model="workingMode" :hint="labels.workingModeHint" />
 
         <!-- Goal: full width -->
         <div class="mo__field">
@@ -212,36 +208,14 @@ function onKey(e) {
         <div class="mo__field">
           <label class="mo__label">{{ labels.valueAdd }}</label>
           <p class="mo__hint">{{ labels.valueAddHelp }}</p>
-          <div class="mo__billable-row">
-            <button
-              v-for="opt in billableOptions"
-              :key="opt.value"
-              type="button"
-              class="mo__bill-opt"
-              :class="{ 'mo__bill-opt--active': valueAdd === opt.value }"
-              @click="valueAdd = opt.value"
-            >
-              {{ opt.label }}
-            </button>
-          </div>
+          <PercentField v-model="valueAdd" :label="labels.valueAdd" :title="labels.valueAddHelp" />
         </div>
 
         <!-- Percent Billable: preset from the picked project -->
         <div class="mo__field">
           <label class="mo__label">{{ labels.percentBillable }}</label>
           <p class="mo__hint">How much of this break is billable?</p>
-          <div class="mo__billable-row">
-            <button
-              v-for="opt in billableOptions"
-              :key="opt.value"
-              type="button"
-              class="mo__bill-opt"
-              :class="{ 'mo__bill-opt--active': percentBillable === opt.value }"
-              @click="percentBillable = opt.value"
-            >
-              {{ opt.label }}
-            </button>
-          </div>
+          <PercentField v-model="percentBillable" :label="labels.percentBillable" :buttons="false" />
         </div>
       </div>
 
@@ -350,18 +324,6 @@ function onKey(e) {
   box-sizing: border-box;
 }
 .mo__textarea:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,0.1); }
-
-.mo__billable-row { display: flex; gap: 6px; margin-top: 2px; }
-.mo__bill-opt {
-  flex: 1;
-  padding: 7px 4px;
-  border: 1px solid var(--border-color); border-radius: 6px;
-  background: var(--card-bg); cursor: pointer;
-  font-size: 13px; font-weight: 700; color: var(--text-color);
-  transition: background 0.12s, border-color 0.12s; text-align: center;
-}
-.mo__bill-opt:hover { background: var(--control-bg); border-color: var(--gray-400, #9ca3af); }
-.mo__bill-opt--active { background: var(--yellow-50, #fefce8); border-color: var(--yellow-500, #eab308); color: var(--yellow-700, #a16207); }
 
 .mo__footer {
   display: flex; align-items: center; justify-content: space-between;

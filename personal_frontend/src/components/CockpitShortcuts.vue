@@ -52,6 +52,18 @@ const GROUPS = [
 		rows: [{ what: "Jump to today", keys: ["T"] }],
 	},
 	{
+		title: "My Calendar",
+		rows: [
+			{ what: "Week before or after", keys: ["←", "→"] },
+			{ what: "Jump to today", keys: ["T"] },
+			{ what: "Refresh", keys: ["R"] },
+			{ what: "New appointment", keys: ["N"] },
+			{ what: "Delete the open appointment", keys: ["Del"] },
+			{ what: "Sharing: who sees my calendar", keys: ["S"] },
+			{ what: "Close the details", keys: ["Esc"] },
+		],
+	},
+	{
 		title: "Matrix",
 		rows: [
 			{ what: "Move the focused ToDo to quadrant 1–4", keys: ["1", "2", "3", "4"] },

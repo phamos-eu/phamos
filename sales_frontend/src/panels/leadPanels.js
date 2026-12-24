@@ -6,6 +6,7 @@ import { markRaw } from "vue"
 import HostPanel from "@spa/panels/HostPanel.vue"
 import { GUTTER, normalize } from "@spa/panels/tiling.js"
 import LeadNotesPanel from "./LeadNotesPanel.vue"
+import LeadFollowupsPanel from "./LeadFollowupsPanel.vue"
 
 const host = (id, extra) => ({
 	id,
@@ -31,6 +32,17 @@ export const LEAD_PANELS = [
 		// it uses LeadDetail's note dialogs (injected); pop-out (#1912) would need them too
 		popout: false,
 		place: { near: "lead-status", side: "bottom" },
+	},
+	{
+		// #1793: the configurator follow-ups, only for a Lead with a sent configurator request
+		id: "lead-followups",
+		title: "Follow-up questions",
+		icon: "list",
+		doctypes: ["Lead"],
+		component: markRaw(LeadFollowupsPanel),
+		props: ({ record }) => ({ lead: record.name }),
+		when: (record) => !!record?.has_configuration,
+		place: { near: "lead-notes", side: "bottom" },
 	},
 ]
 

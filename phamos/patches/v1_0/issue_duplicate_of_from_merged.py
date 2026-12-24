@@ -14,7 +14,9 @@ def execute():
 
 	ensure_issue_fields()
 	merged_into = dict(
-		frappe.db.sql("select name, phriend_merged_into from `tabIssue` where ifnull(phriend_merged_into, '') != ''")
+		frappe.db.sql(
+			"select name, phriend_merged_into from `tabIssue` where ifnull(phriend_merged_into, '') != ''"
+		)
 	)
 	for name in merged_into:
 		# follow merges of merges to the final original, so no chain appears; skip loops and self-links

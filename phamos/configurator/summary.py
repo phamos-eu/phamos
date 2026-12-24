@@ -19,16 +19,6 @@ from phamos.configurator.doctype.implementation_configuration.implementation_con
 
 LANGUAGES = ("en", "de")
 
-# Target levels in the visitor's words (the configurator page uses the same).
-LEVELS = {
-	1: "Getting to know it",
-	2: "Try it out with power users",
-	3: "Adapted to our processes",
-	4: "Live with real data",
-	5: "Further development while live",
-	6: "Support only",
-}
-
 # Free answers of the configurator page (Implementation Configuration.answers), by group. A group may also be
 # an object of its own ({"operation": {"migration": …}}); both shapes are read.
 OPERATION_ANSWERS = {
@@ -89,11 +79,12 @@ def configurator_summary(doc):
 	modules = []
 	for row in doc.modules:
 		title = frappe.db.get_value("Implementation Module", row.module, "module_name") or row.module
-		level = cint(row.target_level)
+		# No target level: step 1 doesn't ask it, the consultant sets it (#2375).
 		modules.append(frappe._dict(
 			title=t(title),
-			level=level,
-			level_label=t(LEVELS[level]) if level in LEVELS else "",
+			# the customer's felt depth (#2381), "7/10". An Int column reads 0 for rows from before it existed, and a
+			# chosen module never has depth 0, so 0 means "not given" and shows nothing.
+			depth=f"{cint(row.felt_depth)}/10" if cint(row.felt_depth) else "",
 			go_live=date(row.go_live_date),
 			comments=_text(row.comments),
 		))
@@ -108,8 +99,8 @@ def configurator_summary(doc):
 		(t("Budget range"), t(doc.budget_range) if doc.budget_range else None),
 	]
 	operation = [
-		(t("Hosting"), _item_name(doc.hosting)),
-		(t("Support agreement (SLA)"), _item_name(doc.sla)),
+		(t("Hosting"), _item_name(doc.hosting) or _undecided(answers, skipped, "hosting", t)),
+		(t("Support agreement (SLA)"), _item_name(doc.sla) or _undecided(answers, skipped, "sla", t)),
 		*[(t(label), _answer(answers, "operation", key, t)) for key, label in OPERATION_ANSWERS.items()],
 	]
 	wishes = [(t(label), _answer(answers, "wishes", key, t)) for key, label in WISH_ANSWERS.items()]
@@ -128,6 +119,9 @@ def configurator_summary(doc):
 		needs=[row for row in needs if row[1]],
 		modules=modules,
 		modules_go_live=any(m.go_live for m in modules),
+		modules_depth=any(m.depth for m in modules),
+		# apps the catalog doesn't list, typed by the visitor (#2377)
+		other_apps=_answer(answers, "apps", "other_apps", t),
 		operation=[row for row in operation if row[1]],
 		time=[row for row in time if row[1]],
 		wishes=[row for row in wishes if row[1]],
@@ -135,7 +129,7 @@ def configurator_summary(doc):
 			if isinstance(key, str)],
 		labels=frappe._dict(
 			sent_on=t("Sent on"), reference=t("Reference"), contact=t("Contact"), needs=t("What you need"),
-			modules=t("Modules"), level=t("Target level"), live_by=t("Live by"), no_modules=t("No modules chosen yet."),
+			modules=t("Modules"), depth=t("Felt depth"), live_by=t("Live by"), other_apps=t("Other apps"), no_modules=t("No modules chosen yet."),
 			operation=t("Hosting and operation"), time=t("Time and budget"), wishes=t("Your wishes"),
 			skipped=t("Questions you skipped"), next_steps=t("Next steps"),
 		),
@@ -164,6 +158,13 @@ def _special_dates(value, date):
 		if day or label:
 			parts.append(": ".join(filter(None, (day, label))))
 	return _text("; ".join(parts)) or None
+
+
+def _undecided(answers, skipped, key, t):
+	""""Not decided yet" when the visitor chose that row for hosting or support (#2378): the key is in
+	`unknown` but not skipped. "I don't know" skips the question too, and is listed with the skipped ones."""
+	unknown = answers.get("unknown") if isinstance(answers.get("unknown"), list) else []
+	return t("Not decided yet") if key in unknown and key not in skipped else None
 
 
 def _item_name(item):

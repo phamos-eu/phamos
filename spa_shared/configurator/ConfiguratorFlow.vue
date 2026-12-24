@@ -10,6 +10,7 @@
 			:progress="progress"
 			:can-go-back="index > 0"
 			:other-language="otherLanguage"
+			:home-url="homeUrl"
 			@back="back"
 		/>
 
@@ -35,7 +36,7 @@
 					{{ __("Configure your implementation") }}
 				</h1>
 				<div class="flex flex-col gap-3 text-base text-ink-gray-7">
-					<p>{{ __("Choose the modules and apps you need, how far each should go, and how you want to run it. It takes about 10 minutes.") }}</p>
+					<p>{{ __("Choose the modules and apps you need, when you want to start and how you want to run it. It takes about 10 minutes.") }}</p>
 					<p>{{ __("Nothing is sent to us until you choose to. Your answers stay in this browser, and you can download them at any time.") }}</p>
 				</div>
 				<div class="flex flex-wrap gap-2">
@@ -47,7 +48,8 @@
 				<p v-if="fileError" class="text-base text-ink-red-4" role="alert">{{ fileError }}</p>
 				<StaffPicker v-if="canDescribe" :record="record" @pick="pickRecord" />
 				<p v-if="recordError" class="text-base text-ink-red-4" role="alert">{{ recordError }}</p>
-				<p class="text-sm text-ink-gray-5">{{ __("Keyboard: 1–9 choose, Enter continues, ← goes back, S skips, ? shows the step's introduction again.") }}</p>
+				<!-- no keyboard on a phone: the hint only from the sm breakpoint -->
+				<p class="hidden text-sm text-ink-gray-5 sm:block">{{ __("Keyboard: 1–9 choose, Enter continues, ← goes back, S skips, ? shows the step's introduction again.") }}</p>
 			</template>
 
 			<!-- H: summary -->
@@ -59,8 +61,8 @@
 					:catalog="catalog"
 					:screens="screens"
 					:stages="stages"
-					:level-labels="levelNames"
 					:lang="lang"
+					:home-url="homeUrl"
 					@edit="editStage"
 					@goto="goto"
 				/>
@@ -114,24 +116,64 @@
 				<template v-if="screen.type === 'cards'">
 					<section v-for="group in cardGroups" :key="group.label || 'modules'" class="flex flex-col gap-2">
 						<h2 v-if="group.label" class="text-base font-semibold text-ink-gray-8">{{ group.label }}</h2>
-						<ul class="grid items-start gap-3 sm:grid-cols-2">
+						<!-- items-stretch: the cards of a row share one height, which choosing never changes (#2375) -->
+						<ul class="grid items-stretch gap-3 sm:grid-cols-2">
 							<ModuleCard
 								v-for="entry in group.entries"
 								:key="entry.module.name"
 								:module="entry.module"
 								:shortcut="entry.index < 9 ? entry.index + 1 : null"
 								:chosen="isChosen(answers, entry.module.name)"
-								:level="levelOf(entry.module.name)"
-								:level-labels="levelNames"
+								:depth="depthOf(answers, entry.module.name)"
 								:titles="titles"
-								:hints="hintsFor(entry.module.name)"
 								@toggle="toggle(entry.module.name)"
-								@level="(value) => setLevel(answers, entry.module.name, value)"
-								@add="(name) => addModule(answers, name)"
+								@depth="(value) => chooseDepth(entry.module.name, value)"
 							/>
 						</ul>
 					</section>
+					<!-- Apps the catalog doesn't list, typed by the visitor (#2377). -->
+					<section v-if="screen.other" class="flex flex-col gap-2">
+						<h2 class="text-base font-semibold text-ink-gray-8">{{ screen.other.question }}</h2>
+						<QuestionScreen :screen="screen.other" :value="valueOf(screen.other)" @update="updateOther" />
+					</section>
+					<!-- What the chosen modules usually need, in one place under the grid; never added by itself. -->
+					<section v-if="screenHints.length" class="flex flex-col gap-2" aria-live="polite">
+						<h2 class="text-base font-semibold text-ink-gray-8">{{ __("Often needed as well") }}</h2>
+						<ul class="flex flex-col gap-2">
+							<li
+								v-for="hint in screenHints"
+								:key="hint.for + hint.module"
+								class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded border border-outline-gray-2 bg-surface-white px-3 py-2 text-sm"
+							>
+								<span class="text-ink-gray-8">{{ __("{0} usually needs {1} ({2}).", [hint.forTitle, hint.title, hint.strength_label]) }}</span>
+								<button
+									v-if="hint.reason"
+									type="button"
+									class="text-ink-gray-6 underline"
+									:aria-expanded="openReason === hint.for + hint.module"
+									@click="openReason = openReason === hint.for + hint.module ? '' : hint.for + hint.module"
+								>
+									{{ __("Why?") }}
+								</button>
+								<div class="flex-1" />
+								<Button size="sm" @click="addModule(answers, hint.module)">{{ __("Add {0}", [hint.title]) }}</Button>
+								<p v-if="openReason === hint.for + hint.module" class="w-full text-ink-gray-6">{{ hint.reason }}</p>
+							</li>
+						</ul>
+					</section>
 				</template>
+				<TimelineScreen
+					v-else-if="screen.type === 'timeline'"
+					:start="answers.start_date"
+					:go-live="answers.go_live_target"
+					:modules="chosenModules"
+					:special-dates="answers.answers.special_dates"
+					@range="setRange"
+					@module="moduleDate"
+					@soon="startSoon"
+					@unknown="skip(true)"
+				/>
+				<OperationTables v-else-if="screen.type === 'operation'" ref="question" :blocks="operationBlocks" :answers="answers" @choose="chooseOperation" />
 				<form v-else @submit.prevent="next">
 					<QuestionScreen
 						ref="question"
@@ -170,13 +212,16 @@
 import Button from "frappe-ui/src/components/Button/Button.vue"
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue"
 import { __ } from "../utils/i18n.js"
+import OperationTables from "./OperationTables.vue"
+import TimelineScreen from "./TimelineScreen.vue"
+import { addDays, mondayOf, toIso } from "./weeks.js"
 import ModuleCard from "./ModuleCard.vue"
 import QuestionScreen from "./QuestionScreen.vue"
 import StageHeader from "./StageHeader.vue"
 import StaffPicker from "./StaffPicker.vue"
 import SummaryView from "./SummaryView.vue"
 import { get, messageOf, post } from "./api.js"
-import { isTextField, shortcut } from "./keys.js"
+import { consumesKey, isTextField, shortcut } from "./keys.js"
 import {
 	addModule,
 	buildFile,
@@ -189,14 +234,16 @@ import {
 	loadProgress,
 	markAnswered,
 	markSkipped,
+	markUndecided,
 	normalizeAnswers,
 	readFile,
 	saveProgress,
-	setLevel,
 	setModuleGoLive,
+	depthOf,
+	setDepth,
 	toggleModule,
 } from "./model.js"
-import { buildScreens, buildStages, isStageEnd, levelLabels } from "./screens.js"
+import { buildScreens, buildStages, isStageEnd } from "./screens.js"
 
 const props = defineProps({
 	// {modules, hosting, sla} from phamos.configurator.web.get_catalog
@@ -208,6 +255,8 @@ const props = defineProps({
 	lang: { type: String, default: "en" },
 	// {lang, label, url} of the page in the other language
 	otherLanguage: { type: Object, default: null },
+	// the website's home page in the visitor's language; empty inside the cockpit
+	homeUrl: { type: String, default: "" },
 	// where progress is kept: the browser's localStorage when omitted, null keeps nothing
 	storage: { type: Object, default: undefined },
 })
@@ -227,7 +276,6 @@ const screens = computed(() =>
 	buildScreens(__, { hosting: props.catalog.hosting || [], sla: props.catalog.sla || [], apps: apps.value })
 )
 const stages = computed(() => buildStages(__).filter((stage) => screens.value.some((s) => s.stage === stage.id)))
-const levelNames = levelLabels(__)
 const titles = computed(() => Object.fromEntries((props.catalog.modules || []).map((m) => [m.name, m.title])))
 
 const saved = loadProgress(storage)
@@ -308,8 +356,11 @@ function back() {
 	if (index.value > 0) index.value--
 }
 
+// Screens that were merged into another one; saved progress may still name them (#2378).
+const MERGED_SCREENS = { hosting: "operation", sla: "operation", start_date: "timeline", go_live_target: "timeline" }
+
 function goto(id) {
-	const target = screens.value.findIndex((s) => s.id === id)
+	const target = screens.value.findIndex((s) => s.id === (MERGED_SCREENS[id] || id))
 	if (target !== -1) index.value = target
 }
 
@@ -350,11 +401,34 @@ function emptyValue(s) {
 function skip(unknown) {
 	const s = screen.value
 	if (!s.key) return
+	if (s.blocks) {
+		// hosting and support (#2378): each block is its own question for the skipped list and the server
+		// only the blocks the visitor saw: a support table without Items was never asked
+		for (const block of s.type === "operation" ? operationBlocks.value : s.blocks) {
+			markSkipped(answers, block.key, unknown)
+			answers[block.field] = ""
+		}
+		if (s.type === "timeline") for (const row of answers.modules) row.go_live_date = ""
+		next()
+		return
+	}
 	markSkipped(answers, s.key, unknown)
 	// Module choices of a card grid stay; any other answer of a skipped question goes.
 	if (s.type !== "cards") setValue(s, unknown && s.unknownValue ? s.unknownValue : emptyValue(s))
 	if (s.type === "golive") for (const row of answers.modules) row.go_live_date = ""
 	next()
+}
+
+/** Apps the catalog doesn't list (#2377): like a chosen card, they answer the screen and stay on Skip. */
+function updateOther(value) {
+	setValue(screen.value.other, value)
+	if (!isEmpty(value)) markAnswered(answers, screen.value.key)
+}
+
+/** The slider of a card (#2381): above 0 chooses the module, 0 forgets it. */
+function chooseDepth(name, value) {
+	setDepth(answers, name, value)
+	if (answers.modules.length) markAnswered(answers, screen.value.key)
 }
 
 function toggle(name) {
@@ -370,13 +444,38 @@ const chosenModules = computed(() =>
 		.map((entry) => ({ module: entry.module, title: entry.title, go_live_date: entry.row.go_live_date || "" }))
 )
 
+/** Start and go-live weeks from the calendar (#2379), as Mondays. */
+function setRange({ start, goLive }) {
+	answers.start_date = start
+	answers.go_live_target = goLive
+	for (const [key, value] of [["start_date", start], ["go_live_target", goLive]]) {
+		if (value) markAnswered(answers, key)
+	}
+}
+
+/** "As soon as possible": the start is next week; a go-live before it goes. */
+function startSoon() {
+	const start = toIso(addDays(mondayOf(new Date()), 7))
+	setRange({ start, goLive: answers.go_live_target > start ? answers.go_live_target : "" })
+}
+
+/** The hosting and support blocks that have Items to offer (#2378). */
+const operationBlocks = computed(() =>
+	(screen.value.blocks || [])
+		.map((block) => ({ ...block, items: props.catalog[block.source] || [] }))
+		.filter((block) => block.items.length)
+)
+
+/** A row of a hosting or support table; "Not decided yet" stores "" and is an answer, not a skipped question. */
+function chooseOperation(block, value, undecided) {
+	answers[block.field] = value
+	if (undecided) markUndecided(answers, block.key)
+	else markAnswered(answers, block.key)
+}
+
 function moduleDate(name, date) {
 	setModuleGoLive(answers, name, date)
 	if (date) markAnswered(answers, screen.value.key)
-}
-
-function levelOf(name) {
-	return answers.modules.find((row) => row.module === name)?.target_level || 4
 }
 
 const cardEntries = computed(() => {
@@ -401,10 +500,15 @@ const cardGroups = computed(() => {
 	return groups
 })
 
-const hints = computed(() => dependencyHints(answers, props.catalog.modules || []))
-function hintsFor(name) {
-	return hints.value.filter((hint) => hint.for === name)
-}
+const openReason = ref("")
+// Hints of the modules chosen on this screen; one per needed module, the first module that needs it names it.
+const screenHints = computed(() => {
+	const onScreen = new Set(cardEntries.value.map((entry) => entry.module.name))
+	const seen = new Set()
+	return dependencyHints(answers, props.catalog.modules || [])
+		.filter((hint) => onScreen.has(hint.for) && !seen.has(hint.module) && seen.add(hint.module))
+		.map((hint) => ({ ...hint, forTitle: titles.value[hint.for] || hint.for }))
+})
 
 // --- file -------------------------------------------------------------------------------------------
 
@@ -597,18 +701,17 @@ function onKeydown(event) {
 	const hit = shortcut(event)
 	if (!hit) return
 	if (showIntro.value && !["next", "back"].includes(hit.action)) return // only "Got it" or back
+	if (consumesKey(hit)) event.preventDefault()
 	switch (hit.action) {
 		case "escape":
 			// Leaves a text field, so the other keys work again.
 			if (isTextField(event.target)) event.target.blur()
 			return
 		case "next":
-			event.preventDefault()
 			if (showIntro.value) gotIt()
 			else if (screen.value.type === "intro" || screen.value.key) next()
 			return
 		case "back":
-			event.preventDefault()
 			back()
 			return
 		case "skip":

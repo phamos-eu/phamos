@@ -7,8 +7,18 @@
   "track_changes": 1,
   "engine": "InnoDB",
   "autoname": "",
-  "field_order": ["okr_types"],
+  "field_order": [
+    "allow_past_dates",
+    "okr_types"
+  ],
   "fields": [
+    {
+      "fieldname": "allow_past_dates",
+      "label": "Allow past dates",
+      "fieldtype": "Check",
+      "default": "0",
+      "description": "Allow OKRs, key results and parents with dates before today, for example to record past periods."
+    },
     {
       "fieldname": "okr_types",
       "label": "OKR Types",

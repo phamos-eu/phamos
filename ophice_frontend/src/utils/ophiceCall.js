@@ -190,3 +190,22 @@ export function qualitySync(send, onValue, { start = QUALITY_LEVELS[0], tries = 
 		stop: () => clearTimeout(timer),
 	}
 }
+
+// Joining an area's call (#2445): the room comes from join_call. Below 500 the server said no
+// (not inside, may not enter, no call); asking again changes nothing until I move.
+const JOIN_RETRY_MS = [2000, 5000]
+
+/**
+ * What the page does after join_call failed.
+ * @param {{ status?: number, exc_type?: string }} error  frappe-ui's call error
+ * @param {number} attempt  how many automatic tries already failed before this one (0 = the first)
+ * @returns {{ refused: boolean, retryIn: number }} refused: the server's answer, shown with a
+ *   "Try again" button, no toast, no automatic retry; retryIn: ms until the next automatic try,
+ *   0 = none (then also "Try again")
+ */
+export function joinCallFailure(error, attempt = 0) {
+	const status = Number(error?.status) || 0
+	const refused = (status >= 400 && status < 500) || ["PermissionError", "ValidationError", "DoesNotExistError"].includes(error?.exc_type)
+	if (refused) return { refused: true, retryIn: 0 }
+	return { refused: false, retryIn: JOIN_RETRY_MS[attempt] || 0 }
+}

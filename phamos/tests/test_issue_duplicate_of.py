@@ -44,7 +44,9 @@ class TestIssueDuplicateOf(FrappeTestCase):
 		copy = self.issue("Cannot log in", status="Open")
 		copy.duplicate_of = original.name
 		copy.save(ignore_permissions=True)
-		self.assertEqual(frappe.db.get_value("Issue", copy.name, ["status", "duplicate_of"]), ("Open", original.name))
+		self.assertEqual(
+			frappe.db.get_value("Issue", copy.name, ["status", "duplicate_of"]), ("Open", original.name)
+		)
 
 	def test_not_itself_and_no_chain(self, _enqueue):
 		original = self.issue("Login fails")
@@ -66,14 +68,28 @@ class TestIssueDuplicateOf(FrappeTestCase):
 		copy.subject = "Cannot log in at all"  # an unrelated save of a duplicate still works
 		copy.save(ignore_permissions=True)
 
+	def test_existing_chain_does_not_block_other_saves(self, _enqueue):
+		"""A chain that did not come through the form (import, two saves at once) never locks the Issue."""
+		first, second, third = (self.issue(title) for title in ("One", "Two", "Three"))
+		frappe.db.set_value("Issue", second.name, "duplicate_of", first.name)
+		frappe.db.set_value("Issue", third.name, "duplicate_of", second.name)
+		third.reload()
+		third.status = "Replied"
+		third.save(ignore_permissions=True)
+		self.assertEqual(frappe.db.get_value("Issue", third.name, "status"), "Replied")
+
 	def test_connections_list_duplicates(self, _enqueue):
 		data = get_issue_dashboard_data({"fieldname": "issue", "transactions": []})
 		self.assertIn({"label": "Duplicates", "items": ["Issue"]}, data["transactions"])
 		self.assertEqual(data["non_standard_fieldnames"]["Issue"], "duplicate_of")
 
 	def phriend(self, title):
-		return self.issue(f"[Bug] {title}", phriend_type="Bug", phriend_reported_by_name="Sara Khan",
-			phriend_ref_doctype="Timesheet").name
+		return self.issue(
+			f"[Bug] {title}",
+			phriend_type="Bug",
+			phriend_reported_by_name="Sara Khan",
+			phriend_ref_doctype="Timesheet",
+		).name
 
 	def test_merge_fills_it_and_moves_earlier_duplicates(self, _enqueue):
 		a = self.phriend("Timesheet does not save")
@@ -81,8 +97,10 @@ class TestIssueDuplicateOf(FrappeTestCase):
 		early = self.issue("Saving fails", duplicate_of=b).name
 		with patch("frappe.desk.doctype.notification_log.notification_log.enqueue_create_notification"):
 			duplicates.merge_issues([a, b], keep=a)
-		self.assertEqual(frappe.db.get_value("Issue", b, ["status", "phriend_merged_into", "duplicate_of"]),
-			("Merged", a, a))
+		self.assertEqual(
+			frappe.db.get_value("Issue", b, ["status", "phriend_merged_into", "duplicate_of"]),
+			("Merged", a, a),
+		)
 		self.assertEqual(frappe.db.get_value("Issue", early, "duplicate_of"), a)
 		self.assertFalse(frappe.db.get_value("Issue", a, "duplicate_of"))
 
@@ -105,6 +123,7 @@ class TestIssueDuplicateOf(FrappeTestCase):
 		self.assertEqual(frappe.db.get_value("Issue", b, ["phriend_merged_into", "duplicate_of"]), (a, x))
 
 	def test_patch_fills_it_from_earlier_merges(self, _enqueue):
+		"""Follows merges of merges, skips self-links; a second run changes nothing."""
 		a = self.issue("Kept").name
 		b = self.issue("Merged earlier").name
 		c = self.issue("Merged before that").name
@@ -116,3 +135,9 @@ class TestIssueDuplicateOf(FrappeTestCase):
 		self.assertEqual(frappe.db.get_value("Issue", b, "duplicate_of"), a)
 		self.assertEqual(frappe.db.get_value("Issue", c, "duplicate_of"), a)  # to the final original
 		self.assertFalse(frappe.db.get_value("Issue", loop, "duplicate_of"))
+		marks = {"duplicate_of": ("is", "set")}
+		before = frappe.get_all("Issue", filters=marks, fields=["name", "duplicate_of", "modified"])
+		issue_duplicate_of_from_merged.execute()
+		self.assertCountEqual(
+			frappe.get_all("Issue", filters=marks, fields=["name", "duplicate_of", "modified"]), before
+		)

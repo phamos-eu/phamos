@@ -10,6 +10,8 @@
 
 		<div v-if="error" class="flex items-center gap-2 rounded-lg border border-outline-gray-2 bg-surface-red-1 px-3 py-2 text-sm text-ink-red-4" role="alert">
 			<span class="flex-1">{{ error }}</span>
+			<!-- the first load failed: nothing else on the page to start again from -->
+			<Button v-if="!data" size="sm" variant="subtle" :loading="loading" @click="retry">{{ __("Try again") }}</Button>
 			<button type="button" class="rounded p-0.5 hover:bg-surface-red-2" :aria-label="__('Close')" @click="error = ''">
 				<FeatherIcon name="x" class="h-4 w-4" />
 			</button>
@@ -28,7 +30,7 @@
 						</p>
 						<ul v-else class="flex flex-col gap-2">
 							<li v-for="change in groups.mine" :key="change.name">
-								<DecisionRow :change="change" :implementation="implementation" :busy="busy === change.name" @act="(action) => act(change, action)" />
+								<DecisionRow :change="change" :implementation="implementation" :busy="busy === change.name" :busy-action="busyAction" @act="(action) => act(change, action)" />
 							</li>
 						</ul>
 					</section>
@@ -39,12 +41,12 @@
 						</h2>
 						<ul class="flex flex-col gap-2">
 							<li v-for="change in groups.others" :key="change.name">
-								<DecisionRow :change="change" :implementation="implementation" :busy="busy === change.name" @act="(action) => act(change, action)" />
+								<DecisionRow :change="change" :implementation="implementation" :busy="busy === change.name" :busy-action="busyAction" @act="(action) => act(change, action)" />
 							</li>
 						</ul>
 					</section>
 
-					<section v-if="groups.history.length">
+					<section v-if="groups.history.length" :aria-label="__('History')">
 						<button
 							type="button"
 							class="mb-1.5 flex items-center gap-1 text-xs font-medium uppercase tracking-wide text-ink-gray-5 hover:text-ink-gray-8"
@@ -88,7 +90,7 @@ const data = ref(null)
 const loading = ref(false)
 const error = ref("")
 const showHistory = ref(false)
-const { busy, dialog, act, submitDialog } = useDecision({ onDone: () => load(), onError: (message) => (error.value = message) })
+const { busy, busyAction, dialog, act, submitDialog } = useDecision({ onDone: () => load(), onError: (message) => (error.value = message) })
 
 const note = {
 	summary: __("Nothing in the agreed plan changes without both sides. Here you decide on proposals and confirm changes made directly."),
@@ -110,6 +112,11 @@ watch(
 	},
 	{ immediate: true }
 )
+
+function retry() {
+	error.value = ""
+	load()
+}
 
 async function load() {
 	const id = ++requestId

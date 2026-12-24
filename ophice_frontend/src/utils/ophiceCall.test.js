@@ -260,3 +260,18 @@ describe("video quality", () => {
 		})
 	})
 })
+
+describe("joinCallFailure (#2445)", async () => {
+	const { joinCallFailure } = await import("./ophiceCall.js")
+
+	it("never retries a refusal by itself", () => {
+		expect(joinCallFailure({ status: 403, exc_type: "PermissionError" })).toEqual({ refused: true, retryIn: 0 })
+		expect(joinCallFailure({ status: 417, exc_type: "ValidationError" })).toEqual({ refused: true, retryIn: 0 })
+	})
+
+	it("retries a failure twice, then stops", () => {
+		expect(joinCallFailure({ status: 502 }, 0).retryIn).toBeGreaterThan(0)
+		expect(joinCallFailure(new TypeError("Failed to fetch"), 1).retryIn).toBeGreaterThan(0)
+		expect(joinCallFailure({ status: 500 }, 2)).toEqual({ refused: false, retryIn: 0 })
+	})
+})

@@ -1,15 +1,19 @@
 // The report flow: four steps, each one optional.
 //   1 Type and priority: what kind of report, how urgent (first, so the user decides what
 //     this is before anything else; PM decision 2026-11-15, #1900)
-//   2 Screenshot: draw on it, black things out, or leave it out
+//   2 Screenshot: draw on it, black things out, or leave it out; add more images (a file,
+//     pasted or dropped, or captured from other tabs through the floating bar), each drawn on the same way
 //   3 What happened: title and description
-//   4 Check and send
+//   4 A few questions: 2 or 3 that fit the report, from the AI model (never for test results, nor
+//     when reports go to another system)
+//   5 Check and send: shows the answers as bullets to confirm; they become the Issue's "Validation"
 // Loaded on demand (Desk: phriend_flow.bundle.js, cockpits: a dynamic import), so pages
 // don't carry html2canvas until someone wants to report something.
 
 import { Annotator } from "./annotator";
 import { SVG } from "./ball";
 import { capture, to_data_url } from "./capture";
+import { can_float, open_float } from "./float_bar";
 import { FLOW_CSS } from "./flow_css";
 import { call } from "./request";
 import { Sender } from "./send";
@@ -17,12 +21,25 @@ import { IS_MAC, format, from_event, problem } from "./shortcut";
 import { DRAFT_KEY, browser_name, escape_html, sleep, storage_set } from "./util";
 
 // The steps, in their order. The screenshot is taken at the click whatever comes first.
-const STEP = { kind: 0, shot: 1, text: 2, check: 3 };
+const STEP = { kind: 0, shot: 1, text: 2, ask: 3, check: 4 };
 const LAST_STEP = STEP.check;
+// how long the AI model may take before the flow goes on without it
+const ASK_TIMEOUT_MS = 25000;
+// images a report may add besides the page screenshot (api.MAX_IMAGES)
+const MAX_IMAGES = 5;
+// longest side of an added image, in pixels: a photo of 4000 px would only make the report slow
+const MAX_IMAGE_SIDE = 2400;
 
 // picture / crossed-out picture for the "Leave out" / "Use the screenshot" button
 const ICON_SHOT = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 16 L9 11 L13 14 L16 12 L21 16"/></svg>';
 const ICON_NO_SHOT = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M4 4 L20 20"/></svg>';
+
+// a window with an arrow out of it, for "Minimize" (the report shrinks to the floating bar)
+const ICON_FLOAT = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4 h6 v6 M20 4 L11 13"/><path d="M18 14 v4 a2 2 0 0 1 -2 2 H6 a2 2 0 0 1 -2 -2 V8 a2 2 0 0 1 2 -2 h4"/></svg>';
+
+// a camera, for "Add screenshot" in the row of images (the same as "Minimize": the report waits in
+// the floating bar while the user goes to the page to capture)
+const ICON_CAMERA = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8 h3 l2-3 h6 l2 3 h3 v11 H4 z"/><circle cx="12" cy="13" r="3.5"/></svg>';
 
 // [value stored on the Issue, label, hint]
 const TYPES = [
@@ -48,8 +65,30 @@ const PRIORITIES = ["Low", "Medium", "High", "Urgent"];
 // while the flow is open) can't lend its gradient to another drawing
 const MINI_SVG = SVG.replace("<svg ", '<svg class="mini" ').replace(/phriend-grad/g, "phriend-grad-mini");
 
+// the state of "A few questions" for one report text
+function new_ask(key) {
+	return { key, loading: Boolean(key), refreshing: false, questions: [], rejected: [], removed: [], more: "", skipped: false, none_left: false, failed: false, missing: false };
+}
+
+// a cross, for "Not relevant" on a question
+const ICON_REMOVE = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6 L18 18 M18 6 L6 18"/></svg>';
+
 export function open_report(options) {
 	return new Flow(options);
+}
+
+// "Minimize": Chrome and Edge float the bar in its own window; elsewhere it sits in every ERP tab,
+// which needs the tabs to talk to each other
+function can_minimize() {
+	return can_float() || typeof BroadcastChannel === "function";
+}
+
+// This page's screenshot as a data URL: another tab's floating bar asked for it (tab_bridge.js)
+export async function capture_page(key) {
+	const { canvas } = await capture(key);
+	const url = to_data_url(canvas);
+	if (!url) throw new Error("The screenshot is too large");
+	return url;
 }
 
 class Flow {
@@ -59,7 +98,7 @@ class Flow {
 		this.ctx = ctx;
 		this.on_close = on_close;
 		this.step = 0;
-		const { canvas, from_failed, has_screenshot, ...text } = draft || {};
+		const { canvas, images, from_failed, has_screenshot, ask, ...text } = draft || {};
 		this.values = {
 			title: "",
 			comment: "",
@@ -71,7 +110,14 @@ class Flow {
 			...text,
 		};
 		this.include_screenshot = has_screenshot !== false;
+		this.images = []; // added images: { annotator, box, thumb }
+		this.bar = null; // the floating bar while the report floats above the tabs (float_bar.js)
+		this.bar_busy = false; // a capture or paste is being taken in on the bar
+		this.active = 0; // shown on the screenshot step: 0 the page screenshot, n the nth added image
 		this.touched = new Set(); // steps the user changed something in
+		// "A few questions": asked once per report text (key). Each question keeps its answer: pick, the
+		// chosen option counted from 1, and own, what was typed. rejected: the texts marked not relevant.
+		this.ask = ask || new_ask(null);
 		if (draft && (draft.title || draft.comment)) this.touched.add(STEP.text);
 		this.sender = phriend.sender || (phriend.sender = new Sender(phriend));
 		// reopened after a failure: the report is back in the flow (and its text in the draft)
@@ -86,6 +132,7 @@ class Flow {
 		this.show(draft && (draft.title || draft.comment) ? STEP.text : STEP.kind);
 		if (canvas) this.use_screenshot(canvas);
 		else this.start_capture();
+		(images || []).forEach((image) => this.add_image_canvas(image));
 		this.load_reported();
 		this.load_test_target();
 	}
@@ -129,13 +176,11 @@ class Flow {
 						<h2 id="ph-title"></h2>
 						<p>${escape_html(__("About: {0}", [where]))}</p>
 					</div>
-					<div class="dots">${[0, 1, 2, 3]
-						.map((i) => {
-							const name = escape_html(__("Step {0} of 4: {1}", [i + 1, this.step_title(i)]));
-							return `<button type="button" class="dot" data-dot="${i}" aria-label="${name}" title="${name}"></button>`;
-						})
+					<div class="dots">${Object.values(STEP)
+						.map((i) => `<button type="button" class="dot" data-dot="${i}"></button>`)
 						.join("")}</div>
 					<span class="sr-only" data-announce aria-live="polite"></span>
+					${can_minimize() ? `<button type="button" class="btn with-icon float-btn" data-float title="${escape_html(__("Shrink this report to a small box that stays above every tab, to capture other ERP tabs"))}">${ICON_FLOAT}${escape_html(__("Minimize"))}</button>` : ""}
 					<button type="button" class="icon-btn" data-close aria-label="${escape_html(__("Close"))}" title="${escape_html(__("Close"))}">
 						<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6 L18 18 M18 6 L6 18"/></svg>
 					</button>
@@ -168,7 +213,11 @@ class Flow {
 						</section>
 					</section>
 					<section class="pane" data-pane="1" hidden>
-						<div class="shot"><div class="skeleton"><span class="spinner"></span>${escape_html(__("Taking a screenshot of the page…"))}</div></div>
+						<div class="shots">
+							<div class="shot"><div class="skeleton"><span class="spinner"></span>${escape_html(__("Taking a screenshot of the page…"))}</div></div>
+						</div>
+						<div class="shot-strip" data-strip></div>
+						<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden data-file>
 						<div class="shot-bar">
 							<span class="grow" data-shot-hint>${escape_html(__("Draw an arrow to the problem, box it, write on it, or black out private data."))}</span>
 							<button type="button" class="btn with-icon" data-toggle-shot hidden></button>
@@ -181,7 +230,8 @@ class Flow {
 						<label class="field" for="ph-in-comment" data-comment-label></label>
 						<textarea class="input" id="ph-in-comment" rows="6"></textarea>
 					</section>
-					<section class="pane" data-pane="3" hidden></section>
+					<section class="pane" data-pane="${STEP.ask}" hidden aria-live="polite"></section>
+					<section class="pane" data-pane="${STEP.check}" hidden></section>
 					<section class="pane" data-pane="duplicates" hidden aria-live="polite"></section>
 				</main>
 				<footer>
@@ -200,6 +250,10 @@ class Flow {
 			panel: $(".panel"),
 			title: $("#ph-title"),
 			shot: $(".shot"),
+			shots: $(".shots"),
+			strip: $("[data-strip]"),
+			file: $("[data-file]"),
+			shot_pane: $('[data-pane="1"]'),
 			shot_hint: $("[data-shot-hint]"),
 			toggle_shot: $("[data-toggle-shot]"),
 			in_title: $("#ph-in-title"),
@@ -213,7 +267,8 @@ class Flow {
 			priority_box: $("[data-priority-box]"),
 			reported: $("[data-reported]"),
 			test_chip: $(`[data-type="${TEST}"]`),
-			summary: $('[data-pane="3"]'),
+			summary: $(`[data-pane="${STEP.check}"]`),
+			ask: $(`[data-pane="${STEP.ask}"]`),
 			duplicates: $('[data-pane="duplicates"]'),
 			dots: $(".dots"),
 			footer: $("footer"),
@@ -234,6 +289,7 @@ class Flow {
 		this.bind();
 		this.sync_choices();
 		this.sync_mode();
+		this.render_strip();
 	}
 
 	// A test result asks for the GitLab issue and the result instead of urgency, and its text
@@ -294,10 +350,20 @@ class Flow {
 				return;
 			}
 			if (t.hasAttribute("data-close")) this.close();
-			else if (t.hasAttribute("data-dot")) this.show(Number(t.dataset.dot));
-			else if (t.hasAttribute("data-back")) this.show(this.step - 1);
-			else if (t.hasAttribute("data-next")) this.step === LAST_STEP ? this.send() : this.show(this.step + 1);
-			else if (t.hasAttribute("data-skip")) this.skip_screenshot();
+			else if (t.hasAttribute("data-float")) this.float_report();
+			else if (t.hasAttribute("data-dot")) {
+				if (t.dataset.image) this.select_image(Number(t.dataset.image));
+				this.show(Number(t.dataset.dot));
+			}
+			else if (t.dataset.pickImage) this.select_image(Number(t.dataset.pickImage));
+			else if (t.dataset.removeImage) this.remove_image(Number(t.dataset.removeImage));
+			else if (t.hasAttribute("data-add-image")) this.el.file.click();
+			else if (t.hasAttribute("data-back")) this.go(-1);
+			else if (t.hasAttribute("data-next")) this.step === LAST_STEP ? this.send() : this.go(1);
+			else if (t.hasAttribute("data-skip")) this.step === STEP.ask ? this.skip_questions() : this.skip_screenshot();
+			else if (t.dataset.askOption) this.pick_answer(Number(t.dataset.askQuestion), Number(t.dataset.askOption));
+			else if (t.dataset.askRemove) this.remove_question(Number(t.dataset.askRemove));
+			else if (t.hasAttribute("data-ask-other")) this.other_questions();
 			else if (t.hasAttribute("data-toggle-shot")) this.toggle_screenshot();
 			else if (t.dataset.type) this.choose("report_type", t.dataset.type, STEP.kind);
 			else if (t.dataset.priority) this.choose("priority", t.dataset.priority, STEP.kind);
@@ -347,10 +413,11 @@ class Flow {
 		// on the page are caught before the page gets them.
 		const host = this.phriend.ball.host;
 		this.on_host_key = (e) => {
-			this.keydown(e);
+			if (!this.bar) this.keydown(e); // minimized: the keys are the bar's, in this page outside Chrome
 			e.stopPropagation();
 		};
 		this.on_page_key = (e) => {
+			if (this.bar) return; // floating: the page is the user's again
 			if (e.composedPath().includes(host)) return;
 			this.keydown(e);
 			if (e.key !== "Tab") e.stopPropagation();
@@ -358,11 +425,47 @@ class Flow {
 		host.addEventListener("keydown", this.on_host_key);
 		document.addEventListener("keydown", this.on_page_key, true);
 		// the canvas tracks the pointer: count a drawing as a change on the screenshot step
-		this.el.shot.addEventListener("pointerup", () => {
-			if (this.annotator && this.annotator.has_drawing()) {
+		this.el.shots.addEventListener("pointerup", () => {
+			const a = this.active_annotator();
+			if (a && a.has_drawing()) {
 				this.touched.add(STEP.shot);
 				this.update_footer();
 			}
+		});
+		// more images: chosen, pasted (anywhere while the flow is open) or dropped on the step
+		this.el.file.addEventListener("change", () => {
+			this.add_images([...this.el.file.files]);
+			this.el.file.value = "";
+		});
+		this.on_paste = (e) => {
+			// text pasted into a field stays text, even when the clipboard has a picture of it too
+			// (Excel and Word put both there)
+			const target = e.composedPath()[0];
+			const field = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA");
+			if (field && e.clipboardData && [...e.clipboardData.types].includes("text/plain")) return;
+			const files = [...((e.clipboardData && e.clipboardData.items) || [])]
+				.filter((item) => item.kind === "file" && item.type.startsWith("image/"))
+				.map((item) => item.getAsFile())
+				.filter(Boolean);
+			if (!files.length || !this.layer.isConnected || this.in_duplicates || this.bar) return;
+			e.preventDefault();
+			this.add_images(files);
+		};
+		document.addEventListener("paste", this.on_paste, true);
+		const pane = this.el.shot_pane;
+		pane.addEventListener("dragover", (e) => {
+			if (!e.dataTransfer || ![...e.dataTransfer.types].includes("Files")) return;
+			e.preventDefault();
+			pane.classList.add("dropping");
+		});
+		pane.addEventListener("dragleave", (e) => {
+			if (!pane.contains(e.relatedTarget)) pane.classList.remove("dropping");
+		});
+		pane.addEventListener("drop", (e) => {
+			pane.classList.remove("dropping");
+			if (!e.dataTransfer || !e.dataTransfer.files.length) return;
+			e.preventDefault();
+			this.add_images([...e.dataTransfer.files]);
 		});
 	}
 
@@ -396,7 +499,7 @@ class Flow {
 			e.stopPropagation();
 			// what the main button does: on to the next step, send on the summary; nothing while
 			// "Discard this report?" is asked
-			if (this.el.back.isConnected) this.step === LAST_STEP ? this.send() : this.show(this.step + 1);
+			if (this.el.back.isConnected) this.step === LAST_STEP ? this.send() : this.go(1);
 		} else if (e.key === "Tab") {
 			this.trap_focus(e);
 		}
@@ -404,15 +507,16 @@ class Flow {
 
 	// True when Escape on the screenshot step dropped a selected drawing
 	shot_selection_cleared() {
-		return this.step === STEP.shot && Boolean(this.annotator) && this.annotator.clear_selection();
+		const a = this.step === STEP.shot && this.active_annotator();
+		return Boolean(a) && a.clear_selection();
 	}
 
 	// On the screenshot step: Cmd/Ctrl+Z undoes, a letter picks a tool (shown in the tooltips),
 	// Delete or Backspace removes the selected drawing, the arrow keys nudge it (Shift: ten times).
 	// Not while typing on the screenshot. True when the key was used.
 	shot_key(e) {
-		const a = this.annotator;
-		if (!a || !this.include_screenshot || a.editing) return false;
+		const a = this.active_annotator();
+		if (!a || a.editing) return false;
 		const mod = IS_MAC ? e.metaKey : e.ctrlKey;
 		if (mod && !e.altKey && !e.shiftKey && String(e.key).toLowerCase() === "z") {
 			a.undo();
@@ -431,7 +535,7 @@ class Flow {
 		if (!group || e.ctrlKey || e.metaKey || e.altKey) return false;
 		if (e.key === "Enter") {
 			chip.click();
-			this.show(this.step + 1);
+			this.go(1);
 			return true;
 		}
 		const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
@@ -462,25 +566,60 @@ class Flow {
 
 	// ---------------------------------------------------------------- steps
 
+	// The steps this report goes through: "A few questions" unless the server says no (boot) or it is a test result
+	active_steps() {
+		const features = this.phriend.host.features || {};
+		const ask = Boolean(features.clarifying_questions) && !this.is_test();
+		return Object.values(STEP).filter((s) => s !== STEP.ask || ask);
+	}
+
+	// one step on (1) or back (-1), past the steps this report leaves out
+	go(delta) {
+		if (this.step === STEP.ask && delta > 0) this.ask.skipped = false; // Next keeps the answers
+		const steps = this.active_steps();
+		const at = steps.indexOf(this.step);
+		const i = at < 0 ? steps.findIndex((s) => s > this.step) - (delta > 0 ? 1 : 0) : at;
+		this.show(steps[Math.max(0, Math.min(steps.length - 1, i + delta))]);
+	}
+
 	show(step) {
 		const __ = this.__;
 		step = Math.max(0, Math.min(LAST_STEP, step));
+		const steps = this.active_steps();
+		if (!steps.includes(step)) step = STEP.check; // only "A few questions" can be left out
+		// nobody gets past the questions without seeing them, also not with the dots or after changing the text
+		if (step === STEP.check && steps.includes(STEP.ask) && (this.ask.key !== this.ask_key() || this.ask.loading || this.ask.refreshing)) {
+			step = STEP.ask;
+		}
+		// every question needs an answer, unless it was removed or the questions were skipped
+		if (step === STEP.check && steps.includes(STEP.ask) && this.unanswered().length) {
+			step = STEP.ask;
+			this.ask.missing = true;
+		}
 		this.step = step;
-		this.layer.querySelectorAll(".pane").forEach((pane) => (pane.hidden = Number(pane.dataset.pane) !== step));
-		this.layer.querySelectorAll(".dot").forEach((dot, i) => {
-			dot.classList.toggle("on", i <= step);
-			dot.setAttribute("aria-current", i === step ? "step" : "false");
+		this.layer.querySelectorAll(".pane").forEach((pane) => (pane.hidden = pane.dataset.pane !== String(step)));
+		this.layer.querySelectorAll(".dot").forEach((dot) => {
+			const s = Number(dot.dataset.dot);
+			const n = steps.indexOf(s);
+			dot.hidden = n < 0;
+			dot.classList.toggle("on", s <= step);
+			dot.setAttribute("aria-current", s === step ? "step" : "false");
+			const name = __("Step {0} of {1}: {2}", [n + 1, steps.length, this.step_title(s)]);
+			dot.setAttribute("aria-label", name);
+			dot.title = name;
 		});
 		this.el.title.textContent = this.step_title(step);
 		// for screen readers, which don't notice the heading change
-		this.el.announce.textContent = __("Step {0} of 4: {1}", [step + 1, this.step_title(step)]);
-		if (step === STEP.shot && this.annotator) this.shot_seen = true;
+		this.el.announce.textContent = __("Step {0} of {1}: {2}", [steps.indexOf(step) + 1, steps.length, this.step_title(step)]);
+		if (step === STEP.shot && this.annotator && this.active === 0) this.shot_seen = true;
+		if (step === STEP.ask) this.load_questions();
 		if (step === STEP.check) this.render_summary();
 		this.update_footer();
 
 		const focus = {
 			[STEP.kind]: this.layer.querySelector(".chip.on"),
 			[STEP.text]: this.el.in_title,
+			[STEP.ask]: this.ask.missing && this.el.ask.querySelector(".ask-q.missing [data-ask-own]"),
 		}[step];
 		setTimeout(() => (focus || this.el.next).focus({ preventScroll: true }), 0);
 	}
@@ -491,6 +630,7 @@ class Flow {
 			[STEP.kind]: __("What kind of report?"),
 			[STEP.shot]: __("Show what you mean"),
 			[STEP.text]: __("What happened?"),
+			[STEP.ask]: __("A few questions"),
 			[STEP.check]: __("Check and send"),
 		}[step];
 	}
@@ -512,10 +652,18 @@ class Flow {
 		// The screenshot step: "Next" keeps the screenshot, "Skip" goes on without it (PM,
 		// 2026-11-15). Only while there is a screenshot to leave out.
 		const on_shot = this.step === STEP.shot;
-		this.el.skip.hidden = !(on_shot && this.include_screenshot && !this.capture_failed);
+		const on_ask = this.step === STEP.ask && this.ask.questions.length > 0 && !this.ask.loading && !this.ask.refreshing;
+		this.el.skip.hidden = !(on_ask || (on_shot && this.active === 0 && this.include_screenshot && !this.capture_failed));
+		this.el.skip.textContent = on_ask ? __("Skip questions") : __("Skip");
 		// always "Next": every step is optional anyway, and a label that changes while typing
 		// moves the button (UX review of !1162)
-		const send_label = this.is_test() ? __("Post to GitLab") : __("Send to Phriend");
+		const confirming = this.answers().length > 0;
+		const send_label = this.is_test()
+			? __("Post to GitLab")
+			: confirming
+				? __("Confirm and send")
+				: __("Send to Phriend");
+		this.el.next.disabled = this.step === STEP.ask && (this.ask.loading || this.ask.refreshing);
 		this.el.next.textContent = this.step === LAST_STEP ? send_label : __("Next");
 	}
 
@@ -555,6 +703,19 @@ class Flow {
 		const shot = this.screenshot_canvas();
 		const waiting = this.include_screenshot && !this.annotator && !this.capture_failed;
 		if (shot) this.shot_seen = true; // the thumbnail below shows it
+		const count = (shot ? 1 : 0) + this.images.length;
+		const pictures =
+			count > 1
+				? __("{0} images", [count])
+				: shot
+					? __("with screenshot")
+					: count
+						? __("1 image")
+						: waiting
+							? __("screenshot still being taken…")
+							: __("no screenshot");
+		const thumb = (i) =>
+			`<button type="button" class="to-step" data-dot="${STEP.shot}" data-image="${i}" title="${escape_html(__("Change"))}"><img class="thumb" data-thumb="${i}" alt="${escape_html(i ? __("Image {0}", [i]) : __("Screenshot"))}"></button>`;
 		const errors = (c.recent_errors || []).length;
 		const failed = (c.failed_requests || []).length;
 		const problems = [
@@ -562,6 +723,7 @@ class Flow {
 			failed ? (failed === 1 ? __("1 failed call") : __("{0} failed calls", [failed])) : "",
 		].filter(Boolean).join(", ");
 		const test = this.is_test();
+		const answers = this.answers();
 		const facts = [
 			...(test ? [[__("GitLab issue"), v.gitlab_issue.trim() || __("not set yet")]] : []),
 			...(test ? [[__("Status"), v.test_status ? `→ ${v.test_status}` : __("unchanged")]] : []),
@@ -584,19 +746,25 @@ class Flow {
 							[
 								__(type_label(v.report_type)),
 								test ? __(result_label(v.test_result)) : __(v.priority),
-								shot ? __("with screenshot") : waiting ? __("screenshot still being taken…") : __("no screenshot"),
+								pictures,
 							].join(" · ")
 						)}</p>
 					</button>
 					${v.comment.trim() ? `<button type="button" class="to-step" data-dot="${STEP.text}" title="${escape_html(__("Change"))}"><p class="comment">${escape_html(v.comment.trim())}</p></button>` : ""}
+					${answers.length ? this.answers_html(answers) : ""}
 					<p class="facts-title">${escape_html(__("Phriend adds this for you"))}</p>
 					${facts.map(([k, val]) => `<div class="fact"><span>${escape_html(k)}</span><span>${escape_html(val)}</span></div>`).join("")}
 					<details><summary>${escape_html(__("Everything that is sent"))}</summary><pre></pre></details>
 				</div>
-				<div>${shot ? `<button type="button" class="to-step" data-dot="${STEP.shot}" title="${escape_html(__("Change"))}"><img class="thumb" alt="${escape_html(__("Screenshot"))}"></button>` : ""}</div>
+				<div>${shot ? thumb(0) : ""}${
+					this.images.length ? `<div class="thumbs">${this.images.map((_, n) => thumb(n + 1)).join("")}</div>` : ""
+				}</div>
 			</div>`;
 		this.el.summary.querySelector("pre").textContent = JSON.stringify(this.args_without_screenshot(), null, 2);
-		if (shot) this.el.summary.querySelector("img").src = shot.toDataURL("image/jpeg", 0.7);
+		if (shot) this.el.summary.querySelector('[data-thumb="0"]').src = shot.toDataURL("image/jpeg", 0.7);
+		this.images.forEach(({ annotator }, n) => {
+			this.el.summary.querySelector(`[data-thumb="${n + 1}"]`).src = annotator.result().toDataURL("image/jpeg", 0.7);
+		});
 	}
 
 	// ----------------------------------------------------------- screenshot
@@ -623,9 +791,11 @@ class Flow {
 
 	use_screenshot(canvas) {
 		this.annotator = new Annotator(this.el.shot, canvas, this.__);
-		this.el.toggle_shot.hidden = false;
+		this.page_thumb = thumbnail(canvas);
 		this.sync_screenshot_state(); // also right when "Skip" was pressed before it was ready
-		if (this.step === STEP.shot) this.shot_seen = true;
+		this.render_strip();
+		// seen only when it is the one shown, not behind an added image
+		if (this.step === STEP.shot && this.active === 0) this.shot_seen = true;
 		if (this.step === STEP.check) this.render_summary(); // it said "still being taken"
 		this.update_footer();
 	}
@@ -636,6 +806,7 @@ class Flow {
 			__("No screenshot this time.")
 		)}</strong><span>${escape_html(__("Describe what you see in the next step instead."))}</span></div>`;
 		this.el.shot_hint.textContent = "";
+		this.render_strip();
 		this.update_footer(); // nothing to skip any more
 	}
 
@@ -643,6 +814,7 @@ class Flow {
 		this.include_screenshot = !this.include_screenshot;
 		this.touched.add(STEP.shot);
 		this.sync_screenshot_state();
+		this.render_strip();
 		this.update_footer();
 	}
 
@@ -659,6 +831,16 @@ class Flow {
 		const wrap = this.el.shot.querySelector(".annotator");
 		// left out: dimmed, and nothing to draw on
 		if (wrap) wrap.classList.toggle("off", !on);
+		// the button and the hint speak of the page screenshot; an added image is taken out with its ×
+		this.el.toggle_shot.hidden = !this.annotator || this.active !== 0;
+		if (this.active !== 0) {
+			this.el.shot_hint.textContent = __("Draw on this image, or black out private data.");
+			return;
+		}
+		if (this.capture_failed) {
+			this.el.shot_hint.textContent = "";
+			return;
+		}
 		this.el.toggle_shot.innerHTML = `${on ? ICON_NO_SHOT : ICON_SHOT}<span>${escape_html(
 			on ? __("Leave out the screenshot") : __("Use the screenshot")
 		)}</span>`;
@@ -670,6 +852,290 @@ class Flow {
 	screenshot_canvas() {
 		if (!this.include_screenshot || !this.annotator) return null;
 		return this.annotator.result();
+	}
+
+	// the drawing tools work on what is shown: the page screenshot (while it is used) or an image
+	active_annotator() {
+		if (this.active) return this.images[this.active - 1].annotator;
+		return this.include_screenshot ? this.annotator : null;
+	}
+
+	// ------------------------------------------------------- added images
+
+	// The row under the screenshot: the page screenshot, the added images (each with ×), and
+	// "Upload image". A click shows that one to draw on.
+	render_strip() {
+		const __ = this.__;
+		const item = (i, label, url, off) => {
+			const on = this.active === i;
+			const image = url ? `<img alt="" src="${url}">` : `<span>${escape_html(label)}</span>`;
+			// the page screenshot's × leaves it out, as "Leave out the screenshot" does; "Use the screenshot" brings it back
+			const removable = i || (this.include_screenshot && this.annotator && !this.capture_failed);
+			const remove = removable
+				? `<button type="button" class="strip-remove" data-remove-image="${i}" aria-label="${escape_html(__("Remove {0}", [label]))}" title="${escape_html(__("Remove"))}">×</button>`
+				: "";
+			return `<span class="strip-item"><button type="button" class="strip-thumb${on ? " on" : ""}${off ? " off" : ""}" data-pick-image="${i}" aria-pressed="${on}" aria-label="${escape_html(label)}" title="${escape_html(label)}">${image}</button>${remove}</span>`;
+		};
+		const page = item(0, __("Screenshot"), this.page_thumb, !this.include_screenshot || this.capture_failed);
+		const added = this.images.map(({ thumb }, n) => item(n + 1, __("Image {0}", [n + 1]), thumb)).join("");
+		const room = this.images.length < MAX_IMAGES;
+		const add = room
+			? `<button type="button" class="strip-add" data-add-image title="${escape_html(__("From a file, or paste ({0}) or drop it here", [IS_MAC ? "⌘V" : "Ctrl+V"]))}"><span aria-hidden="true">+</span>${escape_html(__("Upload image"))}</button>`
+			: `<span class="strip-note">${escape_html(__("Up to {0} images", [MAX_IMAGES]))}</span>`;
+		const take = room && can_minimize()
+			? `<button type="button" class="strip-add strip-take" data-float title="${escape_html(__("Go to another page or ERP tab and take a screenshot there. The report waits in a small box."))}">${ICON_CAMERA}${escape_html(__("Add screenshot"))}</button>`
+			: "";
+		this.el.strip.innerHTML = page + added + add + take;
+	}
+
+	select_image(i) {
+		const a = this.active_annotator();
+		if (a) a.clear_selection();
+		this.active = Math.max(0, Math.min(this.images.length, i));
+		this.el.shot.hidden = this.active !== 0;
+		this.images.forEach(({ box }, n) => (box.hidden = this.active !== n + 1));
+		if (this.step === STEP.shot && this.active === 0 && this.annotator) this.shot_seen = true;
+		this.sync_screenshot_state();
+		this.render_strip();
+		this.update_footer();
+	}
+
+	// Files from the picker, the clipboard or a drop: each becomes an image to draw on. Shows the
+	// screenshot step with the last one, so nothing is added unseen.
+	async add_images(files) {
+		const __ = this.__;
+		const images = files.filter((file) => file && String(file.type).startsWith("image/"));
+		const room = MAX_IMAGES - this.images.length;
+		let added = 0;
+		let problem = files.length > images.length ? __("Only images can be added.") : "";
+		if (images.length > room) problem = __("Up to {0} images", [MAX_IMAGES]);
+		for (const file of images.slice(0, Math.max(0, room))) {
+			let canvas;
+			try {
+				canvas = await image_canvas(file);
+			} catch (e) {
+				console.warn("Phriend could not read an image", e);
+				problem = __("That image could not be read.");
+				continue;
+			}
+			if (!this.layer.isConnected || this.images.length >= MAX_IMAGES) return;
+			this.add_image_canvas(canvas);
+			added += 1;
+		}
+		if (added) {
+			this.touched.add(STEP.shot);
+			if (this.step !== STEP.shot) this.show(STEP.shot);
+			this.select_image(this.images.length);
+		}
+		if (problem) {
+			this.el.shot_hint.textContent = problem;
+			this.el.announce.textContent = problem;
+		}
+	}
+
+	// ---------------------------------------------------------- floating bar
+
+	// "Minimize": the dialog steps away and a small window above all tabs takes over, so the user
+	// can go to other ERP tabs for screenshots. The ERP tab in front draws itself: no permission,
+	// no picker. Other sites can't be captured (the browser would ask to share the screen; users
+	// did not want that, #2328). "Open" brings the dialog back.
+	async float_report() {
+		if (this.bar) return;
+		const __ = this.__;
+		const bar = await this.open_bar();
+		if (!bar) {
+			this.el.announce.textContent = __("The floating window could not be opened.");
+			return;
+		}
+		if (!this.layer.isConnected) return bar.close(); // closed meanwhile
+		this.bar = bar;
+		this.layer.style.display = "none";
+		if (bar.in_page) this.start_relay();
+		this.update_bar();
+	}
+
+	// The floating bar's window, with its buttons wired to the report
+	open_bar() {
+		return open_float({
+			__: this.__,
+			theme_from: this.phriend.ball.host,
+			in_page: can_float() ? null : this.phriend.ball.shadow,
+			max: MAX_IMAGES,
+			on_capture: () => this.bar_capture(),
+			on_images: (files) => this.bar_images(files),
+			on_open: () => this.unfloat(),
+			on_discard: () => {
+				this.bar = null;
+				this.layer.style.display = "";
+				this.close(true);
+			},
+		});
+	}
+
+	// "Capture": the ERP tab in front draws itself (this one or another, tab_bridge.js), then the
+	// bar asks which part to keep and lends it the image's drawing box, to draw on as in the
+	// dialog. Another site in front: the bar says it can't be captured.
+	async bar_capture() {
+		if (!this.bar || this.bar_busy || this.images.length >= MAX_IMAGES) return;
+		const __ = this.__;
+		const bar = this.bar;
+		this.bar_busy = true;
+		this.update_bar({ hint: __("Taking the screenshot…") });
+		let screen = null;
+		let problem = "";
+		try {
+			const url = await this.phriend.tabs.capture_front();
+			if (url) screen = await data_url_canvas(url);
+		} catch (e) {
+			console.warn("Phriend could not capture the ERP tab", e);
+			problem = (e && e.message) || String(e);
+		}
+		this.bar_busy = false;
+		if (this.bar !== bar) return;
+		if (problem) return this.update_bar({ hint: __("Could not capture: {0}", [problem]), warn: true });
+		if (!screen) return this.update_bar({ hint: __("Only ERP tabs can be captured. Go to one and Capture."), warn: true });
+		this.update_bar();
+		const canvas = await bar.crop(screen);
+		if (!canvas || this.bar !== bar || this.images.length >= MAX_IMAGES) return this.update_bar();
+		this.add_image_canvas(canvas);
+		this.touched.add(STEP.shot);
+		const image = this.images[this.images.length - 1];
+		const result = await bar.edit(image.box, image.annotator);
+		// the drawing box comes back to the dialog, drawings and all
+		image.box.hidden = true;
+		this.el.shots.appendChild(image.box);
+		const index = this.images.indexOf(image) + 1;
+		if (result === "remove" && index) this.remove_image(index);
+		else if (image.annotator.has_drawing()) this.touched.add(STEP.shot);
+		// the bar was closed while drawing: the dialog is back, show what it shows
+		if (this.bar !== bar && this.layer.isConnected) this.select_image(this.active);
+		this.update_bar(result === "remove" ? {} : { hint: __("Added. Next tab, or Open to send.") });
+	}
+
+	// Screenshots pasted or dropped on the bar: the same as on the dialog, said on the bar
+	async bar_images(files) {
+		if (!this.bar || this.bar_busy) return;
+		const __ = this.__;
+		const before = this.images.length;
+		this.bar_busy = true;
+		this.update_bar();
+		try {
+			await this.add_images(files);
+		} finally {
+			this.bar_busy = false;
+		}
+		const added = this.images.length - before;
+		// add_images says what went wrong on the dialog's hint
+		if (added) this.update_bar({ hint: __("Added. Next tab, or Open to draw and send.") });
+		else this.update_bar({ hint: this.el.shot_hint.textContent, warn: true });
+	}
+
+	unfloat() {
+		if (!this.bar) return;
+		this.bar = null;
+		this.end_relay();
+		if (!this.layer.isConnected) return;
+		this.layer.style.display = "";
+		this.show(STEP.shot);
+		this.select_image(this.images.length);
+		window.focus(); // best effort: Chrome may keep the tab the user is on
+	}
+
+	update_bar(extra = {}) {
+		if (!this.bar) return;
+		this.bar.update({
+			count: this.images.length,
+			busy: this.bar_busy,
+			...extra,
+		});
+		if (this.relay_id) this.post_minimized();
+	}
+
+	// ---- outside Chrome: the bar in every ERP tab. This tab keeps the report; the others send
+	// it their screenshots (remote_bar below), and their Open and Discard come here.
+
+	start_relay() {
+		this.relay_id = `${this.phriend.tabs.tab}-${Date.now().toString(36)}`;
+		this.phriend.minimized = this;
+		this.on_relay_gone = () => this.phriend.tabs.post({ type: "report-end", report: this.relay_id });
+		window.addEventListener("pagehide", this.on_relay_gone);
+	}
+
+	end_relay() {
+		if (!this.relay_id) return;
+		this.phriend.tabs.post({ type: "report-end", report: this.relay_id });
+		window.removeEventListener("pagehide", this.on_relay_gone);
+		if (this.phriend.minimized === this) this.phriend.minimized = null;
+		this.relay_id = null;
+	}
+
+	post_minimized() {
+		this.phriend.tabs.post({ type: "report-min", report: this.relay_id, count: this.images.length, title: document.title });
+	}
+
+	// A message from another ERP tab's bar (index.js passes them on)
+	relay(message) {
+		if (!this.relay_id || !this.bar) return;
+		if (message.type === "report-who") return this.post_minimized();
+		if (message.report !== this.relay_id) return;
+		const bar = this.bar;
+		if (message.type === "report-add") this.add_relayed(message);
+		else if (message.type === "report-open") {
+			this.unfloat();
+			bar.close();
+		} else if (message.type === "report-discard") {
+			this.end_relay();
+			this.bar = null;
+			bar.close();
+			this.layer.style.display = "";
+			this.close(true);
+		}
+	}
+
+	// A screenshot from another tab's bar, with what was drawn on it there
+	async add_relayed({ url, shapes }) {
+		if (this.images.length >= MAX_IMAGES) return;
+		let canvas;
+		try {
+			canvas = await data_url_canvas(url);
+		} catch (e) {
+			return console.warn("Phriend could not read a screenshot from another tab", e);
+		}
+		if (!this.layer.isConnected || this.images.length >= MAX_IMAGES) return;
+		this.add_image_canvas(canvas);
+		const { annotator } = this.images[this.images.length - 1];
+		(shapes || []).forEach((shape) => annotator.shapes.push(shape));
+		annotator.redraw();
+		this.touched.add(STEP.shot);
+		this.update_bar({ hint: this.__("Added from another tab.") });
+	}
+
+	add_image_canvas(canvas) {
+		const box = document.createElement("div");
+		box.className = "shot";
+		box.hidden = true;
+		this.el.shots.appendChild(box);
+		this.images.push({ annotator: new Annotator(box, canvas, this.__), box, thumb: thumbnail(canvas) });
+		this.render_strip();
+	}
+
+	remove_image(i) {
+		if (i === 0) {
+			this.select_image(0);
+			if (this.include_screenshot) this.toggle_screenshot();
+			if (this.step === STEP.check) this.render_summary();
+			return;
+		}
+		const image = this.images[i - 1];
+		if (!image) return;
+		image.box.remove();
+		this.images.splice(i - 1, 1);
+		this.touched.add(STEP.shot);
+		// the one shown went: its neighbour on the left; one further left: the same one again.
+		// Set before select_image, which clears the selection of the one shown (gone, if it was this)
+		this.active = this.active === i ? i - 1 : this.active > i ? this.active - 1 : this.active;
+		this.select_image(this.active);
+		if (this.step === STEP.check) this.render_summary();
 	}
 
 	// ----------------------------------------------------------------- send
@@ -701,7 +1167,236 @@ class Flow {
 			ref_doctype: ctx.ref_doctype || null,
 			ref_docname: ctx.ref_docname || null,
 			context: ctx.context,
+			validation: this.answers(),
+			// skipped or left unanswered: asked again when someone creates the GitLab issue
+			questions: this.answers().length ? [] : this.ask.questions.map(({ text, options }) => ({ text, options })),
+			question_feedback: this.question_feedback(),
 		};
+	}
+
+	// ------------------------------------------------------ a few questions
+
+	ask_key() {
+		const v = this.values;
+		return JSON.stringify([v.title.trim(), v.comment.trim(), v.report_type]);
+	}
+
+	// what the server needs to know about the report for the questions
+	about_report() {
+		const v = this.values;
+		return {
+			title: v.title.trim(),
+			comment: v.comment.trim(),
+			report_type: v.report_type,
+			route: this.ctx.route || "",
+			ref_doctype: this.ctx.ref_doctype || null,
+			ref_docname: this.ctx.ref_docname || null,
+		};
+	}
+
+	// A call that gives up after a while: null then, and on any failure
+	async try_call(method, args) {
+		try {
+			const result = call(method, args, this.phriend.host.csrf_token());
+			return await Promise.race([result, sleep(ASK_TIMEOUT_MS).then(() => null)]);
+		} catch (e) {
+			console.warn("Phriend: the questions step could not reach the server", e);
+			return null;
+		}
+	}
+
+	// The questions for the report as it is now: asked again only when its text or type changed.
+	async load_questions() {
+		const key = this.ask_key();
+		if (this.ask.key === key) return this.render_ask();
+		const ask = new_ask(key);
+		this.ask = ask;
+		this.render_ask();
+		const result = await this.fetch_questions({});
+		if (!this.layer.isConnected || this.ask !== ask) return; // closed, or the text changed meanwhile
+		ask.loading = false;
+		ask.questions = result || [];
+		this.render_ask();
+		this.update_footer();
+	}
+
+	// [{text, options, pick, own}] from the server: the model's, else the built-in ones; null when unreachable
+	async fetch_questions(extra) {
+		// only a screenshot the user has seen, as for sending it
+		const shot = this.include_screenshot && this.annotator && this.shot_seen ? to_data_url(this.annotator.result()) : null;
+		const method = "phamos.phriend.api.get_clarifying_questions";
+		const about = { ...this.about_report(), ...extra };
+		const result =
+			(await this.try_call(method, { ...about, screenshot: shot })) ||
+			(await this.try_call(method, { ...about, use_ai: 0 })); // the built-in questions
+		// null: the server could not be reached (not the same as "no other questions")
+		if (!result) return null;
+		return (result.questions || []).map((q) => ({ ...q, pick: 0, own: "" }));
+	}
+
+	// "Other questions": the answered ones stay, the others count as not relevant and new ones fill up to 3
+	async other_questions() {
+		const ask = this.ask;
+		if (ask.loading || ask.refreshing) return;
+		const keep = ask.questions.filter((q) => q.pick || q.own.trim());
+		ask.rejected.push(...ask.questions.filter((q) => !keep.includes(q)).map((q) => q.text));
+		ask.questions = keep;
+		ask.missing = false; // the new questions aren't marked before the next Next
+		ask.refreshing = true;
+		ask.none_left = false;
+		ask.failed = false;
+		this.render_ask();
+		this.update_footer();
+		const fresh = await this.fetch_questions({ keep: keep.map((q) => q.text), rejected: ask.rejected });
+		if (!this.layer.isConnected || this.ask !== ask) return;
+		ask.refreshing = false;
+		ask.failed = !fresh;
+		ask.questions.push(...(fresh || []));
+		ask.none_left = Boolean(fresh) && !fresh.length;
+		this.render_ask();
+		this.update_footer();
+		const first = this.el.ask.querySelector(`[data-ask-own="${keep.length}"]`) || this.el.ask.querySelector("[data-ask-other]");
+		if (first) first.focus({ preventScroll: false });
+	}
+
+	// "Not relevant": the question goes, and is never asked again for this report
+	remove_question(i) {
+		const ask = this.ask;
+		const [q] = ask.questions.splice(i, 1);
+		if (q) {
+			ask.rejected.push(q.text);
+			ask.removed.push(q.text); // kept with the report, so Phriend asks it less (question_feedback)
+		}
+		this.render_ask();
+		this.update_footer();
+		const next = this.el.ask.querySelector(`[data-ask-remove="${Math.min(i, ask.questions.length - 1)}"]`);
+		(next || this.el.ask.querySelector("[data-ask-other]")).focus();
+	}
+
+	render_ask() {
+		const __ = this.__;
+		const a = this.ask;
+		if (a.loading) {
+			this.el.ask.innerHTML = `<p class="reported-empty"><span class="spinner"></span>${escape_html(__("Phriend is reading your report…"))}</p>`;
+			return;
+		}
+		const other = a.refreshing
+			? `<p class="reported-empty"><span class="spinner"></span>${escape_html(__("Phriend is thinking again…"))}</p>`
+			: `<div class="ask-other">
+				${a.none_left ? `<p class="reported-empty">${escape_html(__("No other questions came up."))}</p>` : ""}
+				${a.failed ? `<p class="reported-empty">${escape_html(__("Phriend could not be reached. Try again."))}</p>` : ""}
+				<button type="button" class="btn ask-other-btn" data-ask-other>${escape_html(__("Other questions"))}</button>
+				<span class="reported-empty">${escape_html(__("Not the right questions? Phriend thinks again."))}</span>
+			</div>`;
+		if (!a.questions.length) {
+			this.el.ask.innerHTML = `<p class="reported-empty">${escape_html(
+				a.rejected.length ? __("No questions left.") : __("Questions are not available right now. You can send your report without them.")
+			)}</p><div class="gap"></div>${other}`;
+			return;
+		}
+		this.el.ask.innerHTML = `
+			<p class="ask-intro">${escape_html(__("The work is checked against your answers. Remove a question with × or Not relevant if it doesn't fit."))}</p>
+			<p class="ask-missing" data-ask-missing role="alert" hidden>${escape_html(__("Answer each question, remove it with ×, or press Skip questions."))}</p>
+			${a.questions
+				.map(
+					(q, i) => `
+				<div class="ask-q">
+					<div class="ask-head">
+						<label class="field" id="ph-ask-${i}" for="ph-in-own-${i}">${escape_html(q.text)}<span class="ask-required" aria-hidden="true"> *</span></label>
+						<button type="button" class="ask-remove" data-ask-remove="${i}" title="${escape_html(__("Not relevant: remove this question"))}" aria-label="${escape_html(__("Not relevant: remove {0}", [q.text]))}">${ICON_REMOVE}</button>
+					</div>
+					<div class="chips" role="group" aria-labelledby="ph-ask-${i}">${q.options
+						.map(
+							(o, j) =>
+								`<button type="button" class="chip slim" data-ask-question="${i}" data-ask-option="${j + 1}">${escape_html(o)}</button>`
+						)
+						.join("")}<button type="button" class="chip slim ask-not-relevant" data-ask-remove="${i}" title="${escape_html(__("Not relevant: remove this question"))}">${escape_html(__("Not relevant"))}</button></div>
+					<input class="input" id="ph-in-own-${i}" data-ask-own="${i}" maxlength="500" autocomplete="off" aria-required="true" placeholder="${escape_html(q.options.length ? __("Or in your own words") : __("Your answer"))}">
+				</div>`
+				)
+				.join("")}
+			${other}
+			<div class="gap"></div>
+			<label class="field" for="ph-in-more">${escape_html(__("Anything else?"))}</label>
+			<input class="input" id="ph-in-more" maxlength="1000" autocomplete="off">`;
+		this.el.ask.querySelectorAll("[data-ask-own]").forEach((input) => {
+			const q = a.questions[Number(input.dataset.askOwn)];
+			input.value = q.own || "";
+			input.addEventListener("input", (e) => {
+				q.own = e.target.value;
+				this.sync_answers();
+			});
+		});
+		const more = this.el.ask.querySelector("#ph-in-more");
+		more.value = a.more;
+		more.addEventListener("input", (e) => (a.more = e.target.value));
+		this.sync_answers();
+	}
+
+	// option is counted from 1, so a data attribute of "0" never reads as "no option"
+	pick_answer(question, option) {
+		const q = this.ask.questions[question];
+		if (!q) return;
+		q.pick = q.pick === option ? 0 : option; // a second click takes it back
+		this.ask.skipped = false;
+		this.sync_answers();
+	}
+
+	sync_answers() {
+		// after a Next with questions left open: those are marked until they have an answer
+		const open = this.ask.missing ? this.unanswered() : [];
+		this.el.ask.querySelectorAll(".ask-q").forEach((box, i) => box.classList.toggle("missing", open.includes(this.ask.questions[i])));
+		const note = this.el.ask.querySelector("[data-ask-missing]");
+		if (note) note.hidden = !open.length;
+		this.el.ask.querySelectorAll("[data-ask-option]").forEach((b) => {
+			const q = this.ask.questions[Number(b.dataset.askQuestion)];
+			const on = Boolean(q) && q.pick === Number(b.dataset.askOption);
+			b.classList.toggle("on", on);
+			b.setAttribute("aria-pressed", on ? "true" : "false");
+		});
+	}
+
+	// the questions without an option picked or an own answer; none once the questions were skipped
+	unanswered() {
+		const a = this.ask;
+		if (a.skipped || a.loading || a.refreshing) return [];
+		return a.questions.filter((q) => !q.pick && !(q.own || "").trim());
+	}
+
+	skip_questions() {
+		this.ask.skipped = true;
+		this.show(STEP.check);
+	}
+
+	// [{q, a}], the chosen option and what was typed: nothing when skipped or for a test result
+	answers() {
+		const a = this.ask;
+		if (a.skipped || a.loading || a.refreshing || a.key !== this.ask_key() || !this.active_steps().includes(STEP.ask)) return [];
+		const out = a.questions
+			.map((q) => ({
+				q: q.text,
+				a: [q.pick ? q.options[q.pick - 1] : "", (q.own || "").trim()].filter(Boolean).join(", "),
+			}))
+			.filter((row) => row.a);
+		if (a.more.trim()) out.push({ q: this.__("Anything else?"), a: a.more.trim() });
+		return out;
+	}
+
+	// The questions removed with × and the ones answered, for the next reports from this page; null when none
+	question_feedback() {
+		const a = this.ask;
+		if (a.loading || a.refreshing || a.key !== this.ask_key() || !this.active_steps().includes(STEP.ask)) return null;
+		const answered = a.skipped ? [] : a.questions.filter((q) => q.pick || (q.own || "").trim()).map((q) => q.text);
+		return answered.length || a.removed.length ? { answered, removed: a.removed } : null;
+	}
+
+	answers_html(answers) {
+		const __ = this.__;
+		return `<div class="answers">
+			<p class="field">${escape_html(__("Validation: did we get this right?"))}</p>
+			<ul>${answers.map(({ q, a }) => `<li>${escape_html(q)} → <b>${escape_html(a)}</b></li>`).join("")}</ul>
+			<button type="button" class="link" data-dot="${STEP.ask}">${escape_html(__("Change answers"))}</button>
+		</div>`;
 	}
 
 	send() {
@@ -718,6 +1413,8 @@ class Flow {
 		// on the summary. One still being taken, or not looked at, stays here (GDPR review of
 		// !1162: an unseen screenshot can't have been blacked out).
 		const include = this.include_screenshot && !this.capture_failed && Boolean(this.annotator) && this.shot_seen;
+		// the added images were all shown when they were added (add_images)
+		const added = this.images.map(({ annotator }) => annotator);
 		const flow = this;
 		const report = {
 			draft: {
@@ -729,15 +1426,24 @@ class Flow {
 				test_result: this.values.test_result,
 				test_status: this.values.test_status,
 				has_screenshot: include,
+				ask: this.ask,
 			},
 			test: this.is_test(),
 			canvas: null, // the screenshot with the drawing, kept for "Edit" after a failure
+			images: [], // the added images with their drawings, kept the same way
 			// encodes the screenshot after the flow closed, so closing feels instant
 			async args() {
 				const canvas = include && flow.annotator ? flow.annotator.result() : null;
 				report.canvas = canvas;
+				report.images = added.map((a) => a.result());
 				flow.annotator = null;
-				return { ...args, context: JSON.stringify(args.context), screenshot: canvas ? to_data_url(canvas) : null };
+				flow.images = [];
+				return {
+					...args,
+					context: JSON.stringify(args.context),
+					screenshot: canvas ? to_data_url(canvas) : null,
+					images: report.images.map(to_data_url).filter(Boolean),
+				};
 			},
 		};
 		this.close(true, true);
@@ -747,16 +1453,32 @@ class Flow {
 	// ---------------------------------------------------------------- close
 
 	is_dirty() {
-		return this.values.title.trim() || this.values.comment.trim() || (this.annotator && this.annotator.has_drawing());
+		return (
+			this.values.title.trim() ||
+			this.values.comment.trim() ||
+			(this.annotator && this.annotator.has_drawing()) ||
+			this.images.length
+		);
 	}
 
 	close(force = false, sent = false) {
 		if (this.phriend.recording) return this.stop_editing_shortcut();
 		if (!force && this.is_dirty()) return this.ask_discard();
 		const ball = this.phriend.ball;
+		if (this.bar) {
+			const bar = this.bar;
+			this.bar = null;
+			bar.close();
+			this.layer.style.display = "";
+		}
+		this.end_relay();
 		ball.host.removeEventListener("keydown", this.on_host_key);
 		document.removeEventListener("keydown", this.on_page_key, true);
-		if (!sent) this.annotator = null;
+		document.removeEventListener("paste", this.on_paste, true);
+		if (!sent) {
+			this.annotator = null;
+			this.images = [];
+		}
 		if (!sent && !this.sender.busy()) {
 			// closed without sending: a draft kept from an earlier failure goes too (the user
 			// confirmed that when there was text; with none there is nothing to lose)
@@ -1231,6 +1953,156 @@ class Flow {
 		this.update_footer();
 		this.el.next.focus();
 	}
+}
+
+// A small picture of a canvas, for the row of images (a data URL)
+function thumbnail(canvas) {
+	const height = 96;
+	const scale = Math.min(1, height / (canvas.height || 1));
+	const small = document.createElement("canvas");
+	small.width = Math.max(1, Math.round(canvas.width * scale));
+	small.height = Math.max(1, Math.round(canvas.height * scale));
+	small.getContext("2d").drawImage(canvas, 0, 0, small.width, small.height);
+	return small.toDataURL("image/jpeg", 0.8);
+}
+
+// ---- the bar of a report minimized in another ERP tab (outside Chrome; index.js shows it).
+// Its screenshots are taken and drawn on here, then sent to the report's tab.
+
+let remote = null; // { bar, report, title, busy }
+
+// state: { report, count, title } from "report-min"; null (with report) from "report-end"
+export async function remote_bar(phriend, state, ended_report = null) {
+	if (!state) {
+		if (remote && (!ended_report || remote.report === ended_report)) {
+			remote.bar.close();
+			remote = null;
+		}
+		return;
+	}
+	if (phriend.open && !remote) return; // a report of this tab's own is open
+	if (remote && remote.report !== state.report) {
+		remote.bar.close();
+		remote = null;
+	}
+	if (!remote) {
+		const r = { report: state.report, title: state.title, busy: false, bar: null };
+		remote = r;
+		r.bar = await open_float({
+			__: phriend.__,
+			theme_from: phriend.ball.host,
+			in_page: phriend.ball.shadow,
+			max: MAX_IMAGES,
+			on_capture: () => remote_capture(phriend, r),
+			on_images: (files) => remote_images(phriend, r, files),
+			on_open: () => {
+				phriend.tabs.post({ type: "report-open", report: r.report });
+				phriend.ball.say(escape_html(phriend.__("Your report is open in the tab \"{0}\".", [r.title])), 6000);
+				if (remote === r) remote = null;
+			},
+			on_discard: () => {
+				phriend.tabs.post({ type: "report-discard", report: r.report });
+				if (remote === r) remote = null;
+			},
+		});
+		if (remote !== r) return r.bar && r.bar.close(); // ended meanwhile
+	}
+	remote.title = state.title;
+	remote.count = state.count;
+	if (!remote.busy) remote.bar.update({ count: state.count });
+}
+
+async function remote_capture(phriend, r) {
+	if (r.busy || r.count >= MAX_IMAGES) return;
+	const __ = phriend.__;
+	r.busy = true;
+	r.bar.update({ count: r.count, busy: true, hint: __("Taking the screenshot…") });
+	try {
+		const page = phriend.host.page_context() || {};
+		const key = page.ref_doctype || String(page.route || "").split("/")[0] || "page";
+		const screen = await data_url_canvas(await capture_page(key));
+		const canvas = await r.bar.crop(screen);
+		if (!canvas) return;
+		const box = document.createElement("div");
+		box.className = "shot";
+		const annotator = new Annotator(box, canvas, __);
+		const result = await r.bar.edit(box, annotator);
+		box.remove();
+		if (result !== "done" || remote !== r) return;
+		const url = to_data_url(canvas);
+		if (!url) throw new Error("The screenshot is too large");
+		phriend.tabs.post({ type: "report-add", report: r.report, url, shapes: annotator.shapes.map((shape) => ({ ...shape })) });
+		r.hint = __("Added. Next tab, or Open to send.");
+	} catch (e) {
+		console.warn("Phriend could not capture this tab", e);
+		r.hint = __("Could not capture: {0}", [(e && e.message) || String(e)]);
+		r.warn = true;
+	} finally {
+		r.busy = false;
+		if (remote === r) r.bar.update({ count: r.count, hint: r.hint || "", warn: r.warn || false });
+		r.hint = "";
+		r.warn = false;
+	}
+}
+
+async function remote_images(phriend, r, files) {
+	for (const file of files.filter((f) => f && String(f.type).startsWith("image/"))) {
+		try {
+			const url = to_data_url(await image_canvas(file));
+			if (url) phriend.tabs.post({ type: "report-add", report: r.report, url, shapes: [] });
+		} catch (e) {
+			console.warn("Phriend could not read an image", e);
+		}
+	}
+}
+
+// A data URL (another tab's screenshot) as a canvas, at most MAX_IMAGE_SIDE pixels on its longest side
+function data_url_canvas(url) {
+	return new Promise((resolve, reject) => {
+		const img = new Image();
+		img.onload = () => {
+			const w = img.naturalWidth;
+			const h = img.naturalHeight;
+			if (!w || !h) return reject(new Error("The screenshot is empty"));
+			const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(w, h));
+			const canvas = document.createElement("canvas");
+			canvas.width = Math.round(w * scale);
+			canvas.height = Math.round(h * scale);
+			canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+			resolve(canvas);
+		};
+		img.onerror = () => reject(new Error("The screenshot could not be read"));
+		img.src = url;
+	});
+}
+
+// An image file as a canvas, at most MAX_IMAGE_SIDE pixels on its longest side
+function image_canvas(file) {
+	return new Promise((resolve, reject) => {
+		const url = URL.createObjectURL(file);
+		const img = new Image();
+		img.onload = () => {
+			URL.revokeObjectURL(url);
+			const w = img.naturalWidth;
+			const h = img.naturalHeight;
+			if (!w || !h) return reject(new Error("The image is empty"));
+			const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(w, h));
+			const canvas = document.createElement("canvas");
+			canvas.width = Math.round(w * scale);
+			canvas.height = Math.round(h * scale);
+			const ctx = canvas.getContext("2d");
+			// a transparent PNG gets white behind it, as JPEG has no transparency
+			ctx.fillStyle = "#ffffff";
+			ctx.fillRect(0, 0, canvas.width, canvas.height);
+			ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+			resolve(canvas);
+		};
+		img.onerror = () => {
+			URL.revokeObjectURL(url);
+			reject(new Error("Not an image the browser can read"));
+		};
+		img.src = url;
+	});
 }
 
 function type_label(value) {

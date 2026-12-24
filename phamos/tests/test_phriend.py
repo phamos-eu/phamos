@@ -28,6 +28,13 @@ PNG = "data:image/png;base64," + base64.b64encode(
 ).decode()
 
 
+def png(color):
+	"""A small PNG of one colour: Frappe stores files with the same content once, under one URL."""
+	buffer = io.BytesIO()
+	Image.new("RGB", (2, 2), color).save(buffer, format="PNG")
+	return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
+
+
 GITLAB_IMPLEMENTATION = "PHRIEND-TEST-2167"
 
 
@@ -75,7 +82,9 @@ class TestPhriend(FrappeTestCase):
 		# User "Administrator" always exists; any document works
 		args = {"title": "Totals are wrong", "comment": "Line 2 shows 0", "report_type": "Bug",
 			"priority": "Urgent", "route": "Form/User/Administrator", "page_url": "http://site/app/user/Administrator",
-			"ref_doctype": "User", "ref_docname": "Administrator", "context": '{"recent_errors": []}'}
+			"ref_doctype": "User", "ref_docname": "Administrator", "context": '{"recent_errors": []}',
+			# answered "A few questions": a GitLab issue may be made from it
+			"validation": [{"q": "What should happen?", "a": "Line 2 shows the total"}]}
 		args.update(kwargs)
 		return frappe.get_doc("Issue", api.create_report(**args)["name"])
 
@@ -174,6 +183,36 @@ class TestPhriend(FrappeTestCase):
 				self.assertFalse(issue.phriend_screenshot)
 				self.assertIn("The screenshot could not be saved", issue.description)
 				self.assertFalse(frappe.get_all("File", {"attached_to_name": issue.name}))
+
+	def test_added_images_are_attached_beside_the_screenshot(self, _enqueue):
+		# besides the page screenshot, the flow sends the images the user added, each drawn on
+		issue = self.report(screenshot=png((1, 2, 3)), images=[png((4, 5, 6)), png((7, 8, 9))])
+		self.assertTrue(issue.phriend_screenshot)
+		files = api._image_files(issue.name)
+		# Frappe adds a hash to a name already taken on disk
+		self.assertEqual([f.file_name[: len(issue.name) + 10] for f in files],
+			[f"phriend-{issue.name}-1", f"phriend-{issue.name}-2"])
+		self.assertNotIn(issue.phriend_screenshot, [f.file_url for f in files])
+		for f in files:
+			self.assertEqual((f.attached_to_doctype, f.attached_to_name, f.is_private), ("Issue", issue.name, 1))
+			self.assertIn(f'src="{f.file_url}"', issue.description)
+
+		# as JSON too (a form post), and without a page screenshot
+		issue = self.report(images=json.dumps([PNG]))
+		self.assertFalse(issue.phriend_screenshot)
+		self.assertEqual(len(api._image_files(issue.name)), 1)
+
+	def test_a_broken_or_extra_image_costs_that_image_not_the_report(self, _enqueue):
+		issue = self.report(images=["data:,", PNG])
+		self.assertEqual(len(api._image_files(issue.name)), 1)
+		self.assertIn("An image could not be saved", issue.description)
+
+		issue = self.report(images=[PNG] * (api.MAX_IMAGES + 2))
+		self.assertEqual(len(api._image_files(issue.name)), api.MAX_IMAGES)
+		self.assertIn(f"only {api.MAX_IMAGES} images are kept", issue.description)
+
+		issue = self.report(images="not json")
+		self.assertFalse(api._image_files(issue.name))
 
 	def test_something_else_is_a_report_type(self, _enqueue):
 		# the flow offers "Something else" next to Bug, Improvement and Question (#1900)
@@ -372,7 +411,7 @@ class TestPhriend(FrappeTestCase):
 			phriend_boot(),
 			{"enabled": 1, "shortcut": "Mod+Shift+K", "default_shortcut": "Mod+P", "has_target": 0, "implementation_cockpit": 1,
 				"features": {"reactions": 1, "quiet_mode": 0, "one_voice": 0, "events": 0, "easter_eggs": 0,
-				"rate_fixes": 0}, "quiet": None, "can_configure": 1,
+				"rate_fixes": 0, "clarifying_questions": 1}, "quiet": None, "can_configure": 1,
 				"voice": None},
 		)
 
@@ -692,6 +731,7 @@ class TestPhriend(FrappeTestCase):
 		self.assertEqual(payload["labels"], "phriend,bug")
 		self.assertIn("![shot](/uploads/x/shot.png)", payload["description"])
 		self.assertIn("- Reported by:", payload["description"])
+		self.assertIn("## Validation\n\n- [ ] What should happen? → Line 2 shows the total\n", payload["description"])
 		self.assertIn("**User** `Administrator`", payload["description"])
 		self.assertEqual(frappe.db.get_value("Issue", issue.name, "gitlab_issue_url"),
 			"https://git.example.com/phamos/phamos/-/issues/7")
@@ -703,6 +743,28 @@ class TestPhriend(FrappeTestCase):
 			(issue.name, "7", "4242", "opened"))
 		self.assertEqual((record.labels, record.assignee, record.gitlab_username), ("phriend, bug", "Dev One", "dev1"))
 		self.assertEqual(str(record.created_at), "2026-11-17 09:30:00")
+
+	@patch("phamos.phriend.api.requests.post")
+	def test_gitlab_issue_carries_the_added_images(self, post, _enqueue):
+		self.set_settings(gitlab_token="glpat-test")
+		self.gitlab_project()
+		issue = self.report(screenshot=png((11, 2, 3)), images=[png((14, 5, 6)), png((17, 8, 9))])
+		post.side_effect = [
+			response(json={"markdown": "![shot](/uploads/x/shot.png)"}),
+			response(json={"markdown": "![one](/uploads/x/one.png)"}),
+			response(json={"markdown": "![two](/uploads/x/two.png)"}),
+			response(json=self.created(8)),
+		]
+
+		api.create_gitlab_issue(issue.name)
+
+		*uploads, create = post.call_args_list
+		self.assertEqual([u.kwargs["files"]["file"][0][: len(issue.name) + 10] for u in uploads[1:]],
+			[f"phriend-{issue.name}-1", f"phriend-{issue.name}-2"])
+		description = create.kwargs["data"]["description"]
+		self.assertIn("## Images", description)
+		self.assertLess(description.index("shot.png"), description.index("one.png"))
+		self.assertLess(description.index("one.png"), description.index("two.png"))
 
 	@patch("phamos.phriend.api.requests.post")
 	def test_an_issue_can_hold_several_gitlab_issues(self, post, _enqueue):
@@ -1013,18 +1075,63 @@ class TestPhriend(FrappeTestCase):
 
 	@patch("phamos.phriend.api.requests.get")
 	@patch("phamos.phriend.api.requests.post")
+	def test_reporter_is_found_by_the_reported_by_name_first(self, post, get, _enqueue):
+		# ERPNext and GitLab emails can differ (#2121 on develop): the "Reported by" name decides first
+		self.set_settings(gitlab_token="glpat-admin")
+		self.gitlab_project()
+		issue = self.report()
+		frappe.db.set_value("Issue", issue.name, {"phriend_reported_by": "gunther@example.com",
+			"phriend_reported_by_name": "Gunther Schmidt"})
+		get.return_value = response(json=[
+			{"username": "Gunthers.Cursor.Agent", "name": "Gunthers.Cursor.Agent", "state": "active"},
+			{"username": "gunther.schmidt", "name": "gunther  schmidt", "state": "active"}])
+		post.return_value = response(json=self.created(10))
+
+		api.create_gitlab_issue(issue.name)
+
+		get.assert_called_once()
+		self.assertEqual(get.call_args.kwargs["params"], {"search": "Gunther Schmidt"})
+		self.assertEqual(post.call_args.kwargs["headers"], {"PRIVATE-TOKEN": "glpat-admin", "Sudo": "gunther.schmidt"})
+
+	@patch("phamos.phriend.api.requests.get")
+	@patch("phamos.phriend.api.requests.post")
+	def test_a_name_shared_by_two_gitlab_users_or_a_blocked_one_falls_back_to_the_email(self, post, get, _enqueue):
+		self.set_settings(gitlab_token="glpat-admin")
+		self.gitlab_project()
+		issue = self.report()
+		frappe.db.set_value("Issue", issue.name, {"phriend_reported_by": "gunther@example.com",
+			"phriend_reported_by_name": "Gunther Schmidt"})
+		post.return_value = response(json=self.created(11))
+		twins = [{"username": "gs1", "name": "Gunther Schmidt", "state": "active"},
+			{"username": "gs2", "name": "Gunther Schmidt", "state": "active"}]
+		blocked = [{"username": "gs1", "name": "Gunther Schmidt", "state": "blocked"}]
+		by_email = [{"username": "gs2", "email": "gunther@example.com"}]
+
+		for users, email_users, sudo in ((twins, [], None), (blocked, [], None), (twins, by_email, "gs2")):
+			get.reset_mock()
+			get.side_effect = [response(json=users), response(json=email_users)]
+			api.create_gitlab_issue(issue.name)
+			self.assertEqual([c.kwargs["params"] for c in get.call_args_list],
+				[{"search": "Gunther Schmidt"}, {"search": "gunther@example.com"}])
+			expected = {"PRIVATE-TOKEN": "glpat-admin", **({"Sudo": sudo} if sudo else {})}
+			self.assertEqual(post.call_args.kwargs["headers"], expected)
+
+	@patch("phamos.phriend.api.requests.get")
+	@patch("phamos.phriend.api.requests.post")
 	def test_reporter_without_a_gitlab_user_falls_back_to_the_token_owner(self, post, get, _enqueue):
 		self.set_settings(gitlab_token="glpat-test")
 		self.gitlab_project()
 		issue = self.report()
-		frappe.db.set_value("Issue", issue.name, "phriend_reported_by", "nobody@example.com")
+		frappe.db.set_value("Issue", issue.name, {"phriend_reported_by": "nobody@example.com",
+			"phriend_reported_by_name": "No Body"})
 		post.return_value = response(json=self.created(8))
 
 		for answer in (response(json=[]), response(status=403), ConnectionError("down")):
 			get.reset_mock()
 			get.return_value, get.side_effect = (None, answer) if isinstance(answer, Exception) else (answer, None)
 			api.create_gitlab_issue(issue.name)
-			get.assert_called_once()
+			# the email search, then the name search
+			self.assertEqual(get.call_count, 2)
 			self.assertEqual(post.call_args.kwargs["headers"], {"PRIVATE-TOKEN": "glpat-test"})
 
 	@patch("phamos.phriend.api.requests.get")
