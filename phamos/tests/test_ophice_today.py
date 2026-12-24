@@ -13,7 +13,7 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 from pytz import UTC
 
-from phamos.api import ophice_today
+from phamos.api import ophice_today, personal_timer
 from phamos.mailcow_integration.caldav import slot_cache
 from phamos.tests.test_cockpits_day_plan import _ensure_user
 
@@ -163,6 +163,17 @@ class TestOphiceToday(FrappeTestCase):
 		frappe.set_user(USER)
 		item = ophice_today.plan_today(todo.name)["items"][0]
 		self.assertEqual((item["task"], item["project"], item["project_name"]), (task.name, project[0].name, project[0].project_name))
+		self.assertEqual(item["task_subject"], "OT")
+
+	def test_my_time_today_comes_with_the_plan_only(self):
+		"""Asked for the ToDos on today's plan, not for all of mine (#2495)."""
+		planned = ophice_today.add_priority("Planned")["items"][0]["todo"]
+		frappe.get_doc({"doctype": "ToDo", "description": "Some day", "allocated_to": USER}).insert()
+		with patch.object(personal_timer, "seconds_today", return_value={planned: 4800}) as seconds:
+			day = ophice_today.get_today()
+		seconds.assert_called_once_with([planned])
+		self.assertEqual([i["seconds_today"] for i in day["items"]], [4800])
+		self.assertEqual(ophice_today.get_today()["items"][0]["seconds_today"], 0)
 
 	# GitLab
 
@@ -188,6 +199,39 @@ class TestOphiceToday(FrappeTestCase):
 		self.assertEqual([i["summary"] for i in day["items"]], ["Issue 1 (#1)"])
 		self.assertEqual(frappe.db.count("ToDo", {"reference_type": "GitLab Issue", "reference_name": name}), 1)
 		self.assertTrue(ophice_today.get_gitlab_in_work()["rows"][0]["planned"])
+
+	def test_an_issue_brings_itself_and_its_project_for_the_timer(self):
+		"""In the dialog and as a ToDo (#2492), also when its GitLab Project has no Project."""
+		frappe.set_user("Administrator")
+		project = frappe.get_all("Project", filters={"status": "Open"}, fields=["name", "project_name"], limit=1)
+		if not project:
+			self.skipTest("no open Project on this site")
+		project = project[0]
+		for name, linked in (("ot-linked", project.name), ("ot-unlinked", None)):
+			doc = frappe.get_doc({"doctype": "GitLab Project", "project_id": name, "title": name, "frappe_project": linked})
+			doc.name = name
+			doc.db_insert()
+		frappe.set_user(USER)
+		first = self._gitlab(1, "Working, P:1", gitlab_project="ot-linked")
+		second = self._gitlab(2, "Working, P:2", gitlab_project="ot-unlinked")
+		third = self._gitlab(3, "Working, P:3")
+		wanted = {
+			first: ("1", project.name, project.project_name),
+			second: ("2", None, None),
+			third: ("3", None, None),
+		}
+		booked_on = lambda rows: {r["gitlab_issue"]: (r["issue_id"], r["project"], r["project_name"]) for r in rows}
+		self.assertEqual(booked_on(ophice_today.get_gitlab_in_work()["rows"]), wanted)
+		for name in wanted:
+			day = ophice_today.plan_gitlab_issue(name)
+		self.assertEqual(booked_on(day["items"]), wanted)
+
+	def test_a_todo_whose_gitlab_issue_is_gone_still_shows(self):
+		name = self._gitlab(1)
+		ophice_today.plan_gitlab_issue(name)
+		frappe.db.delete("GitLab Issue", {"name": name})
+		item = ophice_today.get_today()["items"][0]
+		self.assertEqual((item["reference_type"], item["project"], item.get("gitlab_issue")), ("GitLab Issue", None, None))
 
 	def test_another_persons_issue_cannot_be_planned(self):
 		name = self._gitlab(1, email=OTHER)
@@ -219,6 +263,8 @@ class TestOphiceToday(FrappeTestCase):
 		slots = [
 			slot("over", at(7), at(8)),
 			slot("later", at(14), at(15)),
+			slot("cancelled", at(12), at(13), cancelled=True),
+			slot("reminder", at(16), at(17), free=True),
 			slot("running", at(9), at(11)),
 			slot("tomorrow", at(22), at(23)),
 			slot("trip", at(22, 13), at(22), all_day=True, start_date="2026-10-14", end_date="2026-10-14"),
@@ -227,4 +273,5 @@ class TestOphiceToday(FrappeTestCase):
 		rows = ophice_today._rest_of_day(
 			slots, date(2026, 10, 14), datetime(2026, 10, 14, 10, tzinfo=UTC), datetime(2026, 10, 14, 22, tzinfo=UTC)
 		)
-		self.assertEqual([r["title"] for r in rows], ["trip", "running", "later"])
+		self.assertEqual([r["title"] for r in rows], ["trip", "running", "later", "reminder"])
+		self.assertEqual([r["title"] for r in rows if r["free"]], ["reminder"])

@@ -116,15 +116,15 @@ describe("who is left out of the shared chats (#2468)", () => {
 	afterEach(() => (server.answer = null))
 
 	/** The list as it looks once the server has answered. */
-	async function listWith(skipped) {
+	async function listWith(skipped, guests = []) {
 		const rows = [{ channel: "c1", label: "Celia", type: "DM", unread: 0, others: { count: 0, people: [] } }]
 		server.answer = { only_us: rows, with_others: [], total_only_us: 1, total_with_others: 0, skipped }
 		const { default: component } = await import("./SharedChats.vue")
 		const scope = effectScope()
 		vi.spyOn(console, "warn").mockImplementation(() => {})
-		const state = scope.run(() => component.setup(reactive({ users: ["celia", "ben"] }), { emit() {}, expose() {}, attrs: {}, slots: {} }))
+		const state = scope.run(() => component.setup(reactive({ users: ["celia", "ben"], guests }), { emit() {}, expose() {}, attrs: {}, slots: {} }))
 		await vi.waitFor(() => expect(state.data.value).toBeTruthy())
-		const html = await renderToString(createSSRApp({ ...component, setup: () => state }, { users: ["celia", "ben"] }))
+		const html = await renderToString(createSSRApp({ ...component, setup: () => state }, { users: ["celia", "ben"], guests }))
 		scope.stop()
 		vi.restoreAllMocks()
 		return html
@@ -134,6 +134,14 @@ describe("who is left out of the shared chats (#2468)", () => {
 		const html = await listWith(["Ben", "Cara"])
 		expect(html.replaceAll("&#39;", "'")).toContain("Ben, Cara can't chat: no Raven access.")
 		expect(html.indexOf("shared-chats-skipped")).toBeLessThan(html.indexOf(">Only us<"))
+	})
+
+	it("names the guests selected too", async () => {
+		const html = (await listWith(["Ben"], ["Gina"])).replaceAll("&#39;", "'")
+		expect(html).toContain("Ben, Gina can't chat: no Raven access.")
+		let passedOn
+		await emittedBy("PeopleDialog", { people: [ANNA, BEN, GUEST], chatUsers: [ANNA.user, BEN.user] }, (state) => (passedOn = state.guests.value))
+		expect(passedOn).toEqual(["Gina"])
 	})
 
 	it("says nothing when everyone can chat", async () => {

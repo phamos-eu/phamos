@@ -20,7 +20,7 @@ from frappe import _
 from frappe.utils import escape_html, get_system_timezone, getdate, now_datetime, today
 from pytz import UTC, timezone
 
-from phamos.api import ophice, personal_day_plan, personal_todos
+from phamos.api import ophice, personal_day_plan, personal_timer, personal_todos
 
 
 GITLAB = "GitLab Issue"
@@ -104,9 +104,11 @@ def _today(plan=None):
 	]
 	closed = plan["status"] == "Closed"
 	suggestions, others = ([], 0) if closed else _other_todos(plan)
-	work = _work_of([row["todo"] for row in items])
+	todos = [row["todo"] for row in items]
+	work = _work_of(todos)
+	seconds = personal_timer.seconds_today(todos)
 	return {
-		"items": [{**row, **work.get(row["todo"], {})} for row in items],
+		"items": [{**row, **work.get(row["todo"], {}), "seconds_today": seconds.get(row["todo"], 0)} for row in items],
 		"suggestions": suggestions,
 		"others": others,
 		"closed": closed,
@@ -157,7 +159,7 @@ def _plain(description):
 
 
 def _work_of(todos):
-	"""{todo: {project, project_name, task, reference_type}}: what a timer for it is booked on."""
+	"""{todo: {project, project_name, task, task_subject, reference_type, gitlab_issue, issue_id}}: what a timer for it is booked on."""
 	if not todos:
 		return {}
 	rows = frappe.get_all(
@@ -169,16 +171,10 @@ def _work_of(todos):
 	for row in rows:
 		names.setdefault(row.reference_type, set()).add(row.reference_name)
 
-	def values(doctype, field, wanted):
-		wanted = [name for name in wanted if name]
-		if not wanted:
-			return {}
-		return dict(frappe.get_all(doctype, filters={"name": ("in", wanted)}, fields=["name", field], as_list=True))
-
-	task_project = values("Task", "project", names.get("Task", ()))
-	issue_project = values("Issue", "project", names.get("Issue", ()))
-	gitlab_project = values(GITLAB, "gitlab_project", names.get(GITLAB, ()))
-	linked_project = values("GitLab Project", "frappe_project", set(gitlab_project.values()))
+	task_project = _values("Task", "project", names.get("Task", ()))
+	task_subject = _values("Task", "subject", names.get("Task", ()))
+	issue_project = _values("Issue", "project", names.get("Issue", ()))
+	gitlab = _work_of_gitlab_issues(names.get(GITLAB, ()))
 
 	work = {}
 	for row in rows:
@@ -186,14 +182,40 @@ def _work_of(todos):
 			"Project": row.reference_name,
 			"Task": task_project.get(row.reference_name),
 			"Issue": issue_project.get(row.reference_name),
-			GITLAB: linked_project.get(gitlab_project.get(row.reference_name)),
 		}.get(row.reference_type)
 		work[row.name] = {
 			"reference_type": row.reference_type,
 			"project": project or None,
 			"task": row.reference_name if row.reference_type == "Task" and project else None,
+			"task_subject": task_subject.get(row.reference_name) if row.reference_type == "Task" else None,
+			**(gitlab.get(row.reference_name, {}) if row.reference_type == GITLAB else {}),
 		}
-	titles = values("Project", "project_name", {w["project"] for w in work.values()})
+	return _with_project_names(work)
+
+
+def _values(doctype, field, wanted):
+	"""{name: field} of the records that exist."""
+	wanted = [name for name in wanted if name]
+	if not wanted:
+		return {}
+	return dict(frappe.get_all(doctype, filters={"name": ("in", wanted)}, fields=["name", field], as_list=True))
+
+
+def _work_of_gitlab_issues(names):
+	"""{GitLab Issue: {gitlab_issue, issue_id, project}}; project: the one linked to its GitLab Project, or None."""
+	if not names:
+		return {}
+	rows = frappe.get_all(GITLAB, filters={"name": ("in", list(names))}, fields=["name", "issue_id", "gitlab_project"])
+	linked = _values("GitLab Project", "frappe_project", {row.gitlab_project for row in rows})
+	return {
+		row.name: {"gitlab_issue": row.name, "issue_id": row.issue_id, "project": linked.get(row.gitlab_project) or None}
+		for row in rows
+	}
+
+
+def _with_project_names(work):
+	"""The same entries, each with the project_name of its project."""
+	titles = _values("Project", "project_name", {entry["project"] for entry in work.values()})
 	for entry in work.values():
 		entry["project_name"] = titles.get(entry["project"]) or entry["project"]
 	return work
@@ -204,13 +226,15 @@ def _work_of(todos):
 
 @frappe.whitelist()
 def get_gitlab_in_work():
-	"""My open GitLab issues with the label "Working", P:1 first."""
+	"""My open GitLab issues with the label "Working", P:1 first, each with what a timer for it is booked on."""
 	ophice._require_user()
 	rows = _my_gitlab_issues()
+	shown = rows[:GITLAB_ROWS]
 	planned = _planned_gitlab_issues()
+	work = _with_project_names(_work_of_gitlab_issues([row["name"] for row in shown]))
 	return {
 		"total": len(rows),
-		"rows": [{**row, "planned": row["name"] in planned} for row in rows[:GITLAB_ROWS]],
+		"rows": [{**row, **work.get(row["name"], {}), "planned": row["name"] in planned} for row in shown],
 	}
 
 
@@ -329,7 +353,16 @@ def _rest_of_day(slots, day, now, day_end):
 	"""All-day entries first, then what is running or still to come."""
 	whole_day, timed = [], []
 	for slot in slots:
-		row = {"title": slot.get("subject") or "", "start": slot["start"], "end": slot["end"], "all_day": bool(slot.get("all_day"))}
+		# `cancelled` and `free` (does not block the time) come with the reader of #2479.
+		if slot.get("cancelled"):
+			continue
+		row = {
+			"title": slot.get("subject") or "",
+			"start": slot["start"],
+			"end": slot["end"],
+			"all_day": bool(slot.get("all_day")),
+			"free": bool(slot.get("free")),
+		}
 		if row["all_day"]:
 			if getdate(slot["start_date"]) <= day <= getdate(slot["end_date"]):
 				whole_day.append(row)

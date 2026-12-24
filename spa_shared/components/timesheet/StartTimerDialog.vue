@@ -17,6 +17,9 @@
 						<button type="button" class="text-xs text-ink-gray-5 hover:underline" @click="clearProject">{{ __("Change") }}</button>
 					</div>
 					<template v-else>
+						<p v-if="gitlabIssue && !gitlabIssue.project" class="mb-1.5 text-xs text-ink-amber-3" data-testid="start-no-project">
+							{{ __("The GitLab Project of this issue is not linked to a Project. Please pick one.") }}
+						</p>
 						<FormControl v-model="search" type="text" size="sm" :placeholder="__('Search all open projects…')" @keydown.enter.exact.stop.prevent="pickFirst" />
 						<div class="mt-2 max-h-56 space-y-3 overflow-y-auto">
 							<div v-for="group in groups" :key="group.label">
@@ -61,6 +64,7 @@
 				/>
 				<!-- Filled in from my own note: say who will read it, the placeholder is not to be seen then. -->
 				<p v-if="preset && goal" class="!mt-1.5 text-xs text-ink-gray-5" data-testid="goal-shared">{{ __("Shared with the customer the next day.") }}</p>
+				<p v-if="gitlabIssue" class="text-xs text-ink-gray-5" data-testid="start-gitlab-issue">{{ __("Booked on GitLab issue #{0}", [gitlabIssue.issue_id]) }}</p>
 				<ErrorMessage :message="error" />
 				<div class="flex items-center justify-between gap-2">
 					<span v-if="!inline" class="text-xs text-ink-gray-5">{{ __("Ctrl+Enter starts") }}</span>
@@ -85,7 +89,7 @@ import TimerPanel from "./TimerPanel.vue"
 
 const props = defineProps({
 	modelValue: { type: Boolean, default: false },
-	/** Filled in at opening: { project, project_name, task, goal, minutes }; the user still starts it. */
+	/** Filled in at opening (timer.startPreset in timerStore); the user still starts it. */
 	preset: { type: Object, default: null },
 })
 const emit = defineEmits(["update:modelValue", "started"])
@@ -100,6 +104,10 @@ const loading = ref(false)
 const project = ref(null)
 const info = ref(null)
 const task = ref("")
+// The GitLab issue the time is booked on: { name, issue_id, project }; project: the one linked to it.
+const gitlabIssue = ref(null)
+// The ToDo it is started from.
+const todo = ref("")
 const minutes = ref(60)
 const goal = ref("")
 const startTime = ref(toDatetimeLocalValue(new Date()))
@@ -135,6 +143,8 @@ async function open() {
 	project.value = null
 	info.value = null
 	task.value = ""
+	gitlabIssue.value = null
+	todo.value = ""
 	minutes.value = 60
 	goal.value = ""
 	search.value = ""
@@ -156,7 +166,9 @@ async function open() {
 
 async function fillIn(preset) {
 	goal.value = preset.goal || ""
+	todo.value = preset.todo || ""
 	if (preset.minutes) minutes.value = Math.max(15, preset.minutes)
+	if (preset.gitlab_issue) gitlabIssue.value = { name: preset.gitlab_issue, issue_id: preset.issue_id, project: preset.project }
 	if (!preset.project) return
 	await pick({ name: preset.project, project_name: preset.project_name })
 	// Only a task the project offers, and only if the project was not changed meanwhile.
@@ -198,7 +210,7 @@ async function submit() {
 	if (info.value?.task_rule === "Task is mandatory" && !task.value) return (error.value = __("This project needs a task."))
 	if (!expected) return (error.value = __("Minimum expected time is 15 minutes."))
 	if (!goal.value.trim()) return (error.value = __("Please describe the goal."))
-	const args = { project: project.value.name, expected_seconds: expected, goal: goal.value.trim(), task: task.value || null }
+	const args = { project: project.value.name, expected_seconds: expected, goal: goal.value.trim(), task: task.value || null, gitlab_issue: gitlabIssue.value?.name || null, todo: todo.value || null }
 	if (startEdited.value) {
 		// The form has novalidate, so a half-typed start no longer stops the submit; it reads as "".
 		if (formEl.value?.querySelector('input[type="datetime-local"]')?.validity.badInput) return (error.value = __("Please complete the start time."))

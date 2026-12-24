@@ -60,6 +60,8 @@
 					<FormControl v-model="endDate" type="date" :label="__('End date')" class="flex-1" />
 				</div>
 				<p class="text-xs text-ink-gray-5">{{ __("Both optional. Before the start it is planned; after the end it leaves the map and stays in the history.") }}</p>
+				<!-- What people here book their time on (#2493); not for someone who sees no project names. -->
+				<ProjectPicker v-if="projectKnown" v-model="project" :hint="projectHint" />
 				<!-- Who may enter (#2442): for Map Editors and the owners of the area's space. -->
 				<template v-if="canSetAccess">
 				<FormControl
@@ -185,6 +187,7 @@ import { computed, ref, watch } from "vue"
 import { Button, call, Dialog, FeatherIcon, FormControl } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
 import { boxCorners, pointsOf, shapeOf } from "../utils/ophiceShapes.js"
+import ProjectPicker from "./ProjectPicker.vue"
 
 const props = defineProps({
 	/** { name?, title?, meeting_url?, x, y, width, height } or null (closed) */
@@ -284,6 +287,27 @@ async function loadChannels() {
 		channelOptions.value = []
 	}
 }
+// The timesheet project (#2493): the map does not carry it, so it comes on its own.
+const project = ref(null)
+// What is offered here without one: the space's project, or its Implementation's.
+const otherProject = ref(null)
+// Only then the field shows and is saved; without it the area's project stays as it is.
+const projectKnown = ref(false)
+const projectHint = computed(() =>
+	!project.value && otherProject.value
+		? __("Without one, it is {0}, from the space.", [otherProject.value.project_name])
+		: __("Offered in \"Today\" to whoever stands here.")
+)
+async function loadProject(area) {
+	projectKnown.value = false
+	project.value = otherProject.value = null
+	if (!area) return
+	const found = await call("phamos.api.ophice_timesheet.project_of_place", { area: area.name || null }).catch(() => null)
+	if (props.area !== area || !found) return
+	project.value = found.own
+	otherProject.value = found.own ? null : found.fitting
+	projectKnown.value = true
+}
 // Spaces whose meeting is optional (a meeting space may just hold a channel's chat).
 const OPTIONAL_MEETING = ["Meeting", "Cockpit"]
 // A meeting room whose chat is "Not saved" or "Confidential" gets no channel (decision on #2415).
@@ -331,6 +355,7 @@ watch(
 		chatMode.value = area?.chat_mode || "Saved"
 		error.value = ""
 		readyUrl.value = ""
+		loadProject(area)
 		if (area && !area.name) prefillMeetingUrl(area)
 		if (area?.name && area.has_call) loadMeetingUrl(area)
 	},
@@ -374,6 +399,7 @@ async function save() {
 			chat_mode: chatMode.value,
 			cockpit: kind.value === "Cockpit" ? cockpit.value : "",
 			...(channelLoaded.value ? { raven_channel: channel.value } : {}),
+			...(projectKnown.value ? { timesheet_project: project.value?.project || "" } : {}),
 			shape: shape.value,
 			start_date: startDate.value || "",
 			end_date: endDate.value || "",

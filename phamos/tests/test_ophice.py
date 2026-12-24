@@ -543,7 +543,7 @@ class OphiceEncounterTestCase(FrappeTestCase):
 		enqueue.assert_not_called()
 
 
-	# --- Burn notice, save, burn (#2057)
+	# --- Keep or burn (#2057): kept unless both burn it
 
 	def _chat(self):
 		"""A opens the encounter with B and writes one message; returns the encounter row."""
@@ -559,13 +559,13 @@ class OphiceEncounterTestCase(FrappeTestCase):
 			frappe.db.exists("Deleted Document", {"deleted_doctype": ("in", ["Raven Message", "Raven Channel", "Ophice Encounter"]), "deleted_name": ("in", [doc.name, doc.raven_channel, *messages])})
 		)
 
-	def test_parting_starts_the_burn_notice_for_both(self):
+	def test_parting_starts_the_countdown_for_both(self):
 		doc = self._chat()
 		with patch.object(ophice.frappe, "publish_realtime") as publish:
 			notice = ophice.part_encounter(doc.name)
 		self.assertEqual(frappe.db.get_value("Ophice Encounter", doc.name, "status"), "Parting")
 		self.assertAlmostEqual(notice["burn_in"], ophice.BURN_SECONDS, delta=2)
-		self.assertEqual((notice["with"], notice["saved_by_me"]), (self.B, False))
+		self.assertEqual((notice["with"], notice["burn_by_me"], notice["burn_by_peer"]), (self.B, False, False))
 		notices = [c for c in publish.call_args_list if c.args[0] == ophice.EVENT_BURN_NOTICE]
 		self.assertEqual({c.kwargs["user"] for c in notices}, {self.A, self.B})
 
@@ -593,43 +593,96 @@ class OphiceEncounterTestCase(FrappeTestCase):
 		self.assertEqual(locked, [ophice._pair_key(self.A, self.B)])
 		self._no_trace(doc, [])
 
-	def test_meeting_again_cancels_the_burn(self):
+	def test_meeting_again_cancels_the_countdown(self):
 		doc = self._chat()
 		ophice.part_encounter(doc.name)
+		ophice.answer_burn(doc.name, 1)
 		again = self._open(self.B, self.A)
 		self.assertEqual(again["encounter"], doc.name)
 		self.assertEqual([m["text"] for m in again["messages"]], ["Lunch?"])
-		self.assertEqual(frappe.db.get_value("Ophice Encounter", doc.name, ["status", "burn_at"]), ("Open", None))
+		self.assertEqual(frappe.db.get_value("Ophice Encounter", doc.name, ["status", "burn_at", "burn_by_a", "burn_by_b"]), ("Open", None, 0, 0))
 
-	def test_one_save_is_not_enough_both_saves_move_into_the_dm(self):
-		doc = self._chat()
-		messages = frappe.get_all("Raven Message", filters={"channel_id": doc.raven_channel}, pluck="name")
-		ophice.part_encounter(doc.name)
-		with patch.object(ophice.frappe, "publish_realtime"):
-			self.assertEqual(ophice.save_encounter(doc.name), {"saved": False})
-			frappe.set_user(self.B)
-			result = ophice.save_encounter(doc.name)
-		self.assertTrue(result["saved"])
-		dm = frappe.get_doc("Raven Channel", result["dm_channel"])
-		self.assertTrue(dm.is_direct_message)
-		moved = frappe.get_all("Raven Message", filters={"channel_id": dm.name}, fields=["name", "owner"])
-		self.assertEqual({(m.name, m.owner) for m in moved}, {(name, self.A) for name in messages})
-		self._no_trace(doc, [])
+	def _messages(self, doc):
+		return frappe.get_all("Raven Message", filters={"channel_id": doc.raven_channel}, pluck="name")
 
-	def test_burn_only_when_due(self):
-		doc = self._chat()
-		messages = frappe.get_all("Raven Message", filters={"channel_id": doc.raven_channel}, pluck="name")
-		ophice.part_encounter(doc.name)
-		ophice.save_encounter(doc.name)  # only one of the two
-		self.assertEqual(ophice.burn_if_due(doc.name), {"burned": False})
+	def _due(self, doc):
 		frappe.db.set_value("Ophice Encounter", doc.name, "burn_at", ophice.add_to_date(ophice.now_datetime(), seconds=-1))
-		with patch.object(ophice.frappe, "publish_realtime"):
-			self.assertEqual(ophice.burn_if_due(doc.name), {"burned": True})
+
+	def _assert_in_dm(self, doc, messages):
+		channel = frappe.db.get_value("Raven Message", messages[0], "channel_id")
+		dm = frappe.get_doc("Raven Channel", channel)
+		self.assertTrue(dm.is_direct_message)
+		self.assertEqual({dm.dm_user_1, dm.dm_user_2}, {self.A, self.B})
+		moved = frappe.get_all("Raven Message", filters={"name": ("in", messages)}, fields=["channel_id", "owner"])
+		self.assertEqual([(m.channel_id, m.owner) for m in moved], [(channel, self.A)] * len(messages))
+		self._no_trace(doc, [])
+		return channel
+
+	def test_one_burn_is_only_a_question_both_delete_it(self):
+		doc = self._chat()
+		messages = self._messages(doc)
+		ophice.part_encounter(doc.name)
+		with patch.object(ophice.frappe, "publish_realtime") as publish:
+			self.assertEqual(ophice.answer_burn(doc.name, 1), {"state": "asked"})
+			asked = {c.kwargs["user"]: c.args[1] for c in publish.call_args_list if c.args[0] == ophice.EVENT_BURN_VOTE}
+			self.assertTrue(asked[self.B]["burn_by_peer"])
+			self.assertFalse(asked[self.B]["burn_by_me"])
+			self.assertTrue(frappe.db.exists("Raven Message", messages[0]))
+			frappe.set_user(self.B)
+			self.assertEqual(ophice.answer_burn(doc.name, 1), {"state": "burned"})
 		self.assertFalse(frappe.db.exists("Raven Message", {"name": ("in", messages)}))
 		self._no_trace(doc, messages)
 
-	def test_scheduler_burns_overdue_and_parts_when_someone_is_gone(self):
+	def test_one_keep_settles_it(self):
+		doc = self._chat()
+		messages = self._messages(doc)
+		ophice.part_encounter(doc.name)
+		with patch.object(ophice.frappe, "publish_realtime"):
+			ophice.answer_burn(doc.name, 1)
+			frappe.set_user(self.B)
+			result = ophice.answer_burn(doc.name, 0)
+		self.assertEqual(result["state"], "kept")
+		self.assertEqual(self._assert_in_dm(doc, messages), result["dm_channel"])
+
+	def test_only_the_two_can_answer(self):
+		doc = self._chat()
+		ophice.part_encounter(doc.name)
+		frappe.set_user(self.C)
+		for burn in (0, 1):
+			with self.assertRaises(frappe.PermissionError):
+				ophice.answer_burn(doc.name, burn)
+
+	def test_kept_when_the_countdown_ends_also_when_one_wanted_to_burn(self):
+		doc = self._chat()
+		messages = self._messages(doc)
+		ophice.part_encounter(doc.name)
+		ophice.answer_burn(doc.name, 1)  # only one of the two
+		self.assertEqual(ophice.finish_if_due(doc.name), {"done": False})
+		self._due(doc)
+		with patch.object(ophice.frappe, "publish_realtime"):
+			self.assertEqual(ophice.finish_if_due(doc.name), {"done": True, "state": "kept"})
+		# The other page asks a moment later: settled, and it must not claim which way.
+		self.assertEqual(ophice.finish_if_due(doc.name), {"done": True})
+		self._assert_in_dm(doc, messages)
+
+	def test_a_kept_chat_is_unread_only_for_someone_who_left(self):
+		doc = self._chat()
+		messages = self._messages(doc)
+		ophice.part_encounter(doc.name)
+		frappe.cache.hdel(ophice.PRESENCE_CACHE_KEY, self.B)  # B closed the tab
+		with patch.object(ophice.frappe, "publish_realtime"):
+			ophice.answer_burn(doc.name, 0)
+		dm = self._assert_in_dm(doc, messages)
+		sent = frappe.db.get_value("Raven Message", messages[-1], "creation")
+		visit = lambda user: frappe.db.get_value("Raven Channel Member", {"channel_id": dm, "user_id": user}, "last_visit")
+		self.assertGreaterEqual(visit(self.A), sent)
+		# B's DM: as it was, so the messages after it count as unread.
+		frappe.db.set_value("Raven Channel Member", {"channel_id": dm, "user_id": self.B}, "last_visit", ophice.add_to_date(sent, seconds=-5))
+		self.assertEqual(ophice._up_to_date(dm, (self.B,)), [])
+
+	def test_scheduler_keeps_overdue_and_parts_when_someone_is_gone(self):
 		overdue = self._chat()
+		messages = self._messages(overdue)
 		ophice.part_encounter(overdue.name)
 		frappe.db.set_value("Ophice Encounter", overdue.name, "burn_at", ophice.add_to_date(ophice.now_datetime(), seconds=-5))
 		self._put(self.C, 7, 5)
@@ -641,8 +694,121 @@ class OphiceEncounterTestCase(FrappeTestCase):
 			frappe.cache.hdel(ophice.PRESENCE_CACHE_KEY, self.C)  # C closed the tab
 			with patch.object(ophice.frappe.db, "commit"), patch.object(ophice.frappe, "publish_realtime"):
 				ophice.burn_due_encounters()
-		self.assertFalse(frappe.db.exists("Ophice Encounter", overdue.name))
+		self._assert_in_dm(overdue, messages)
 		self.assertEqual(frappe.db.get_value("Ophice Encounter", open_one, "status"), "Parting")
+
+	def test_a_chat_that_cannot_move_is_not_deleted_and_tried_again_later(self):
+		doc = self._chat()
+		messages = self._messages(doc)
+		ophice.part_encounter(doc.name)
+		self._due(doc)
+		frappe.set_user("Administrator")
+		db = ophice.frappe.db
+		with (
+			patch.object(db, "commit"),
+			patch.object(db, "rollback"),
+			patch.object(ophice.frappe, "publish_realtime"),
+			patch.object(ophice.frappe, "log_error") as log,
+			patch.object(ophice, "_keep", side_effect=frappe.ValidationError("no Raven")),
+		):
+			ophice.burn_due_encounters()
+		log.assert_called_once()
+		self.assertEqual(frappe.session.user, "Administrator")
+		self.assertTrue(frappe.db.exists("Raven Message", messages[0]))
+		self.assertGreater(
+			frappe.db.get_value("Ophice Encounter", doc.name, "burn_at"), ophice.add_to_date(ophice.now_datetime(), hours=23)
+		)
+
+	def test_someone_without_raven_loses_no_chat(self):
+		doc = self._chat()
+		messages = self._messages(doc)
+		ophice.part_encounter(doc.name)
+		with patch.object(ophice.frappe, "publish_realtime"):
+			ophice.answer_burn(doc.name, 1)
+			with patch("raven.api.raven_channel.get_raven_user", return_value=None):
+				# A changes their mind, but the chat can't be moved now: still kept, not an error.
+				self.assertEqual(ophice.answer_burn(doc.name, 0), {"state": "kept", "dm_channel": None})
+				self.assertFalse(frappe.local.message_log)
+				# A's "Burn" from before does not count any more: B alone can't delete it.
+				frappe.set_user(self.B)
+				self.assertEqual(ophice.answer_burn(doc.name, 1), {"state": "asked"})
+				self.assertEqual(set(self._messages(doc)), set(messages))
+				# The scheduler can't move it either: again in a day, and no flame until then.
+				self._due(doc)
+				frappe.set_user("Administrator")
+				real_rollback = frappe.db.rollback
+				with (
+					patch.object(frappe.db, "commit"),
+					patch.object(frappe.db, "rollback", side_effect=lambda **kw: real_rollback(**kw) if kw else None),
+					patch.object(ophice.frappe, "log_error"),
+				):
+					ophice.burn_due_encounters()
+			self.assertEqual(set(self._messages(doc)), set(messages))
+			self.assertEqual(frappe.db.get_value("Ophice Encounter", doc.name, ["burn_by_a", "burn_by_b"]), (0, 0))
+			self.assertEqual(ophice._my_notices(self.B), [])
+			# Raven is back: the next try moves it.
+			self._due(doc)
+			with patch.object(frappe.db, "commit"):
+				ophice.burn_due_encounters()
+		self._assert_in_dm(doc, messages)
+
+	def test_a_deadlock_while_keeping_leaves_it_to_the_scheduler(self):
+		doc = self._chat()
+		messages = self._messages(doc)
+		ophice.part_encounter(doc.name)
+		with (
+			patch.object(ophice.frappe, "publish_realtime"),
+			patch.object(ophice, "_keep", side_effect=frappe.QueryDeadlockError("deadlock")),
+			# MariaDB has dropped the savepoint: rolling back to it would fail.
+			patch.object(frappe.db, "rollback", side_effect=AssertionError),
+		):
+			self.assertEqual(ophice.answer_burn(doc.name, 0)["state"], "kept")
+		self.assertEqual(set(self._messages(doc)), set(messages))
+		self.assertLessEqual(frappe.db.get_value("Ophice Encounter", doc.name, "burn_at"), ophice.now_datetime())
+
+	def test_a_message_sent_while_the_other_parts_is_not_lost(self):
+		# The parting page's transaction began before the message: its plain read finds none.
+		doc = self._chat()
+		messages = self._messages(doc)
+		with patch.object(ophice.frappe.db, "exists", return_value=None), patch.object(ophice, "_burn") as burn:
+			ophice._start_parting(doc)
+		burn.assert_not_called()
+		self.assertEqual(set(self._messages(doc)), set(messages))
+		self.assertEqual(frappe.db.get_value("Ophice Encounter", doc.name, "status"), "Parting")
+
+	def test_sending_waits_for_the_other_page_to_part(self):
+		encounter = self._open(self.A, self.B)["encounter"]
+		doc = frappe.db.get_value("Ophice Encounter", encounter, ophice.ENCOUNTER_FIELDS, as_dict=True)
+		with patch.object(ophice, "_lock_pair", side_effect=lambda key: ophice._burn(doc, silent=True)):
+			# Told so, instead of a message in a channel that no longer exists.
+			with self.assertRaisesRegex(frappe.ValidationError, "This chat has ended."):
+				ophice.send_encounter_message(encounter, "Lunch?")
+		self.assertEqual(self._messages(doc), [])
+
+	def test_a_page_from_before_the_change_never_deletes(self):
+		"""Production's old page (Save, 60 seconds) until it is reloaded."""
+		doc = self._chat()
+		messages = self._messages(doc)
+		ophice.part_encounter(doc.name)
+		ophice.answer_burn(doc.name, 1)
+		frappe.set_user(self.B)
+		self.assertEqual(ophice.burn_if_due(doc.name), {"burned": False})
+		self._due(doc)
+		with patch.object(ophice.frappe, "publish_realtime") as publish:
+			self.assertEqual(ophice.burn_if_due(doc.name), {"burned": False})
+		# The event the old page knows: it says "Kept" instead of waiting at 0:00.
+		self.assertEqual({c.kwargs["user"] for c in publish.call_args_list if c.args[0] == "ophice_saved"}, {self.A, self.B})
+		self.assertEqual(ophice.burn_if_due(doc.name), {"burned": False})
+		self._assert_in_dm(doc, messages)
+
+	def test_save_on_a_page_from_before_the_change_keeps(self):
+		doc = self._chat()
+		messages = self._messages(doc)
+		ophice.part_encounter(doc.name)
+		with patch.object(ophice.frappe, "publish_realtime"):
+			result = ophice.save_encounter(doc.name)
+		self.assertTrue(result["saved"])
+		self.assertEqual(self._assert_in_dm(doc, messages), result["dm_channel"])
 
 	def test_leaving_locks_pairs_in_one_order(self):
 		# Review of !1349: a request locking several pairs takes them sorted by pair key, so two
@@ -1918,6 +2084,13 @@ class OphiceCockpitSpaceTestCase(_OphiceRoomBase):
 		ophice.set_auto_cockpit(1)
 		self.assertTrue(ophice.get_space()["auto_cockpit"])
 
+	def test_switch_off_the_timer_reminders(self):
+		self.assertTrue(ophice.get_space()["timer_reminders"])
+		ophice.set_timer_reminders(0)
+		self.assertFalse(ophice.get_space()["timer_reminders"])
+		ophice.set_timer_reminders(1)
+		self.assertTrue(ophice.get_space()["timer_reminders"])
+
 
 class OphiceStartPageTestCase(FrappeTestCase):
 	"""Ophice as the start page (#2077): the Cockpit Settings switch sets Frappe's default app, whose
@@ -2088,19 +2261,20 @@ class OphiceGuestReviewTestCase(_OphiceGuestBase):
 
 
 class OphiceServerReviewTestCase(_OphiceRoomBase):
-	"""Fixes from the review of the develop release: saves racing the countdown, kept chats, the
+	"""Fixes from the review of the develop release: answers racing the countdown, kept chats, the
 	scheduler, threads."""
 
-	def test_a_save_that_raced_the_countdown_is_saved_not_burned(self):
-		doc = frappe._dict(saved_by_a=1, saved_by_b=1, user_a=self.A, user_b=self.B)
-		with patch.object(ophice, "_save") as save, patch.object(ophice, "_burn") as burn:
-			self.assertEqual(ophice._burn_or_save(doc), "saved")
-			save.assert_called_once()
-			burn.assert_not_called()
-		doc.saved_by_b = 0
-		with patch.object(ophice, "_save") as save, patch.object(ophice, "_burn") as burn:
-			self.assertEqual(ophice._burn_or_save(doc), "burned")
+	def test_two_burns_that_raced_the_countdown_burn(self):
+		doc = frappe._dict(burn_by_a=1, burn_by_b=1, user_a=self.A, user_b=self.B)
+		with patch.object(ophice, "_keep") as keep, patch.object(ophice, "_burn") as burn:
+			self.assertEqual(ophice._finish(doc), "burned")
 			burn.assert_called_once()
+			keep.assert_not_called()
+		doc.burn_by_b = 0
+		with patch.object(ophice, "_keep") as keep, patch.object(ophice, "_burn") as burn:
+			self.assertEqual(ophice._finish(doc), "kept")
+			keep.assert_called_once()
+			burn.assert_not_called()
 
 	def test_one_burn_vote_and_silence_keep_an_old_chat(self):
 		frappe.set_user(self.A)

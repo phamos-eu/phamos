@@ -66,6 +66,16 @@ describe("status menu settings (#2448)", () => {
 		expect(checked(off, "hide-details")).toBe(false)
 	})
 
+	it("switches the timer reminders, only for who has a timer (#2494)", async () => {
+		const onTimerReminders = () => {}
+		expect(checked(await render({ timerReminders: true, onTimerReminders }), "timer-reminders")).toBe(true)
+		expect(checked(await render({ timerReminders: false, onTimerReminders }), "timer-reminders")).toBe(false)
+		expect(await render({ timerReminders: true })).not.toContain("timer-reminders")
+		const page = readFileSync(join(HERE, "../views/Ophice.vue"), "utf8")
+		expect(page).toContain(':on-timer-reminders="timer.state?.available ? setTimerReminders : null"')
+		expect(page).toMatch(/<TodayMenu [^>]*:remind="timerReminders" :status="me\?\.status"/)
+	})
+
 	it("holds my flag and the chat notifications, from the old sidebar (#2496)", async () => {
 		const html = await render({ bell: "muted" })
 		expect(html).toContain('data-testid="flag-button"')
@@ -78,11 +88,15 @@ describe("status menu settings (#2448)", () => {
 	it("opens from my chip only, with my day in it; the timer is on the map (#2496, #2489)", () => {
 		const page = readFileSync(join(HERE, "../views/Ophice.vue"), "utf8")
 		const menu = page.slice(page.indexOf("<StatusMenu"), page.indexOf("</StatusMenu>"))
-		for (const part of ["<MyAppointments />", "<MyGitlabIssues />"]) expect(menu).toContain(part)
+		for (const part of ["<MyAppointments />", "<MyGitlabIssues @play=\"playInToday\" />"]) expect(menu).toContain(part)
 		expect(page).not.toContain("MyTimesheet")
 		for (const wire of ['@flag-place="startFlagPlacing"', '@flag-drag="onFlagDrag"', '@bell="clickBell"', ':at="statusAt"']) expect(menu).toContain(wire)
-		// Dropped on the map, the dragged row is gone before its `dragend`: the drop closes the dialog.
-		expect(page.slice(page.indexOf("function onFlagDrop("), page.indexOf("function upsertFlag("))).toContain("onFlagDrag(false)")
+		// Planted, the dragged row is gone before its `dragend`: the drop itself ends the drag and
+		// closes the dialog. A cancelled drag or a refused spot leaves it open, to try again.
+		const drop = page.slice(page.indexOf("function onFlagDrop("), page.indexOf("function upsertFlag("))
+		expect(drop).toContain("onFlagDrag(false)")
+		expect(drop).toMatch(/if \(plantFlag\(.*\)\) statusOpen\.value = false/)
+		expect(page.slice(page.indexOf("function onFlagDrag("), page.indexOf("function startFlagPlacing("))).not.toContain("statusOpen")
 		expect(page).not.toMatch(/OphiceSidebar/)
 		expect(existsSync(join(HERE, "OphiceSidebar.vue"))).toBe(false)
 	})
