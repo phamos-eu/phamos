@@ -238,6 +238,7 @@ unit_tests_2:
     SHARD_MODULES: >-
       phamos.phamos.doctype.stakeholder_meeting.test_stakeholder_meeting
       phamos.phamos.doctype.implementation_chapter.test_implementation_chapter
+      phamos.phamos.doctype.monthly_implementation_summary.test_monthly_implementation_summary
       phamos.tests.test_web_page_editing
       phamos.tests.test_accounting_receivables
       phamos.phamos.doctype.accounting_receipt.test_data_extract
