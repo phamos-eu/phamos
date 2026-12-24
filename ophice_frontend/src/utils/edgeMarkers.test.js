@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { EDGE_MARGIN, edgeOrigin, edgeSpot, isInside, lineUpAtEdge } from "./edgeMarkers.js"
+import { EDGE_MARGIN, edgeOrigin, edgeSpot, isInside, lineUpAtEdge, stackAtEdge } from "./edgeMarkers.js"
 
 const part = { left: 100, top: 50, width: 1000, height: 600 }
 const inFrame = (spot) =>
@@ -102,5 +102,12 @@ describe("markers for people off the visible map", () => {
 			if (before) spots.forEach((s, i) => expect(Math.abs(s - before[i])).toBeLessThan(8))
 			before = spots
 		}
+	})
+
+	it("the nearest lies on top, the picked above all, and the markers keep their order", () => {
+		const markers = [{ far: 2 }, { far: 9, picked: true }, { far: 30 }, { far: 1 }]
+		expect(stackAtEdge(markers)).toEqual([2, 4, 1, 3])
+		expect(markers.map((m) => m.far)).toEqual([2, 9, 30, 1])
+		expect(stackAtEdge([])).toEqual([])
 	})
 })

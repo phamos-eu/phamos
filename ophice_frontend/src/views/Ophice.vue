@@ -838,35 +838,37 @@
 				their direction, smaller the farther away; the selected and meeting points glow. A click
 				on a person opens the same menu as on their chip; on a meeting point it looks there.
 			-->
-			<div
-				v-for="marker in edgeMarkers"
-				:key="marker.key"
-				class="ophice-edge-at ophice-z-map-overlay absolute"
-				:style="{ left: `${marker.spot.x}px`, top: `${marker.spot.y}px`, transform: `scale(${marker.scale})` }"
-			>
-				<button
-					type="button"
-					class="ophice-edge"
-					:class="{ 'ophice-edge--pin': marker.kind === 'pin', 'ophice-edge--picked': marker.picked }"
-					:style="{ '--pin-hue': marker.hue, '--ring-hue': marker.person ? ringHue(marker.person.user) : 0 }"
-					:title="marker.title"
-					:data-scale="marker.scale.toFixed(2)"
-					data-no-pan
-					data-testid="edge-marker"
-					@click.stop="onEdgeMarker(marker, $event)"
+			<div class="ophice-edges absolute left-0 top-0">
+				<div
+					v-for="marker in edgeMarkers"
+					:key="marker.key"
+					class="ophice-edge-at absolute"
+					:style="{ left: `${marker.spot.x}px`, top: `${marker.spot.y}px`, transform: `scale(${marker.scale})`, '--level': marker.level }"
 				>
-					<span class="ophice-edge__arrow" :style="{ transform: `rotate(${marker.spot.angle}deg)` }" aria-hidden="true" />
-					<span class="ophice-edge__face">
-						<FeatherIcon v-if="marker.kind === 'pin'" name="map-pin" class="h-4 w-4" />
-						<UserAvatar
-							v-else
-							:name="marker.person.user"
-							:label="marker.person.full_name"
-							:image="marker.person.user_image"
-							size="sm"
-						/>
-					</span>
-				</button>
+					<button
+						type="button"
+						class="ophice-edge"
+						:class="{ 'ophice-edge--pin': marker.kind === 'pin', 'ophice-edge--picked': marker.picked }"
+						:style="{ '--pin-hue': marker.hue, '--ring-hue': marker.person ? ringHue(marker.person.user) : 0 }"
+						:title="marker.title"
+						:data-scale="marker.scale.toFixed(2)"
+						data-no-pan
+						data-testid="edge-marker"
+						@click.stop="onEdgeMarker(marker, $event)"
+					>
+						<span class="ophice-edge__arrow" :style="{ transform: `rotate(${marker.spot.angle}deg)` }" aria-hidden="true" />
+						<span class="ophice-edge__face">
+							<FeatherIcon v-if="marker.kind === 'pin'" name="map-pin" class="h-4 w-4" />
+							<UserAvatar
+								v-else
+								:name="marker.person.user"
+								:label="marker.person.full_name"
+								:image="marker.person.user_image"
+								size="sm"
+							/>
+						</span>
+					</button>
+				</div>
 			</div>
 			<!-- A small map switches on a double click (#2091); a faint hint says so. -->
 			<div
@@ -1072,7 +1074,7 @@ import { areaUnder, isTyping, isWalkKey, walkedOut } from "../utils/ophiceWalkOu
 import { opensSearch, zoomToShow } from "../utils/mapSearch.js"
 import { readBubbleSize } from "../utils/bubbleSize.js"
 import { slideOff } from "../utils/ophiceStep.js"
-import { edgeOrigin, edgeSpot, isInside, lineUpAtEdge } from "../utils/edgeMarkers.js"
+import { edgeOrigin, edgeSpot, isInside, lineUpAtEdge, stackAtEdge } from "../utils/edgeMarkers.js"
 import { clampSpot, isDoubleClick, keepsContextMenu, spotAt, walkGesture, walkStep } from "../utils/ophiceWalk.js"
 import { bellState, createEncounterAlert } from "../utils/encounterAlert.js"
 import {
@@ -3469,10 +3471,8 @@ const edgeMarkers = computed(() => {
 		placed.push({ ...target, at, spot, far, scale })
 	}
 	const spots = lineUpAtEdge(part, placed, blocks)
-	// The nearest and the picked last: they lie on top where markers overlap.
-	return placed
-		.map((target, i) => ({ ...target, spot: spots[i] }))
-		.sort((a, b) => Number(a.picked || false) - Number(b.picked || false) || b.far - a.far)
+	const levels = stackAtEdge(placed)
+	return placed.map((target, i) => ({ ...target, spot: spots[i], level: levels[i] }))
 })
 
 /**
@@ -5034,18 +5034,22 @@ onBeforeUnmount(() => {
 	box-shadow: 0 0 0 2px #3b82f6, 0 0 12px 3px rgb(59 130 246 / 0.5);
 }
 /* At the edge of the view: where someone (or a meeting point) is, off the visible map. */
+/* The markers' own layer, a point without size: their levels count only among themselves. */
+.ophice-edges {
+	z-index: calc(var(--ophice-z-map-overlay) + 5);
+}
 /* Placed on the edge and sized by distance; the button inside pulses on its own. */
 .ophice-edge-at {
-	z-index: 25;
+	z-index: var(--level);
 	width: 36px;
 	height: 36px;
 	margin: -18px 0 0 -18px;
 	transition: transform 200ms ease-out;
 }
-/* Neighbours overlap a little: the one I point at comes to the front. */
+/* Neighbours overlap a little: the one I point at comes to the front, above every level. */
 .ophice-edge-at:hover,
 .ophice-edge-at:focus-within {
-	z-index: 26;
+	z-index: 10000;
 }
 /* Everyone: a quiet ring in their own colour. */
 .ophice-edge {

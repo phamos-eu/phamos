@@ -209,3 +209,19 @@ function spread(wished, radii, length) {
 	}
 	return placed
 }
+
+/**
+ * Which marker lies on top where they overlap, as a z-index from 1 up: the nearest, and the picked
+ * above all others. A number instead of another order of the markers: moving a button in the page
+ * would take the keyboard focus off it.
+ * @param {{far:number, picked?:boolean}[]} markers
+ * @returns {number[]} one per marker, in the given order
+ */
+export function stackAtEdge(markers) {
+	const levels = new Array(markers.length)
+	markers
+		.map((_, i) => i)
+		.sort((a, b) => Number(markers[a].picked || false) - Number(markers[b].picked || false) || markers[b].far - markers[a].far)
+		.forEach((i, rank) => (levels[i] = rank + 1))
+	return levels
+}
