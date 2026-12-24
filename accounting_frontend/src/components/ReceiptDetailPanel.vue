@@ -11,6 +11,9 @@
 						<span class="rounded bg-surface-gray-2 px-1.5 py-0.5 text-ink-gray-7">{{ receipt.status }}</span>
 						<span v-if="receipt.sent_to_datev" class="rounded bg-surface-blue-2 px-1.5 py-0.5 text-ink-blue-3">DATEV</span>
 						<span v-if="receipt.is_paid" class="rounded bg-surface-green-2 px-1.5 py-0.5 text-ink-green-3">Paid</span>
+						<span v-if="receipt.employee" class="min-w-0 truncate font-normal" :title="receipt.employee">
+							Employee: {{ receipt.employee_name || receipt.employee }}
+						</span>
 						<span class="ml-auto text-[11px] font-normal" :class="saveStateClass">{{ saveStateText }}</span>
 					</div>
 					<input
@@ -21,6 +24,15 @@
 						@blur="autosave.setFocused('title', false)"
 					/>
 				</div>
+				<!-- Only receipts of an employee have someone to talk to (#2300). -->
+				<IssueChatButton
+					v-if="receipt.employee"
+					doctype="Accounting Receipt"
+					:record-name="receipt.name"
+					:subject="receipt.title"
+					:status="receipt.status"
+					:api="spaConfig.api"
+				/>
 				<button type="button" class="rounded-md px-2 py-1 text-sm text-ink-gray-5 hover:bg-surface-gray-2" @click="emit('close')">
 					Close
 				</button>
@@ -350,8 +362,10 @@ import { computed, ref, watch } from "vue"
 import { call, toast } from "frappe-ui"
 import DocSyncBanner from "@spa/components/DocSyncBanner.vue"
 import FrappeLink from "@spa/components/FrappeLink.vue"
+import IssueChatButton from "@spa/components/IssueChatButton.vue"
 import PlainTextField from "@spa/components/PlainTextField.vue"
 import { useAutosaveDoc } from "@spa/composables/useAutosaveDoc.js"
+import spaConfig from "@/config"
 import BookingDialog from "./BookingDialog.vue"
 import CreateSupplierDialog from "./CreateSupplierDialog.vue"
 
@@ -375,7 +389,7 @@ const emit = defineEmits([
 	"preview-datev",
 ])
 
-const readonly = computed(() => props.receipt?.status === "Cancelled")
+const readonly = computed(() => ["Cancelled", "Revoked"].includes(props.receipt?.status))
 
 const autosave = useAutosaveDoc({
 	doc: () => props.receipt,

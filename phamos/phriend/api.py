@@ -16,6 +16,7 @@ from frappe.desk.form.assign_to import add as assign_to
 from frappe.utils import cint, cstr, escape_html, get_url, pretty_date, to_markdown
 from frappe.utils.password import get_decrypted_password
 
+from phamos.phriend import clarify as phriend_clarify
 from phamos.phriend import events as phriend_events
 from phamos.phriend import feedback as phriend_feedback
 from phamos.phriend import quiet as phriend_quiet
@@ -69,6 +70,8 @@ REPORT_FIELDS = (
 	"screenshot",
 	"images",
 	"page_title",
+	"validation",
+	"questions",
 )
 
 
@@ -86,12 +89,19 @@ def create_report(
 	screenshot=None,
 	page_title=None,
 	images=None,
+	validation=None,
+	questions=None,
+	question_feedback=None,
 ):
 	"""Every step of the report flow can be skipped, so only the page is required (#1899).
 
 	`page_title` is what the flow showed as "Reported on" (for example "Issue ISS-2026-00012");
 	an empty title becomes that. `images`: data URLs of the images the user added besides the
-	page screenshot (a list, or its JSON).
+	page screenshot (a list, or its JSON). `validation`: the answers of the step
+	"A few questions", [{"q", "a"}] or its JSON; `questions`: its questions when they were skipped, asked
+	again in "Create GitLab Issue" (phamos.phriend.clarify).
+	`question_feedback`: {"answered", "removed"}, the question texts of that step, kept for the next
+	reports (phamos.phriend.question_feedback).
 
 	On a system with a target system (Phriend Settings), the report becomes an Issue there and
 	nothing is created here: returns {"name", "url"} of that Issue (phamos.phriend.remote).
@@ -110,6 +120,8 @@ def create_report(
 		"screenshot": screenshot,
 		"images": images,
 		"page_title": page_title,
+		"validation": validation,
+		"questions": questions,
 	}
 	if settings.target_url:
 		from phamos.phriend.remote import forward_report
@@ -117,13 +129,36 @@ def create_report(
 		return forward_report(settings, fields)
 
 	reporter = frappe.session.user
-	return make_report(
+	result = make_report(
 		settings,
 		fields,
 		reporter=reporter,
 		reporter_name=_full_name(reporter),
 		reporter_email=frappe.db.get_value("User", reporter, "email") or reporter,
 	)
+	if question_feedback:
+		from phamos.phriend import question_feedback as feedback
+
+		issue = frappe.db.get_value(REPORT_DOCTYPE, result["name"], ["phriend_route", "phriend_ref_doctype", "phriend_type"], as_dict=True)
+		feedback.save(result["name"], issue.phriend_route, issue.phriend_ref_doctype, issue.phriend_type, question_feedback)
+	return result
+
+
+@frappe.whitelist(methods=["POST"])
+def get_clarifying_questions(
+	title=None, comment=None, report_type=None, route=None, ref_doctype=None, ref_docname=None, screenshot=None,
+	use_ai=1, keep=None, rejected=None,
+):
+	"""The flow's step "A few questions": {"questions": [{"text", "options"}]}. use_ai=0: the built-in
+	ones at once, when the model took too long. keep, rejected: question texts, for "Other questions"
+	(phamos.phriend.clarify.questions_for)."""
+	settings = _check_allowed()
+	return {
+		"questions": phriend_clarify.questions_for(
+			settings, title, comment, report_type, route, ref_doctype, ref_docname, screenshot, cint(use_ai),
+			keep, rejected,
+		)
+	}
 
 
 IMPLEMENTATION_COCKPIT_ROUTE = "implementation-cockpit/"
@@ -215,6 +250,9 @@ def make_report(settings, fields, reporter, reporter_name, reporter_email, sourc
 	issue.description = _description(
 		comment, route, page_url, ref_doctype, ref_docname, reporter_name, record_base, source and source["system"]
 	)
+	issue.description += phriend_clarify.validation_html(f["validation"])
+	if not phriend_clarify.validation_of(issue.description):
+		issue.phriend_questions = phriend_clarify.questions_json(f["questions"])
 
 	# A screenshot that can't be used costs the screenshot, never the report (#1899).
 	shot, shot_problem = _decode_screenshot(f["screenshot"]) if f["screenshot"] else (None, None)
@@ -871,6 +909,15 @@ def get_gitlab_defaults(issue):
 
 
 @frappe.whitelist()
+def get_validation_questions(issue):
+	"""The questions "Create GitLab Issue" asks: {"questions": [{"text", "options"}]}, empty when the Issue
+	has its "Validation" (or is no Phriend report)."""
+	doc = frappe.get_doc(REPORT_DOCTYPE, issue)
+	doc.check_permission("write")
+	return {"questions": phriend_clarify.questions_for_issue(doc)}
+
+
+@frappe.whitelist()
 def get_gitlab_project_options(issue, gitlab_project=None):
 	"""The labels (with colours) and open milestones the Create GitLab Issue dialog offers, from the
 	synced GitLab Labels and GitLab Milestones (#2258)."""
@@ -989,16 +1036,20 @@ def test_gitlab_connection():
 
 
 @frappe.whitelist(methods=["POST"])
-def create_gitlab_issue(issue, labels=None, title=None, gitlab_project=None, milestone=None):
+def create_gitlab_issue(issue, labels=None, title=None, gitlab_project=None, milestone=None, validation=None):
 	"""A GitLab issue from an Issue, linked to it as a GitLab Issue record.
 
 	Any Issue, and as often as needed: one Issue can hold several GitLab issues (PM, 2026-11-17).
 	`gitlab_issue_url` keeps the first one. It goes to a GitLab Project of the Issue's
 	Implementation; `gitlab_project` picks one when it has several (#2167). Only the project's
 	existing labels are used; `milestone` is the id of one of its open milestones (#2258).
+	A Phriend report needs a "Validation": without one, `validation` [{"q", "a"}] (the answers to
+	get_validation_questions) becomes it, and without answers there is no GitLab issue.
 	"""
 	doc = frappe.get_doc(REPORT_DOCTYPE, issue)
 	doc.check_permission("write")
+	if phriend_clarify.needs_validation(doc) and not phriend_clarify.add_validation(doc, validation):
+		frappe.throw(_("Answer the validation questions first."), title=_("Validation missing"))
 
 	settings = _settings()
 	target = _gitlab_target(doc, gitlab_project)
@@ -1341,6 +1392,10 @@ def _issue_markdown(report, screenshot_md, images_md=()):
 	lines = []
 	if report.get("phriend_comment"):
 		lines += ["## What happened", "", report.phriend_comment, ""]
+
+	validation = phriend_clarify.validation_of(report.get("description"))
+	if validation:
+		lines += [f"## {phriend_clarify.HEADING}", "", *(f"- [ ] {point}" for point in validation), ""]
 
 	lines += ["## Where", ""]
 	if report.get("phriend_ref_doctype"):

@@ -35,6 +35,8 @@
 			<UserAvatar :name="user" :label="label" :image="image" size="lg" />
 			<!-- An external guest (#2082) -->
 			<span v-if="guest" class="chip-figure__guest absolute" data-testid="chip-guest">{{ __("Guest") }}</span>
+			<!-- A phamos employee, as guests see them (#2443): so a visitor can tell staff from other visitors. -->
+			<span v-else-if="staff" class="chip-figure__guest chip-figure__staff absolute" data-testid="chip-staff">phamos</span>
 			<!-- Working in a cockpit (#2073): its icon, small, at the bottom right. -->
 			<img
 				v-if="badge?.logo"
@@ -79,6 +81,8 @@ const props = defineProps({
 	offline: { type: Boolean, default: false },
 	/** An external guest (#2082): a dashed ring and a "Guest" tag. */
 	guest: { type: Boolean, default: false },
+	/** A phamos employee on a guest's map (#2443): a "phamos" tag. */
+	staff: { type: Boolean, default: false },
 	/** The cockpit the person works in: { logo, title }, or null. */
 	badge: { type: Object, default: null },
 	/** The hue of the meeting area the chip stands in, or null. */
@@ -150,6 +154,9 @@ const ringHue = computed(() => hueOf(props.user))
 	box-shadow: 0 0 0 2px #fff, 0 0 0 5px rgb(217, 119, 6), 0 0 0 6px rgba(0, 0, 0, 0.5);
 	outline: 2px dashed #fff;
 	outline-offset: 2px;
+}
+.chip-figure__staff {
+	background: rgb(37, 99, 235);
 }
 .chip-figure__guest {
 	left: 50%;

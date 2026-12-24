@@ -1111,6 +1111,9 @@ def build_profile(item, lang):
 			"customers", facet="industry", values=[item.slug])
 		schema = {"@type": "Thing", "name": item.title}
 
+	if section in ("modules", "industries") and not cta:
+		cta = configurator_cta(lang)
+
 	facts = [f for f in facts if f.get("value") or f.get("links")]
 	profile = {"facts": facts, "overview": " ".join(o for o in overview if o), "related": sections, "cta": cta,
 		"schema": schema, "key_people": key_people(item, lang), "faqs": faqs(item, lang),
@@ -1120,6 +1123,18 @@ def build_profile(item, lang):
 	if section == "events":
 		profile.update(extra)
 	return _dedupe(item, profile)
+
+
+def configurator_cta(lang):
+	"""The sidebar link to the configurator (#931), only while guests may use it."""
+	# Local imports: phamos.configurator.web imports this module (module cards).
+	from phamos.configurator.web import guests_enabled
+	from phamos.hooks import CONFIGURATOR_ROUTES
+
+	if not guests_enabled():
+		return None
+	route = CONFIGURATOR_ROUTES.get(lang, CONFIGURATOR_ROUTES["en"])
+	return {"label": _("Put your implementation together (10 min.)"), "url": f"/{route}"}
 
 
 def documentation_tiles(book_names, lang):

@@ -4,7 +4,9 @@
 //   2 Screenshot: draw on it, black things out, or leave it out; add more images (a file,
 //     pasted or dropped, or captured from other tabs through the floating bar), each drawn on the same way
 //   3 What happened: title and description
-//   4 Check and send
+//   4 A few questions: 2 or 3 that fit the report, from the AI model (never for test results, nor
+//     when reports go to another system)
+//   5 Check and send: shows the answers as bullets to confirm; they become the Issue's "Validation"
 // Loaded on demand (Desk: phriend_flow.bundle.js, cockpits: a dynamic import), so pages
 // don't carry html2canvas until someone wants to report something.
 
@@ -19,8 +21,10 @@ import { IS_MAC, format, from_event, problem } from "./shortcut";
 import { DRAFT_KEY, browser_name, escape_html, sleep, storage_set } from "./util";
 
 // The steps, in their order. The screenshot is taken at the click whatever comes first.
-const STEP = { kind: 0, shot: 1, text: 2, check: 3 };
+const STEP = { kind: 0, shot: 1, text: 2, ask: 3, check: 4 };
 const LAST_STEP = STEP.check;
+// how long the AI model may take before the flow goes on without it
+const ASK_TIMEOUT_MS = 25000;
 // images a report may add besides the page screenshot (api.MAX_IMAGES)
 const MAX_IMAGES = 5;
 // longest side of an added image, in pixels: a photo of 4000 px would only make the report slow
@@ -32,6 +36,10 @@ const ICON_NO_SHOT = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none
 
 // a window with an arrow out of it, for "Minimize" (the report shrinks to the floating bar)
 const ICON_FLOAT = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4 h6 v6 M20 4 L11 13"/><path d="M18 14 v4 a2 2 0 0 1 -2 2 H6 a2 2 0 0 1 -2 -2 V8 a2 2 0 0 1 2 -2 h4"/></svg>';
+
+// a camera, for "Add screenshot" in the row of images (the same as "Minimize": the report waits in
+// the floating bar while the user goes to the page to capture)
+const ICON_CAMERA = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8 h3 l2-3 h6 l2 3 h3 v11 H4 z"/><circle cx="12" cy="13" r="3.5"/></svg>';
 
 // [value stored on the Issue, label, hint]
 const TYPES = [
@@ -56,6 +64,14 @@ const PRIORITIES = ["Low", "Medium", "High", "Urgent"];
 // the ball again, small, for the header; its own gradient id, because the big ball (hidden
 // while the flow is open) can't lend its gradient to another drawing
 const MINI_SVG = SVG.replace("<svg ", '<svg class="mini" ').replace(/phriend-grad/g, "phriend-grad-mini");
+
+// the state of "A few questions" for one report text
+function new_ask(key) {
+	return { key, loading: Boolean(key), refreshing: false, questions: [], rejected: [], removed: [], more: "", skipped: false, none_left: false, failed: false, missing: false };
+}
+
+// a cross, for "Not relevant" on a question
+const ICON_REMOVE = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6 L18 18 M18 6 L6 18"/></svg>';
 
 export function open_report(options) {
 	return new Flow(options);
@@ -82,7 +98,7 @@ class Flow {
 		this.ctx = ctx;
 		this.on_close = on_close;
 		this.step = 0;
-		const { canvas, images, from_failed, has_screenshot, ...text } = draft || {};
+		const { canvas, images, from_failed, has_screenshot, ask, ...text } = draft || {};
 		this.values = {
 			title: "",
 			comment: "",
@@ -99,6 +115,9 @@ class Flow {
 		this.bar_busy = false; // a capture or paste is being taken in on the bar
 		this.active = 0; // shown on the screenshot step: 0 the page screenshot, n the nth added image
 		this.touched = new Set(); // steps the user changed something in
+		// "A few questions": asked once per report text (key). Each question keeps its answer: pick, the
+		// chosen option counted from 1, and own, what was typed. rejected: the texts marked not relevant.
+		this.ask = ask || new_ask(null);
 		if (draft && (draft.title || draft.comment)) this.touched.add(STEP.text);
 		this.sender = phriend.sender || (phriend.sender = new Sender(phriend));
 		// reopened after a failure: the report is back in the flow (and its text in the draft)
@@ -157,11 +176,8 @@ class Flow {
 						<h2 id="ph-title"></h2>
 						<p>${escape_html(__("About: {0}", [where]))}</p>
 					</div>
-					<div class="dots">${[0, 1, 2, 3]
-						.map((i) => {
-							const name = escape_html(__("Step {0} of 4: {1}", [i + 1, this.step_title(i)]));
-							return `<button type="button" class="dot" data-dot="${i}" aria-label="${name}" title="${name}"></button>`;
-						})
+					<div class="dots">${Object.values(STEP)
+						.map((i) => `<button type="button" class="dot" data-dot="${i}"></button>`)
 						.join("")}</div>
 					<span class="sr-only" data-announce aria-live="polite"></span>
 					${can_minimize() ? `<button type="button" class="btn with-icon float-btn" data-float title="${escape_html(__("Shrink this report to a small box that stays above every tab, to capture other ERP tabs"))}">${ICON_FLOAT}${escape_html(__("Minimize"))}</button>` : ""}
@@ -214,7 +230,8 @@ class Flow {
 						<label class="field" for="ph-in-comment" data-comment-label></label>
 						<textarea class="input" id="ph-in-comment" rows="6"></textarea>
 					</section>
-					<section class="pane" data-pane="3" hidden></section>
+					<section class="pane" data-pane="${STEP.ask}" hidden aria-live="polite"></section>
+					<section class="pane" data-pane="${STEP.check}" hidden></section>
 					<section class="pane" data-pane="duplicates" hidden aria-live="polite"></section>
 				</main>
 				<footer>
@@ -250,7 +267,8 @@ class Flow {
 			priority_box: $("[data-priority-box]"),
 			reported: $("[data-reported]"),
 			test_chip: $(`[data-type="${TEST}"]`),
-			summary: $('[data-pane="3"]'),
+			summary: $(`[data-pane="${STEP.check}"]`),
+			ask: $(`[data-pane="${STEP.ask}"]`),
 			duplicates: $('[data-pane="duplicates"]'),
 			dots: $(".dots"),
 			footer: $("footer"),
@@ -340,9 +358,12 @@ class Flow {
 			else if (t.dataset.pickImage) this.select_image(Number(t.dataset.pickImage));
 			else if (t.dataset.removeImage) this.remove_image(Number(t.dataset.removeImage));
 			else if (t.hasAttribute("data-add-image")) this.el.file.click();
-			else if (t.hasAttribute("data-back")) this.show(this.step - 1);
-			else if (t.hasAttribute("data-next")) this.step === LAST_STEP ? this.send() : this.show(this.step + 1);
-			else if (t.hasAttribute("data-skip")) this.skip_screenshot();
+			else if (t.hasAttribute("data-back")) this.go(-1);
+			else if (t.hasAttribute("data-next")) this.step === LAST_STEP ? this.send() : this.go(1);
+			else if (t.hasAttribute("data-skip")) this.step === STEP.ask ? this.skip_questions() : this.skip_screenshot();
+			else if (t.dataset.askOption) this.pick_answer(Number(t.dataset.askQuestion), Number(t.dataset.askOption));
+			else if (t.dataset.askRemove) this.remove_question(Number(t.dataset.askRemove));
+			else if (t.hasAttribute("data-ask-other")) this.other_questions();
 			else if (t.hasAttribute("data-toggle-shot")) this.toggle_screenshot();
 			else if (t.dataset.type) this.choose("report_type", t.dataset.type, STEP.kind);
 			else if (t.dataset.priority) this.choose("priority", t.dataset.priority, STEP.kind);
@@ -478,7 +499,7 @@ class Flow {
 			e.stopPropagation();
 			// what the main button does: on to the next step, send on the summary; nothing while
 			// "Discard this report?" is asked
-			if (this.el.back.isConnected) this.step === LAST_STEP ? this.send() : this.show(this.step + 1);
+			if (this.el.back.isConnected) this.step === LAST_STEP ? this.send() : this.go(1);
 		} else if (e.key === "Tab") {
 			this.trap_focus(e);
 		}
@@ -514,7 +535,7 @@ class Flow {
 		if (!group || e.ctrlKey || e.metaKey || e.altKey) return false;
 		if (e.key === "Enter") {
 			chip.click();
-			this.show(this.step + 1);
+			this.go(1);
 			return true;
 		}
 		const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
@@ -545,25 +566,60 @@ class Flow {
 
 	// ---------------------------------------------------------------- steps
 
+	// The steps this report goes through: "A few questions" unless the server says no (boot) or it is a test result
+	active_steps() {
+		const features = this.phriend.host.features || {};
+		const ask = Boolean(features.clarifying_questions) && !this.is_test();
+		return Object.values(STEP).filter((s) => s !== STEP.ask || ask);
+	}
+
+	// one step on (1) or back (-1), past the steps this report leaves out
+	go(delta) {
+		if (this.step === STEP.ask && delta > 0) this.ask.skipped = false; // Next keeps the answers
+		const steps = this.active_steps();
+		const at = steps.indexOf(this.step);
+		const i = at < 0 ? steps.findIndex((s) => s > this.step) - (delta > 0 ? 1 : 0) : at;
+		this.show(steps[Math.max(0, Math.min(steps.length - 1, i + delta))]);
+	}
+
 	show(step) {
 		const __ = this.__;
 		step = Math.max(0, Math.min(LAST_STEP, step));
+		const steps = this.active_steps();
+		if (!steps.includes(step)) step = STEP.check; // only "A few questions" can be left out
+		// nobody gets past the questions without seeing them, also not with the dots or after changing the text
+		if (step === STEP.check && steps.includes(STEP.ask) && (this.ask.key !== this.ask_key() || this.ask.loading || this.ask.refreshing)) {
+			step = STEP.ask;
+		}
+		// every question needs an answer, unless it was removed or the questions were skipped
+		if (step === STEP.check && steps.includes(STEP.ask) && this.unanswered().length) {
+			step = STEP.ask;
+			this.ask.missing = true;
+		}
 		this.step = step;
-		this.layer.querySelectorAll(".pane").forEach((pane) => (pane.hidden = Number(pane.dataset.pane) !== step));
-		this.layer.querySelectorAll(".dot").forEach((dot, i) => {
-			dot.classList.toggle("on", i <= step);
-			dot.setAttribute("aria-current", i === step ? "step" : "false");
+		this.layer.querySelectorAll(".pane").forEach((pane) => (pane.hidden = pane.dataset.pane !== String(step)));
+		this.layer.querySelectorAll(".dot").forEach((dot) => {
+			const s = Number(dot.dataset.dot);
+			const n = steps.indexOf(s);
+			dot.hidden = n < 0;
+			dot.classList.toggle("on", s <= step);
+			dot.setAttribute("aria-current", s === step ? "step" : "false");
+			const name = __("Step {0} of {1}: {2}", [n + 1, steps.length, this.step_title(s)]);
+			dot.setAttribute("aria-label", name);
+			dot.title = name;
 		});
 		this.el.title.textContent = this.step_title(step);
 		// for screen readers, which don't notice the heading change
-		this.el.announce.textContent = __("Step {0} of 4: {1}", [step + 1, this.step_title(step)]);
+		this.el.announce.textContent = __("Step {0} of {1}: {2}", [steps.indexOf(step) + 1, steps.length, this.step_title(step)]);
 		if (step === STEP.shot && this.annotator && this.active === 0) this.shot_seen = true;
+		if (step === STEP.ask) this.load_questions();
 		if (step === STEP.check) this.render_summary();
 		this.update_footer();
 
 		const focus = {
 			[STEP.kind]: this.layer.querySelector(".chip.on"),
 			[STEP.text]: this.el.in_title,
+			[STEP.ask]: this.ask.missing && this.el.ask.querySelector(".ask-q.missing [data-ask-own]"),
 		}[step];
 		setTimeout(() => (focus || this.el.next).focus({ preventScroll: true }), 0);
 	}
@@ -574,6 +630,7 @@ class Flow {
 			[STEP.kind]: __("What kind of report?"),
 			[STEP.shot]: __("Show what you mean"),
 			[STEP.text]: __("What happened?"),
+			[STEP.ask]: __("A few questions"),
 			[STEP.check]: __("Check and send"),
 		}[step];
 	}
@@ -595,10 +652,18 @@ class Flow {
 		// The screenshot step: "Next" keeps the screenshot, "Skip" goes on without it (PM,
 		// 2026-11-15). Only while there is a screenshot to leave out.
 		const on_shot = this.step === STEP.shot;
-		this.el.skip.hidden = !(on_shot && this.active === 0 && this.include_screenshot && !this.capture_failed);
+		const on_ask = this.step === STEP.ask && this.ask.questions.length > 0 && !this.ask.loading && !this.ask.refreshing;
+		this.el.skip.hidden = !(on_ask || (on_shot && this.active === 0 && this.include_screenshot && !this.capture_failed));
+		this.el.skip.textContent = on_ask ? __("Skip questions") : __("Skip");
 		// always "Next": every step is optional anyway, and a label that changes while typing
 		// moves the button (UX review of !1162)
-		const send_label = this.is_test() ? __("Post to GitLab") : __("Send to Phriend");
+		const confirming = this.answers().length > 0;
+		const send_label = this.is_test()
+			? __("Post to GitLab")
+			: confirming
+				? __("Confirm and send")
+				: __("Send to Phriend");
+		this.el.next.disabled = this.step === STEP.ask && (this.ask.loading || this.ask.refreshing);
 		this.el.next.textContent = this.step === LAST_STEP ? send_label : __("Next");
 	}
 
@@ -658,6 +723,7 @@ class Flow {
 			failed ? (failed === 1 ? __("1 failed call") : __("{0} failed calls", [failed])) : "",
 		].filter(Boolean).join(", ");
 		const test = this.is_test();
+		const answers = this.answers();
 		const facts = [
 			...(test ? [[__("GitLab issue"), v.gitlab_issue.trim() || __("not set yet")]] : []),
 			...(test ? [[__("Status"), v.test_status ? `→ ${v.test_status}` : __("unchanged")]] : []),
@@ -685,6 +751,7 @@ class Flow {
 						)}</p>
 					</button>
 					${v.comment.trim() ? `<button type="button" class="to-step" data-dot="${STEP.text}" title="${escape_html(__("Change"))}"><p class="comment">${escape_html(v.comment.trim())}</p></button>` : ""}
+					${answers.length ? this.answers_html(answers) : ""}
 					<p class="facts-title">${escape_html(__("Phriend adds this for you"))}</p>
 					${facts.map(([k, val]) => `<div class="fact"><span>${escape_html(k)}</span><span>${escape_html(val)}</span></div>`).join("")}
 					<details><summary>${escape_html(__("Everything that is sent"))}</summary><pre></pre></details>
@@ -796,13 +863,15 @@ class Flow {
 	// ------------------------------------------------------- added images
 
 	// The row under the screenshot: the page screenshot, the added images (each with ×), and
-	// "Add image". A click shows that one to draw on.
+	// "Upload image". A click shows that one to draw on.
 	render_strip() {
 		const __ = this.__;
 		const item = (i, label, url, off) => {
 			const on = this.active === i;
 			const image = url ? `<img alt="" src="${url}">` : `<span>${escape_html(label)}</span>`;
-			const remove = i
+			// the page screenshot's × leaves it out, as "Leave out the screenshot" does; "Use the screenshot" brings it back
+			const removable = i || (this.include_screenshot && this.annotator && !this.capture_failed);
+			const remove = removable
 				? `<button type="button" class="strip-remove" data-remove-image="${i}" aria-label="${escape_html(__("Remove {0}", [label]))}" title="${escape_html(__("Remove"))}">×</button>`
 				: "";
 			return `<span class="strip-item"><button type="button" class="strip-thumb${on ? " on" : ""}${off ? " off" : ""}" data-pick-image="${i}" aria-pressed="${on}" aria-label="${escape_html(label)}" title="${escape_html(label)}">${image}</button>${remove}</span>`;
@@ -811,9 +880,12 @@ class Flow {
 		const added = this.images.map(({ thumb }, n) => item(n + 1, __("Image {0}", [n + 1]), thumb)).join("");
 		const room = this.images.length < MAX_IMAGES;
 		const add = room
-			? `<button type="button" class="strip-add" data-add-image title="${escape_html(__("From a file, or paste ({0}) or drop it here", [IS_MAC ? "⌘V" : "Ctrl+V"]))}"><span aria-hidden="true">+</span>${escape_html(__("Add image"))}</button>`
+			? `<button type="button" class="strip-add" data-add-image title="${escape_html(__("From a file, or paste ({0}) or drop it here", [IS_MAC ? "⌘V" : "Ctrl+V"]))}"><span aria-hidden="true">+</span>${escape_html(__("Upload image"))}</button>`
 			: `<span class="strip-note">${escape_html(__("Up to {0} images", [MAX_IMAGES]))}</span>`;
-		this.el.strip.innerHTML = page + added + add;
+		const take = room && can_minimize()
+			? `<button type="button" class="strip-add strip-take" data-float title="${escape_html(__("Go to another page or ERP tab and take a screenshot there. The report waits in a small box."))}">${ICON_CAMERA}${escape_html(__("Add screenshot"))}</button>`
+			: "";
+		this.el.strip.innerHTML = page + added + add + take;
 	}
 
 	select_image(i) {
@@ -1048,6 +1120,12 @@ class Flow {
 	}
 
 	remove_image(i) {
+		if (i === 0) {
+			this.select_image(0);
+			if (this.include_screenshot) this.toggle_screenshot();
+			if (this.step === STEP.check) this.render_summary();
+			return;
+		}
 		const image = this.images[i - 1];
 		if (!image) return;
 		image.box.remove();
@@ -1089,7 +1167,236 @@ class Flow {
 			ref_doctype: ctx.ref_doctype || null,
 			ref_docname: ctx.ref_docname || null,
 			context: ctx.context,
+			validation: this.answers(),
+			// skipped or left unanswered: asked again when someone creates the GitLab issue
+			questions: this.answers().length ? [] : this.ask.questions.map(({ text, options }) => ({ text, options })),
+			question_feedback: this.question_feedback(),
 		};
+	}
+
+	// ------------------------------------------------------ a few questions
+
+	ask_key() {
+		const v = this.values;
+		return JSON.stringify([v.title.trim(), v.comment.trim(), v.report_type]);
+	}
+
+	// what the server needs to know about the report for the questions
+	about_report() {
+		const v = this.values;
+		return {
+			title: v.title.trim(),
+			comment: v.comment.trim(),
+			report_type: v.report_type,
+			route: this.ctx.route || "",
+			ref_doctype: this.ctx.ref_doctype || null,
+			ref_docname: this.ctx.ref_docname || null,
+		};
+	}
+
+	// A call that gives up after a while: null then, and on any failure
+	async try_call(method, args) {
+		try {
+			const result = call(method, args, this.phriend.host.csrf_token());
+			return await Promise.race([result, sleep(ASK_TIMEOUT_MS).then(() => null)]);
+		} catch (e) {
+			console.warn("Phriend: the questions step could not reach the server", e);
+			return null;
+		}
+	}
+
+	// The questions for the report as it is now: asked again only when its text or type changed.
+	async load_questions() {
+		const key = this.ask_key();
+		if (this.ask.key === key) return this.render_ask();
+		const ask = new_ask(key);
+		this.ask = ask;
+		this.render_ask();
+		const result = await this.fetch_questions({});
+		if (!this.layer.isConnected || this.ask !== ask) return; // closed, or the text changed meanwhile
+		ask.loading = false;
+		ask.questions = result || [];
+		this.render_ask();
+		this.update_footer();
+	}
+
+	// [{text, options, pick, own}] from the server: the model's, else the built-in ones; null when unreachable
+	async fetch_questions(extra) {
+		// only a screenshot the user has seen, as for sending it
+		const shot = this.include_screenshot && this.annotator && this.shot_seen ? to_data_url(this.annotator.result()) : null;
+		const method = "phamos.phriend.api.get_clarifying_questions";
+		const about = { ...this.about_report(), ...extra };
+		const result =
+			(await this.try_call(method, { ...about, screenshot: shot })) ||
+			(await this.try_call(method, { ...about, use_ai: 0 })); // the built-in questions
+		// null: the server could not be reached (not the same as "no other questions")
+		if (!result) return null;
+		return (result.questions || []).map((q) => ({ ...q, pick: 0, own: "" }));
+	}
+
+	// "Other questions": the answered ones stay, the others count as not relevant and new ones fill up to 3
+	async other_questions() {
+		const ask = this.ask;
+		if (ask.loading || ask.refreshing) return;
+		const keep = ask.questions.filter((q) => q.pick || q.own.trim());
+		ask.rejected.push(...ask.questions.filter((q) => !keep.includes(q)).map((q) => q.text));
+		ask.questions = keep;
+		ask.missing = false; // the new questions aren't marked before the next Next
+		ask.refreshing = true;
+		ask.none_left = false;
+		ask.failed = false;
+		this.render_ask();
+		this.update_footer();
+		const fresh = await this.fetch_questions({ keep: keep.map((q) => q.text), rejected: ask.rejected });
+		if (!this.layer.isConnected || this.ask !== ask) return;
+		ask.refreshing = false;
+		ask.failed = !fresh;
+		ask.questions.push(...(fresh || []));
+		ask.none_left = Boolean(fresh) && !fresh.length;
+		this.render_ask();
+		this.update_footer();
+		const first = this.el.ask.querySelector(`[data-ask-own="${keep.length}"]`) || this.el.ask.querySelector("[data-ask-other]");
+		if (first) first.focus({ preventScroll: false });
+	}
+
+	// "Not relevant": the question goes, and is never asked again for this report
+	remove_question(i) {
+		const ask = this.ask;
+		const [q] = ask.questions.splice(i, 1);
+		if (q) {
+			ask.rejected.push(q.text);
+			ask.removed.push(q.text); // kept with the report, so Phriend asks it less (question_feedback)
+		}
+		this.render_ask();
+		this.update_footer();
+		const next = this.el.ask.querySelector(`[data-ask-remove="${Math.min(i, ask.questions.length - 1)}"]`);
+		(next || this.el.ask.querySelector("[data-ask-other]")).focus();
+	}
+
+	render_ask() {
+		const __ = this.__;
+		const a = this.ask;
+		if (a.loading) {
+			this.el.ask.innerHTML = `<p class="reported-empty"><span class="spinner"></span>${escape_html(__("Phriend is reading your report…"))}</p>`;
+			return;
+		}
+		const other = a.refreshing
+			? `<p class="reported-empty"><span class="spinner"></span>${escape_html(__("Phriend is thinking again…"))}</p>`
+			: `<div class="ask-other">
+				${a.none_left ? `<p class="reported-empty">${escape_html(__("No other questions came up."))}</p>` : ""}
+				${a.failed ? `<p class="reported-empty">${escape_html(__("Phriend could not be reached. Try again."))}</p>` : ""}
+				<button type="button" class="btn ask-other-btn" data-ask-other>${escape_html(__("Other questions"))}</button>
+				<span class="reported-empty">${escape_html(__("Not the right questions? Phriend thinks again."))}</span>
+			</div>`;
+		if (!a.questions.length) {
+			this.el.ask.innerHTML = `<p class="reported-empty">${escape_html(
+				a.rejected.length ? __("No questions left.") : __("Questions are not available right now. You can send your report without them.")
+			)}</p><div class="gap"></div>${other}`;
+			return;
+		}
+		this.el.ask.innerHTML = `
+			<p class="ask-intro">${escape_html(__("The work is checked against your answers. Remove a question with × or Not relevant if it doesn't fit."))}</p>
+			<p class="ask-missing" data-ask-missing role="alert" hidden>${escape_html(__("Answer each question, remove it with ×, or press Skip questions."))}</p>
+			${a.questions
+				.map(
+					(q, i) => `
+				<div class="ask-q">
+					<div class="ask-head">
+						<label class="field" id="ph-ask-${i}" for="ph-in-own-${i}">${escape_html(q.text)}<span class="ask-required" aria-hidden="true"> *</span></label>
+						<button type="button" class="ask-remove" data-ask-remove="${i}" title="${escape_html(__("Not relevant: remove this question"))}" aria-label="${escape_html(__("Not relevant: remove {0}", [q.text]))}">${ICON_REMOVE}</button>
+					</div>
+					<div class="chips" role="group" aria-labelledby="ph-ask-${i}">${q.options
+						.map(
+							(o, j) =>
+								`<button type="button" class="chip slim" data-ask-question="${i}" data-ask-option="${j + 1}">${escape_html(o)}</button>`
+						)
+						.join("")}<button type="button" class="chip slim ask-not-relevant" data-ask-remove="${i}" title="${escape_html(__("Not relevant: remove this question"))}">${escape_html(__("Not relevant"))}</button></div>
+					<input class="input" id="ph-in-own-${i}" data-ask-own="${i}" maxlength="500" autocomplete="off" aria-required="true" placeholder="${escape_html(q.options.length ? __("Or in your own words") : __("Your answer"))}">
+				</div>`
+				)
+				.join("")}
+			${other}
+			<div class="gap"></div>
+			<label class="field" for="ph-in-more">${escape_html(__("Anything else?"))}</label>
+			<input class="input" id="ph-in-more" maxlength="1000" autocomplete="off">`;
+		this.el.ask.querySelectorAll("[data-ask-own]").forEach((input) => {
+			const q = a.questions[Number(input.dataset.askOwn)];
+			input.value = q.own || "";
+			input.addEventListener("input", (e) => {
+				q.own = e.target.value;
+				this.sync_answers();
+			});
+		});
+		const more = this.el.ask.querySelector("#ph-in-more");
+		more.value = a.more;
+		more.addEventListener("input", (e) => (a.more = e.target.value));
+		this.sync_answers();
+	}
+
+	// option is counted from 1, so a data attribute of "0" never reads as "no option"
+	pick_answer(question, option) {
+		const q = this.ask.questions[question];
+		if (!q) return;
+		q.pick = q.pick === option ? 0 : option; // a second click takes it back
+		this.ask.skipped = false;
+		this.sync_answers();
+	}
+
+	sync_answers() {
+		// after a Next with questions left open: those are marked until they have an answer
+		const open = this.ask.missing ? this.unanswered() : [];
+		this.el.ask.querySelectorAll(".ask-q").forEach((box, i) => box.classList.toggle("missing", open.includes(this.ask.questions[i])));
+		const note = this.el.ask.querySelector("[data-ask-missing]");
+		if (note) note.hidden = !open.length;
+		this.el.ask.querySelectorAll("[data-ask-option]").forEach((b) => {
+			const q = this.ask.questions[Number(b.dataset.askQuestion)];
+			const on = Boolean(q) && q.pick === Number(b.dataset.askOption);
+			b.classList.toggle("on", on);
+			b.setAttribute("aria-pressed", on ? "true" : "false");
+		});
+	}
+
+	// the questions without an option picked or an own answer; none once the questions were skipped
+	unanswered() {
+		const a = this.ask;
+		if (a.skipped || a.loading || a.refreshing) return [];
+		return a.questions.filter((q) => !q.pick && !(q.own || "").trim());
+	}
+
+	skip_questions() {
+		this.ask.skipped = true;
+		this.show(STEP.check);
+	}
+
+	// [{q, a}], the chosen option and what was typed: nothing when skipped or for a test result
+	answers() {
+		const a = this.ask;
+		if (a.skipped || a.loading || a.refreshing || a.key !== this.ask_key() || !this.active_steps().includes(STEP.ask)) return [];
+		const out = a.questions
+			.map((q) => ({
+				q: q.text,
+				a: [q.pick ? q.options[q.pick - 1] : "", (q.own || "").trim()].filter(Boolean).join(", "),
+			}))
+			.filter((row) => row.a);
+		if (a.more.trim()) out.push({ q: this.__("Anything else?"), a: a.more.trim() });
+		return out;
+	}
+
+	// The questions removed with × and the ones answered, for the next reports from this page; null when none
+	question_feedback() {
+		const a = this.ask;
+		if (a.loading || a.refreshing || a.key !== this.ask_key() || !this.active_steps().includes(STEP.ask)) return null;
+		const answered = a.skipped ? [] : a.questions.filter((q) => q.pick || (q.own || "").trim()).map((q) => q.text);
+		return answered.length || a.removed.length ? { answered, removed: a.removed } : null;
+	}
+
+	answers_html(answers) {
+		const __ = this.__;
+		return `<div class="answers">
+			<p class="field">${escape_html(__("Validation: did we get this right?"))}</p>
+			<ul>${answers.map(({ q, a }) => `<li>${escape_html(q)} → <b>${escape_html(a)}</b></li>`).join("")}</ul>
+			<button type="button" class="link" data-dot="${STEP.ask}">${escape_html(__("Change answers"))}</button>
+		</div>`;
 	}
 
 	send() {
@@ -1119,6 +1426,7 @@ class Flow {
 				test_result: this.values.test_result,
 				test_status: this.values.test_status,
 				has_screenshot: include,
+				ask: this.ask,
 			},
 			test: this.is_test(),
 			canvas: null, // the screenshot with the drawing, kept for "Edit" after a failure

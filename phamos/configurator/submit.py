@@ -63,7 +63,7 @@ def submit(payload):
 	payload = _parse(payload)
 	lang = payload.get("language") if payload.get("language") in ("de", "en") else "en"
 	with print_language(lang):
-		answer = {"ok": True, "message": _("Thank you. We have sent you a summary by email.")}
+		answer = {"ok": True, "message": _("Thank you. We have sent you a summary by email and will get in touch with you about the next steps.")}
 	if payload.get("website"):
 		# Honeypot: hidden from people, filled in by bots. Same answer, nothing stored.
 		return answer
@@ -135,6 +135,17 @@ def _contact(contact):
 	return result
 
 
+def _felt_depth(value):
+	"""The customer's felt depth of a module (#2381): a whole number cut to 0–10; anything else is None."""
+	if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+		return None
+	try:
+		number = round(float(value))
+	except (TypeError, ValueError, OverflowError):
+		return None
+	return min(10, max(0, number))
+
+
 def _answers(answers, offered_only=True):
 	"""The fields of Implementation Configuration taken from the visitor's answers (and only those).
 
@@ -153,6 +164,7 @@ def _answers(answers, offered_only=True):
 		rows.append({
 			"module": row["module"].strip(),
 			"target_level": _level(row.get("target_level")),
+			"felt_depth": _felt_depth(row.get("felt_depth")),
 			"go_live_date": _date(row.get("go_live_date")),
 			"comments": _str(row.get("comments"), MAX_COMMENT) or None,
 		})
@@ -271,8 +283,23 @@ def _send(contact, values, lang):
 
 	# 4. Sales contact gets a ToDo, the visitor the summary.
 	_assign(opportunity, configuration)
-	_send_summary(configuration, contact)
+	# The summary PDF and mail take seconds (wkhtmltopdf): a background job after the commit, so the visitor
+	# isn't kept waiting. Tests run it at once.
+	frappe.enqueue(
+		"phamos.configurator.submit.send_summary_job",
+		configuration=configuration.name,
+		email=contact.email,
+		first_name=contact.first_name,
+		enqueue_after_commit=True,
+		now=frappe.flags.in_test,
+	)
 	return configuration.name
+
+
+def send_summary_job(configuration, email, first_name):
+	"""Background job of `_send`: the summary mail with its PDF to the visitor."""
+	_send_summary(frappe.get_doc("Implementation Configuration", configuration),
+		frappe._dict(email=email, first_name=first_name))
 
 
 def _create_opportunity(match, contact, configuration, settings, source):

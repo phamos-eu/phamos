@@ -19,6 +19,8 @@
 				</p>
 				<p class="truncate text-sm text-ink-gray-5">{{ stage.hint }}</p>
 			</div>
+			<!-- the way back to the website the visitor came from -->
+			<a v-if="homeUrl" :href="homeUrl" class="shrink-0 text-sm font-semibold text-ink-gray-8 hover:underline">phamos</a>
 			<a v-if="otherLanguage" :href="otherLanguage.url" :lang="otherLanguage.lang" class="shrink-0 text-sm text-ink-gray-6 underline">
 				{{ otherLanguage.label }}
 			</a>
@@ -40,6 +42,7 @@ const props = defineProps({
 	progress: { type: Number, default: 0 },
 	canGoBack: { type: Boolean, default: false },
 	otherLanguage: { type: Object, default: null },
+	homeUrl: { type: String, default: "" },
 })
 defineEmits(["back"])
 

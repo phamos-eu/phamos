@@ -202,29 +202,13 @@
 			@input="$emit('update', $event.target.value)"
 		/>
 
-		<template v-else-if="screen.type === 'rank'">
-			<p class="text-sm text-ink-gray-6">{{ __("Tap them in order, the most important first.") }}</p>
-			<ul class="grid gap-2">
-				<li v-for="(option, index) in screen.options" :key="option.value">
-					<button
-						type="button"
-						class="flex w-full items-center gap-3 rounded-lg border p-4 text-left"
-						:class="rank(option.value) ? 'border-outline-gray-5 bg-surface-gray-2' : 'border-outline-gray-2 bg-surface-white hover:bg-surface-gray-1'"
-						:aria-pressed="Boolean(rank(option.value))"
-						@click="toggleRank(option.value)"
-					>
-						<span
-							class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-sm font-semibold"
-							:class="rank(option.value) ? 'border-outline-gray-5 bg-surface-gray-7 text-ink-white' : 'border-outline-gray-4 text-ink-gray-5'"
-						>
-							{{ rank(option.value) || "" }}
-						</span>
-						<span class="flex-1 text-base font-medium text-ink-gray-9">{{ option.label }}</span>
-						<kbd class="hidden rounded border border-outline-gray-2 px-1 text-xs text-ink-gray-5 sm:inline">{{ index + 1 }}</kbd>
-					</button>
-				</li>
-			</ul>
-		</template>
+		<RankList
+			v-else-if="screen.type === 'rank'"
+			:options="screen.options"
+			:value="typeof value === 'string' ? value : ''"
+			:label="screen.question"
+			@update="$emit('update', $event)"
+		/>
 	</div>
 </template>
 
@@ -233,6 +217,7 @@ import Button from "frappe-ui/src/components/Button/Button.vue"
 import FeatherIcon from "frappe-ui/src/components/FeatherIcon.vue"
 import { computed, nextTick, ref } from "vue"
 import { __ } from "../utils/i18n.js"
+import RankList from "./RankList.vue"
 
 const props = defineProps({
 	screen: { type: Object, required: true },
@@ -273,7 +258,6 @@ const options = computed(() =>
 		: props.screen.options || []
 )
 const list = computed(() => (Array.isArray(props.value) ? props.value : []))
-const order = computed(() => (typeof props.value === "string" && props.value ? props.value.split(",") : []))
 
 function pick(optionValue) {
 	// Choosing the chosen option again takes it back: nothing is ever forced.
@@ -302,16 +286,6 @@ function updateNumber(raw) {
 	emit("update", Number.isFinite(number) && number >= 0 ? Math.min(number, 168) : null)
 }
 
-function rank(key) {
-	const index = order.value.indexOf(key)
-	return index === -1 ? 0 : index + 1
-}
-
-function toggleRank(key) {
-	const next = order.value.includes(key) ? order.value.filter((k) => k !== key) : [...order.value, key]
-	emit("update", next.join(","))
-}
-
 /** Keys 1–9: the option at `index`, for choices, cards and the ranking. */
 function choose(index) {
 	if (props.screen.type === "dates") {
@@ -319,11 +293,8 @@ function choose(index) {
 		if (suggestion) addDate(suggestion)
 		return
 	}
-	if (props.screen.type === "rank") {
-		const option = props.screen.options[index]
-		if (option) toggleRank(option.value)
-		return
-	}
+	// the ranking is sorted by dragging or with ↑/↓ on a row's grip (#2382): number keys do nothing there
+	if (props.screen.type === "rank") return
 	const option = options.value[index]
 	if (option) pick(option.value)
 }

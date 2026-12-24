@@ -77,7 +77,7 @@ def configuration_answers(doc):
 		answers[field] = _iso(doc.get(field))
 	answers["planned_hours_per_week"] = doc.planned_hours_per_week or None
 	answers["modules"] = [{"module": row.module, "target_level": cint(row.target_level) or DEFAULT_LEVEL,
-		"go_live_date": _iso(row.go_live_date), "comments": row.comments or ""} for row in doc.modules]
+		"felt_depth": cint(row.get("felt_depth")) or None, "go_live_date": _iso(row.go_live_date), "comments": row.comments or ""} for row in doc.modules]
 	answers["skipped"] = _json(doc.skipped, [])
 	answers["answers"] = _json(doc.answers, {"schema": 1})
 	return answers

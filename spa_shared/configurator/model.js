@@ -8,7 +8,8 @@ export const FILE_SCHEMA = 1
 export const ANSWERS_SCHEMA = 1
 export const STORAGE_KEY = "phamos-configurator"
 
-// "How far" a module should go; the numbers are Implementation Item target levels.
+// Implementation Item target levels. Not asked in step 1 (#2375): a chosen module is stored with 4 (live with
+// real data) and the consultant changes it; values from staff mode or a file are kept.
 export const LEVELS = [2, 3, 4, 5, 6]
 export const DEFAULT_LEVEL = 4
 
@@ -39,6 +40,8 @@ export function emptyAnswers() {
 			schema: ANSWERS_SCHEMA,
 			migration: "",
 			integrations: [],
+			// apps the visitor needs that the catalog doesn't list (#2377)
+			other_apps: [],
 			training: "",
 			// [{date, label}]: dates the project should know about
 			special_dates: [],
@@ -77,6 +80,11 @@ function priorityOrder(value) {
 	return valid ? order.join(",") : ""
 }
 
+/** A list of names as typed: trimmed, at most 140 characters each, no empty ones, at most MAX_LIST. */
+function names(value) {
+	return Array.isArray(value) ? value.map((name) => text(name, 140).trim()).filter(Boolean).slice(0, MAX_LIST) : []
+}
+
 function level(value) {
 	const number = Number(value)
 	return LEVELS.includes(number) ? number : DEFAULT_LEVEL
@@ -106,10 +114,15 @@ export function normalizeAnswers(raw) {
 		modules.push({
 			module: name,
 			target_level: level(row.target_level),
+			// files from before #2381 have no felt depth: a chosen module counts as the click default
+			felt_depth: depth(row.felt_depth, CLICK_DEPTH) || CLICK_DEPTH,
 			go_live_date: isoDate(row.go_live_date),
 			comments: text(row.comments),
 		})
 	}
+	// A go-live before the start can't be meant: the go-live goes, the start stays (#2379).
+	const start = isoDate(source.start_date)
+	const goLive = isoDate(source.go_live_target)
 	const hours = Number.parseInt(source.planned_hours_per_week, 10)
 	return {
 		main_interest: oneOf(source.main_interest, MAIN_INTEREST),
@@ -117,17 +130,16 @@ export function normalizeAnswers(raw) {
 		modules,
 		hosting: text(source.hosting, 140),
 		sla: text(source.sla, 140),
-		start_date: isoDate(source.start_date),
-		go_live_target: isoDate(source.go_live_target),
+		start_date: start,
+		go_live_target: start && goLive && goLive < start ? "" : goLive,
 		planned_hours_per_week: Number.isFinite(hours) && hours >= 0 && hours <= 168 ? hours : null,
 		priority_order: priorityOrder(source.priority_order),
 		skipped: keys(source.skipped),
 		answers: {
 			schema: ANSWERS_SCHEMA,
 			migration: oneOf(inner.migration, MIGRATION),
-			integrations: Array.isArray(inner.integrations)
-				? inner.integrations.map((name) => text(name, 140).trim()).filter(Boolean).slice(0, MAX_LIST)
-				: [],
+			integrations: names(inner.integrations),
+			other_apps: names(inner.other_apps),
 			training: oneOf(inner.training, TRAINING),
 			special_dates: specialDates(inner.special_dates),
 			different: text(inner.different),
@@ -211,25 +223,39 @@ export function isChosen(answers, module) {
 	return answers.modules.some((row) => row.module === module)
 }
 
-/** Choose `module` at `targetLevel` (default 4), or forget it when it is chosen. */
-export function toggleModule(answers, module, targetLevel = DEFAULT_LEVEL) {
-	if (isChosen(answers, module)) {
-		answers.modules = answers.modules.filter((row) => row.module !== module)
-	} else {
-		answers.modules.push({ module, target_level: level(targetLevel), go_live_date: "", comments: "" })
-	}
+// The customer's felt depth per module, 0–10 (#2381): 0 is "not chosen", a click on a card starts at 5.
+export const MAX_DEPTH = 10
+export const CLICK_DEPTH = 5
+
+/** A felt depth as a whole number from 0 to 10; `fallback` for anything that isn't a number. */
+export function depth(value, fallback = CLICK_DEPTH) {
+	const number = Math.round(Number(value))
+	return Number.isFinite(number) && value !== "" && value !== null ? Math.min(MAX_DEPTH, Math.max(0, number)) : fallback
+}
+
+/** The felt depth of `module`, 0 when it isn't chosen. */
+export function depthOf(answers, module) {
+	return answers.modules.find((row) => row.module === module)?.felt_depth ?? 0
+}
+
+/** Set the felt depth of `module`: above 0 chooses it, 0 forgets it (#2381). */
+export function setDepth(answers, module, value) {
+	const felt = depth(value, 0)
+	const row = answers.modules.find((r) => r.module === module)
+	if (!felt) answers.modules = answers.modules.filter((r) => r.module !== module)
+	else if (row) row.felt_depth = felt
+	else answers.modules.push({ module, target_level: DEFAULT_LEVEL, felt_depth: felt, go_live_date: "", comments: "" })
 	return answers
+}
+
+/** A click on a card: choose `module` at depth 5, or forget it when it is chosen. */
+export function toggleModule(answers, module) {
+	return setDepth(answers, module, isChosen(answers, module) ? 0 : CLICK_DEPTH)
 }
 
 /** Only ever called by the visitor's click on "Add": dependencies are never added by themselves. */
 export function addModule(answers, module) {
 	if (!isChosen(answers, module)) toggleModule(answers, module)
-	return answers
-}
-
-export function setLevel(answers, module, targetLevel) {
-	const row = answers.modules.find((r) => r.module === module)
-	if (row) row.target_level = level(targetLevel)
 	return answers
 }
 
@@ -287,6 +313,16 @@ export function markSkipped(answers, key, unknown = false) {
 	return answers
 }
 
+/**
+ * "Not decided yet" (hosting, support, #2378): an answer the visitor chose, so the question is not listed as
+ * skipped, but it stays in `unknown` so phamos sees it still has to be advised on.
+ */
+export function markUndecided(answers, key) {
+	answers.skipped = answers.skipped.filter((k) => k !== key)
+	if (!answers.answers.unknown.includes(key)) answers.answers.unknown.push(key)
+	return answers
+}
+
 /** An answer was given: the question is no longer skipped. */
 export function markAnswered(answers, key) {
 	answers.skipped = answers.skipped.filter((k) => k !== key)
@@ -323,4 +359,22 @@ export function clearProgress(storage) {
 	} catch (e) {
 		// private mode or blocked storage: nothing was saved either
 	}
+}
+
+/**
+ * The ranking as shown (#2382): the stored order, then any option it lacks in the screen's own order.
+ * `stored` is "budget,time,scope" or ""; `keys` are the screen's options.
+ */
+export function shownOrder(stored, keys) {
+	const order = (stored || "").split(",").filter((key) => keys.includes(key))
+	return [...new Set([...order, ...keys])]
+}
+
+/** `list` with the entry at `from` moved to `to` (both clamped); a new array, the old one stays. */
+export function moveItem(list, from, to) {
+	const next = [...list]
+	if (from < 0 || from >= next.length) return next
+	const [entry] = next.splice(from, 1)
+	next.splice(Math.max(0, Math.min(to, next.length)), 0, entry)
+	return next
 }

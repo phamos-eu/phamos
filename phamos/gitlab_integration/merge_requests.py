@@ -23,6 +23,7 @@ from zoneinfo import ZoneInfo
 import frappe
 import requests
 from frappe.utils import add_months, get_system_timezone, now_datetime
+from rq.timeouts import BaseTimeoutException
 
 from phamos.gitlab_integration.gitlab_utils import _parse_gitlab_datetime, get_gitlab_headers, get_user_email
 
@@ -202,6 +203,9 @@ def sync_project_merge_requests(project):
 	):
 		try:
 			upsert_merge_request(project, mr, patterns)
+		except BaseTimeoutException:
+			# the job ran out of time (#2451): stop, don't log it as this merge request's error
+			raise
 		except Exception:
 			frappe.db.rollback()
 			frappe.log_error(title=f"GitLab merge request {project}!{mr.get('iid')} not synced")
@@ -246,6 +250,8 @@ def sync_all_merge_requests():
 	for project in frappe.get_all("GitLab Project", pluck="name"):
 		try:
 			total += sync_project_merge_requests(project)
+		except BaseTimeoutException:
+			raise
 		except Exception:
 			frappe.db.rollback()
 			frappe.log_error(title=f"GitLab merge requests of project {project} not synced")

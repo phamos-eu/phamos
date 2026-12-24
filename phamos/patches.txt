@@ -15,6 +15,7 @@ execute:from phamos.patches.v1_0.fix_mis_status_for_existing_records_v2 import c
 phamos.patches.v1_0.rename_marketing_event_registration_to_attendee
 
 phamos.patches.v1_0.create_ai_accountant_role
+phamos.patches.v1_0.timesheet_record_percent_to_int #2407
 
 [post_model_sync]
 phamos.patches.v1_0.migrate_person_web_profile_from_employee_profile
@@ -94,4 +95,19 @@ phamos.patches.v1_0.followup_subjects_name_the_part #1791
 phamos.patches.v1_0.issue_assistant_chat_follow_up_default #2231
 phamos.patches.v1_0.remove_unused_okr_doctypes #2309
 phamos.patches.v1_0.set_okr_type_levels #2309
+phamos.patches.v1_0.kr_per_okr_type #2309
+phamos.patches.v1_0.recalculate_okr_progress #2360
+phamos.patches.v1_0.backfill_okr_target_dates #2364
+phamos.patches.v1_0.key_result_confidence #2365
 phamos.patches.v1_0.backfill_chapter_review_date_snapshots
+phamos.patches.v1_0.seed_configurator_devices #2341
+phamos.patches.v1_0.mark_key_results_fed_by_child_okrs #2391
+phamos.patches.v1_0.create_working_modes #2408
+phamos.patches.v1_0.set_fallback_activity_type #2409
+phamos.patches.v1_0.migrate_timesheet_working_modes #2410
+phamos.patches.v1_0.ophice_phamos_office #2436
+phamos.patches.v1_0.ophice_space_background #2433
+phamos.patches.v1_0.ophice_who_may_enter #2442
+phamos.patches.v1_0.ophice_new_call_rooms #2445
+phamos.patches.v1_0.add_employee_supplier #2296
+phamos.patches.v1_0.delete_employee_availability #2481 again, with the names of the pages

@@ -1,0 +1,102 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-12-24 01:00:00.000000",
+ "description": "A colleague asks to see someone's Mailcow calendar. The calendar's owner approves or declines it in My Calendar (Personal Cockpit). This is the request only: who really sees a calendar is decided by its sharing in SOGo.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "calendar",
+  "requested_by",
+  "status",
+  "column_break_decision",
+  "decided_by",
+  "decided_on",
+  "section_reason",
+  "reason"
+ ],
+ "fields": [
+  {
+   "fieldname": "calendar",
+   "fieldtype": "Data",
+   "options": "Email",
+   "label": "Calendar",
+   "reqd": 1,
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "search_index": 1,
+   "description": "Mailbox of the calendar the person wants to see."
+  },
+  {
+   "fieldname": "requested_by",
+   "fieldtype": "Link",
+   "options": "User",
+   "label": "Requested By",
+   "reqd": 1,
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "Who asks to see the calendar."
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "options": "Requested\nApproved\nDeclined",
+   "default": "Requested",
+   "label": "Status",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "Requested until the calendar's owner decides."
+  },
+  {
+   "fieldname": "column_break_decision",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "decided_by",
+   "fieldtype": "Link",
+   "options": "User",
+   "label": "Decided By",
+   "read_only": 1
+  },
+  {
+   "fieldname": "decided_on",
+   "fieldtype": "Datetime",
+   "label": "Decided On",
+   "read_only": 1,
+   "description": "Decided requests are deleted 180 days after this."
+  },
+  {
+   "fieldname": "section_reason",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "reason",
+   "fieldtype": "Small Text",
+   "label": "Reason",
+   "read_only": 1,
+   "description": "Why the person asks, in their own words. Can be empty."
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-24 01:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Mailcow Integration",
+ "name": "Calendar Access Request",
+ "naming_rule": "Random",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "role": "Desk User"
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "calendar"
+}

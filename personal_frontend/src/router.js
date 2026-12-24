@@ -5,8 +5,10 @@ import TodosHome from "./views/TodosHome.vue"
 import TodosMatrix from "./views/TodosMatrix.vue"
 import CheckinsHome from "./views/CheckinsHome.vue"
 import CheckinsList from "./views/CheckinsList.vue"
+import MyCalendar from "./views/MyCalendar.vue"
 import MyContract from "./views/MyContract.vue"
 import MyLeave from "./views/MyLeave.vue"
+import MyReceipts from "./views/MyReceipts.vue"
 import Ideas from "./views/Ideas.vue"
 import IdeaDetail from "./views/IdeaDetail.vue"
 import IdeaWrite from "./views/IdeaWrite.vue"
@@ -29,6 +31,8 @@ const router = createSpaRouter({
 		{ path: "/todos/matrix", name: "TodosMatrix", component: TodosMatrix },
 		{ path: "/todos/focus", name: "TodosFocus", component: TodosFocus },
 		{ path: "/todos/plan/:date?", name: "TodosPlan", component: TodosPlan },
+		// My Calendar (#2479)
+		{ path: "/calendar/:date?", name: "MyCalendar", component: MyCalendar, props: true },
 		{ path: "/checklists/home", name: "ChecklistsHome", component: ChecklistsHome },
 		{ path: "/checkins", name: "Checkins", component: CheckinsHome },
 		{ path: "/checkins/list", name: "CheckinsList", component: CheckinsList },
@@ -36,6 +40,9 @@ const router = createSpaRouter({
 		// My Leave (#1714)
 		{ path: "/leave", name: "MyLeave", component: MyLeave },
 		{ path: "/leave/:name", name: "MyLeaveDetail", component: MyLeave, props: true },
+		// My Accounting Receipts (#2297)
+		{ path: "/receipts", name: "MyReceipts", component: MyReceipts },
+		{ path: "/receipts/:name", name: "MyReceiptDetail", component: MyReceipts, props: true },
 		// Ideas (#1771)
 		{ path: "/ideas", name: "Ideas", component: Ideas },
 		// Hand in for vote (#1842); before /ideas/:name so "vote" is never read as an idea.

@@ -38,11 +38,13 @@ from phamos.configurator.followups import (
 	part_count,
 	question_sets,
 	questions_of_part,
+	register_options,
 	CONFIGURATION,
 	CONFIGURATION_FIELDS,
 	default_value,
 	render_question,
 	write_to_fields,
+	with_options,
 )
 from phamos.configurator.setup import CONSENT_FIELD, CONSENT_ON_FIELD
 from phamos.configurator.tokens import make_token, verify_token
@@ -454,8 +456,11 @@ def row_for(name, token, open_only=False, allow_closed=False):
 	return row, config
 
 
-def sections(row, config):
-	"""The sections of the row's part, the kick-off's choices and reference question filled in."""
+def sections(row, config, all_options=False):
+	"""The sections of the row's part, the kick-off's choices, the reference card and option sources filled in.
+
+	all_options: the options of options_from questions as saving needs them (every value an answer may hold), not
+	only those a page opened now shows (#2341)."""
 	definition = get_set(row.question_set)
 	if row.question_set == KICKOFF:
 		definition = dict(definition)
@@ -470,22 +475,25 @@ def sections(row, config):
 			questions.append(question)
 		definition["questions"] = questions
 	elif row.question_set == REFERENCE_SET:
-		definition = _with_reference(definition, row)
+		definition = _with_reference_card(definition, row)
+	definition = with_options(definition, row, all_options)
 	return definition, questions_of_part(definition, config, row.part, row.part_count, _titles())
 
 
-def _with_reference(definition, row):
-	"""The reading set with the row's reference: the card on the reference question, its modules as options."""
+def _with_reference_card(definition, row):
+	"""The reading set with the row's reference as a card on its reference question."""
 	card = reference_card(row.reference, frappe.local.lang) if row.reference else None
-	aspects = [*(card["modules"] if card else []), ("Industry", _("The industry")), ("Company size", _("The company size"))]
-	questions = []
-	for question in definition["questions"]:
-		if question["type"] == "reference":
-			question = {**question, "reference": card}
-		elif question.get("options_from") == "reference":
-			question = {**question, "options": aspects}
-		questions.append(question)
-	return {**definition, "questions": questions}
+	return {**definition, "questions": [{**question, "reference": card} if question["type"] == "reference" else question
+		for question in definition["questions"]]}
+
+
+def _reference_aspects(row, all_options):
+	"""Options of the reading set's "reference" questions: the reference's modules, its industry and size."""
+	card = reference_card(row.reference, frappe.local.lang) if row.reference else None
+	return [*(card["modules"] if card else []), ("Industry", _("The industry")), ("Company size", _("The company size"))]
+
+
+register_options("reference", _reference_aspects)
 
 
 def _titles():
@@ -581,7 +589,7 @@ def finish_info(row, config):
 
 def save_followup(name, token, answers, done=False):
 	row, config = row_for(name, token, open_only=True)
-	definition, parts = sections(row, config)
+	definition, parts = sections(row, config, all_options=True)
 	posted = frappe.parse_json(answers) if isinstance(answers, str) else answers
 	rows, ai_used, ai_tool, values = clean_answers(parts, posted, row.part, require=bool(cint(done)))
 	row.set("answers", rows)

@@ -46,6 +46,13 @@ def _module(name):
 		frappe.get_doc({"doctype": "Implementation Module", "name": name, "module_name": name}).db_insert()
 
 
+def send_due_on_a_working_day():
+	"""The daily scheduler run as on a working day. It sends nothing on weekends and holidays, so tests that expect
+	a mail must not depend on the day they run."""
+	with patch.object(calendar, "is_working_day", return_value=True), patch.object(frappe.db, "commit"):
+		engine.send_due_followups()
+
+
 class FollowupTestBase(FrappeTestCase):
 	"""Settings, test sets and helpers of the engine tests; no tests of its own."""
 
@@ -266,8 +273,7 @@ class TestConfiguratorFollowups(FollowupTestBase):
 		with patch.object(calendar, "is_working_day", return_value=False), patch.object(frappe.db, "commit"):
 			engine.send_due_followups()
 		self.assertEqual(frappe.db.get_value("Configurator Follow-up", row, "status"), "Planned")
-		with patch.object(frappe.db, "commit"):
-			engine.send_due_followups()
+		send_due_on_a_working_day()
 		self.assertEqual(frappe.db.get_value("Configurator Follow-up", row, "status"), "Sent")
 
 	def test_no_thanks_while_a_set_is_paused(self):
@@ -299,6 +305,9 @@ class TestConfiguratorFollowups(FollowupTestBase):
 		self.assertIsNone(followups._clean_value(question, "nan"))
 		self.assertIsNone(followups._clean_value(question, "inf"))
 		self.assertEqual(followups._clean_value(question, "12"), "12")
+		self.assertIsNone(followups._clean_value(question, "1e30"), "too large for an Int field")
+		self.assertIsNone(followups._clean_value(question, "-1e30"))
+		self.assertEqual(followups._clean_value(question, str(10**9)), str(10**9))
 		self.assertIsNone(followups._clean_value({"key": "d", "type": "date"}, "2030-02-31"))
 
 	# --- kick-off and the order ----------------------------------------------------------------------------------
@@ -428,15 +437,13 @@ class TestConfiguratorFollowups(FollowupTestBase):
 		configuration = self.configuration(self.lead())
 		row = self.sent_kickoff(configuration)
 		row.db_set("sent_on", add_days(now_datetime(), -10))
-		with patch.object(frappe.db, "commit"):
-			engine.send_due_followups()
+		send_due_on_a_working_day()
 		row.reload()
 		self.assertEqual((row.status, row.reminder_count), ("Sent", 1))
 		self.assertTrue(frappe.db.exists("Communication", {"reference_name": configuration.opportunity,
 			"email_template": "Configurator Follow-up Reminder (EN)"}))
 		row.db_set("last_reminder_on", add_days(now_datetime(), -10))
-		with patch.object(frappe.db, "commit"):
-			engine.send_due_followups()
+		send_due_on_a_working_day()
 		row.reload()
 		self.assertEqual(row.status, "Paused")
 		self.assertEqual(frappe.db.get_value("ToDo", row.todo, ["allocated_to", "status"]), (SALES, "Open"))
@@ -534,8 +541,7 @@ class TestConfiguratorFollowups(FollowupTestBase):
 		self.assertGreaterEqual(getdate(row.scheduled_on), getdate(add_days(now_datetime(), 14)))
 		# back from the pause: sent again, reminders start afresh
 		row.db_set({"scheduled_on": add_days(now_datetime(), -1), "reminder_count": 1})
-		with patch.object(frappe.db, "commit"):
-			engine.send_due_followups()
+		send_due_on_a_working_day()
 		row.reload()
 		self.assertEqual((row.status, row.reminder_count), ("Sent", 0))
 
@@ -1088,6 +1094,23 @@ class TestHardwareDevices(FollowupTestBase):
 		self.definition = DEFINITION
 		# The test configurations carry test modules only, so the answer tests skip the module check.
 		followups._registry[self.KEY] = {key: value for key, value in DEFINITION.items() if key != "offered"}
+		# A known device list (#2341), rolled back with the test.
+		frappe.db.delete("Configurator Device")
+		from phamos.patches.v1_0.seed_configurator_devices import execute
+
+		execute()
+
+	def device(self, name, sort_order, label_de=None, active=1):
+		frappe.get_doc({"doctype": "Configurator Device", "device": name, "label_de": label_de, "active": active,
+			"sort_order": sort_order}).insert()
+
+	def options(self, row, key="day_one", lang=None):
+		"""{value: label} of a question as the page gets it."""
+		if lang:
+			row.db_set("language", lang)
+		page = self.as_guest(engine.get_followup, row.name, self.token(row.name))
+		question = next(q for s in page["sections"] for q in s["questions"] if q["key"] == key)
+		return {option["value"]: option["label"] for option in question["options"]}
 
 	def row(self, configuration):
 		row = engine.schedule_set(configuration, self.KEY)
@@ -1122,6 +1145,72 @@ class TestHardwareDevices(FollowupTestBase):
 		answers = {a.question_key: a.value_text for a in frappe.get_doc("Configurator Follow-up", row.name).answers}
 		self.assertEqual(answers.get("day_one_other"), "Glue dispenser")
 		self.assertNotIn("later_other", answers)
+
+	def test_the_page_lists_active_devices_in_order_then_other_and_none(self):
+		self.device("Forklift terminals", 15)
+		frappe.db.set_value("Configurator Device", "Cameras", "active", 0)
+		row = self.row(self.configuration(self.lead()))
+		for key in ("day_one", "later"):
+			self.assertEqual(list(self.options(row, key)), ["Handheld scanners", "Forklift terminals", "Label printers",
+				"RFID terminals", "Tablets on the shop floor", "Scales", "Machines", "Time clocks", "Other", "None"])
+
+	def test_german_page_shows_the_german_label_or_the_name(self):
+		self.device("Forklift terminals", 15)
+		row = self.row(self.configuration(self.lead()))
+		options = self.options(row, lang="de")
+		self.assertEqual(options["Handheld scanners"], "Handscanner")
+		self.assertEqual(options["Forklift terminals"], "Forklift terminals")
+		self.assertEqual(options["Other"], "Andere")
+
+	def test_a_device_switched_off_while_the_page_is_open_is_kept(self):
+		row = self.row(self.configuration(self.lead()))
+		self.assertIn("Cameras", self.options(row))
+		frappe.db.set_value("Configurator Device", "Cameras", "active", 0)
+		self.save(row, {"day_one": ["Cameras", "Glue robots", "Scales"]})
+		values = [a.value for a in frappe.get_doc("Configurator Follow-up", row.name).answers if a.question_key == "day_one"]
+		self.assertEqual(values, ["Cameras", "Scales"], "switched off kept, unknown dropped")
+
+	def test_the_digest_shows_the_label_of_a_switched_off_device(self):
+		from phamos.configurator.followups import digest
+
+		configuration = self.configuration(self.lead())
+		row = self.row(configuration)
+		self.save(row, {"day_one": ["Cameras"]})
+		frappe.db.set_value("Configurator Device", "Cameras", "active", 0)
+		frappe.db.set_value("Implementation Configuration", configuration.name, "language", "de")  # digest's language
+		self.assertIn(": Kameras</li>", digest.render_row(row.name))
+
+	def test_the_seed_inserts_only_missing_devices(self):
+		from phamos.patches.v1_0.seed_configurator_devices import DEVICES, execute
+
+		self.assertEqual(frappe.get_all("Configurator Device", pluck="name", order_by="sort_order asc"), list(DEVICES))
+		frappe.db.set_value("Configurator Device", "Scales", "label_de", "Industriewaagen")
+		frappe.delete_doc("Configurator Device", "Machines")
+		execute()
+		execute()
+		self.assertEqual(frappe.db.count("Configurator Device"), 8)
+		self.assertEqual(frappe.db.get_value("Configurator Device", "Scales", "label_de"), "Industriewaagen")
+
+	def test_a_new_site_gets_the_starting_devices(self):
+		from phamos.configurator.setup import after_install
+
+		frappe.db.delete("Configurator Device")
+		after_install()
+		self.assertEqual(frappe.db.count("Configurator Device", {"active": 1}), 8)
+
+	def test_other_and_none_cannot_be_devices(self):
+		for name in ("Other", " none "):
+			self.assertRaises(frappe.ValidationError, self.device, name, 90)
+
+	def test_sales_manager_maintains_devices_and_only_system_manager_deletes(self):
+		perms = {p.role: p for p in frappe.get_meta("Configurator Device").permissions if not p.permlevel}
+		self.assertTrue(perms["Sales Manager"].create and perms["Sales Manager"].write)
+		self.assertFalse(perms["Sales Manager"].delete)
+		self.assertTrue(perms["System Manager"].delete)
+		for role in ("Sales User", "phamos Implementation"):
+			self.assertTrue(perms[role].read)
+			self.assertFalse(perms[role].write or perms[role].create or perms[role].delete)
+		self.assertFalse(frappe.get_meta("Configurator Device").allow_rename)
 
 	def test_the_digest_shows_both_lists(self):
 		from phamos.configurator.followups import digest
@@ -1370,12 +1459,10 @@ class TestSalesView(FollowupTestBase):
 		[row] = self.rows(configuration.name)
 		frappe.db.set_value("Configurator Follow-up", row.name, "scheduled_on", add_days(now_datetime(), -1))
 		self.sales.set_paused(configuration.name, 1)
-		with patch.object(frappe.db, "commit"):
-			engine.send_due_followups()
+		send_due_on_a_working_day()
 		self.assertEqual(frappe.db.get_value("Configurator Follow-up", row.name, "status"), "Planned")
 		self.sales.set_paused(configuration.name, 0)
-		with patch.object(frappe.db, "commit"):
-			engine.send_due_followups()
+		send_due_on_a_working_day()
 		self.assertEqual(frappe.db.get_value("Configurator Follow-up", row.name, "status"), "Sent")
 
 	def test_the_band_lists_only_this_leads_rows_in_order_with_the_ranking(self):

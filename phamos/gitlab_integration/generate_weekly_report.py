@@ -9,6 +9,8 @@ import requests
 from frappe.auth import get_decrypted_password
 from frappe.utils import add_to_date, now_datetime, nowdate
 
+from phamos.phamos.doctype.working_mode.working_mode import LEGACY_ACTIVITY_TYPES
+
 from .gitlab_utils import get_gitlab_headers
 
 PROD_LABELS = ["Merged into Production", "Testing on Production"]
@@ -17,9 +19,9 @@ PROD_LABEL_FIELDS = {
     "Testing on Production": "testing_on_production_at",
 }
 
-# Activity types as defined in patches/v1_0/add_activity_types_update.py
-CUSTOMER_ACTIVITY_TYPES = ["Working with Customer"]
-INTERNAL_ACTIVITY_TYPES = ["Working alone", "Working with Team"]
+# Hours without a Working Mode (#2408): rows older than Working Mode that the migration of #2410
+# did not map, or rows with another Activity Type.
+UNSPECIFIED_MODE = "Not specified"
 
 
 def _get_week_range(from_date=None, to_date=None):
@@ -213,45 +215,60 @@ def _group_deployed_issues_by_parent(deployed_issues, parent_issues):
 
 def get_timesheet_breakdown(implementation_name, from_date, to_date):
     """
-    Return total hours for the week, split by:
-      - customer_hours  (Working with Customer)
-      - internal_hours  (Working alone + Working with Team)
+    Return the hours of the period, in total and per Working Mode (#2408):
+    {"total": 12.5, "by_mode": [("Working Alone", 8.0), ("Working with Customer", 4.5)]}
+
+    The mode is the Timesheet row's own (custom_working_mode). Older rows carry it in Activity
+    Type ("Working alone", ...); they are read through LEGACY_ACTIVITY_TYPES. The rest is
+    UNSPECIFIED_MODE. Modes follow their sort order; modes without hours are left out.
     """
+    result = {"total": 0.0, "by_mode": []}
     project_names = frappe.get_all(
         "Project",
         filters={"custom_implementation": implementation_name},
         pluck="name",
     )
     if not project_names:
-        return {"total": 0.0, "customer": 0.0, "internal_alone": 0.0, "internal_team": 0.0}
+        return result
 
     rows = frappe.db.sql(
         """
-        SELECT tsd.activity_type, SUM(tsd.hours) AS hours
+        SELECT tsd.custom_working_mode AS working_mode, tsd.activity_type, SUM(tsd.hours) AS hours
         FROM `tabTimesheet Detail` tsd
         JOIN `tabTimesheet` ts ON ts.name = tsd.parent
         WHERE ts.docstatus IN (0, 1)
           AND tsd.project IN %(projects)s
           AND DATE(tsd.from_time) BETWEEN %(from_date)s AND %(to_date)s
-        GROUP BY tsd.activity_type
+        GROUP BY tsd.custom_working_mode, tsd.activity_type
         """,
         {"projects": project_names, "from_date": from_date, "to_date": to_date},
         as_dict=True,
     )
 
-    result = {"total": 0.0, "customer": 0.0, "internal_alone": 0.0, "internal_team": 0.0}
+    hours_by_mode = {}
     for row in rows:
-        h = float(row.hours or 0)
-        result["total"] += h
-        atype = row.activity_type or ""
-        if atype == "Working with Customer":
-            result["customer"] += h
-        elif atype == "Working alone":
-            result["internal_alone"] += h
-        elif atype == "Working with Team":
-            result["internal_team"] += h
+        hours = float(row.hours or 0)
+        result["total"] += hours
+        mode = (
+            row.working_mode
+            or LEGACY_ACTIVITY_TYPES.get((row.activity_type or "").strip().lower())
+            or UNSPECIFIED_MODE
+        )
+        hours_by_mode[mode] = hours_by_mode.get(mode, 0.0) + hours
 
+    order = frappe.get_all("Working Mode", order_by="sort_order asc, name asc", pluck="name")
+    rank = {name: index for index, name in enumerate(order)}
+    result["by_mode"] = sorted(
+        hours_by_mode.items(), key=lambda item: (item[0] == UNSPECIFIED_MODE, rank.get(item[0], len(rank)), item[0])
+    )
     return result
+
+
+def format_timesheet_breakdown(timesheet):
+    """The time summary for the report prompt: the total, then one line per Working Mode."""
+    lines = [f"Total hours this week: {timesheet['total']:.1f}h"]
+    lines += [f"  - {mode}: {hours:.1f}h" for mode, hours in timesheet["by_mode"]]
+    return "\n".join(lines)
 
 
 def _format_issues_for_prompt(issues):
@@ -416,12 +433,7 @@ def generate_and_send_weekly_report(implementation_name, from_date=None, to_date
     customer_name = frappe.db.get_value("Customer", implementation.customer, "customer_name") if implementation.customer else implementation_name
 
     issues_text = _format_issues_for_prompt(issues)
-    timesheet_text = (
-        f"Total hours this week: {timesheet['total']:.1f}h\n"
-        f"  - Customer Meetings (Working with Customer): {timesheet['customer']:.1f}h\n"
-        f"  - Internal / Team work (Working with Team): {timesheet['internal_team']:.1f}h\n"
-        f"  - Internal / Solo work (Working alone): {timesheet['internal_alone']:.1f}h"
-    )
+    timesheet_text = format_timesheet_breakdown(timesheet)
 
     system_prompt = (
         "You are a professional report writer for a software consultancy called phamos. "

@@ -73,7 +73,7 @@ import ReceiptDropArea from "../components/ReceiptDropArea.vue"
 import ReceiptRow from "../components/ReceiptRow.vue"
 import { setReviewOrder } from "../reviewOrder"
 
-const STATUSES = ["Inbox", "Needs Decision", "Approved to Pay", "Do Not Pay", "Sent to DATEV", "Paid", "Cancelled"]
+const STATUSES = ["Inbox", "Needs Decision", "Approved to Pay", "Do Not Pay", "Sent to DATEV", "Paid", "Cancelled", "Revoked"]
 const TYPES = ["Invoice", "Credit Note", "Receipt", "Tax Notice", "Contract", "Reminder", "Statement", "Other"]
 const DEFAULTS = { search: "", from_date: "", to_date: "", status: "", receipt_type: "", supplier: "", sort: "posting_date", order: "desc" }
 

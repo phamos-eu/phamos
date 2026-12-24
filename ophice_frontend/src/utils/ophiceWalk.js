@@ -7,7 +7,8 @@ export const CLICK_SLOP = 4
 // Where the browser's own context menu stays: on my chip, buttons, links, inputs and the panels
 // on the map (chats, menus, meeting points: they carry data-no-pan). Everywhere else on the map
 // the right click walks, so the menu does not open there (#2311).
-const KEEPS_MENU = "[data-testid=my-chip], [data-no-pan], button, a, input, textarea, select, [contenteditable]"
+// The name of a space is a button on the ground (data-pans): there the right button walks too.
+const KEEPS_MENU = "[data-testid=my-chip], [data-no-pan], button:not([data-pans]), a, input, textarea, select, [contenteditable]"
 
 /** The browser's context menu may open on this element. */
 export function keepsContextMenu(target) {
@@ -25,6 +26,21 @@ export function walkGesture(event, down = null) {
 	if (event.ctrlKey || event.metaKey || event.altKey) return null
 	if (down && Math.hypot(event.clientX - down.x, event.clientY - down.y) > CLICK_SLOP) return null
 	return { run: Boolean(event.shiftKey) }
+}
+
+// Two right clicks this close in time (ms) and place (px) are a double right-click: a run (#2416).
+export const DOUBLE_MS = 400
+export const DOUBLE_SLOP = 12
+
+/**
+ * True when the right click `next` ({ x, y } client px, `t` ms) follows `prev` (same shape, or
+ * null) closely enough in time and place to make a double right-click.
+ */
+export function isDoubleClick(prev, next) {
+	if (!prev || !next) return false
+	const dt = next.t - prev.t
+	if (!(dt >= 0 && dt <= DOUBLE_MS)) return false
+	return Math.hypot(next.x - prev.x, next.y - prev.y) <= DOUBLE_SLOP
 }
 
 /** The map spot (chip position, tiles) under a pointer at (px, py) px inside the view. */

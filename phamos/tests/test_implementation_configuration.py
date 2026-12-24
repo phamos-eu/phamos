@@ -48,6 +48,15 @@ class TestImplementationConfiguration(FrappeTestCase):
 		configuration = make_configuration([(MODULES[0], 1), (MODULES[1], 6)])
 		self.assertEqual(len(configuration.modules), 2)
 
+	def test_felt_depth_stays_between_0_and_10(self):
+		configuration = make_configuration([(MODULES[0], 4)])
+		configuration.modules[0].felt_depth = 11
+		self.assertRaises(frappe.ValidationError, configuration.save)
+		configuration.reload()
+		configuration.modules[0].felt_depth = 10
+		configuration.save()
+		self.assertEqual(configuration.modules[0].felt_depth, 10)
+
 	def test_level_defaults_to_4(self):
 		configuration = frappe.get_doc(
 			{"doctype": "Implementation Configuration", "modules": [{"module": MODULES[0]}]}
