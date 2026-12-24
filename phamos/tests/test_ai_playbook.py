@@ -30,12 +30,13 @@ class TestAIAssistantPlaybook(FrappeTestCase):
 		super().setUpClass()
 		frappe.set_user("Administrator")
 		setup.after_migrate()
+
+	def setUp(self):
+		# for each test, not once per class: tearDown rolls the users back, and a commit would keep them for good
 		ensure_user(AI_USER, [playbook.AI_ROLE])
 		ensure_user(TRAINER, ["Issue Assistant Trainer"])
 		ensure_user(SUPPORT, ["Support Team"])
 		ensure_user(OUTSIDER, ["Blogger"])
-		# kept for every test: tearDown rolls back what a test does, not the users all of them need
-		frappe.db.commit()  # nosemgrep
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
