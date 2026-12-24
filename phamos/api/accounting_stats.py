@@ -75,14 +75,14 @@ def _resolve_company(company):
 
 
 def _receipt_rows(company, start, end):
-	"""Non-cancelled receipts per posting day and supplier: count and gross amount."""
+	"""Receipts, without cancelled and revoked ones, per posting day and supplier: count and gross amount."""
 	return frappe.db.sql(
 		f"""
 		select r.posting_date, r.supplier, max(r.supplier_name) as supplier_name,
 			count(*) as count, sum({_AMOUNT_SQL}) as amount
 		from `tabAccounting Receipt` r
 		where r.company = %(company)s and r.posting_date >= %(start)s and r.posting_date < %(end)s
-			and ifnull(r.status, '') != 'Cancelled'
+			and ifnull(r.status, '') not in ('Cancelled', 'Revoked')
 		group by r.posting_date, r.supplier
 		""",
 		{"company": company, "start": start, "end": end},
@@ -130,7 +130,7 @@ def _status_rows(company):
 		f"""
 		select ifnull(nullif(r.status, ''), 'Inbox') as status, count(*) as count, sum({_AMOUNT_SQL}) as amount
 		from `tabAccounting Receipt` r
-		where r.company = %(company)s and ifnull(r.status, '') != 'Cancelled'
+		where r.company = %(company)s and ifnull(r.status, '') not in ('Cancelled', 'Revoked')
 		group by ifnull(nullif(r.status, ''), 'Inbox')
 		""",
 		{"company": company},

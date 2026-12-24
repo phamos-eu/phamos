@@ -4,7 +4,7 @@
 		underneath (my chip, the live connection, a call). Same origin, so its address is read here
 		and kept in Ophice's address bar: a reload comes back to the same cockpit page.
 	-->
-	<div class="absolute inset-0 z-40 flex flex-col bg-surface-white" data-testid="cockpit-frame">
+	<div class="ophice-z-cockpit absolute inset-0 flex flex-col bg-surface-white" data-testid="cockpit-frame">
 		<iframe
 			ref="frame"
 			:key="frameKey"

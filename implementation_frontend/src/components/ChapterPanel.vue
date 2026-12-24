@@ -42,24 +42,25 @@
 					<span v-if="line.shift" class="ml-1 text-ink-gray-6">({{ shiftLabel(line.shift, __) }})</span>
 				</p>
 				<p v-if="proposal.reason" class="mt-1 whitespace-pre-line text-ink-gray-7">“{{ proposal.reason }}”</p>
-				<template v-if="proposal.change_type === 'Dates' && effect">
-					<p class="mt-1 text-xs" :class="effect.end_shift_days > 0 ? 'text-ink-amber-3' : 'text-ink-gray-6'">
-						{{ effect.end_shift_days ? __("End date {0}", [shiftLabel(effect.end_shift_days, __)]) : __("End date unchanged") }}
-					</p>
-					<p v-for="clash in effect.clashes" :key="clash.chapter" class="text-xs text-ink-red-4">
-						{{ clash.direction === "depends on" ? __("Overlaps {0}, which it waits for", [clash.title]) : __("Overlaps {0}, which waits for it", [clash.title]) }}
-					</p>
-				</template>
+				<DateEffect
+					v-if="proposal.change_type === 'Dates' && bar.chapter && proposedDates"
+					class="mt-1 text-xs"
+					:implementation="implementation"
+					:chapter="bar.chapter"
+					:start="proposedDates.start"
+					:end="proposedDates.end"
+				/>
 				<div class="mt-2 flex flex-wrap items-center gap-2">
 					<Button
 						v-for="action in proposal.actions"
 						:key="action"
 						size="sm"
-						:variant="action === 'agree' ? 'solid' : 'subtle'"
-						:loading="busy === proposal.name"
+						:variant="actionVariant(action)"
+						:loading="busy === proposal.name && busyAction === action"
+						:disabled="busy === proposal.name && busyAction !== action"
 						@click="$emit('decide', proposal, action)"
 					>
-						{{ actionLabels[action] }}
+						{{ actionLabel(action, __) }}
 					</Button>
 					<router-link :to="{ name: 'Decisions', params: { implementation } }" class="ml-auto text-xs text-ink-gray-6 hover:underline">
 						{{ __("All decisions") }} →
@@ -113,14 +114,14 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from "vue"
+import { computed } from "vue"
 import dayjs from "dayjs"
-import { call, FeatherIcon } from "frappe-ui"
+import { FeatherIcon } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
+import DateEffect from "./DateEffect.vue"
 import StatusBadge from "./StatusBadge.vue"
-import spaConfig from "../config"
-import { shiftLabel, valueLines } from "../utils/decisions.js"
-import { canProposeFor, levelStep, openProposal, proposalDates } from "../utils/roadmapView.js"
+import { actionLabel, actionVariant, shiftLabel, valueLines } from "../utils/decisions.js"
+import { canProposeFor, levelStep, proposalDates } from "../utils/roadmapView.js"
 
 const props = defineProps({
 	implementation: { type: String, required: true },
@@ -135,34 +136,13 @@ const props = defineProps({
 	canPropose: { type: Boolean, default: false },
 	/** the proposal whose decision is on its way (useDecision) */
 	busy: { type: String, default: null },
+	/** which decision of it: that button spins, the others wait */
+	busyAction: { type: String, default: null },
 })
 defineEmits(["close", "select-chapter", "open-feature", "propose", "decide"])
 
-const actionLabels = { agree: __("Agree"), reject: __("Reject"), withdraw: __("Withdraw") }
-
-// What an open date proposal would do to the plan (#2219 decision 11), asked when it shows.
-const effect = ref(null)
-watch(
-	() => [props.bar.chapter, openProposal(props.bar, "Dates")?.name],
-	async ([chapter, proposal]) => {
-		effect.value = null
-		const dates = proposal && proposalDates(props.bar)
-		if (!dates) return
-		try {
-			const result = await call(`${spaConfig.api}.preview_chapter_dates`, {
-				implementation: props.implementation,
-				chapter,
-				planned_start: dates.start,
-				target_date: dates.end,
-			})
-			if (openProposal(props.bar, "Dates")?.name === proposal) effect.value = result
-		} catch (e) {
-			// the effect is extra information; the proposal and its buttons still show
-			effect.value = null
-		}
-	},
-	{ immediate: true }
-)
+// the chapter's dates with its open date proposal, for what they would do (DateEffect)
+const proposedDates = computed(() => proposalDates(props.bar))
 
 const facts = computed(() => {
 	const b = props.bar

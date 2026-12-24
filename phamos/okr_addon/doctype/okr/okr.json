@@ -4,8 +4,6 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
-  "child_okrs_section",
-  "child_okrs_html",
   "section_break_gxwn",
   "title",
   "okr_type",
@@ -26,16 +24,10 @@
   "progress_performance_section",
   "progress",
   "confidence_level",
-  "progress_source",
   "column_break_llwk",
-  "risk_status",
   "okr_score",
   "section_break_jrnw",
   "measurables",
-  "section_break_2",
-  "blockers",
-  "dependencies",
-  "mitigation_plan",
   "lft",
   "rgt",
   "old_parent"
@@ -68,7 +60,8 @@
    "fieldname": "target_date",
    "fieldtype": "Date",
    "in_list_view": 1,
-   "label": "Target Date"
+   "label": "Target Date",
+   "reqd": 1
   },
   {
    "fieldname": "responsible_person",
@@ -111,20 +104,12 @@
    "read_only": 1
   },
   {
-   "default": "70",
-   "description": "How confident are you in achieving this OKR?",
+   "description": "Average confidence of the key results and of the child OKRs that feed no key result",
    "fieldname": "confidence_level",
    "fieldtype": "Percent",
    "in_list_view": 1,
-   "label": "Confidence Level (0 - 100 %)"
-  },
-  {
-   "default": "Green",
-   "fieldname": "risk_status",
-   "fieldtype": "Select",
-   "in_list_view": 1,
-   "label": "Risk Status",
-   "options": "Green\nYellow\nRed"
+   "label": "Confidence Level (0 - 100 %)",
+   "read_only": 1
   },
   {
    "description": "Score from 0.0 to 1.0 based on KR achievement",
@@ -156,40 +141,6 @@
    "options": "Measurable"
   },
   {
-   "collapsible": 1,
-   "fieldname": "child_okrs_section",
-   "fieldtype": "Section Break",
-   "label": "Child OKR"
-  },
-  {
-   "fieldname": "child_okrs_html",
-   "fieldtype": "HTML",
-   "label": "Child OKRs Progress",
-   "read_only": 1
-  },
-  {
-   "fieldname": "section_break_2",
-   "fieldtype": "Section Break",
-   "label": "Risk & Dependencies"
-  },
-  {
-   "fieldname": "blockers",
-   "fieldtype": "Table",
-   "label": "Blockers",
-   "options": "OKR Blocker"
-  },
-  {
-   "fieldname": "dependencies",
-   "fieldtype": "Table",
-   "label": "Dependencies",
-   "options": "OKR Dependency"
-  },
-  {
-   "fieldname": "mitigation_plan",
-   "fieldtype": "Text Editor",
-   "label": "Mitigation Plan"
-  },
-  {
    "fieldname": "timeline_cadence_section",
    "fieldtype": "Section Break",
    "label": "Timeline & Cadence"
@@ -208,7 +159,7 @@
    "fieldtype": "Column Break"
   },
   {
-   "description": "Link this OKR to a KR (Key Result). Note: This is a reference field only, not part of tree structure.",
+   "description": "Optional: Link this OKR to a Parent KR (Key Result of the Parent OKR).",
    "fieldname": "parent_kra",
    "fieldtype": "Link",
    "label": "Parent KR",
@@ -230,12 +181,6 @@
    "in_list_view": 1,
    "label": "Is Group",
    "read_only": 1
-  },
-  {
-   "description": "Link External document where the actual progress is measured (e.g. Excel Sheet, other website dashboard etc)",
-   "fieldname": "progress_source",
-   "fieldtype": "Data",
-   "label": "Progress Source (External)"
   },
   {
    "fieldname": "section_break_gxwn",
@@ -268,15 +213,12 @@
  "is_tree": 1,
  "links": [
   {
+   "group": "Child OKRs",
    "link_doctype": "OKR",
    "link_fieldname": "parent_okr"
-  },
-  {
-   "link_doctype": "OKR Check In",
-   "link_fieldname": "okr"
   }
  ],
- "modified": "2026-02-26 11:14:31.587793",
+ "modified": "2026-12-15 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "OKR Addon",
  "name": "OKR",
@@ -294,6 +236,10 @@
    "role": "System Manager",
    "share": 1,
    "write": 1
+  },
+  {
+   "read": 1,
+   "role": "Employee"
   }
  ],
  "row_format": "Dynamic",

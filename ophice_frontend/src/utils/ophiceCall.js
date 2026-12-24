@@ -4,7 +4,7 @@
  * Address of the call page: the room on its Jitsi host, with my name filled in.
  * @param {{ domain: string, room: string }} video  the call: an encounter's (open_encounter) or an area's
  * @param {string} displayName  my name in the call
- * @param {{ startOff?: boolean }} options  startOff: I was approached (#2165), see jitsiStartConfig
+ * @param {{ startOff?: boolean }} options  startOff: I was approached and join muted (#2292), see jitsiStartConfig
  * @returns {string} the URL, or "" without a call
  */
 export function jitsiCallUrl(video, displayName = "", { startOff = false } = {}) {
@@ -28,9 +28,9 @@ export function jitsiCallUrl(video, displayName = "", { startOff = false } = {})
 /**
  * Start settings of the embedded call. Whoever walks up starts with mic and camera on, straight in
  * without the pre-join screen (#2108); the browser still asks once for the permission. The person
- * being approached (#2165) joins at once too and hears the other, but with both off, and Jitsi
- * touches no device yet (disableInitialGUM: no camera light, no mic indicator). They turn them on
- * themselves, with the call's buttons (PM, 2026-11-27).
+ * being approached joins the same way (#2292), unless they join muted (startOff, see
+ * encounterOpening): then they hear the other, but both are off, and Jitsi touches no device yet
+ * (disableInitialGUM: no camera light, no mic indicator). They turn them on with the call's buttons.
  * @param {{ startOff?: boolean }} options
  */
 export function jitsiStartConfig({ startOff = false } = {}) {
@@ -52,7 +52,7 @@ export function jitsiStartConfig({ startOff = false } = {}) {
  *   not checked in. Not known yet: muted, the safe side.
  * @returns {{ callOff: boolean, backToAvailable: boolean }} callOff: my call starts with mic and
  *   camera off (I was approached, and approachedMuted); backToAvailable: my Away / Be right back
- *   status goes first, because I start or answer it myself (the server only lets Available people meet).
+ *   status goes first, because I start or answer it myself (the server refuses a chat while I am away).
  */
 export function encounterOpening({ fromPeer = false, answer = false, approachedMuted = true } = {}) {
 	return { callOff: (fromPeer || answer) && approachedMuted, backToAvailable: !fromPeer }
@@ -192,4 +192,23 @@ export function qualitySync(send, onValue, { start = QUALITY_LEVELS[0], tries = 
 		},
 		stop: () => clearTimeout(timer),
 	}
+}
+
+// Joining an area's call (#2445): the room comes from join_call. Below 500 the server said no
+// (not inside, may not enter, no call); asking again changes nothing until I move.
+const JOIN_RETRY_MS = [2000, 5000]
+
+/**
+ * What the page does after join_call failed.
+ * @param {{ status?: number, exc_type?: string }} error  frappe-ui's call error
+ * @param {number} attempt  how many automatic tries already failed before this one (0 = the first)
+ * @returns {{ refused: boolean, retryIn: number }} refused: the server's answer, shown with a
+ *   "Try again" button, no toast, no automatic retry; retryIn: ms until the next automatic try,
+ *   0 = none (then also "Try again")
+ */
+export function joinCallFailure(error, attempt = 0) {
+	const status = Number(error?.status) || 0
+	const refused = (status >= 400 && status < 500) || ["PermissionError", "ValidationError", "DoesNotExistError"].includes(error?.exc_type)
+	if (refused) return { refused: true, retryIn: 0 }
+	return { refused: false, retryIn: JOIN_RETRY_MS[attempt] || 0 }
 }

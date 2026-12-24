@@ -35,6 +35,14 @@ LEAD_FIELDS = {
 }
 
 
+def after_install():
+	"""A new site marks every patch as done without running it, so the starting devices are seeded here too (#2341).
+	Not on every migrate: a device a System Manager deleted on purpose would come back."""
+	from phamos.patches.v1_0.seed_configurator_devices import execute as seed_devices
+
+	seed_devices()
+
+
 def after_migrate():
 	ensure_lead_fields()
 	ensure_followup_templates()
@@ -79,9 +87,26 @@ _PART = {
 	"de": "{% if part_count > 1 %} (Teil {{ part }} von {{ part_count }}){% endif %}",
 }
 
+# The subject names the part when a set has several (#1791): "DATEV: 4 short questions for your quotation (part 1 of 5)".
+# topic, questions and part_label come translated from send_mail; Email Template subjects hold 140 characters.
+_PART_LABEL = "{% if part_label %} ({{ part_label }}){% endif %}"
+SUBJECTS = {
+	("invite", "en"): "{{ topic }}: {{ questions }} {{ purpose }}" + _PART_LABEL,
+	("invite", "de"): "{{ topic }}: {{ questions }} {{ purpose }}" + _PART_LABEL,
+	("reminder", "en"): "Reminder: {{ topic }}" + _PART_LABEL,
+	("reminder", "de"): "Erinnerung: {{ topic }}" + _PART_LABEL,
+}
+# The subjects before; a template still on them gets the new one (patch followup_subjects_name_the_part).
+OLD_SUBJECTS = {
+	("invite", "en"): "{{ set_title }}: a few questions {{ purpose }}",
+	("invite", "de"): "{{ set_title }}: ein paar Fragen {{ purpose }}",
+	("reminder", "en"): "Reminder: {{ set_title }}",
+	("reminder", "de"): "Erinnerung: {{ set_title }}",
+}
+
 TEMPLATE_TEXTS = {
 	("invite", "en"): (
-		"{{ set_title }}: a few questions {{ purpose }}",
+		SUBJECTS[("invite", "en")],
 		"<p>Hello {{ contact | e }},</p>"
 		'<p>{% if doc.question_set == "kickoff" %}thank you for your confirmation. Over the next weeks we would like to'
 		" ask you a few short questions {{ purpose }}, about three minutes each, in the order you choose."
@@ -90,7 +115,7 @@ TEMPLATE_TEXTS = {
 		'<p><a href="{{ link }}">Open the questions</a></p>' + _AWAY["en"] + _SIGN["en"] + _FOOTER["en"],
 	),
 	("invite", "de"): (
-		"{{ set_title }}: ein paar Fragen {{ purpose }}",
+		SUBJECTS[("invite", "de")],
 		"<p>Hallo {{ contact | e }},</p>"
 		'<p>{% if doc.question_set == "kickoff" %}vielen Dank für Ihre Bestätigung. In den nächsten Wochen würden wir'
 		" Ihnen gern einige kurze Fragen {{ purpose }} stellen, jeweils etwa drei Minuten, in der Reihenfolge, die Sie"
@@ -99,14 +124,14 @@ TEMPLATE_TEXTS = {
 		'<p><a href="{{ link }}">Fragen öffnen</a></p>' + _AWAY["de"] + _SIGN["de"] + _FOOTER["de"],
 	),
 	("reminder", "en"): (
-		"Reminder: {{ set_title }}",
+		SUBJECTS[("reminder", "en")],
 		"<p>Hello {{ contact | e }},</p>"
 		"<p>a short reminder of our questions {{ purpose }}: <b>{{ set_title }}</b>" + _PART["en"]
 		+ ". It takes about {{ minutes }} minutes.</p>"
 		'<p><a href="{{ link }}">Open the questions</a></p>' + _SIGN["en"] + _FOOTER["en"],
 	),
 	("reminder", "de"): (
-		"Erinnerung: {{ set_title }}",
+		SUBJECTS[("reminder", "de")],
 		"<p>Hallo {{ contact | e }},</p>"
 		"<p>eine kurze Erinnerung an unsere Fragen {{ purpose }}: <b>{{ set_title }}</b>" + _PART["de"]
 		+ ". Das dauert etwa {{ minutes }} Minuten.</p>"

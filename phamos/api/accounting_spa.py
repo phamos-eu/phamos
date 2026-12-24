@@ -12,6 +12,7 @@ from frappe.utils import flt, get_fullname
 
 from phamos.accounting.pdf_stamp import note_to_lines
 from phamos.api import department_cockpit as dc
+from phamos.api import issue_chat
 from phamos.api.accounting_receivables import can_read_receivables
 from phamos.api.accounting_stats import can_read_statistics
 from phamos.api.issue_common import _parse_assignees, _parse_list
@@ -573,11 +574,29 @@ def get_receipts():
 	rows = frappe.get_list(
 		"Accounting Receipt",
 		fields=RECEIPT_LIST_FIELDS,
-		filters={"status": ("!=", "Cancelled")},
+		filters={"status": ("not in", ("Cancelled", "Revoked"))},
 		order_by="posting_date desc, modified desc",
 		limit_page_length=500,
 	)
 	return [_serialize_receipt_row(r) for r in rows]
+
+
+def _readable_receipt(name):
+	doc = frappe.get_doc("Accounting Receipt", name)
+	doc.check_permission("read")
+	return doc
+
+
+@frappe.whitelist()
+def get_receipt_chat(name):
+	"""The Raven chat of a receipt, with the employee who handed it in (#2300)."""
+	return issue_chat.get_chat(_readable_receipt(name))
+
+
+@frappe.whitelist(methods=["POST"])
+def ensure_receipt_chat(name):
+	"""Start or join the Raven chat of a receipt."""
+	return issue_chat.ensure_chat(_readable_receipt(name))
 
 
 @frappe.whitelist()
@@ -622,6 +641,7 @@ def get_receipt(name):
 			"purchase_invoice_docstatus": frappe.db.get_value("Purchase Invoice", doc.purchase_invoice, "docstatus") if doc.purchase_invoice else None,
 			"payment_request": doc.payment_request,
 			"employee": doc.get("employee"),
+			"employee_name": frappe.db.get_value("Employee", doc.employee, "employee_name") if doc.get("employee") else None,
 			"expense_claim": doc.get("expense_claim"),
 			"expense_claim_status": frappe.db.get_value("Expense Claim", doc.expense_claim, "status") if doc.get("expense_claim") else None,
 			"journal_entry": doc.get("journal_entry"),

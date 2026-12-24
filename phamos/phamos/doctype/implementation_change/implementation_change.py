@@ -458,7 +458,7 @@ def _typed(doc, values):
 	checks compare them with its stored dates and numbers (a chapter compares its two dates; with
 	only one of them proposed, text met a date). Values that don't convert stay as they are, for
 	the checks to refuse."""
-	from frappe.utils import cint, flt
+	from frappe.utils import flt
 
 	out = dict(values)
 	for field, value in values.items():
@@ -468,8 +468,8 @@ def _typed(doc, values):
 		try:
 			if df.fieldtype == "Date":
 				out[field] = getdate(value)
-			elif df.fieldtype == "Int" and not isinstance(value, bool):
-				out[field] = cint(value) if str(value).strip().lstrip("-").isdigit() else value
+			elif df.fieldtype == "Int" and _whole_number(value) is not None:
+				out[field] = _whole_number(value)
 			elif df.fieldtype in ("Float", "Percent") and not isinstance(value, bool):
 				float(value)
 				out[field] = flt(value)
@@ -577,17 +577,25 @@ def _validate_chapter_proposal(chapter, change_type):
 LEVELS = range(1, 7)
 
 
+def _whole_number(value):
+	"""`value` as an int when it is a whole number (4, "4", 4.0, "4.0"), else None. True/False,
+	"inf" and 1e999 are not numbers here."""
+	if isinstance(value, bool):
+		return None
+	try:
+		number = float(value)
+		return int(number) if number == int(number) else None
+	except (TypeError, ValueError, OverflowError):
+		return None
+
+
 def _check_levels(values):
 	"""A proposed level is a whole number from 1 to 6. The field itself is a plain Int, and since
 	#2219 customers propose chapter levels from the cockpit: L99 or L-2 must not reach the plan."""
 	value = values.get("target_level")
 	if value in (None, ""):
 		return
-	try:
-		level = int(value) if not isinstance(value, bool) and float(value) == int(float(value)) else None
-	except (TypeError, ValueError):
-		level = None
-	if level not in LEVELS:
+	if _whole_number(value) not in LEVELS:
 		frappe.throw(_("A level is a number from 1 to 6."))
 
 
@@ -689,6 +697,8 @@ def reject_change(name, reason=None):
 	from the proposer's (`decision_reason`). The proposer's side rather withdraws (withdraw_change)."""
 	_require_reason(reason)
 	change, side = _get_change(name, ("Proposed", "Agreed"))
+	if change.status == "Proposed" and side == proposer_side(change):
+		frappe.throw(_("Withdraw your own proposal instead."))
 	change.status = "Rejected"
 	change.decided_on = now_datetime()
 	change.decision_reason = reason.strip()
@@ -740,12 +750,11 @@ def confirm_change(name, contact=None):
 @frappe.whitelist()
 def dispute_change(name, reason, contact=None):
 	"""The customer disputes a direct edit. Nothing is undone; it goes on the next session's agenda."""
-	if not (reason or "").strip():
-		frappe.throw(_("Say why you dispute the change."))
+	_require_reason(reason)
 	change, side = _get_change(name, (AWAITING,))
 	_customer_side_contact(change, contact)
 	change.agreed_by_customer = None
-	change.dispute_reason = reason
+	change.dispute_reason = reason.strip()
 	change.status = "Disputed"
 	change.decided_on = now_datetime()
 	change.save(ignore_permissions=True)
@@ -825,7 +834,9 @@ def _tell_phamos(change, message):
 
 	from phamos.phriend.events import plan_change
 
-	contact = change.agreed_by_customer or _customer_contact(change.implementation)
+	# the customer acting is the session user (only their actions are told); agreed_by_customer
+	# may be another customer contact, e.g. the one who proposed what this one rejects
+	contact = _customer_contact(change.implementation) or change.agreed_by_customer
 	who = (contact and frappe.db.get_value("Contact", contact, "full_name")) or _("The customer")
 	plan_change(
 		internal_project_managers(change.implementation),

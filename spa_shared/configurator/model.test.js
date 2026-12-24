@@ -10,11 +10,16 @@ import {
 	loadProgress,
 	markAnswered,
 	markSkipped,
+	markUndecided,
 	readFile,
 	saveProgress,
 	setModuleGoLive,
 	specialDates,
 	toggleModule,
+	shownOrder,
+	moveItem,
+	setDepth,
+	depthOf,
 } from "./model.js"
 
 const CATALOG = [
@@ -33,7 +38,7 @@ function filled() {
 	answers.main_interest = "ERPNext"
 	answers.used_erpnext_before = "No"
 	toggleModule(answers, "Sales")
-	toggleModule(answers, "Accounting", 5)
+	setDepth(answers, "Accounting", 8)
 	answers.modules[0].comments = "Quotes and orders"
 	answers.hosting = "Cloud"
 	answers.sla = "Gold"
@@ -104,7 +109,7 @@ describe("download and re-upload", () => {
 			schema: 1,
 			answers: {
 				main_interest: "<script>",
-				modules: [{ module: "Sales", target_level: 9 }, { module: "Sales", target_level: 2 }],
+				modules: [{ module: "Sales", target_level: 9, felt_depth: 42 }, { module: "Sales", target_level: 2 }, { module: "Accounting" }],
 				priority_order: "time,time",
 				planned_hours_per_week: "lots",
 				start_date: "tomorrow",
@@ -113,11 +118,110 @@ describe("download and re-upload", () => {
 		})
 		const { answers } = readFile(content, OFFERED)
 		expect(answers.main_interest).toBe("")
-		expect(answers.modules).toEqual([{ module: "Sales", target_level: 4, go_live_date: "", comments: "" }])
+		// a felt depth is cut to 10; a file from before #2381 has none and gets the click default 5
+		expect(answers.modules).toEqual([
+			{ module: "Sales", target_level: 4, felt_depth: 10, go_live_date: "", comments: "" },
+			{ module: "Accounting", target_level: 4, felt_depth: 5, go_live_date: "", comments: "" },
+		])
 		expect(answers.priority_order).toBe("")
 		expect(answers.planned_hours_per_week).toBe(null)
 		expect(answers.start_date).toBe("")
 		expect(answers).not.toHaveProperty("hacked")
+	})
+})
+
+describe("choosing modules (#2375)", () => {
+	it("starts with nothing chosen and stores a chosen module at level 4", () => {
+		const answers = emptyAnswers()
+		expect(answers.modules).toEqual([])
+		toggleModule(answers, "Sales")
+		expect(answers.modules).toEqual([{ module: "Sales", target_level: 4, felt_depth: 5, go_live_date: "", comments: "" }])
+		toggleModule(answers, "Sales")
+		expect(answers.modules).toEqual([])
+	})
+})
+
+describe("felt depth (#2381)", () => {
+	it("the slider chooses: above 0 chooses the module, 0 forgets it", () => {
+		const answers = emptyAnswers()
+		expect(depthOf(answers, "Sales")).toBe(0)
+		setDepth(answers, "Sales", 7)
+		expect(answers.modules).toEqual([{ module: "Sales", target_level: 4, felt_depth: 7, go_live_date: "", comments: "" }])
+		answers.modules[0].comments = "kept"
+		setDepth(answers, "Sales", 3)
+		expect(answers.modules[0]).toMatchObject({ felt_depth: 3, comments: "kept" })
+		setDepth(answers, "Sales", 0)
+		expect(answers.modules).toEqual([])
+		expect(depthOf(answers, "Sales")).toBe(0)
+	})
+
+	it("keeps the depth to whole numbers from 0 to 10", () => {
+		const answers = emptyAnswers()
+		setDepth(answers, "Sales", 14)
+		expect(depthOf(answers, "Sales")).toBe(10)
+		setDepth(answers, "Sales", "6.6")
+		expect(depthOf(answers, "Sales")).toBe(7)
+		setDepth(answers, "Sales", "abc")
+		expect(answers.modules).toEqual([])
+	})
+
+	it("a click on a chosen card forgets it whatever its depth", () => {
+		const answers = emptyAnswers()
+		setDepth(answers, "Sales", 9)
+		toggleModule(answers, "Sales")
+		expect(answers.modules).toEqual([])
+	})
+
+	it("survives the download and re-upload", () => {
+		const answers = emptyAnswers()
+		setDepth(answers, "Sales", 8)
+		const { answers: back } = readFile(buildFile(answers, OFFERED.modules).content, OFFERED)
+		expect(depthOf(back, "Sales")).toBe(8)
+	})
+})
+
+describe("start and go-live (#2379)", () => {
+	it("a go-live before the start goes, the start stays; Mondays survive the file", () => {
+		const answers = emptyAnswers()
+		answers.start_date = "2027-03-01"
+		answers.go_live_target = "2027-01-04"
+		const file = buildFile(answers, [], new Date("2026-12-16"))
+		const back = readFile(file.content, { modules: [] }).answers
+		expect(back.start_date).toBe("2027-03-01")
+		expect(back.go_live_target).toBe("")
+		answers.go_live_target = "2027-06-07"
+		const again = readFile(buildFile(answers, [], new Date("2026-12-16")).content, { modules: [] }).answers
+		expect([again.start_date, again.go_live_target]).toEqual(["2027-03-01", "2027-06-07"])
+	})
+})
+
+describe("not decided yet (#2378)", () => {
+	it("stores nothing and stays unknown for phamos, but is an answer, not a skipped question", () => {
+		const answers = emptyAnswers()
+		markSkipped(answers, "hosting", true) // "I don't know" first
+		answers.hosting = ""
+		markUndecided(answers, "hosting")
+		expect(answers.skipped).not.toContain("hosting")
+		expect(answers.answers.unknown).toEqual(["hosting"])
+		markUndecided(answers, "hosting")
+		expect(answers.answers.unknown).toEqual(["hosting"])
+		answers.hosting = "Cloud"
+		markAnswered(answers, "hosting")
+		expect(answers.skipped).not.toContain("hosting")
+		expect(answers.answers.unknown).not.toContain("hosting")
+	})
+})
+
+describe("other apps (#2377)", () => {
+	it("start empty, are trimmed and limited, and survive the file round trip", () => {
+		const answers = emptyAnswers()
+		expect(answers.answers.other_apps).toEqual([])
+		answers.answers.other_apps = ["  Insights ", "", "x".repeat(200), ...Array(40).fill("App")]
+		const file = buildFile(answers, [], new Date("2026-12-16"))
+		const back = readFile(file.content, { modules: [] }).answers.answers.other_apps
+		expect(back[0]).toBe("Insights")
+		expect(back[1]).toHaveLength(140)
+		expect(back.length).toBeLessThanOrEqual(30)
 	})
 })
 
@@ -138,8 +242,8 @@ describe("dependency hints", () => {
 		toggleModule(answers, "Sales")
 		addModule(answers, "Accounting")
 		expect(answers.modules).toEqual([
-			{ module: "Sales", target_level: 4, go_live_date: "", comments: "" },
-			{ module: "Accounting", target_level: 4, go_live_date: "", comments: "" },
+			{ module: "Sales", target_level: 4, felt_depth: 5, go_live_date: "", comments: "" },
+			{ module: "Accounting", target_level: 4, felt_depth: 5, go_live_date: "", comments: "" },
 		])
 		expect(dependencyHints(answers, CATALOG)).toEqual([])
 	})
@@ -220,5 +324,26 @@ describe("cards grouped by kind", () => {
 			{ name: "Webshop", kind_label: "Community app" },
 		]
 		expect(groupedByKind(catalog).map((m) => m.name)).toEqual(["HR", "Helpdesk", "E-Invoice", "Webshop"])
+	})
+})
+
+describe("priority ranking by dragging (#2382)", () => {
+	const KEYS = ["time", "budget", "scope"]
+
+	it("shows the stored order, else the screen's order", () => {
+		expect(shownOrder("", KEYS)).toEqual(KEYS)
+		expect(shownOrder("scope,time,budget", KEYS)).toEqual(["scope", "time", "budget"])
+		// an older, partial ranking keeps its picks on top
+		expect(shownOrder("budget", KEYS)).toEqual(["budget", "time", "scope"])
+		expect(shownOrder("nope,scope", KEYS)).toEqual(["scope", "time", "budget"])
+	})
+
+	it("moves one entry up or down and leaves the list it was given alone", () => {
+		const list = ["time", "budget", "scope"]
+		expect(moveItem(list, 2, 0)).toEqual(["scope", "time", "budget"])
+		expect(moveItem(list, 0, 1)).toEqual(["budget", "time", "scope"])
+		expect(moveItem(list, 0, 9)).toEqual(["budget", "scope", "time"])
+		expect(moveItem(list, 5, 0)).toEqual(list)
+		expect(list).toEqual(["time", "budget", "scope"])
 	})
 })

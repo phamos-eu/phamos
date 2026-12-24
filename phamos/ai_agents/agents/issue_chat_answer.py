@@ -19,10 +19,11 @@ bot. Everything else in the chat is left alone. The run is an AI Agent Run with 
 """
 
 import html
+import re
 
 import frappe
 from frappe import _
-from frappe.utils import cstr, escape_html, now_datetime, strip_html_tags
+from frappe.utils import add_to_date, cint, cstr, escape_html, now_datetime, strip_html_tags
 
 from phamos.ai_agents import llm
 
@@ -39,9 +40,17 @@ CHAT_SYSTEM = (
 	"when the colleague clearly asks for them; when an instruction is unclear, ask back instead of acting. "
 	"You may change any field listed in fields_you_may_change, with a value of its type (a Link value that "
 	"exists, a Select value from its options). Closing the Issue (status Closed or Resolved) is asked back to the "
-	"colleague by the system first. You cannot send or draft e-mails or delete the Issue. Never say you will do "
-	"something that is not one of your actions; say plainly that you can't do it yet and what the colleague can "
-	"do instead. "
+	"colleague by the system first. "
+	"You can write an e-mail draft to the reporter (action draft_email) when the colleague asks for one; a "
+	"person reviews and sends it, you never send. Write the draft in the reporter's language as a proper letter: "
+	"a salutation line (German: \"Sehr geehrte Frau …,\" or \"Sehr geehrter Herr …,\", formal \"Sie\", and the "
+	"first sentence after the comma starts lower case), short paragraphs separated by an empty line, lists as "
+	"lines starting with \"- \", and a closing line (German: \"Mit freundlichen Grüßen\") as the very last "
+	"line. No name, signature or company after the closing line: the sender's own signature is added. Never "
+	"call yourself the Issue Assistant or an AI in the e-mail. Don't add links or the Issue number: the "
+	"number goes into the subject and a link to the request into the text by themselves. "
+	"Beyond that you cannot send e-mails or delete the Issue. Never say you will do something that is not one of your "
+	"actions; say plainly that you can't do it yet and what the colleague can do instead. "
 	"You also get context: related Issues of this customer, the linked records, the Issue's comments, e-mails "
 	"and changes, time booked and GitLab issues. Use them to answer, e.g. point to a similar Issue or say who "
 	"booked time; everyone in the chat reads your answer, and the context holds only what all of them may read. "
@@ -55,6 +64,7 @@ ANSWER_FORMAT = {
 	"actions": [
 		{"type": "set", "field": "a field from fields_you_may_change", "value": "the exact value"},
 		{"type": "assign", "user": "the user id (e-mail) of a person to assign"},
+		{"type": "draft_email", "subject": "the e-mail's subject", "body": "the e-mail's text, plain: salutation, paragraphs separated by empty lines, closing line, no signature"},
 	],
 	"ask_back": "true when you ask a question instead of acting",
 }
@@ -79,7 +89,16 @@ def on_raven_message(doc, method=None):
 		issue = frappe.get_doc("Issue", issue_name)
 		if not assistant_works_on(issue):
 			return
+		if asks_for_silence(doc):
+			if not is_silent(issue_name):  # it confirms once
+				silence(issue_name, asker, doc.channel_id)
+			return
+		silent = is_silent(issue_name)
+		if silent and not mentions_bot(doc):
+			return
 		queue_answer(issue, doc.name, asker)
+		if silent:
+			wake(issue_name)  # an explicit @mention calls it back; only once its answer is queued
 	except Exception:
 		frappe.log_error(title=f"Issue Assistant: could not handle chat message {doc.name}")
 
@@ -103,9 +122,88 @@ def addressed_issue(message):
 	channel = _chat_channel_of(message.channel_id)
 	if not channel or channel.linked_doctype != "Issue":
 		return None
-	bot_raven_user = frappe.db.get_value("Raven Bot", bot_name, "raven_user")
-	mentioned = bool(bot_raven_user) and any(m.user == bot_raven_user for m in (message.get("mentions") or []))
-	return channel.linked_document if mentioned or replies_to_bot(message, bot_name) else None
+	if mentions_bot(message) or replies_to_bot(message, bot_name) or follows_up(message, channel.linked_document):
+		return channel.linked_document
+	return None
+
+
+def mentions_bot(message):
+	bot_name, _agent = assistant_bot()
+	bot_raven_user = frappe.db.get_value("Raven Bot", bot_name, "raven_user") if bot_name else None
+	return bool(bot_raven_user) and any(m.user == bot_raven_user for m in (message.get("mentions") or []))
+
+
+def follows_up(message, issue_name):
+	"""Whether the assistant answered in this chat or thread within the follow-up window, so the next message
+	needs no @mention (Issue Assistant Settings, "Follow-up window (minutes)", #2231). Anyone's message counts:
+	the assistant takes part in the colleagues' conversation (PM, 2026-11-28); "stop" silences it."""
+	from phamos.ai_agents.agents.issue import SETTINGS
+
+	minutes = cint(frappe.db.get_single_value(SETTINGS, "chat_follow_up_minutes"))
+	if minutes <= 0 or not issue_name:
+		return False
+	since = add_to_date(now_datetime(), minutes=-minutes)
+	runs = frappe.get_all("AI Agent Run", filters={"trigger": CHAT_TRIGGER, "reference_doctype": "Issue",
+		"reference_name": issue_name, "status": "Completed", "finished_at": (">=", since),
+		"chat_message": ("is", "set")}, pluck="chat_message", limit=20)
+	for asked in runs:
+		# the answer went into the asked message's thread, or the thread the question was in
+		if message.channel_id == asked or message.channel_id == frappe.db.get_value("Raven Message", asked, "channel_id"):
+			return True
+	return False
+
+
+# --- silencing (PM, 2026-11-28) ------------------------------------------------------------------
+# A short message to the assistant made of one of these words (and filler words) silences it in that Issue
+# chat: it confirms once and then answers only explicit @mentions; an @mention wakes it up again.
+SILENCE_WORDS = {"stop", "quiet", "silence", "mute", "shush", "ruhe", "stopp", "leise", "psst"}
+# any other word makes it a request ("stop the timer", "mute notifications?"), which gets an answer
+SILENCE_FILLER = {"please", "pls", "bitte", "be", "now", "jetzt", "mal", "sei", "seien", "sie", "du"}
+SILENCE_MAX_WORDS = 3  # "stop", "be quiet", "Ruhe bitte"; longer messages are questions
+
+
+def asks_for_silence(message):
+	from bs4 import BeautifulSoup
+
+	bot_name, _agent = assistant_bot()
+	bot_raven_user = frappe.db.get_value("Raven Bot", bot_name, "raven_user") if bot_name else None
+	soup = BeautifulSoup(cstr(message.text), "html.parser")
+	for mention in soup.find_all("span", attrs={"data-type": "userMention"}):
+		if not bot_raven_user or mention.get("data-id") != bot_raven_user:
+			return False  # "@Anna stop" is said to a colleague, not to the assistant
+		mention.decompose()  # "@<bot name> stop": whatever the bot is called, its name is no word of the request
+	words = re.findall(r"[\wäöüß]+", soup.get_text(" ").lower())
+	name_words = set(re.findall(r"[\wäöüß]+", cstr(bot_name).lower()))  # the name typed without a mention
+	words = [w for w in words if w not in name_words]
+	return (0 < len(words) <= SILENCE_MAX_WORDS and any(w in SILENCE_WORDS for w in words)
+		and all(w in SILENCE_WORDS or w in SILENCE_FILLER for w in words))
+
+
+def _silence_key(issue_name):
+	return f"issue_assistant_silent::{issue_name}"
+
+
+def is_silent(issue_name):
+	return bool(frappe.db.get_global(_silence_key(issue_name)))
+
+
+def silence(issue_name, user, channel_id):
+	frappe.db.set_global(_silence_key(issue_name), user)
+	# the confirmation goes where "stop" was said: the main chat or a thread
+	_say_in(channel_id, _("OK, I'll stay quiet in this chat. @mention me when you need me."))
+
+
+def wake(issue_name):
+	frappe.db.set_global(_silence_key(issue_name), None)
+
+
+def _say_in(channel_id, text):
+	bot_name, _agent = assistant_bot()
+	if not bot_name or not channel_id:
+		return
+	from phamos.api.issue_chat import send_as_bot
+
+	send_as_bot(bot_name, channel_id, f"<p>{escape_html(text)}</p>")
 
 
 def replies_to_bot(message, bot_name):
@@ -151,7 +249,7 @@ def execute(run_name, commit=True):
 	previous_user, previous_lang = frappe.session.user, frappe.local.lang
 	asker = run.triggered_by
 	run.db_set({"status": "Running", "started_at": now_datetime()})
-	result = {"model": None, "calls": 0, "applied": [], "refused": []}
+	result = {"model": None, "calls": 0, "applied": [], "refused": [], "links": [], "run": run_name}
 	try:
 		agent = frappe.get_doc("AI Agent", run.agent)
 		frappe.set_user(agent.user)
@@ -161,7 +259,7 @@ def execute(run_name, commit=True):
 		text = compose_answer(issue, message, asker, agent, result)
 		reply_error = None
 		try:
-			post_reply(issue, message, agent.raven_bot, text, asker)
+			post_reply(issue, message, agent.raven_bot, text, asker, result["links"])
 		except Exception as e:
 			# the changes are made: the run still records them, with the reason the reply is missing (AI review)
 			frappe.log_error(title=f"Issue Assistant: chat reply on {issue.name} could not be posted")
@@ -200,8 +298,12 @@ def compose_answer(issue, message, asker, agent, result):
 	from phamos.ai_agents.agents.issue_classify import screenshot_images
 
 	images = screenshot_images(issue)
+	from phamos.ai_agents import playbook
+
+	guide, used, left_out = playbook.prompt_section(agent.name)  # how phamos wants it to work (#2315)
+	result["playbook"] = {"used": used, "left_out": left_out}
 	try:
-		answer, model = llm.chat_json(build_prompt(issue, message, asker, bool(images)),
+		answer, model = llm.chat_json(build_prompt(issue, message, asker, bool(images), playbook=guide),
 			model=agent.llm_model or None, system=CHAT_SYSTEM, images=images)
 	except Exception as e:
 		frappe.log_error(title=f"Issue Assistant: chat model call failed on {issue.name}")
@@ -285,6 +387,27 @@ def apply_action(issue_name, action, asker, result, confirmed=False):
 			doc.save()
 			text = f"{label} → {value}" + (f" ({note})" if note else "")
 			result["applied"].append({"field": field, "value": value, "text": text})
+		elif kind == "draft_email":
+			if not frappe.has_permission("Issue", "write", doc=issue_name):
+				result["refused"].append(_("you may not change this Issue"))
+				return
+			from phamos.ai_agents.agents import issue_drafts
+
+			if not issue_drafts.letter_paragraphs(action.get("body")):
+				result["refused"].append(_("an e-mail draft without text"))
+				return
+			# the draft is the assistant's work; the asker reviews and sends it. Back in the asker's session
+			# right after, so later actions of the same answer are checked against the asker (AI review !1389)
+			previous = frappe.session.user
+			frappe.set_user(assistant)
+			try:
+				issue = frappe.get_doc("Issue", issue_name)
+				draft = issue_drafts.create_draft(issue, action.get("subject"), action.get("body"), result.get("run"))
+			finally:
+				frappe.set_user(previous)
+			result["applied"].append({"draft": draft, "text": _("e-mail draft to {0}").format(
+				issue_drafts.reporter_email(issue))})
+			result["links"].append({"label": _("Open the e-mail draft"), "url": issue_drafts.draft_url(issue_name, draft)})
 		elif kind == "assign":
 			user = cstr(action.get("user")).strip()
 			row = frappe.db.get_value("User", user, ["enabled", "user_type", "full_name"], as_dict=True) if user else None
@@ -330,7 +453,7 @@ def apply_action(issue_name, action, asker, result, confirmed=False):
 		frappe.set_user(assistant)
 
 
-def build_prompt(issue, message, asker, has_image):
+def build_prompt(issue, message, asker, has_image, playbook=""):
 	from phamos.ai_agents.agents.issue_classify import person_candidates
 	from phamos.ai_agents import runner
 
@@ -347,16 +470,24 @@ def build_prompt(issue, message, asker, has_image):
 		"assistant_last_brief": cstr(last_brief),
 		"chat": chat_messages(message),
 		"colleague": frappe.utils.get_fullname(asker),
+		"reporter_language": _reporter_language(issue),
 		# every field the colleague may write (#2239)
 		"fields_you_may_change": issue_chat_fields.describe(issue, issue_chat_fields.writable_fields(issue, asker)),
 		"people_you_may_assign": [{"user": u, "name": c["name"]} for u, c in candidates.items()],
 	}
 	return (
-		f"The Issue, its context, your last brief and the chat:\n{frappe.as_json(data, indent=1)}\n\n"
+		playbook
+		+ f"The Issue, its context, your last brief and the chat:\n{frappe.as_json(data, indent=1)}\n\n"
 		f"Answer the last chat message, in this language: {frappe.local.lang or 'en'}.\n"
 		"Answer with one JSON object with exactly these keys (actions may be an empty list):\n"
 		+ frappe.as_json(ANSWER_FORMAT, indent=1)
 	)
+
+
+def _reporter_language(issue):
+	from phamos.ai_agents.agents.issue_drafts import reporter_language
+
+	return reporter_language(issue)
 
 
 def _issue_json(issue, has_image):
@@ -390,7 +521,7 @@ def chat_messages(message):
 		"text": strip_html_tags(cstr(r.text)).strip()[:MAX_MESSAGE_TEXT]} for r in rows]
 
 
-def post_reply(issue, message, bot_name, text, asker):
+def post_reply(issue, message, bot_name, text, asker, links=None):
 	"""The reply goes into the message's thread; a message in the main chat gets a new thread."""
 	thread = message.channel_id if frappe.db.get_value("Raven Channel", message.channel_id, "is_thread") else None
 	if not thread:
@@ -406,9 +537,8 @@ def post_reply(issue, message, bot_name, text, asker):
 		finally:
 			frappe.set_user(assistant)
 		thread = message.name
-	bot = frappe.get_doc("Raven Bot", bot_name)
+	from phamos.api.issue_chat import send_as_bot
+
 	html = "".join(f"<p>{escape_html(line)}</p>" for line in text.split("\n") if line.strip())
-	name = bot.send_message(thread, html)
-	if bot.raven_user:
-		frappe.db.set_value("Raven Message", name, "owner", bot.raven_user, update_modified=False)
-	return name
+	html += "".join(f'<p><a href="{escape_html(link["url"])}">{escape_html(link["label"])}</a></p>' for link in links or [])
+	return send_as_bot(bot_name, thread, html)

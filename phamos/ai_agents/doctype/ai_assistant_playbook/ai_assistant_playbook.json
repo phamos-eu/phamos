@@ -1,0 +1,147 @@
+{
+ "actions": [],
+ "creation": "2026-12-05 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "autoname": "field:title",
+ "naming_rule": "By fieldname",
+ "description": "Procedures and decisions every AI assistant reads (#2313). Assistants may only suggest entries; a trainer activates them.",
+ "field_order": [
+  "title",
+  "category",
+  "ai_agent",
+  "column_break_main",
+  "active",
+  "reading_order",
+  "origin",
+  "suggested_by",
+  "content_section",
+  "content"
+ ],
+ "fields": [
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "label": "Title",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "category",
+   "fieldtype": "Select",
+   "label": "Category",
+   "options": "Workflow\nCommunication Rules\nData Model\nEnvironment\nTemplates",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "ai_agent",
+   "fieldtype": "Link",
+   "label": "AI Agent",
+   "options": "AI Agent",
+   "in_standard_filter": 1,
+   "description": "Empty: every assistant reads it."
+  },
+  {
+   "fieldname": "column_break_main",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "active",
+   "fieldtype": "Check",
+   "label": "Active",
+   "default": "0",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "Only active entries are read. Suggested entries start inactive."
+  },
+  {
+   "fieldname": "reading_order",
+   "fieldtype": "Int",
+   "label": "Reading Order",
+   "default": "10",
+   "in_list_view": 1,
+   "description": "Lower numbers are read first."
+  },
+  {
+   "fieldname": "origin",
+   "fieldtype": "Select",
+   "label": "Origin",
+   "options": "Manual\nSuggested",
+   "default": "Manual",
+   "read_only": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "suggested_by",
+   "fieldtype": "Link",
+   "label": "Suggested By",
+   "options": "User",
+   "read_only": 1,
+   "depends_on": "eval:doc.origin=='Suggested'"
+  },
+  {
+   "fieldname": "content_section",
+   "fieldtype": "Section Break",
+   "label": "Content"
+  },
+  {
+   "fieldname": "content",
+   "fieldtype": "Markdown Editor",
+   "label": "Content",
+   "reqd": 1
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-05 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "AI Agents",
+ "name": "AI Assistant Playbook",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "report": 1,
+   "print": 1,
+   "export": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "share": 1,
+   "email": 1
+  },
+  {
+   "role": "Issue Assistant Trainer",
+   "read": 1,
+   "report": 1,
+   "print": 1,
+   "export": 0,
+   "write": 1,
+   "create": 1,
+   "delete": 1
+  },
+  {
+   "role": "Support Team",
+   "read": 1,
+   "report": 1,
+   "print": 1,
+   "export": 0
+  },
+  {
+   "role": "AI Assistant",
+   "read": 1,
+   "report": 1,
+   "print": 1,
+   "export": 0,
+   "create": 1
+  }
+ ],
+ "sort_field": "reading_order",
+ "sort_order": "ASC",
+ "states": [],
+ "title_field": "title",
+ "track_changes": 1
+}

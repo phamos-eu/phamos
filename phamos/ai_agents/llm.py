@@ -71,11 +71,12 @@ def ocr_pdf(pdf_content):
 	return "\n\n".join(page.get("markdown") or "" for page in response.json().get("pages") or [])
 
 
-def chat_json(prompt, model=None, system=None, images=None):
+def chat_json(prompt, model=None, system=None, images=None, temperature=0):
 	"""Ask a chat model for a JSON object and return it parsed.
 
 	images: [(content_type, bytes)] sent with the prompt, for a vision model (e.g. a Phriend
 	screenshot, #2113). Mistral is the only provider; the agent's model or phamos Settings decide.
+	temperature: 0 for the same answer each time; higher for a different one (Phriend's "Other questions").
 	"""
 	settings = _require_settings()
 	model = model or settings["model"]
@@ -90,7 +91,7 @@ def chat_json(prompt, model=None, system=None, images=None):
 	messages = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": content}]
 	response = requests.post(
 		f"{_api_base(settings)}/chat/completions",
-		json={"model": model, "messages": messages, "response_format": {"type": "json_object"}, "temperature": 0},
+		json={"model": model, "messages": messages, "response_format": {"type": "json_object"}, "temperature": temperature},
 		headers={"Authorization": f"Bearer {settings['api_key']}"},
 		timeout=90,
 	)

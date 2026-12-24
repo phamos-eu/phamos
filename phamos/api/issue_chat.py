@@ -1,8 +1,8 @@
 # Copyright (c) 2026, phamos.eu and contributors
 # For license information, please see license.txt
 
-"""Record chat: one Private Raven channel per Issue, Task or Idea up for vote, opened from the
-cockpits (#1614, #1779, #1842).
+"""Record chat: one Private Raven channel per Issue, Task, Idea up for vote or Accounting Receipt,
+opened from the cockpits (#1614, #1779, #1842, #2300).
 
 Raven's own UI shows the chat; this module only links a channel to the record (Raven's
 `linked_doctype` / `linked_document`), keeps its members in step with the record's owner and
@@ -26,10 +26,16 @@ from frappe.utils import cint, escape_html, get_datetime, get_fullname, strip_ht
 from phamos.cockpits.defaults import IDEA_VOTE_OPEN
 from phamos.cockpits.settings import COCKPIT_SETTINGS
 
-CHAT_DOCTYPES = ("Issue", "Task", "Idea")
+RECEIPT = "Accounting Receipt"
+CHAT_DOCTYPES = ("Issue", "Task", "Idea", RECEIPT)
 # One chat per Team (#1978). Not in CHAT_DOCTYPES: a team chat has no assignees and no mentions that
 # join people; its members are the team's people, kept in step by phamos.cockpits.team_chat.
 TEAM_CHAT = "Team"
+# One chat per cockpit, linked to the cockpit's department (phamos.cockpits.cockpit_chat). Its
+# people join themselves; only those who may open the cockpit may.
+COCKPIT_CHAT = "Department"
+# Chats whose people are not the record's owner and assignees: no record card, no mention assigning.
+GROUP_CHATS = (TEAM_CHAT, COCKPIT_CHAT)
 # Record types a mention assigns to. Not Idea: an assignment shares the record with the person,
 # which would keep a withdrawn idea readable for them (#1842).
 ASSIGN_DOCTYPES = ("Issue", "Task")
@@ -38,7 +44,13 @@ MAX_STATE_NAMES = 500
 
 # Statuses that close the record's work: its chat is archived (read-only in Raven) and comes back
 # when the record is reopened (#1622, #1779).
-ARCHIVE_STATUSES = {"Issue": ("Closed",), "Task": ("Completed", "Cancelled")}
+ARCHIVE_STATUSES = {
+	"Issue": ("Closed",),
+	"Task": ("Completed", "Cancelled"),
+	RECEIPT: ("Paid", "Cancelled", "Revoked"),
+}
+# Roles that work on receipts: their users are in every receipt's chat (#2300).
+ACCOUNTING_ROLES = ("Accounts Manager", "Accounts User")
 
 # Where each record opens in a cockpit.
 RECORD_ROUTES = {"Issue": "issues/list", "Task": "tasks/gantt", "Idea": "ideas/vote"}
@@ -77,7 +89,7 @@ def _require_enabled():
 
 
 def _require_chat_doctype(doctype):
-	if doctype not in CHAT_DOCTYPES and doctype != TEAM_CHAT:
+	if doctype not in CHAT_DOCTYPES and doctype not in GROUP_CHATS:
 		frappe.throw(_("Chats are not available for {0}.").format(_(doctype)))
 
 
@@ -132,6 +144,11 @@ def _record_users(doc):
 		from phamos.cockpits.teams import team_users
 
 		return [row["name"] for row in team_users(doc.name)]
+	if doc.doctype == COCKPIT_CHAT:
+		# people join the cockpit chat themselves, by opening it
+		return []
+	if doc.doctype == RECEIPT:
+		return _receipt_users(doc)
 	users = [doc.owner, doc.get("custom_task_owner")]
 	if doc.doctype == "Idea":
 		# The idea's author; colleagues join themselves. While authors are hidden from voters, the
@@ -141,6 +158,30 @@ def _record_users(doc):
 		users = [doc.user] if show_author() else []
 	users += [row.get("owner") for row in get_assignments(doc.doctype, doc.name)]
 	return list(dict.fromkeys(u for u in users if u and u != "Guest"))
+
+
+def _receipt_users(doc):
+	"""The employee whose receipt it is, and accounting (receipt_accountants)."""
+	employee_user = doc.employee and frappe.db.get_value("Employee", doc.employee, "user_id")
+	if employee_user and not _can_read(RECEIPT, doc.name, employee_user):
+		employee_user = None  # left the company, or the page is switched off
+	accounting = [user for user in receipt_accountants(doc) if user != employee_user]
+	return ([employee_user] if employee_user else []) + accounting
+
+
+def receipt_accountants(doc):
+	"""Accounting people for the receipt's chat: a role alone is not enough, they must use Raven and
+	may read the receipt. The others are left out silently."""
+	from frappe.utils.user import get_users_with_role
+
+	from phamos.phamos.doctype.accounting_receipt.accounting_receipt import ai_users
+
+	users = {user for role in ACCOUNTING_ROLES for user in get_users_with_role(role)} - ai_users()
+	return sorted(
+		user
+		for user in users
+		if _raven_user(user) and frappe.has_permission(doc.doctype, "read", doc=doc.name, user=user)
+	)
 
 
 def _resolve_workspace():
@@ -462,10 +503,12 @@ def get_chat(doc):
 	return state
 
 
-def ensure_chat(doc):
+def ensure_chat(doc, intro=None, channel_name=None):
 	"""Get or create the record's chat and make the session user, owner and assignees members.
 
-	"Start chat" and "Join chat" both end here, so it is safe to call again.
+	"Start chat" and "Join chat" both end here, so it is safe to call again. `intro`: the first
+	line of a new chat, instead of the one per record type (also its description). `channel_name`:
+	the new chat's name in Raven, instead of "<doctype>-<name>".
 	"""
 	_require_chat_doctype(doc.doctype)
 	_require_enabled()
@@ -483,40 +526,53 @@ def ensure_chat(doc):
 	channel = find_channel(doc.doctype, doc.name, for_update=True)
 	created = False
 	if not channel:
-		channel = _create_channel(doc)
+		# a receipt's intro is the employee's own message, not a description of the chat
+		channel = _create_channel(doc, name=channel_name, description=None if doc.doctype == RECEIPT else intro)
 		created = True
 
 	users = [frappe.session.user] + _record_users(doc)
-	_ensure_members(channel, users, admin=frappe.session.user if created else None)
+	_ensure_members(
+		channel,
+		users,
+		admin=frappe.session.user if created else None,
+		# always the same people: "X added Y" lines would only push the employee's message down
+		silent=doc.doctype == RECEIPT,
+	)
 	if created:
-		if doc.doctype == TEAM_CHAT:
-			intro = _("Team chat of {0}").format(doc.name)
-		elif doc.doctype == "Idea":
-			intro = _("Chat about the idea {0}").format(_doc_title(doc))
-		else:
-			intro = _("Chat about {0}: {1}").format(doc.name, _doc_title(doc))
+		intro = intro or _intro(doc)
 		if doc.doctype == "Task" and doc.get("issue"):
 			# The Issue's chat ends with "converted to Task …"; this keeps the thread findable.
 			intro += " " + _("It follows on from Issue {0}.").format(doc.issue)
-		if doc.doctype == TEAM_CHAT:
-			# plain text: Raven's document card would need read permission on Team (System Manager)
+		if doc.doctype in GROUP_CHATS:
+			# plain text: Raven's document card would need read permission on Team or Department
 			frappe.get_doc(
 				{"doctype": "Raven Message", "channel_id": channel.name, "message_type": "Text", "text": f"<p>{escape_html(intro)}</p>"}
 			).insert(ignore_permissions=True)
 		elif doc.doctype == "Idea":
 			_post_idea_intro(channel.name, doc, intro)
+		elif doc.doctype == RECEIPT:
+			_post_receipt_intro(channel.name, doc, intro)
 		else:
 			_post_link_message(channel.name, doc, intro)
 	return get_chat(doc)
 
 
 
-def post_bot_message(doc, bot_name, html):
+def _intro(doc):
+	"""The first line of a new chat."""
+	if doc.doctype == TEAM_CHAT:
+		return _("Team chat of {0}").format(doc.name)
+	if doc.doctype == "Idea":
+		return _("Chat about the idea {0}").format(_doc_title(doc))
+	return _("Chat about {0}: {1}").format(doc.name, _doc_title(doc))
+
+
+def post_bot_message(doc, bot_name, html, members=()):
 	"""Post a bot's message in the record's chat, opening the chat first when it has none (#2111).
 
 	For background jobs: no session user is needed. The record's owner and assignees join as with
-	"Start chat"; the bot joins too, so its message shows as a member's. Returns the message name, or
-	None when the record chat is off.
+	"Start chat"; the bot joins too, so its message shows as a member's. `members` join as well, before the
+	message is posted (#2231). Returns the message name, or None when the record chat is off.
 	"""
 	_require_chat_doctype(doc.doctype)
 	if not is_enabled():
@@ -536,19 +592,31 @@ def post_bot_message(doc, bot_name, html):
 		)
 		member.flags.ignore_system_message = True
 		member.insert(ignore_permissions=True)
-	message = bot.send_message(channel.name, html)
+	if members:
+		# they join before the message, so it counts as unread for them (#2231)
+		_ensure_members(channel, members, silent=True)
+	return send_as_bot(bot, channel.name, html)
+
+
+def send_as_bot(bot, channel_id, html):
+	"""Send `html` (already escaped) as the bot to a channel or thread; returns the message name.
+
+	Raven shows the message's owner as its sender, and a background job runs as the assistant's user, so the
+	owner is set to the bot's Raven user. `bot`: a Raven Bot name or doc."""
+	if isinstance(bot, str):
+		bot = frappe.get_doc("Raven Bot", bot)
+	message = bot.send_message(channel_id, html)
 	if bot.raven_user:
-		# Raven shows the message's owner as its sender; the background job runs as the assistant's user
 		frappe.db.set_value("Raven Message", message, "owner", bot.raven_user, update_modified=False)
 	return message
 
-def _create_channel(doc):
+def _create_channel(doc, name=None, description=None):
 	workspace = _resolve_workspace()
 	channel = frappe.get_doc(
 		{
 			"doctype": "Raven Channel",
-			"channel_name": f"{doc.doctype}-{doc.name}",
-			"channel_description": f"{doc.name}: {_doc_title(doc)}"[:140],
+			"channel_name": name or f"{doc.doctype}-{doc.name}",
+			"channel_description": (description or f"{doc.name}: {_doc_title(doc)}")[:140],
 			"type": "Private",
 			"workspace": workspace,
 			"linked_doctype": doc.doctype,
@@ -557,6 +625,7 @@ def _create_channel(doc):
 	)
 	# Members are added by _ensure_members, with the creator as admin.
 	channel.flags.do_not_add_member = True
+	channel.flags.record_chat = True  # see guard_receipt_channel
 	try:
 		channel.insert(ignore_permissions=True)
 	except frappe.DuplicateEntryError:
@@ -599,6 +668,25 @@ def _post_idea_intro(channel_id, doc, text):
 			"channel_id": channel_id,
 			"message_type": "Text",
 			"text": f'<p>{escape_html(text)}</p><p><a href="{escape_html(url)}">{escape_html(_("Open the idea"))}</a></p>',
+		}
+	).insert(ignore_permissions=True)
+
+
+def _post_receipt_intro(channel_id, doc, text):
+	"""A receipt's first message: what the employee wrote, and where each side opens the receipt (#2300).
+
+	No Raven document card: Raven loads it with role permissions, and employees have none on
+	Accounting Receipt."""
+	body = escape_html(text).replace("\n", "<br>")
+	name = quote(doc.name, safe="")
+	frappe.get_doc(
+		{
+			"doctype": "Raven Message",
+			"channel_id": channel_id,
+			"message_type": "Text",
+			"text": f"<p>{body}</p><p>"
+			f'<a href="/personal-cockpit/receipts/{name}">{escape_html(_("My receipt"))}</a> · '
+			f'<a href="/accounting-cockpit/receipts/{name}">{escape_html(_("In the Accounting Cockpit"))}</a></p>',
 		}
 	).insert(ignore_permissions=True)
 
@@ -704,6 +792,8 @@ def on_record_update(doc, method=None):
 	if doc.doctype not in CHAT_DOCTYPES:
 		return
 	before = doc.get_doc_before_save()
+	if doc.doctype == RECEIPT and before and before.employee and before.employee != doc.employee:
+		_remove_former_employee(doc, before.employee)
 	if not before or before.status == doc.status or not is_enabled():
 		return
 	channel = find_channel(doc.doctype, doc.name)
@@ -723,6 +813,50 @@ def on_record_update(doc, method=None):
 			_set_archived(channel.name, True)
 	except Exception:
 		frappe.log_error(title=f"Record chat: could not follow the status of {doc.doctype} {doc.name}")
+
+
+def _remove_former_employee(doc, employee):
+	"""Accounting corrected whose receipt it is: the person named before leaves the chat. Not in a
+	try: the save must not go through while they could still read along. That holds with the chat
+	switched off too, so only a site without Raven skips it."""
+	if "raven" not in frappe.get_installed_apps():
+		return
+	user = frappe.db.get_value("Employee", employee, "user_id")
+	channel = user and not _can_read(RECEIPT, doc.name, user) and find_channel(RECEIPT, doc.name)
+	if channel:
+		_remove_members(channel, [user])
+
+
+def guard_receipt_channel(doc, method=None):
+	"""Raven Channel validate: only this module links a channel to a receipt, and it stays private.
+
+	Raven lets a channel's admin edit every field. Someone could otherwise link their own channel to a
+	receipt that has no chat yet, and read along once the employee or accounting starts it (#2300).
+	"""
+	before = doc.get_doc_before_save()
+	was_receipt = bool(before) and before.linked_doctype == RECEIPT
+	if doc.linked_doctype != RECEIPT and not was_receipt:
+		return
+	same_link = (
+		was_receipt
+		and doc.linked_doctype == RECEIPT
+		and doc.linked_document == before.linked_document
+	)
+	if doc.type != "Private" or not (same_link or doc.flags.record_chat):
+		frappe.throw(_("The chat of a receipt is private and stays with its receipt."), frappe.PermissionError)
+
+
+def on_receipt_revoked(name):
+	"""The employee took the receipt back: say so and archive the chat. A revoke writes past
+	on_update, so on_record_update does not see it. Never blocks the revoke when Raven fails."""
+	channel = find_channel(RECEIPT, name) if is_enabled() else None
+	if not channel:
+		return
+	try:
+		_post_system_message(channel.name, _("{0} revoked the receipt.").format(_display_name(frappe.session.user)))
+		_set_archived(channel.name, True)
+	except Exception:
+		frappe.log_error(title=f"Record chat: could not archive the chat of revoked receipt {name}")
 
 
 def post_card_on_change(doc, method=None):
@@ -994,6 +1128,10 @@ def _can_read(doctype, name, user=None):
 		from phamos.cockpits.permissions import can_read_idea
 
 		return can_read_idea(name, user)
+	if doctype == RECEIPT:
+		from phamos.api.personal_receipts import can_read_receipt
+
+		return can_read_receipt(name, user)
 	return frappe.has_permission(doctype, "read", doc=name, user=user)
 
 

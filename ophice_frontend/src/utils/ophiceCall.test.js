@@ -56,15 +56,16 @@ describe("encounterOpening (#2165, #2168, #2292)", () => {
 		expect(encounterOpening({ fromPeer: true })).toEqual({ callOff: true, backToAvailable: false })
 	})
 
-	it("I answer a walk-up ping: mic and camera off, but my status goes (else the server refuses)", () => {
+	it("I answer a walk-up ping: muted until the server says otherwise, but my status goes", () => {
 		expect(encounterOpening({ answer: true })).toEqual({ callOff: true, backToAvailable: true })
 	})
-	it("approached in a normal spot: mic and camera on right away (#2292)", () => {
+
+	it("approached while Available: mic and camera on right away (#2292)", () => {
 		expect(encounterOpening({ fromPeer: true, approachedMuted: false })).toEqual({ callOff: false, backToAvailable: false })
 		expect(encounterOpening({ answer: true, approachedMuted: false })).toEqual({ callOff: false, backToAvailable: true })
 	})
 
-	it("approached in a quiet space or not checked in: muted (#2292)", () => {
+	it("approached on Be right back or not checked in: muted (#2292)", () => {
 		expect(encounterOpening({ fromPeer: true, approachedMuted: true }).callOff).toBe(true)
 		expect(encounterOpening({ answer: true, approachedMuted: true }).callOff).toBe(true)
 	})
@@ -272,5 +273,20 @@ describe("video quality", () => {
 			expect(sent).toEqual([180, 360])
 			expect(shown).toEqual([360])
 		})
+	})
+})
+
+describe("joinCallFailure (#2445)", async () => {
+	const { joinCallFailure } = await import("./ophiceCall.js")
+
+	it("never retries a refusal by itself", () => {
+		expect(joinCallFailure({ status: 403, exc_type: "PermissionError" })).toEqual({ refused: true, retryIn: 0 })
+		expect(joinCallFailure({ status: 417, exc_type: "ValidationError" })).toEqual({ refused: true, retryIn: 0 })
+	})
+
+	it("retries a failure twice, then stops", () => {
+		expect(joinCallFailure({ status: 502 }, 0).retryIn).toBeGreaterThan(0)
+		expect(joinCallFailure(new TypeError("Failed to fetch"), 1).retryIn).toBeGreaterThan(0)
+		expect(joinCallFailure({ status: 500 }, 2)).toEqual({ refused: false, retryIn: 0 })
 	})
 })

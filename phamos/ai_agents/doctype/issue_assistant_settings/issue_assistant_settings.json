@@ -17,7 +17,9 @@
   "learning_section",
   "accept_after_days",
   "column_break_learning",
-  "stats_window_days"
+  "stats_window_days",
+  "chat_section",
+  "chat_follow_up_minutes"
  ],
  "fields": [
   {
@@ -100,6 +102,19 @@
    "default": "90",
    "non_negative": 1,
    "description": "How far back the correction rates look."
+  },
+  {
+   "fieldname": "chat_section",
+   "fieldtype": "Section Break",
+   "label": "Chat"
+  },
+  {
+   "fieldname": "chat_follow_up_minutes",
+   "fieldtype": "Int",
+   "label": "Follow-up window (minutes)",
+   "default": "10",
+   "non_negative": 1,
+   "description": "After the assistant answered in an Issue chat, the next messages in the same chat or thread are answered without @mention for this many minutes, by anyone. \"stop\" / \"Ruhe\" silences it in that chat until it is @mentioned. 0: only thread replies under its messages and @mentions (#2231)."
   }
  ],
  "issingle": 1,

@@ -6,11 +6,13 @@
 from unittest.mock import patch
 
 import frappe
+from frappe.utils import cstr
 from frappe.tests.utils import FrappeTestCase
 
 from phamos.ai_agents import runner
 from phamos.ai_agents.agents import issue as assistant
 from phamos.setup import issue_assistant as setup
+from phamos.tests.utils import without_raven_bots
 
 CUSTOMER = "Issue Assistant Test Customer"
 DESK_USER = "issue-assistant-desk@example.com"
@@ -32,6 +34,18 @@ def make_user(email, user_type):
 	return email
 
 
+def link_test_bot():
+	"""Migrate creates no Raven Bot: the bot is made by hand and linked on the AI Agent. The tests use
+	the one linked on the site, or make one (rolled back with the test)."""
+	agent = frappe.get_doc("AI Agent", setup.ASSISTANT_NAME)
+	if agent.raven_bot and frappe.db.exists("Raven Bot", agent.raven_bot):
+		return agent.raven_bot
+	if not frappe.db.exists("Raven Bot", setup.ASSISTANT_NAME):
+		frappe.get_doc({"doctype": "Raven Bot", "bot_name": setup.ASSISTANT_NAME}).insert(ignore_permissions=True)
+	agent.db_set("raven_bot", setup.ASSISTANT_NAME)
+	return setup.ASSISTANT_NAME
+
+
 class IssueAssistantTestCase(FrappeTestCase):
 	def setUp(self):
 		frappe.set_user("Administrator")
@@ -41,6 +55,7 @@ class IssueAssistantTestCase(FrappeTestCase):
 		# no test talks to Mistral; TestClassify patches its own answers on top (#2113)
 		patch("phamos.ai_agents.agents.issue_classify.llm.chat_json", return_value=({}, "mistral-test")).start()
 		setup.after_migrate()
+		self.bot = link_test_bot()
 		self.settings = frappe.get_single(setup.SETTINGS)
 		self.settings.enabled = 1
 		self.settings.scope_projects = []
@@ -112,6 +127,25 @@ class TestSetup(IssueAssistantTestCase):
 		self.assertEqual(frappe.db.count("AI Skill", {"agent": setup.ASSISTANT_NAME, "handler": "check_gate"}), 1)
 		self.assertTrue(frappe.get_meta("Customer").has_field(setup.AI_ALLOWED_FIELD))
 		self.assertTrue(frappe.db.exists("User", self.assistant))
+
+	def test_migrate_creates_no_raven_bot(self):
+		# the bot is made by hand and linked on the AI Agent. With no bot under the default name (renamed:
+		# its Raven User kept the name, so creating it failed on phamos.frappe.cloud), migrate must create
+		# none and leave the agent's link alone. No site data is changed: the bot is only hidden.
+		linked = frappe.db.get_value("AI Agent", setup.ASSISTANT_NAME, "raven_bot")
+		doc = self.issue(raised_by=DESK_USER)
+		with without_raven_bots():
+			setup.after_migrate()
+			checks = {c["key"]: c for c in assistant.manual_checks(doc)}
+		self.assertEqual(frappe.db.get_value("AI Agent", setup.ASSISTANT_NAME, "raven_bot"), linked)
+		# the manual-run dialog names what is missing, without blocking the start
+		self.assertFalse(checks["raven_bot"]["ok"])
+		self.assertNotIn("raven_bot", assistant.AUTO_KEYS)
+
+	def test_linked_bot_shows_as_ok(self):
+		checks = {c["key"]: c for c in assistant.manual_checks(self.issue(raised_by=DESK_USER))}
+		self.assertTrue(checks["raven_bot"]["ok"])
+		self.assertEqual(checks["raven_bot"]["current"], self.bot)
 
 	def test_implementation_shows_on_every_issue_after_the_team(self):
 		# the assistant fills it on e-mail Issues too (#2112), so it is no longer Phriend-only
@@ -283,12 +317,197 @@ class TestBriefInChat(IssueAssistantTestCase):
 		self.run_assistant(doc)
 		channel = frappe.db.get_value("Raven Channel", {"linked_doctype": "Issue", "linked_document": doc.name})
 		self.assertTrue(channel)
-		bot_user = frappe.db.get_value("Raven Bot", setup.ASSISTANT_NAME, "raven_user")
+		bot_user = frappe.db.get_value("Raven Bot", self.bot, "raven_user")
 		texts = frappe.get_all(
 			"Raven Message", filters={"channel_id": channel, "is_bot_message": 1}, pluck="text"
 		)
 		self.assertTrue(any(doc.name in (t or "") for t in texts), texts)
 		self.assertTrue(frappe.db.exists("Raven Channel Member", {"channel_id": channel, "user_id": bot_user}))
+
+
+class TestBriefThread(IssueAssistantTestCase):
+	"""#2231: the brief invites to its thread, the first reader joins, the reader's language, the source."""
+
+	IMPLEMENTATION = "IA-BRIEF-THREAD"
+
+	def setUp(self):
+		super().setUp()
+		if "raven" not in frappe.get_installed_apps() or not frappe.get_all("Raven Workspace", limit=1):
+			self.skipTest("Raven with a workspace is needed")
+		frappe.db.set_single_value("phamos Settings", "enable_issue_chat", 1)
+		self.implementation(self.IMPLEMENTATION)
+		frappe.db.set_value("Implementation", self.IMPLEMENTATION, "account_manager", DESK_USER)
+		frappe.get_doc("User", DESK_USER).add_roles("Raven User")  # only Raven users can read the chat
+		self.addCleanup(frappe.db.set_value, "User", DESK_USER, "language", frappe.db.get_value("User", DESK_USER, "language"))
+
+	def brief_of(self, doc):
+		channel = frappe.db.get_value("Raven Channel", {"linked_doctype": "Issue", "linked_document": doc.name})
+		brief = frappe.db.get_value("Raven Message", {"channel_id": channel, "is_bot_message": 1,
+			"text": ("like", f"%{doc.name}%")}, ["name", "text"], as_dict=True)
+		return channel, brief
+
+	def test_brief_invites_to_its_thread_and_the_reader_joins(self):
+		doc = self.issue(raised_by=WEBSITE_USER, custom_implementation=self.IMPLEMENTATION)
+		run = self.run_assistant(doc)
+		self.assertNotIn(assistant.invitation_text(), run.summary, "the invitation is for the chat only")
+		channel, brief = self.brief_of(doc)
+		self.assertIn(frappe.utils.escape_html(assistant.invitation_text()), brief.text)
+		raven_user = frappe.db.get_value("Raven User", {"user": DESK_USER}, "name") or DESK_USER
+		self.assertTrue(frappe.db.exists("Raven Channel Member", {"channel_id": channel, "user_id": raven_user}))
+		self.assertNotIn(DESK_USER, self.assignees(doc), "the reader joins the chat, nobody assigns them")
+		self.assertTrue(frappe.db.exists("Raven Channel", {"name": brief.name, "is_thread": 1}))
+		replies = frappe.get_all("Raven Message", filters={"channel_id": brief.name, "is_bot_message": 1}, pluck="text")
+		self.assertTrue(any(frappe._("Ask me here.") in (t or "") for t in replies), replies)
+
+	def test_its_own_thread_reply_queues_no_answer(self):
+		from phamos.ai_agents.agents import issue_chat_answer as chat
+
+		doc = self.issue(raised_by=WEBSITE_USER, custom_implementation=self.IMPLEMENTATION)
+		self.run_assistant(doc)
+		channel, brief = self.brief_of(doc)
+		reply = frappe.get_last_doc("Raven Message", filters={"channel_id": brief.name, "is_bot_message": 1})
+		self.assertTrue(chat.replies_to_bot(reply, setup.ASSISTANT_NAME), "under its brief, so only is_bot_message stops it")
+		with patch.object(chat, "queue_answer") as queued:
+			chat.on_raven_message(reply)
+		queued.assert_not_called()
+		self.assertFalse(frappe.db.exists("AI Agent Run", {"reference_name": doc.name, "trigger": chat.CHAT_TRIGGER}))
+
+	def test_no_reader_no_thread(self):
+		frappe.db.set_value("Implementation", self.IMPLEMENTATION, "account_manager", None)
+		doc = self.issue(raised_by=WEBSITE_USER, custom_implementation=self.IMPLEMENTATION)
+		self.run_assistant(doc)
+		channel, brief = self.brief_of(doc)
+		self.assertTrue(brief)
+		self.assertFalse(frappe.db.exists("Raven Channel", {"name": brief.name, "is_thread": 1}))
+
+	def test_suggested_person_comes_before_the_account_manager(self):
+		ctx = frappe._dict(analysis={"classify": {"person": {"user": DESK_USER}}}, agent=frappe._dict(user=self.assistant),
+			doc=frappe._dict(custom_implementation=None))
+		self.assertEqual(assistant.first_reader(ctx), DESK_USER)
+		ctx.analysis = {}
+		ctx.doc = frappe._dict(custom_implementation=self.IMPLEMENTATION)
+		self.assertEqual(assistant.first_reader(ctx), DESK_USER)  # the account manager
+
+	def test_brief_in_the_readers_language(self):
+		frappe.db.set_value("User", DESK_USER, "language", "de")
+		doc = self.issue(raised_by=WEBSITE_USER, custom_implementation=self.IMPLEMENTATION)
+		run = self.run_assistant(doc)
+		self.assertTrue(run.summary.startswith(f"Erster Blick auf {doc.name}"), run.summary)
+
+	def test_portal_issue_says_customer_portal(self):
+		doc = frappe._dict(raised_by=WEBSITE_USER, via_customer_portal=1)
+		self.assertEqual(assistant.source_text(doc), frappe._("Customer portal"))
+		self.assertEqual(assistant.source_text(frappe._dict(raised_by=WEBSITE_USER)), frappe._("E-mail"))
+
+
+class TestPolls(IssueAssistantTestCase):
+	"""#2232: the brief's open questions as Raven polls; the first writer's vote applies."""
+
+	IMPLEMENTATION = "IA-POLLS"
+	READER_ONLY = "issue-assistant-poll-reader@example.com"
+
+	def setUp(self):
+		super().setUp()
+		if "raven" not in frappe.get_installed_apps() or not frappe.get_all("Raven Workspace", limit=1):
+			self.skipTest("Raven with a workspace is needed")
+		frappe.db.set_single_value("phamos Settings", "enable_issue_chat", 1)
+		self.implementation(self.IMPLEMENTATION)
+		frappe.db.set_value("Implementation", self.IMPLEMENTATION, "account_manager", DESK_USER)
+		frappe.get_doc("User", DESK_USER).add_roles("Raven User")
+		if not frappe.db.exists("User", self.READER_ONLY):
+			frappe.get_doc({"doctype": "User", "email": self.READER_ONLY, "first_name": "Poll Reader",
+				"send_welcome_email": 0, "roles": [{"role": "Raven User"}]}).insert(ignore_permissions=True)
+		self.projects = [frappe.get_doc({"doctype": "Project", "project_name": f"Poll Project {i}", "status": "Open",
+			"custom_implementation": self.IMPLEMENTATION}).insert(ignore_permissions=True).name for i in (1, 2)]
+		from phamos.ai_agents.agents import issue_polls
+
+		self.polls = issue_polls
+
+	def run_with_question(self):
+		doc = self.issue(raised_by=WEBSITE_USER, custom_implementation=self.IMPLEMENTATION)
+		run = self.run_assistant(doc)
+		polls = (frappe.parse_json(run.analysis or "{}") or {}).get("polls") or {}
+		self.assertEqual(len(polls), 1, polls)
+		poll, entry = next(iter(polls.items()))
+		return doc, poll, entry
+
+	def vote(self, poll, entry, value, user=DESK_USER):
+		option = next(o for o, v in entry["values"].items() if v == value)
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user(user)
+		raven_user = frappe.db.get_value("Raven User", {"user": user}, "name") or user
+		frappe.get_doc({"doctype": "Raven Poll Vote", "poll_id": poll, "user_id": raven_user,
+			"vote_selection": [{"option": option}]}).insert(ignore_permissions=True)
+		frappe.set_user("Administrator")
+
+	def test_open_project_question_becomes_a_poll(self):
+		doc, poll, entry = self.run_with_question()
+		self.assertEqual(entry["field"], "project")
+		self.assertEqual(sorted(v for v in entry["values"].values() if v != self.polls.NONE), sorted(self.projects))
+		self.assertIn(self.polls.NONE, entry["values"].values())
+		poll_doc = frappe.get_doc("Raven Poll", poll)
+		self.assertEqual((poll_doc.is_multi_choice, poll_doc.is_anonymous, len(poll_doc.options)), (0, 0, 3))
+		bot_user = frappe.db.get_value("Raven Bot", self.bot, "raven_user")
+		self.assertEqual(frappe.db.get_value("Raven Message", entry["message"], "owner"), bot_user)
+
+	def test_first_writers_vote_sets_the_project_and_closes(self):
+		doc, poll, entry = self.run_with_question()
+		self.vote(poll, entry, self.projects[1])
+		self.assertEqual(frappe.db.get_value("Issue", doc.name, "project"), self.projects[1])
+		self.assertEqual(frappe.db.get_value("Issue", doc.name, "modified_by"), DESK_USER)
+		self.assertEqual(frappe.db.get_value("Raven Poll", poll, "is_disabled"), 1)
+		# a colleague's later vote changes nothing
+		second = "issue-assistant-poll-writer@example.com"
+		if not frappe.db.exists("User", second):
+			frappe.get_doc({"doctype": "User", "email": second, "first_name": "Poll Writer", "send_welcome_email": 0,
+				"roles": [{"role": "Raven User"}, {"role": "Support Team"}]}).insert(ignore_permissions=True)
+		with self.assertRaises(frappe.ValidationError):  # Raven refuses votes on a closed poll
+			self.vote(poll, entry, self.projects[0], user=second)
+		self.assertEqual(frappe.db.get_value("Issue", doc.name, "project"), self.projects[1])
+
+	def test_vote_without_write_changes_nothing(self):
+		doc, poll, entry = self.run_with_question()
+		self.vote(poll, entry, self.projects[0], user=self.READER_ONLY)
+		self.assertFalse(frappe.db.get_value("Issue", doc.name, "project"))
+		self.assertFalse(frappe.db.get_value("Raven Poll", poll, "is_disabled"))
+
+	def test_a_failing_save_keeps_the_poll_open(self):
+		doc, poll, entry = self.run_with_question()
+		with patch.object(self.polls, "_apply", side_effect=frappe.ValidationError("no")), \
+				patch("raven.api.raven_poll.publish_poll_update") as published:
+			self.vote(poll, entry, self.projects[0])
+		self.assertFalse(frappe.db.get_value("Raven Poll", poll, "is_disabled"))
+		published.assert_not_called()  # no client was told it closed
+		run = frappe.get_last_doc("AI Agent Run", filters={"reference_doctype": "Issue", "reference_name": doc.name})
+		self.assertFalse(frappe.parse_json(run.analysis)["polls"][poll].get("decided_by"))
+
+	def test_vote_naming_someone_else_decides_nothing(self):
+		# a vote counts for whoever casts it; one naming a person with write rights changes nothing
+		doc, poll, entry = self.run_with_question()
+		option = next(o for o, v in entry["values"].items() if v == self.projects[0])
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user(self.READER_ONLY)
+		with self.assertRaises(frappe.ValidationError):  # Raven: "You can only vote for yourself"
+			frappe.get_doc({"doctype": "Raven Poll Vote", "poll_id": poll,
+				"user_id": frappe.db.get_value("Raven User", {"user": DESK_USER}, "name") or DESK_USER,
+				"vote_selection": [{"option": option}]}).insert(ignore_permissions=True)
+		# and apply_vote itself ignores a vote that isn't the session user's
+		self.assertIsNone(self.polls.apply_vote(frappe._dict(poll_id=poll, user_id=DESK_USER,
+			vote_selection=[frappe._dict(option=option)])))
+		frappe.set_user("Administrator")
+		self.assertFalse(frappe.db.get_value("Issue", doc.name, "project"))
+		self.assertFalse(frappe.db.get_value("Raven Poll", poll, "is_disabled"))
+
+	def test_brief_promises_a_poll_only_where_one_follows(self):
+		doc, poll, entry = self.run_with_question()
+		run = frappe.get_last_doc("AI Agent Run", filters={"reference_doctype": "Issue", "reference_name": doc.name})
+		self.assertEqual(cstr(run.summary).count("Vote in the poll below."), 1, run.summary)
+
+	def test_none_of_these_only_closes(self):
+		doc, poll, entry = self.run_with_question()
+		self.vote(poll, entry, self.polls.NONE)
+		self.assertFalse(frappe.db.get_value("Issue", doc.name, "project"))
+		self.assertEqual(frappe.db.get_value("Raven Poll", poll, "is_disabled"), 1)
 
 
 class TestQueueAndStatus(IssueAssistantTestCase):
@@ -446,6 +665,20 @@ class TestClassify(IssueAssistantTestCase):
 		self.assertEqual(run.status, "Completed", run.error)
 		self.chat = chat
 		return run
+
+	def test_playbook_is_in_the_prompt_and_recorded(self):
+		# #2315: the active entries, in reading order, before the Issue; the run says which were used
+		entries = [frappe._dict(name="PB-1", title="Triage first", content="Check for duplicates first."),
+			frappe._dict(name="PB-2", title="Language", content="Answer in the reporter's language.")]
+		doc = self.issue(raised_by=WEBSITE_USER, customer=CUSTOMER)
+		with patch("phamos.ai_agents.playbook.entries_for", return_value=entries) as read:
+			run = self.classify(doc)
+		read.assert_called_once_with(setup.ASSISTANT_NAME)
+		prompt = self.chat.call_args.args[0]
+		self.assertLess(prompt.index("Triage first"), prompt.index("Language"))
+		self.assertLess(prompt.index("Check for duplicates first."), prompt.index("The Issue and the lists"))
+		analysis = frappe.parse_json(run.analysis)
+		self.assertEqual(analysis["classify"]["playbook"], {"used": ["PB-1", "PB-2"], "left_out": []})
 
 	def test_gate_not_allowed_means_no_model_call(self):
 		frappe.db.set_value("Customer", CUSTOMER, setup.AI_ALLOWED_FIELD, 0)
@@ -795,8 +1028,8 @@ class TestConnections(IssueAssistantTestCase):
 		self.assertEqual(counts.get("AI Agent Run"), 2)
 
 
-class TestChat(IssueAssistantTestCase):
-	"""#2116: staff address the assistant in the Issue chat."""
+class ChatTestCase(IssueAssistantTestCase):
+	"""Fixtures for the Issue chat (#2116): a Raven-enabled colleague, a brief, messages, answers."""
 
 	CHAT_USER = "issue-assistant-chat@example.com"
 	PROJECT = "Issue Assistant Chat Project"
@@ -870,6 +1103,93 @@ class TestChat(IssueAssistantTestCase):
 			order_by="creation desc")
 		return run, reply or ""
 
+
+class TestChat(ChatTestCase):
+	"""#2116: staff address the assistant in the Issue chat."""
+
+	def test_follow_up_within_the_window_needs_no_mention(self):
+		frappe.reload_doc("ai_agents", "doctype", "issue_assistant_settings")
+		frappe.db.set_single_value(setup.SETTINGS, "chat_follow_up_minutes", 10)
+		frappe.db.set_value("Customer", CUSTOMER, setup.AI_ALLOWED_FIELD, 1)
+		doc, channel, brief = self.issue_with_brief()
+		self.llm.return_value = ({"answer": "ok", "actions": []}, "mistral-test")
+		self.answer(doc, self.say(channel, "first question"))  # answered, e.g. after an @mention
+		# the same person's next message in the main chat: answered without @mention
+		self.addressed(self.say(channel, "and one more thing")).assert_called_once()
+		# a colleague's message within the window too: it takes part in the conversation
+		frappe.get_doc("User", DESK_USER).add_roles("Raven User")
+		self.addressed(self.say(channel, "what about the VAT?", user=DESK_USER), user=DESK_USER).assert_called_once()
+		# outside the window: not answered
+		frappe.db.sql("update `tabAI Agent Run` set finished_at = %s where triggered_by = %s and `trigger` = 'Chat'",
+			(frappe.utils.add_to_date(frappe.utils.now_datetime(), minutes=-11), self.CHAT_USER))
+		self.addressed(self.say(channel, "still there?")).assert_not_called()
+		# 0 switches it off
+		frappe.db.sql("update `tabAI Agent Run` set finished_at = %s where triggered_by = %s and `trigger` = 'Chat'",
+			(frappe.utils.now_datetime(), self.CHAT_USER))
+		frappe.db.set_single_value(setup.SETTINGS, "chat_follow_up_minutes", 0)
+		self.addressed(self.say(channel, "hello?")).assert_not_called()
+
+	def test_stop_silences_it_until_mentioned(self):
+		frappe.reload_doc("ai_agents", "doctype", "issue_assistant_settings")
+		frappe.db.set_single_value(setup.SETTINGS, "chat_follow_up_minutes", 10)
+		frappe.db.set_value("Customer", CUSTOMER, setup.AI_ALLOWED_FIELD, 1)
+		doc, channel, brief = self.issue_with_brief()
+		self.addCleanup(frappe.db.set_global, f"issue_assistant_silent::{doc.name}", None)
+		self.llm.return_value = ({"answer": "ok", "actions": []}, "mistral-test")
+		self.answer(doc, self.reply_in_thread(brief, "first question"))
+		self.addressed(self.say(brief, "Stop please!")).assert_not_called()
+		self.assertTrue(self.chat.is_silent(doc.name))
+		def confirmations():  # in the thread where "stop" was said
+			texts = frappe.get_all("Raven Message", filters={"channel_id": brief, "is_bot_message": 1}, pluck="text")
+			return [t for t in texts if "quiet" in (t or "")]
+		self.assertEqual(len(confirmations()), 1)
+		# "stop" again with an @mention: still silent, no second confirmation
+		bot_user = frappe.db.get_value("Raven Bot", self.bot, "raven_user")
+		again = self.say(brief, "stop")
+		again.append("mentions", {"user": bot_user})
+		self.addressed(again).assert_not_called()
+		self.assertEqual(len(confirmations()), 1)
+		self.assertTrue(self.chat.is_silent(doc.name))
+		# silent: neither the window nor a thread reply wakes it
+		self.addressed(self.reply_in_thread(brief, "and the invoice?")).assert_not_called()
+		# an @mention does
+		message = self.say(channel, "please check again")
+		message.append("mentions", {"user": bot_user})
+		self.addressed(message).assert_called_once()
+		self.assertFalse(self.chat.is_silent(doc.name))
+
+	def test_only_short_messages_silence(self):
+		message = frappe._dict(text="<p>stop</p>")
+		self.assertTrue(self.chat.asks_for_silence(message))
+		self.assertTrue(self.chat.asks_for_silence(frappe._dict(text="<p>Ruhe bitte</p>")))
+		self.assertTrue(self.chat.asks_for_silence(frappe._dict(text="<p>Be quiet!</p>")))
+		# a mention is no word of the request, whatever the mentioned bot is called
+		mention = '<span class="mention" data-type="userMention" data-id="{0}" data-label="{1}">@{1}</span>'
+		bot_user = frappe.db.get_value("Raven Bot", self.bot, "raven_user")
+		self.assertTrue(self.chat.asks_for_silence(frappe._dict(
+			text=f"<p>{mention.format(bot_user, 'Renamed Bot')} stop</p>")))
+		self.assertTrue(self.chat.asks_for_silence(frappe._dict(text=f"<p>{self.bot} stop</p>")))
+		# said to a colleague, not to the assistant
+		self.assertFalse(self.chat.asks_for_silence(frappe._dict(text=f"<p>{mention.format('anna@example.com', 'Anna')} stop</p>")))
+		self.assertFalse(self.chat.asks_for_silence(frappe._dict(
+			text=f"<p>{mention.format('anna@example.com', 'Anna')} stop the timer</p>")))
+		# a silence word with any other word is a request, not a silence
+		self.assertFalse(self.chat.asks_for_silence(frappe._dict(text="<p>stop timer please</p>")))
+		self.assertFalse(self.chat.asks_for_silence(frappe._dict(text="<p>mute notifications?</p>")))
+		self.assertFalse(self.chat.asks_for_silence(frappe._dict(text="<p>can you stop the timer on this Issue</p>")))
+		self.assertFalse(self.chat.asks_for_silence(frappe._dict(text="<p>are you still there?</p>")))
+
+	def test_playbook_is_in_the_chat_prompt(self):
+		# #2315: the chat answer reads the playbook too and records it on the run
+		frappe.db.set_value("Customer", CUSTOMER, setup.AI_ALLOWED_FIELD, 1)
+		doc, channel, brief = self.issue_with_brief(customer=CUSTOMER)
+		self.llm.return_value = ({"answer": "ok", "actions": []}, "mistral-test")
+		entries = [frappe._dict(name="PB-1", title="Polls", content="Offer None of the above.")]
+		with patch("phamos.ai_agents.playbook.entries_for", return_value=entries):
+			run, _reply = self.answer(doc, self.reply_in_thread(brief, "which project?"))
+		self.assertIn("Offer None of the above.", self.llm.call_args.args[0])
+		self.assertEqual(frappe.parse_json(run.analysis)["chat"]["playbook"], {"used": ["PB-1"], "left_out": []})
+
 	def test_reply_under_the_brief_is_answered_other_messages_not(self):
 		doc, channel, brief = self.issue_with_brief()
 		self.addressed(self.reply_in_thread(brief, "why this person?")).assert_called_once()
@@ -877,7 +1197,7 @@ class TestChat(IssueAssistantTestCase):
 
 	def test_mention_of_the_bot_is_answered(self):
 		doc, channel, brief = self.issue_with_brief()
-		bot_raven_user = frappe.db.get_value("Raven Bot", setup.ASSISTANT_NAME, "raven_user")
+		bot_raven_user = frappe.db.get_value("Raven Bot", self.bot, "raven_user")
 		message = self.say(channel, "@assistant what is missing?")
 		message.append("mentions", {"user": bot_raven_user})
 		self.addressed(message).assert_called_once()
@@ -1129,7 +1449,7 @@ class TestChat(IssueAssistantTestCase):
 
 	def test_system_prompt_forbids_promising_what_it_cannot_do(self):
 		# local test 2026-11-28: asked for an e-mail, it answered "I will prepare the email now"
-		self.assertIn("cannot send or draft e-mails", self.chat.CHAT_SYSTEM)
+		self.assertIn("you cannot send e-mails", self.chat.CHAT_SYSTEM)
 		self.assertIn("Never say you will do something", self.chat.CHAT_SYSTEM)
 
 	def test_prompt_has_the_thread_and_no_other_issue(self):
@@ -1142,6 +1462,184 @@ class TestChat(IssueAssistantTestCase):
 		self.assertIn("what do you know?", prompt)
 		self.assertIn(doc.name, prompt)
 		self.assertNotIn("Another customer's secret Issue", prompt)
+
+
+class TestDrafts(ChatTestCase):
+	"""#2229: e-mail drafts to the reporter, written in the chat, sent by a person."""
+
+	OTHER = "Issue Assistant Draft Other GmbH"
+
+	def setUp(self):
+		super().setUp()
+		frappe.db.set_value("Customer", CUSTOMER, setup.AI_ALLOWED_FIELD, 1)
+		if not frappe.db.exists("Customer", self.OTHER):
+			frappe.get_doc({"doctype": "Customer", "customer_name": self.OTHER,
+				"customer_group": frappe.db.get_value("Customer Group", {"is_group": 0}),
+				"territory": frappe.db.get_value("Territory", {"is_group": 0})}).insert(ignore_permissions=True)
+		from phamos.ai_agents.agents import issue_drafts
+
+		self.drafts = issue_drafts
+
+	def draft_via_chat(self, body="Guten Tag, bitte senden Sie uns die ERPNext-Version. Viele Grüße"):
+		doc, channel, brief = self.issue_with_brief(customer=CUSTOMER)
+		self.llm.return_value = ({"answer": "Here is a draft.", "actions": [{"type": "draft_email",
+			"subject": "Rückfrage zu Ihrer Anfrage", "body": body}]}, "mistral-test")
+		run, reply = self.answer(doc, self.reply_in_thread(brief, "please prepare an email asking for the version"))
+		self.assertEqual(run.status, "Completed", run.error)
+		draft = frappe.db.get_value("Communication", {"custom_draft_issue": doc.name, "custom_draft": 1}, "name")
+		return doc, draft, reply
+
+	def test_chat_writes_a_draft_and_links_it(self):
+		doc, draft, reply = self.draft_via_chat()
+		self.assertTrue(draft)
+		comm = frappe.get_doc("Communication", draft)
+		self.assertEqual((comm.recipients, comm.reference_name, comm.communication_medium),
+			(self.CHAT_USER, None, "Other"))
+		self.assertIn(f"/app/issue/{doc.name}?draft={draft}", reply)
+
+	def test_actions_after_a_draft_run_as_the_asker(self):
+		# a draft is written as the assistant; a field change in the same answer is the asker's again
+		doc, channel, brief = self.issue_with_brief(customer=CUSTOMER)
+		self.llm.return_value = ({"answer": "Done.", "actions": [
+			{"type": "draft_email", "subject": "Rückfrage", "body": "Guten Tag, bitte die Version. Viele Grüße"},
+			{"type": "set", "field": "project", "value": self.project}], "ask_back": False}, "mistral-test")
+		run, reply = self.answer(doc, self.reply_in_thread(brief, f"draft a mail; project is {self.project}"))
+		self.assertEqual(run.status, "Completed", run.error)
+		self.assertEqual(frappe.db.get_value("Issue", doc.name, ["project", "modified_by"]), (self.project, self.CHAT_USER))
+
+	def test_a_draft_sends_nothing_and_is_no_reply_yet(self):
+		doc, draft, _reply = self.draft_via_chat()
+		self.assertFalse(frappe.db.exists("Email Queue", {"reference_doctype": "Communication", "reference_name": draft}))
+		self.assertFalse(frappe.get_all("Communication", filters={"reference_doctype": "Issue",
+			"reference_name": doc.name, "sent_or_received": "Sent"}))
+		self.assertFalse(frappe.db.get_value("Issue", doc.name, "first_responded_on"))
+
+	def test_check_warns_about_another_customer_or_a_foreign_recipient(self):
+		doc, draft, _reply = self.draft_via_chat()
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user(self.CHAT_USER)
+		reporter = self.drafts.reporter_email(doc)
+		self.assertEqual(self.drafts.check_email(doc.name, "Ihre Anfrage", "<p>Hallo</p>", reporter), [])
+		problems = self.drafts.check_email(doc.name, "Ihre Anfrage",
+			f"<p>Wie bei {self.OTHER} ist das bekannt.</p>", reporter)
+		self.assertTrue(any(self.OTHER in p for p in problems), problems)
+		problems = self.drafts.check_email(doc.name, "Ihre Anfrage", "<p>Hallo</p>", "someone@elsewhere.example")
+		self.assertTrue(any("someone@elsewhere.example" in p for p in problems), problems)
+
+	def test_draft_without_text_is_refused(self):
+		doc, channel, brief = self.issue_with_brief(customer=CUSTOMER)
+		self.llm.return_value = ({"answer": "Here is a draft.", "actions": [{"type": "draft_email",
+			"subject": "Rückfrage", "body": "  \n"}]}, "mistral-test")
+		run, reply = self.answer(doc, self.reply_in_thread(brief, "please prepare an email"))
+		self.assertFalse(frappe.db.exists("Communication", {"custom_draft_issue": doc.name}))
+		self.assertIn("an e-mail draft without text", reply)
+
+	def test_check_needs_write_on_the_issue(self):
+		doc, draft, _reply = self.draft_via_chat()
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user(WEBSITE_USER)
+		with self.assertRaises(frappe.PermissionError):
+			self.drafts.check_email(doc.name, "x", "<p>x</p>", "a@b.example")
+
+	def test_communication_section_ends_before_the_standard_fields(self):
+		setup.ensure_communication_fields()
+		frappe.clear_cache(doctype="Communication")
+		names = [f.fieldname for f in frappe.get_meta("Communication").fields]
+		start = names.index("custom_implementation_specific")
+		self.assertEqual(names[start:start + 5], ["custom_implementation_specific", "custom_draft",
+			"custom_draft_issue", "custom_ai_agent_run", "custom_implementation_specific_end"])
+		self.assertLess(names.index("custom_implementation_specific_end"), names.index("subject"))
+
+	def test_draft_is_laid_out_like_a_letter_without_a_sign_off(self):
+		# local test 2026-11-28: one line per <p>, no empty lines, signed "phamos Issue Assistant"
+		body = ("Sehr geehrte Frau Berger,\nvielen Dank für Ihre Anfrage.\nBitte senden Sie uns:\n"
+			"- die Rechnungsnummer\n- einen Screenshot\nDanach prüfen wir das.\nMit freundlichen Grüßen\n"
+			"phamos Issue Assistant")
+		self.assertEqual(self.drafts.letter_paragraphs(body), [
+			["Sehr geehrte Frau Berger,"],
+			["vielen Dank für Ihre Anfrage.", "Bitte senden Sie uns:"],
+			["- die Rechnungsnummer", "- einen Screenshot"],
+			["Danach prüfen wir das."],
+			["Mit freundlichen Grüßen"],
+		])
+		html = self.drafts.letter_html(body)
+		self.assertTrue(html.startswith("<p>Sehr geehrte Frau Berger,</p><p><br></p><p>vielen Dank"), html)
+		self.assertNotIn("Issue Assistant", html)
+		self.assertTrue(html.endswith("<p>Mit freundlichen Grüßen</p>"), html)
+
+	def test_subject_has_the_issue_number_as_frappes_identifier(self):
+		f = self.drafts.subject_with_number
+		self.assertEqual(f("Fehlende Angaben", "ISS-1"), "Fehlende Angaben (#ISS-1)")
+		self.assertEqual(f("Fehlende Angaben (ISS-1)", "ISS-1"), "Fehlende Angaben (#ISS-1)")
+		self.assertEqual(f("ISS-1: Fehlende Angaben", "ISS-1"), "Fehlende Angaben (#ISS-1)")
+		self.assertEqual(f("Re: Fehlende Angaben (#ISS-1)", "ISS-1"), "Re: Fehlende Angaben (#ISS-1)")
+		# a long subject is cut before the identifier, which stays whole (AI review on !1389)
+		long = f("x" * 200, "ISS-2026-00637")
+		self.assertEqual(len(long), 140)
+		self.assertTrue(long.endswith(" (#ISS-2026-00637)"), long)
+		self.assertTrue(f("y" * 150 + " (#ISS-1)", "ISS-1").endswith("y (#ISS-1)"))
+
+	def test_salutation_after_leading_empty_lines_is_its_own_paragraph(self):
+		self.assertEqual(self.drafts.letter_paragraphs("\n  \nHallo Frau Berger,\nText.")[0], ["Hallo Frau Berger,"])
+
+	def test_phone_check_compares_numbers_as_written(self):
+		# AI review on !1389: digits of unrelated numbers must not run together into a phone number
+		contact = frappe.get_doc({"doctype": "Contact", "first_name": "Draft Other Phone",
+			"phone_nos": [{"phone": "+49 30 1234567"}],
+			"links": [{"link_doctype": "Customer", "link_name": self.OTHER}]}).insert(ignore_permissions=True)
+		self.addCleanup(frappe.delete_doc, "Contact", contact.name, force=1, ignore_permissions=True)
+		issue = frappe._dict(name="ISS-X", raised_by="", contact=None, customer=CUSTOMER)
+		check = self.drafts.confidentiality_problems
+		phone = "It contains another party's phone number."
+		with patch("phamos.ai_agents.agents.issue.customer_of", return_value=CUSTOMER):
+			self.assertIn(phone, check(frappe._dict(subject="x", content="Rufen Sie 030 / 123 45 67 an.",
+				recipients="", cc=""), issue))
+			self.assertNotIn(phone, check(frappe._dict(subject="x", content="Ticket 4930, 1234567 Stück",
+				recipients="", cc=""), issue))
+
+	def test_deleting_the_issue_deletes_its_drafts(self):
+		doc, draft, _reply = self.draft_via_chat()
+		self.assertTrue(draft)
+		frappe.delete_doc("Issue", doc.name, force=1, ignore_permissions=True)
+		self.assertFalse(frappe.db.exists("Communication", draft))
+
+	def test_draft_links_to_the_issue_in_the_implementation_cockpit(self):
+		impl = self.implementation()
+		doc, draft, _reply = self.draft_via_chat()
+		comm = frappe.get_doc("Communication", draft)
+		self.assertIn(f"(#{doc.name})", comm.subject)
+		from urllib.parse import quote
+
+		url = frappe.utils.get_url(f"/implementation-cockpit/{quote(impl, safe='')}/issues/{doc.name}")
+		self.assertIn(f'<a href="{url}">', comm.content)
+		# without an Implementation the cockpit's status route finds the page
+		doc.custom_implementation = None
+		with patch("phamos.ai_agents.agents.issue.implementation_of", return_value=None):
+			self.assertEqual(self.drafts.issue_url(doc),
+				frappe.utils.get_url(f"/implementation-cockpit/status?issue={doc.name}"))
+		# the link comes before the closing line, which stays last
+		paragraphs = self.drafts.letter_paragraphs("Hallo,\nText.\nViele Grüße\nBot")
+		html = self.drafts.letter_html("Hallo,\nText.\nViele Grüße\nBot", ["Stand:", url])
+		self.assertTrue(html.endswith("<p>Viele Grüße</p>"), html)
+		self.assertIn(f'Stand:<br><a href="{url}">', html)
+		self.assertEqual(paragraphs[-1], ["Viele Grüße"])
+
+	def test_link_sentence_follows_the_language_of_the_email(self):
+		issue = frappe._dict(raised_by="", contact=None)
+		self.assertEqual(self.drafts.letter_language("Sehr geehrte Frau Berger,\nText\nMit freundlichen Grüßen", issue), "de")
+		self.assertEqual(self.drafts.letter_language("Dear Ms Berger,\nText\nBest regards", issue), "en")
+
+	def test_prompt_asks_for_a_letter_without_signature(self):
+		self.assertIn("Mit freundlichen Grüßen", self.chat.CHAT_SYSTEM)
+		self.assertIn("No name, signature or company after the closing line", self.chat.CHAT_SYSTEM)
+
+	def test_discard_deletes_the_draft(self):
+		doc, draft, _reply = self.draft_via_chat()
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user(self.CHAT_USER)
+		self.assertEqual([d["name"] for d in self.drafts.get_drafts(doc.name)], [draft])
+		self.drafts.discard_draft(draft)
+		self.assertFalse(frappe.db.exists("Communication", draft))
 
 
 class TestChatContext(IssueAssistantTestCase):

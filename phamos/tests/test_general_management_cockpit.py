@@ -82,6 +82,17 @@ class TestGeneralManagementWiring(FrappeTestCase):
 			"delete_appointment",
 			"get_contracts",
 			"get_contract_options",
+			# the cockpit chat
+			"open_cockpit_chat",
+			"get_cockpit_chat_messages",
+			"send_cockpit_chat_message",
+			"get_cockpit_chat_thread",
+			"get_cockpit_chat_person",
+			"get_cockpit_chat_conversation",
+			"send_cockpit_chat_conversation_message",
+			"get_cockpit_chat_conversation_thread",
+			"send_cockpit_chat_conversation_reply",
+			"send_cockpit_chat_reply",
 		}
 		self.assertEqual(set(_whitelisted(gm)), expected | own)
 

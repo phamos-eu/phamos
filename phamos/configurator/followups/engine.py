@@ -15,6 +15,7 @@
 - **Needs attention** is a ToDo on the Lead for the sales contact.
 """
 
+import json
 from urllib.parse import urlencode
 
 import frappe
@@ -29,12 +30,21 @@ from phamos.configurator.followups import (
 	answer_key,
 	clean_answers,
 	get_set,
+	minutes_of,
+	offered,
 	ordered_keys,
+	part_title,
+	question_count,
 	part_count,
 	question_sets,
 	questions_of_part,
+	register_options,
+	CONFIGURATION,
+	CONFIGURATION_FIELDS,
+	default_value,
 	render_question,
 	write_to_fields,
+	with_options,
 )
 from phamos.configurator.setup import CONSENT_FIELD, CONSENT_ON_FIELD
 from phamos.configurator.tokens import make_token, verify_token
@@ -57,9 +67,54 @@ def enabled():
 	return bool(cint(frappe.db.get_single_value("Configurator Settings", "followups_enabled")))
 
 
+# A reference matches with the prospect's industry (+3) or at least two modules in common (+1 each) (#1792).
+INDUSTRY_SCORE = 3
+MIN_REFERENCE_SCORE = 2
+
+
 def find_reference(configuration):
-	"""The customer reference matching the configuration, or None. #1792 brings the picker."""
-	return None
+	"""The published customer reference (Implementation Web Profile) closest to the configuration, or None below
+	MIN_REFERENCE_SCORE. The industry is the Lead's (step 1 doesn't ask it); ties go by sort order, then name."""
+	config = _config(configuration)
+	industry = frappe.db.get_value("Lead", config.lead, "industry") if config.lead else None
+	modules = {row.module for row in config.modules if row.module}
+	profiles = frappe.get_all("Implementation Web Profile", filters={"published": 1,
+		"implementation_status": ["!=", "Cancelled"]}, fields=["name", "industry", "sort_order"])
+	if not profiles:
+		return None
+	# A reference lists Module Web Profiles; each belongs to an Implementation Module, as the configuration's do.
+	module_of = dict(frappe.get_all("Module Web Profile", fields=["name", "module"], as_list=True))
+	shown = {}
+	for row in frappe.get_all("Web Profile Module", filters={"parenttype": "Implementation Web Profile",
+			"parent": ["in", [p.name for p in profiles]]}, fields=["parent", "module"]):
+		shown.setdefault(row.parent, set()).add(module_of.get(row.module) or row.module)
+	best = None
+	for profile in profiles:
+		score = (INDUSTRY_SCORE if industry and profile.industry == industry else 0) + len(
+			modules & shown.get(profile.name, set()))
+		key = (-score, cint(profile.sort_order), profile.name)
+		if score >= MIN_REFERENCE_SCORE and (best is None or key < best[0]):
+			best = (key, profile.name)
+	return best[1] if best else None
+
+
+def reference_card(name, lang):
+	"""What the page shows of the reference: {name, title, subtitle, url, industry, modules: [(module, label)]}."""
+	from phamos.web_profile.sections import get_items
+
+	item = next((one for one in get_items("implementations", lang) if one["name"] == name), None)
+	if not item:
+		return None
+	module_of = dict(frappe.get_all("Module Web Profile", fields=["name", "module"], as_list=True))
+	titles = _titles()
+	modules = []
+	for row in frappe.get_all("Web Profile Module", filters={"parenttype": "Implementation Web Profile", "parent": name},
+			fields=["module"], order_by="idx asc"):
+		module = module_of.get(row.module) or row.module
+		modules.append((module, _(titles.get(module) or module)))
+	industry = next(iter((item["labels"].get("industry") or {}).values()), "")
+	return {"name": name, "title": item["title"], "subtitle": item["subtitle"], "url": item["url"],
+		"industry": industry, "modules": modules}
 
 
 # --- start and stop ------------------------------------------------------------------------------------------
@@ -227,12 +282,19 @@ def send_mail(row, config, kind):
 	holidays = calendar.company_holidays(s.company)
 	back_on = calendar.contact_back_on(config.sales_contact, None, holidays) if config.sales_contact else None
 	token = make_token(row.name, "followup", cint(s.token_valid_days) or 60)
+	several = row.part_count > 1
+	count = question_count(definition, config, row.part)
 	with print_language(lang):
 		context = {
 			"doc": row,
 			"configuration": config,
 			"set_title": str(definition.get("title") or row.question_set),
-			"minutes": cint(definition.get("minutes")) or 3,
+			"minutes": minutes_of(definition, config, row.part),
+			# for the subject: the part's name when the set has several parts, else the set's title
+			"topic": (part_title(definition, config, row.part, _titles()) if several else None)
+				or str(definition.get("title") or row.question_set),
+			"questions": _("{0} short questions").format(count) if several and count > 1 else _("a few questions"),
+			"part_label": _("part {0} of {1}").format(row.part, row.part_count) if several else "",
 			"part": row.part,
 			"part_count": row.part_count,
 			"link": page_url(config, row.name, token),
@@ -258,6 +320,8 @@ def send_invite(row, now=None):
 	config = _config(row.configuration)
 	if _stopped(row, config) or cint(config.followups_paused):
 		return False
+	if row.question_set == REFERENCE_SET and not _has_reference(row, config):
+		return False
 	row.communication = send_mail(row, config, "invite")
 	row.status = "Sent"
 	row.sent_on = now or now_datetime()
@@ -267,6 +331,28 @@ def send_invite(row, now=None):
 	row.last_reminder_on = None
 	row.save(ignore_permissions=True)
 	return True
+
+
+def _has_reference(row, config):
+	"""The reading set needs a published, not Cancelled reference, the same rule as the picker's: the one on the row
+	(Sales may have set it by hand), else the picker's. None, e.g. unpublished meanwhile: Skipped
+	no_matching_reference, a ToDo for Sales, and the next set."""
+	if row.reference:
+		published, status = frappe.db.get_value("Implementation Web Profile", row.reference,
+			["published", "implementation_status"]) or (0, None)
+		if published and status != "Cancelled":
+			return True
+	row.reference = find_reference(config)
+	if row.reference:
+		return True
+	_close(row, "Skipped", "no_matching_reference")
+	_assign(row, config, _("No matching customer reference for the follow-up questions; pick one by hand on {0}.").format(
+		row.name))
+	row.save(ignore_permissions=True)
+	remaining = remaining_sets(config)
+	if remaining:
+		schedule_set(config, remaining[0], now=False)
+	return False
 
 
 def send_due_followups():
@@ -280,11 +366,13 @@ def send_due_followups():
 		pluck="name", order_by="scheduled_on asc")
 	waiting = frappe.get_all(DOCTYPE, filters={"status": ["in", WAITING]}, pluck="name")
 	for name, action in [*((n, send_invite) for n in due), *((n, _remind) for n in waiting)]:
+		frappe.db.savepoint("followup_row")
 		try:
 			action(frappe.get_doc(DOCTYPE, name))
 			frappe.db.commit()  # nosemgrep: one row's error must not undo the mails already queued
 		except Exception:
-			frappe.db.rollback()
+			# Undo this row only: the rows before it are committed, and a caller's own transaction stays intact.
+			frappe.db.rollback(save_point="followup_row")
 			frappe.log_error(title="Configurator follow-up failed", reference_doctype=DOCTYPE, reference_name=name)
 
 
@@ -368,8 +456,11 @@ def row_for(name, token, open_only=False, allow_closed=False):
 	return row, config
 
 
-def sections(row, config):
-	"""The sections of the row's part, the kick-off's choices and reference question filled in."""
+def sections(row, config, all_options=False):
+	"""The sections of the row's part, the kick-off's choices, the reference card and option sources filled in.
+
+	all_options: the options of options_from questions as saving needs them (every value an answer may hold), not
+	only those a page opened now shows (#2341)."""
 	definition = get_set(row.question_set)
 	if row.question_set == KICKOFF:
 		definition = dict(definition)
@@ -377,21 +468,44 @@ def sections(row, config):
 		for question in definition["questions"]:
 			if question["key"] == "first_set":
 				question = {**question, "options": [(key, get_set(key)["title"],
-					{"help": str(get_set(key).get("summary") or ""), "minutes": cint(get_set(key).get("minutes")) or 3})
+					{"help": str(get_set(key).get("summary") or ""), "minutes": minutes_of(get_set(key), config)})
 					for key in remaining_sets(config, include_reference=False)]}
 			elif question["key"] == "reference_consent" and not find_reference(config):
 				continue
 			questions.append(question)
 		definition["questions"] = questions
-	titles = dict(frappe.get_all("Implementation Module", fields=["name", "module_name"], as_list=True))
-	return definition, questions_of_part(definition, config, row.part, row.part_count, titles)
+	elif row.question_set == REFERENCE_SET:
+		definition = _with_reference_card(definition, row)
+	definition = with_options(definition, row, all_options)
+	return definition, questions_of_part(definition, config, row.part, row.part_count, _titles())
+
+
+def _with_reference_card(definition, row):
+	"""The reading set with the row's reference as a card on its reference question."""
+	card = reference_card(row.reference, frappe.local.lang) if row.reference else None
+	return {**definition, "questions": [{**question, "reference": card} if question["type"] == "reference" else question
+		for question in definition["questions"]]}
+
+
+def _reference_aspects(row, all_options):
+	"""Options of the reading set's "reference" questions: the reference's modules, its industry and size."""
+	card = reference_card(row.reference, frappe.local.lang) if row.reference else None
+	return [*(card["modules"] if card else []), ("Industry", _("The industry")), ("Company size", _("The company size"))]
+
+
+register_options("reference", _reference_aspects)
+
+
+def _titles():
+	"""Block headings: a module's name; an integration is its own heading."""
+	return dict(frappe.get_all("Implementation Module", fields=["name", "module_name"], as_list=True))
 
 
 def remaining_sets(config, include_reference=True):
 	"""The sets still to ask, recommended order first. Sets only planned (not sent) count as remaining."""
 	started = set(frappe.get_all(DOCTYPE, filters={"configuration": config.name, "status": ["!=", "Planned"]},
 		pluck="question_set"))
-	keys = [key for key in ordered_keys(settings().set_order) if key not in started]
+	keys = [key for key in ordered_keys(settings().set_order) if key not in started and offered(get_set(key), config)]
 	if REFERENCE_SET in keys and not (include_reference and cint(config.reference_consent) and find_reference(config)):
 		keys.remove(REFERENCE_SET)
 	return keys
@@ -418,9 +532,14 @@ def get_followup(name, token, lang=None):
 				values[key] = value
 		for section in parts:
 			for question in section["questions"]:
-				if question["type"] == "multi" and answer_key(question["key"], section["item"]) in values:
-					key = answer_key(question["key"], section["item"])
+				key = answer_key(question["key"], section["item"])
+				if key not in values:
+					if default_value(question, config) is not None:
+						values[key] = default_value(question, config)
+				elif question["type"] in ("multi", "table"):
 					values[key] = values[key] if isinstance(values[key], list) else [values[key]]
+					if question["type"] == "table":
+						values[key] = [_table_row(one) for one in values[key]]
 		if row.ai_used:
 			values["ai_used"] = row.ai_used
 		if row.ai_tool:
@@ -431,11 +550,11 @@ def get_followup(name, token, lang=None):
 			"kickoff": row.question_set == KICKOFF,
 			"set": {"key": row.question_set, "title": str(definition.get("title") or ""),
 				"summary": str(definition.get("summary") or ""), "intro": str(definition.get("intro") or ""),
-				"minutes": cint(definition.get("minutes")) or 3},
+				"minutes": minutes_of(definition, config, row.part)},
 			"part": row.part,
 			"part_count": row.part_count,
 			"set_number": chain.index(row.question_set) + 1 if row.question_set in chain else 0,
-			"set_count": len(question_sets()),
+			"set_count": len(chain) + len(remaining_sets(config)),
 			"sections": [{"item": s["item"], "title": s["title"],
 				"questions": [render_question(q, s["item"]) for q in s["questions"]]} for s in parts],
 			"answers": values,
@@ -443,23 +562,34 @@ def get_followup(name, token, lang=None):
 		}
 
 
+def _table_row(text):
+	try:
+		row = json.loads(text) if isinstance(text, str) else None
+	except ValueError:
+		row = None
+	return row if isinstance(row, dict) else {}
+
+
 def finish_info(row, config):
 	"""What the Finish screen offers: the next part of this set, or the remaining sets (recommended first)."""
 	next_part = frappe.db.exists(DOCTYPE, {"configuration": config.name, "question_set": row.question_set,
 		"part": row.part + 1, "status": "Planned"})
 	if next_part:
-		return {"next_part": row.part + 1, "part_count": row.part_count, "sets": []}
+		definition = get_set(row.question_set)
+		return {"next_part": row.part + 1, "part_count": row.part_count, "sets": [],
+			"next_title": part_title(definition, config, row.part + 1, _titles()),
+			"next_minutes": minutes_of(definition, config, row.part + 1)}
 	sets = []
 	for key in remaining_sets(config):
 		definition = get_set(key)
 		sets.append({"key": key, "title": str(definition.get("title") or key),
-			"summary": str(definition.get("summary") or ""), "minutes": cint(definition.get("minutes")) or 3})
+			"summary": str(definition.get("summary") or ""), "minutes": minutes_of(definition, config)})
 	return {"next_part": None, "sets": sets, "complete": not sets}
 
 
 def save_followup(name, token, answers, done=False):
 	row, config = row_for(name, token, open_only=True)
-	definition, parts = sections(row, config)
+	definition, parts = sections(row, config, all_options=True)
 	posted = frappe.parse_json(answers) if isinstance(answers, str) else answers
 	rows, ai_used, ai_tool, values = clean_answers(parts, posted, row.part, require=bool(cint(done)))
 	row.set("answers", rows)
@@ -491,8 +621,14 @@ def _after_complete(row, config, definition, rows, values):
 		schedule_set(config, values["first_set"], now=False)
 		return
 	for (doctype, field), value in write_to_fields(definition, rows).items():
+		if doctype == CONFIGURATION and field in CONFIGURATION_FIELDS:
+			# The prospect corrects their own step-1 answer; the revision "Sent" (#2269) keeps the original.
+			# 0 is no correction: it would wipe a real step-1 answer.
+			if cint(value) > 0:
+				config.db_set(field, cint(value))
+			continue
 		target = config.opportunity if doctype == "Opportunity" else config.lead if doctype == "Lead" else None
-		if target and value and not frappe.db.get_value(doctype, target, field):
+		if target and value and _unset(frappe.db.get_value(doctype, target, field), doctype, field):
 			frappe.db.set_value(doctype, target, field, value)
 	if row.part < row.part_count:
 		next_part = frappe.db.get_value(DOCTYPE, {"configuration": config.name, "question_set": row.question_set,
@@ -505,6 +641,16 @@ def _after_complete(row, config, definition, rows, values):
 		schedule_set(config, remaining[0], now=False)
 	elif not frappe.db.exists(DOCTYPE, {"configuration": config.name, "status": ["in", OPEN]}):
 		complete_chain(row, config)  # only when no set is still waiting or paused
+
+
+# Values that count as not filled in: a Select without a default gets its first option on every new record, so
+# Lead.no_of_employees reads "1-10" until someone sets it (#2327). The prospect's answer replaces it, also a "1-10"
+# that Sales set by hand, since the two can't be told apart (accepted by the PM, !1503).
+UNSET = {("Lead", "no_of_employees"): {"1-10"}}
+
+
+def _unset(current, doctype, field):
+	return not current or current in UNSET.get((doctype, field), ())
 
 
 def _later(s):
@@ -535,9 +681,12 @@ def schedule_set(config, set_key, now=False):
 		for part in range(1, parts + 1):
 			new = _new_row(config, set_key, sequence, part, parts)
 			row = row or new
+		if set_key == REFERENCE_SET:
+			row.db_set("reference", find_reference(config))  # stored, so the answers are read against it later
 	s = settings()
-	if not (now and send_invite(row)):
+	if not (now and send_invite(row)) and row.status in ("Planned", "Paused"):
 		# Also when sending now was held (follow-ups paused): the scheduler picks it up later, it never gets stuck.
+		# A row that send_invite closed (e.g. Skipped, no reference left) stays as it is.
 		row.db_set("scheduled_on", _later(s))
 	return row
 
@@ -612,16 +761,27 @@ def complete_chain(row, config):
 
 
 def _send_digest(config):
-	"""Until #1793 renders it: a plain list of the answered sets for the sales contact."""
+	"""The digest (#1793) as a Comment on the Opportunity (else the Lead), next to the mails in the timeline, and
+	by mail to the sales contact."""
+	from phamos.configurator.followups import digest
+
+	# A side effect for Sales: it must never fail the prospect's last answer. Without it, the mail still goes.
+	html = ""
+	try:
+		html = digest.render(config)
+		reference = ("Opportunity", config.opportunity) if config.opportunity else ("Lead", config.lead)
+		if reference[1]:
+			frappe.get_doc({"doctype": "Comment", "comment_type": "Comment", "reference_doctype": reference[0],
+				"reference_name": reference[1], "comment_email": "Administrator",
+				"content": f"<p><b>{frappe.utils.escape_html(_('Follow-up questions: all answered'))}</b></p>{html}",
+			}).insert(ignore_permissions=True)
+	except Exception:
+		frappe.log_error(title="Configurator follow-up: digest failed", reference_doctype="Implementation Configuration",
+			reference_name=config.name)
 	recipient = config.sales_contact and frappe.db.get_value("User", config.sales_contact, "email")
 	if not recipient:
 		return
-	rows = frappe.get_all(DOCTYPE, filters={"configuration": config.name, "status": "Completed"},
-		fields=["name", "question_set", "part", "part_count", "response_hours", "ai_used"], order_by="sequence, part")
-	lines = "".join(
-		f"<li><a href=\"{get_url('/app/configurator-follow-up/' + r.name)}\">{frappe.utils.escape_html(r.question_set)}</a>"
-		f" ({r.part}/{r.part_count}) · {flt(r.response_hours, 1)} h · AI: {frappe.utils.escape_html(r.ai_used or '-')}</li>"
-		for r in rows)
+	link = get_url(f"/app/implementation-configuration/{config.name}")
 	frappe.sendmail(recipients=[recipient], subject=_("All follow-up questions answered: {0}").format(config.name),
-		message=f"<p>{frappe.utils.escape_html(config.company_name or config.contact_name or config.name)}</p><ul>{lines}</ul>",
+		message=f'{html}<p><a href="{link}">{frappe.utils.escape_html(config.name)}</a></p>',
 		reference_doctype="Implementation Configuration", reference_name=config.name)

@@ -10,15 +10,27 @@ import {
 	clampZoom,
 	fillHeightTile,
 	fitTile,
+	fitZoom,
 	follow,
 	panBounds,
 	rubber,
+	TILE_STEPS,
+	ZOOM_FLOOR,
+	ZOOM_MIN,
 	zoomAround,
 } from "../utils/ophiceView.js"
+import { visibleRect } from "../utils/cardInsets.js"
 
 const DRAG_THRESHOLD = 4
 const WHEEL_SETTLE_MS = 150
-const FOLLOW_SHARE = 0.2
+// Following my chip, as shares of the visible part: from LOOK_AHEAD_SHARE off an edge on the map
+// glides along, so I see where I am heading; closer than EDGE_SHARE the chip never gets.
+const LOOK_AHEAD_SHARE = 0.4
+const EDGE_SHARE = 0.2
+// How much of the way to the look-ahead the map glides in one frame (1/60 s): soft, so it does not
+// jump on my first step after zooming or looking around by hand.
+const GLIDE = 0.25
+const FRAME = 1 / 60
 
 function prefersReducedMotion() {
 	return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
@@ -32,13 +44,32 @@ function prefersReducedMotion() {
  * @param {string} options.storageKey  this browser remembers the zoom under it
  * @param {() => number} [options.startZoom]  the map editor's starting zoom, when nothing is stored
  * @param {number} [options.pad]  room around the map (px)
- * @param {number} [options.minTile]
+ * @param {number} [options.minTile]  the smallest tile at zoom 1 and above
+ * @param {number} [options.floorTile]  the smallest tile when zoomed out below 1 (fitWorld)
  * @param {boolean} [options.overscroll]  the view may go past the map's edges, up to half its size,
  *   so any point (my chip) can sit in the middle (the mini map, #2155)
- * @param {boolean} [options.fillHeight]  the map is always as tall as the view, or taller when
- *   zoomed: no dark band above or below it, however the window is sized (the big map)
+ * @param {boolean} [options.fillHeight]  at zoom 1 the map is as tall as the view: no dark band
+ *   above or below it, however the window is sized (the big map)
+ * @param {boolean} [options.fitWorld]  zooming out goes below 1, until the whole map fits the view
+ *   (the big map, #2431)
+ * @param {() => ({left,right,top,bottom}|null)} [options.insets]  what cards cover at the view's
+ *   sides (#2449): centring, following my chip and the zoom buttons use the visible part. Read at
+ *   each use, so a card opening or closing never moves the map. Pan bounds stay the whole view.
  */
-export function useMapCamera({ view: viewSource, grid, image, storageKey, startZoom = () => 1, pad = 16, minTile = 4, overscroll = false, fillHeight = false }) {
+export function useMapCamera({
+	view: viewSource,
+	grid,
+	image,
+	storageKey,
+	startZoom = () => 1,
+	pad = 16,
+	minTile = 4,
+	floorTile = minTile,
+	overscroll = false,
+	fillHeight = false,
+	fitWorld = false,
+	insets = () => null,
+}) {
 	// The view's size: a reactive object, or a function returning one (a derived size).
 	const view = {
 		get width() {
@@ -48,7 +79,9 @@ export function useMapCamera({ view: viewSource, grid, image, storageKey, startZ
 			return (typeof viewSource === "function" ? viewSource() : viewSource)?.height || 0
 		},
 	}
-	const zoom = ref(stored() ?? clampZoom(startZoom()))
+	// The zoom asked for (wheel, pinch, buttons, or remembered); `zoom` is what is drawn: never below
+	// the whole map fitting the window, which moves with the window's size.
+	const chosen = ref(stored() ?? clampZoom(startZoom()))
 	const pan = reactive({ x: 0, y: 0 })
 	// Past the edge (the bounce), on top of the clamped pan.
 	const over = reactive({ x: 0, y: 0 })
@@ -62,14 +95,15 @@ export function useMapCamera({ view: viewSource, grid, image, storageKey, startZ
 	function stored() {
 		try {
 			const value = parseFloat(localStorage.getItem(storageKey))
-			return Number.isFinite(value) ? clampZoom(value) : null
+			// Kept down to the floor, not to today's minimum: the window may be another size next time.
+			return Number.isFinite(value) ? clampZoom(value, ZOOM_FLOOR) : null
 		} catch {
 			return null
 		}
 	}
 	function remember() {
 		try {
-			localStorage.setItem(storageKey, String(zoom.value))
+			localStorage.setItem(storageKey, String(chosen.value))
 		} catch {
 			// private window: the zoom lasts until the reload
 		}
@@ -80,7 +114,15 @@ export function useMapCamera({ view: viewSource, grid, image, storageKey, startZ
 		const { cols, rows } = grid()
 		return fitTile(view.width, view.height, cols, rows, pad, minTile)
 	})
-	const tile = computed(() => (baseTile.value ? Math.max(minTile, Math.round(baseTile.value * zoom.value * 100) / 100) : 0))
+	const minZoom = computed(() =>
+		fitWorld ? fitZoom(view.width, view.height, canvas.value.w, canvas.value.h, baseTile.value, pad) : ZOOM_MIN
+	)
+	const zoom = computed(() => clampZoom(chosen.value, minZoom.value))
+	const tile = computed(() =>
+		baseTile.value
+			? Math.max(zoom.value < ZOOM_MIN ? floorTile : minTile, Math.round(baseTile.value * zoom.value * TILE_STEPS) / TILE_STEPS)
+			: 0
+	)
 	const canvas = computed(() => {
 		const { cols, rows } = grid()
 		return canvasRect(cols, rows, image())
@@ -106,10 +148,22 @@ export function useMapCamera({ view: viewSource, grid, image, storageKey, startZ
 		pan.y = clamp(pan.y, bounds.value.y)
 	}
 
-	/** Put the grid point (tiles) in the middle of the view. */
+	/** The part of the view no card covers (#2449). */
+	function visible() {
+		return visibleRect(view, insets())
+	}
+
+	/** The middle of the visible part: centring and the zoom buttons aim there. */
+	function middle() {
+		const part = visible()
+		return { x: part.left + part.width / 2, y: part.top + part.height / 2 }
+	}
+
+	/** Put the grid point (tiles) in the middle of the visible part of the view. */
 	function centerOn(x, y) {
-		pan.x = view.width / 2 - (x - canvas.value.x) * tile.value
-		pan.y = view.height / 2 - (y - canvas.value.y) * tile.value
+		const aim = middle()
+		pan.x = aim.x - (x - canvas.value.x) * tile.value
+		pan.y = aim.y - (y - canvas.value.y) * tile.value
 		clampPan()
 	}
 
@@ -118,15 +172,17 @@ export function useMapCamera({ view: viewSource, grid, image, storageKey, startZ
 		return { x: pan.x + origin.value.x + x * tile.value, y: pan.y + origin.value.y + y * tile.value }
 	}
 
-	function setZoom(value, point = { x: view.width / 2, y: view.height / 2 }) {
-		const next = clampZoom(value)
+	function setZoom(value, point = middle()) {
+		const next = clampZoom(value, minZoom.value)
 		if (next === zoom.value || !tile.value) {
-			zoom.value = next
+			chosen.value = next
 			remember()
 			return
 		}
 		const oldTile = tile.value
-		zoom.value = next
+		// Still springing back from an edge: the map would glide to its new place, not zoom there.
+		springing.value = false
+		chosen.value = next
 		remember()
 		const newTile = tile.value
 		pan.x = zoomAround(pan.x, oldTile, newTile, point.x)
@@ -134,6 +190,7 @@ export function useMapCamera({ view: viewSource, grid, image, storageKey, startZ
 		clampPan()
 	}
 
+	/** The zoom buttons: whole percents. */
 	function zoomBy(factor, point) {
 		setZoom(Math.round(zoom.value * factor * 100) / 100, point)
 	}
@@ -241,9 +298,9 @@ export function useMapCamera({ view: viewSource, grid, image, storageKey, startZ
 			if (!pinch.ids.includes(event.pointerId)) return
 			const { dist, mid } = twoFingers(pinch.box, pinch.ids)
 			// The map under the fingers moves with them, then zooms around their middle. The zoom
-			// counts from the start, not step by step: small steps would round away.
+			// counts from the start, so it always matches how far apart the fingers are.
 			panBy(mid.x - pinch.mid.x, mid.y - pinch.mid.y)
-			setZoom(Math.round(pinch.zoom * (dist / pinch.dist) * 100) / 100, mid)
+			setZoom(pinch.zoom * (dist / pinch.dist), mid)
 			pinch.mid = mid
 			return
 		}
@@ -304,7 +361,8 @@ export function useMapCamera({ view: viewSource, grid, image, storageKey, startZ
 			const box = event.currentTarget.getBoundingClientRect()
 			// A mouse notch (~100) is about ×1.3; a trackpad pinch sends many small steps.
 			const delta = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY
-			zoomBy(Math.exp(-delta * 0.0025), { x: event.clientX - box.left, y: event.clientY - box.top })
+			// Not rounded: at whole percents the small steps did nothing or came as jumps.
+			setZoom(zoom.value * Math.exp(-delta * 0.0025), { x: event.clientX - box.left, y: event.clientY - box.top })
 			return
 		}
 		const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? view.height : 1
@@ -318,13 +376,26 @@ export function useMapCamera({ view: viewSource, grid, image, storageKey, startZ
 		wheelTimer = setTimeout(springBack, WHEEL_SETTLE_MS)
 	}
 
-	/** My chip moved: keep it inside the view, unless I am looking around by hand. */
-	function followChip(x, y, { resume = true } = {}) {
+	/** The next pan on one axis: at once out of the edge, softly towards the look-ahead. */
+	function glide(from, target, length, share) {
+		const held = follow(from, target, length, length * EDGE_SHARE)
+		const ahead = follow(from, target, length, length * LOOK_AHEAD_SHARE)
+		return held + (ahead - held) * share
+	}
+
+	/**
+	 * My chip moved: keep it inside the view, unless I am looking around by hand. `dt`: the seconds
+	 * since the last step. After a long frame my chip has moved further, so the map does too;
+	 * otherwise my chip jitters against the window.
+	 */
+	function followChip(x, y, { resume = true, dt = FRAME } = {}) {
 		if (resume) followPaused.value = false
 		if (followPaused.value || dragging.value || !tile.value) return
 		const at = toView(x + 0.5, y + 0.5)
-		pan.x = follow(pan.x, at.x, view.width, view.width * FOLLOW_SHARE)
-		pan.y = follow(pan.y, at.y, view.height, view.height * FOLLOW_SHARE)
+		const part = visible()
+		const share = 1 - (1 - GLIDE) ** (dt / FRAME)
+		pan.x = glide(pan.x, at.x - part.left, part.width, share)
+		pan.y = glide(pan.y, at.y - part.top, part.height, share)
 		clampPan()
 	}
 
@@ -348,6 +419,7 @@ export function useMapCamera({ view: viewSource, grid, image, storageKey, startZ
 
 	return {
 		zoom,
+		minZoom,
 		tile,
 		baseTile,
 		pan,
@@ -361,6 +433,7 @@ export function useMapCamera({ view: viewSource, grid, image, storageKey, startZ
 		setZoom,
 		zoomBy,
 		centerOn,
+		visible,
 		toView,
 		place,
 		fit,

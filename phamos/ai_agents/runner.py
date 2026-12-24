@@ -14,7 +14,7 @@ from frappe import _
 from frappe.utils import now_datetime
 
 from phamos.ai_agents import conditions, locks
-from phamos.ai_agents.context import ERROR, FAILED, PASSED, SKIPPED, UNCERTAIN, AgentContext
+from phamos.ai_agents.context import ERROR, FAILED, PASSED, SKIPPED, UNCERTAIN, AgentContext, RunStopped
 from phamos.ai_agents.registry import load_handler_module
 
 PHASES = ("Extract", "Identify", "Classify", "Enrich", "Decide", "Act")
@@ -105,7 +105,7 @@ def execute(run_name, commit=True):
 	but keeps the run with its error.
 	"""
 	run = frappe.get_doc(RUN_DOCTYPE, run_name)
-	previous_user = frappe.session.user
+	previous_user, previous_lang = frappe.session.user, frappe.local.lang
 	started = time.monotonic()
 	frappe.db.savepoint("ai_agent_run")
 	try:
@@ -115,11 +115,24 @@ def execute(run_name, commit=True):
 		module = load_handler_module(agent.handler_module)
 		ctx = AgentContext(run=run, agent=agent, doc=doc, mode=run.mode or "Fill Empty")
 		_set_party(ctx, module)
+		if hasattr(module, "prepare"):
+			module.prepare(ctx)  # e.g. the language the agent writes in (#2231)
 		run.db_set({"status": "Running", "started_at": now_datetime()})
 		_run_phases(ctx, module)
 		if hasattr(module, "finalize"):
 			module.finalize(ctx)
 		_finish(run, ctx, "Completed", started)
+	except RunStopped as e:
+		frappe.db.rollback(save_point="ai_agent_run")
+		run.reload()
+		run.db_set(
+			{
+				"status": "Completed",
+				"summary": str(e)[:140],
+				"finished_at": now_datetime(),
+				"duration": round(time.monotonic() - started, 2),
+			}
+		)
 	except Exception as e:
 		frappe.db.rollback(save_point="ai_agent_run")
 		frappe.log_error(title=_("AI agent run {0} failed").format(run_name), message=frappe.get_traceback())
@@ -138,6 +151,7 @@ def execute(run_name, commit=True):
 		phriend_events.ai_run_failed(run)
 	finally:
 		frappe.set_user(previous_user)
+		frappe.local.lang = previous_lang
 		locks.release(run.reference_doctype, run.reference_name)
 		if commit:
 			frappe.db.commit()
@@ -224,6 +238,8 @@ def _run_phases(ctx, module):
 				continue
 			try:
 				result = handler(ctx, skill)
+			except RunStopped:
+				raise
 			except Exception as e:
 				frappe.log_error(title=_("AI skill {0} failed").format(skill.name), message=frappe.get_traceback())
 				result = None

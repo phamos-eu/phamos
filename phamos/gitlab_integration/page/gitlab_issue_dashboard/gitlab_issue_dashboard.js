@@ -43,6 +43,8 @@ class GitLabIssueDashboard {
         this.$resetBtn = root.find("#gid-reset-filters");
         this.$leadTimeKpis = root.find("#lead-time-kpis");
         this.$touchTimeKpis = root.find("#touch-time-kpis");
+        this.$timePerTicketKpis = root.find("#time-per-ticket-kpis");
+        this.$timePerTicketChart = root.find("#time-per-ticket-chart");
         this.$cycleTimeKpis = root.find("#cycle-time-kpis");
         this.$agingKpis = root.find("#aging-kpis");
         this.$agingProjectKpis = root.find("#aging-project-kpis");
@@ -70,6 +72,13 @@ class GitLabIssueDashboard {
             const index = this.getChartClickIndex(e);
             if (index !== null) this.handleLifetimeChartSelect({ index });
         });
+        this.$timePerTicketChart[0].addEventListener("click", (e) => {
+            const index = this.getChartClickIndex(e);
+            if (index === null) return;
+            const counts = (this.timePerTicket && this.timePerTicket.counts) || [];
+            if (!counts[index]) return;
+            this.showTimePerTicketDialog(index);
+        });
 
         this.applyThemeClass();
     }
@@ -92,6 +101,7 @@ class GitLabIssueDashboard {
                 this.renderAgingChart();
                 this.renderFlowChart();
                 this.renderLifetimeTicketsChart();
+                this.renderTimePerTicketChart();
             }
         });
 
@@ -371,6 +381,123 @@ class GitLabIssueDashboard {
         }
     }
 
+    async loadTimePerTicket() {
+        const { projects, issue_scope, exact_from_date, exact_to_date } = this.getFilterContext();
+        try {
+            const response = await frappe.call({
+                method: "phamos.gitlab_integration.page.gitlab_issue_dashboard.time_per_ticket_chart.get_time_per_ticket",
+                args: {
+                    projects,
+                    issue_scope,
+                    from_date: exact_from_date,
+                    to_date: exact_to_date,
+                },
+            });
+            this.timePerTicket = response.message || {};
+        } catch (error) {
+            this.timePerTicket = {};
+            console.error(error);
+        }
+        this.renderTimePerTicketChart();
+    }
+
+    renderTimePerTicketChart() {
+        this.destroyChart(this.timePerTicketChart);
+        this.timePerTicketChart = null;
+        this.$timePerTicketChart.empty();
+
+        const data = this.timePerTicket || {};
+        const counts = data.counts || [];
+        const hoursText = (value) => (value == null ? __("—") : value);
+        this.$timePerTicketKpis.html(`
+            <div class="gid-kpi gid-clickable" data-drill="time-per-ticket-all"><small>${__("Tickets")}</small><strong>${data.count || 0}</strong></div>
+            <div class="gid-kpi"><small>${__("Median hours")}</small><strong>${hoursText(data.median)}</strong></div>
+            <div class="gid-kpi"><small>${__("Average hours")}</small><strong>${hoursText(data.average)}</strong></div>
+        `);
+        this.$timePerTicketKpis.off("click", "[data-drill='time-per-ticket-all']").on("click", "[data-drill='time-per-ticket-all']", () => {
+            this.showTimePerTicketDialog(null);
+        });
+
+        if (!counts.some((count) => count)) {
+            this.$timePerTicketChart.html(`<p class="text-muted">${__("No data found for selected filters.")}</p>`);
+            return;
+        }
+
+        this.timePerTicketChart = new frappe.Chart(this.$timePerTicketChart[0], {
+            title: __("Hours per closed ticket"),
+            data: {
+                labels: data.labels || [],
+                datasets: [{ name: __("Tickets"), values: counts }],
+            },
+            type: "bar",
+            height: 300,
+            isNavigable: 1,
+            colors: [this.getChartColors("flow")[0]],
+        });
+    }
+
+    showTimePerTicketDialog(bucket) {
+        const data = this.timePerTicket || {};
+        const tickets = data.tickets || [];
+        const labels = data.labels || [];
+        const shown = bucket == null ? tickets : tickets.filter((row) => row.bucket === bucket);
+        const title = bucket == null
+            ? __("Time per Ticket")
+            : __("Time per Ticket: {0} hours", [labels[bucket] || ""]);
+
+        const rows = shown.map((row) => {
+            const issueLabel = frappe.utils.escape_html(row.issue_id || "—");
+            const issueCell = row.issue_url
+                ? `<a class="gid-ticket-link" href="${frappe.utils.escape_html(row.issue_url)}" target="_blank" rel="noopener noreferrer" title="${__("Open in GitLab")}">${issueLabel}</a>`
+                : issueLabel;
+            const ticketTitle = frappe.utils.escape_html(row.title || "");
+            const project = frappe.utils.escape_html(this.getProjectTitle(row.gitlab_project) || "");
+            const hours = row.hours == null ? "—" : Number(row.hours).toFixed(2);
+            const bucketLabel = frappe.utils.escape_html(labels[row.bucket] || "");
+            return `
+                <tr>
+                    <td>${issueCell}</td>
+                    <td>${ticketTitle}</td>
+                    <td>${project}</td>
+                    <td class="text-right">${hours}</td>
+                    <td>${bucketLabel}</td>
+                </tr>
+            `;
+        }).join("");
+
+        const body = shown.length
+            ? `
+                <div class="gid-table-wrap" style="max-height: 420px; overflow: auto;">
+                    <table class="table table-bordered table-hover">
+                        <thead>
+                            <tr>
+                                <th>${__("Ticket")}</th>
+                                <th>${__("Title")}</th>
+                                <th>${__("Project")}</th>
+                                <th class="text-right">${__("Hours")}</th>
+                                <th>${__("Bucket")}</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rows}</tbody>
+                    </table>
+                </div>
+            `
+            : `<p class="text-muted">${__("No data found for selected filters.")}</p>`;
+
+        const dialog = new frappe.ui.Dialog({
+            title,
+            size: "extra-large",
+            fields: [{ fieldtype: "HTML", fieldname: "tickets" }],
+        });
+        const $wrapper = dialog.fields_dict.tickets.$wrapper;
+        $wrapper.html(body);
+        $wrapper.find("a.gid-ticket-link").on("click", (e) => {
+            e.preventDefault();
+            window.open(e.currentTarget.href, "_blank", "noopener");
+        });
+        dialog.show();
+    }
+
     async loadData() {
         try {
             frappe.dom.freeze(__("Loading dashboard..."));
@@ -414,6 +541,7 @@ class GitLabIssueDashboard {
             this.renderAgingChart();
             this.renderFlowChart();
             this.renderFlowTable();
+            await this.loadTimePerTicket();
         } catch (error) {
             frappe.msgprint({
                 title: __("Dashboard Error"),

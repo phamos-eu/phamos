@@ -206,11 +206,16 @@ jobs:
         echo "Running KR tests..."
         bench --site test.localhost run-tests --app phamos --module phamos.okr_addon.doctype.kr.test_kr
 
-        echo "Running OKR Team tests..."
-        bench --site test.localhost run-tests --app phamos --module phamos.okr_addon.doctype.okr_team.test_okr_team
+        echo "Running OKR Review tests..."
+        bench --site test.localhost run-tests --app phamos --module phamos.okr_addon.page.okr_review.test_okr_review
 
         echo "Running Marketing (events, attendees, tickets) tests..."
         for module in test_marketing_attendee test_marketing_crm test_marketing_ticketing test_marketing_billing test_marketing_patches test_web_profile_events test_web_page_editing test_personal_ideas test_idea_import; do
+          bench --site test.localhost run-tests --app phamos --module phamos.tests.$module
+        done
+
+        echo "Running My Calendar tests..."
+        for module in test_shared_calendar test_calendar_edit test_calendar_access test_people_calendars test_group_calendars test_fake_sogo test_mailcow_sync_event; do
           bench --site test.localhost run-tests --app phamos --module phamos.tests.$module
         done
 
@@ -219,8 +224,16 @@ jobs:
           bench --site test.localhost run-tests --app phamos --module phamos.tests.$module
         done
 
+        echo "Running calendar endpoint tests..."
+        bench --site test.localhost run-tests --app phamos --module phamos.tests.test_calendar_endpoints
+
         echo "Running Ophice tests..."
         bench --site test.localhost run-tests --app phamos --module phamos.tests.test_ophice
+        bench --site test.localhost run-tests --app phamos --module phamos.ophice.doctype.ophice_space.test_ophice_space
+        bench --site test.localhost run-tests --app phamos --module phamos.ophice.doctype.ophice_space.test_ophice_space_building
+        bench --site test.localhost run-tests --app phamos --module phamos.ophice.doctype.ophice_space_request.test_ophice_space_request
+        bench --site test.localhost run-tests --app phamos --module phamos.ophice.doctype.ophice_space.test_ophice_dates
+        bench --site test.localhost run-tests --app phamos --module phamos.ophice.doctype.ophice_space.test_ophice_space_background
 
         echo "All tests completed successfully!"
       env:

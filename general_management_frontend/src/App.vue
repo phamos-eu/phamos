@@ -48,6 +48,13 @@ const baseNavItems = [
 		icon: "file-text",
 		match: ["Contracts"],
 	},
+	// The cockpit's chat: one Raven channel for the cockpit
+	{
+		name: "Chat",
+		label: "Chat",
+		icon: "message-circle",
+		match: ["Chat"],
+	},
 	{
 		name: "ChecklistsHome",
 		label: "Checklists",
@@ -79,6 +86,7 @@ const pageTitle = computed(() => {
 	if (route.name === "IssueAssistant") return "Issue Assistant"
 	if (route.name === "Appointments") return "Appointments"
 	if (route.name === "Contracts") return "Contracts"
+	if (route.name === "Chat") return "Chat"
 	if (route.name === "Tasks" || route.name === "TasksGantt" || route.name === "TaskDetail") {
 		return "Tasks"
 	}
@@ -90,6 +98,7 @@ const pageSubtitle = computed(() => {
 	if (route.name === "IssueAssistant") return "What the assistant learns from corrections"
 	if (route.name === "Appointments") return "Company-wide appointments, sent as calendar invites"
 	if (route.name === "Contracts") return "AVVs, NDAs and other contracts"
+	if (route.name === "Chat") return "The General Management chat in Raven"
 	if (route.name === "TasksGantt" || route.name === "TaskDetail") {
 		return "General Management department tasks"
 	}
