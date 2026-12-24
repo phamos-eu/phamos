@@ -157,7 +157,10 @@ def _receipt_with_pdf(
 		}
 	)
 	receipt.insert(ignore_permissions=ignore_permissions)
-	save_file(_safe_filename(pdf_name, ".pdf"), pdf_content, DOCTYPE, receipt.name, is_private=1)
+	file = save_file(_safe_filename(pdf_name, ".pdf"), pdf_content, DOCTYPE, receipt.name, is_private=1)
+	# Frappe lets a File's owner delete it or make it public at any time, and an employee's receipt
+	# must stay as it was handed in (#2298).
+	file.db_set("owner", "Administrator", update_modified=False)
 
 	from phamos.phamos.doctype.accounting_receipt.accounting_receipt import _sync_attachment_field
 

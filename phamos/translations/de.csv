@@ -5204,6 +5204,7 @@ My receipt,Mein Beleg
 In the Accounting Cockpit,Im Accounting Cockpit
 {0} revoked the receipt.,{0} hat den Beleg zurückgezogen.
 Only accounting and the employee can join the chat of a receipt.,Nur die Buchhaltung und die einreichende Person können dem Chat eines Belegs beitreten.
+The chat of a receipt is private and stays with its receipt.,Der Chat eines Belegs ist privat und bleibt bei seinem Beleg.,
 No chat about this receipt yet.,Zu diesem Beleg gibt es noch keinen Chat.
 Only accounting and the employee are in it. Messages also show up in Raven.,Nur die Buchhaltung und die einreichende Person sind darin. Die Nachrichten erscheinen auch in Raven.
 Start a Raven chat about this receipt,Raven-Chat zu diesem Beleg starten
