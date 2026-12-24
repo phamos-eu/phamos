@@ -3439,7 +3439,8 @@ const groupCalendars = ref({})
 const calendarGroup = ref(null)
 const calendarsShown = computed(() => [calendarGroup.value, ...(calendarPeople.value || [])].filter(Boolean).slice(0, MAX_PEOPLE))
 // Under the fog only what I have cleared, and nothing of what I fly over: it stays to be discovered.
-const seesGround = (x, y) => !foggy.value || fog.isClear(x, y)
+// Also while the map shows all of itself for me to pick the spot of my space: so not `foggy`.
+const seesGround = (x, y) => !fog.active.value || fog.isClear(x, y)
 const spacesWithMenu = computed(() =>
 	placingPin.value || placingFlag.value ? [] : namedSpaces(shownSpaces.value, groupCalendars.value, seesGround)
 )
