@@ -34,6 +34,16 @@ describe("the ToDo piles on the map (#2498)", () => {
 		expect(count(await render([space("ben")]), "pile-box")).toBe(0)
 	})
 
+	it("shows on each stack all ToDos of its kind, also those that are in the boxes", async () => {
+		const html = await render([space("anna")])
+		const lids = [...html.matchAll(/class="ophice-pile__lid[^"]*"[^>]*>([^<]*)</g)].map((m) => m[1].trim())
+		expect(lids).toEqual(["930", "30", "5", "1,780"])
+		// Nothing of "All others" lies on the pile, but it is not empty.
+		expect(html).not.toContain("ophice-pile__lid--empty")
+		expect(html.match(/ophice-pile__edges/g)).toHaveLength(3)
+		expect((await render([space("ben")])).match(/ophice-pile__lid--empty/g)).toHaveLength(3)
+	})
+
 	it("says on hover what a number means, with all ToDos of the group", async () => {
 		expect(await render([space("anna")])).toContain('title="Overdue: 930 of 2,745 open ToDos"')
 	})

@@ -1,8 +1,8 @@
 <template>
 	<!--
 		The ToDo piles in the personal spaces (#2498): how much work lies with whom, to look at only.
-		Four stacks by urgency with at most 99 ToDos, the rest in boxes, each size in its own colour.
-		Numbers only, no texts. The server decides whose numbers I get (Ophice Settings).
+		Four stacks by urgency: the number on top is all of them, at most 99 ToDos lie below it, the
+		rest is in the boxes, each size in its own colour. Numbers only, no texts. The server decides whose numbers I get (Ophice Settings).
 	-->
 	<div class="pointer-events-none absolute inset-0" data-testid="pile-layer">
 		<div
@@ -18,8 +18,11 @@
 				<!-- The numbers' meaning on hover. A press still pans the map, a right click still walks. -->
 				<div v-for="column in pile.columns" :key="column.key" class="ophice-pile__stack pointer-events-auto" :title="titleOf(column, pile)">
 					<span v-if="pile.labelled" class="ophice-pile__label">{{ LABELS[column.key] }}</span>
-					<span class="ophice-pile__lid tabular-nums" :class="{ 'ophice-pile__lid--empty': !column.count, 'ophice-pile__lid--late': column.key === 'late' && column.count }">
-						{{ column.count || "" }}
+					<span
+						class="ophice-pile__lid tabular-nums"
+						:class="{ 'ophice-pile__lid--empty': !column.all, 'ophice-pile__lid--late': column.key === 'late' && column.all, 'ophice-pile__lid--alone': !column.count }"
+					>
+						{{ column.all ? number(column.all) : "" }}
 					</span>
 					<span v-if="column.count" class="ophice-pile__edges" :style="{ height: `${column.height}px` }" />
 				</div>
@@ -175,8 +178,11 @@ watch(
 }
 .ophice-pile__lid--empty {
 	border-style: dashed;
-	border-radius: 3px;
 	background: transparent;
+}
+/* Nothing lies below: there is none, or all of them are in the boxes. */
+.ophice-pile__lid--alone {
+	border-radius: 3px;
 }
 .ophice-pile__edges {
 	display: block;
