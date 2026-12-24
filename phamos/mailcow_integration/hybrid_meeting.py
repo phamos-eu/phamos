@@ -1,5 +1,5 @@
 from __future__ import annotations
-import hmac, hashlib, json, base64
+import hmac, hashlib, json, base64, re
 from datetime import datetime, timedelta, timezone
 from email.utils import getaddresses
 from typing import List, Dict, Tuple
@@ -179,13 +179,13 @@ def _sogo_put(uid: str, subject: str, start_iso: str, end_iso: str, description:
         organizer_email = None
     ics = _ics(uid, subject, start_iso, end_iso, description, location, seq=seq, status=status, organizer=organizer_email)
     # Delegate to client, which sets headers and auth correctly
-    _put_ics(uid, ics, acting_user_id=owner)
+    _put_ics(uid, ics, acting_user_id=owner, create_only=True)
 
 
 def _sogo_delete(uid: str, organizer_user: str | None = None):
     # Reuse client helper for delete as well
     try:
-        _delete_ics(uid)
+        _delete_ics(uid, acting_user_id=organizer_user)
     except Exception:
         # client helper already logs; keep non-fatal
         pass
@@ -257,6 +257,23 @@ def _inject_select_links_table(body_html: str, proposals: List[Dict]) -> str:
     return body_html + sep + table_html(proposals)
 
 
+# As the dialog sends it ("2026-12-24 10:00:00"), or with "T", without seconds, or a date alone.
+MOMENT = re.compile(r"\d{4}-\d\d-\d\d([ T]([01]\d|2[0-3]):\d\d(:\d\d(\.\d{1,6})?)?)?")
+
+
+def _moment(value) -> datetime | None:
+    """A proposal's start or end, None if it can't be read. Stricter than the ISO parser of `_ics`:
+    the Event refuses an offset, "24:00" or a week date, and by then SOGo has the entry already."""
+    import dateutil.parser
+
+    if not isinstance(value, str) or not MOMENT.fullmatch(value):
+        return None
+    try:
+        return dateutil.parser.isoparse(value)
+    except ValueError:  # 30 February
+        return None
+
+
 @frappe.whitelist()
 def create_proposals_and_send_email(payload: str):
     """Create one Tentative Event per proposal (ERPNext + SOGo), then send an email with selection links.
@@ -269,6 +286,15 @@ def create_proposals_and_send_email(payload: str):
     proposals: List[Dict] = data.get("proposals") or []
     if not proposals:
         frappe.throw("No proposals provided")
+    # Checked before the first one is written to SOGo
+    if not isinstance(proposals, list) or not all(
+        isinstance(p, dict) and p.get("start") and p.get("end") for p in proposals
+    ):
+        frappe.throw(frappe._("Every proposal needs a start and an end."))
+    for number, proposal in enumerate(proposals, 1):
+        start, end = _moment(proposal["start"]), _moment(proposal["end"])
+        if not start or not end or end < start:
+            frappe.throw(frappe._("Please check the start and end of proposal {0}.").format(number))
     recipients = (data.get("recipients") or "").strip()
     if not recipients:
         frappe.throw("Recipients required")
@@ -323,7 +349,11 @@ def create_proposals_and_send_email(payload: str):
             "custom_attendees_to": recipients,  # Optional attendees
             "custom_attendees_cc": data.get("cc") or "",  # Optional attendees
             "custom_attendees_bcc": data.get("bcc") or "",  # Optional attendees (hidden)
-        }).insert(ignore_permissions=True)
+        })
+        # The tentative SOGo entry was written above without attendees; pushing this Event now
+        # would replace it with attendees for every proposal. The confirmation pushes the chosen one.
+        ev.flags.skip_mailcow_push = True
+        ev.insert(ignore_permissions=True)
         created_events.append(ev.name)
 
         # Format strings for email link labels

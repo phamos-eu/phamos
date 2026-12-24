@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { parsePlace, placeOf, placeStyle } from "./windowPlace.js"
+import { parsePlace, parseSize, placeOf, placeStyle, sizeStyle } from "./windowPlace.js"
 
 const room = { width: 1000, height: 800 }
 
@@ -17,6 +17,12 @@ describe("a card one can drag", () => {
 			right: "max(4px, min(36px, 100% - 68px))",
 			top: "max(4px, min(20px, 100% - 304px))",
 		})
+	})
+
+	it("has a size of its own when it can be resized, never bigger than the map (#2481)", () => {
+		expect(sizeStyle({ width: 940, height: 600 })).toEqual({ width: "min(940px, 100% - 8px)", height: "min(600px, 100% - 8px)" })
+		expect(parseSize('{"width":500,"height":400,"more":1}')).toEqual({ width: 500, height: 400 })
+		for (const text of [null, "", "nope", "{}", '{"width":-1,"height":4}', '{"width":"1px"}']) expect(parseSize(text)).toBe(null)
 	})
 
 	it("ignores anything else that was stored", () => {

@@ -38,6 +38,8 @@ from frappe.utils import add_to_date, escape_html, flt, get_datetime, now_dateti
 
 from phamos.api import ophice_shapes as shapes
 from phamos.api import ophice_access as access
+from phamos.api import calendar_access
+from phamos.api import group_calendars
 from phamos.api import ophice_dates
 from phamos.api import ophice_spaces
 from phamos.cockpits.settings import COCKPITS as _COCKPITS
@@ -680,6 +682,7 @@ def get_space(view=None):
 	_touch(user)
 	rect = _parse_view(view) or _regions_around(position["x"], position["y"], position["x"], position["y"])
 	_store_view(user, rect)
+	calendars = calendar_access.shows_colleagues_calendars()
 	return {
 		"cols": _cols(),
 		"rows": _rows(),
@@ -714,6 +717,10 @@ def get_space(view=None):
 		"auto_cockpit": _auto_cockpit(user),
 		# Whether the timer's menu reminds me of my timer (#2494).
 		"timer_reminders": _timer_reminders(user),
+		# Whether I can see calendars of colleagues here (#2481).
+		"calendars": calendars,
+		# The teams and departments with a calendar (#2482), for their spaces.
+		"group_calendars": group_calendars.by_record() if calendars else {},
 		# The pause after a stop before an encounter opens, in ms (#2303).
 		"encounter_delay": _encounter_delay(),
 		# Whether guests see my name and photo (#2443).

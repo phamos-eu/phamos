@@ -17,6 +17,7 @@ from frappe.tests.utils import FrappeTestCase
 from phamos.api import personal_leave
 from phamos.mailcow_integration.caldav import client
 from phamos.phamos.hr import sick_leave
+from phamos.tests.test_mailcow_sync_event import _ensure_status_field, _ensure_user
 from phamos.tests.test_personal_checkin import _ensure_employee
 
 ME = "sl-me@example.com"
@@ -24,16 +25,6 @@ COLLEAGUE = "sl-colleague@example.com"
 SICK = "SL Test Sick"
 CHILD_SICK = "SL Test Child Sick"
 OTHER = "SL Test Unpaid"
-
-
-def _ensure_user(email):
-	"""version-15 has no test_mailcow_sync_event; same helper: a user with the Employee role."""
-	if not frappe.db.exists("User", email):
-		frappe.get_doc(
-			{"doctype": "User", "email": email, "first_name": email.split("@")[0], "send_welcome_email": 0}
-		).insert(ignore_permissions=True)
-	if "Employee" not in frappe.get_roles(email):
-		frappe.get_doc("User", email).add_roles("Employee")
 
 
 def _response(status):
@@ -46,6 +37,7 @@ class TestSickLeave(FrappeTestCase):
 		frappe.set_user("Administrator")
 		for user in (ME, COLLEAGUE):
 			_ensure_user(user)
+		_ensure_status_field()
 		self.me = _ensure_employee(ME)
 		self.colleague = _ensure_employee(COLLEAGUE)
 		holiday_list = frappe.get_doc(
@@ -67,6 +59,7 @@ class TestSickLeave(FrappeTestCase):
 		frappe.db.set_single_value("HR Settings", "restrict_backdated_leave_application", 0)
 		for patcher in (
 			patch.object(client.requests, "put", MagicMock(return_value=_response(201))),
+			patch.object(client.requests, "get", MagicMock(return_value=_response(404))),
 			patch.object(client.requests, "delete", MagicMock(return_value=_response(204))),
 			patch.object(client, "settings", lambda: SimpleNamespace(base_url="https://mail.example.com")),
 			patch.object(client, "dav_password", lambda email: "pw"),
