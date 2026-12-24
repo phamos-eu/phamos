@@ -12,8 +12,8 @@
   paths in GitLab Settings ("Paths left out of line counts": lock files, built assets, translation
   files). They are taken again only when the merge request's head changes.
 - Times are stored as GitLab sends them, in UTC, as for GitLab Issues.
-- The author's email comes from `gitlab_utils.get_user_email` (public email, or the primary email
-  with an admin token); the Team Cockpit matches it to Employees (#1976, #2227).
+- The author's email comes from `gitlab_utils.get_user_email` (public email, the primary email
+  with an admin token, or the ERPNext User of that name); the Team Cockpit matches it to Employees (#1976, #2227).
 """
 
 import re
