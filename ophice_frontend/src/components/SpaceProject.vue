@@ -23,7 +23,7 @@ const error = ref("")
 const hint = computed(() =>
 	!project.value && other.value
 		? __("Now it is {0}, the Implementation's project.", [other.value.project_name])
-		: __("Offered in \"Today\" to whoever stands in this space. An area can have its own.")
+		: __("Offered in the Timer menu to whoever stands in this space. An area can have its own.")
 )
 
 watch(

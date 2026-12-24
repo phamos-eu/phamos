@@ -25,7 +25,7 @@
 			@pointerdown="docked || start($event, { onButton: true })"
 			@click="isClick() && $emit('update:size', before)"
 		>
-			<!-- "Today" shows the running time here (#2489). -->
+			<!-- The timer shows the running time here (#2489). -->
 			<slot name="icon"><FeatherIcon :name="icon" class="h-4 w-4" /></slot>
 		</button>
 		<template v-else>

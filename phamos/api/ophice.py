@@ -152,7 +152,7 @@ BATCHES_SHOWN = 20
 HIDE_KEY = "phamos_ophice_hide_details"
 # Cockpit spaces (#2076): stopping inside opens the cockpit, unless switched off (per user).
 AUTO_COCKPIT_KEY = "phamos_ophice_no_auto_cockpit"
-# The "Today" menu reminds me of my timesheet timer (#2494), unless switched off (per user).
+# The timer's menu reminds me of my timesheet timer (#2494), unless switched off (per user).
 TIMER_REMINDERS_KEY = "phamos_ophice_no_timer_reminders"
 RECENT_CHATS = 5
 # Which cockpit someone is in (#2065): a heartbeat from every cockpit tab while it is visible.
@@ -712,7 +712,7 @@ def get_space(view=None):
 		"can_edit_map": can_edit_map(user),
 		# Cockpit spaces open their cockpit when I stop inside (#2076), unless I switched it off.
 		"auto_cockpit": _auto_cockpit(user),
-		# Whether the "Today" menu reminds me of my timer (#2494).
+		# Whether the timer's menu reminds me of my timer (#2494).
 		"timer_reminders": _timer_reminders(user),
 		# The pause after a stop before an encounter opens, in ms (#2303).
 		"encounter_delay": _encounter_delay(),
@@ -3254,7 +3254,7 @@ def _auto_cockpit(user):
 
 @frappe.whitelist(methods=["POST"])
 def set_timer_reminders(on=1):
-	"""Remind me on the "Today" menu to start, pause or stop my timer (#2494), or not. Only the switch
+	"""Remind me on the timer's menu to start, pause or stop my timer (#2494), or not. Only the switch
 	is stored: which reminders I got or put away stays in my browser."""
 	_require_user()
 	if frappe.utils.cint(on):

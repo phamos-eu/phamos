@@ -150,9 +150,9 @@
 				@cockpit="openPersonalCockpit"
 				@close="statusOpen = false"
 			>
-				<!-- My day; the timer and the priorities are on the map (TodayMenu). -->
+				<!-- My day; the timer and the priorities are on the map (TimerMenu, TodayMenu). -->
 				<MyAppointments />
-				<MyGitlabIssues @play="playInToday" />
+				<MyGitlabIssues @play="playFromMyChip" />
 			</StatusMenu>
 			<!-- The area's chat (#2062), above the mini map. -->
 			<!-- Left column: the people in the meeting huddle above its chat (#2067). -->
@@ -921,9 +921,10 @@
 			@adjust="adjustingBackground = !adjustingBackground"
 			@remove-background="removeBackground"
 		>
-			<!-- My timer and today's priorities (#2489), always in view. -->
+			<!-- My timer and today's priorities (#2489), always in view, one menu each (PM, 2026-12-24). -->
 			<template #first>
-				<TodayMenu ref="todayMenu" :size="menuSizes.today" :docked="inTiles" :on-card="onTodayCard" :remind="timerReminders" :status="me?.status" :offer="placeOffer" @started="rememberProject" @size="(size) => setMenuSize('today', size)" />
+				<TimerMenu ref="timerMenu" :size="menuSizes.timer" :docked="inTiles" :on-card="firstCard.timer" :remind="timerReminders" :status="me?.status" :offer="placeOffer" @started="rememberProject" @size="(size) => setMenuSize('timer', size)" />
+				<TodayMenu ref="todayMenu" :size="menuSizes.today" :docked="inTiles" :on-card="firstCard.today" @size="(size) => setMenuSize('today', size)" @play="(preset) => timerMenu?.startFor(preset)" />
 			</template>
 		</OphiceMenus>
 		<!-- Over an open cockpit (#2074): the office small, with pings and quick replies. -->
@@ -1036,6 +1037,8 @@ import RoomRequestDialog from "../components/RoomRequestDialog.vue"
 import HistoryDialog from "../components/HistoryDialog.vue"
 import SpaceLayer from "../components/SpaceLayer.vue"
 import { placeDefault } from "../utils/ophiceSpaces.js"
+import { timerPreset } from "../utils/today.js"
+import { meetingSizes } from "../utils/menuSizes.js"
 import MeetingPanel from "../components/MeetingPanel.vue"
 import AreaChat from "../components/AreaChat.vue"
 import FoundMark from "../components/FoundMark.vue"
@@ -1051,8 +1054,10 @@ import { usePlaceTimesheet } from "../composables/usePlaceTimesheet.js"
 import StatusMenu from "../components/StatusMenu.vue"
 import MyAppointments from "../components/MyAppointments.vue"
 import MyGitlabIssues from "../components/MyGitlabIssues.vue"
+import TimerMenu from "../components/TimerMenu.vue"
 import TodayMenu from "../components/TodayMenu.vue"
 import { __ } from "@spa/utils/i18n.js"
+import { notify } from "@spa/utils/notify.js"
 import { mountPhriend } from "@spa/phriend.js"
 import { timer } from "@spa/timerStore.js"
 import router from "../router.js"
@@ -1100,15 +1105,13 @@ function openPersonalCockpit(cockpit) {
 	statusOpen.value = false
 	openCockpit(cockpit)
 }
+const timerMenu = ref(null)
 const todayMenu = ref(null)
-/** Play in the dialog on my own chip (#2492): the start form opens in "Today", where I see it. */
-async function playInToday(item) {
+/** Play in the dialog on my own chip (#2492): the start form opens in the timer's menu, where I see it. */
+function playFromMyChip(item) {
 	statusOpen.value = false
 	if (props.cockpitOpen) emit("back-to-map")
-	if (menuSizes.value.today !== "open") setMenuSize("today", "open")
-	// The form is only there once the menu is open.
-	await nextTick()
-	todayMenu.value?.play(item)
+	timerMenu.value?.startFor(timerPreset(item))
 }
 
 // Positions are in tile units (floats): the grid is drawn, but movement is free.
@@ -2642,7 +2645,7 @@ async function reloadSpaces() {
 		// The realtime event brings them.
 	}
 }
-// The fitting timesheet where I stand (#2493), offered on the "Today" menu.
+// The fitting timesheet where I stand (#2493), offered on the timer's menu.
 const { offer: placeOffer, refresh: refreshOffer, remember: rememberProject } = usePlaceTimesheet({ me, areas, spaces })
 /** A space drawn on the map; a click without dragging places one of the default size. */
 function drawSpace(rect) {
@@ -3116,12 +3119,12 @@ function readFlag(key, fallback) {
 
 // The menus at the right (#2496): each a single icon, a strip of icons, or open with names;
 // remembered in this browser (their places too: useMovable). At first as the sidebar was.
-const MENU_NAMES = ["today", "cockpits", "tools", "view"]
+const MENU_NAMES = ["timer", "today", "cockpits", "tools", "view"]
 const MENU_SIZES = ["icon", "strip", "open"]
 const allMenus = (size) => Object.fromEntries(MENU_NAMES.map((name) => [name, size]))
 function readMenuSizes() {
-	// "Today" is there to remind me (#2489): open until I fold it.
-	const sizes = { ...allMenus(readFlag(SIDEBAR_KEY, false) ? "open" : "strip"), today: "open" }
+	// The timer and "Today" are there to remind me (#2489): open until I fold them.
+	const sizes = { ...allMenus(readFlag(SIDEBAR_KEY, false) ? "open" : "strip"), timer: "open", today: "open" }
 	try {
 		const stored = JSON.parse(localStorage.getItem(MENUS_KEY) || "{}")
 		for (const name of MENU_NAMES) if (MENU_SIZES.includes(stored?.[name])) sizes[name] = stored[name]
@@ -3140,10 +3143,21 @@ function foldNarrowMenus() {
 	if (Object.values(narrowSizes.value).some((size) => size !== "icon")) narrowSizes.value = allMenus("icon")
 }
 watch(narrow, foldNarrowMenus)
-const menuSizes = computed(() => (narrow.value ? narrowSizes.value : wideSizes.value))
+// In a meeting's tiles an open menu lies over the video and its buttons: each meeting starts with
+// strips. What I open there is for that meeting only.
+const callSizes = ref(meetingSizes(wideSizes.value))
+watch(inTiles, (on) => on && (callSizes.value = meetingSizes(wideSizes.value)), { flush: "sync" })
+const menuSizes = computed(() => {
+	if (narrow.value) return narrowSizes.value
+	return inTiles.value ? callSizes.value : wideSizes.value
+})
 function setMenuSize(name, size) {
 	if (narrow.value) {
 		narrowSizes.value = { ...narrowSizes.value, [name]: size }
+		return
+	}
+	if (inTiles.value) {
+		callSizes.value = { ...callSizes.value, [name]: size }
 		return
 	}
 	wideSizes.value = { ...wideSizes.value, [name]: size }
@@ -3158,21 +3172,29 @@ function onMenuCard(name, el, moved) {
 	cardInsets.track(`menu-${name}`, moved ? "free" : "right")(el)
 	cardInsets.measure()
 }
-// "Today" (#2489) sits at the top beside the other menus, so it counts there; in a meeting's tiles
-// it is in their column at the right.
-const todayCard = shallowRef({ el: null, moved: false })
-const onTodayCard = (el, moved) => (todayCard.value = { el, moved })
+// The timer and "Today" (#2489) sit at the top beside the other menus, one above the other, so they
+// count there; in a meeting's tiles they are in the others' column at the right.
+const FIRST_MENUS = ["timer", "today"]
+const firstCards = shallowRef(Object.fromEntries(FIRST_MENUS.map((name) => [name, { el: null, moved: false }])))
+// One function per menu, so a render does not hand the menus new ones.
+const firstCard = Object.fromEntries(FIRST_MENUS.map((name) => [name, (el, moved) => (firstCards.value = { ...firstCards.value, [name]: { el, moved } })]))
 watch(
-	() => [todayCard.value, inTiles.value],
-	([{ el, moved }, tiles]) => {
-		cardInsets.track("menu-today", moved ? "free" : tiles ? "right" : "top")(el)
+	() => [firstCards.value, inTiles.value],
+	([cards, tiles]) => {
+		for (const name of FIRST_MENUS) {
+			const { el, moved } = cards[name]
+			cardInsets.track(`menu-${name}`, moved ? "free" : tiles ? "right" : "top")(el)
+		}
 		cardInsets.measure()
 	},
 	{ flush: "post" }
 )
-const TODAY_PX = { icon: 56, strip: 64, open: 288 }
-/** What it takes from the row at the top, for the bars there. */
-const todayWidth = computed(() => (inTiles.value || todayCard.value.moved ? 0 : TODAY_PX[menuSizes.value.today] + 8))
+const FIRST_PX = { icon: 56, strip: 64, open: 288 }
+/** What the wider of the two takes from the row at the top, for the bars there. */
+const todayWidth = computed(() => {
+	const inPlace = inTiles.value ? [] : FIRST_MENUS.filter((name) => !firstCards.value[name].moved)
+	return Math.max(0, ...inPlace.map((name) => FIRST_PX[menuSizes.value[name]] + 8))
+})
 /** What the menus at the right cover, in px from the window's edge. */
 const menusCover = computed(() =>
 	Math.max(0, ...MENU_NAMES.map((name) => cardInsets.coveredRight[`menu-${name}`] || 0))
@@ -4021,7 +4043,7 @@ async function setNameToGuests(on) {
 	}
 }
 
-// The "Today" menu reminds me of my timer (#2494). Off until the page knows my switch.
+// The timer's menu reminds me of my timer (#2494). Off until the page knows my switch.
 const timerReminders = ref(false)
 async function setTimerReminders(on) {
 	timerReminders.value = on
@@ -4029,7 +4051,7 @@ async function setTimerReminders(on) {
 		await call(`${API}.set_timer_reminders`, { on: on ? 1 : 0 })
 	} catch (e) {
 		timerReminders.value = !on
-		toast.error(errorText(e) || __("The setting could not be saved."))
+		notify.error(errorText(e) || __("The setting could not be saved."))
 	}
 }
 
@@ -4387,7 +4409,8 @@ watch(
 	(open) => {
 		if (!open) {
 			pings.value = []
-			// My Day may have changed in there.
+			// My Day and my timer may have changed in there.
+			timerMenu.value?.reload()
 			todayMenu.value?.reload()
 		}
 		nearMe.clear()
