@@ -42,10 +42,12 @@ class TestLeaveCalendar(FrappeTestCase):
 		self.employee = _ensure_employee(EMPLOYEE_USER)
 		self.other_employee = _ensure_employee(OTHER_USER)
 		self.put = MagicMock(return_value=_response(201))
+		self.get = MagicMock(return_value=_response(404))
 		self.delete = MagicMock(return_value=_response(204))
 		self.passwords = {EMPLOYEE_USER: "pw-1", OTHER_USER: "pw-2"}
 		for patcher in (
 			patch.object(client.requests, "put", self.put),
+			patch.object(client.requests, "get", self.get),
 			patch.object(client.requests, "delete", self.delete),
 			patch.object(client, "settings", lambda: SimpleNamespace(base_url=BASE_URL)),
 			patch.object(client, "dav_password", lambda email: self.passwords.get(email)),

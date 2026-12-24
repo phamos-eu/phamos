@@ -242,6 +242,15 @@ Confirmation flow:
 
 ---
 
+### Changing appointments in My Calendar (#2483)
+
+- People change only their own calendar: appointments they made in ERPNext, in SOGo or on the phone. Invitations from others, repeating appointments and appointments made from another record stay read-only.
+- An appointment that is in Mailcow already is changed in its own calendar object, and only if it is still the version on screen (ETag). Alarms, attendees and their answers stay. Its Event follows in the same step.
+- **Private in Calendar** on the Event hides the appointment from colleagues (`CLASS:PRIVATE`). A private or confidential mark set in SOGo survives every change made in ERPNext; only unticking the field takes it away. A public Event that is made private in My Calendar gets the Event Type "Private".
+- Before Mailcow writes to other people, the page asks. Saving the Event form in Desk sends without asking, as before.
+
+---
+
 ### Calendars of colleagues (#2480)
 
 - **Mailcow Settings → Show Colleagues' Calendars** (off by default) turns on asking for calendars and the "Sharing" panel in My Calendar. Turning it off hides them in phamos; shares already set stay in SOGo.
