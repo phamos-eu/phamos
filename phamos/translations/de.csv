@@ -3216,6 +3216,7 @@ Unsigned,Nicht unterschrieben
 Active,Aktiv
 Inactive,Inaktiv
 Supplier,Lieferant
+"Supplier this person invoices through (freelancers, subcontractors)","Lieferant, über den diese Person abrechnet (Freelancer, Subunternehmer)"
 Unknown contract status: {0},Unbekannter Vertragsstatus: {0}
 Days must be a whole number from 0 to {0}.,Die Tage müssen eine ganze Zahl von 0 bis {0} sein.
 Dock in the corner,In der Ecke andocken
