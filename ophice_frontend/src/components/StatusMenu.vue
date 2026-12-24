@@ -321,10 +321,18 @@ function fail(message) {
 	if (closed) notify.error(message)
 	else error.value = message
 }
-// Moving my chip, or another tab of mine, can end the status while this is open.
+// Moving my chip, or another tab of mine, can change the status while this is open. Not while a save
+// is on its way: what an older one brings back would undo a newer click.
+let saving = 0
 watch(
-	() => props.status?.kind || "",
-	(now) => (kind.value = now)
+	() => props.status,
+	(now) => {
+		if (saving) return
+		kind.value = now?.kind || ""
+		if (unsaved) return // I am typing
+		note.value = now?.note || ""
+		if (now?.until) backAt.value = toLocalInput(new Date(now.until))
+	}
 )
 // Esc closes it right away.
 onMounted(() => card.value?.focus({ preventScroll: true }))
@@ -345,13 +353,19 @@ async function save() {
 		}
 		until = date.toISOString()
 	}
+	saving++
+	let failed = null
 	try {
 		await send({ kind: kind.value, note: kind.value ? note.value : "", until, tz: zone })
 	} catch (e) {
-		fail(e?.message || __("The status could not be set."))
-		// The buttons show what is stored.
-		kind.value = props.status?.kind || ""
+		failed = e?.message || __("The status could not be set.")
 	}
+	saving--
+	// A newer save sends everything again, so only the newest one counts.
+	if (!failed || saving) return
+	fail(failed)
+	// The buttons show what is stored.
+	kind.value = props.status?.kind || ""
 }
 
 const switches = computed(() =>
