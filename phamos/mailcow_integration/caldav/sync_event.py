@@ -35,7 +35,7 @@ from .client import (
 	settings,
 )
 from .ics import vevent
-from .ics_change import visibility
+from .ics_change import place, visibility
 from .ics_read import slots_from_ics
 from . import sharing, slot_cache
 from ..utils import get_site_timezone
@@ -276,6 +276,7 @@ def _event_recurrence_rule(doc) -> str | None:
 
 SYNC_ERROR_FIELD = "custom_mailcow_sync_error"
 PRIVATE_FIELD = "custom_private_in_calendar"
+MAX_PLACE = 140  # Event.location; Mailcow has no such limit
 
 
 def _owner_email(owner: str | None) -> str | None:
@@ -332,7 +333,8 @@ def push_event(event_name: str, make_public: bool = False) -> str | None:
 
 	An appointment that was marked private or confidential in SOGo stays so, whatever the Event says;
 	the Event's "Private in Calendar" is ticked then. Only `make_public` takes the mark away. If SOGo
-	doesn't say whether there is a mark, nothing is sent (#2483).
+	doesn't say whether there is a mark, nothing is sent (#2483). A place that is too long for the
+	Event stays whole in Mailcow, until somebody changes it on the Event (#2481).
 
 	Returns the error message, or None on success. The message is also kept on the Event
 	(`custom_mailcow_sync_error`), so a missing DAV password is visible instead of only
@@ -348,9 +350,9 @@ def push_event(event_name: str, make_public: bool = False) -> str | None:
 		# and marker UIDs may already exist there and must be updated, not refused.
 		create_only = not doc.get("custom_mailcow_synched") and sync_uid == doc.name
 		mark = "PRIVATE" if doc.get(PRIVATE_FIELD) else None
-		if not create_only and not make_public:
-			current = get_ics(sync_uid, acting_user_id=doc.owner)
-			mark = (visibility(current) if current else None) or mark
+		current = None if create_only else get_ics(sync_uid, acting_user_id=doc.owner)
+		if current and not make_public:
+			mark = visibility(current) or mark
 
 		# bump sequence to force client refresh
 		seq = int(doc.get("custom_mailcow_seq") or 0) + 1
@@ -365,6 +367,10 @@ def push_event(event_name: str, make_public: bool = False) -> str | None:
 
 		# Use the standard Event.location field.
 		location = _event_location(doc)
+		if current and location:
+			whole = place(current)
+			if whole[:MAX_PLACE].strip() == location:
+				location = whole
 		recurrence_rule = _event_recurrence_rule(doc)
 
 		ics = vevent(

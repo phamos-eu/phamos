@@ -42,6 +42,7 @@ from phamos.mailcow_integration.caldav.ics import html_to_text
 from phamos.mailcow_integration.caldav.ics_change import change_appointment as change_ics
 from phamos.mailcow_integration.caldav.ics_read import expand, overlaps, slots_from_ics
 from phamos.mailcow_integration.caldav.sync_event import (
+	MAX_PLACE,
 	PRIVATE_FIELD,
 	_event_recurrence_rule,
 	find_appointment,
@@ -90,7 +91,6 @@ READ_ONLY = {
 # Not allowed in XML: with one of them in a title, SOGo's answers about the whole calendar can't be read
 CONTROL_CHARACTERS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 # Event.location is a Data field
-MAX_PLACE = 140
 
 
 @frappe.whitelist()

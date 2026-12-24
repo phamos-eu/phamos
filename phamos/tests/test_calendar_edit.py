@@ -292,6 +292,23 @@ class TestCalendarEdit(CalendarTestCase):
 		self.assertEqual(self._entry()["title"], title.strip())
 		self.assertEqual(frappe.db.get_value("Event", entry["event"], "subject"), title.strip())
 
+	def test_a_place_too_long_for_the_event_stays_whole_in_mailcow(self):
+		self._create(location="Room 1")
+		entry = self._entry()
+		whole = "Conference centre, building " * 8  # 224 characters, Event.location has room for 140
+		self.sogo.put(ME, self._file(entry["uid"]).replace("LOCATION:Room 1", f"LOCATION:{whole}"))
+		self._change(self._entry(), **LATER)
+		event = frappe.get_doc("Event", entry["event"])
+		self.assertEqual(event.location, whole[:140])
+		for make_public in (False, True):
+			self.assertIsNone(sync_event.push_event(event.name, make_public))  # as after a change in Desk
+			self.assertEqual(self._entry()["location"], whole.strip())
+
+		for place in (whole[:100], "Room 2", ""):
+			frappe.db.set_value("Event", event.name, "location", place)
+			self.assertIsNone(sync_event.push_event(event.name))
+			self.assertEqual(self._entry()["location"], place.strip())
+
 	def test_a_failed_change_changes_nothing(self):
 		self._create()
 		entry = self._entry()
@@ -485,6 +502,16 @@ class TestIcsChange(CalendarTestCase):
 	def test_a_line_break_in_a_title_adds_no_line(self):
 		text = self._changed(title="a\r\nATTENDEE:mailto:x@example.com")
 		self.assertNotIn("\r\nATTENDEE", text)
+
+	def test_the_place_of_a_repeating_one_is_the_usual_one(self):
+		moved = (
+			"BEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID:20261209T080000Z\r\nLOCATION:Elsewhere\r\nEND:VEVENT\r\n"
+		)
+		text = ics("a", "20261208T080000Z", "20261208T090000Z", "A", "LOCATION:Main Street 5\\, Berlin")
+		self.assertEqual(
+			ics_change.place(text.replace("BEGIN:VEVENT", moved + "BEGIN:VEVENT")), "Main Street 5, Berlin"
+		)
+		self.assertEqual(ics_change.place(FROM_PHONE), "")
 
 	def test_a_repeating_one_is_refused(self):
 		self.assertRaises(ValueError, self._changed, "RRULE:FREQ=DAILY", title="New")
