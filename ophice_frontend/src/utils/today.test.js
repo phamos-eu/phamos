@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { belongsTo, isRunningFor, matching, runningTodo, shortClock, timeToday, timerPreset } from "./today.js"
+import { belongsTo, freeUntil, isRunningFor, matching, runningTodo, shortClock, timeToday, timerPreset } from "./today.js"
 
 describe("today (#2488)", () => {
 	it("shortens the clock to hours and minutes", () => {
@@ -92,6 +92,15 @@ describe("today (#2488)", () => {
 		expect(timerPreset({ summary: "Call Ben", todo: "t1" }).todo).toBe("t1")
 		expect(timerPreset({ summary: "Fix login", gitlab_issue: "gl-1", issue_id: "12" })).toMatchObject({ project: "", goal: "Fix login", gitlab_issue: "gl-1", issue_id: "12" })
 		expect(timerPreset({ summary: "Call Ben" }).project).toBe("")
+	})
+
+	it("says how long I am free or busy", () => {
+		const now = new Date("2026-10-14T10:00:00Z")
+		const row = (start, end, all_day = false) => ({ start: `2026-10-14T${start}:00Z`, end: `2026-10-14T${end}:00Z`, all_day })
+		expect(freeUntil([row("12:00", "13:00")], now)).toEqual({ kind: "free", until: new Date("2026-10-14T12:00:00Z") })
+		expect(freeUntil([row("09:30", "10:30"), row("10:30", "11:00"), row("14:00", "15:00")], now)).toEqual({ kind: "busy", until: new Date("2026-10-14T11:00:00Z") })
+		expect(freeUntil([{ ...row("09:30", "10:30"), free: true }, row("12:00", "13:00")], now)).toEqual({ kind: "free", until: new Date("2026-10-14T12:00:00Z") })
+		expect(freeUntil([row("00:00", "23:00", true)], now)).toEqual({ kind: "rest", until: null })
 	})
 })
 

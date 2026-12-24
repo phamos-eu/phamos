@@ -151,6 +151,7 @@
 				@close="statusOpen = false"
 			>
 				<!-- My day; the timer and the priorities are on the map (TimerMenu, TodayMenu). -->
+				<MyAppointments />
 				<MyGitlabIssues @play="playFromMyChip" />
 			</StatusMenu>
 			<!-- The area's chat (#2062), above the mini map. -->
@@ -371,7 +372,8 @@
 			<!-- Several people selected with ⌘/Ctrl: a dialog in the middle one can drag away (PM,
 			     2026-12-23). One person has all of this in the dialog at their chip. -->
 			<PeopleDialog
-				v-if="me && selectedUsers.length > 1 && !placingPin"
+				v-if="me && selectedUsers.length > 1 && !placingPin && !calendarPeople"
+				:calendars="showsCalendars"
 				:people="selectedPeople"
 				:chat-users="selectedChatUsers"
 				:any-on-map="selectedOnMap.length > 0"
@@ -382,6 +384,7 @@
 				@new-chat="selectionChat.openNew(selectedChatUsers)"
 				@pin="startPinPlacing(selectedUsers)"
 				@open-channel="selectionChat.openChannel"
+				@calendar="calendarPeople = calendarChoice"
 			/>
 			<!--
 				The map (#2089): a view onto a canvas that can be bigger than the window. Drag or scroll to
@@ -462,6 +465,9 @@
 					:can-draw="canEditMap"
 					:movable="movableSpaces"
 					:preview="claimSpot"
+					:named="spacesWithCalendar"
+					:shown-calendar="calendarGroup?.user"
+					@name="toggleGroupCalendar"
 					@draw="drawSpace"
 					@pick="(space) => (spaceDraft = { ...space })"
 					@move="moveSpace"
@@ -613,7 +619,7 @@
 					class="ophice-chip absolute flex cursor-pointer items-center justify-center"
 					:class="{ 'ophice-chip--lift': lifts[me.user] }"
 					:style="chipStyle(me)"
-					:title="__('{0}: click for your GitLab issues, status and settings', [me.full_name])"
+					:title="__('{0}: click for your appointments, GitLab issues, status and settings', [me.full_name])"
 					role="button"
 					tabindex="0"
 					data-testid="my-chip"
@@ -864,28 +870,44 @@
 			/>
 			<!-- Zoom (#2089): per person, remembered in this browser. -->
 			<div
-				class="ophice-zoom ophice-card ophice-z-cards absolute flex items-center gap-0.5 p-0.5 text-xs"
+				class="ophice-z-cards pointer-events-none absolute flex items-stretch gap-2 text-xs"
 				:class="meetingArea ? 'right-1.5 top-1.5' : 'bottom-3'"
 				:style="meetingArea ? null : { left: 'var(--ophice-left-inset)' }"
-				data-no-pan
 				:ref="meetingArea ? null : cardInsets.track('zoom', 'bottom')"
-				data-testid="map-zoom"
 			>
-				<button type="button" class="ophice-zoom__button" :title="__('Zoom out')" data-testid="zoom-out" @click="camera().zoomBy(1 / 1.25)">
-					<FeatherIcon name="minus" class="h-3.5 w-3.5" />
-				</button>
-				<span class="w-10 text-center tabular-nums text-ink-gray-7" data-testid="zoom-level">{{ Math.round(camera().zoom.value * 100) }} %</span>
-				<button type="button" class="ophice-zoom__button" :title="__('Zoom in')" data-testid="zoom-in" @click="camera().zoomBy(1.25)">
-					<FeatherIcon name="plus" class="h-3.5 w-3.5" />
-				</button>
+				<div class="ophice-zoom ophice-card pointer-events-auto flex items-center gap-0.5 p-0.5" data-no-pan data-testid="map-zoom">
+					<button type="button" class="ophice-zoom__button" :title="__('Zoom out')" data-testid="zoom-out" @click="camera().zoomBy(1 / 1.25)">
+						<FeatherIcon name="minus" class="h-3.5 w-3.5" />
+					</button>
+					<span class="w-10 text-center tabular-nums text-ink-gray-7" data-testid="zoom-level">{{ Math.round(camera().zoom.value * 100) }} %</span>
+					<button type="button" class="ophice-zoom__button" :title="__('Zoom in')" data-testid="zoom-in" @click="camera().zoomBy(1.25)">
+						<FeatherIcon name="plus" class="h-3.5 w-3.5" />
+					</button>
+					<button
+						type="button"
+						class="ophice-zoom__button px-1.5"
+						:title="background && !meetingArea ? __('Show the whole image') : __('Show the whole grid')"
+						data-testid="zoom-fit"
+						@click="camera().fit(me.x, me.y)"
+					>
+						{{ __("Fit") }}
+					</button>
+				</div>
+				<!-- Standing in the space of a team or department with a calendar (#2482). -->
 				<button
+					v-if="spaceCalendar && !meetingArea"
 					type="button"
-					class="ophice-zoom__button px-1.5"
-					:title="background && !meetingArea ? __('Show the whole image') : __('Show the whole grid')"
-					data-testid="zoom-fit"
-					@click="camera().fit(me.x, me.y)"
+					class="ophice-card pointer-events-auto flex min-w-0 max-w-64 items-center gap-1.5 px-2.5 text-ink-gray-9 hover:bg-surface-gray-2"
+					:class="{ 'ring-2 ring-outline-gray-4': calendarGroup?.user === spaceCalendar.user }"
+					:aria-pressed="calendarGroup?.user === spaceCalendar.user"
+					:title="__('Calendar of {0}', [spaceCalendar.full_name])"
+					data-no-pan
+					data-testid="space-calendar"
+					@click="toggleGroupCalendar(spaceCalendar)"
 				>
-					{{ __("Fit") }}
+					<FeatherIcon name="calendar" class="h-3.5 w-3.5 flex-none text-ink-gray-6" />
+					<span class="flex-none">{{ __("Calendar") }}</span>
+					<span class="truncate text-ink-gray-6">{{ spaceCalendar.full_name }}</span>
 				</button>
 			</div>
 			</div>
@@ -976,13 +998,24 @@
 			@pin="startPinPlacing([chatWith.person.user])"
 			@open-dm="selectionChat.open([chatWith.person.user])"
 			@new-chat="selectionChat.openNew([chatWith.person.user])"
+			:calendars="showsCalendars"
 			@open-channel="selectionChat.openChannel"
+			@open-calendar="calendarPeople = calendarChoice"
+		/>
+		<!-- The calendars of the people selected (#2481). -->
+		<CalendarCard
+			v-if="calendarPeople && me"
+			:people="calendarsShown"
+			:more="calendarsLeftOut"
+			:style="{ zIndex: layer('over-cockpit', 1) }"
+			@close="closeCalendars"
+			@remove="dropCalendar"
 		/>
 	</div>
 </template>
 
 <script setup>
-import { computed, getCurrentInstance, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from "vue"
+import { computed, defineAsyncComponent, getCurrentInstance, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from "vue"
 import { Button, call, FeatherIcon, toast } from "frappe-ui"
 import ChipFigure from "../components/ChipFigure.vue"
 import EncounterBubble from "../components/EncounterBubble.vue"
@@ -996,6 +1029,7 @@ import BackgroundImage from "../components/BackgroundImage.vue"
 import { useMapCamera } from "../composables/useMapCamera.js"
 import { useCardInsets } from "../composables/useCardInsets.js"
 import { visibleRect } from "../utils/cardInsets.js"
+import { MAX_PEOPLE } from "@spa/calendar/people.js"
 import { layer } from "../utils/ophiceLayers.js"
 import { meetingPlaces } from "../utils/meetingPlaces.js"
 import { atTile, chipPx, detailLevel, dotPx, imagePlacement, spaceImages } from "../utils/ophiceView.js"
@@ -1035,6 +1069,7 @@ import SpaceDialog from "../components/SpaceDialog.vue"
 import RoomRequestDialog from "../components/RoomRequestDialog.vue"
 import HistoryDialog from "../components/HistoryDialog.vue"
 import SpaceLayer from "../components/SpaceLayer.vue"
+import { calendarHere, namedSpaces, toggled } from "../utils/spaceCalendars.js"
 import { placeDefault } from "../utils/ophiceSpaces.js"
 import { timerPreset } from "../utils/today.js"
 import { meetingSizes } from "../utils/menuSizes.js"
@@ -1051,6 +1086,7 @@ import { useChannelSpaces } from "../composables/useChannelSpaces.js"
 import { useSelectionChat } from "../composables/useSelectionChat.js"
 import { usePlaceTimesheet } from "../composables/usePlaceTimesheet.js"
 import StatusMenu from "../components/StatusMenu.vue"
+import MyAppointments from "../components/MyAppointments.vue"
 import MyGitlabIssues from "../components/MyGitlabIssues.vue"
 import TimerMenu from "../components/TimerMenu.vue"
 import TodayMenu from "../components/TodayMenu.vue"
@@ -1360,7 +1396,7 @@ function onViewportDown(event) {
 	foldNarrowMenus()
 	rightDown = event.button === 2 ? { x: event.clientX, y: event.clientY } : null
 	if (editingAreas.value || adjustingBackground.value) return
-	if (event.target.closest?.("[data-no-pan], button, a, input, textarea, select")) {
+	if (event.target.closest?.("[data-no-pan], button:not([data-pans]), a, input, textarea, select")) {
 		// A finger on a chip does not pan, but it can pinch with a second finger (#2213).
 		camera().onChipPointerDown(event)
 		return
@@ -1854,6 +1890,11 @@ function onKeydown(event) {
 		placingFlag.value = false
 		flagAim.value = null
 		flagMenuOpen.value = false
+		return
+	}
+	if (event.key === "Escape" && calendarPeople.value && !placingPin.value) {
+		event.preventDefault()
+		closeCalendars()
 		return
 	}
 	if (event.key === "Escape" && (placingPin.value || (selectedUsers.value.length && !chatWith.value))) {
@@ -3323,7 +3364,67 @@ function onPersonClick(person, event, order = null, options = {}) {
 	selectedUsers.value = [person.user]
 	selectAnchor = person.user
 	glow(person.user)
-	if (options.menu !== false) openChatWith(person, event)
+	// While calendars are open, a click shows this person's; a guest has none. It takes the place of a
+	// team's calendar too; ⌘/Ctrl-click keeps that one.
+	if (calendarGroup.value && !person.guest) {
+		calendarGroup.value = null
+		calendarPeople.value = calendarChoice.value
+	}
+	if (options.menu !== false && (!calendarPeople.value || person.guest)) openChatWith(person, event)
+}
+
+// --- calendars of the people selected (#2481) ---
+
+// Only fetched when somebody opens it: the map needs none of it.
+const CalendarCard = defineAsyncComponent(() => import("../components/CalendarCard.vue"))
+const showsCalendars = ref(false)
+// Whose the card shows, null while it is closed. It follows the selection, but keeps its people
+// when nobody is selected any more: a click on the map must not empty it.
+const calendarPeople = ref(null)
+const calendarsLeftOut = ref(false)
+const calendarChoice = computed(() => selectedPeople.value.filter((p) => !p.guest).slice(0, MAX_PEOPLE))
+// By name: the people themselves are new objects with every step they take.
+watch(
+	() => selectedChatUsers.value.join(" "),
+	() => {
+		if (calendarPeople.value && calendarChoice.value.length) calendarPeople.value = calendarChoice.value
+		calendarsLeftOut.value = selectedChatUsers.value.length + (calendarGroup.value ? 1 : 0) > MAX_PEOPLE
+	}
+)
+function dropCalendar(user) {
+	if (calendarGroup.value?.user === user) calendarGroup.value = null
+	calendarPeople.value = calendarPeople.value.filter((person) => person.user !== user)
+	selectedUsers.value = selectedUsers.value.filter((other) => other !== user)
+	if (!calendarsShown.value.length) closeCalendars()
+}
+function closeCalendars() {
+	calendarPeople.value = null
+	calendarGroup.value = null
+}
+
+// --- calendars of teams and departments (#2482) ---
+
+/** By record, "Team:<name>": { calendar, full_name }. Empty while calendars are switched off. */
+const groupCalendars = ref({})
+// The team or department in the card, before the people selected (then `calendarPeople` may be empty).
+const calendarGroup = ref(null)
+const calendarsShown = computed(() => [calendarGroup.value, ...(calendarPeople.value || [])].filter(Boolean).slice(0, MAX_PEOPLE))
+// All of the map: the fog of war (#2090) is not on version-15.
+const seesGround = () => true
+const spacesWithCalendar = computed(() =>
+	placingPin.value || placingFlag.value ? {} : namedSpaces(spaces.value, groupCalendars.value, seesGround)
+)
+const spaceCalendar = computed(() => (flying.value ? null : calendarHere(me.value, spaces.value, groupCalendars.value, seesGround)))
+
+/** A click on a space's name or on the button at the edge: this calendar, or none if it is the one shown. */
+function toggleGroupCalendar(group) {
+	const next = toggled(calendarGroup.value, group)
+	if (!next) return closeCalendars()
+	// Who is selected from here on is added to it with ⌘/Ctrl.
+	clearSelection()
+	chatWith.value = null
+	calendarGroup.value = next
+	calendarPeople.value = []
 }
 
 /** A result of the search: a person's chip and menu, or a place on the map. */
@@ -4742,6 +4843,8 @@ onMounted(async () => {
 		encounterDelay = encounterDelayMs(data.encounter_delay)
 		nameToGuests.value = Boolean(data.name_to_guests)
 		timerReminders.value = data.timer_reminders !== false
+		showsCalendars.value = Boolean(data.calendars)
+		groupCalendars.value = data.group_calendars || {}
 		guestsOpenFloor.value = Boolean(data.guests_open_floor)
 		for (const notice of data.notices || []) upsertNotice(notice)
 		pins.value = data.pins || []

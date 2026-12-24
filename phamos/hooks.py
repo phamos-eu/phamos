@@ -163,6 +163,7 @@ page_js = {
 
 # include js in doctype views
 doctype_js = {
+	"Leave Application": "public/js/leave_application.js",  # calendar status (milestone 68)
 	"Project" : "public/js/project.js",
 	"Issue" : [
 		"public/js/issue.js",
@@ -184,7 +185,6 @@ doctype_js = {
 
 doctype_list_js = {
     "Accounting Receipt": "public/js/accounting_receipt_list.js",
-    "Event": "public/js/event_list.js",
     "Monthly Implementation Summary": "public/js/monthly_implementation_summary_list.js",
 }
 
@@ -385,6 +385,7 @@ permission_query_conditions = {
 	"Idea Writing Session": "phamos.cockpits.permissions.idea_writing_session_query",
 	"Idea Vote": "phamos.cockpits.permissions.idea_vote_query",
 	"Version": "phamos.cockpits.permissions.version_query",
+	"Calendar Access Request": "phamos.mailcow_integration.doctype.calendar_access_request.calendar_access_request.get_permission_query_conditions",
 }
 
 has_permission = {
@@ -395,6 +396,7 @@ has_permission = {
 	"Idea Writing Session": "phamos.cockpits.permissions.idea_writing_session_has_permission",
 	"Idea Vote": "phamos.cockpits.permissions.idea_vote_has_permission",
 	"Version": "phamos.cockpits.permissions.version_has_permission",
+	"Calendar Access Request": "phamos.mailcow_integration.doctype.calendar_access_request.calendar_access_request.has_permission",
 }
 
 # DocType Class
@@ -452,13 +454,19 @@ doc_events = {
 		"on_update": "phamos.cockpits.checkin_hooks.on_update",
 		"on_trash": "phamos.cockpits.checkin_hooks.on_trash",
 	},
-	# "Covered by" on Leave Applications (#1714). Never fires on sites without HRMS.
+	# Leave Applications as all-day events in the employee's own calendar (milestone 68, Phase 2),
+	# and "Covered by" (#1714). Never fires on sites without HRMS. on_update also runs on insert
+	# and before on_submit.
 	"Leave Application": {
 		"validate": "phamos.phamos.hr.leave_cover.validate_cover",
+		"on_update": "phamos.phamos.hr.leave_calendar.sync_leave_event",
+		"on_submit": "phamos.phamos.hr.leave_calendar.sync_leave_event",
+		"on_cancel": "phamos.phamos.hr.leave_calendar.sync_leave_event",
+		"on_trash": "phamos.phamos.hr.leave_calendar.remove_leave_event",
 	},
 	"Event": {
-		"after_insert": "phamos.mailcow_integration.caldav.sync_event.on_upsert",
-        "on_update": "phamos.mailcow_integration.caldav.sync_event.on_upsert",
+		# on_update also runs after insert; an after_insert hook here pushed every new Event twice.
+		"on_update": "phamos.mailcow_integration.caldav.sync_event.on_upsert",
 		"on_trash": "phamos.mailcow_integration.caldav.sync_event.on_delete",
 	},
     "Team": {
@@ -472,8 +480,13 @@ doc_events = {
             "phamos.cockpits.team_chat.on_team_update",
             # its Ophice spaces' owners follow the lead and co-lead (#2436)
             "phamos.api.ophice_spaces.on_record_update",
+            # who sees the team's calendar follows its members (#2482)
+            "phamos.api.group_calendars.on_record_update",
         ],
-        "on_trash": "phamos.events.team_daily_schedule.cleanup_events_on_parent_trash"
+        "on_trash": [
+            "phamos.events.team_daily_schedule.cleanup_events_on_parent_trash",
+            "phamos.api.group_calendars.on_record_trash",
+        ],
     },
     # a team's chat is for the team's people only (#1978)
     "Raven Channel Member": {
@@ -598,6 +611,8 @@ doc_events = {
             "phamos.web_profile.mirror.push_to_profiles",
             # Employment Contract: a leaver's open contract ends on the relieving date (#1596)
             "phamos.phamos.doctype.employment_contract.employment_contract.cap_contracts_at_relieving_date",
+            # the calendars of their team and department (#2482)
+            "phamos.api.group_calendars.on_employee_update",
         ]
     },
     "Contact": {"on_update": "phamos.web_profile.mirror.push_to_profiles"},
@@ -609,10 +624,20 @@ doc_events = {
             "phamos.web_profile.mirror.push_to_profiles",
             # Event Schedule (phamos/setup/event_schedule.py, #1949), synced like Team's.
             "phamos.events.team_daily_schedule.sync_events_from_parent",
+            "phamos.api.group_calendars.on_record_update",
         ],
-        "validate": "phamos.events.team_daily_schedule.validate_schedule_rows",
-        "on_trash": "phamos.events.team_daily_schedule.cleanup_events_on_parent_trash",
+        "validate": [
+            "phamos.events.team_daily_schedule.validate_schedule_rows",
+            "phamos.api.group_calendars.check_mailbox",
+        ],
+        "on_trash": [
+            "phamos.events.team_daily_schedule.cleanup_events_on_parent_trash",
+            "phamos.api.group_calendars.on_record_trash",
+        ],
     },
+    # Shared calendar (#2482): a mailbox that is connected now can share, or be shared with
+    "Mailcow DAV Password": {"on_update": "phamos.api.group_calendars.on_connection_update"},
+    "Mailcow Settings": {"on_update": "phamos.api.calendar_access.on_settings_update"},
     "Implementation Module": {"on_update": "phamos.web_profile.mirror.push_to_profiles"},
     "Interview Feedback": {
         "on_update": "phamos.phamos.hr.interview_summary.trigger_interview_summary",
@@ -714,6 +739,11 @@ scheduler_events = {
         "phamos.phamos.doctype.timesheet_record.timesheet_record.refresh_monthly_time_limit_summaries",
         # Activity Cost follows contracts that start or end, while the switch is on (#2411)
         "phamos.phamos.activity_cost.daily_sync",
+        # Shared calendar (#2480): busy times follow who joined and left; old requests are deleted
+        "phamos.api.calendar_access.update_busy_times",
+        # The calendars of teams and departments follow their members (#2482)
+        "phamos.api.calendar_access.update_member_shares",
+        "phamos.api.calendar_access.delete_decided_requests",
     ],
     "weekly": [
         # Personal Cockpit: checklists left behind by ToDos deleted without hooks (#1554)
@@ -861,6 +891,10 @@ user_data_fields = [
 	{"doctype": "Idea Vote", "filter_by": "user"},
 	# Requests for more room on the Ophice map (#2438)
 	{"doctype": "Ophice Space Request", "filter_by": "requested_by", "redact_fields": ["reason", "decision_reason"]},
+	# Who asked whom for their calendar, and what was shared with them (#2480)
+	{"doctype": "Calendar Access Request", "filter_by": "requested_by", "redact_fields": ["reason"]},
+	{"doctype": "Calendar Access Request", "filter_by": "calendar", "redact_fields": ["reason"]},
+	{"doctype": "Mailcow DAV Share", "filter_by": "shared_with"},
 	# Phriend's rating questions and answers (#2014)
 	{"doctype": "Phriend Feedback", "filter_by": "user", "redact_fields": ["comment"]},
 	# Configurator follow-ups and their answers, by the prospect's address (#1787)
