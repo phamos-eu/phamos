@@ -25,6 +25,8 @@
   "last_synced",
   "column_break_4",
   "sync_error_count",
+  "section_broken_links",
+  "issue_project",
   "section_sync_selection",
   "sync_exclusions"
  ],
@@ -138,6 +140,18 @@
    "fieldtype": "Int",
    "label": "Sync Errors (last full sync)",
    "read_only": 1
+  },
+  {
+   "fieldname": "section_broken_links",
+   "fieldtype": "Section Break",
+   "label": "Broken Links on the Website"
+  },
+  {
+   "fieldname": "issue_project",
+   "fieldtype": "Link",
+   "options": "Project",
+   "label": "Issue Project",
+   "description": "After each sync, every page shown on phamos.eu with links the website can't follow (target deleted in BookStack, or only in an unpublished book) gets one Issue in this project, assigned to the page's owner when that BookStack user is linked to an ERPNext user. Fixed links close the Issue. Leave empty to switch this off."
   },
   {
    "fieldname": "section_sync_selection",

@@ -2674,6 +2674,24 @@ Easter Eggs,Easter Eggs
 "Now and then Phriend plays: when the pointer rests on it for 10 seconds, after 5 minutes without mouse or keyboard, and when it is shaken around. Never with words, never while quiet, not for people who asked for less motion.","Ab und zu spielt Phriend: wenn der Mauszeiger 10 Sekunden auf ihm ruht, nach 5 Minuten ohne Maus und Tastatur, und wenn er herumgeschüttelt wird. Nie mit Worten, nie im Ruhemodus, nicht für Menschen, die weniger Bewegung eingestellt haben."
 "This removes {0} chapters and {1} pages from ERPNext, with their copies on the website. The books stay and come back when ticked again. Continue?","Damit werden {0} Kapitel und {1} Seiten aus ERPNext entfernt, samt ihren Kopien auf der Webseite. Die Bücher bleiben und kommen zurück, wenn sie wieder angehakt werden. Fortfahren?"
 Removes what BookStack no longer has. Books and chapters only when their pages are synced too.,"Entfernt, was es in BookStack nicht mehr gibt. Bücher und Kapitel nur, wenn auch ihre Seiten synchronisiert werden."
+Broken Links on the Website,Defekte Links auf der Webseite
+Issue Project,Projekt für Issues
+"After each sync, every page shown on phamos.eu with links the website can't follow (target deleted in BookStack, or only in an unpublished book) gets one Issue in this project, assigned to the page's owner when that BookStack user is linked to an ERPNext user. Fixed links close the Issue. Leave empty to switch this off.","Nach jeder Synchronisation erhält jede auf phamos.eu gezeigte Seite mit Links, denen die Webseite nicht folgen kann (Ziel in BookStack gelöscht oder nur in einem nicht veröffentlichten Buch), ein Issue in diesem Projekt, zugewiesen an den Seiteneigentümer, wenn dessen BookStack-Benutzer mit einem ERPNext-Benutzer verknüpft ist. Behobene Links schließen das Issue. Leer lassen, um das auszuschalten."
+Broken links,Defekte Links
+Edit in BookStack,In BookStack bearbeiten
+Open on phamos.eu,Auf phamos.eu öffnen
+Target deleted in BookStack: fix or remove the link.,Ziel in BookStack gelöscht: Link korrigieren oder entfernen.
+"Only in an unpublished book: change the link, or publish the target.",Nur in einem nicht veröffentlichten Buch: Link ändern oder das Ziel veröffentlichen.
+These links on the page lead nowhere or away from the website. The BookStack sync updates this list and closes the Issue when all links work.,"Diese Links der Seite führen ins Leere oder weg von der Webseite. Die BookStack-Synchronisation aktualisiert diese Liste und schließt das Issue, wenn alle Links funktionieren."
+Link text,Linktext
+Points to,Zeigt auf
+What to do,Was zu tun ist
+"Broken links: {0} new, {1} fixed.","Defekte Links: {0} neu, {1} behoben."
+All links of this page work on the website now.,Alle Links dieser Seite funktionieren jetzt auf der Webseite.
+The page is no longer shown on the website.,Die Seite wird nicht mehr auf der Webseite gezeigt.
+Broken links → Issues,Defekte Links → Issues
+"Opens, updates or closes an Issue per published page with links the website can't follow. Off without an Issue Project.","Öffnet, aktualisiert oder schließt ein Issue pro veröffentlichter Seite mit Links, denen die Webseite nicht folgen kann. Aus ohne Projekt für Issues."
+"Deleted in BookStack or left out of the sync: fix the link, or include the target in the sync.",In BookStack gelöscht oder von der Synchronisierung ausgenommen: Link korrigieren oder das Ziel in die Synchronisierung aufnehmen.
 Last Full Sync,Letzte vollständige Synchronisierung
 "Set by syncs that run every part. A partial sync shows its result in the Sync dialog only.","Wird von Synchronisierungen gesetzt, die alle Teile ausführen. Eine teilweise Synchronisierung zeigt ihr Ergebnis nur im Dialog."
 Sync Errors (last full sync),Synchronisierungsfehler (letzte vollständige Synchronisierung)
