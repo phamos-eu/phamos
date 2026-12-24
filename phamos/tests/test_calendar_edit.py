@@ -146,8 +146,9 @@ class TestCalendarEdit(CalendarTestCase):
 		self.assertEqual(self.sogo.calendars[OTHER], {})  # never written by us
 
 	def test_only_colleagues_can_be_invited(self):
-		with self.assertRaises(frappe.ValidationError):
+		with self.assertRaisesRegex(frappe.ValidationError, "Only colleagues"):
 			self._create(attendees=["stranger@example.com"], notify=1)
+		self.assertEqual(self._writes(), [])
 
 	def test_sent_twice_it_is_made_once(self):
 		key = str(uuid.uuid4())
