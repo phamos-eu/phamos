@@ -12,7 +12,7 @@
 	<div
 		ref="root"
 		class="ophice-card ophice-z-cards absolute flex w-64"
-		:class="[place ? '' : 'left-3 top-3', upwards ? 'flex-col-reverse' : 'flex-col', { 'map-search--dragging': dragging }]"
+		:class="[place ? '' : 'left-3 top-3', upwards ? 'flex-col-reverse' : 'flex-col', { 'map-search--dragging': dragging, 'map-search--behind': behind }]"
 		:style="style"
 		data-no-pan
 		data-testid="map-search"
@@ -119,6 +119,10 @@ import { useMovable } from "../composables/useMovable.js"
 import { createSearch, headingAt, moveActive, placeIcon, resultLine, resultPlace, SEARCH_MIN_CHARS, searchShortcut } from "../utils/mapSearch.js"
 import FlagIcon from "./FlagIcon.vue"
 
+defineProps({
+	/** A call with one person is open: its window goes in front, unless I am in the search. */
+	behind: { type: Boolean, default: false },
+})
 /** `pick`: a result and where its menu may open. `moved`: the card was dragged or put back. */
 const emit = defineEmits(["pick", "moved"])
 
@@ -225,6 +229,10 @@ defineExpose({ focus, clear, moved })
 }
 .map-search--dragging {
 	opacity: 0.9;
+}
+/* The call's window opens at the top: the name of who I talk to must not be under the search. */
+.map-search--behind:not(:focus-within) {
+	z-index: var(--ophice-z-map-overlay);
 }
 /* Always room for the list between the field and the far side of the map. */
 .map-search__results {
