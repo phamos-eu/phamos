@@ -353,7 +353,7 @@ def _rest_of_day(slots, day, now, day_end):
 	"""All-day entries first, then what is running or still to come."""
 	whole_day, timed = [], []
 	for slot in slots:
-		# `cancelled` and `free` (does not block the time) come with the reader of #2479.
+		# `free`: it does not block the time. The reader sets both for every slot.
 		if slot.get("cancelled"):
 			continue
 		row = {

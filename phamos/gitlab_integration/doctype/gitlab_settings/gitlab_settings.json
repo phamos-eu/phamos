@@ -5,15 +5,32 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
+  "settings_tab",
   "gitlab_url",
   "access_token",
   "webhook_base_url",
   "webhook_secret",
   "cycle_time_trigger_label",
   "merge_requests_section",
-  "merge_request_line_exclusions"
+  "merge_request_line_exclusions",
+  "danger_zone_tab",
+  "set_webhooks_section",
+  "set_webhooks",
+  "send_weekly_reports_section",
+  "send_weekly_reports",
+  "sync_all_issues_section",
+  "sync_all_issues",
+  "backfill_label_history_section",
+  "backfill_label_history",
+  "backfill_issue_comments_section",
+  "backfill_issue_comments"
  ],
  "fields": [
+  {
+   "fieldname": "settings_tab",
+   "fieldtype": "Tab Break",
+   "label": "Settings"
+  },
   {
    "description": "Set the GitLab instance URL to be used for integration.",
    "fieldname": "gitlab_url",
@@ -56,13 +73,73 @@
    "label": "Paths left out of line counts",
    "default": "yarn.lock\npackage-lock.json\npoetry.lock\n*/public/dist/*\npublic/dist/*\n*/public/*/assets/*\n*.min.js\n*.map\n*.csv\n*.po",
    "description": "One pattern per line (* matches any characters, also /). Changes in these files don't count as lines added or removed (#1977)."
+  },
+  {
+   "fieldname": "danger_zone_tab",
+   "fieldtype": "Tab Break",
+   "label": "Danger Zone"
+  },
+  {
+   "description": "Writes to GitLab: every GitLab Project gets a webhook that sends its events to the Webhook Base URL. Existing webhooks to this site get the current secret, and second ones are deleted.<br><b>Why it is dangerous:</b> it changes all projects at once. On a local or test site with a token of the real GitLab it changes the real projects.<br><b>Use it</b> after a new Webhook Secret, or when projects have no webhook yet.",
+   "fieldname": "set_webhooks_section",
+   "fieldtype": "Section Break",
+   "label": "Set Webhooks"
+  },
+  {
+   "fieldname": "set_webhooks",
+   "fieldtype": "Button",
+   "label": "Set Webhooks"
+  },
+  {
+   "description": "Sends the weekly customer report of every Implementation to its stakeholders with 'Weekly Report'.<br><b>Why it is dangerous:</b> these are real e-mails to customers, and they can't be taken back. An AI writes the text, and nobody reads it before it goes out. The reports are also sent every Monday at 07:00, so customers can get them twice.<br><b>Use it</b> when the Monday run failed.",
+   "fieldname": "send_weekly_reports_section",
+   "fieldtype": "Section Break",
+   "label": "Send Weekly Reports Now"
+  },
+  {
+   "fieldname": "send_weekly_reports",
+   "fieldtype": "Button",
+   "label": "Send Weekly Reports Now"
+  },
+  {
+   "description": "Loads every issue of every project from GitLab, and marks issues as deleted that GitLab no longer returns.<br><b>Why it is dangerous:</b> it can take very long and stop halfway when the server's time limit is reached. With a token that sees fewer issues, existing issues can be marked as deleted by mistake.<br><b>Use it</b> only when issues are missing. The same sync runs every night in the background.",
+   "fieldname": "sync_all_issues_section",
+   "fieldtype": "Section Break",
+   "label": "Sync All Issues"
+  },
+  {
+   "fieldname": "sync_all_issues",
+   "fieldtype": "Button",
+   "label": "Sync All Issues"
+  },
+  {
+   "description": "Fills the label history of all issues that are open or were closed since 1 January of last year.<br><b>Why it is dangerous:</b> it asks GitLab once or more for every issue and can keep the worker for long jobs busy for up to 4 hours. Newsletters and the GitLab sync wait behind it.<br><b>Use it</b> once after the setup, best in the evening.",
+   "fieldname": "backfill_label_history_section",
+   "fieldtype": "Section Break",
+   "label": "Backfill Label History"
+  },
+  {
+   "fieldname": "backfill_label_history",
+   "fieldtype": "Button",
+   "label": "Backfill Label History"
+  },
+  {
+   "description": "Loads the older comments of all GitLab Issues. New comments arrive through the webhook.<br><b>Why it is dangerous:</b> it asks GitLab once or more for every issue and can keep the worker for long jobs busy for up to 1 hour. Each click starts another run. Newsletters and the GitLab sync wait behind it.<br><b>Use it</b> once after the setup, best in the evening.",
+   "fieldname": "backfill_issue_comments_section",
+   "fieldtype": "Section Break",
+   "label": "Backfill Issue Comments"
+  },
+  {
+   "fieldname": "backfill_issue_comments",
+   "fieldtype": "Button",
+   "label": "Backfill Issue Comments"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-11-28 10:00:00.000000",
+ "modified": "2026-12-24 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Gitlab Integration",
  "name": "GitLab Settings",

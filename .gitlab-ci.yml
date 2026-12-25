@@ -175,6 +175,9 @@ variables:
     SITE: test.localhost
     # Lets `bench run-tests` run without allow_tests in the site config.
     CI: "true"
+    # Git reads the job token from the environment instead of a config file next
+    # to the checkout, so it is gone once the script unsets it.
+    FF_GIT_URLS_WITHOUT_TOKENS: "true"
   script:
     # The last commit only changes phamos/__init__.py (a version bump, or a
     # conflict there fixed after review): no tests, whatever the earlier
@@ -220,6 +223,13 @@ variables:
         GRANT ALL PRIVILEGES ON test_site.* TO 'test_site'@'%';"
       gunzip -c /home/frappe/seed.sql.gz | mariadb -hmariadb -uroot -proot test_site
 
+    # From here on the code of this checkout runs, and it needs no real access.
+    # Without the tokens, a test that forgets a mock cannot comment, push, deploy
+    # or call Claude. The second line lists the variables that hold the job token.
+    - |
+      unset GITLAB_API_TOKEN GITLAB_AI_DEVELOPER ANTHROPIC_API_KEY FC_API_KEY FC_API_SECRET
+      unset CI_JOB_TOKEN CI_REPOSITORY_URL CI_REGISTRY_PASSWORD CI_DEPENDENCY_PROXY_PASSWORD
+
     # phamos from this checkout.
     - cp -r "$CI_PROJECT_DIR" apps/phamos
     - ./env/bin/pip install -e apps/phamos
@@ -256,9 +266,6 @@ variables:
 
     # Run every module, even after a failure, so the report shows all results.
     - |
-      # The tests need no real access. Without the tokens, a test that forgets
-      # a mock cannot comment, push or call Claude.
-      unset GITLAB_API_TOKEN GITLAB_AI_DEVELOPER ANTHROPIC_API_KEY CI_JOB_TOKEN
       modules="${TEST_MODULES:-$SHARD_MODULES}"
       if [ "$modules" = "each" ]; then
         # Every file with a test in it, every n-th one for each parallel job.

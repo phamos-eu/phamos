@@ -114,12 +114,15 @@ import { __ } from "@spa/utils/i18n.js"
 import { notify } from "@spa/utils/notify.js"
 import { useGroupMembers } from "../composables/useGroupMembers.js"
 import { useMovable } from "../composables/useMovable.js"
+import { placeBeside } from "../utils/windowPlace.js"
 
 const props = defineProps({
 	/** [{ user, full_name, user_image }], one or more, without guests; a team or department has `group` */
 	people: { type: Array, required: true },
 	/** more are selected than fit */
 	more: { type: Boolean, default: false },
+	/** Where on the screen the name was that opened it (a DOMRect): it opens without covering that. */
+	beside: { type: Object, default: null },
 })
 const emit = defineEmits(["close", "remove"])
 
@@ -127,7 +130,9 @@ const box = ref(null)
 const SIZE = { width: 880, height: 600, min: { width: 420, height: 320 } }
 // Left, below the search: chips to add stay in reach at its right.
 const HOME = { x: "left", dx: 12, y: "top", dy: 56 }
-const { style, dragging, start, startResize, reset } = useMovable("phamos_ophice_calendar_card", box, { fixed: true, resizable: SIZE, home: HOME })
+// Only when it opens: a name clicked later was in reach, so the card does not cover it.
+const home = placeBeside(HOME, props.beside, SIZE, { width: window.innerWidth, height: window.innerHeight }, SIZE.min.height)
+const { style, dragging, start, startResize, reset } = useMovable("phamos_ophice_calendar_card", box, { fixed: true, resizable: SIZE, home })
 // Narrower, a week has no room for its titles.
 const WEEK_FROM = 640
 const wide = ref(true)

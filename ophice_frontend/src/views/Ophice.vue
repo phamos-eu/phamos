@@ -932,7 +932,7 @@
 					:title="__('Calendar of {0}', [spaceCalendar.full_name])"
 					data-no-pan
 					data-testid="space-calendar"
-					@click="toggleGroupCalendar(spaceCalendar)"
+					@click="toggleGroupCalendar(spaceCalendar, $event.currentTarget)"
 				>
 					<FeatherIcon name="calendar" class="h-3.5 w-3.5 flex-none text-ink-gray-6" />
 					<span class="flex-none">{{ __("Calendar") }}</span>
@@ -1037,6 +1037,7 @@
 			v-if="calendarPeople && me"
 			:people="calendarsShown"
 			:more="calendarsLeftOut"
+			:beside="calendarBeside"
 			:style="{ zIndex: layer('over-cockpit', 1) }"
 			@close="closeCalendars"
 			@remove="dropCalendar"
@@ -3438,6 +3439,7 @@ function dropCalendar(user) {
 	if (!calendarsShown.value.length) closeCalendars()
 }
 function closeCalendars() {
+	calendarBeside.value = null
 	calendarPeople.value = null
 	calendarGroup.value = null
 }
@@ -3448,6 +3450,8 @@ function closeCalendars() {
 const groupCalendars = ref({})
 // The team or department in the card, before the people selected (then `calendarPeople` may be empty).
 const calendarGroup = ref(null)
+// Where the name was that opened the card: it opens without covering it.
+const calendarBeside = shallowRef(null)
 const calendarsShown = computed(() => [calendarGroup.value, ...(calendarPeople.value || [])].filter(Boolean).slice(0, MAX_PEOPLE))
 // Under the fog only what I have cleared, and nothing of what I fly over: it stays to be discovered.
 // Also while the map shows all of itself for me to pick the spot of my space: so not `foggy`.
@@ -3457,10 +3461,11 @@ const spacesWithCalendar = computed(() =>
 )
 const spaceCalendar = computed(() => (flying.value ? null : calendarHere(me.value, spaces.value, groupCalendars.value, seesGround)))
 
-/** A click on a space's name or on the button at the edge: this calendar, or none if it is the one shown. */
-function toggleGroupCalendar(group) {
+/** A click on a space's name or on the button at the edge (`clicked`): this calendar, or none if it is the one shown. */
+function toggleGroupCalendar(group, clicked) {
 	const next = toggled(calendarGroup.value, group)
 	if (!next) return closeCalendars()
+	calendarBeside.value = clicked.getBoundingClientRect()
 	// Who is selected from here on is added to it with ⌘/Ctrl.
 	clearSelection()
 	chatWith.value = null
