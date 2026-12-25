@@ -260,6 +260,7 @@ unit_tests_2:
       phamos.phamos.doctype.timesheet_record.test_time_limit
       phamos.tests.test_employee_supplier
       phamos.tests.test_calendar_endpoints
+      phamos.tests.test_bookstack_provisioning
 
 tests_required:
   stage: test
