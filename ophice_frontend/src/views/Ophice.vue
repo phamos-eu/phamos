@@ -3453,10 +3453,11 @@ const calendarGroup = ref(null)
 // Where the name was that opened the card: it opens without covering it.
 const calendarBeside = shallowRef(null)
 const calendarsShown = computed(() => [calendarGroup.value, ...(calendarPeople.value || [])].filter(Boolean).slice(0, MAX_PEOPLE))
-// All of the map: the fog of war (#2090) is not on version-15.
-const seesGround = () => true
+// Under the fog only what I have cleared, and nothing of what I fly over: it stays to be discovered.
+// Also while the map shows all of itself for me to pick the spot of my space: so not `foggy`.
+const seesGround = (x, y) => !fog.active.value || fog.isClear(x, y)
 const spacesWithCalendar = computed(() =>
-	placingPin.value || placingFlag.value ? {} : namedSpaces(spaces.value, groupCalendars.value, seesGround)
+	placingPin.value || placingFlag.value ? {} : namedSpaces(shownSpaces.value, groupCalendars.value, seesGround)
 )
 const spaceCalendar = computed(() => (flying.value ? null : calendarHere(me.value, spaces.value, groupCalendars.value, seesGround)))
 

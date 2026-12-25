@@ -22,7 +22,7 @@ import pytz
 from frappe import _
 from frappe.utils import cint, getdate
 
-from phamos.api import calendar_access, group_calendars, shared_calendar
+from phamos.api import calendar_access, group_calendars, ophice_fog, shared_calendar
 from phamos.cockpits.workdays import _employee, _holiday_list
 from phamos.mailcow_integration.caldav import read_many, sharing, slot_cache
 
@@ -51,7 +51,7 @@ def get_members(calendar: str) -> dict:
 		dict:
 		- `people`: calendar, full_name, image, without me, by name; as many as fit beside the team
 		- `more`: there are more than that
-		- `hidden`: False here; on `develop` the fog of war (#2090) leaves out people I have not met
+		- `hidden`: some are left out because I have not met them in the ophice yet (#2090)
 	"""
 	calendar_access.require_colleagues_calendars()
 	group = group_calendars.mailboxes().get(calendar)
@@ -59,13 +59,15 @@ def get_members(calendar: str) -> dict:
 		frappe.throw(_("This calendar belongs to no team or department."))
 	members = group_calendars.members(group)
 	people = [person for person in calendar_access._colleagues() if person.calendar in members]
+	known = ophice_fog.known_people()
+	met = [person for person in people if known is None or person.calendar in known]
 	return {
 		"people": [
 			{"calendar": person.calendar, "full_name": person.full_name, "image": person.image or ""}
-			for person in people[: MAX_PEOPLE - 1]
+			for person in met[: MAX_PEOPLE - 1]
 		],
-		"more": len(people) > MAX_PEOPLE - 1,
-		"hidden": False,
+		"more": len(met) > MAX_PEOPLE - 1,
+		"hidden": len(met) < len(people),
 	}
 
 
