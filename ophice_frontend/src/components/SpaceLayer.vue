@@ -28,7 +28,7 @@
 				:aria-pressed="named[space.name].user === shownCalendar"
 				data-pans
 				data-testid="space-name"
-				@click="emit('name', named[space.name])"
+				@click="emit('name', named[space.name], $event.currentTarget)"
 			>
 				<span class="space__name">{{ space.space_name }}</span>
 				<span class="space__owners">{{ ownerText(space) }}</span>

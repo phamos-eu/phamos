@@ -48,7 +48,7 @@
    "read_only": 1,
    "in_list_view": 1,
    "in_standard_filter": 1,
-   "description": "Requested until the calendar's owner decides."
+   "description": "Requested until the calendar's owner decides. Unanswered requests are deleted after 180 days."
   },
   {
    "fieldname": "column_break_decision",
@@ -82,7 +82,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-24 01:00:00.000000",
+ "modified": "2026-12-24 21:15:00.000000",
  "modified_by": "Administrator",
  "module": "Mailcow Integration",
  "name": "Calendar Access Request",
