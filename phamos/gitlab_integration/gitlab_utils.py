@@ -238,6 +238,7 @@ def get_all_groups(page=1, per_page=100):
 
 @frappe.whitelist()
 def sync_gitlab_labels():
+    frappe.has_permission("GitLab Settings", "write", throw=True)
     settings = frappe.get_single("GitLab Settings")
 
     if not settings.gitlab_url:
@@ -320,6 +321,7 @@ def sync_gitlab_labels():
 
 @frappe.whitelist()
 def sync_groups_only():
+    frappe.has_permission("GitLab Settings", "write", throw=True)
     groups = get_all_groups()
 
     # Step 1: FEtch existing group_ids from DB
@@ -762,6 +764,7 @@ def get_milestones_for_project(project_id):
 
 @frappe.whitelist()
 def sync_projects_only():
+    frappe.has_permission("GitLab Settings", "write", throw=True)
     projects = get_all_projects()
 
     for project in projects:
@@ -968,6 +971,7 @@ _PROJECT_SYNC_FIELDS = ["name", "project_id", "title", "namespace", "last_synced
 def sync_all_issues(full=True):
     """Issues of every GitLab Project, one project after the other. The 2-hourly run passes
     full=False; the "Sync All Issues" button in GitLab Settings keeps the full sync."""
+    frappe.has_permission("GitLab Settings", "write", throw=True)
     full = cint(full)
     for project in frappe.get_all("GitLab Project", fields=_PROJECT_SYNC_FIELDS):
         try:
@@ -1018,6 +1022,7 @@ def sync_issues_for_project(project_name):
 
 @frappe.whitelist()
 def sync_gitlab_milestones():
+    frappe.has_permission("GitLab Settings", "write", throw=True)
     projects = frappe.get_all("GitLab Project", fields=["name", "project_id"])
 
     for project in projects:
@@ -1160,6 +1165,8 @@ def sync_gitlab_data():
     merge requests as jobs of their own, so no job runs long enough to hit its time limit or to
     hold up a deploy. Runs every night and after a deploy.
     """
+    # before the try: a refused user is no failed sync, so nobody gets a warning
+    frappe.has_permission("GitLab Settings", "write", throw=True)
     try:
         sync_projects_only()
         sync_gitlab_milestones()
@@ -1204,6 +1211,7 @@ def sync_gitlab_data_incremental():
 @frappe.whitelist()
 def sync_gitlab_data_background():
     """The nightly full sync, and the sync button."""
+    frappe.has_permission("GitLab Settings", "write", throw=True)
     frappe.enqueue(
         method="phamos.gitlab_integration.gitlab_utils.sync_gitlab_data",
         queue="long",
@@ -1598,6 +1606,7 @@ def backfill_issue_comments(project_name=None):
     Only needed for issues that existed before the Note Hook webhook was registered —
     new comments arrive live via _handle_note_webhook.
     """
+    frappe.has_permission("GitLab Settings", "write", throw=True)
     settings = frappe.get_single("GitLab Settings")
     base_url = settings.gitlab_url.rstrip("/")
     headers = get_gitlab_headers()
@@ -1802,6 +1811,7 @@ def backfill_issue_comments_background(project_name=None):
     long enough to exceed a web request's timeout, so run it on the long queue.
     Notifies the triggering user via a realtime alert once done, since the job's
     return value otherwise isn't visible anywhere."""
+    frappe.has_permission("GitLab Settings", "write", throw=True)
     frappe.enqueue(
         method="phamos.gitlab_integration.gitlab_utils._backfill_issue_comments_and_notify",
         queue="long",

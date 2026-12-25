@@ -204,6 +204,10 @@ const props = defineProps({
 	/** The encounter alert (#2135): "ask", "on", "blocked" or "muted", and its tooltip */
 	bell: { type: String, default: "ask" },
 	bellTitle: { type: String, default: "" },
+	/** I see the whole map (#2090). */
+	fogLifted: { type: Boolean, default: false },
+	/** (on) => void; without it (no fog on this site) the switch is not shown. */
+	onFogLifted: { type: Function, default: null },
 })
 const emit = defineEmits(["close", "auto-cockpit", "hide", "flag-place", "flag-drag", "bell", "cockpit"])
 
@@ -394,6 +398,14 @@ const switches = computed(() =>
 			set: props.onNameToGuests,
 			label: __("Show my name and photo to guests"),
 			help: __("Website visitors without an account see them while you are near them on the map."),
+		},
+		// Fog of war (#2090): see the whole map, or go on discovering it.
+		props.onFogLifted && {
+			id: "status-fog-lifted",
+			on: props.fogLifted,
+			set: props.onFogLifted,
+			label: __("Lift the fog"),
+			help: __("You see the whole map, also where you have not been yet."),
 		},
 	].filter(Boolean)
 )

@@ -1,4 +1,5 @@
 import { createSpaRouter } from "@spa/router.js"
+import CockpitChatPage from "@spa/views/CockpitChatPage.vue"
 import spaConfig from "./config"
 import MonthlyImplementationSummariesInbox from "./views/MonthlyImplementationSummariesInbox.vue"
 import ReceiptsInbox from "./views/ReceiptsInbox.vue"
@@ -8,6 +9,8 @@ export default createSpaRouter({
 	config: spaConfig,
 	rootRedirect: "/receipts",
 	routes: [
+		// The cockpit's chat: one Raven channel for the cockpit (#2470)
+		{ path: "/chat", name: "Chat", component: CockpitChatPage, props: { cockpit: "accounting" } },
 		{
 			path: "/receipts",
 			name: "Receipts",

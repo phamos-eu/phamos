@@ -286,7 +286,8 @@ class TestChooseWhatToSync(_BookstackSyncCase):
 	def test_only_chosen_steps_run_in_fixed_order(self):
 		self.assertEqual(self._calls(["content", "pages", "books"]), ["books", "pages", "removed", "content"])
 		self.assertEqual(self._calls(["roles", "users"]), ["roles", "users"], "no removal without shelves/books/chapters/pages")
-		self.assertEqual(self._calls(None), ["roles", "users", "books", "shelves", "chapters", "pages", "removed", "content"])
+		self.assertEqual(self._calls(None),
+			["roles", "users", "books", "shelves", "chapters", "pages", "removed", "content", "links"])  # links: #2047
 
 	def test_removal_can_be_switched_off(self):
 		self._sync()

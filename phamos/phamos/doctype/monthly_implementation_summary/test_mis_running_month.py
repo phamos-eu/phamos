@@ -1,0 +1,354 @@
+# Copyright (c) 2026, phamos.eu and contributors
+# For license information, please see license.txt
+"""MIS of the running month: created on the 1st (empty), filled as timesheets are saved."""
+
+from unittest.mock import MagicMock, patch
+
+import frappe
+from frappe.tests.utils import FrappeTestCase
+
+from phamos.phamos.doctype.monthly_implementation_summary import (
+	create_monthly_implementation_summaries as cmis,
+)
+from phamos.phamos.doctype.monthly_implementation_summary import (
+	monthly_implementation_summary as mis,
+)
+
+CMIS = "phamos.phamos.doctype.monthly_implementation_summary.create_monthly_implementation_summaries"
+MIS = "phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary"
+
+
+def _empty_timesheet_query():
+	q = MagicMock()
+	for m in ("from_", "inner_join", "on", "select", "distinct", "where"):
+		getattr(q, m).return_value = q
+	q.run.return_value = []
+	return q
+
+
+class TestMisCreationSchedule(FrappeTestCase):
+	def _run_on(self, day):
+		with patch(f"{CMIS}.today", return_value=day), patch(
+			f"{CMIS}._run_mis_creation_for_period"
+		) as run:
+			cmis.create_monthly_implementation_summaries()
+		return run.call_args_list
+
+	def test_first_of_month_creates_last_month_then_running_month_empty(self):
+		calls = self._run_on("2026-12-01")
+		self.assertEqual(len(calls), 2)
+		self.assertEqual(calls[0].args, ("2026", "November"))
+		self.assertFalse(calls[0].kwargs.get("allow_empty", False))
+		self.assertEqual(calls[1].args, ("2026", "December"))
+		self.assertTrue(calls[1].kwargs.get("allow_empty"))
+
+	def test_first_of_january_falls_back_to_december_of_last_year(self):
+		calls = self._run_on("2027-01-01")
+		self.assertEqual(calls[0].args, ("2026", "December"))
+		self.assertEqual(calls[1].args, ("2027", "January"))
+
+	def test_mid_month_only_makes_sure_the_running_month_exists(self):
+		calls = self._run_on("2026-12-15")
+		self.assertEqual(len(calls), 1)
+		self.assertEqual(calls[0].args, ("2026", "December"))
+		self.assertTrue(calls[0].kwargs.get("allow_empty"))
+
+	def test_manual_run_allows_empty_only_for_running_or_future_month(self):
+		with patch(f"{CMIS}.today", return_value="2026-12-10"):
+			self.assertTrue(cmis._period_is_current_or_future("2026", "December"))
+			self.assertTrue(cmis._period_is_current_or_future("2027", "January"))
+			self.assertFalse(cmis._period_is_current_or_future("2026", "November"))
+
+
+class TestMisCreationEligibility(FrappeTestCase):
+	def _audit(self, projects, allow_empty):
+		with patch(f"{CMIS}.frappe.get_all", return_value=projects), patch.object(
+			frappe, "qb", _empty_timesheet_query()
+		):
+			return cmis._implementation_timesheet_audit("IMP-X", "2026", "December", allow_empty=allow_empty)
+
+	def test_running_month_is_created_without_timesheets(self):
+		ok, audit = self._audit(["PROJ-1"], allow_empty=True)
+		self.assertTrue(ok)
+		self.assertEqual(audit["reason"], "running_month_created_empty")
+
+	def test_past_month_still_needs_timesheets(self):
+		ok, audit = self._audit(["PROJ-1"], allow_empty=False)
+		self.assertFalse(ok)
+		self.assertEqual(audit["reason"], "no_timesheets_non_cancelled_in_period_on_implementation_projects")
+
+	def test_implementation_without_projects_gets_no_mis_even_when_empty_allowed(self):
+		ok, audit = self._audit([], allow_empty=True)
+		self.assertFalse(ok)
+		self.assertEqual(audit["reason"], "no_projects_linked_to_implementation")
+
+
+def _log(project="PROJ-1", hours=2, billing_hours=2, is_billable=1):
+	return frappe._dict(project=project, hours=hours, billing_hours=billing_hours, is_billable=is_billable)
+
+
+def _ts(**kw):
+	d = frappe._dict(
+		start_date="2026-12-01", total_hours=2, total_billable_hours=2,
+		custom_rating="", note="", employee="EMP-1",
+		time_logs=[_log()],
+	)
+	d.update(kw)
+	return d
+
+
+class TestTimesheetSaveRefreshesMis(FrappeTestCase):
+	def _save(self, before, after):
+		doc = MagicMock()
+		doc.get_doc_before_save.return_value = before
+		doc.get.side_effect = lambda k, default=None: after.get(k, default)
+		with patch(f"{MIS}.refresh_mis_hours_on_timesheet_change") as refresh:
+			mis.refresh_mis_on_timesheet_save(doc)
+		if refresh.called:
+			self.assertTrue(refresh.call_args.kwargs.get("running_month_only"))
+		return refresh.called
+
+	def test_new_draft_timesheet_refreshes_its_mis(self):
+		self.assertTrue(self._save(None, _ts()))
+
+	def test_changed_hours_refresh_the_mis(self):
+		self.assertTrue(self._save(_ts(), _ts(time_logs=[_log(hours=3, billing_hours=3)])))
+
+	def test_moved_to_another_project_refreshes_the_mis(self):
+		self.assertTrue(self._save(_ts(), _ts(time_logs=[_log("PROJ-2")])))
+
+	def test_hours_moved_between_projects_refresh_the_mis(self):
+		# same totals and same projects, but the MIS rows are per project (#2275)
+		before = _ts(time_logs=[_log("PROJ-1", 3, 3), _log("PROJ-2", 1, 1)])
+		after = _ts(time_logs=[_log("PROJ-1", 1, 1), _log("PROJ-2", 3, 3)])
+		self.assertTrue(self._save(before, after))
+
+	def test_billable_flag_change_refreshes_the_mis(self):
+		self.assertTrue(self._save(_ts(), _ts(time_logs=[_log(is_billable=0)])))
+
+	def test_save_without_visible_change_does_not_touch_the_mis(self):
+		self.assertFalse(self._save(_ts(), _ts()))
+
+	def test_draft_save_only_refreshes_running_month_draft_mis(self):
+		doc = MagicMock()
+		doc.flags.get.return_value = None
+		drafts = [
+			# made on 1 Dec for December → running month
+			frappe._dict(name="MIS-NEW", creation="2026-12-01 03:00:00", year="2026", month="December"),
+			# made on 1 Dec for November → old way, left alone
+			frappe._dict(name="MIS-OLD", creation="2026-12-01 03:00:00", year="2026", month="November"),
+		]
+		with patch(f"{MIS}._mis_names_for_timesheet", return_value=["MIS-NEW", "MIS-OLD", "MIS-OPEN"]), patch(
+			f"{MIS}.frappe.get_all", return_value=drafts
+		) as get_all, patch(f"{MIS}.frappe.enqueue") as enqueue, patch(
+			f"{MIS}.refresh_mis_timesheet_hours"
+		) as refresh:
+			mis.refresh_mis_hours_on_timesheet_change(doc, running_month_only=True)
+		self.assertEqual(get_all.call_args.kwargs["filters"]["docstatus"], 0)
+		self.assertEqual([c.kwargs["mis_name"] for c in enqueue.call_args_list], ["MIS-NEW"])
+		refresh.assert_not_called()
+
+	def test_refresh_is_queued_after_commit_not_run_in_the_timesheet_transaction(self):
+		doc = MagicMock()
+		doc.flags.get.return_value = None
+		with patch(f"{MIS}._mis_names_for_timesheet", return_value=["MIS-A"]), patch(
+			f"{MIS}.frappe.enqueue"
+		) as enqueue, patch(f"{MIS}.refresh_mis_timesheet_hours") as refresh:
+			mis.refresh_mis_hours_on_timesheet_change(doc)
+		refresh.assert_not_called()
+		kw = enqueue.call_args.kwargs
+		self.assertTrue(enqueue.call_args.args[0].endswith(".refresh_mis_timesheet_hours_job"))
+		self.assertTrue(kw["enqueue_after_commit"])
+		self.assertEqual(kw["mis_name"], "MIS-A")
+
+	def test_caller_that_refreshes_itself_is_not_queued_again(self):
+		doc = MagicMock()
+		doc.flags.get.return_value = "MIS-A"
+		with patch(f"{MIS}._mis_names_for_timesheet", return_value=["MIS-A"]), patch(
+			f"{MIS}.frappe.enqueue"
+		) as enqueue:
+			mis.refresh_mis_hours_on_timesheet_change(doc)
+		enqueue.assert_not_called()
+
+	def test_job_retries_when_two_refreshes_collide(self):
+		with patch(f"{MIS}.frappe.db.exists", return_value=True), patch(
+			f"{MIS}.refresh_mis_timesheet_hours",
+			side_effect=[frappe.TimestampMismatchError("changed"), None],
+		) as refresh, patch(f"{MIS}.frappe.db.commit") as commit, patch(f"{MIS}.frappe.db.rollback") as rb:
+			mis.refresh_mis_timesheet_hours_job("MIS-A")
+		self.assertEqual(refresh.call_count, 2)
+		rb.assert_called_once()
+		commit.assert_called_once()
+
+	def test_job_skips_a_deleted_mis(self):
+		with patch(f"{MIS}.frappe.db.exists", return_value=False), patch(
+			f"{MIS}.refresh_mis_timesheet_hours"
+		) as refresh:
+			mis.refresh_mis_timesheet_hours_job("MIS-GONE")
+		refresh.assert_not_called()
+
+	def test_deleted_draft_timesheet_leaves_only_the_running_month_draft_mis(self):
+		doc = MagicMock()
+		doc.name = "TS-GONE"
+		doc.flags.get.return_value = None
+		drafts = [
+			frappe._dict(name="MIS-NEW", creation="2026-12-01 03:00:00", year="2026", month="December"),
+			frappe._dict(name="MIS-OLD", creation="2026-12-01 03:00:00", year="2026", month="November"),
+		]
+		with patch(f"{MIS}._mis_names_for_timesheet", return_value=["MIS-NEW", "MIS-OLD"]), patch(
+			f"{MIS}.frappe.get_all", return_value=drafts
+		), patch(f"{MIS}.refresh_mis_timesheet_hours") as refresh, patch(f"{MIS}.frappe.db.savepoint"):
+			mis.refresh_mis_on_timesheet_trash(doc)
+		refresh.assert_called_once_with("MIS-NEW", exclude_timesheet="TS-GONE")
+
+	def test_refresh_leaves_out_the_excluded_timesheet(self):
+		mis_doc = MagicMock()
+		mis_doc.docstatus = 0
+		mis_doc.is_closed.return_value = False
+		mis_doc.flags = frappe._dict()
+		with patch(f"{MIS}.frappe.get_doc", return_value=mis_doc):
+			mis.refresh_mis_timesheet_hours("MIS-NEW", exclude_timesheet="TS-GONE")
+		self.assertEqual(mis_doc.flags.exclude_timesheets, {"TS-GONE"})
+		mis_doc.set_timesheets_table.assert_called_once()
+		mis_doc.save.assert_called_once()
+		self.assertTrue(mis_doc.flags.timesheet_refresh)
+
+	def _refresh(self, rows, docstatus=0, billable_hours=0):
+		mis_doc = MagicMock()
+		mis_doc.docstatus = docstatus
+		mis_doc.is_closed.return_value = False
+		mis_doc.flags = frappe._dict()
+		mis_doc.billable_hours = billable_hours
+		mis_doc.total_hours = 99
+
+		def set_rows():
+			mis_doc.timesheets_table = [frappe._dict(total_hours=t, billable_hours=b) for t, b in rows]
+
+		mis_doc.set_timesheets_table.side_effect = set_rows
+		with patch(f"{MIS}.frappe.get_doc", return_value=mis_doc):
+			mis.refresh_mis_timesheet_hours("MIS-NEW")
+		return mis_doc
+
+	def test_refresh_sums_the_timesheet_rows(self):
+		mis_doc = self._refresh([(3, 2), (4, 1)], billable_hours=1)
+		self.assertEqual((mis_doc.total_hours, mis_doc.billable_hours), (7, 3))
+		self.assertTrue(mis_doc.flags.billable_from_timesheets)
+
+	def test_last_timesheet_gone_sets_the_hours_to_zero(self):
+		# validate keeps the old totals of an empty table, so the refresh must zero them
+		mis_doc = self._refresh([], billable_hours=5)
+		self.assertEqual((mis_doc.total_hours, mis_doc.billable_hours), (0, 0))
+
+	def test_submitted_mis_takes_the_timesheets_billable_hours(self):
+		# version-15 has no typed Billable Hours (#2290 is on develop only)
+		mis_doc = self._refresh([(2, 2)], docstatus=1, billable_hours=5)
+		self.assertEqual((mis_doc.total_hours, mis_doc.billable_hours), (2, 2))
+
+	def test_running_month_mis_is_told_apart_by_creation_date(self):
+		self.assertTrue(mis._is_running_month_mis("2026-12-01 03:00:00", "2026", "December"))
+		self.assertTrue(mis._is_running_month_mis("2026-11-20 10:00:00", "2026", "December"))
+		self.assertFalse(mis._is_running_month_mis("2026-12-01 03:00:00", "2026", "November"))
+		self.assertFalse(mis._is_running_month_mis("2027-01-03 09:00:00", "2026", "December"))
+		self.assertFalse(mis._is_running_month_mis(None, "2026", "December"))
+
+	def test_submit_and_cancel_still_refresh_open_mis(self):
+		doc = MagicMock()
+		doc.flags.get.return_value = None
+		with patch(f"{MIS}._mis_names_for_timesheet", return_value=["MIS-DRAFT", "MIS-OPEN"]), patch(
+			f"{MIS}.frappe.enqueue"
+		) as enqueue:
+			mis.refresh_mis_hours_on_timesheet_change(doc)
+		self.assertEqual([c.kwargs["mis_name"] for c in enqueue.call_args_list], ["MIS-DRAFT", "MIS-OPEN"])
+
+	def test_timesheet_hooks_are_wired(self):
+		events = frappe.get_hooks("doc_events").get("Timesheet") or {}
+		self.assertIn(f"{MIS}.refresh_mis_on_timesheet_save", events.get("on_update", []))
+		self.assertIn(f"{MIS}.refresh_mis_hours_on_timesheet_change", events.get("on_submit", []))
+		self.assertIn(f"{MIS}.refresh_mis_hours_on_timesheet_change", events.get("on_cancel", []))
+		self.assertIn(f"{MIS}.refresh_mis_on_timesheet_trash", events.get("on_trash", []))
+
+	def test_failed_refresh_on_delete_is_undone_and_logged(self):
+		doc = MagicMock()
+		doc.name = "TS-GONE"
+		with patch(f"{MIS}._mis_names_for_timesheet", return_value=["MIS-A"]), patch(
+			f"{MIS}._running_month_draft_mis", return_value=["MIS-A"]
+		), patch(
+			f"{MIS}.refresh_mis_timesheet_hours", side_effect=Exception("boom")
+		), patch(f"{MIS}.frappe.log_error") as log, patch(f"{MIS}.frappe.db.rollback") as rb, patch(
+			f"{MIS}.frappe.db.savepoint"
+		):
+			mis.refresh_mis_on_timesheet_trash(doc)
+		rb.assert_called_once_with(save_point="mis_refresh")
+		log.assert_called_once()
+
+
+class TestApproveKeepsApprovals(FrappeTestCase):
+	def test_failed_refresh_after_approve_keeps_the_approvals(self):
+		mis_doc = MagicMock()
+		mis_doc.name = "MIS-A"
+		mis_doc.timesheets_table = [frappe._dict(timesheet="TS-1")]
+		ts_doc = MagicMock()
+		ts_doc.docstatus = 0
+		ts_doc.flags = frappe._dict()
+		with patch(f"{MIS}.frappe.get_doc", side_effect=lambda dt, name: mis_doc if dt != "Timesheet" else ts_doc), patch(
+			f"{MIS}.frappe.db.exists", return_value=True
+		), patch(f"{MIS}._timesheet_is_pending_for_approval", return_value=True), patch(
+			f"{MIS}.refresh_mis_timesheet_hours", side_effect=Exception("boom")
+		), patch(f"{MIS}.frappe.db.commit") as commit, patch(f"{MIS}.frappe.db.rollback") as rb, patch(
+			f"{MIS}.frappe.log_error"
+		) as log, patch(f"{MIS}.frappe.enqueue") as enqueue:
+			result = mis.approve_timesheets_in_mis("MIS-A", ["TS-1"])
+		ts_doc.submit.assert_called_once()
+		self.assertEqual(result["approved"], 1)
+		commit.assert_called_once()  # the approvals, before the refresh
+		rb.assert_called_once()
+		log.assert_called_once()
+		self.assertEqual(enqueue.call_args.kwargs["mis_name"], "MIS-A")
+
+	def test_enqueued_job_path_resolves_and_takes_mis_name(self):
+		import inspect
+
+		job = frappe.get_attr(f"{MIS}.refresh_mis_timesheet_hours_job")
+		self.assertIn("mis_name", inspect.signature(job).parameters)
+
+
+class TestMisAssignmentNotResent(FrappeTestCase):
+	def _on_update(self, open_todo_exists, month="December", timesheet_refresh=False):
+		doc = frappe.get_doc({
+			"doctype": "Monthly Implementation Summary", "implementation": "IMP-X",
+			"year": "2026", "month": month,
+		})
+		doc.name = "MIS-TEST"
+		doc.flags.timesheet_refresh = timesheet_refresh
+		doc.creation = "2026-12-01 03:00:00"
+		with patch(f"{MIS}.frappe.db.get_value", return_value="am@example.com"), patch(
+			f"{MIS}.frappe.db.exists", return_value=open_todo_exists
+		), patch(f"{MIS}.frappe.db.delete"), patch(f"{MIS}.add_assignment") as assign:
+			doc.on_update()
+		return assign.called
+
+	def test_open_assignment_is_kept_on_refresh(self):
+		self.assertFalse(self._on_update(open_todo_exists=True))
+
+	def test_missing_assignment_is_created(self):
+		self.assertTrue(self._on_update(open_todo_exists=False))
+
+	def test_old_way_mis_keeps_reassigning_on_save(self):
+		self.assertTrue(self._on_update(open_todo_exists=True, month="November"))
+
+	def test_old_way_mis_is_not_reassigned_by_a_timesheet_refresh(self):
+		# else every Timesheet submit in that month sends the account manager a new assignment
+		self.assertFalse(self._on_update(open_todo_exists=True, month="November", timesheet_refresh=True))
+
+	def test_assignment_closed_by_the_manager_is_not_reopened(self):
+		doc = frappe.get_doc({
+			"doctype": "Monthly Implementation Summary", "implementation": "IMP-X",
+			"year": "2026", "month": "December",
+		})
+		doc.name = "MIS-TEST"
+		doc.creation = "2026-12-01 03:00:00"
+		with patch(f"{MIS}.frappe.db.get_value", return_value="am@example.com"), patch(
+			f"{MIS}.frappe.db.exists", return_value=True
+		) as exists, patch(f"{MIS}.frappe.db.delete"), patch(f"{MIS}.add_assignment"):
+			doc.on_update()
+		self.assertEqual(exists.call_args.args[1]["status"], ["!=", "Cancelled"])

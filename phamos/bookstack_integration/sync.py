@@ -12,6 +12,7 @@ from frappe.utils import now_datetime
 
 from phamos.bookstack_integration.api_client import BookstackAPIError, BookstackClient
 from phamos.bookstack_integration.content import clean_page_html, plain_text
+from phamos.bookstack_integration.broken_links import check_links
 from phamos.bookstack_integration.selection import exclusions, is_excluded
 
 
@@ -474,6 +475,8 @@ SYNC_STEPS = {
 	"chapters": sync_chapters,
 	"pages": sync_pages,
 	"content": sync_page_content,
+	# Issues for links the website can't follow (#2047); off without an Issue Project
+	"links": check_links,
 }
 
 
@@ -533,6 +536,7 @@ def sync_published_instance(instance: str) -> dict[str, Any]:
 		("pages", sync_pages),
 		("removed", remove_deleted),
 		("content", sync_page_content),
+		("links", check_links),
 	])
 	frappe.db.commit()
 	return stats

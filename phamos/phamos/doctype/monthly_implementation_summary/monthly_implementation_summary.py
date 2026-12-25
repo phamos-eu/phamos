@@ -206,6 +206,24 @@ class MonthlyImplementationSummary(Document):
 		if not account_manager:
 			return
 
+		# Running-month MIS are saved on every timesheet change: keep the account manager's
+		# assignment (open or already closed by them) instead of re-sending it each time.
+		# The same for any MIS saved by a timesheet refresh (an old-way Draft MIS is refreshed
+		# on each Timesheet submit / cancel). A user saving an old-way MIS still reassigns.
+		keep_assignment = self.flags.get("timesheet_refresh") or _is_running_month_mis(
+			self.creation, self.year, self.month
+		)
+		if keep_assignment and frappe.db.exists(
+			"ToDo",
+			{
+				"reference_type": self.doctype,
+				"reference_name": self.name,
+				"allocated_to": account_manager,
+				"status": ["!=", "Cancelled"],
+			},
+		):
+			return
+
 		# Remove existing assignments
 		frappe.db.delete(
 			"ToDo",
@@ -673,7 +691,11 @@ class MonthlyImplementationSummary(Document):
 			.orderby(line_billable_hours, order=Order.desc)
 		).run(as_dict=True)
 		self.timesheets_table = []
+		# A Timesheet being deleted is still in the database during its on_trash.
+		exclude = self.flags.get("exclude_timesheets") or ()
 		for row in rows:
+			if row.ts_name in exclude:
+				continue
 			self.append(
 				"timesheets_table",
 				{
@@ -1217,6 +1239,177 @@ def save_timesheet_billable_in_mis(docname: str, rows):
 	}
 
 
+def refresh_mis_timesheet_hours(mis_name, exclude_timesheet=None):
+	"""Re-read the MIS's timesheets and recalculate Total / Billable Hours. Closed MIS are left alone."""
+	doc = frappe.get_doc("Monthly Implementation Summary", mis_name)
+	if cint(doc.docstatus) == 2 or doc.is_closed():
+		return
+	if exclude_timesheet:
+		doc.flags.exclude_timesheets = {exclude_timesheet}
+	doc.set_timesheets_table()
+	# Summed here and not left to validate: a submitted MIS is saved without validate, and
+	# validate keeps the old totals when the last timesheet is gone (deleted or cancelled).
+	rows = doc.timesheets_table or []
+	doc.total_hours = flt(sum(flt(r.total_hours) for r in rows), 2)
+	# version-15 has no typed Billable Hours (#2290 is on develop only): always the timesheets' sum.
+	doc.billable_hours = flt(sum(flt(r.billable_hours) for r in rows), 2)
+	doc.flags.billable_from_timesheets = True
+	doc.flags.ignore_permissions = True
+	doc.flags.ignore_validate_update_after_submit = True
+	doc.flags.timesheet_refresh = True
+	doc.save()
+
+
+def refresh_mis_timesheet_hours_job(mis_name):
+	"""Background job: refresh one MIS after a Timesheet change was committed.
+
+	Runs in its own short transaction, so users logging time at the same moment never
+	wait on (or deadlock over) the MIS row inside their Timesheet save. Each job re-reads
+	all timesheets, so if two jobs collide on the same MIS, retrying is enough.
+	"""
+	for attempt in range(3):
+		try:
+			if not frappe.db.exists("Monthly Implementation Summary", mis_name):
+				return
+			refresh_mis_timesheet_hours(mis_name)
+			frappe.db.commit()
+			return
+		except (frappe.TimestampMismatchError, frappe.QueryDeadlockError, frappe.QueryTimeoutError):
+			frappe.db.rollback()
+			if attempt == 2:
+				raise
+
+
+def _mis_names_for_timesheet(ts):
+	"""Draft / submitted MIS that hold this Timesheet or cover its Implementation and month."""
+	names = set(frappe.get_all(
+		"Timesheets",
+		filters={"parenttype": "Monthly Implementation Summary", "timesheet": ts.name},
+		pluck="parent",
+	))
+	projects = {r.project for r in (ts.time_logs or []) if r.project}
+	implementations = set(frappe.get_all(
+		"Project", filters={"name": ["in", list(projects)], "custom_implementation": ["is", "set"]},
+		pluck="custom_implementation",
+	)) if projects else set()
+	if implementations and ts.start_date:
+		d = getdate(ts.start_date)
+		names.update(frappe.get_all(
+			"Monthly Implementation Summary",
+			filters={
+				"implementation": ["in", list(implementations)],
+				"year": str(d.year),
+				"month": list(MONTH_NAME_TO_NUM)[d.month - 1],
+			},
+			pluck="name",
+		))
+	if not names:
+		return []
+	return frappe.get_all(
+		"Monthly Implementation Summary",
+		filters={"name": ["in", list(names)], "docstatus": ["in", [0, 1]]},
+		pluck="name",
+	)
+
+
+def _timesheet_mis_fingerprint(ts):
+	"""What an MIS shows of a Timesheet; a draft save that changes none of it needs no refresh.
+	Hours are compared per project, as the MIS shows them (#2275): moving hours between
+	projects or changing a log's Billable flag keeps the totals but changes the MIS rows."""
+	per_project = {}
+	for r in ts.get("time_logs") or []:
+		if not r.project:
+			continue
+		hours, billable = per_project.get(r.project, (0, 0))
+		per_project[r.project] = (
+			hours + flt(r.hours),
+			billable + (flt(r.billing_hours) if cint(r.is_billable) else 0),
+		)
+	return (
+		str(ts.get("start_date") or ""),
+		ts.get("custom_rating") or "",
+		ts.get("note") or "",
+		ts.get("employee") or "",
+		tuple(sorted((p, flt(h, 6), flt(b, 6)) for p, (h, b) in per_project.items())),
+	)
+
+
+def _is_running_month_mis(creation, year, month):
+	"""
+	A running-month MIS is created on or before the last day of its own month (on the
+	1st by the scheduler). MIS made the old way are created after their month has
+	ended, so they are never treated as running-month MIS and keep their old behaviour.
+	"""
+	_from, to_date = _get_month_date_range(year, month)
+	if not creation or not to_date:
+		return False
+	return getdate(creation) <= getdate(to_date)
+
+
+def _running_month_draft_mis(names):
+	"""Of these MIS, the Draft ones that were created during their own month."""
+	if not names:
+		return []
+	rows = frappe.get_all(
+		"Monthly Implementation Summary",
+		filters={"name": ["in", list(names)], "docstatus": 0},
+		fields=["name", "creation", "year", "month"],
+	)
+	return [r.name for r in rows if _is_running_month_mis(r.creation, r.year, r.month)]
+
+
+def refresh_mis_on_timesheet_save(doc, method=None):
+	"""Timesheet on_update (draft save): the running month's MIS fills up as time is logged.
+
+	Only **Draft running-month** MIS are refreshed here. MIS made the old way (after
+	their month ended) and submitted MIS keep the #1629 behaviour: refresh on
+	Timesheet submit / cancel only.
+	"""
+	before = doc.get_doc_before_save()
+	if before and _timesheet_mis_fingerprint(before) == _timesheet_mis_fingerprint(doc):
+		return
+	refresh_mis_hours_on_timesheet_change(doc, method, running_month_only=True)
+
+
+def refresh_mis_on_timesheet_trash(doc, method=None):
+	"""Timesheet on_trash: drop a deleted draft Timesheet from the running month's Draft MIS.
+
+	on_trash runs before Frappe's link check, so the delete is no longer blocked by the
+	MIS row. This one runs in the Timesheet's transaction (not as a job): the row must be
+	gone before the link check. MIS made the old way and submitted MIS are left alone:
+	they still block the delete, as before.
+	"""
+	for mis_name in _running_month_draft_mis(_mis_names_for_timesheet(doc)):
+		frappe.db.savepoint("mis_refresh")
+		try:
+			refresh_mis_timesheet_hours(mis_name, exclude_timesheet=doc.name)
+		except Exception:
+			# Undo a half-saved MIS; the link check then reports why the delete can't go on.
+			frappe.db.rollback(save_point="mis_refresh")
+			frappe.log_error(title=f"MIS refresh on Timesheet delete failed: {mis_name}")
+
+
+def refresh_mis_hours_on_timesheet_change(doc, method=None, running_month_only=False):
+	"""Timesheet on_submit / on_cancel: keep the hours of its MIS current (#1629).
+
+	The refresh is queued as a background job that starts after the Timesheet is
+	committed, so the Timesheet save never waits on the MIS.
+	"""
+	skip = doc.flags.get("mis_refreshed_by_caller")
+	names = _mis_names_for_timesheet(doc)
+	if running_month_only:
+		names = _running_month_draft_mis(names)
+	for mis_name in names:
+		if mis_name == skip:
+			continue
+		frappe.enqueue(
+			"phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary.refresh_mis_timesheet_hours_job",
+			queue="short",
+			enqueue_after_commit=True,
+			mis_name=mis_name,
+		)
+
+
 @frappe.whitelist()
 def approve_timesheets_in_mis(docname: str, timesheets):
 	_require_docname(docname)
@@ -1256,11 +1449,31 @@ def approve_timesheets_in_mis(docname: str, timesheets):
 				continue
 
 			if cint(ts_doc.docstatus) == 0:
+				# This MIS is refreshed once below, not once per Timesheet by the on_submit hook.
+				ts_doc.flags.mis_refreshed_by_caller = doc.name
 				ts_doc.submit()
 
 			approved += 1
 		except Exception as e:
 			failed_details.append({"timesheet": ts_name, "error": str(e)})
+
+	if approved:
+		# Keep the approvals even if the MIS refresh below fails.
+		frappe.db.commit()
+		try:
+			refresh_mis_timesheet_hours(doc.name)
+			frappe.db.commit()
+		except Exception:
+			# Safe: the approvals and their after-commit work were committed above, so this
+			# only discards the half-done refresh.
+			frappe.db.rollback()
+			frappe.log_error(title=f"MIS refresh after timesheet approval failed: {doc.name}")
+			# Try again in the background, where a collision with another refresh is retried.
+			frappe.enqueue(
+				"phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary.refresh_mis_timesheet_hours_job",
+				queue="short",
+				mis_name=doc.name,
+			)
 
 	return {
 		"approved": approved,

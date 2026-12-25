@@ -428,6 +428,11 @@ doc_events = {
 		"validate": "phamos.api.issue_chat.guard_receipt_channel",
 		"on_trash": "phamos.api.ophice_channel.on_channel_trash",
 	},
+	# Ophice's fog of war (#2090): what someone has discovered goes when they leave.
+	"User": {
+		"on_update": "phamos.api.ophice_fog.on_user_update",
+		"on_trash": "phamos.api.ophice_fog.on_user_trash",
+	},
 	# Configurator follow-ups (#1787): Sent may start the chain, Won / Lost / Cancelled end it.
 	"Implementation Configuration": {
 		"on_update": "phamos.configurator.followups.engine.on_configuration_update",
@@ -509,6 +514,10 @@ doc_events = {
 		# Status changes show up in the Task chat; Completed / Cancelled archive it (#1779).
 		"on_update": "phamos.api.issue_chat.on_record_update",
 	},
+    # Reactions go live to the chats on the map (#2476); taking one back is Raven's own hook below.
+    "Raven Message Reaction": {
+        "after_insert": "phamos.api.ophice_channel.on_reaction_insert",
+    },
     "Raven Message": {
 		# Mentioned people join the record chat before Raven notifies them (#1620), and are
 		# assigned to the record once the message is saved (#1784).
@@ -530,6 +539,14 @@ doc_events = {
         ],
         # Status changes show up in the receipt's chat; Paid / Cancelled archive it (#2300).
         "on_update": "phamos.api.issue_chat.on_record_update",
+    },
+    "Timesheet": {
+        # MIS of the running month fills up as timesheets are saved (draft), submitted or cancelled
+        "on_update": "phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary.refresh_mis_on_timesheet_save",
+        "on_submit": "phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary.refresh_mis_hours_on_timesheet_change",
+        "on_cancel": "phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary.refresh_mis_hours_on_timesheet_change",
+        # a deleted draft Timesheet leaves the running month's Draft MIS (else its row blocks the delete)
+        "on_trash": "phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary.refresh_mis_on_timesheet_trash",
     },
     "Delivery Note": {
         "on_submit": "phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary.update_mis_timesheets_on_delivery_note_submit",
@@ -590,6 +607,8 @@ doc_events = {
             "phamos.phamos.doctype.implementation_change.implementation_change.record_direct_edits",
             # its Ophice spaces' owners follow the account manager (#2436)
             "phamos.api.ophice_spaces.on_record_update",
+            # a completed or cancelled Implementation's chat is archived (#2475)
+            "phamos.cockpits.cockpit_chat.on_implementation_update",
         ],
     },
     "Implementation Release": {
@@ -724,7 +743,7 @@ scheduler_events = {
         "phamos.phamos.doctype.team.team.update_all_teams_weekly_holidays",
         # Team Cockpit: successes found by the daily rules (#1981)
         "phamos.cockpits.team_successes.run_all_teams",
-        # MIS: on 1st only — previous calendar month; see create_monthly_implementation_summaries docstring
+        # MIS: running month every day (starts empty); previous month on the 1st as fallback
         "phamos.phamos.doctype.monthly_implementation_summary.create_monthly_implementation_summaries.create_monthly_implementation_summaries",
         "phamos.api.send_daily_birthday_wishes",
         # MIS: auto-close open summaries once every linked SO/DN is fully delivered and billed
@@ -759,6 +778,9 @@ scheduler_events = {
         # every open map, without a reload.
         "1 0 * * *": [
             "phamos.api.ophice_history.publish_day",
+            # Fog of war (#2487): the spaces that start today turn up in fog. A job of its own, so an
+            # error in it never keeps the maps from their update.
+            "phamos.api.ophice_fog.cover_starting_today",
         ],
         # Configurator follow-ups (#1787): send what is due, remind, pause. Working days at 08:00, never at night.
         "0 8 * * 1-5": [
@@ -907,3 +929,6 @@ user_data_fields = [
 # auth_hooks = [
 #	"phamos.auth.validate"
 # ]
+
+# A reaction taken back in Raven or on the map goes live to the chats on the map (#2476).
+raven_message_reaction_after_delete = ["phamos.api.ophice_channel.on_reaction_delete"]

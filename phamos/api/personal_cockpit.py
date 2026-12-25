@@ -40,10 +40,27 @@ def check_app_permission():
 	return dc.check_app_permission(CONFIG)
 
 
+def can_open_chat(user):
+	"""Whether `user` may use the Personal Cockpit's chat (#2473): every System User, as for the
+	cockpit itself. Website Users (customers) never."""
+	if not user or user == "Guest":
+		return False
+	return frappe.get_cached_value("User", user, "user_type") == "System User"
+
+
 @frappe.whitelist()
 def get_personal_settings():
 	"""Return the Personal Cockpit configuration for the frontend (nothing to configure yet)."""
 	return dc.get_settings(CONFIG)
+
+
+@frappe.whitelist()
+def has_chat():
+	"""Whether the sidebar shows Chat (#2473): a channel is linked in Cockpit Settings and the user
+	may use it. Apart from get_personal_settings, which needs Issue read."""
+	from phamos.cockpits import cockpit_chat
+
+	return can_open_chat(frappe.session.user) and bool(cockpit_chat.linked_channel("personal", throw=False))
 
 
 @frappe.whitelist()

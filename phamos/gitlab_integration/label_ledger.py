@@ -227,7 +227,7 @@ def _backfill_label_ledger_and_notify(project_name, notify_user):
 
 @frappe.whitelist()
 def backfill_label_ledger_background(project_name=None):
-	frappe.only_for("System Manager")
+	frappe.has_permission("GitLab Settings", "write", throw=True)
 	frappe.enqueue(
 		"phamos.gitlab_integration.label_ledger._backfill_label_ledger_and_notify",
 		queue="long",

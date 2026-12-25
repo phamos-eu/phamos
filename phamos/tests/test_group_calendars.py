@@ -11,7 +11,7 @@ import frappe
 
 from phamos.api import calendar_access as access
 from phamos.api import group_calendars as groups
-from phamos.api import ophice, ophice_spaces, shared_calendar
+from phamos.api import ophice, ophice_fog, ophice_spaces, shared_calendar
 from phamos.api import people_calendars as people
 from phamos.mailcow_integration.caldav import sharing, slot_cache
 from phamos.setup.general_management import GENERAL_MANAGEMENT_ROLE, ensure_role
@@ -60,6 +60,7 @@ class TestGroupCalendars(CalendarCase):
 		for patcher in (
 			patch.object(frappe, "enqueue", self._enqueue),
 			patch.object(frappe, "publish_realtime"),
+			patch.object(ophice_fog, "known_people", lambda: None),
 		):
 			patcher.start()
 			self.addCleanup(patcher.stop)
@@ -468,7 +469,7 @@ class TestGroupCalendars(CalendarCase):
 		self.assertEqual([entry["title"] for entry in row["entries"]], ["Planning"])
 		self.assertEqual((row["level"], row["colleague"]), ("details", False))
 
-	def test_members_in_the_ophice(self):
+	def test_members_in_the_ophice_are_those_i_have_met(self):
 		def names(user):
 			with self._as(user):
 				answer = people.get_members(TEAM_BOX)
@@ -476,6 +477,8 @@ class TestGroupCalendars(CalendarCase):
 
 		self.assertEqual(names(CARLA), ([ANNA, BEN], False, False))
 		self.assertEqual(names(ANNA), ([BEN], False, False))
+		with patch.object(ophice_fog, "known_people", lambda: {CARLA, BEN}):
+			self.assertEqual(names(CARLA), ([BEN], False, True))
 		with patch.object(people, "MAX_PEOPLE", 2):
 			self.assertEqual(names(CARLA), ([ANNA], True, False))
 		with self._as(CARLA):

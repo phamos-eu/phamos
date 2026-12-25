@@ -326,6 +326,18 @@ def check_app_permission(config: CockpitConfig, extra_doctypes=()):
 	return False
 
 
+def can_join_chat(config: CockpitConfig, user):
+	"""Whether `user` may be in the department cockpit's chat (#2472): one of the cockpit's roles.
+	Stricter than check_app_permission, which lets in everyone who can read Issues or Tasks."""
+	if not user or user == "Guest":
+		return False
+	if user == "Administrator":
+		return True
+	if frappe.get_cached_value("User", user, "user_type") == "Website User":
+		return False
+	return bool(set(frappe.get_roles(user)) & set(config.roles))
+
+
 def get_settings(config: CockpitConfig, read_permission: Optional[Callable[[], None]] = None):
 	"""Return SPA configuration for the frontend."""
 	if read_permission:
