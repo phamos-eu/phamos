@@ -93,6 +93,9 @@ variables:
     SITE: test.localhost
     # Lets `bench run-tests` run without allow_tests in the site config.
     CI: "true"
+    # Git reads the job token from the environment instead of a config file next
+    # to the checkout, so it is gone once the script unsets it.
+    FF_GIT_URLS_WITHOUT_TOKENS: "true"
   script:
     # The last commit only changes phamos/__init__.py (a version bump, or a
     # conflict there fixed after review): no tests, whatever the earlier
@@ -137,6 +140,13 @@ variables:
         CREATE USER 'test_site'@'%' IDENTIFIED BY 'test_site';
         GRANT ALL PRIVILEGES ON test_site.* TO 'test_site'@'%';"
       gunzip -c /home/frappe/seed.sql.gz | mariadb -hmariadb -uroot -proot test_site
+
+    # From here on the code of this checkout runs, and it needs no real access.
+    # Without the tokens, a test that forgets a mock cannot comment, push, deploy
+    # or call Claude. The second line lists the variables that hold the job token.
+    - |
+      unset GITLAB_API_TOKEN GITLAB_AI_DEVELOPER ANTHROPIC_API_KEY FC_API_KEY FC_API_SECRET
+      unset CI_JOB_TOKEN CI_REPOSITORY_URL CI_REGISTRY_PASSWORD CI_DEPENDENCY_PROXY_PASSWORD
 
     # phamos from this checkout.
     - cp -r "$CI_PROJECT_DIR" apps/phamos
@@ -232,6 +242,9 @@ unit_tests_1:
       phamos.ophice.doctype.ophice_space_request.test_ophice_space_request
       phamos.ophice.doctype.ophice_space.test_ophice_dates
       phamos.ophice.doctype.ophice_space.test_ophice_space_background
+      phamos.tests.test_ophice_fog
+      phamos.tests.test_ophice_pile
+      phamos.tests.test_ophice_map_search
       phamos.tests.test_personal_receipts
 
 unit_tests_2:
@@ -261,6 +274,10 @@ unit_tests_2:
       phamos.tests.test_employee_supplier
       phamos.tests.test_calendar_endpoints
       phamos.tests.test_bookstack_provisioning
+      phamos.tests.test_bookstack_broken_links
+      phamos.phamos.doctype.monthly_implementation_summary.test_mis_running_month
+      phamos.gitlab_integration.doctype.gitlab_settings.test_gitlab_settings
+      phamos.gitlab_integration.test_gitlab_webhook
 
 tests_required:
   stage: test
