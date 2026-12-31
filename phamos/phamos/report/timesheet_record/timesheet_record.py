@@ -25,18 +25,20 @@ def get_columns():
 
 def get_data(filters):
     conditions = ""
-    from frappe.utils import get_datetime_str
+    values = []
     if filters.get("from_date"):
-          conditions += f" AND from_time >= '{get_datetime_str(filters.get('from_date'))}'"
+        conditions += " AND from_time >= %s"
+        values.append(get_datetime_str(filters.get("from_date")))
     if filters.get("to_date"):
-          to_date = filters.get('to_date') + ' 23:59:59'
-          conditions += f" AND to_time <= '{to_date}'"
-
+        conditions += " AND to_time <= %s"
+        values.append(f"{getdate(filters.get('to_date'))} 23:59:59")
 
     if filters.get("customer"):
-        conditions += f" AND customer = '{filters.get('customer')}'"
+        conditions += " AND customer = %s"
+        values.append(filters.get("customer"))
     if filters.get("employee"):
-        conditions += f" AND employee = '{filters.get('employee')}'"
+        conditions += " AND employee = %s"
+        values.append(filters.get("employee"))
 
     return frappe.db.sql(f"""
         SELECT 
@@ -51,5 +53,5 @@ def get_data(filters):
         FROM `tabTimesheet Record`
         WHERE docstatus = 1
         {conditions}
-    """, as_dict=True)
+    """, values, as_dict=True)
 

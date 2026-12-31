@@ -368,6 +368,7 @@ unit_tests_2:
       phamos.ophice.doctype.ophice_space.test_ophice_space_background
       phamos.tests.test_activity_cost
       phamos.tests.test_calendar_endpoints
+      phamos.tests.test_portal_timesheets
 
 # Not interruptible: a merge into develop must not cancel the night's run. Two
 # jobs, not more, so the runner is not taken up by the night's run alone.
