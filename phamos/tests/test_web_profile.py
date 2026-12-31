@@ -311,6 +311,7 @@ class TestWebProfile(FrappeTestCase):
 			"send_welcome_email": 0, "roles": [{"role": role} for role in roles]}).insert(ignore_permissions=True).name
 		frappe.db.set_value("Employee", self.employee, "user_id", user)
 		_reset_items()
+		frappe.clear_messages()  # from creating the user
 		frappe.set_user("Guest")
 		try:
 			result = self._submit(self.person.route)
@@ -341,6 +342,17 @@ class TestWebProfile(FrappeTestCase):
 		self.assertTrue(opportunity)
 		self.assertEqual(todos, [])  # nothing half done
 		self.assertTrue(frappe.db.exists("Error Log", {"reference_name": opportunity.name}))
+
+	def test_failed_assignment_tells_the_visitor_nothing(self):
+		# Frappe's error names the account of the person; the visitor must not get to see it.
+		from unittest.mock import patch
+
+		original = frappe.get_system_settings
+		with patch("frappe.get_system_settings",
+				side_effect=lambda key: 1 if key == "disable_document_sharing" else original(key)):
+			user, _opportunity, todos = self._submit_as_guest_to_person_with_user()
+		self.assertEqual(todos, [])
+		self.assertNotIn(user, str(frappe.get_message_log()))
 
 	def test_honeypot_is_ignored_silently(self):
 		before = frappe.db.count("Opportunity")
