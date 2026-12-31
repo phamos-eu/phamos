@@ -33,6 +33,7 @@ def get_my_issues():
        (e.g. "simon.wanyama" matches "simon.wanyama@phamos.eu").
     3. No match → is_mine = False.
     """
+    only_for_desk_users()
     user = frappe.session.user
 
     user_email = (frappe.db.get_value("User", user, "email") or "").lower()
@@ -459,9 +460,20 @@ def _empty_stats():
 # Pause / Resume / Stop
 # ---------------------------------------------------------------------------
 
+def _own_timesheet_record(name):
+    """The Timesheet Record, if it belongs to my Employee (Administrator may act on any). The timer
+    functions save it with ignore_permissions, so nothing else checks whose it is."""
+    doc = frappe.get_doc("Timesheet Record", name)
+    if frappe.session.user != "Administrator":
+        owner = doc.employee and frappe.db.get_value("Employee", doc.employee, "user_id")
+        if owner != frappe.session.user:
+            frappe.throw(_("This timesheet record is not yours."), frappe.PermissionError)
+    return doc
+
+
 @frappe.whitelist()
 def pause_timer(name):
-    doc = frappe.get_doc("Timesheet Record", name)
+    doc = _own_timesheet_record(name)
     now = now_datetime()
     for row in reversed(doc.item):
         if not row.get("to_time"):
@@ -475,7 +487,7 @@ def pause_timer(name):
 
 @frappe.whitelist()
 def resume_timer(name):
-    doc = frappe.get_doc("Timesheet Record", name)
+    doc = _own_timesheet_record(name)
     now = now_datetime()
     for row in reversed(doc.item):
         if not row.get("to_time"):
@@ -493,7 +505,7 @@ def stop_timer(name, result, percent_billable=None, activity_type=None, manual_e
     URLs in Goal / Result are used. Either way child and parent issue are worked out.
     `activity_type` is ignored: the record keeps the fallback from Phamos Settings (#2409); the
     parameter stays so tabs opened before the update still work."""
-    doc = frappe.get_doc("Timesheet Record", name)
+    doc = _own_timesheet_record(name)
     # Checked first: a stop over the time limit is only saved, and submitted later without asking (#2408).
     if not (working_mode or doc.working_mode):
         frappe.throw(_("Please pick a Working Mode."))
