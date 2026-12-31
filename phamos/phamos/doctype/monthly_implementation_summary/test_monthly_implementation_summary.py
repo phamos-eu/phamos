@@ -814,6 +814,19 @@ class TestSalesOrderHoursAlert(FrappeTestCase):
 		self.assertAlmostEqual(total["monthly_rate"], 58.5, delta=0.2)
 		self.assertEqual(total["level"], "orange")
 
+	def test_orders_without_an_hour_line_do_not_count(self):
+		from phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary import (
+			get_so_hours_alert,
+		)
+
+		mis = self._mis_with_so_rows()
+		# An order with only "Nos" lines has 0 hours in the status table: that is not "used up"
+		no_hours = {"total_hrs": 0, "delivered_total_hrs": 0}
+		frappe.db.set_value("Sales Order Status", "_T-SOS-2", no_hours)
+		self.assertEqual([r["sales_order"] for r in get_so_hours_alert(mis.name)["rows"]], ["_T-SO-A"])
+		frappe.db.set_value("Sales Order Status", "_T-SOS-1", no_hours)
+		self.assertEqual(get_so_hours_alert(mis.name), {"rows": [], "total": None})
+
 	def test_total_is_red_when_the_combined_runway_is_four_weeks_or_less(self):
 		from phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary import (
 			so_hours_total,
