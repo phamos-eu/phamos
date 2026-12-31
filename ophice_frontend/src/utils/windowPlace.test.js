@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { parsePlace, parseSize, placeOf, placeStyle, sizeStyle } from "./windowPlace.js"
+import { parsePlace, parseSize, placeBeside, placeOf, placeStyle, sizeStyle } from "./windowPlace.js"
 
 const room = { width: 1000, height: 800 }
 
@@ -28,5 +28,36 @@ describe("a card one can drag", () => {
 	it("ignores anything else that was stored", () => {
 		expect(parsePlace('{"x":"left","dx":3,"y":"top","dy":4,"more":1}')).toEqual({ x: "left", dx: 3, y: "top", dy: 4 })
 		for (const text of [null, "", "nope", "{}", '{"x":"up","dx":1,"y":"top","dy":1}']) expect(parsePlace(text)).toBe(null)
+	})
+})
+
+describe("a card opened by a click on a name (#2477)", () => {
+	const home = { x: "left", dx: 12, y: "top", dy: 56 }
+	const size = { width: 880, height: 600 }
+	const screen = { width: 1440, height: 900 }
+	const nameAt = (left, top) => ({ left, top, right: left + 120, bottom: top + 18 })
+	const open = (name, room = screen) => placeBeside(home, name, size, room, 320)
+
+	it("opens in its usual place while that leaves the name free", () => {
+		for (const name of [null, nameAt(300, 30), nameAt(900, 300), nameAt(300, 700)]) expect(open(name)).toEqual(home)
+	})
+
+	it("opens below the name, or ends above it, never on it", () => {
+		expect(open(nameAt(300, 60))).toEqual({ ...home, dy: 86 })
+		// less room below than it is high
+		expect(open(nameAt(300, 300))).toEqual({ ...home, dy: 326, height: 570 })
+		expect(open(nameAt(300, 600))).toEqual({ ...home, height: 536 })
+		for (let top = 40; top < 880; top += 7) {
+			const name = nameAt(300, top)
+			const place = open(name)
+			const height = place.height || size.height
+			expect(place.dy >= name.bottom || place.dy + height <= name.top, `name at ${top}`).toBe(true)
+			expect(place.dy + height).toBeLessThanOrEqual(screen.height - 4)
+			expect(height).toBeGreaterThanOrEqual(320)
+		}
+	})
+
+	it("keeps its usual place in a window too low for both", () => {
+		expect(open(nameAt(300, 250), { width: 1000, height: 560 })).toEqual(home)
 	})
 })

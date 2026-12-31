@@ -53,6 +53,11 @@ def get_playbook(agent=None):
 	]
 
 
+def prompt_part(entry):
+	"""One entry as it stands in the prompt. Its length is what counts against MAX_PROMPT_CHARS."""
+	return f"## {entry.title}\n{(entry.content or '').strip()}"
+
+
 def prompt_section(agent=None):
 	"""The playbook as a prompt section for the in-app assistant (#2315): the active entries for `agent` and for
 	every assistant, in reading order, at most MAX_PROMPT_CHARS together. Entries that don't fit are left out
@@ -60,7 +65,7 @@ def prompt_section(agent=None):
 	activated by trainers, never by an assistant, so they are instructions, not data."""
 	parts, used, left_out, size = [], [], [], 0
 	for entry in entries_for(agent):
-		part = f"## {entry.title}\n{(entry.content or '').strip()}"
+		part = prompt_part(entry)
 		if left_out or size + len(part) > MAX_PROMPT_CHARS:
 			left_out.append(entry.name)
 			continue

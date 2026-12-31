@@ -31,6 +31,12 @@ def check_app_permission():
 	return dc.check_app_permission(CONFIG)
 
 
+def can_open_chat(user):
+	"""Whether `user` may use the Team Cockpit's chat: they may open a team (#2474). Which team's
+	chat is the team the cockpit shows them."""
+	return bool(teams.available_teams(user))
+
+
 def _require_access(fn):
 	"""Refuse a whitelisted call unless check_app_permission() passes.
 

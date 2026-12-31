@@ -59,7 +59,7 @@ using Mistral to write the summary from a configurable prompt.
 | Comments feed into the prompt | `generate_weekly_report.py` — `get_deployed_issues()`, `_format_issues_for_prompt()` | Each deployed ticket's non-system comments are attached and included in the text sent to Mistral. |
 | `send_weekly_reports_for_all_implementations()` | `generate_weekly_report.py` | Bulk runner: every Implementation with at least one stakeholder opted into "Weekly Report"; failures are isolated per-implementation (logged, doesn't block the rest). |
 | Scheduler cron | `phamos/hooks.py` | `"cron": {"0 7 * * 1": [...]}` — every Monday 07:00 server time, calling the bulk runner above. Uses `cron` rather than Frappe's generic `weekly` hook because the latter doesn't guarantee a specific day. |
-| Two admin buttons | `phamos/gitlab_integration/doctype/gitlab_settings/gitlab_settings.js` | Added to the existing `add_custom_button` group pattern on GitLab Settings: **"Backfill Issue Comments"** and **"Send Weekly Reports Now (Test)"**. |
+| Two admin buttons | `phamos/gitlab_integration/doctype/gitlab_settings/gitlab_settings.js` | In the tab "Danger Zone" of GitLab Settings (#2512): **"Backfill Issue Comments"** and **"Send Weekly Reports Now"**. |
 | Default report settings record | data only | Created a real `Customer Weekly Report Settings` doc named "Default Weekly Customer Report" (`is_default=1`, `enabled=1`) so the cron has something to use out of the box — review/edit its prompt text. |
 
 ### Test — full checklist
@@ -78,7 +78,7 @@ using Mistral to write the summary from a configurable prompt.
    on the original dev DB this was built against — check first) and a
    Stakeholder row with `receive_weekly_customer_report` checked and a real
    email.
-6. Click **"Send Weekly Reports Now (Test)"** on GitLab Settings → check the
+6. Click **"Send Weekly Reports Now"** on GitLab Settings, tab "Danger Zone" (real e-mails) → check the
    Sent/Failed list in the result dialog, and check `Email Queue` /
    the recipient's inbox for delivery status.
 7. **phamos Settings → Data Extract tab**: confirm `Weekly Report Model` is a

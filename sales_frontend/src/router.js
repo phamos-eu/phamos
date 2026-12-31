@@ -1,9 +1,12 @@
 import { createSpaRouter } from "@spa/router.js"
+import CockpitChatPage from "@spa/views/CockpitChatPage.vue"
 import spaConfig from "./config"
 import LeadsFollowUps from "./views/LeadsFollowUps.vue"
 import LeadsOverview from "./views/LeadsOverview.vue"
 
 const salesRoutes = [
+	// The cockpit's chat: one Raven channel for the cockpit (#2470)
+	{ path: "/chat", name: "Chat", component: CockpitChatPage, props: { cockpit: "sales" } },
 	// The Leads nav group opens the overview (#1758).
 	{ path: "/leads", name: "Leads", redirect: { name: "LeadsOverview" } },
 	{ path: "/leads/overview", name: "LeadsOverview", component: LeadsOverview },

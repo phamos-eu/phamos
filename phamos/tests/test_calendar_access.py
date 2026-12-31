@@ -507,18 +507,28 @@ class TestCalendarAccess(CalendarCase):
 
 	# --- tidying up ---------------------------------------------------------------------------
 
-	def test_decided_requests_go_after_180_days(self):
+	def test_requests_go_after_180_days(self):
 		old, recent, waiting = self._ask(), self._ask(calendar=CARLA), self._ask(person=CARLA)
 		self._decide(old, "decline")
 		self._decide(recent, "decline", CARLA)
 		frappe.db.set_value(access.REQUEST, old, "decided_on", add_days(now_datetime(), -181))
 		frappe.db.set_value(access.REQUEST, recent, "decided_on", add_days(now_datetime(), -179))
-		frappe.db.set_value(access.REQUEST, waiting, "creation", add_days(now_datetime(), -400))
-		access.delete_decided_requests()
+		frappe.db.set_value(access.REQUEST, waiting, "creation", add_days(now_datetime(), -179))
+		access.delete_old_requests()
 		self.assertEqual(set(frappe.get_all(access.REQUEST, pluck="name")), {recent, waiting})
 		self.assertEqual(self._todos(old, "Closed"), [])
 		self.assertFalse(frappe.db.exists("Notification Log", {"document_name": old}))
 		self.assertFalse(frappe.db.exists("Deleted Document", {"deleted_name": old}))
+
+	def test_an_unanswered_request_goes_after_180_days_and_can_be_made_again(self):
+		waiting = self._ask()
+		self.assertTrue(self._todos(waiting))
+		frappe.db.set_value(access.REQUEST, waiting, "creation", add_days(now_datetime(), -181))
+		access.delete_old_requests()
+		self.assertFalse(frappe.db.exists(access.REQUEST, waiting))
+		self.assertEqual(self._todos(waiting), [])
+		self.assertFalse(frappe.db.exists("Notification Log", {"document_name": waiting}))
+		self.assertTrue(self._ask())
 
 	def test_a_slot_read_reports_a_silent_sogo(self):
 		"""An empty calendar whose rights can't be checked is not free either."""

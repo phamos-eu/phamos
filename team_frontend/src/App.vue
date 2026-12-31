@@ -31,6 +31,8 @@ const navItems = [
 	{ name: "TeamOverview", label: "Overview", icon: "home", match: ["TeamOverview"] },
 	// who is there and on what they work, live, with the team chat (#1978)
 	{ name: "TeamMates", label: "Team mates", icon: "users", match: ["TeamMates"] },
+	// the team chat of #1978 in the cockpit chat design (#2474)
+	{ name: "Chat", label: "Chat", icon: "message-circle", match: ["Chat"] },
 	// appointments with leave and public holidays (#1979)
 	{ name: "TeamAppointments", label: "Appointments", icon: "calendar", match: ["TeamAppointments"] },
 	// ideas shared with the team (#1980)
@@ -123,6 +125,7 @@ onMounted(() => {
 onBeforeUnmount(() => document.removeEventListener("visibilitychange", onVisible))
 
 const pageTitle = computed(() => {
+	if (route.name === "Chat") return "Chat"
 	if (route.name === "Tasks" || route.name === "TasksGantt" || route.name === "TaskDetail") {
 		return "Tasks"
 	}
@@ -140,6 +143,7 @@ const pageTitle = computed(() => {
 })
 
 const pageSubtitle = computed(() => {
+	if (route.name === "Chat") return "The team's chat"
 	if (route.name === "TasksGantt" || route.name === "TaskDetail") {
 		return "Team tasks"
 	}
