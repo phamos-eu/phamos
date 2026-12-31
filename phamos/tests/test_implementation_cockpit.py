@@ -470,3 +470,51 @@ class TestImplementationCockpitIssues(FrappeTestCase):
 			self.assertEqual(ic.get_issues(self.impl, scope="implementation")["issues"], [])
 			with self.assertRaises(frappe.PermissionError):
 				ic.get_issue(self.impl, self.on_page)
+
+	def _as_staff(self, *roles):
+		"""Sign in as a member of staff with the cockpit role and `roles`, and no other role on Issue."""
+		from phamos.setup.implementation_cockpit import IMPLEMENTATION_ROLE
+
+		staff = frappe.get_doc("User", self.staff)
+		staff.set("roles", [])
+		staff.add_roles(IMPLEMENTATION_ROLE, *roles)
+		frappe.set_user(self.staff)
+
+	def test_who_may_edit_the_issue_sets_its_status(self):
+		self._as_staff("Support Team")
+		self.assertTrue(ic.get_issue(self.impl, self.on_page)["can_set_status"])
+		before = ic.get_issue_counts(self.impl)["open"]
+		closed = ic.set_issue_status(self.impl, self.on_page, "Closed")
+		self.assertEqual((closed["status"], closed["stage"]), ("Closed", "Done"))
+		self.assertEqual(frappe.db.get_value("Issue", self.on_page, "status"), "Closed")
+		self.assertEqual(ic.get_issue_counts(self.impl)["open"], before - 1)
+		reopened = ic.set_issue_status(self.impl, self.on_page, "Open")
+		self.assertEqual((reopened["status"], reopened["stage"]), ("Open", "Reported"))
+
+	def test_the_cockpit_role_alone_only_reads_the_status(self):
+		self._as_staff()
+		self.assertFalse(ic.get_issue(self.impl, self.on_page)["can_set_status"])
+		with self.assertRaises(frappe.PermissionError):
+			ic.set_issue_status(self.impl, self.on_page, "Closed")
+		self.assertEqual(frappe.db.get_value("Issue", self.on_page, "status"), "Open")
+
+	def test_status_of_issues_outside_the_scope_is_refused(self):
+		self._as_staff("Support Team")
+		with self.assertRaises(frappe.PermissionError):
+			ic.set_issue_status(self.impl, self.foreign, "Closed")
+		frappe.set_user(USER)
+		with self.assertRaises(frappe.PermissionError):
+			ic.set_issue_status(self.impl, self.on_page, "Closed")
+		frappe.set_user("Administrator")
+		for name in (self.foreign, self.on_page):
+			self.assertEqual(frappe.db.get_value("Issue", name, "status"), "Open")
+
+	def test_merged_is_left_to_phriend(self):
+		merged = _issue(PREFIX + "ISS Merged", self.impl, status="Merged")
+		self._as_staff("Support Team")
+		self.assertFalse(ic.get_issue(self.impl, merged)["can_set_status"])
+		for name, status in ((merged, "Open"), (self.on_page, "Merged"), (self.on_page, "Nonsense")):
+			with self.assertRaises(frappe.ValidationError):
+				ic.set_issue_status(self.impl, name, status)
+		self.assertEqual(frappe.db.get_value("Issue", merged, "status"), "Merged")
+		self.assertEqual(frappe.db.get_value("Issue", self.on_page, "status"), "Open")
