@@ -3406,6 +3406,14 @@ Override Reasons,Override-Gründe
 Started by hand although the automatic start or the AI gate would not have run it.,"Von Hand gestartet, obwohl der automatische Start oder die KI-Prüfung ihn nicht ausgeführt hätte."
 The checks the manual start went past.,"Die Prüfungen, an denen der manuelle Start vorbeiging."
 AI Agent Run {0} not found.,KI-Agenten-Lauf {0} nicht gefunden.
+External,Extern
+Only AI users can log their actions.,Nur KI-Benutzer können ihre Aktionen protokollieren.
+Say what was done.,"Geben Sie an, was getan wurde."
+Raven message {0} not found.,Raven-Nachricht {0} nicht gefunden.
+User {0} not found.,Benutzer {0} nicht gefunden.
+"AI assistant, {0}: {1}","KI-Assistent, {0}: {1}"
+"AI assistant, {0}, says {1} asked for it: {2}","KI-Assistent, {0}, nennt {1} als Auftraggeber: {2}"
+"Trigger External: whom the AI user named as asking, not checked. The AI user itself created this run.","Auslöser Extern: wen der KI-Benutzer als Auftraggeber genannt hat, ungeprüft. Erstellt hat diesen Lauf der KI-Benutzer selbst."
 The Issue Assistant is still running ({0}).,Der Issue-Assistent läuft noch ({0}).
 Issue Assistant finished,Issue-Assistent fertig
 Issue Assistant failed,Issue-Assistent fehlgeschlagen
@@ -4418,6 +4426,11 @@ proposed,vorgeschlagen
 A level is a number from 1 to 6.,Ein Level ist eine Zahl von 1 bis 6.
 Encounter delay (ms),Verzögerung bei Begegnungen (ms)
 "How long someone stands next to another person before the chat and the call open, in milliseconds (0 to 10000). Walking past opens nothing. Meeting and cockpit spaces open at once.","Wie lange jemand neben einer anderen Person stehen muss, bevor Chat und Anruf sich öffnen, in Millisekunden (0 bis 10000). Wer vorbeigeht, öffnet nichts. Besprechungs- und Cockpit-Bereiche öffnen sich sofort."
+Mic and camera on when approached only after check-in,Mikrofon und Kamera beim Ansprechen nur nach dem Einstempeln an
+On: someone approached in Ophice joins with mic and camera on right away only when checked in today (last Employee Checkin is IN). Not checked in: they join muted and turn them on themselves. Off: check-in plays no part (#2292).,"An: Wer in Ophice angesprochen wird, ist nur dann sofort mit Mikrofon und Kamera dabei, wenn er heute eingestempelt ist (letzter Mitarbeiter-Check-in ist IN). Nicht eingestempelt: tritt stumm bei und schaltet beides selbst ein. Aus: Das Einstempeln spielt keine Rolle (#2292)."
+Others can walk up to you. Your microphone and camera are on right away.,Andere können zu Ihnen gehen. Ihr Mikrofon und Ihre Kamera sind sofort an.
+Others can walk up to you. You join muted and turn microphone and camera on yourself.,Andere können zu Ihnen gehen. Sie treten stumm bei und schalten Mikrofon und Kamera selbst ein.
+Nobody can walk up to you or call you.,Niemand kann zu Ihnen gehen oder Sie anrufen.
 The encounter delay must be between 0 and {0} milliseconds.,Die Verzögerung bei Begegnungen muss zwischen 0 und {0} Millisekunden liegen.
 Prior ERP experience,Bisherige ERP-Erfahrung
 "Your earlier ERP projects — what worked, what did not.","Ihre bisherigen ERP-Projekte – was gut lief, was nicht."
@@ -5548,6 +5561,8 @@ Set Webhooks,Webhooks setzen
 Send Weekly Reports Now,Wochenberichte jetzt senden
 Sync All Issues,Alle Issues abgleichen
 Backfill Label History,Label-Verlauf nachladen
+Label history backfill queued as background job,Label-Verlauf wird im Hintergrund nachgeladen
+Label history filled for {0} of {1} issues,Label-Verlauf für {0} von {1} Issues nachgeladen
 Backfill Issue Comments,Issue-Kommentare nachladen
 "Writes to GitLab: every GitLab Project gets a webhook that sends its events to the Webhook Base URL. Existing webhooks to this site get the current secret, and second ones are deleted.<br><b>Why it is dangerous:</b> it changes all projects at once. On a local or test site with a token of the real GitLab it changes the real projects.<br><b>Use it</b> after a new Webhook Secret, or when projects have no webhook yet.","Schreibt in GitLab: Jedes GitLab-Projekt bekommt einen Webhook, der seine Ereignisse an die Webhook-Basis-URL sendet. Vorhandene Webhooks zu dieser Seite bekommen das aktuelle Secret, doppelte werden gelöscht.<br><b>Warum das gefährlich ist:</b> Es ändert alle Projekte auf einmal. Auf einer lokalen oder Test-Seite mit einem Token des echten GitLab ändert es die echten Projekte.<br><b>Wann verwenden:</b> nach einem neuen Webhook Secret, oder wenn Projekte noch keinen Webhook haben."
 "Sends the weekly customer report of every Implementation to its stakeholders with 'Weekly Report'.<br><b>Why it is dangerous:</b> these are real e-mails to customers, and they can't be taken back. An AI writes the text, and nobody reads it before it goes out. The reports are also sent every Monday at 07:00, so customers can get them twice.<br><b>Use it</b> when the Monday run failed.","Sendet den Wochenbericht jeder Implementation an ihre Stakeholder mit 'Weekly Report'.<br><b>Warum das gefährlich ist:</b> Das sind echte E-Mails an Kunden, und sie lassen sich nicht zurückholen. Eine KI schreibt den Text, und niemand liest ihn vor dem Versand. Die Berichte gehen außerdem jeden Montag um 07:00 Uhr raus, Kunden können sie also doppelt bekommen.<br><b>Wann verwenden:</b> wenn der Versand am Montag fehlgeschlagen ist."
