@@ -78,6 +78,8 @@ def fake_project(name, group_id):
 class TestCreateGitlabProjectForImplementation(TestCase):
     def run_create(self, db, project_name="proj-1293"):
         # frappe.msgprint stays real: frappe.throw raises through it.
+        # It translates its title; without cached translations that would ask the fake database.
+        frappe._("Message")
         with patch.object(frappe, "db", db), \
                 patch.object(frappe, "get_doc", db.get_doc), \
                 patch(f"{MODULE}.create_gitlab_project") as create:
