@@ -4,7 +4,7 @@
  * Address of the call page: the room on its Jitsi host, with my name filled in.
  * @param {{ domain: string, room: string }} video  the call: an encounter's (open_encounter) or an area's
  * @param {string} displayName  my name in the call
- * @param {{ startOff?: boolean }} options  startOff: I was approached (#2165), see jitsiStartConfig
+ * @param {{ startOff?: boolean }} options  startOff: I was approached and join muted (#2292), see jitsiStartConfig
  * @returns {string} the URL, or "" without a call
  */
 export function jitsiCallUrl(video, displayName = "", { startOff = false } = {}) {
@@ -28,9 +28,9 @@ export function jitsiCallUrl(video, displayName = "", { startOff = false } = {})
 /**
  * Start settings of the embedded call. Whoever walks up starts with mic and camera on, straight in
  * without the pre-join screen (#2108); the browser still asks once for the permission. The person
- * being approached (#2165) joins at once too and hears the other, but with both off, and Jitsi
- * touches no device yet (disableInitialGUM: no camera light, no mic indicator). They turn them on
- * themselves, with the call's buttons (PM, 2026-11-27).
+ * being approached joins the same way (#2292), unless they join muted (startOff, see
+ * encounterOpening): then they hear the other, but both are off, and Jitsi touches no device yet
+ * (disableInitialGUM: no camera light, no mic indicator). They turn them on with the call's buttons.
  * @param {{ startOff?: boolean }} options
  */
 export function jitsiStartConfig({ startOff = false } = {}) {
@@ -44,15 +44,18 @@ export function jitsiStartConfig({ startOff = false } = {}) {
 }
 
 /**
- * How a chat with someone opens (#2165, #2168).
+ * How a chat with someone opens (#2165, #2168, #2292).
  * - fromPeer: the other person walked up and started it; my page only follows.
  * - answer: I answer someone who came over (a walk-up ping), by my own action.
+ * - approachedMuted: the server's word (`approached_muted` of open_encounter) on whether I join
+ *   muted when I am the one approached: I'm on Be right back, or the check-in toggle is on and I'm
+ *   not checked in. Not known yet: muted, the safe side.
  * @returns {{ callOff: boolean, backToAvailable: boolean }} callOff: my call starts with mic and
- *   camera off (I was approached); backToAvailable: my Away / Be right back status goes first,
- *   because I start or answer it myself (the server only lets Available people meet).
+ *   camera off (I was approached, and approachedMuted); backToAvailable: my Away / Be right back
+ *   status goes first, because I start or answer it myself (the server refuses a chat while I am away).
  */
-export function encounterOpening({ fromPeer = false, answer = false } = {}) {
-	return { callOff: fromPeer || answer, backToAvailable: !fromPeer }
+export function encounterOpening({ fromPeer = false, answer = false, approachedMuted = true } = {}) {
+	return { callOff: (fromPeer || answer) && approachedMuted, backToAvailable: !fromPeer }
 }
 
 // Buttons of the embedded call's Jitsi toolbar; Jitsi hides every button not listed. "desktop" is

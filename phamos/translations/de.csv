@@ -3813,6 +3813,11 @@ proposed,vorgeschlagen
 A level is a number from 1 to 6.,Ein Level ist eine Zahl von 1 bis 6.
 Encounter delay (ms),Verzögerung bei Begegnungen (ms)
 "How long someone stands next to another person before the chat and the call open, in milliseconds (0 to 10000). Walking past opens nothing. Meeting and cockpit spaces open at once.","Wie lange jemand neben einer anderen Person stehen muss, bevor Chat und Anruf sich öffnen, in Millisekunden (0 bis 10000). Wer vorbeigeht, öffnet nichts. Besprechungs- und Cockpit-Bereiche öffnen sich sofort."
+Mic and camera on when approached only after check-in,Mikrofon und Kamera beim Ansprechen nur nach dem Einstempeln an
+On: someone approached in Ophice joins with mic and camera on right away only when checked in today (last Employee Checkin is IN). Not checked in: they join muted and turn them on themselves. Off: check-in plays no part (#2292).,"An: Wer in Ophice angesprochen wird, ist nur dann sofort mit Mikrofon und Kamera dabei, wenn er heute eingestempelt ist (letzter Mitarbeiter-Check-in ist IN). Nicht eingestempelt: tritt stumm bei und schaltet beides selbst ein. Aus: Das Einstempeln spielt keine Rolle (#2292)."
+Others can walk up to you. Your microphone and camera are on right away.,Andere können zu Ihnen gehen. Ihr Mikrofon und Ihre Kamera sind sofort an.
+Others can walk up to you. You join muted and turn microphone and camera on yourself.,Andere können zu Ihnen gehen. Sie treten stumm bei und schalten Mikrofon und Kamera selbst ein.
+Nobody can walk up to you or call you.,Niemand kann zu Ihnen gehen oder Sie anrufen.
 The encounter delay must be between 0 and {0} milliseconds.,Die Verzögerung bei Begegnungen muss zwischen 0 und {0} Millisekunden liegen.
 Issue chat,Anfrage-Chat
 Raven Bot linked on the AI Agent,Raven-Bot am KI-Agenten verknüpft
