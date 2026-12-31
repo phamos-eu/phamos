@@ -5415,3 +5415,10 @@ Filter by Timesheet fields,Nach Feldern der Zeiterfassung filtern
 No hours match the filter.,Keine Stunden passen zum Filter.
 You cannot filter Timesheets by {0}.,Sie können Zeiterfassungen nicht nach {0} filtern.
 "Filters must be a list of [doctype, field, condition, value] rows.","Filter müssen eine Liste von Zeilen der Form [DocType, Feld, Bedingung, Wert] sein."
+Working Day Starts At,Arbeitstag beginnt um
+Working Day Ends At,Arbeitstag endet um
+"Entries with time before this count as outside the working day, in the time zone of the person who booked them. Only they see their share, in the Developer Action Panel. Empty: 08:00.","Einträge mit Zeit davor zählen als außerhalb des Arbeitstags, in der Zeitzone der Person, die sie gebucht hat. Nur sie sieht ihren Anteil, im Developer Action Panel. Leer: 08:00."
+Entries with time after this count in the same way. Empty: 18:00.,Einträge mit Zeit danach zählen genauso. Leer: 18:00.
+The working day must start before it ends.,"Der Arbeitstag muss beginnen, bevor er endet."
+Outside the working day ({0} to {1}): {2}% of your entries,Außerhalb des Arbeitstags ({0} bis {1}): {2} % Ihrer Einträge
+Outside the working day,Außerhalb des Arbeitstags

@@ -2,10 +2,24 @@
 # For license information, please see license.txt
 
 import frappe
+from frappe import _
 from frappe.model.document import Document
+from frappe.utils import to_timedelta
+
+from phamos.phamos.working_day import DEFAULT_END, DEFAULT_START
 
 
 class phamosSettings(Document):
+	def validate(self):
+		self.validate_working_day()
+
+	def validate_working_day(self):
+		"""The working day (#371) starts before it ends; an empty field counts with its default."""
+		start = to_timedelta(self.working_day_start) if self.working_day_start else DEFAULT_START
+		end = to_timedelta(self.working_day_end) if self.working_day_end else DEFAULT_END
+		if start >= end:
+			frappe.throw(_("The working day must start before it ends."))
+
 	def before_save(self):
 		self._sync_mattermost_scheduler()
 		self._sync_raven_scheduler()

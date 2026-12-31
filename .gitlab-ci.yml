@@ -253,6 +253,7 @@ unit_tests_1:
       phamos.tests.test_ophice_pile
       phamos.tests.test_ophice_map_search
       phamos.tests.test_personal_receipts
+      phamos.tests.test_working_day
 
 unit_tests_2:
   extends: .unit_tests
