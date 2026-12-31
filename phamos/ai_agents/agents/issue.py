@@ -33,6 +33,8 @@ def on_issue_insert(doc, method=None):
 	Never blocks creating the Issue: a failure is logged and the Issue stays as it was.
 	"""
 	try:
+		if doc.flags.skip_issue_assistant:
+			return  # opened by a job for internal upkeep, e.g. broken documentation links (#2047)
 		settings = frappe.get_cached_doc(SETTINGS)
 		if not settings.enabled or not in_scope(doc, settings):
 			return

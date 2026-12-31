@@ -44,6 +44,11 @@ def check_app_permission():
 	return dc.check_app_permission(CONFIG)
 
 
+def can_join_chat(user):
+	"""Whether `user` may be in this cockpit's chat (phamos.cockpits.cockpit_chat)."""
+	return dc.can_join_chat(CONFIG, user)
+
+
 def _user_label(user):
 	if not user:
 		return ""

@@ -294,3 +294,29 @@ class OphiceChannelTestCase(FrappeTestCase):
 		reached = {c.kwargs["user"] for c in publish.call_args_list if c.args[0] == channels.EVENT_MESSAGE}
 		self.assertIn(self.A, reached)
 		self.assertNotIn(self.B, reached)
+
+	def test_quotes_and_reactions_in_a_space_chat(self):
+		# #2476: the space chat quotes and reacts with Raven's own replies and reactions
+		root = self._say(self.A, "Lunch?")
+		answer = self._say(self.B, "Yes", )
+		frappe.set_user(self.B)
+		quoted = channels.send_channel_message(self.area, "Where?", reply_to=root["name"])
+		self.assertEqual(quoted["reply_to"]["text"], "Lunch?")
+		self.assertEqual(channels.react_channel_message(root["name"], "👍"), [{"emoji": "👍", "count": 1, "users": [self.B]}])
+		self.assertEqual(channels.react_channel_message(root["name"], "👍"), [])
+		frappe.set_user(self.C)
+		with self.assertRaises(frappe.PermissionError):
+			channels.react_channel_message(answer["name"], "👍")
+
+	def test_reactions_go_live_to_the_readers_of_a_space_chat(self):
+		# #2476: given and taken back, on the map or in Raven, live to those who see the chat
+		root = self._say(self.A, "Lunch?")
+		frappe.set_user(self.B)
+		for expected in ([{"emoji": "👍", "count": 1, "users": [self.B]}], []):
+			with patch("frappe.publish_realtime") as publish:
+				channels.react_channel_message(root["name"], "👍")
+			sent = [c for c in publish.call_args_list if c.args and c.args[0] == channels.EVENT_REACTED]
+			self.assertTrue(sent)
+			self.assertEqual({c.kwargs["user"] for c in sent} & {self.C}, set())  # C may not read it
+			self.assertIn(self.A, {c.kwargs["user"] for c in sent})
+			self.assertEqual(sent[0].args[1], {"message": root["name"], "reactions": expected})

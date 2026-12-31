@@ -25,7 +25,9 @@
   "section_fog",
   "fog",
   "column_break_fog",
-  "fog_radius"
+  "fog_radius",
+  "section_todo_counts",
+  "show_todo_counts"
  ],
  "fields": [
   {
@@ -164,11 +166,23 @@
    "fieldtype": "Int",
    "label": "Clears around the chip",
    "non_negative": 1
+  },
+  {
+   "fieldname": "section_todo_counts",
+   "fieldtype": "Section Break",
+   "label": "ToDo piles"
+  },
+  {
+   "fieldname": "show_todo_counts",
+   "fieldtype": "Check",
+   "label": "Everyone sees how many ToDos others have open",
+   "default": "0",
+   "description": "On: every personal space shows its owner's open ToDos as piles and boxes, by urgency, never what they are about (#2498). Off: everyone sees only their own. Keep it off on production until the privacy questions of #2497 are answered."
   }
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-24 00:00:00.000000",
+ "modified": "2026-12-24 19:00:00.000000",
  "modified_by": "Administrator",
  "module": "Ophice",
  "name": "Ophice Settings",

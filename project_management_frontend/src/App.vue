@@ -57,6 +57,8 @@ const inactiveClass =
 	"text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100"
 
 const topItems = [
+	// The cockpit's chat: one Raven channel for the cockpit (#2470)
+	{ name: "Chat", label: "Chat", icon: "message-circle", match: ["Chat"] },
 	{
 		name: "Issues",
 		label: "Issues",
@@ -131,6 +133,7 @@ onMounted(() => {
 })
 
 const pageTitle = computed(() => {
+	if (route.name === "Chat") return "Chat"
 	if (route.name === "Tasks" || route.name === "TasksGantt" || route.name === "TaskDetail") {
 		return "Tasks"
 	}
@@ -143,6 +146,7 @@ const pageTitle = computed(() => {
 })
 
 const pageSubtitle = computed(() => {
+	if (route.name === "Chat") return "The Project Management chat"
 	if (route.name === "TasksGantt" || route.name === "TaskDetail") {
 		return "Project Management department tasks"
 	}

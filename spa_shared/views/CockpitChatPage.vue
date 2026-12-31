@@ -41,6 +41,10 @@
 					:on-send="chat.send"
 					:thread="chat.thread.value"
 					:on-reply="chat.reply"
+					:on-react="chat.react"
+					can-quote
+					emoji-menu
+					:mentionables="members"
 					:focus-token="focusToken"
 					@open-thread="chat.openThread"
 					@close-thread="chat.closeThread"
@@ -87,7 +91,7 @@
 		<PersonChatsDialog
 			v-if="person"
 			:key="person.user"
-			:api="api"
+			:cockpit="cockpit"
 			:person="person"
 			:me="me"
 			@close="closePerson"
@@ -97,21 +101,24 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from "vue"
+import { computed, onMounted, ref, watch } from "vue"
 import { call, FeatherIcon } from "frappe-ui"
 import ChannelChat from "@spa/components/ChannelChat.vue"
 import PersonChip from "@spa/components/PersonChip.vue"
 import PersonChatsDialog from "@spa/components/PersonChatsDialog.vue"
 import { useConversation } from "@spa/composables/useConversation.js"
+import { extraArgs } from "@spa/utils/chatExtras.js"
 import { statusLine } from "@spa/utils/channelChat.js"
 import { sessionUser } from "@spa/session.js"
 import { __ } from "@spa/utils/i18n.js"
 
 const props = defineProps({
-	/** The cockpit's API module (open_cockpit_chat, get_cockpit_chat_messages, …) */
-	api: { type: String, required: true },
+	/** The cockpit's key in phamos.cockpits.cockpit_chat.CHAT_COCKPITS, e.g. "sales" */
+	cockpit: { type: String, required: true },
 })
 
+// One set of endpoints for every cockpit's chat; each call names the cockpit.
+const API = "phamos.api.cockpit_chat"
 const me = sessionUser()
 const state = ref(null)
 const error = ref("")
@@ -121,13 +128,26 @@ const members = computed(() => state.value?.members || [])
 const chat = useConversation(
 	{
 		load: async () => {
-			const data = await call(`${props.api}.get_cockpit_chat_messages`)
+			const data = await call(`${API}.get_cockpit_chat_messages`, { cockpit: props.cockpit })
 			state.value = { ...state.value, members: data.members }
 			return data
 		},
-		send: (text) => call(`${props.api}.send_cockpit_chat_message`, { text }),
-		loadThread: (message) => call(`${props.api}.get_cockpit_chat_thread`, { message }),
-		reply: (message, text) => call(`${props.api}.send_cockpit_chat_reply`, { message, text }),
+		// A quoted reply and the people tagged go along (#2476).
+		send: (text, extra) =>
+			call(`${API}.send_cockpit_chat_message`, {
+				cockpit: props.cockpit,
+				text,
+				...extraArgs(extra),
+			}),
+		loadThread: (message) => call(`${API}.get_cockpit_chat_thread`, { cockpit: props.cockpit, message }),
+		reply: (message, text, extra) =>
+			call(`${API}.send_cockpit_chat_reply`, {
+				cockpit: props.cockpit,
+				message,
+				text,
+				...extraArgs(extra),
+			}),
+		react: (message, emoji) => call(`${API}.react_cockpit_chat_message`, { cockpit: props.cockpit, message, emoji }),
 	},
 	me
 )
@@ -146,9 +166,11 @@ function closePerson() {
 	focusToken.value++
 }
 
-onMounted(async () => {
+async function open() {
+	error.value = ""
+	person.value = null
 	try {
-		state.value = await call(`${props.api}.open_cockpit_chat`)
+		state.value = await call(`${API}.open_cockpit_chat`, { cockpit: props.cockpit })
 		if (state.value.enabled) {
 			chat.show(state.value)
 			chat.startPolling()
@@ -157,5 +179,8 @@ onMounted(async () => {
 	} catch (e) {
 		error.value = e?.messages?.[0] || e?.message || __("The chat could not be loaded.")
 	}
-})
+}
+onMounted(open)
+// The Implementation Cockpit keeps this page when another Implementation is picked (#2475).
+watch(() => props.cockpit, open)
 </script>

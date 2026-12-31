@@ -11,7 +11,8 @@ import { DRAG_FROM_PX, parsePlace, parseSize, PLACE_MARGIN, placeOf, placeStyle,
  *   fixed: the card is placed in the window, not in the map (it can lie over a cockpit);
  *   resizable: { width, height, min: { width, height } }, its first and smallest size (#2481). Give
  *   `startResize` to WindowEdges.vue;
- *   home: where it sits until it is moved, as `placeOf` returns it. Without: where its own CSS puts it
+ *   home: where it sits until it is moved, as `placeOf` returns it, with a `height` if it has less room
+ *   there. Without: where its own CSS puts it
  */
 export function useMovable(key, box, { onMoved = () => {}, fixed = false, resizable = null, home = null } = {}) {
 	const sizeKey = `${key}_size`
@@ -45,7 +46,7 @@ export function useMovable(key, box, { onMoved = () => {}, fixed = false, resiza
 	const style = computed(() => {
 		const at = place.value || home
 		const placed = at && { position: fixed ? "fixed" : "absolute", ...placeStyle(at, size) }
-		return resizable ? { ...sizeStyle(chosen.value), ...placed } : placed
+		return resizable ? { ...sizeStyle({ ...chosen.value, height: at?.height || chosen.value.height }), ...placed } : placed
 	})
 
 	/** pointerdown on the handle. `onButton`: the handle is a button itself (the folded icon). */
@@ -66,6 +67,8 @@ export function useMovable(key, box, { onMoved = () => {}, fixed = false, resiza
 		dragging.value = true
 		const room = roomOf()
 		if (!room) return
+		// dragged out of a home with less room: it keeps the height it has under the pointer
+		if (!place.value && home?.height) chosen.value = { ...chosen.value, height: home.height }
 		place.value = placeOf(
 			{ left: grab.left + dx, top: grab.top + dy, width: box.value.offsetWidth, height: box.value.offsetHeight },
 			{ width: room.width, height: room.height }

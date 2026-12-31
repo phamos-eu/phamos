@@ -33,6 +33,8 @@ const NAV_ITEMS = [
 			},
 		],
 	},
+	// The cockpit's chat: one Raven channel for the cockpit (#2470)
+	{ name: "Chat", label: "Chat", icon: "message-circle", match: ["Chat"] },
 	{
 		name: "Issues",
 		label: "Issues",
@@ -68,6 +70,7 @@ function translateItem(item) {
 const navItems = NAV_ITEMS.map(translateItem)
 
 const pageTitle = computed(() => {
+	if (route.name === "Chat") return "Chat"
 	if (LEAD_ROUTES.includes(route.name)) return __("Leads")
 	if (route.name === "Tasks" || route.name === "TasksGantt" || route.name === "TaskDetail") {
 		return __("Tasks")
@@ -77,6 +80,7 @@ const pageTitle = computed(() => {
 })
 
 const pageSubtitle = computed(() => {
+	if (route.name === "Chat") return "The Sales chat"
 	if (route.name === "LeadsOverview") return __("How many new leads, compared with what")
 	if (LEAD_ROUTES.includes(route.name)) return __("All leads, sorted for follow-up")
 	if (route.name === "TasksGantt" || route.name === "TaskDetail") {

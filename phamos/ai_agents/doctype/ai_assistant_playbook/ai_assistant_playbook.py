@@ -11,8 +11,9 @@ entry once it exists, so it can't rewrite its own instructions.
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.utils import fmt_money
 
-from phamos.ai_agents.playbook import can_edit
+from phamos.ai_agents.playbook import MAX_PROMPT_CHARS, can_edit, prompt_part
 
 
 class AIAssistantPlaybook(Document):
@@ -28,3 +29,17 @@ class AIAssistantPlaybook(Document):
 				self.active = 0
 		elif not can_edit():
 			frappe.throw(_("Only a trainer can change a playbook entry."), frappe.PermissionError)
+		self.warn_if_too_long()
+
+	def warn_if_too_long(self):
+		"""Tell the trainer when the in-app assistant would leave this entry out for its length alone (#2315)."""
+		length = len(prompt_part(self))
+		if not self.active or length <= MAX_PROMPT_CHARS:
+			return
+		frappe.msgprint(
+			_(
+				"With its title, this entry has {0} characters. The assistant reads at most {1} characters of playbook at once, so it leaves out this entry and all entries after it."
+			).format(fmt_money(length, precision=0), fmt_money(MAX_PROMPT_CHARS, precision=0)),
+			indicator="orange",
+			alert=True,
+		)

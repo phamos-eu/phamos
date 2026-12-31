@@ -5,9 +5,11 @@ import { call, toast } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
 import { mergeNewer } from "@spa/utils/channelChat.js"
 import { createOutbox, settle } from "@spa/utils/outbox.js"
+import { extraArgs, pendingQuote, toggledReactions, withReactions } from "@spa/utils/chatExtras.js"
 
 const API = "phamos.api.ophice_chat"
 const EVENT = "ophice_chat_message"
+const REACTED = "ophice_message_reacted"
 // DMs and Private channels come live; open channels (and a missing realtime) catch up by polling.
 const POLL_MS = 15000
 const FAST_POLL_MS = 4000
@@ -145,19 +147,22 @@ export function useSelectionChat(socket, { me }) {
 		}
 	}
 
-	/** Shown at once; swapped for the server's row when it answers, taken out again if it fails. */
-	async function send(text) {
+	/** Shown at once; swapped for the server's row when it answers, taken out again if it fails.
+	 * `extra` (#2476): ChannelChat's quote and the people tagged. */
+	async function send(text, extra = null) {
 		const channel = chat.value?.channel
 		text = (text || "").trim()
 		if (!channel || !text) return false
 		const entry = outbox.hold(whereOf(channel), text)
+		const quote = pendingQuote(extra)
+		if (quote) entry.message.reply_to = quote
 		add(entry.message)
 		const show = (message) => {
 			const open = chat.value
 			if (open?.channel === channel) open.messages = settle(open.messages, entry.message.name, message)
 		}
 		try {
-			show(await outbox.deliver(entry, () => call(`${API}.send_chat_message`, { channel, text })))
+			show(await outbox.deliver(entry, () => call(`${API}.send_chat_message`, { channel, text, ...extraArgs(extra) })))
 			return true
 		} catch (e) {
 			show(null)
@@ -183,7 +188,7 @@ export function useSelectionChat(socket, { me }) {
 		thread.value = null
 	}
 
-	async function reply(text) {
+	async function reply(text, extra = null) {
 		const channel = chat.value?.channel
 		const root = thread.value?.root.name
 		text = (text || "").trim()
@@ -193,7 +198,7 @@ export function useSelectionChat(socket, { me }) {
 		countReply(channel, root, 1)
 		const show = (message) => inThread(root, (list) => settle(list, entry.message.name, message))
 		try {
-			const message = await outbox.deliver(entry, () => call(`${API}.send_chat_thread_reply`, { message: root, text }))
+			const message = await outbox.deliver(entry, () => call(`${API}.send_chat_thread_reply`, { message: root, text, ...extraArgs(extra) }))
 			show(message)
 			// Counted already by a live message that was not taken for this one.
 			if (wasCounted(message.name) && entry.arrived !== message.name) countReply(channel, root, -1)
@@ -203,6 +208,33 @@ export function useSelectionChat(socket, { me }) {
 			countReply(channel, root, -1)
 			failed(e)
 			return false
+		}
+	}
+
+	/** My reaction on a message of the chat or its open thread (#2476): shown at once, then the
+	 * server's; the old ones again if it fails. Others' reactions come live (onReacted). */
+	/** `fn` applied to the reactions of the message called `name`, in the chat or its thread. */
+	function setReactions(name, fn) {
+		if (chat.value) chat.value.messages = withReactions(chat.value.messages, name, fn)
+		const open = thread.value
+		if (open) {
+			open.messages = withReactions(open.messages, name, fn)
+			if (open.root.name === name) open.root = { ...open.root, reactions: fn(open.root.reactions) }
+		}
+	}
+
+	async function react(message, emoji) {
+		if (message.pending) return
+		const user = me()?.user
+		const swap = (fn) => setReactions(message.name, fn)
+		const before = message.reactions || []
+		swap((list) => toggledReactions(list, emoji, user))
+		try {
+			const reactions = await call(`${API}.react_chat_message`, { message: message.name, emoji })
+			if (Array.isArray(reactions)) swap(() => reactions)
+		} catch (e) {
+			swap(() => before)
+			failed(e)
 		}
 	}
 
@@ -224,6 +256,11 @@ export function useSelectionChat(socket, { me }) {
 		}, FAST_POLL_MS)
 	}
 
+	// A reaction given or taken back by anyone, on the map or in Raven (#2476).
+	const onReacted = (data) => {
+		if (data?.message && Array.isArray(data.reactions)) setReactions(data.message, () => data.reactions)
+	}
+
 	const onEvent = (data) => {
 		if (!data?.message || !chat.value || data.channel !== chat.value.channel) return
 		const { channel, message } = data
@@ -240,10 +277,12 @@ export function useSelectionChat(socket, { me }) {
 
 	function start() {
 		socket?.on?.(EVENT, onEvent)
+		socket?.on?.(REACTED, onReacted)
 	}
 
 	function stop() {
 		socket?.off?.(EVENT, onEvent)
+		socket?.off?.(REACTED, onReacted)
 		close()
 	}
 
@@ -259,6 +298,7 @@ export function useSelectionChat(socket, { me }) {
 		openThread,
 		closeThread,
 		reply,
+		react,
 		close,
 		start,
 		stop,
