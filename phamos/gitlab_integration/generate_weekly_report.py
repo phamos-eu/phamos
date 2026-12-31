@@ -404,6 +404,8 @@ def generate_and_send_weekly_report(implementation_name, from_date=None, to_date
       4. Calls Mistral to generate the report body
       5. Sends the email to stakeholders marked receive_weekly_customer_report
     """
+    # an e-mail to the customer: who may change this Implementation, and with it the recipients (#2512)
+    frappe.has_permission("Implementation", "write", doc=implementation_name, throw=True)
     from_date, to_date = _get_week_range(from_date, to_date)
 
     prompt, language = _get_report_settings(implementation_name)

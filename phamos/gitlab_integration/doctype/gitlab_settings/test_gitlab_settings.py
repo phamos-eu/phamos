@@ -8,6 +8,7 @@ from frappe.tests.utils import FrappeTestCase
 
 from phamos.gitlab_integration import generate_weekly_report, gitlab_utils, label_ledger
 from phamos.gitlab_integration.doctype.gitlab_settings.gitlab_settings import count_gitlab_projects
+from phamos.phamos.doctype.implementation.implementation import generate_weekly_customer_report
 
 # what the buttons in the tab "Danger Zone" start, and the same work without the background job
 DANGEROUS = [
@@ -28,17 +29,29 @@ SYNCS = [
 	gitlab_utils.sync_gitlab_data,
 	gitlab_utils.sync_gitlab_data_background,
 ]
+# catching up issues that are already here; no button starts them
+BACKFILLS = [
+	gitlab_utils.backfill_issue_timestamps,
+	gitlab_utils.backfill_cycle_start_labels,
+	gitlab_utils.backfill_cycle_start_labels_background,
+]
+# the report of one Implementation: the function, and what the button on the Implementation calls
+REPORTS = [generate_weekly_report.generate_and_send_weekly_report, generate_weekly_customer_report]
 USER = "gitlab-settings-reader@example.com"
+
+
+def _ensure_user():
+	if not frappe.db.exists("User", USER):
+		user = frappe.get_doc({"doctype": "User", "email": USER, "first_name": "Reader", "send_welcome_email": 0})
+		user.insert(ignore_permissions=True)
+	frappe.get_doc("User", USER).add_roles("Projects User")
 
 
 class TestDangerZone(FrappeTestCase):
 	"""GitLab Settings, tab "Danger Zone" (#2512). Nothing is sent or queued in these tests."""
 
 	def setUp(self):
-		if not frappe.db.exists("User", USER):
-			user = frappe.get_doc({"doctype": "User", "email": USER, "first_name": "Reader", "send_welcome_email": 0})
-			user.insert(ignore_permissions=True)
-		frappe.get_doc("User", USER).add_roles("Projects User")
+		_ensure_user()
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
@@ -100,3 +113,128 @@ class TestDangerZone(FrappeTestCase):
 		for field in frappe.get_meta("GitLab Settings").fields:
 			if field.fieldname.endswith("_section") and "dangerous" in (field.description or ""):
 				self.assertIn(field.description, german)
+
+
+class TestOneProjectOrImplementation(FrappeTestCase):
+	"""The functions outside the Danger Zone: the report of one Implementation, the sync of one project
+	and the backfills without a button. Nothing is sent, queued, requested or committed in these tests."""
+
+	def setUp(self):
+		_ensure_user()
+		self.implementations = [self._insert("Implementation", f"_Test Rights {i}") for i in (1, 2)]
+		self.projects = [
+			self._insert("GitLab Project", f"99999990{i}", project_id=f"99999990{i}", title=f"Rights {i}")
+			for i in (1, 2)
+		]
+		patches = {
+			"commit": patch.object(frappe.db, "commit"),
+			"enqueue": patch("frappe.enqueue"),
+			"sendmail": patch("frappe.sendmail"),
+			"request": patch("requests.api.request", side_effect=ConnectionError),
+			"sync": patch.object(gitlab_utils, "_sync_project_issues"),
+			"text": patch.object(generate_weekly_report, "_call_mistral", return_value="Report"),
+			"prompt": patch.object(
+				generate_weekly_report, "_get_report_settings", return_value=("Prompt", "English")
+			),
+			"recipients": patch.object(
+				generate_weekly_report, "_get_stakeholder_emails", return_value=["customer@example.com"]
+			),
+		}
+		self.mocks = {}
+		for name, patcher in patches.items():
+			self.mocks[name] = patcher.start()
+			self.addCleanup(patcher.stop)
+
+	def tearDown(self):
+		frappe.set_user("Administrator")
+		# Frappe rolls back after the class only; each test starts without the shares and roles of the last
+		frappe.db.rollback()
+		frappe.clear_cache(user=USER)
+
+	def _insert(self, doctype, name, **values):
+		# db_insert skips the calculations of Implementation.before_save
+		frappe.get_doc({"doctype": doctype, "name": name, **values}).db_insert()
+		return name
+
+	def _share(self, doctype, name, **rights):
+		frappe.share.add(doctype, name, USER, read=1, **rights)
+
+	def _assert_nothing_happened(self):
+		for name in ("commit", "enqueue", "sendmail", "request", "sync", "text"):
+			self.mocks[name].assert_not_called()
+
+	def test_reading_an_implementation_is_not_enough_to_send_its_report(self):
+		implementation = self.implementations[0]
+		self._share("Implementation", implementation)
+		frappe.set_user(USER)
+		self.assertTrue(frappe.has_permission("Implementation", "read", doc=implementation))
+		for report in REPORTS:
+			with self.subTest(report.__name__), self.assertRaises(frappe.PermissionError):
+				report(implementation)
+		self._assert_nothing_happened()
+
+	def test_who_may_change_an_implementation_sends_its_report_only(self):
+		own, other = self.implementations
+		self._share("Implementation", own, write=1)
+		frappe.set_user(USER)
+		for report in REPORTS:
+			with self.subTest(report.__name__):
+				self.mocks["sendmail"].reset_mock()
+				self.assertEqual(report(own)["status"], "sent")
+				self.mocks["sendmail"].assert_called_once()
+				self.assertEqual(
+					self.mocks["sendmail"].call_args.kwargs["recipients"], ["customer@example.com"]
+				)
+				self.assertRaises(frappe.PermissionError, report, other)
+				self.mocks["sendmail"].assert_called_once()
+
+	def test_the_scheduler_still_sends_the_report_of_each_implementation(self):
+		frappe.set_user("Administrator")
+		with patch.object(frappe.db, "sql_list", return_value=self.implementations):
+			result = generate_weekly_report.send_weekly_reports_for_all_implementations()
+		self.assertEqual(result, {"sent": self.implementations, "failed": []})
+		self.assertEqual(self.mocks["sendmail"].call_count, 2)
+
+	def test_reading_a_project_is_not_enough_to_sync_it(self):
+		project = self.projects[0]
+		self._share("GitLab Project", project)
+		frappe.set_user(USER)
+		self.assertTrue(frappe.has_permission("GitLab Project", "read", doc=project))
+		self.assertRaises(frappe.PermissionError, gitlab_utils.sync_issues_for_project, project)
+		self._assert_nothing_happened()
+
+	def test_who_may_change_a_project_syncs_it_only(self):
+		own, other = self.projects
+		self._share("GitLab Project", own, write=1)
+		frappe.set_user(USER)
+		self.assertIn("Rights 1", gitlab_utils.sync_issues_for_project(own))
+		self.assertRaises(frappe.PermissionError, gitlab_utils.sync_issues_for_project, other)
+		self.mocks["sync"].assert_called_once()
+		self.assertEqual(self.mocks["sync"].call_args.args[0].name, own)
+
+	def test_who_may_not_change_the_settings_starts_no_backfill(self):
+		# not even for a project that this user may change
+		self._share("GitLab Project", self.projects[0], write=1)
+		frappe.set_user(USER)
+		for backfill in BACKFILLS:
+			with self.subTest(backfill.__name__), self.assertRaises(frappe.PermissionError):
+				backfill(self.projects[0])
+		self._assert_nothing_happened()
+
+	def test_system_managers_and_patches_start_the_backfills(self):
+		"""The patch backfill_gitlab_cycle_start_label queues one of them, as Administrator."""
+		frappe.get_doc("User", USER).add_roles("System Manager")
+		for user in (USER, "Administrator"):
+			with self.subTest(user):
+				frappe.set_user(user)
+				self.mocks["enqueue"].reset_mock()
+				# the project has no issues, so there is nothing to ask GitLab for
+				self.assertEqual(
+					gitlab_utils.backfill_issue_timestamps(self.projects[0]), "0 issue timestamps synced"
+				)
+				self.assertEqual(
+					gitlab_utils.backfill_cycle_start_labels(self.projects[0]),
+					"0 issues backfilled with cycle start label",
+				)
+				gitlab_utils.backfill_cycle_start_labels_background(self.projects[0])
+				self.mocks["enqueue"].assert_called_once()
