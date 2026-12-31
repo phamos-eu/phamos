@@ -1,7 +1,7 @@
 # Copyright (c) 2026, phamos.eu and contributors
 # For license information, please see license.txt
 
-"""GitLab merge request sync (#1977): line counts without generated files, sync range, webhook."""
+"""GitLab merge request sync (#1977): line counts without generated files, sync range, webhook, author addresses."""
 
 from datetime import datetime
 from unittest.mock import patch
@@ -9,7 +9,9 @@ from unittest.mock import patch
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
+from phamos.gitlab_integration import gitlab_utils
 from phamos.gitlab_integration import merge_requests as mrs
+from phamos.patches.v1_0 import fill_merge_request_author_emails
 
 PROJECT = "_test_mr_project"
 
@@ -181,3 +183,58 @@ class TestSync(FrappeTestCase):
 		with patch.object(mrs.frappe, "enqueue") as enqueue:
 			mrs.handle_merge_request_webhook({"project": {"id": "nope"}, "object_attributes": {"iid": 1}})
 		enqueue.assert_not_called()
+
+
+class TestFillAuthorEmails(FrappeTestCase):
+	"""The patch for merge requests stored while GitLab hid the addresses (#2511)."""
+
+	def setUp(self):
+		self.addCleanup(frappe.db.rollback)
+		if not frappe.db.exists("GitLab Project", PROJECT):
+			frappe.get_doc({"doctype": "GitLab Project", "title": PROJECT, "project_id": PROJECT}).insert(
+				ignore_permissions=True
+			)
+		for email in ("patch-2511.dev@example.com", "patch-2511.twin@example.com", "patch-2511.twin@example.org"):
+			frappe.get_doc({"doctype": "User", "email": email, "first_name": "Patch", "send_welcome_email": 0}).insert(
+				ignore_permissions=True
+			)
+		# the patch must not ask GitLab during a migrate
+		p = patch.object(gitlab_utils.requests, "get", side_effect=AssertionError("GitLab was called"))
+		p.start()
+		self.addCleanup(p.stop)
+
+	def merge_request(self, iid, username, email=None):
+		return frappe.get_doc({"doctype": "GitLab Merge Request", "gitlab_project": PROJECT, "iid": iid,
+			"title": f"Patch {iid}", "author_username": username, "author_email": email}).insert(ignore_permissions=True)
+
+	def emails(self, *docs):
+		return [frappe.db.get_value("GitLab Merge Request", doc.name, "author_email") or None for doc in docs]
+
+	def test_only_empty_addresses_with_exactly_one_person_are_filled(self):
+		docs = [
+			self.merge_request(101, "Patch-2511.dev"),
+			self.merge_request(102, "patch-2511.dev", ""),
+			self.merge_request(103, "patch-2511.dev", "kept@example.com"),
+			self.merge_request(104, "patch-2511.twin"),
+			self.merge_request(105, "patch-2511.nobody"),
+			self.merge_request(106, None),
+		]
+		modified = frappe.db.get_value("GitLab Merge Request", docs[0].name, "modified")
+		expected = ["patch-2511.dev@example.com"] * 2 + ["kept@example.com", None, None, None]
+
+		fill_merge_request_author_emails.execute()
+		self.assertEqual(self.emails(*docs), expected)
+		self.assertEqual(frappe.db.get_value("GitLab Merge Request", docs[0].name, "modified"), modified)
+
+		# a second run finds nothing left to do and changes nothing
+		with patch.object(frappe.db, "set_value", side_effect=AssertionError("written twice")):
+			fill_merge_request_author_emails.execute()
+		self.assertEqual(self.emails(*docs), expected)
+
+	def test_a_missing_table_or_field_does_not_stop_the_migrate(self):
+		doc = self.merge_request(107, "patch-2511.dev")
+		with patch.object(frappe.db, "table_exists", return_value=False):
+			fill_merge_request_author_emails.execute()
+		with patch.object(frappe.db, "get_table_columns", return_value=["name", "author_username"]):
+			fill_merge_request_author_emails.execute()
+		self.assertEqual(self.emails(doc), [None])
