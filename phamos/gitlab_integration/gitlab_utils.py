@@ -1000,6 +1000,8 @@ def sync_project_issues_job(project_name, full=True):
 
 @frappe.whitelist()
 def sync_issues_for_project(project_name):
+    # the button on GitLab Project: who may change this project (#2512)
+    frappe.has_permission("GitLab Project", "write", doc=project_name, throw=True)
     project = frappe.db.get_value("GitLab Project", project_name, _PROJECT_SYNC_FIELDS, as_dict=True)
     if not project:
         frappe.throw("Project not found")
@@ -1672,6 +1674,7 @@ def backfill_issue_timestamps(project_name=None, limit=None):
     One-off sync of created_at/closed_at for GitLab Issues already stored in ERPNext.
     New and closed issues are kept updated by the normal issue sync/webhook flow.
     """
+    frappe.has_permission("GitLab Settings", "write", throw=True)
     if project_name:
         projects = frappe.get_all(
             "GitLab Project",
@@ -1730,6 +1733,7 @@ def backfill_cycle_start_labels(project_name=None, limit=None):
     reach our webhook receiver. Going forward, sync_all_issues/
     sync_issues_for_project fill this in automatically on every sync, so this
     is only needed to catch up already-synced issues."""
+    frappe.has_permission("GitLab Settings", "write", throw=True)
     if project_name:
         projects = frappe.get_all(
             "GitLab Project",
@@ -1792,6 +1796,7 @@ def backfill_cycle_start_labels_background(project_name=None):
     so run it on the long queue. Notifies the triggering user via a realtime
     alert once done, since the job's return value otherwise isn't visible
     anywhere."""
+    frappe.has_permission("GitLab Settings", "write", throw=True)
     frappe.enqueue(
         method="phamos.gitlab_integration.gitlab_utils._backfill_cycle_start_labels_and_notify",
         queue="long",
