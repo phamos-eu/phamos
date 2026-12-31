@@ -2488,20 +2488,23 @@ async function openBubble(other, { focus = false, fromPeer = false, answer = fal
 		loading: true,
 		error: "",
 		sending: false,
-		// The other person walked up (#2165): my call joins at once, with mic and camera off.
+		// The other person walked up (#2165): my call joins at once. Muted until the server says
+		// otherwise (#2292); the call only starts once `video` is set below.
 		callOff: opening.callOff,
 		// The colour of the space where we met (#2414), or null outside every space.
 		hue: spaceHueAt(me.value),
 	})
 	bubbles[other.user] = bubble
 	try {
-		// Starting a chat myself means I'm back (#2168): only Available people meet.
+		// Starting a chat myself means I'm back (#2168).
 		if (opening.backToAvailable) await backFromStatus()
 		// The server checks that we really stand together: my latest spot goes first.
 		await call(`${API}.move`, { x: round(me.value.x), y: round(me.value.y) })
 		const data = await call(`${API}.open_encounter`, { with_user: other.user })
 		bubble.encounter = data.encounter
 		bubble.messages = data.messages || []
+		// Approached: mic and camera on right away, unless the server says I join muted (#2292).
+		bubble.callOff = encounterOpening({ fromPeer, answer, approachedMuted: !!data.approached_muted }).callOff
 		bubble.video = data.video || null
 		encounterByUser.set(other.user, data.encounter)
 		// We have met (#2485): the fog hides them from me no longer (open_encounter keeps it).
@@ -2579,8 +2582,8 @@ const unlockAudio = () => encounterAlert.unlock()
 function onEncounterStarted(message) {
 	// Met (#2485), also when no chat opens here (in a cockpit): the server keeps it for both.
 	fog.meet(message?.with)
-	// Away or be right back (#2168): nothing opens, no call (the server refuses it too).
-	if (me.value?.status) return
+	// Away (#2168): nothing opens, no call (the server refuses it too). Be right back opens, muted (#2292).
+	if (me.value?.status?.kind === "away") return
 	const other = others.value.find((o) => o.user === message?.with)
 	// In a cockpit (#2074): the mini map pings; the chat opens when I go back to the map.
 	if (other && props.cockpitOpen) {

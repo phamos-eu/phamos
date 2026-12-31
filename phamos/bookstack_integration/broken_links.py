@@ -35,9 +35,14 @@ UNPUBLISHED = "unpublished"
 NOT_SYNCED = "not synced"
 _OPEN = ["not in", ["Closed", "Resolved"]]
 # Reported DocType/Document is Phriend's generic pair: a person's own report on a Bookstack Page uses it
-# too. Only the job's own Issues (subject prefix it always writes) are updated or closed.
-_SUBJECT_PREFIX = "[Docs] "
-_OWN = {"phriend_ref_doctype": REF_DOCTYPE, "subject": ["like", _SUBJECT_PREFIX + "%"]}
+# too. Only the job's own Issues are updated or closed: they name a page but no report type and no reporter.
+# Not told by the subject, which people edit; the report type alone can be emptied in Desk.
+_OWN = {
+	"phriend_ref_doctype": REF_DOCTYPE,
+	"phriend_ref_docname": ["is", "set"],
+	"phriend_type": ["is", "not set"],
+	"phriend_reported_by": ["is", "not set"],
+}
 _BOOKSTACK_PATH = re.compile(r"^/(books/|link/\d)")
 
 
@@ -50,9 +55,9 @@ def check_links(client, instance: str) -> int | str:
 	if not project:
 		return "off"
 	meta = frappe.get_meta("Issue")
-	if not (meta.has_field("phriend_ref_doctype") and meta.has_field("phriend_ref_docname")):
-		# Phriend's setup adds the reference fields after migrate; without them an Issue can't be found again
-		frappe.log_error(title="Bookstack broken links: Issue has no Reported DocType/Document fields")
+	if not all(meta.has_field(field) for field in _OWN):
+		# Phriend's setup adds its fields after migrate; without them an Issue can't be found again
+		frappe.log_error(title="Bookstack broken links: Issue has no Phriend fields (Reported DocType/Document)")
 		return "off"
 
 	from phamos.web_profile import docs
@@ -176,7 +181,7 @@ def _open_issue(page_name):
 
 
 def _subject(page):
-	return f"{_SUBJECT_PREFIX}{_('Broken links')}: {page.title or page.slug}"[:140]
+	return f"[Docs] {_('Broken links')}: {page.title or page.slug}"[:140]
 
 
 def _description(page, broken):
@@ -254,8 +259,7 @@ def _update_issue(name, page, broken):
 	after = {b["href"]: (b["text"], b["kind"]) for b in broken}
 	if _same_list(before, after):
 		return
-	issue.description = _description(page, broken)
-	issue.subject = _subject(page)
+	issue.description = _description(page, broken)  # the subject stays: someone may have renamed the Issue
 	issue.save(ignore_permissions=True)
 	new, fixed = len(after.keys() - before.keys()), len(before.keys() - after.keys())
 	if new or fixed:  # another link text or "What to do" only refreshes the list
