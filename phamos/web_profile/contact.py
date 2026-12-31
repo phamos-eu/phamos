@@ -137,6 +137,7 @@ def _assign(opportunity, owner, subject):
 	except Exception:
 		traceback = frappe.get_traceback()
 		frappe.db.rollback(save_point="web_profile_contact_assign")
+		frappe.clear_messages()  # Frappe's error can name the owner's account; the visitor must not see it
 		frappe.log_error(title="Web Profile contact: assignment failed", message=traceback,
 			reference_doctype="Opportunity", reference_name=opportunity.name)
 
