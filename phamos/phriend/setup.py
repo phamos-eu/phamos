@@ -97,6 +97,17 @@ _FIELDS = [
 		"depends_on": "eval:doc.phriend_merged_into",
 		"insert_after": "phriend_comment",
 	},
+	# on every Issue, not only Phriend reports: marks a duplicate while it stays open (#2316); the
+	# Issue it points to lists it under Connections; merging fills it too
+	{
+		"fieldname": "duplicate_of",
+		"label": "Duplicate of",
+		"fieldtype": "Link",
+		"options": "Issue",
+		"no_copy": 1,
+		"in_standard_filter": 1,
+		"insert_after": "phriend_merged_into",
+	},
 	{
 		"fieldname": "phriend_reviewed_with",
 		"label": "Reviewed Together With",
@@ -104,7 +115,7 @@ _FIELDS = [
 		"read_only": 1,
 		"hidden": 1,
 		"no_copy": 1,
-		"insert_after": "phriend_merged_into",
+		"insert_after": "duplicate_of",
 	},
 	# the first GitLab issue; the block below lists all of them (GitLab Issue.issue)
 	{
