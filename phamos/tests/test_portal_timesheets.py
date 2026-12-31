@@ -61,6 +61,8 @@ class TestPortalTimesheets(FrappeTestCase):
 		self.assertEqual(values.count(QUOTED), 2)  # customer and employee
 
 	def _comment(self, own_customer):
+		# now_datetime reads the time zone through frappe.get_doc when nothing has cached it yet
+		frappe.get_system_settings("time_zone")
 		timesheet = MagicMock(customer="Customer A")
 		timesheet.check_permission.side_effect = frappe.PermissionError
 		with patch.object(api.frappe, "get_doc", return_value=timesheet), patch.object(
