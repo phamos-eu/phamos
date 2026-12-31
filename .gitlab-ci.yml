@@ -333,6 +333,7 @@ unit_tests_1:
       phamos.tests.test_group_calendars
       phamos.tests.test_fake_sogo
       phamos.tests.test_mailcow_sync_event
+      phamos.tests.test_event_calendar
       phamos.tests.test_personal_receipts
 
 unit_tests_2:

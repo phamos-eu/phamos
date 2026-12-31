@@ -870,6 +870,8 @@ override_whitelisted_methods = {
 	# ERPNext's version reads Activity Cost without a permission check; the costing rate comes from
 	# salary, so users who may not read Activity Cost get 0 (#2411)
 	"erpnext.projects.doctype.timesheet.timesheet.get_activity_cost": "phamos.phamos.activity_cost.get_activity_cost",
+	# The Desk calendar of Event also shows the chosen start of a weekly repeat (#1992)
+	"frappe.desk.doctype.event.event.get_events": "phamos.events.event_calendar.get_events",
 }
 #
 # each overriding function accepts a `data` argument;
