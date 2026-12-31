@@ -278,6 +278,9 @@ unit_tests_2:
       phamos.phamos.doctype.monthly_implementation_summary.test_mis_running_month
       phamos.gitlab_integration.doctype.gitlab_settings.test_gitlab_settings
       phamos.gitlab_integration.test_gitlab_webhook
+      phamos.gitlab_integration.test_gitlab_issue_sync
+      phamos.tests.test_gitlab_merge_requests
+      phamos.tests.test_phriend
 
 tests_required:
   stage: test
