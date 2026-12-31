@@ -5,6 +5,7 @@ import { computed, onBeforeUnmount, ref } from "vue"
 import { toast } from "frappe-ui"
 import { useDocRealtime } from "@spa/composables/useDocRealtime.js"
 import { pendingMessage, settle } from "@spa/utils/outbox.js"
+import { toggledReactions } from "@spa/utils/chatExtras.js"
 
 // Realtime may be down (it is on the local bench): poll as well, so the chat still catches up.
 const POLL_MS = 10000
@@ -18,7 +19,8 @@ function failed(e) {
  * @param {() => Promise<{channel, messages}>} api.load the latest messages
  * @param {(text) => Promise<{channel?, message}|object>} api.send a message's row (or { channel, message })
  * @param {(name) => Promise<{root, messages}>} api.loadThread
- * @param {(root, text) => Promise<object>} api.reply a reply's row
+ * @param {(root, text, extra?) => Promise<object>} api.reply a reply's row
+ * @param {(message, emoji) => Promise<Array>} [api.react] give or take back my reaction (#2476)
  * @param {string} me
  */
 export function useConversation(api, me) {
@@ -75,14 +77,16 @@ export function useConversation(api, me) {
 		return data
 	}
 
-	async function send(text) {
+	/** `extra` (#2476): { mentions, reply_to, quote } from ChannelChat; the quote shows at once. */
+	async function send(text, extra = null) {
 		text = (text || "").trim()
 		if (!text) return false
 		const asked = generation
 		const pending = pendingMessage({ user: me, full_name: nameOf(me) }, text)
+		if (extra?.quote) pending.reply_to = { ...extra.quote, text: (extra.quote.text || "").slice(0, 140) }
 		messages.value = [...messages.value, pending]
 		try {
-			const answer = await api.send(text)
+			const answer = await (extra ? api.send(text, extra) : api.send(text))
 			const message = answer?.message || answer
 			if (asked !== generation) return true
 			if (answer?.channel) channel.value = answer.channel
@@ -115,7 +119,7 @@ export function useConversation(api, me) {
 		messages.value = messages.value.map((m) => (m.name === root ? { ...m, replies: Math.max(0, (m.replies || 0) + by) } : m))
 	}
 
-	async function reply(text) {
+	async function reply(text, extra = null) {
 		const open = thread.value
 		text = (text || "").trim()
 		if (!open || !text) return false
@@ -127,7 +131,7 @@ export function useConversation(api, me) {
 		inThread((list) => [...list, pending])
 		countReply(root, 1)
 		try {
-			const message = await api.reply(root, text)
+			const message = await (extra ? api.reply(root, text, extra) : api.reply(root, text))
 			inThread((list) => settle(list, pending.name, message))
 			return true
 		} catch (e) {
@@ -138,13 +142,40 @@ export function useConversation(api, me) {
 		}
 	}
 
+	/** My reaction given or taken back, shown at once; the server's answer, or the old ones if it fails. */
+	async function react(message, emoji) {
+		if (!api.react || message.pending) return
+		const swap = (name, fn) => {
+			messages.value = messages.value.map((m) => (m.name === name ? { ...m, reactions: fn(m.reactions) } : m))
+			if (thread.value) {
+				const t = thread.value
+				thread.value = {
+					...t,
+					root: t.root.name === name ? { ...t.root, reactions: fn(t.root.reactions) } : t.root,
+					messages: t.messages.map((m) => (m.name === name ? { ...m, reactions: fn(m.reactions) } : m)),
+				}
+			}
+		}
+		const before = message.reactions || []
+		swap(message.name, (list) => toggledReactions(list, emoji, me))
+		try {
+			const reactions = await api.react(message.name, emoji)
+			if (Array.isArray(reactions)) swap(message.name, () => reactions)
+		} catch (e) {
+			swap(message.name, () => before)
+			failed(e)
+		}
+	}
+
 	// Raven announces new messages in the channel's room, and replies in the thread's own room.
 	let soonTimer = null
 	function soon() {
 		clearTimeout(soonTimer)
 		soonTimer = setTimeout(refresh, 300)
 	}
-	useDocRealtime({ doctype: "Raven Channel", name: channel }).on("message_created", soon)
+	const room = useDocRealtime({ doctype: "Raven Channel", name: channel })
+	room.on("message_created", soon)
+	room.on("message_reacted", soon) // a reaction given in Raven or by someone else (#2476)
 	useDocRealtime({ doctype: "Raven Channel", name: computed(() => thread.value?.root.name || null) }).on("message_created", soon)
 
 	let timer = null
@@ -157,5 +188,5 @@ export function useConversation(api, me) {
 		clearTimeout(soonTimer)
 	})
 
-	return { channel, messages, thread, nameOf, show, clear, refresh, reload, send, openThread, closeThread, reply, startPolling, failed }
+	return { channel, messages, thread, nameOf, show, clear, refresh, reload, send, openThread, closeThread, reply, react, startPolling, failed }
 }

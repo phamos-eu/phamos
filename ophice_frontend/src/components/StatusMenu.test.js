@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { existsSync, readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { createRenderer, createSSRApp, h } from "vue"
+import { createRenderer, createSSRApp, h, nextTick, shallowRef } from "vue"
 import { renderToString } from "@vue/server-renderer"
 
 // #2448: the people list is gone; its two settings live in the dialog on my own chip. Since #2490
@@ -98,6 +98,80 @@ describe("a status that can't be saved (#2490)", () => {
 	})
 })
 
+describe("a status that changes while the dialog is open (#2515)", () => {
+	afterEach(() => vi.unstubAllGlobals())
+
+	/** The dialog on a page whose status can change; `saves` are the requests on their way. */
+	async function open(first = null) {
+		const { default: StatusMenu } = await import("./StatusMenu.vue")
+		vi.stubGlobal("window", { addEventListener() {}, removeEventListener() {} })
+		let state
+		const status = shallowRef(first)
+		const saves = []
+		// As the page does it: a finished save brings the stored status back.
+		const onSave = (values) =>
+			new Promise((resolve, reject) => {
+				const done = () => resolve((status.value = values.kind ? { ...values } : null))
+				saves.push({ values, done, refuse: () => reject(new Error("No connection")) })
+			})
+		const Dialog = { ...StatusMenu, render: () => null, setup: (given, context) => (state = StatusMenu.setup(given, context)) }
+		const { createApp } = createRenderer({ createComment: () => ({}), insert() {}, remove() {}, parentNode: () => null, nextSibling: () => null })
+		createApp({ render: () => h(Dialog, { status: status.value, onSave }) }).mount({})
+		const arrived = (count) => vi.waitFor(() => expect(saves).toHaveLength(count))
+		return { state, status, saves, arrived }
+	}
+	const settled = () => new Promise((resolve) => setTimeout(resolve))
+
+	it("keeps the last click while an older one is still being saved", async () => {
+		const { state, saves, arrived } = await open()
+		state.choose("brb")
+		state.choose("")
+		await arrived(1)
+		saves[0].done()
+		await arrived(2)
+		await settled()
+		expect(state.kind.value).toBe("")
+		saves[1].done()
+		await settled()
+		expect(state.kind.value).toBe("")
+	})
+
+	it("does not go back or complain when only the older save failed", async () => {
+		const { state, saves, arrived } = await open({ kind: "brb", note: "" })
+		state.choose("")
+		state.choose("brb")
+		await arrived(1)
+		state.choose("")
+		saves[0].refuse()
+		await arrived(2)
+		await settled()
+		expect(state.kind.value).toBe("")
+		expect(state.error.value).toBe("")
+		saves[1].done()
+		await arrived(3)
+		saves[2].refuse()
+		await settled()
+		// The newest one failed: the buttons show what is stored, and it says so.
+		expect(state.kind.value).toBe("brb")
+		expect(state.error.value).toBe("No connection")
+	})
+
+	it("takes over a note from another tab, but not over what I am typing", async () => {
+		const { state, status } = await open({ kind: "brb", note: "Coffee" })
+		status.value = { kind: "brb", note: "Back at the door" }
+		await nextTick()
+		expect(state.note.value).toBe("Back at the door")
+		state.note.value = "On the ph"
+		state.typed()
+		status.value = { kind: "brb", note: "Coffee" }
+		await nextTick()
+		expect(state.note.value).toBe("On the ph")
+		status.value = null
+		await nextTick()
+		expect(state.kind.value).toBe("")
+	})
+})
+
 describe("status menu settings (#2448)", () => {
 	it("shows both settings with their current values", async () => {
 		const on = await render({ autoCockpit: true, hideDetails: true })
@@ -143,6 +217,12 @@ describe("status menu settings (#2448)", () => {
 		expect(page.slice(page.indexOf("function onFlagDrag("), page.indexOf("function startFlagPlacing("))).not.toContain("statusOpen")
 		expect(page).not.toMatch(/OphiceSidebar/)
 		expect(existsSync(join(HERE, "OphiceSidebar.vue"))).toBe(false)
+	})
+
+	it("offers to lift the fog only where there is fog (#2484)", async () => {
+		expect(await render({})).not.toContain("Lift the fog")
+		expect(checked(await render({ onFogLifted: () => {}, fogLifted: true }), "status-fog-lifted")).toBe(true)
+		expect(checked(await render({ onFogLifted: () => {} }), "status-fog-lifted")).toBe(false)
 	})
 
 	it("is wired to the same setters as before, and the people list is gone", () => {

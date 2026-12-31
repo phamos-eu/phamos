@@ -204,6 +204,10 @@ const props = defineProps({
 	/** The encounter alert (#2135): "ask", "on", "blocked" or "muted", and its tooltip */
 	bell: { type: String, default: "ask" },
 	bellTitle: { type: String, default: "" },
+	/** I see the whole map (#2090). */
+	fogLifted: { type: Boolean, default: false },
+	/** (on) => void; without it (no fog on this site) the switch is not shown. */
+	onFogLifted: { type: Function, default: null },
 })
 const emit = defineEmits(["close", "auto-cockpit", "hide", "flag-place", "flag-drag", "bell", "cockpit"])
 
@@ -317,10 +321,18 @@ function fail(message) {
 	if (closed) notify.error(message)
 	else error.value = message
 }
-// Moving my chip, or another tab of mine, can end the status while this is open.
+// Moving my chip, or another tab of mine, can change the status while this is open. Not while a save
+// is on its way: what an older one brings back would undo a newer click.
+let saving = 0
 watch(
-	() => props.status?.kind || "",
-	(now) => (kind.value = now)
+	() => props.status,
+	(now) => {
+		if (saving) return
+		kind.value = now?.kind || ""
+		if (unsaved) return // I am typing
+		note.value = now?.note || ""
+		if (now?.until) backAt.value = toLocalInput(new Date(now.until))
+	}
 )
 // Esc closes it right away.
 onMounted(() => card.value?.focus({ preventScroll: true }))
@@ -341,13 +353,19 @@ async function save() {
 		}
 		until = date.toISOString()
 	}
+	saving++
+	let failed = null
 	try {
 		await send({ kind: kind.value, note: kind.value ? note.value : "", until, tz: zone })
 	} catch (e) {
-		fail(e?.message || __("The status could not be set."))
-		// The buttons show what is stored.
-		kind.value = props.status?.kind || ""
+		failed = e?.message || __("The status could not be set.")
 	}
+	saving--
+	// A newer save sends everything again, so only the newest one counts.
+	if (!failed || saving) return
+	fail(failed)
+	// The buttons show what is stored.
+	kind.value = props.status?.kind || ""
 }
 
 const switches = computed(() =>
@@ -380,6 +398,14 @@ const switches = computed(() =>
 			set: props.onNameToGuests,
 			label: __("Show my name and photo to guests"),
 			help: __("Website visitors without an account see them while you are near them on the map."),
+		},
+		// Fog of war (#2090): see the whole map, or go on discovering it.
+		props.onFogLifted && {
+			id: "status-fog-lifted",
+			on: props.fogLifted,
+			set: props.onFogLifted,
+			label: __("Lift the fog"),
+			help: __("You see the whole map, also where you have not been yet."),
 		},
 	].filter(Boolean)
 )

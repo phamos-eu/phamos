@@ -9,8 +9,8 @@ answers with the five-minute copies there are; a job reads what is missing and s
 to me, and only to me, over realtime as soon as it is there.
 
 A calendar is named by its mailbox, for a person also the user id. My own is not read here:
-`shared_calendar.get_my_calendar` also knows my ERPNext Events. For mailboxes of teams and
-departments (#2482) extend `calendar_access._colleagues`; everything here takes them from there.
+`shared_calendar.get_my_calendar` also knows my ERPNext Events. Teams and departments with a mailbox
+(#2482) are read like people; they only can't be invited.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ import pytz
 from frappe import _
 from frappe.utils import cint, getdate
 
-from phamos.api import calendar_access, shared_calendar
+from phamos.api import calendar_access, group_calendars, ophice_fog, shared_calendar
 from phamos.cockpits.workdays import _employee, _holiday_list
 from phamos.mailcow_integration.caldav import read_many, sharing, slot_cache
 
@@ -38,9 +38,37 @@ PAUSE_SECONDS = 60
 
 @frappe.whitelist()
 def get_colleagues() -> list[dict]:
-	"""Whose calendars I can add: calendar, full_name, image and connected, by name. Asks no mailbox."""
+	"""Whose calendars I can add, see `calendar_access.shared_calendars`. Asks no mailbox."""
 	calendar_access.require_colleagues_calendars()
-	return calendar_access._colleagues()
+	return calendar_access.shared_calendars()
+
+
+@frappe.whitelist()
+def get_members(calendar: str) -> dict:
+	"""The people of a team or department, for "Show members" in the ophice.
+
+	Returns:
+		dict:
+		- `people`: calendar, full_name, image, without me, by name; as many as fit beside the team
+		- `more`: there are more than that
+		- `hidden`: some are left out because I have not met them in the ophice yet (#2090)
+	"""
+	calendar_access.require_colleagues_calendars()
+	group = group_calendars.mailboxes().get(calendar)
+	if not group:
+		frappe.throw(_("This calendar belongs to no team or department."))
+	members = group_calendars.members(group)
+	people = [person for person in calendar_access._colleagues() if person.calendar in members]
+	known = ophice_fog.known_people()
+	met = [person for person in people if known is None or person.calendar in known]
+	return {
+		"people": [
+			{"calendar": person.calendar, "full_name": person.full_name, "image": person.image or ""}
+			for person in met[: MAX_PEOPLE - 1]
+		],
+		"more": len(met) > MAX_PEOPLE - 1,
+		"hidden": len(met) < len(people),
+	}
 
 
 @frappe.whitelist()
@@ -59,13 +87,13 @@ def get_calendars(calendars: str | list, start: str, end: str, refresh: int = 0)
 		- `days_off`: public holidays of any of us in these days, "YYYY-MM-DD".
 	"""
 	mailbox = calendar_access.require_colleagues_calendars()
-	wanted = list(dict.fromkeys(frappe.parse_json(calendars) or []))
+	wanted = list(dict.fromkeys(shared_calendar.list_of_people(calendars)))
 	if not 1 <= len(wanted) <= MAX_PEOPLE:
 		frappe.throw(_("Please choose 1 to {0} people.").format(MAX_PEOPLE))
 	first, last = getdate(start), getdate(end)
 	span = _span(first, last)
 
-	known = {row.calendar: row for row in calendar_access._colleagues()}
+	known = {row.calendar: row for row in calendar_access.shared_calendars()}
 	readable = [calendar for calendar in wanted if calendar in known and known[calendar].connected]
 	roles = slot_cache.peek_my_roles(readable, mailbox)
 	levels = calendar_access.describe_levels(readable, mailbox, roles)
@@ -98,7 +126,7 @@ def load_calendars(calendars: list[str], start: str, end: str):
 		return
 	mailbox = frappe.session.user
 	span = _span(getdate(start), getdate(end))
-	known = {row.calendar: row for row in calendar_access._colleagues()}
+	known = {row.calendar: row for row in calendar_access.shared_calendars()}
 	calendars = [calendar for calendar in calendars if calendar in known]
 
 	for calendar, found in read_many.read_many(calendars, mailbox, *span):
@@ -141,7 +169,7 @@ def _row(calendar: str, person, level: dict | None = None, copy: dict | None = N
 	"""One person:
 
 	- `calendar`, `full_name`, `image`, `connected`; the last three are empty for an unknown one
-	- `colleague`: can be invited, with or without a connected calendar
+	- `colleague`: a person who can be invited, with or without a connected calendar
 	- `level`, `complete`, `requested`: see `calendar_access.get_levels`
 	- `available`: `entries` are there. Only then a gap can mean "free", and only with `complete`
 	- `loading`: more is on its way over realtime
@@ -154,7 +182,7 @@ def _row(calendar: str, person, level: dict | None = None, copy: dict | None = N
 		"calendar": calendar,
 		"full_name": person.full_name if person else "",
 		"image": (person.image or "") if person else "",
-		"colleague": bool(person),
+		"colleague": bool(person) and not person.kind,
 		"connected": bool(person and person.connected),
 		**(level or {"level": None, "complete": False, "requested": False}),
 		"available": bool(copy),

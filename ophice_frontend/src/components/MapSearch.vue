@@ -190,7 +190,9 @@ function lineOf(result) {
 	const line = resultLine(result)
 	// Where they stand (#2432): "Online · in Kitchen".
 	const place = resultPlace(result)
-	return { icon: line.icon, text: [__(line.label), line.note, place && __("in {0}", [place])].filter(Boolean).join(" · ") }
+	// Someone I have not met on the map (fog of war, #2485): found, but not where they are.
+	const unmet = result.met === 0 && __("Not met yet")
+	return { icon: line.icon, text: [__(line.label), line.note, unmet, place && __("in {0}", [place])].filter(Boolean).join(" · ") }
 }
 
 /** Open a result: the parent brings the map to it; a person's actions open beside this card. */

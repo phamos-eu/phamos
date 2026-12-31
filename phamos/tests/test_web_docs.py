@@ -414,6 +414,13 @@ class TestDocsSearch(DocsFixture):
 		finally:
 			frappe.set_user("Administrator")
 
+	def test_a_query_without_searchable_words_renders_and_says_so(self):
+		# no words → search() returns early; the page still compares result.total (AI review on !1657)
+		html = self._render_query("/de/dokumentation/suche", q="a")
+		self.assertIn("wp-docs-results", html)
+		self.assertNotIn("Traceback", html)
+		self.assertEqual(self._search("a")["total"], 0)
+
 	def test_a_word_inside_the_text_finds_the_page(self):
 		pages = self._search("Xqzmonatsende", book_slug=None)["pages"]
 		self.assertEqual([p["title"] for p in pages], ["Erste Schritte"])

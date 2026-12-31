@@ -1,4 +1,4 @@
-import { asRequested, askLabel, calendarText, everyoneText, matches, requestRow, shareText, withShare, withoutRequest } from "./sharing.js"
+import { asRequested, askLabel, calendarText, everyoneText, groupsWithShares, matches, requestRow, shareText, withShare, withoutRequest } from "./sharing.js"
 
 const ben = { calendar: "ben@example.com", full_name: "Ben Test", connected: true, level: "none", requested: false }
 const share = (full_name, set_by = "request") => ({ person: `${full_name}@x`, full_name, level: "details", set_by })
@@ -33,6 +33,30 @@ describe("the Sharing panel", () => {
 		expect(row({ everyone: "none" })).toEqual(["Ben asks to see your calendar", "details,busy,decline"])
 		expect(row({ everyone: "busy" })).toEqual(["Ben asks to see details of your calendar", "details,decline"])
 		expect(row({ shares: [{ ...share("Ben"), level: "busy" }] })[1]).toBe("details,decline")
+	})
+
+	it("names the team in a request about its calendar, and offers every answer (#2482)", () => {
+		const request = { person: "Ben@x", full_name: "Ben", calendar: "sales@x", calendar_name: "Sales" }
+		// what I show everyone of my own calendar says nothing about the team's
+		const { text, choices } = requestRow(request, { shares: [], everyone: "busy" })
+		expect([text, choices.map((choice) => choice.decision).join()]).toEqual(["Ben asks to see the calendar of Sales", "details,busy,decline"])
+	})
+
+	it("changes a team's list and leaves mine and the other teams' alone (#2482)", () => {
+		const access = {
+			shares: [share("Ben")],
+			groups: [
+				{ calendar: "sales@x", full_name: "Sales", shares: [share("Ben")] },
+				{ calendar: "hr@x", full_name: "HR", shares: [] },
+			],
+		}
+		const people = (group) => group.shares.map((row) => row.person)
+		const more = withShare(access, "Anna@x", share("Anna"), "sales@x")
+		expect([people(more), ...more.groups.map(people)]).toEqual([["Ben@x"], ["Anna@x", "Ben@x"], []])
+		const less = withShare(access, "Ben@x", null, "sales@x")
+		expect([people(less), groupsWithShares(less)]).toEqual([["Ben@x"], []])
+		expect(groupsWithShares(access).map((group) => group.full_name)).toEqual(["Sales"])
+		expect(groupsWithShares({ shares: [] })).toEqual([])
 	})
 
 	it("warns only when everyone sees something", () => {

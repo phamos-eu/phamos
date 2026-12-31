@@ -7,7 +7,8 @@ export const CLICK_SLOP = 4
 // Where the browser's own context menu stays: on my chip, buttons, links, inputs and the panels
 // on the map (chats, menus, meeting points: they carry data-no-pan). Everywhere else on the map
 // the right click walks, so the menu does not open there (#2311).
-const KEEPS_MENU = "[data-testid=my-chip], [data-no-pan], button, a, input, textarea, select, [contenteditable]"
+// The name of a space is a button on the ground (data-pans): there the right button walks too.
+const KEEPS_MENU = "[data-testid=my-chip], [data-no-pan], button:not([data-pans]), a, input, textarea, select, [contenteditable]"
 
 /** The browser's context menu may open on this element. */
 export function keepsContextMenu(target) {

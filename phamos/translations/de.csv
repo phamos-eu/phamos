@@ -2674,6 +2674,24 @@ Easter Eggs,Easter Eggs
 "Now and then Phriend plays: when the pointer rests on it for 10 seconds, after 5 minutes without mouse or keyboard, and when it is shaken around. Never with words, never while quiet, not for people who asked for less motion.","Ab und zu spielt Phriend: wenn der Mauszeiger 10 Sekunden auf ihm ruht, nach 5 Minuten ohne Maus und Tastatur, und wenn er herumgeschüttelt wird. Nie mit Worten, nie im Ruhemodus, nicht für Menschen, die weniger Bewegung eingestellt haben."
 "This removes {0} chapters and {1} pages from ERPNext, with their copies on the website. The books stay and come back when ticked again. Continue?","Damit werden {0} Kapitel und {1} Seiten aus ERPNext entfernt, samt ihren Kopien auf der Webseite. Die Bücher bleiben und kommen zurück, wenn sie wieder angehakt werden. Fortfahren?"
 Removes what BookStack no longer has. Books and chapters only when their pages are synced too.,"Entfernt, was es in BookStack nicht mehr gibt. Bücher und Kapitel nur, wenn auch ihre Seiten synchronisiert werden."
+Broken Links on the Website,Defekte Links auf der Webseite
+Issue Project,Projekt für Issues
+"After each sync, every page shown on phamos.eu with links the website can't follow (target deleted in BookStack, or only in an unpublished book) gets one Issue in this project, assigned to the page's owner when that BookStack user is linked to an ERPNext user. Fixed links close the Issue. Leave empty to switch this off.","Nach jeder Synchronisation erhält jede auf phamos.eu gezeigte Seite mit Links, denen die Webseite nicht folgen kann (Ziel in BookStack gelöscht oder nur in einem nicht veröffentlichten Buch), ein Issue in diesem Projekt, zugewiesen an den Seiteneigentümer, wenn dessen BookStack-Benutzer mit einem ERPNext-Benutzer verknüpft ist. Behobene Links schließen das Issue. Leer lassen, um das auszuschalten."
+Broken links,Defekte Links
+Edit in BookStack,In BookStack bearbeiten
+Open on phamos.eu,Auf phamos.eu öffnen
+Target deleted in BookStack: fix or remove the link.,Ziel in BookStack gelöscht: Link korrigieren oder entfernen.
+"Only in an unpublished book: change the link, or publish the target.",Nur in einem nicht veröffentlichten Buch: Link ändern oder das Ziel veröffentlichen.
+These links on the page lead nowhere or away from the website. The BookStack sync updates this list and closes the Issue when all links work.,"Diese Links der Seite führen ins Leere oder weg von der Webseite. Die BookStack-Synchronisation aktualisiert diese Liste und schließt das Issue, wenn alle Links funktionieren."
+Link text,Linktext
+Points to,Zeigt auf
+What to do,Was zu tun ist
+"Broken links: {0} new, {1} fixed.","Defekte Links: {0} neu, {1} behoben."
+All links of this page work on the website now.,Alle Links dieser Seite funktionieren jetzt auf der Webseite.
+The page is no longer shown on the website.,Die Seite wird nicht mehr auf der Webseite gezeigt.
+Broken links → Issues,Defekte Links → Issues
+"Opens, updates or closes an Issue per published page with links the website can't follow. Off without an Issue Project.","Öffnet, aktualisiert oder schließt ein Issue pro veröffentlichter Seite mit Links, denen die Webseite nicht folgen kann. Aus ohne Projekt für Issues."
+"Deleted in BookStack or left out of the sync: fix the link, or include the target in the sync.",In BookStack gelöscht oder von der Synchronisierung ausgenommen: Link korrigieren oder das Ziel in die Synchronisierung aufnehmen.
 Last Full Sync,Letzte vollständige Synchronisierung
 "Set by syncs that run every part. A partial sync shows its result in the Sync dialog only.","Wird von Synchronisierungen gesetzt, die alle Teile ausführen. Eine teilweise Synchronisierung zeigt ihr Ergebnis nur im Dialog."
 Sync Errors (last full sync),Synchronisierungsfehler (letzte vollständige Synchronisierung)
@@ -4584,6 +4602,7 @@ Only active entries are read. Suggested entries start inactive.,Nur aktive Eintr
 Lower numbers are read first.,Kleinere Zahlen werden zuerst gelesen.
 Only a trainer can change a playbook entry.,Nur ein Trainer kann einen Leitfaden-Eintrag ändern.
 "Procedures and decisions every AI assistant reads (#2313). Assistants may only suggest entries; a trainer activates them.","Abläufe und Entscheidungen, die jeder KI-Assistent liest (#2313). Assistenten dürfen Einträge nur vorschlagen; ein Trainer aktiviert sie."
+"With its title, this entry has {0} characters. The assistant reads at most {1} characters of playbook at once, so it leaves out this entry and all entries after it.","Mit Titel hat dieser Eintrag {0} Zeichen. Der Assistent liest höchstens {1} Zeichen Leitfaden auf einmal und lässt deshalb diesen Eintrag und alle danach weg."
 AI assistant: {0},KI-Assistent: {0}
 No questions answered yet.,Noch keine Fragen beantwortet.
 Not answered,Nicht beantwortet
@@ -5209,6 +5228,11 @@ Someone from phamos,Jemand von phamos
 Another visitor,Ein anderer Besucher
 "Only who sent the invite, or an Ophice map editor, can take it back.","Nur wer die Einladung geschickt hat oder ein Ophice-Kartenbearbeiter kann sie zurücknehmen."
 Guests walk the open floor,Gäste bewegen sich frei auf der Karte
+All others,Alle anderen
+Box with {0} ToDos,Kiste mit {0} ToDos
+"ToDos on the pile: {0} overdue, {1} due today, {2} due this week, {3} others. Boxes with more: {4}","ToDos auf dem Stapel: {0} überfällig, {1} heute fällig, {2} diese Woche fällig, {3} andere. Kisten mit weiteren: {4}"
+ToDo piles,ToDo-Stapel
+Everyone sees how many ToDos others have open,"Alle sehen, wie viele ToDos andere offen haben"
 "On: guests walk everywhere that is open to everyone, not only in the guest area; employees stay anonymous to them unless they show their name (#2443). Two guests can also talk privately if both agree (#2444). Keep it off on production until the privacy questions of #2418 are answered.","An: Gäste bewegen sich überall, wo alle eintreten dürfen, nicht nur im Gästebereich; Mitarbeitende bleiben für sie anonym, außer sie zeigen ihren Namen (#2443). Zwei Gäste können auch privat miteinander sprechen, wenn beide zustimmen (#2444). Auf Produktion aus lassen, bis die Datenschutzfragen aus #2418 beantwortet sind."
 This space has no call.,Dieser Bereich hat keinen Anruf.
 Step into the area to join its call.,"Treten Sie in den Bereich, um an seinem Anruf teilzunehmen."
@@ -5310,6 +5334,9 @@ all day,ganztägig
 "The end must be after the start.","Das Ende muss nach dem Beginn liegen."
 "An appointment needs a title and a time.","Ein Termin braucht einen Titel und eine Uhrzeit."
 "Only colleagues can be invited here.","Hier können nur Kolleginnen und Kollegen eingeladen werden."
+This list of people is not valid.,Diese Liste von Personen ist nicht gültig.
+Every proposal needs a start and an end.,Jeder Vorschlag braucht einen Beginn und ein Ende.
+Please check the start and end of proposal {0}.,Bitte prüfen Sie Beginn und Ende von Vorschlag {0}.
 "This appointment is in someone else's calendar.","Dieser Termin steht im Kalender einer anderen Person."
 "Someone else invited to this appointment. Only they can change it.","Zu diesem Termin hat jemand anderes eingeladen. Nur diese Person kann ihn ändern."
 "Repeating appointments can only be changed in SOGo.","Wiederkehrende Termine lassen sich nur in SOGo ändern."
@@ -5361,6 +5388,18 @@ You can only open your own calendar.,Sie können nur Ihren eigenen Kalender öff
 This calendar is not shared with you in SOGo.,Dieser Kalender ist in SOGo nicht für Sie freigegeben.
 No DAV app password is configured for {0},Für {0} ist kein DAV-App-Passwort hinterlegt
 This Email Account has no email address.,Dieses E-Mail-Konto hat keine E-Mail-Adresse.
+Lift the fog,Nebel lichten
+"You see the whole map, also where you have not been yet.","Du siehst die ganze Karte, auch wo du noch nicht warst."
+Fog of war,Nebel
+Everyone discovers the map under fog,Alle entdecken die Karte unter Nebel
+"On: everyone discovers the map by walking it; places they have not been to stay under fog (#2090). What each person has discovered is stored for them alone, without times. Keep it off on production until the privacy question of #2090 is answered.","An: Alle entdecken die Karte, indem sie sie ablaufen; Orte, an denen sie noch nicht waren, bleiben im Nebel (#2090). Was jede Person entdeckt hat, wird nur für sie gespeichert, ohne Zeiten. Auf der Produktion aus lassen, bis die Datenschutzfrage aus #2090 geklärt ist."
+Clears around the chip,Sicht rund um den Chip
+"How far around their chip people clear the fog, in tiles (3 to 20).","Wie weit rund um den eigenen Chip sich der Nebel lichtet, in Feldern (3 bis 20)."
+Ophice Fog,Ophice Nebel
+Fog lifted,Nebel gelichtet
+This person sees the whole map; nothing is recorded meanwhile.,Diese Person sieht die ganze Karte; solange wird nichts gespeichert.
+Not met yet,Noch nicht getroffen
+"The people this person has met on the map (a sorted list of users). No times, no order.","Die Personen, die diese Person auf der Karte getroffen hat (sortierte Liste). Ohne Zeiten, ohne Reihenfolge."
 Sharing,Freigaben
 Sharing (S),Freigaben (S)
 Sharing: who sees my calendar,Freigaben: wer meinen Kalender sieht
@@ -5425,12 +5464,15 @@ Colleagues See Busy Times,Andere sehen belegte Zeiten
 Shares Set by phamos,Von phamos gesetzte Freigaben
 Mailbox of the calendar the person wants to see.,"Postfach des Kalenders, den die Person sehen möchte."
 Who asks to see the calendar.,Wer den Kalender sehen möchte.
-Requested until the calendar's owner decides.,"Angefragt, bis die Person entscheidet, der der Kalender gehört."
+Requested until the calendar's owner decides. Unanswered requests are deleted after 180 days.,"Angefragt, bis die Person entscheidet, der der Kalender gehört. Unbeantwortete Anfragen werden nach 180 Tagen gelöscht."
 Decided requests are deleted 180 days after this.,Entschiedene Anfragen werden 180 Tage danach gelöscht.
 "Why the person asks, in their own words. Can be empty.","Warum die Person fragt, in eigenen Worten. Kann leer sein."
 "On: people can ask to see each other's calendars, approve requests and manage their sharing in My Calendar. Everyone sees only what the owner shares in SOGo. Off: nobody sees or asks for another person's calendar in phamos; shares that exist in SOGo stay as they are.","An: Personen können gegenseitig ihre Kalender anfragen, Anfragen genehmigen und ihre Freigaben unter „Mein Kalender“ verwalten. Alle sehen nur, was die jeweilige Person in SOGo freigibt. Aus: niemand sieht oder fragt in phamos nach dem Kalender einer anderen Person; bestehende Freigaben in SOGo bleiben, wie sie sind."
 "On: every active colleague with a connected calendar sees when this person is busy, date and time only, without titles. Only the owner turns this on or off, under Sharing in My Calendar.","An: alle aktiven Kolleginnen und Kollegen mit verbundenem Kalender sehen, wann diese Person beschäftigt ist, nur Datum und Uhrzeit, ohne Titel. Nur die Person selbst schaltet das unter „Freigaben“ in „Mein Kalender“ ein oder aus."
 "What phamos set in SOGo for this calendar, so that it changes only its own shares. The rights themselves are in SOGo.","Was phamos in SOGo für diesen Kalender gesetzt hat, damit es nur die eigenen Freigaben ändert. Die Rechte selbst liegen in SOGo."
+GitLab URL not set,GitLab-URL ist nicht eingetragen
+Webhook Base URL not set,Webhook-Basis-URL ist nicht eingetragen
+"Enter the Webhook Secret in GitLab Settings first: it is missing or can't be read.","Tragen Sie zuerst das Webhook Secret in den GitLab Settings ein: Es fehlt oder ist nicht lesbar."
 {0} people at most,Höchstens {0} Personen
 Show their calendars,Kalender anzeigen
 Guests have no calendar here,Gäste haben hier keinen Kalender
@@ -5459,3 +5501,63 @@ Add people,Personen hinzufügen
 Add people (P),Personen hinzufügen (P)
 Colleagues,Kolleginnen und Kollegen
 The list could not be loaded,Die Liste konnte nicht geladen werden
+Department Mailbox,Abteilungspostfach
+"The shared mailbox whose calendar belongs to this department, for example sales@. Not a person's own mailbox, that one is ignored here. It needs a Mailcow DAV Password. Employees of this department then see its calendar, others can ask for it. Leave empty if the department has no calendar.","Das gemeinsame Postfach, dessen Kalender zu dieser Abteilung gehört, zum Beispiel sales@. Nicht das eigene Postfach einer Person, das wird hier nicht beachtet. Es braucht ein Mailcow DAV Password. Mitarbeitende dieser Abteilung sehen dann den Kalender, andere können darum bitten. Leer lassen, wenn die Abteilung keinen Kalender hat."
+Membership,Mitgliedschaft
+Approved Before,Vorher genehmigt
+Request: the owner approved this person. Busy Times: the owner lets all colleagues see when they are busy. Membership: this person is in the team or department with this mailbox.,"Anfrage: Die Person, der der Kalender gehört, hat zugestimmt. Belegte Zeiten: Alle Kolleginnen und Kollegen sehen, wann die Person belegt ist. Mitgliedschaft: Diese Person ist in dem Team oder der Abteilung mit diesem Postfach."
+What a request had given this person before they joined the team or department. They keep it when they leave.,"Was eine Anfrage dieser Person gegeben hatte, bevor sie in das Team oder die Abteilung kam. Das behält sie, wenn sie geht."
+{0} asks to see the calendar of {1}.,{0} möchte den Kalender von {1} sehen.
+{0} declined your request to see the calendar of {1}.,{0} hat Ihre Anfrage zum Kalender von {1} abgelehnt.
+{0} now shares the calendar of {1} with you.,{0} gibt den Kalender von {1} jetzt für Sie frei.
+{0} now shows you when {1} is busy.,"{0} zeigt Ihnen jetzt, wann {1} belegt ist."
+The mailbox of {0} has no working DAV password. Please ask your administrator.,Das Postfach von {0} hat kein gültiges DAV-Passwort. Bitte wenden Sie sich an Ihre Administration.
+Nobody decides about the calendar of {0} yet.,Über den Kalender von {0} entscheidet noch niemand.
+{0} is a member and sees this calendar anyway.,{0} ist Mitglied und sieht diesen Kalender ohnehin.
+This calendar belongs to no team or department.,Dieser Kalender gehört zu keinem Team und keiner Abteilung.
+Only System Managers and General Management can change the mailbox of a department.,Nur System Manager und General Management können das Postfach einer Abteilung ändern.
+Show members,Mitglieder zeigen
+Only people you have met,"Nur Personen, denen Sie begegnet sind"
+{0} calendars,{0} Kalender
+Calendar of {0},Kalender von {0}
+Show the calendar of {0},Kalender von {0} zeigen
+Who sees the calendar of {0},Wer den Kalender von {0} sieht
+And all its members,Und alle Mitglieder
+{0} asks to see the calendar of {1},{0} möchte den Kalender von {1} sehen
+Chat of team {0},Chat von Team {0}
+You may not use this chat.,Sie dürfen diesen Chat nicht nutzen.
+Chat Channel,Chat-Kanal
+"The Raven channel the Personal Cockpit shows under Chat, for example the Town Square. Everyone who opens it there joins it. Empty: no Chat item.","Der Raven-Kanal, den das Personal Cockpit unter Chat zeigt, zum Beispiel der Town Square. Wer ihn dort öffnet, tritt ihm bei. Leer: kein Chat-Eintrag."
+The Personal Cockpit's chat cannot be a direct message.,Der Chat des Personal Cockpits kann keine Direktnachricht sein.
+No chat is linked to this cockpit yet.,Mit diesem Cockpit ist noch kein Chat verknüpft.
+The chat of a closed implementation is archived; it can be read in Raven.,Der Chat einer abgeschlossenen Implementierung ist archiviert; er kann in Raven gelesen werden.
+Only phamos staff who may see the implementation can join its chat.,Nur phamos-Mitarbeitende mit Zugriff auf die Implementierung können ihrem Chat beitreten.
+React with {0},Mit {0} reagieren
+Reply with a quote,Mit Zitat antworten
+Drop the quote,Zitat entfernen
+Emoji,Emoji
+Pick an emoji to react with.,Wählen Sie ein Emoji für Ihre Reaktion.
+The message quoted is not in this chat.,Die zitierte Nachricht gehört nicht zu diesem Chat.
+Danger Zone,Gefahrenzone
+Sync Groups,Gruppen abgleichen
+Sync Projects,Projekte abgleichen
+Sync Milestones,Meilensteine abgleichen
+Sync Labels,Labels abgleichen
+GitLab Sync,GitLab-Abgleich
+Set Webhooks,Webhooks setzen
+Send Weekly Reports Now,Wochenberichte jetzt senden
+Sync All Issues,Alle Issues abgleichen
+Backfill Label History,Label-Verlauf nachladen
+Backfill Issue Comments,Issue-Kommentare nachladen
+"Writes to GitLab: every GitLab Project gets a webhook that sends its events to the Webhook Base URL. Existing webhooks to this site get the current secret, and second ones are deleted.<br><b>Why it is dangerous:</b> it changes all projects at once. On a local or test site with a token of the real GitLab it changes the real projects.<br><b>Use it</b> after a new Webhook Secret, or when projects have no webhook yet.","Schreibt in GitLab: Jedes GitLab-Projekt bekommt einen Webhook, der seine Ereignisse an die Webhook-Basis-URL sendet. Vorhandene Webhooks zu dieser Seite bekommen das aktuelle Secret, doppelte werden gelöscht.<br><b>Warum das gefährlich ist:</b> Es ändert alle Projekte auf einmal. Auf einer lokalen oder Test-Seite mit einem Token des echten GitLab ändert es die echten Projekte.<br><b>Wann verwenden:</b> nach einem neuen Webhook Secret, oder wenn Projekte noch keinen Webhook haben."
+"Sends the weekly customer report of every Implementation to its stakeholders with 'Weekly Report'.<br><b>Why it is dangerous:</b> these are real e-mails to customers, and they can't be taken back. An AI writes the text, and nobody reads it before it goes out. The reports are also sent every Monday at 07:00, so customers can get them twice.<br><b>Use it</b> when the Monday run failed.","Sendet den Wochenbericht jeder Implementation an ihre Stakeholder mit 'Weekly Report'.<br><b>Warum das gefährlich ist:</b> Das sind echte E-Mails an Kunden, und sie lassen sich nicht zurückholen. Eine KI schreibt den Text, und niemand liest ihn vor dem Versand. Die Berichte gehen außerdem jeden Montag um 07:00 Uhr raus, Kunden können sie also doppelt bekommen.<br><b>Wann verwenden:</b> wenn der Versand am Montag fehlgeschlagen ist."
+"Loads every issue of every project from GitLab, and marks issues as deleted that GitLab no longer returns.<br><b>Why it is dangerous:</b> it can take very long and stop halfway when the server's time limit is reached. With a token that sees fewer issues, existing issues can be marked as deleted by mistake.<br><b>Use it</b> only when issues are missing. The same sync runs every night in the background.","Lädt jedes Issue jedes Projekts aus GitLab und markiert Issues als gelöscht, die GitLab nicht mehr liefert.<br><b>Warum das gefährlich ist:</b> Es kann sehr lange dauern und auf halbem Weg abbrechen, wenn das Zeitlimit des Servers erreicht ist. Mit einem Token, das weniger Issues sieht, können vorhandene Issues fälschlich als gelöscht markiert werden.<br><b>Wann verwenden:</b> nur wenn Issues fehlen. Derselbe Abgleich läuft jede Nacht im Hintergrund."
+"Fills the label history of all issues that are open or were closed since 1 January of last year.<br><b>Why it is dangerous:</b> it asks GitLab once or more for every issue and can keep the worker for long jobs busy for up to 4 hours. Newsletters and the GitLab sync wait behind it.<br><b>Use it</b> once after the setup, best in the evening.","Füllt den Label-Verlauf aller Issues, die offen sind oder seit dem 1. Januar des letzten Jahres geschlossen wurden.<br><b>Warum das gefährlich ist:</b> Es fragt GitLab für jedes Issue mindestens einmal ab und kann den Worker für lange Jobs bis zu 4 Stunden belegen. Newsletter und der GitLab-Abgleich warten dahinter.<br><b>Wann verwenden:</b> einmal nach der Einrichtung, am besten abends."
+"Loads the older comments of all GitLab Issues. New comments arrive through the webhook.<br><b>Why it is dangerous:</b> it asks GitLab once or more for every issue and can keep the worker for long jobs busy for up to 1 hour. Each click starts another run. Newsletters and the GitLab sync wait behind it.<br><b>Use it</b> once after the setup, best in the evening.","Lädt die älteren Kommentare aller GitLab Issues. Neue Kommentare kommen über den Webhook.<br><b>Warum das gefährlich ist:</b> Es fragt GitLab für jedes Issue mindestens einmal ab und kann den Worker für lange Jobs bis zu 1 Stunde belegen. Jeder Klick startet einen weiteren Lauf. Newsletter und der GitLab-Abgleich warten dahinter.<br><b>Wann verwenden:</b> einmal nach der Einrichtung, am besten abends."
+This changes the webhooks of {0} projects on {1}. They will send their events to {2}.,Das ändert die Webhooks von {0} Projekten auf {1}. Sie senden ihre Ereignisse dann an {2}.
+"This sends real e-mails to every stakeholder with 'Weekly Report', on all Implementations. They can't be taken back.","Das sendet echte E-Mails an alle Stakeholder mit 'Weekly Report', für alle Implementations. Sie lassen sich nicht zurückholen."
+This loads every issue of every project from GitLab. Keep this page open until it is done.,"Das lädt jedes Issue jedes Projekts aus GitLab. Lassen Sie diese Seite offen, bis es fertig ist."
+This runs in the background for up to 4 hours. Newsletters and other long jobs may have to wait until it is done.,"Das läuft bis zu 4 Stunden im Hintergrund. Newsletter und andere lange Jobs müssen eventuell warten, bis es fertig ist."
+This runs in the background for up to 1 hour. Newsletters and other long jobs may have to wait until it is done.,"Das läuft bis zu 1 Stunde im Hintergrund. Newsletter und andere lange Jobs müssen eventuell warten, bis es fertig ist."
+Save GitLab Settings first: this uses the saved values.,Speichern Sie zuerst die GitLab Settings: Es werden die gespeicherten Werte verwendet.
+(not set),(nicht eingetragen)

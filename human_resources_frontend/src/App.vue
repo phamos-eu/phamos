@@ -35,6 +35,8 @@ onMounted(async () => {
 })
 
 const navItems = [
+	// The cockpit's chat: one Raven channel for the cockpit (#2470)
+	{ name: "Chat", label: "Chat", icon: "message-circle", match: ["Chat"] },
 	{
 		name: "Issues",
 		label: "Issues",
@@ -87,6 +89,7 @@ const contractsNavItem = {
 const visibleNavItems = computed(() => (access.value.can_read ? [...navItems, contractsNavItem] : navItems))
 
 const pageTitle = computed(() => {
+	if (route.name === "Chat") return "Chat"
 	if (route.name === "Tasks" || route.name === "TasksGantt" || route.name === "TaskDetail") {
 		return "Tasks"
 	}
@@ -98,6 +101,7 @@ const pageTitle = computed(() => {
 })
 
 const pageSubtitle = computed(() => {
+	if (route.name === "Chat") return "The Human Resources chat"
 	if (route.name === "TasksGantt" || route.name === "TaskDetail") {
 		return "HR department tasks"
 	}

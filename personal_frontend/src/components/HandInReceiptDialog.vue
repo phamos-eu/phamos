@@ -100,7 +100,7 @@ async function handIn() {
 		}
 	}
 	saving.value = false
-	if (receipts.length) emit("handed-in", receipts)
+	if (receipts.length) emit("handed-in", receipts, rows.value.length)
 	if (!rows.value.length) emit("close")
 }
 </script>

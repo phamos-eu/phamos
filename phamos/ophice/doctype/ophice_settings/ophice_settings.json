@@ -21,7 +21,13 @@
   "column_break_department",
   "department_height",
   "section_guests",
-  "guests_open_floor"
+  "guests_open_floor",
+  "section_fog",
+  "fog",
+  "column_break_fog",
+  "fog_radius",
+  "section_todo_counts",
+  "show_todo_counts"
  ],
  "fields": [
   {
@@ -136,11 +142,47 @@
    "label": "Guests walk the open floor",
    "default": "0",
    "description": "On: guests walk everywhere that is open to everyone, not only in the guest area; employees stay anonymous to them unless they show their name (#2443). Two guests can also talk privately if both agree (#2444). Keep it off on production until the privacy questions of #2418 are answered."
+  },
+  {
+   "fieldname": "section_fog",
+   "fieldtype": "Section Break",
+   "label": "Fog of war"
+  },
+  {
+   "default": "0",
+   "description": "On: everyone discovers the map by walking it; places they have not been to stay under fog (#2090). What each person has discovered is stored for them alone, without times. Keep it off on production until the privacy question of #2090 is answered.",
+   "fieldname": "fog",
+   "fieldtype": "Check",
+   "label": "Everyone discovers the map under fog"
+  },
+  {
+   "fieldname": "column_break_fog",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "5",
+   "description": "How far around their chip people clear the fog, in tiles (3 to 20).",
+   "fieldname": "fog_radius",
+   "fieldtype": "Int",
+   "label": "Clears around the chip",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "section_todo_counts",
+   "fieldtype": "Section Break",
+   "label": "ToDo piles"
+  },
+  {
+   "fieldname": "show_todo_counts",
+   "fieldtype": "Check",
+   "label": "Everyone sees how many ToDos others have open",
+   "default": "0",
+   "description": "On: every personal space shows its owner's open ToDos as piles and boxes, by urgency, never what they are about (#2498). Off: everyone sees only their own. Keep it off on production until the privacy questions of #2497 are answered."
   }
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-23 19:00:00.000000",
+ "modified": "2026-12-24 19:00:00.000000",
  "modified_by": "Administrator",
  "module": "Ophice",
  "name": "Ophice Settings",

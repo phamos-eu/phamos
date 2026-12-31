@@ -137,7 +137,7 @@ def search(query, lang=docs.DEFAULT_LANGUAGE, book_slug=None, limit=30, exact=Fa
 	if book_slug:
 		books = [b for b in books if b.slug == book_slug]
 	if not words or not books:
-		return {"books": [], "pages": [], "words": words, "corrected": {}}
+		return {"books": [], "pages": [], "total": 0, "words": words, "corrected": {}}
 
 	# a search in one book corrects with that book's words: another book's word would give no hits
 	vocab = None if exact else vocabulary(books[0] if book_slug else None)

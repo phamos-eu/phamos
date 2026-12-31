@@ -48,6 +48,11 @@ def check_app_permission():
 	)
 
 
+def can_join_chat(user):
+	"""Whether `user` may be in this cockpit's chat (phamos.cockpits.cockpit_chat)."""
+	return dc.can_join_chat(CONFIG, user)
+
+
 def _accounting_settings_permission():
 	if not (
 		frappe.has_permission("Issue", "read")
@@ -641,6 +646,7 @@ def get_receipt(name):
 			"purchase_invoice_docstatus": frappe.db.get_value("Purchase Invoice", doc.purchase_invoice, "docstatus") if doc.purchase_invoice else None,
 			"payment_request": doc.payment_request,
 			"employee": doc.get("employee"),
+			"employee_name": frappe.db.get_value("Employee", doc.employee, "employee_name") if doc.get("employee") else None,
 			"expense_claim": doc.get("expense_claim"),
 			"expense_claim_status": frappe.db.get_value("Expense Claim", doc.expense_claim, "status") if doc.get("expense_claim") else None,
 			"journal_entry": doc.get("journal_entry"),

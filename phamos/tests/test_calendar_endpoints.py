@@ -9,15 +9,18 @@ bench --site <site> run-tests --module phamos.tests.test_calendar_endpoints
 """
 
 import base64
+import json
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from phamos.mailcow_integration import dav_password
+from phamos.mailcow_integration import dav_password, hybrid_meeting
 from phamos.mailcow_integration.availability import caldav_read, next_free_slot
 from phamos.mailcow_integration.caldav import sync_event
+from phamos.patches.v1_0 import delete_employee_availability
+
 
 VIEWER = "cal-viewer@example.com"
 COLLEAGUE = "cal-colleague@example.com"
@@ -214,3 +217,60 @@ class TestPullEventsIsGone(FrappeTestCase):
 	def test_no_endpoint_and_no_list_button(self):
 		self.assertFalse(hasattr(sync_event, "pull_events"))
 		self.assertNotIn("Event", frappe.get_module("phamos.hooks").doctype_list_js)
+
+
+class TestProposals(CalendarEndpointCase):
+	def test_a_broken_list_is_refused_before_anything_is_sent(self):
+		good = {"start": f"{DAY} 10:00:00", "end": f"{DAY} 11:00:00"}
+		frappe.set_user(VIEWER)
+		for proposals in (5, "abc", {"a": 1}, [good, 5], [good, {"start": good["start"]}]):
+			with self.subTest(proposals):
+				payload = json.dumps({"proposals": proposals, "recipients": COLLEAGUE})
+				with self.assertRaisesRegex(frappe.ValidationError, "needs a start and an end"):
+					hybrid_meeting.create_proposals_and_send_email(payload)
+		self.assertEqual(self.sogo.calls, [])
+
+	def test_a_date_that_does_not_work_is_refused_before_anything_is_sent(self):
+		good = {"start": f"{DAY} 10:00:00", "end": f"{DAY} 11:00:00"}
+		broken = [
+			{"start": good["end"], "end": good["start"]},
+			{**good, "end": 5},
+			*({**good, "start": start} for start in ("tomorrow", "2026-02-30 10:00:00")),
+			# the ISO parser reads these, the Event refuses them
+			*({**good, "end": f"{DAY}{end}"} for end in ("T11:00:00+01:00", "T11:00:00Z", " 24:00")),
+		]
+		frappe.set_user(VIEWER)
+		for proposal in broken:
+			with self.subTest(proposal):
+				payload = json.dumps({"proposals": [good, proposal], "recipients": COLLEAGUE})
+				with self.assertRaisesRegex(frappe.ValidationError, "start and end of proposal 2"):
+					hybrid_meeting.create_proposals_and_send_email(payload)
+		self.assertEqual(self.sogo.calls, [])
+
+	def test_dates_that_work_are_read(self):
+		for value in (f"{DAY} 10:00:00", f"{DAY}T10:00", f"{DAY} 10:00:00.000000", str(DAY)):
+			with self.subTest(value):
+				self.assertEqual(str(hybrid_meeting._moment(value).date()), str(DAY))
+
+
+class TestOldCalendarPagesAreGone(FrappeTestCase):
+	"""The patch that removes what #2481 replaced."""
+
+	PAGES = ("mailcow-calander", "employee-appointment-1")
+
+	def _run(self):
+		# dropping a table commits, a test must not
+		with patch.object(frappe.db, "sql_ddl") as sql_ddl:
+			delete_employee_availability.execute()
+		sql_ddl.assert_called_once_with("drop table if exists `tabEmployee Availability`")
+
+	def test_the_pages_are_deleted_and_a_second_run_does_nothing(self):
+		for name in self.PAGES:
+			if not frappe.db.exists("Page", name):
+				# db_insert: a real insert writes the files of a standard page
+				page = frappe.new_doc("Page", page_name=name, title=name, module="Phamos", standard="Yes")
+				page.name = name
+				page.db_insert()
+		for _run in range(2):
+			self._run()
+			self.assertEqual(frappe.get_all("Page", {"name": ("in", self.PAGES)}), [])

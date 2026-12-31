@@ -521,6 +521,8 @@ def send_weekly_reports_for_all_implementations(from_date=None, to_date=None):
     least one stakeholder opted in via 'Weekly Report'. Each implementation is isolated
     so one failure (missing prompt settings, GitLab API error, etc.) doesn't block the rest.
     """
+    # e-mails to all customers: the scheduler (Administrator), or who may change GitLab Settings (#2512)
+    frappe.has_permission("GitLab Settings", "write", throw=True)
     implementation_names = frappe.db.sql_list(
         """
         SELECT DISTINCT parent
@@ -567,6 +569,7 @@ def send_weekly_reports_for_all_implementations_background(from_date=None, to_da
     timeout once there are more than a handful of implementations, so run it on the long queue.
     Notifies the triggering user via a realtime alert once done, since the job's return
     value otherwise isn't visible anywhere."""
+    frappe.has_permission("GitLab Settings", "write", throw=True)
     frappe.enqueue(
         method="phamos.gitlab_integration.generate_weekly_report._send_weekly_reports_and_notify",
         queue="long",

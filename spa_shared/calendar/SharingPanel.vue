@@ -90,6 +90,28 @@
 						<li v-if="!access.shares.length && !everyoneText(access.everyone)" class="py-1 text-sm text-ink-gray-5">{{ __("Nobody yet") }}</li>
 					</ul>
 				</template>
+				<!-- Teams and departments I decide about (#2482): whom I let in, members see it anyway. -->
+				<section v-for="group in groupsWithShares(access)" :key="group.calendar" class="mt-3 flex-none" data-testid="group-shares">
+					<h3 class="break-words text-sm font-medium">{{ __("Who sees the calendar of {0}", [group.full_name]) }}</h3>
+					<p class="text-xs text-ink-gray-6">{{ __("And all its members") }}</p>
+					<ul>
+						<li v-for="share in group.shares" :key="share.person" class="flex min-h-9 items-center gap-2 py-1">
+							<UserAvatar :name="share.person" :label="share.full_name" :image="share.image" />
+							<span class="min-w-0 flex-1">
+								<span class="block truncate text-sm" :title="share.person">{{ share.full_name }}</span>
+								<span class="block text-xs text-ink-gray-6">{{ shareText(share) }}</span>
+							</span>
+							<Button
+								:label="__('Withdraw access for {0}', [share.full_name])"
+								:loading="busy === `withdraw:${group.calendar}:${share.person}`"
+								:disabled="Boolean(busy)"
+								@click="emit('withdraw', share, group.calendar)"
+							>
+								{{ __("Withdraw") }}
+							</Button>
+						</li>
+					</ul>
+				</section>
 			</div>
 
 			<section class="flex min-w-0 flex-1 flex-col" :class="stacked ? 'min-h-0' : 'mt-3 min-h-60 border-t border-outline-gray-2 pt-3'">
@@ -107,7 +129,7 @@
 						<UserAvatar :name="calendar.calendar" :label="calendar.full_name" :image="calendar.image || ''" />
 						<span class="min-w-0 flex-1">
 							<span class="block truncate text-sm" :title="calendar.calendar">{{ calendar.full_name }}</span>
-							<span class="block text-xs text-ink-gray-6">{{ calendarText(calendar) }}</span>
+							<span class="block text-xs text-ink-gray-6">{{ calendar.kind ? `${__(calendar.kind)} · ${calendarText(calendar)}` : calendarText(calendar) }}</span>
 						</span>
 						<Badge v-if="calendar.requested" :label="__('Asked')" variant="subtle" />
 						<Button
@@ -132,7 +154,7 @@ import { computed, nextTick, onMounted, ref, watch } from "vue"
 import { Badge, Button, Switch, TextInput } from "frappe-ui"
 import UserAvatar from "@spa/components/UserAvatar.vue"
 import { __ } from "@spa/utils/i18n.js"
-import { askLabel, calendarText, everyoneText, matches, requestRow, shareText } from "./sharing.js"
+import { askLabel, calendarText, everyoneText, groupsWithShares, matches, requestRow, shareText } from "./sharing.js"
 
 const props = defineProps({
 	/** as phamos.api.calendar_access.my_access returns it, null while it loads */
@@ -143,7 +165,7 @@ const props = defineProps({
 	/** below the week, in its full width */
 	stacked: { type: Boolean, default: false },
 })
-// decide: (request, "details" | "busy" | "decline"); ask: (calendar, { reason, showMine }, done)
+// decide: (request, "details" | "busy" | "decline"); withdraw: (share, calendar of a team or nothing); ask: (calendar, { reason, showMine }, done)
 const emit = defineEmits(["close", "decide", "withdraw", "busy-times", "ask"])
 
 const requests = computed(() => props.access.requests.map((request) => ({ request, ...requestRow(request, props.access) })))

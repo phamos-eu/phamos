@@ -128,4 +128,14 @@ describe("usePeopleCalendars", () => {
 		scope.stop()
 		expect(listeners).toEqual({})
 	})
+
+	it("shows a team's calendar at once when I decide about it myself (#2482)", async () => {
+		answers = [{ people: [row(ANNA, { access: "none" })], days_off: [] }, { requested: false }, { people: [row(ANNA)], days_off: [] }]
+		open([ANNA])
+		await settle()
+		await it_.ask(ANNA)
+		await settle()
+		expect(calls.map(([name]) => name)).toEqual([calls[0][0], "ask", calls[0][0]])
+		expect(it_.rows.value[0].requested).toBeFalsy()
+	})
 })

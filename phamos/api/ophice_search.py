@@ -14,7 +14,7 @@ import frappe
 from frappe import _
 from frappe.utils import flt
 
-from phamos.api import ophice, ophice_spaces
+from phamos.api import ophice, ophice_fog, ophice_spaces
 from phamos.api import ophice_access as access
 
 # Rows per kind; people have their own limit (ophice.SEARCH_LIMIT).
@@ -35,7 +35,8 @@ def search_map(query=""):
 	if len(query) < ophice.SEARCH_MIN_CHARS:
 		return []
 	words = _plain(query).split()
-	return _people(query, words) + _spaces(words) + _areas(words) + _flags(words) + _pins(words)
+	known = ophice_fog.known_people()
+	return _people(query, words, known) + _spaces(words) + _areas(words) + _flags(words, known) + _pins(words)
 
 
 def _plain(text):
@@ -64,15 +65,20 @@ def _best(ranked):
 	return [row for *_rest, row in sorted(found, key=lambda f: f[:3])][:KIND_LIMIT]
 
 
-def _people(query, words):
+def _people(query, words, known=None):
+	"""`known` (#2485): the people I have met, None for everyone. Anyone else is found by name, so I
+	can write to them, but not where they are: `met` 0."""
 	me = frappe.session.user
 	closed = access.closed_areas()
 	people = []
 	for person in ophice.search_people(query):
 		# Who is inside an area closed to me is not mine to know (#2442): found, but not where.
-		if "x" in person and not access.sees_spot(person["x"], person["y"], me, closed):
+		unmet = known is not None and person["user"] not in known
+		if unmet or ("x" in person and not access.sees_spot(person["x"], person["y"], me, closed)):
 			for key in ("x", "y", "place"):
 				person.pop(key, None)
+		if unmet:
+			person["met"] = 0
 		people.append({**person, "type": "person", "title": person["full_name"]})
 	guests = []
 	for chip in ophice._online():
@@ -86,9 +92,10 @@ def _people(query, words):
 				"user_image": "",
 				"presence": "online",
 				"status": None,
-				"x": chip["x"],
-				"y": chip["y"],
 			}
+			# Whom of the guests I met only my page knows (nothing about a visit is stored).
+			if known is None:
+				guest.update({"x": chip["x"], "y": chip["y"]})
 			guests.append((_rank(words, chip["full_name"], _("Guest")), guest))
 	return people + _best(guests)
 
@@ -145,9 +152,11 @@ def _areas(words):
 	return _best(ranked)
 
 
-def _flags(words):
+def _flags(words, known=None):
 	ranked = []
 	for flag in ophice._flags():
+		if known is not None and flag["user"] not in known:
+			continue
 		mine = flag["user"] == frappe.session.user
 		title = _("Your flag") if mine else _("Flag of {0}").format(flag["full_name"])
 		row = {

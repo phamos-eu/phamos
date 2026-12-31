@@ -1,7 +1,8 @@
 # Copyright (c) 2026, phamos.eu and contributors
 # For license information, please see license.txt
 
-"""The event schedule table ("Team Daily Schedule" rows) on doctypes other than Team.
+"""The event schedule table ("Team Daily Schedule" rows) on doctypes other than Team, and the mailbox
+whose calendar belongs to a Department (#2482, phamos.api.group_calendars). Team has both itself.
 
 Called from after_migrate. Idempotent. The rows sync to Mailcow through the doc_events in hooks.py
 (phamos.events.team_daily_schedule), which work on any doctype that has the field ``event_schedule``.
@@ -32,11 +33,23 @@ EVENT_SCHEDULE_FIELDS = {
 			"module": MODULE,
 		},
 		{
+			"fieldname": "custom_department_mailbox",
+			"label": "Department Mailbox",
+			"fieldtype": "Link",
+			"options": "Email Account",
+			"insert_after": "custom_implementation_specific",
+			"module": MODULE,
+			"description": "The shared mailbox whose calendar belongs to this department, for example "
+			"sales@. Not a person's own mailbox, that one is ignored here. It needs a Mailcow DAV Password. "
+			"Employees of this department then see its calendar, others can ask for it. Leave empty if the "
+			"department has no calendar.",
+		},
+		{
 			"fieldname": "event_schedule",
 			"label": "Event Schedule",
 			"fieldtype": "Table",
 			"options": "Team Daily Schedule",
-			"insert_after": "custom_implementation_specific",
+			"insert_after": "custom_department_mailbox",
 			"module": MODULE,
 			"description": "Events of this department; for the General Management Department the company-wide "
 			"appointments of the General Management Cockpit. Each row is sent as an invite from its Email "

@@ -21,6 +21,9 @@ const CHOICES = [
 
 /** A request in words with the answers to choose from. Who sees busy times already asks for details. */
 export function requestRow(request, access) {
+	if (request.calendar_name) {
+		return { text: __("{0} asks to see the calendar of {1}", [request.full_name, request.calendar_name]), choices: CHOICES }
+	}
 	const share = access.shares.find((row) => row.person === request.person)
 	const seesBusy = (share?.level || access.everyone) === "busy"
 	return {
@@ -53,14 +56,26 @@ export function matches(row, query) {
 	return words.every((word) => text.includes(word))
 }
 
-/** My list with one person's new row, or without them when `share` is empty. Same order as the server's. */
-export function withShare(access, person, share) {
+/**
+ * My list with one person's new row, or without them when `share` is empty. Same order as the server's.
+ * With `calendar`, the list of that team or department (#2482).
+ */
+export function withShare(access, person, share, calendar = "") {
+	if (calendar) {
+		const groups = access.groups.map((group) => (group.calendar === calendar ? withShare(group, person, share) : group))
+		return { ...access, groups }
+	}
 	const shares = access.shares.filter((row) => row.person !== person)
 	if (share) shares.push(share)
 	shares.sort(
 		(a, b) => (a.set_by === "busy_times") - (b.set_by === "busy_times") || a.full_name.localeCompare(b.full_name)
 	)
 	return { ...access, shares }
+}
+
+/** Calendars of teams and departments I decide about, with somebody whose access I can withdraw. */
+export function groupsWithShares(access) {
+	return (access.groups || []).filter((group) => group.shares.length)
 }
 
 export function withoutRequest(access, name) {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { effectScope, reactive } from "vue"
+import { effectScope, nextTick, reactive } from "vue"
 import { visitLeft } from "../utils/guestVisit.js"
 
 // #2450: guests see the same full-window map with the same camera as the employees.
@@ -138,6 +138,54 @@ describe("talks between visitors (#2444)", () => {
 			expect(state.privacyText.value.includes("both agree to talk")).toBe(open_floor)
 		}
 		expect(state.canAsk({ user: "staff:a", guest: false })).toBe(false)
+		scope.stop()
+	})
+})
+
+describe("fog of war for a visit (#2486)", () => {
+	beforeEach(() => {
+		vi.resetModules()
+		vi.spyOn(console, "warn").mockImplementation(() => {})
+		stubBrowser()
+		vi.stubGlobal("requestAnimationFrame", () => 1)
+		vi.stubGlobal("cancelAnimationFrame", () => {})
+	})
+	afterEach(() => {
+		vi.unstubAllGlobals()
+		vi.restoreAllMocks()
+	})
+	const LOBBY = { name: "lobby", home: true, x: 10, y: 10, width: 4, height: 3 }
+	const GARDEN = { name: "garden", home: false, x: 60, y: 40, width: 8, height: 6 }
+	const near = { user: "anon:1", x: 14, y: 12 }
+	const far = { user: "anon:2", x: 62, y: 42 }
+	const visit = (fog) => ({
+		cols: 100, rows: 60, me: { user: "guest:a", x: 11, y: 11 }, open_floor: true, areas: [LOBBY, GARDEN], walls: [{ name: "w", x: 30, y: 30, width: 4, height: 4 }],
+		others: [near, far], talks: [], room: null, fog,
+	})
+
+	it("shows the arrival place and who is near; the next visit starts in fog again", async () => {
+		const { default: GuestView } = await import("./GuestView.vue")
+		const scope = effectScope()
+		const state = scope.run(() => GuestView.setup(reactive({}), { emit() {}, expose() {}, attrs: {}, slots: {} }))
+		const seen = () => [state.shownAreas.value.map((a) => a.name), state.shownOthers.value.map((o) => o.user), state.shownWalls.value.length]
+		state.comeIn(visit(null))
+		expect(seen()).toEqual([["lobby", "garden"], ["anon:1", "anon:2"], 1])
+		state.exitVisit()
+		state.comeIn(visit({ radius: 5, land: null }))
+		expect(seen()).toEqual([["lobby"], ["anon:1"], 0])
+		// Next to someone in the garden: met, so they stay in sight from the lobby.
+		state.me.x = 61
+		state.me.y = 42
+		await nextTick()
+		state.meetNearby()
+		state.me.x = 11
+		state.me.y = 11
+		await nextTick()
+		expect(seen()).toEqual([["lobby", "garden"], ["anon:1", "anon:2"], 0])
+		state.exitVisit()
+		state.comeIn(visit({ radius: 5, land: null }))
+		expect(seen()).toEqual([["lobby"], ["anon:1"], 0])
+		state.exitVisit()
 		scope.stop()
 	})
 })

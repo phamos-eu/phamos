@@ -13,7 +13,14 @@ import frappe
 from frappe import _
 from frappe.utils import getdate, today
 
-from phamos.phamos.doctype.team_assignment.team_assignment import has_assignments
+from phamos.phamos.doctype.team_assignment.team_assignment import (
+	CO_LEAD,
+	LEAD,
+	MEMBER,
+	ROLE_RANK,
+	has_assignments,
+	open_assignments,
+)
 from phamos.setup.general_management import GENERAL_MANAGEMENT_ROLE
 
 # These roles steer the whole company, so they may open every team.
@@ -40,10 +47,12 @@ def member_teams(user=None, on_date=None):
 	or created outside Team Assignment) still counts through the Team's own lead, co-lead and member
 	fields.
 	"""
-	user = user or frappe.session.user
-	employee = _employee(user)
-	if not employee:
-		return []
+	employee = _employee(user or frappe.session.user)
+	return teams_of_employee(employee, on_date) if employee else []
+
+
+def teams_of_employee(employee, on_date=None):
+	"""`member_teams` for an Employee, also one who has left or has no user."""
 	on_date = getdate(on_date or today())
 	if not frappe.db.table_exists("Team Assignment"):
 		# code deployed, migrate not run yet
@@ -59,6 +68,22 @@ def member_teams(user=None, on_date=None):
 	)
 	names.update(team for team in _legacy_member_teams(employee) if not has_assignments(team))
 	return sorted(names)
+
+
+def team_people(team, on_date=None):
+	"""{employee: role} of a team on `on_date` (default today), from the same source as `member_teams`.
+	The role is LEAD, CO_LEAD or MEMBER, the highest one somebody has."""
+	if frappe.db.table_exists("Team Assignment") and has_assignments(team):
+		rows = [(row.employee, row.role) for row in open_assignments(team, on_date)]
+	else:
+		doc = frappe.get_doc("Team", team)
+		rows = [(doc.team_lead, LEAD), (doc.co_team_lead, CO_LEAD)]
+		rows += [(row.employee, MEMBER) for row in doc.team_members]
+	people = {}
+	for employee, role in sorted(rows, key=lambda row: ROLE_RANK[row[1]]):
+		if employee:
+			people.setdefault(employee, role)
+	return people
 
 
 def _legacy_member_teams(employee):

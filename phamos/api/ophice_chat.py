@@ -267,12 +267,26 @@ def _my_membership(channel):
 
 
 @frappe.whitelist(methods=["POST"])
-def send_chat_message(channel, text):
+def send_chat_message(channel, text, reply_to=None, mentions=None):
+	"""Write in a chat I may read; `reply_to` quotes a message of it, `mentions` tags people (#2476)."""
 	_require_user()
 	_require_readable(channel)
 	text = channels._clean_text(text)
+	reply_to = channels._check_reply_to(channel, reply_to)
 	channels._join(channel)
-	return channels._row(channels._post(channel, text))
+	return channels._row(
+		channels._post(channel, text, mentions=channels._mention_readers(channel, mentions), reply_to=reply_to)
+	)
+
+
+@frappe.whitelist(methods=["POST"])
+def react_chat_message(message, emoji):
+	"""Give or take back my reaction on a message of a chat I may read, or of a thread in it (#2476)."""
+	_require_user()
+	_channel, main = channels._main_channel(message)
+	if not main or not channels._can_read(main):
+		frappe.throw(_("You can't read this chat."), frappe.PermissionError)
+	return channels._react(message, emoji)
 
 
 def _chat_root(message):
@@ -302,7 +316,7 @@ def get_chat_thread(message):
 
 
 @frappe.whitelist(methods=["POST"])
-def send_chat_thread_reply(message, text):
+def send_chat_thread_reply(message, text, mentions=None):
 	"""A reply in a message's thread; the first reply starts the thread, as in Raven."""
 	_require_user()
 	root = _chat_root(message)
@@ -313,7 +327,7 @@ def send_chat_thread_reply(message, text):
 
 		create_thread(root.name)
 	channels._join(root.name)
-	return channels._row(channels._post(root.name, text))
+	return channels._row(channels._post(root.name, text, mentions=channels._mention_readers(root.channel_id, mentions)))
 
 
 def _kind(channel):
@@ -322,27 +336,37 @@ def _kind(channel):
 	return frappe._dict(zip(fields, values, strict=True)) if values else None
 
 
+def _main_chat(channel_id):
+	"""(the chat, the thread or None) of a message in `channel_id`."""
+	if frappe.get_cached_value("Raven Channel", channel_id, "is_thread"):
+		return frappe.get_cached_value("Raven Message", channel_id, "channel_id"), channel_id
+	return channel_id, None
+
+
+def _live_members(channel):
+	"""The people a DM or Private chat goes to live; none for open channels (they poll)."""
+	# It runs on every Raven message of the site: cached reads (a channel's kind does not change).
+	row = _kind(channel)
+	if not row or not (row.is_direct_message or row.type == "Private"):
+		return []
+	members = frappe.get_all("Raven Channel Member", filters={"channel_id": channel}, pluck="user_id")
+	return frappe.get_all("Raven User", filters={"name": ("in", members or [""]), "type": "User"}, pluck="user")
+
+
+def chat_members(channel_id):
+	"""Who gets the chat of a message in `channel_id` (maybe a thread) live in their chat box."""
+	return _live_members(_main_chat(channel_id)[0])
+
+
 def publish_message(doc):
 	"""A message in a DM or Private channel (or a thread of one) to the chat boxes of its members.
 
 	Called from the Raven Message hook of channel spaces; open channels are left to polling, so a
 	message does not go to a whole workspace."""
-	# It runs on every Raven message of the site: cached reads (a channel's kind does not change).
-	channel, thread = doc.channel_id, None
-	row = _kind(channel)
-	if not row:
+	channel, thread = _main_chat(doc.channel_id)
+	users = _live_members(channel)
+	if not users:
 		return
-	if row.is_thread:
-		thread, channel = channel, frappe.get_cached_value("Raven Message", channel, "channel_id")
-		row = _kind(channel)
-		if not row:
-			return
-	if not (row.is_direct_message or row.type == "Private"):
-		return
-	members = frappe.get_all("Raven Channel Member", filters={"channel_id": channel}, pluck="user_id")
-	users = frappe.get_all(
-		"Raven User", filters={"name": ("in", members or [""]), "type": "User"}, pluck="user"
-	)
 	payload = {"channel": channel, "thread": thread, "message": channels._row(doc)}
 	for user in users:
 		frappe.publish_realtime(EVENT_MESSAGE, payload, user=user, after_commit=True)

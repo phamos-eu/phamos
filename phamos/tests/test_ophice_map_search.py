@@ -36,6 +36,8 @@ class OphiceMapSearchTestCase(FrappeTestCase):
 		_user(WEBSITE, "Wanda", user_type="Website User")
 		self.chip = {"user": ONLINE, "full_name": "Olga Searchling", "user_image": "", "x": 3, "y": 3, "ts": ophice.time.time()}
 		self.closed = []
+		# Without the fog of war, whatever the site's setting (its own tests: test_ophice_fog).
+		frappe.db.set_single_value("Ophice Settings", "fog", 0)
 		# The map itself is made up: the dev site's own spaces and areas are left alone.
 		for target, name, value in (
 			(ophice_spaces, "public_spaces", lambda: [dict(SPACE)]),

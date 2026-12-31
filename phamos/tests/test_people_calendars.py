@@ -224,6 +224,13 @@ class TestPeopleCalendars(CalendarCase):
 			with self._as(ANNA), self.assertRaises(frappe.ValidationError):
 				people.get_calendars(json.dumps(calendars), MONDAY, SUNDAY)
 
+	def test_something_other_than_a_list_of_mailboxes_is_refused(self):
+		for calendars in ("5", '"ben"', '{"a": 1}', "[[1]]", '[{"a": 1}]', "[5]", "[", 5, [[BEN]]):
+			with self.subTest(calendars), self._as(ANNA):
+				with self.assertRaisesRegex(frappe.ValidationError, "list of people is not valid"):
+					people.get_calendars(calendars, MONDAY, SUNDAY)
+		self.assertEqual(self.sogo.requests, [])
+
 	def test_guests_customers_and_a_switched_off_site_are_refused(self):
 		calls = (people.get_colleagues, lambda: people.get_calendars([BEN], MONDAY, SUNDAY))
 		for call in calls:

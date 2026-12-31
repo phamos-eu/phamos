@@ -2,6 +2,8 @@ import frappe
 import requests
 from frappe.auth import get_decrypted_password
 
+from phamos.gitlab_integration import gitlab_utils
+
 def get_customer_image_file(customer):
     if not customer.image:
         return None
@@ -147,6 +149,8 @@ def create_gitlab_project(project_name, group_id, customer_doc=None):
     settings = frappe.get_single("GitLab Settings")
     base_url = settings.gitlab_url.rstrip('/')
     url = f"{base_url}/api/v4/projects"
+    # Before the project is created: its webhook is no use without the secret (#2507).
+    webhook_secret = gitlab_utils.require_webhook_secret() if settings.webhook_base_url else None
 
     data = {
         "name": project_name,
@@ -176,27 +180,10 @@ def create_gitlab_project(project_name, group_id, customer_doc=None):
     project_id = project["id"]
 
     # ── Webhook register for new project ──
-    try:
-        webhook_secret = get_decrypted_password(
-            "GitLab Settings", "GitLab Settings", "webhook_secret"
-        )
-    except Exception:
-        webhook_secret = None
-
     if settings.webhook_base_url:
-        webhook_url = f"{settings.webhook_base_url}/api/method/phamos.gitlab_integration.gitlab_utils.gitlab_webhook_receiver"
-
-        webhook_payload = {
-            "url": webhook_url,
-            "issues_events": True,
-            "enable_ssl_verification": False,
-        }
-        if webhook_secret:
-            webhook_payload["token"] = webhook_secret
-
         hook_resp = requests.post(
             f"{base_url}/api/v4/projects/{project_id}/hooks",
-            json=webhook_payload,
+            json=gitlab_utils.webhook_payload(settings.webhook_base_url, webhook_secret),
             headers=get_gitlab_headers()
         )
 

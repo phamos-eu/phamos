@@ -23,6 +23,10 @@ describe("onCalendarKey", () => {
 		expect(press("x")).toEqual([false])
 	})
 
+	it("goes on working after a click on a checkbox (#2482)", () => {
+		expect(press("Escape", { target: { tagName: "INPUT", type: "checkbox" } })).toEqual([true, "prevented", "closeSelected"])
+	})
+
 	it("knows the keys of the page around it", () => {
 		expect(press("p", {}, { p: () => {} })[0]).toBe(true)
 	})

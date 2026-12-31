@@ -1,6 +1,7 @@
 <template>
 	<!-- "Add people" (#2481): type a name, Enter or a click adds that calendar. The list stays open
-	     while adding, so several people take one search each and no other click. -->
+	     while adding, so several people take one search each and no other click. Teams and departments
+	     are in it too (#2482); the server puts my own first. -->
 	<div ref="root" class="relative w-56" @focusout="onFocusOut">
 		<TextInput
 			ref="field"
@@ -44,7 +45,9 @@
 				<UserAvatar :name="person.calendar" :label="person.full_name" :image="person.image" size="xs" />
 				<span class="min-w-0 flex-1">
 					<span class="block truncate" :title="person.calendar">{{ person.full_name }}</span>
-					<span v-if="!person.connected" class="block text-xs text-ink-gray-6">{{ __("Calendar not connected") }}</span>
+					<span v-if="person.kind || !person.connected" class="block text-xs text-ink-gray-6">
+						{{ [person.kind && __(person.kind), !person.connected && __("Calendar not connected")].filter(Boolean).join(" · ") }}
+					</span>
 				</span>
 			</li>
 			<li v-if="!found.length" class="px-2 py-1 text-sm text-ink-gray-6" role="presentation">
@@ -65,7 +68,7 @@ import { matches } from "./sharing.js"
 const props = defineProps({
 	/** mailboxes shown already */
 	chosen: { type: Array, required: true },
-	/** () => Promise of [{ calendar, full_name, image, connected }] */
+	/** () => Promise of [{ calendar, full_name, image, connected, kind }]; kind "" is a person */
 	fetch: { type: Function, required: true },
 	max: { type: Number, default: MAX_PEOPLE },
 })
