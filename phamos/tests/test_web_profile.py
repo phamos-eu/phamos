@@ -306,6 +306,42 @@ class TestWebProfile(FrappeTestCase):
 		self.assertTrue(frappe.db.exists("Communication",
 			{"reference_doctype": "Opportunity", "reference_name": opportunity[0].name}))
 
+	def _submit_as_guest_to_person_with_user(self, roles=()):
+		user = frappe.get_doc({"doctype": "User", "email": "testa.webprofil@example.com", "first_name": "Testa",
+			"send_welcome_email": 0, "roles": [{"role": role} for role in roles]}).insert(ignore_permissions=True).name
+		frappe.db.set_value("Employee", self.employee, "user_id", user)
+		_reset_items()
+		frappe.set_user("Guest")
+		try:
+			result = self._submit(self.person.route)
+		finally:
+			frappe.set_user("Administrator")
+		self.assertEqual(result["flow"], "opportunity")
+		opportunity = frappe.get_last_doc("Opportunity", {"contact_email": "visitor@example.com"})
+		todos = frappe.get_all("ToDo", filters={"reference_type": "Opportunity", "reference_name": opportunity.name,
+			"status": "Open"}, pluck="allocated_to")
+		return user, opportunity, todos
+
+	def test_contact_request_assigns_the_person(self):
+		# phamos/phamos#2521: the request comes from a Guest.
+		user, opportunity, todos = self._submit_as_guest_to_person_with_user(roles=["Sales User"])
+		self.assertEqual(opportunity.opportunity_owner, user)
+		self.assertEqual(todos, [user])
+
+	def test_contact_request_assigns_a_person_who_cannot_read_opportunities(self):
+		user, opportunity, todos = self._submit_as_guest_to_person_with_user()
+		self.assertEqual(todos, [user])
+		self.assertTrue(frappe.has_permission("Opportunity", doc=opportunity, user=user))
+
+	def test_contact_request_survives_a_failed_assignment(self):
+		from unittest.mock import patch
+
+		with patch("frappe.desk.form.assign_to.notify_assignment", side_effect=RuntimeError("test")):
+			_user, opportunity, todos = self._submit_as_guest_to_person_with_user()
+		self.assertTrue(opportunity)
+		self.assertEqual(todos, [])  # nothing half done
+		self.assertTrue(frappe.db.exists("Error Log", {"reference_name": opportunity.name}))
+
 	def test_honeypot_is_ignored_silently(self):
 		before = frappe.db.count("Opportunity")
 		self.assertEqual(self._submit(self.person.route, website="http://spam.example")["ok"], True)
