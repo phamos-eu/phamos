@@ -24,12 +24,15 @@
 					class="flex flex-col gap-1 border-b border-outline-gray-1 px-3 py-2 hover:bg-surface-gray-1"
 					:class="name === issue.name ? 'bg-surface-gray-2' : ''"
 				>
-					<div class="flex items-center gap-3">
-						<span class="text-xs font-semibold text-ink-gray-6">{{ issue.name }}</span>
-						<span class="min-w-0 flex-1 truncate text-sm font-medium text-ink-gray-9">{{ issue.subject }}</span>
+					<!-- in a narrow list the stage wraps, so the subject keeps its room -->
+					<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+						<span class="whitespace-nowrap text-xs font-semibold text-ink-gray-6">{{ issue.name }}</span>
+						<span class="min-w-[8rem] flex-1 truncate text-sm font-medium text-ink-gray-9">{{ issue.subject }}</span>
 						<StageLine :stage="issue.stage" :stages="stages" compact />
 					</div>
 					<div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-gray-6">
+						<!-- the Issue's own status; "Open" is what an open report is anyway -->
+						<span v-if="issue.status !== 'Open'" class="rounded bg-surface-gray-2 px-1.5 font-semibold text-ink-gray-8">{{ __(issue.status) }}</span>
 						<span>{{ issue.phriend_reported_by_name || "—" }} · {{ date(issue.opening_date) }}</span>
 						<span v-if="issue.phriend_ref_doctype">{{ __(issue.phriend_ref_doctype) }} {{ issue.phriend_ref_docname }}</span>
 						<span v-else-if="issue.phriend_route" class="truncate">{{ readableRoute(issue.phriend_route) }}</span>
@@ -50,7 +53,7 @@
 				<div v-if="!loading && !issues.length" class="px-4 py-8 text-center text-sm text-ink-gray-5">{{ emptyText }}</div>
 				<div v-if="loading" class="px-4 py-8 text-center text-sm text-ink-gray-5">{{ __("Loading…") }}</div>
 			</section>
-			<IssuePanel v-if="name" :key="name" :implementation="implementation" :name="name" class="w-[min(28rem,45%)] shrink-0" @close="closeIssue" />
+			<IssuePanel v-if="name" :key="name" :implementation="implementation" :name="name" class="w-[min(28rem,45%)] shrink-0" :refresh-list="() => load({ quiet: true })" @close="closeIssue" />
 		</div>
 	</div>
 </template>
@@ -122,9 +125,10 @@ watch([() => props.implementation, () => route.query.scope, () => route.query.ro
 	immediate: true,
 })
 
-async function load() {
+// `quiet`: after a status change the list follows without its "Loading…" line.
+async function load({ quiet = false } = {}) {
 	const id = ++requestId
-	loading.value = true
+	loading.value = !quiet
 	error.value = ""
 	try {
 		const data = await call(`${spaConfig.api}.get_issues`, {

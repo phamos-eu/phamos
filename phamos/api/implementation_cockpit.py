@@ -23,6 +23,7 @@ from frappe.query_builder.functions import Count, Sum
 from frappe.utils import add_days, add_months, cint, flt, getdate, now_datetime, today
 from frappe.utils.html_utils import sanitize_html
 
+from phamos.api.issue_common import update_status
 from phamos.phamos.doctype.implementation_chapter.critical_path import critical_path, dependency_conflict
 from phamos.phamos.doctype.implementation_change.implementation_change import (
 	AWAITING as AWAITING_CUSTOMER,
@@ -31,6 +32,7 @@ from phamos.phamos.doctype.implementation_change.implementation_change import (
 	proposer_side,
 	side_of,
 )
+from phamos.phriend.setup import MERGED_STATUS
 from phamos.setup.implementation_cockpit import IMPLEMENTATION_ROLE
 
 # Fields of Implementation the cockpit may send. Anything else stays on the server.
@@ -715,7 +717,24 @@ def get_issue(implementation, name):
 	row["gitlab_issues"] = issue_gitlab_issues(name)
 	row["stage"] = issue_stage(row.status, row["gitlab_issues"])
 	row["stages"] = STAGES
+	row["can_set_status"] = _can_set_issue_status(name, row.status)
 	return row
+
+
+def _can_set_issue_status(name, status):
+	"""Whoever may edit the Issue in Desk may set its status here; the cockpit role alone only reads
+	(#2519). A merged Issue keeps its status: Phriend set it together with Merged Into."""
+	return status != MERGED_STATUS and bool(frappe.has_permission("Issue", "write", doc=name))
+
+
+@frappe.whitelist(methods=["POST"])
+def set_issue_status(implementation, name, status):
+	"""Set the status of one Issue of the Implementation and return the Issue as `get_issue` does."""
+	issue = get_issue(implementation, name)  # the same scope and read checks
+	if MERGED_STATUS in (issue.status, status):
+		frappe.throw(_("Only merging duplicate reports in Phriend sets or changes the status Merged."))
+	update_status(name, status)  # checks the write permission and the status
+	return get_issue(implementation, name)
 
 
 @frappe.whitelist()
