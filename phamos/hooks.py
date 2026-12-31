@@ -524,6 +524,8 @@ doc_events = {
 		],
 		# the Issue Assistant's first look at a new Issue, in the background (#2111)
 		"after_insert": "phamos.ai_agents.agents.issue.on_issue_insert",
+		# "Duplicate of" points to the original, never to itself or to another duplicate (#2316)
+		"validate": "phamos.phriend.duplicates.validate_duplicate_of",
 		# the Issue Assistant's unsent e-mail drafts go with the Issue (#2229)
 		"on_trash": [
 			"phamos.ai_agents.agents.issue_drafts.on_issue_trash",
