@@ -5561,3 +5561,8 @@ This runs in the background for up to 4 hours. Newsletters and other long jobs m
 This runs in the background for up to 1 hour. Newsletters and other long jobs may have to wait until it is done.,"Das läuft bis zu 1 Stunde im Hintergrund. Newsletter und andere lange Jobs müssen eventuell warten, bis es fertig ist."
 Save GitLab Settings first: this uses the saved values.,Speichern Sie zuerst die GitLab Settings: Es werden die gespeicherten Werte verwendet.
 (not set),(nicht eingetragen)
+Open on SO,Offen im Auftrag
+On Delivery Note,Auf Lieferschein
+Hours to Deliver,Zu liefernde Stunden
+not hours,keine Stunden
+"Every line of the Sales Orders, also delivered ones. Lines with 0 are left out. A line can get more than it has open. Enter hours: a line sold in days gets them as days on the Delivery Note. Only lines in hours or days count against the billable hours to deliver.","Alle Positionen der Aufträge, auch gelieferte. Positionen mit 0 werden weggelassen. Eine Position kann mehr bekommen, als offen ist. Stunden eingeben: eine in Tagen verkaufte Position bekommt sie auf dem Lieferschein als Tage. Nur Positionen in Stunden oder Tagen zählen gegen die zu liefernden abrechenbaren Stunden."
