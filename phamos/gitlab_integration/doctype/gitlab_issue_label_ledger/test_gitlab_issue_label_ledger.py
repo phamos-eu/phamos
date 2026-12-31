@@ -5,10 +5,11 @@ from datetime import datetime
 from unittest.mock import patch
 
 import frappe
+import requests
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import now
 
-from phamos.gitlab_integration import label_ledger
+from phamos.gitlab_integration import gitlab_utils, label_ledger
 from phamos.gitlab_integration.label_ledger import _build_label_intervals
 
 
@@ -147,6 +148,21 @@ class TestSyncIssueLabelLedger(FrappeTestCase):
 		self._insert_row("1", "bug", datetime(2026, 1, 1, 10))
 		self.assertRaises(frappe.ValidationError, self._sync, error=frappe.ValidationError)
 		self.assertIsNone(self._rows()["1"].removed_at)
+
+	def test_history_cut_off_by_rate_limit_is_not_used(self):
+		"""GitLab answers page 1 and refuses page 2: the remove event on page 2 is missing, so
+		nothing may be stored from page 1 either."""
+		frappe.db.set_single_value("GitLab Settings", "gitlab_url", "https://gitlab.example.com")
+		page_1, page_2 = requests.Response(), requests.Response()
+		page_1.status_code, page_2.status_code = 200, 429
+		page_1._content = frappe.as_json([_event(1, "add", "bug", "2026-01-01T10:00:00Z")]).encode()
+		with (
+			patch.object(gitlab_utils, "get_gitlab_headers", return_value={}),
+			patch.object(gitlab_utils.requests, "get", side_effect=[page_1, page_2]) as get,
+		):
+			self.assertRaises(requests.HTTPError, label_ledger.sync_issue_label_ledger, self.ISSUE)
+		self.assertEqual(get.call_count, 2)
+		self.assertEqual(self._rows(), {})
 
 	def test_renamed_label_updates_open_and_closed_rows(self):
 		self._insert_row("1", "bug", datetime(2026, 1, 1, 10), datetime(2026, 1, 2, 10))
