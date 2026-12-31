@@ -267,6 +267,45 @@ class TestGitLabIssueSync(FrappeTestCase):
 			gitlab_utils.get_user_email(987654321)
 		self.assertNotIn(987654321, gitlab_utils._user_email_cache)
 
+	def user_email(self, user):
+		"""get_user_email for a GitLab user as GET /users/:id returns it."""
+		gitlab_utils._user_email_cache.pop(987654321, None)
+		self.addCleanup(gitlab_utils._user_email_cache.pop, 987654321, None)
+		answer = MagicMock(status_code=200)
+		answer.json.return_value = {"id": 987654321, **user}
+		with (
+			patch.object(gitlab_utils.requests, "get", return_value=answer),
+			patch.object(gitlab_utils, "get_gitlab_headers", return_value={}),
+		):
+			return gitlab_utils.get_user_email(987654321)
+
+	def erpnext_user(self, email):
+		frappe.get_doc(
+			{"doctype": "User", "email": email, "first_name": "Sync", "send_welcome_email": 0}
+		).insert(ignore_permissions=True)
+
+	def test_email_comes_from_the_erpnext_user_when_gitlab_hides_it(self):
+		# GitLab shows e-mail addresses only to an administrator's token (#2511)
+		self.erpnext_user("sync-2511.dev_one@example.com")
+		self.erpnext_user("sync-2511.devxone@example.com")  # "_" is no wildcard
+
+		self.assertEqual(
+			self.user_email({"username": "Sync-2511.dev_one", "public_email": None}),
+			"sync-2511.dev_one@example.com",
+		)
+		self.assertIsNone(self.user_email({"username": "sync-2511.dev", "public_email": ""}))
+		self.assertIsNone(self.user_email({}))
+
+	def test_email_from_gitlab_wins_and_two_matches_are_none(self):
+		self.erpnext_user("sync-2511.dev@example.com")
+		user = {"username": "sync-2511.dev"}
+
+		self.assertEqual(self.user_email({**user, "email": "other@example.com"}), "other@example.com")
+		self.assertEqual(self.user_email(user), "sync-2511.dev@example.com")
+
+		self.erpnext_user("sync-2511.dev@example.org")
+		self.assertIsNone(self.user_email(user))
+
 	def test_job_timeout_stops_the_merge_request_sync(self):
 		with (
 			patch.object(

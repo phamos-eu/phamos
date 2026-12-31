@@ -104,3 +104,4 @@ phamos.patches.v1_0.add_employee_supplier #2296
 phamos.patches.v1_0.delete_employee_availability #2481 again, with the names of the pages
 phamos.patches.v1_0.docs_links_back_to_bookstack #2044
 phamos.patches.v1_0.fill_docs_search_text #2046
+phamos.patches.v1_0.fill_merge_request_author_emails #2511
