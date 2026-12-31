@@ -2005,7 +2005,8 @@ def so_hours_total(rows):
 @frappe.whitelist()
 def get_so_hours_alert(docname: str):
 	"""Delivered / remaining hours and runway of the deliverable Sales Orders on this MIS (#1484):
-	each SO in rows, all of them added up in total. Nothing for a closed MIS."""
+	each SO in rows, all of them added up in total. Nothing for a closed MIS. An SO without an hour
+	line has 0 hours in the table and is left out: it would read as "used up"."""
 	_require_docname(docname)
 	doc = frappe.get_doc("Monthly Implementation Summary", docname)
 	doc.check_permission("read")
@@ -2013,7 +2014,7 @@ def get_so_hours_alert(docname: str):
 		return {"rows": [], "total": None}
 	so_rows = [
 		r for r in (doc.sales_order_status_information or [])
-		if r.sales_order and r.status in ("To Deliver", "To Deliver and Bill")
+		if r.sales_order and r.status in ("To Deliver", "To Deliver and Bill") and flt(r.total_hrs) > 0
 	]
 	if not so_rows:
 		return {"rows": [], "total": None}
