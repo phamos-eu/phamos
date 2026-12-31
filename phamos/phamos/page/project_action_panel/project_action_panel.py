@@ -340,6 +340,7 @@ def get_assigned_projects(doctype, txt, searchfield, start, page_len, filters):
     
 @frappe.whitelist()
 def is_task_running(name):
+    only_for_desk_users()
     try:
         doc = frappe.get_doc("Timesheet Record", name)
         for row in reversed(doc.item):
@@ -733,8 +734,9 @@ def update_and_submit_timesheet_record(name, to_time, percent_billable, activity
 
     return {"timesheet_name": doc.name}
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist()
 def get_employee_and_project(project_name):
+    only_for_desk_users()
     employee = frappe.db.get_value("Employee", {"user_id": frappe.session.user}, "name")
     project = frappe.db.get_value("Project", {"project_name": project_name}, "name")
     timesheet_record = frappe.db.get_value("Timesheet Record", {"project": project,"employee":employee,"docstatus":0}, "name")

@@ -12,8 +12,11 @@ CALLS = {
 	f"{PAP}.get_employee_leaves": {},
 	f"{PAP}.get_team_holidays": {},
 	f"{PAP}.fetch_all_projects": {},
+	f"{PAP}.get_employee_and_project": {"project_name": "does-not-exist"},
+	f"{PAP}.is_task_running": {"name": "does-not-exist"},
 	f"{DAP}.get_team_calendar_events": {},
 	f"{DAP}.get_dev_all_projects": {},
+	f"{DAP}.get_my_issues": {},
 	f"{DAP}.get_issue_timesheets": {"gitlab_issue_name": "does-not-exist"},
 }
 
@@ -42,3 +45,8 @@ class TestPanelAccess(FrappeTestCase):
 		for method, kwargs in CALLS.items():
 			with self.subTest(method=method):
 				self.assertIsNotNone(frappe.call(method, **kwargs))
+
+	def test_nothing_is_open_without_a_login(self):
+		for method in CALLS:
+			with self.subTest(method=method):
+				self.assertNotIn(frappe.get_attr(method), frappe.guest_methods)

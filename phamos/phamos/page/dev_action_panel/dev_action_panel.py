@@ -33,6 +33,7 @@ def get_my_issues():
        (e.g. "simon.wanyama" matches "simon.wanyama@phamos.eu").
     3. No match → is_mine = False.
     """
+    only_for_desk_users()
     user = frappe.session.user
 
     user_email = (frappe.db.get_value("User", user, "email") or "").lower()
