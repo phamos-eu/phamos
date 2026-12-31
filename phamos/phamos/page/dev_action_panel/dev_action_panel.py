@@ -10,6 +10,13 @@ from phamos.phamos.timesheet_utils import (
     percent_billable_or_preset,
     project_percent_billable_preset,
 )
+from phamos.phamos.working_day import (
+    get_user_timezone,
+    get_working_day,
+    outside_share,
+    outside_working_day,
+    working_day_label,
+)
 from phamos.phamos.doctype.timesheet_record.timesheet_record import compute_time_limit_status
 from phamos.gitlab_integration.issue_refs import issue_created_during, link_gitlab_issues
 from frappe.query_builder import Order
@@ -416,13 +423,27 @@ def get_time_stats():
             as_dict=True,
         )
         row = rows[0] if rows else {}
+        entries = frappe.db.sql(
+            """
+            SELECT from_time, to_time
+            FROM `tabTimesheet Record`
+            WHERE employee = %(employee)s
+              AND docstatus != 2
+              AND DATE(from_time) BETWEEN %(from)s AND %(to)s
+            """,
+            {"employee": employee, "from": date_from, "to": date_to},
+            as_dict=True,
+        )
         return {
             "total_seconds": int(row.get("total_seconds") or 0),
             "billable_seconds": int(row.get("billable_seconds") or 0),
             "on_time": _on_time_shares(row.get("green"), row.get("amber"), row.get("red")),
+            # Share of the entries with time outside the working day (#371), of the person themself.
+            "outside_working_day": outside_share(entries),
         }
 
     return {
+        "working_day": working_day_label(),
         "today": fetch(today, today),
         "week": fetch(week_start, week_end),
         "month": fetch(month_start, month_end),
@@ -449,8 +470,9 @@ def _empty_stats():
         "total_seconds": 0,
         "billable_seconds": 0,
         "on_time": {"green": 0, "amber": 0, "red": 0},
+        "outside_working_day": 0,
     }
-    return {"today": empty, "week": empty, "month": empty}
+    return {"working_day": working_day_label(), "today": empty, "week": empty, "month": empty}
 
 
 # ---------------------------------------------------------------------------
@@ -1094,7 +1116,13 @@ def get_my_timesheets(from_date=None, to_date=None, offset=0):
     """
     employee = frappe.db.get_value("Employee", {"user_id": frappe.session.user}, "name")
     if not employee:
-        return {"timesheets": [], "has_more": False, "offset": offset, "total_on_page": 0}
+        return {
+            "timesheets": [],
+            "has_more": False,
+            "offset": offset,
+            "total_on_page": 0,
+            "working_day": working_day_label(),
+        }
 
     offset = int(offset) or 0
     PAGE_SIZE = 500
@@ -1172,14 +1200,18 @@ def get_my_timesheets(from_date=None, to_date=None, offset=0):
         ):
             first_logs[d.parent] = d
 
+    working_day, user_timezone = get_working_day(), get_user_timezone()
     for r in results:
         log = first_logs.get(r.name)
         r["from_time"] = log.from_time if log else None
         r["to_time"] = log.to_time if log else None
+        # Only in the answer to the person themself, never stored on the Timesheet (#371).
+        r["outside_working_day"] = outside_working_day(r.from_time, r.to_time, working_day, user_timezone)
 
     return {
         "timesheets": results,
         "has_more": has_more,
         "offset": offset,
         "total_on_page": len(results),
+        "working_day": working_day_label(),
     }

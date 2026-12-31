@@ -1,5 +1,5 @@
 <script setup>
-defineProps({ stats: Object });
+const props = defineProps({ stats: Object });
 
 function fmt(s) {
   if (!s) return "0s";
@@ -30,6 +30,15 @@ function onTimeTitle(period) {
   return `Green: ${o.green}% | Amber: ${o.amber}% | Red: ${o.red}%`;
 }
 
+// Share of the person's own entries with time outside the working day of phamos Settings (#371).
+// A bar of its own: these entries are also green, amber or red in the bar above.
+function outsideTitle(period) {
+  const day = props.stats?.working_day || {};
+  return __("Outside the working day ({0} to {1}): {2}% of your entries", [
+    day.start, day.end, period?.outside_working_day || 0,
+  ]);
+}
+
 const PERIODS = [
   { key: "today", label: "Today" },
   { key: "week",  label: "This Week" },
@@ -49,6 +58,14 @@ const PERIODS = [
         <span class="sc__pill">{{ fmt(nonBill(stats[p.key])) }} non-billable</span>
       </div>
       <div class="sc__bar" :style="onTimeStyle(stats[p.key])"></div>
+      <div
+        class="sc__outside"
+        role="img"
+        :title="outsideTitle(stats[p.key])"
+        :aria-label="outsideTitle(stats[p.key])"
+      >
+        <div class="sc__outside-share" :style="{ width: `${stats[p.key]?.outside_working_day || 0}%` }"></div>
+      </div>
     </div>
   </div>
 </template>
@@ -90,4 +107,8 @@ const PERIODS = [
 
 /* On-time booking bar (#1965), as in the Project Action Panel; empty when no records */
 .sc__bar { height: 6px; border-radius: 3px; background: var(--control-bg); }
+
+/* Outside the working day (#371): thinner, right under the bar above */
+.sc__outside { height: 4px; margin-top: -4px; border-radius: 2px; background: var(--control-bg); overflow: hidden; }
+.sc__outside-share { height: 100%; background: var(--blue-500, #0289f7); }
 </style>
