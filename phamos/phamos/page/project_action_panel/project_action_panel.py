@@ -50,6 +50,15 @@ def _find_gitlab_issues_in_text(*text_fields):
     return None, None
 
 
+def only_for_desk_users():
+    """Refuse website accounts. Both panel pages are open to the role "All", which includes them, and
+    the functions that call this read with frappe.get_all or the query builder: no permission check."""
+    if frappe.session.user == "Administrator":
+        return
+    if frappe.get_cached_value("User", frappe.session.user, "user_type") != "System User":
+        frappe.throw(_("Not permitted"), frappe.PermissionError)
+
+
 def _resolve_gitlab_parent(child_issue_name):
     """Return parent GitLab Issue name, or None if child has no parent."""
     return frappe.db.get_value("GitLab Issue", child_issue_name, "parent_issue") or None
@@ -349,6 +358,7 @@ def get_employee_leaves():
     so nobody with the panel sees who is on sick leave (#1833 keeps sick leave types to HR
     Manager). Half-day times stay.
     """
+    only_for_desk_users()
     today = getdate(nowdate())
 
     # Current year start
@@ -499,6 +509,7 @@ def get_timesheet_records_by_date(selected_date=None):
 
 @frappe.whitelist()
 def get_team_holidays():
+    only_for_desk_users()
     today = getdate(nowdate())
 
     # Current year ka start
@@ -877,6 +888,7 @@ def fetch_projects():
 
 @frappe.whitelist()
 def fetch_all_projects():
+    only_for_desk_users()
     project = frappe.qb.DocType("Project")
     customer = frappe.qb.DocType("Customer")
     todo = frappe.qb.DocType("ToDo")

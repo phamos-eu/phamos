@@ -15,6 +15,7 @@ from phamos.gitlab_integration.issue_refs import issue_created_during, link_gitl
 from frappe.query_builder import Order
 from frappe.query_builder.functions import Coalesce, Sum, Count, Max
 from pypika import Case
+from phamos.phamos.page.project_action_panel.project_action_panel import only_for_desk_users
 
 
 # ---------------------------------------------------------------------------
@@ -265,6 +266,7 @@ def _calc_elapsed_seconds(rows):
 @frappe.whitelist()
 def get_issue_timesheets(gitlab_issue_name):
     """Return all Timesheet Records (non-cancelled) for a given GitLab issue, newest first."""
+    only_for_desk_users()
     records = frappe.get_all(
         "Timesheet Record",
         filters={"gitlab_issue": gitlab_issue_name, "docstatus": ["!=", 2]},
@@ -675,6 +677,7 @@ def get_dev_all_projects():
     cancelled assignment does not count. Order: assigned to me first, then the rest; within
     each, last used first (my latest Timesheet Record), then by name.
     """
+    only_for_desk_users()
     user = frappe.session.user
 
     Project = frappe.qb.DocType("Project")
