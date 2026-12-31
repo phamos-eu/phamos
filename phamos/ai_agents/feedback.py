@@ -22,7 +22,7 @@ from frappe.utils import add_days, cint, cstr, now_datetime
 SUGGESTED, LEARNED = "Suggested", "Learned"
 # runs that answered someone in a chat (#2116) set what that person asked for: they are no AI judgement to
 # learn from, so the loop leaves them out (local test of #2226, 2026-11-28)
-NOT_LEARNED_FROM = ("Chat",)
+NOT_LEARNED_FROM = ("Chat", "External")  # External: actions an AI user logged itself (#2317), nothing to correct
 ACCEPTED, CORRECTED = "Accepted", "Corrected"
 
 
