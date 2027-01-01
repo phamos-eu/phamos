@@ -134,7 +134,7 @@
 					<!-- Apps the catalog doesn't list, typed by the visitor (#2377). -->
 					<section v-if="screen.other" class="flex flex-col gap-2">
 						<h2 class="text-base font-semibold text-ink-gray-8">{{ screen.other.question }}</h2>
-						<QuestionScreen :screen="screen.other" :value="valueOf(screen.other)" @update="updateOther" />
+						<QuestionScreen ref="otherApps" :screen="screen.other" :value="valueOf(screen.other)" @update="updateOther" />
 					</section>
 					<!-- What the chosen modules usually need, in one place under the grid; never added by itself. -->
 					<section v-if="screenHints.length" class="flex flex-col gap-2" aria-live="polite">
@@ -292,6 +292,7 @@ const stage = computed(() => stages.value[stageIndex.value] || {})
 
 const heading = ref(null)
 const question = ref(null)
+const otherApps = ref(null)
 const fileInput = ref(null)
 const fileError = ref("")
 const notice = ref("")
@@ -348,11 +349,19 @@ watch(index, () => {
 
 // --- navigation -----------------------------------------------------------------------------------
 
+/** A name typed into a list counts without "Add" as well: leaving the screen keeps it (#2542). */
+function keepTyped() {
+	question.value?.addDraft?.()
+	otherApps.value?.addDraft?.()
+}
+
 function next() {
+	keepTyped()
 	if (index.value < screens.value.length - 1) index.value++
 }
 
 function back() {
+	keepTyped()
 	if (index.value > 0) index.value--
 }
 
@@ -360,6 +369,7 @@ function back() {
 const MERGED_SCREENS = { hosting: "operation", sla: "operation", start_date: "timeline", go_live_target: "timeline" }
 
 function goto(id) {
+	keepTyped()
 	const target = screens.value.findIndex((s) => s.id === (MERGED_SCREENS[id] || id))
 	if (target !== -1) index.value = target
 }
@@ -401,6 +411,7 @@ function emptyValue(s) {
 function skip(unknown) {
 	const s = screen.value
 	if (!s.key) return
+	question.value?.clearDraft?.()
 	if (s.blocks) {
 		// hosting and support (#2378): each block is its own question for the skipped list and the server
 		// only the blocks the visitor saw: a support table without Items was never asked
@@ -517,6 +528,7 @@ function moduleNames() {
 }
 
 function download() {
+	keepTyped()
 	const file = buildFile(answers, moduleNames())
 	const url = URL.createObjectURL(new Blob([file.content], { type: "application/json" }))
 	const link = document.createElement("a")
@@ -643,6 +655,7 @@ async function pickRecord(picked) {
 
 async function save() {
 	if (!record.value || saving.value) return
+	keepTyped()
 	saving.value = true
 	saveError.value = ""
 	try {

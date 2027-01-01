@@ -9,6 +9,7 @@ Nothing is sent: the summary mail only lands in the Email Queue, which is rolled
 """
 
 import json
+import re
 from unittest.mock import patch
 
 import frappe
@@ -17,6 +18,7 @@ from frappe.utils import add_to_date, now_datetime
 from frappe.website.serve import get_response
 
 from phamos.configurator import submit as configurator
+from phamos.configurator.summary import QUESTION_LABELS, configurator_summary
 from phamos.configurator.tokens import make_token
 from phamos.marketing.ticketing import consent_token
 
@@ -458,6 +460,36 @@ class TestConfiguratorSubmit(FrappeTestCase):
 			self.assertIn(text, html)
 		for text in ("master_data", "key_users", "Was danach anders sein soll"):
 			self.assertNotIn(text, html)
+
+	def test_every_skipped_question_shows_its_name_in_the_summary(self):
+		# #2542: a skipped apps question showed as "apps". Read from the page's own list, so a new question counts too.
+		with open(frappe.get_app_path("phamos", "..", "spa_shared", "configurator", "screens.js"), encoding="utf-8") as f:
+			keys = set(re.findall(r'^\s+key: "(\w+)"', f.read(), re.M))
+		keys -= {"operation", "timeline"}  # screens of several questions, which are skipped one by one
+		self.assertIn("apps", keys)
+		self.assertEqual(keys - set(QUESTION_LABELS), set())
+		self.send(payload(email="send-skipped@example.com", skipped=["apps", "special_dates"]))
+		summary = configurator_summary(self.configuration_for("send-skipped@example.com"))
+		self.assertEqual(summary.skipped, ["Erweiterungen und Apps", "Wichtige Termine"])
+
+	def test_company_size_is_not_invented(self):
+		# #2542: Frappe fills the first option of the Select, "1-10", into every new Lead and Opportunity.
+		self.send(payload(email="send-size@example.com"))
+		configuration = self.configuration_for("send-size@example.com")
+		lead = frappe.get_doc("Lead", configuration.lead)
+		self.assertFalse(lead.no_of_employees)
+		self.assertFalse(frappe.db.get_value("Opportunity", configuration.opportunity, "no_of_employees"))
+		lead.save(ignore_permissions=True)
+		self.assertFalse(frappe.db.get_value("Lead", lead.name, "no_of_employees"), "saving fills nothing in either")
+
+	def test_known_company_size_reaches_the_opportunity(self):
+		lead = frappe.get_doc({"doctype": "Lead", "first_name": "Erika", "email_id": "send-known-size@example.com",
+			"no_of_employees": "51-200"}).insert(ignore_permissions=True)
+		self.send(payload(email="send-known-size@example.com"))
+		configuration = self.configuration_for("send-known-size@example.com")
+		self.assertEqual(configuration.lead, lead.name)
+		self.assertEqual(frappe.db.get_value("Lead", lead.name, "no_of_employees"), "51-200")
+		self.assertEqual(frappe.db.get_value("Opportunity", configuration.opportunity, "no_of_employees"), "51-200")
 
 	def summary_page(self, name, token):
 		frappe.set_user("Guest")

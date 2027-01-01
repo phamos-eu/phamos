@@ -278,8 +278,9 @@ def _send(contact, values, lang):
 		company_name=contact.company_name, phone=contact.phone, source=source)
 	if match.created and match.lead:
 		# A new Lead speaks the language of the page it came from, not the site's default. A Lead that was
-		# there before keeps its own.
-		frappe.db.set_value("Lead", match.lead, "language", lang)
+		# there before keeps its own. Nobody asked for the company's size: without this it reads "1-10", the
+		# first option Frappe fills into every new record.
+		frappe.db.set_value("Lead", match.lead, {"language": lang, "no_of_employees": ""})
 
 	# 3. Opportunity.
 	opportunity = _create_opportunity(match, contact, configuration, settings, source)
@@ -325,6 +326,8 @@ def _create_opportunity(match, contact, configuration, settings, source):
 		"currency": "EUR",  # the budget ranges are in EUR
 		# the language the visitor used for this configuration; without it the site's default is filled in
 		"language": language_of(configuration),
+		# "" keeps Frappe from filling in "1-10"; ERPNext then takes the Lead's own value, if it has one
+		"no_of_employees": "",
 		**({"company": company} if company else {}),
 	})
 	fill_opportunity(opportunity, configuration)
