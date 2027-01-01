@@ -138,8 +138,10 @@ function range_html(range) {
 				return `<${tag} class="text-right${muted}">${number(line[key])}</${tag}>`;
 			})
 			.join("") +
-		`<${tag} class="text-right text-nowrap">${
-			line.average_from === null ? "" : `${number(line.average_from)} – ${number(line.average_to)}`
+		`<${tag} class="text-right text-nowrap">${number(line.average)}${
+			line.average === null
+				? ""
+				: `<div class="text-muted small">${number(line.average_from)} – ${number(line.average_to)}</div>`
 		}</${tag}>`;
 	const row = (line) => `<tr>
 		<td>${esc(line.title)}${line.detail ? `<div class="text-muted small">${esc(line.detail)}</div>` : ""}</td>

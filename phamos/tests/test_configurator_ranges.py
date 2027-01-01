@@ -148,6 +148,7 @@ class TestRanges(FrappeTestCase):
 		# around the medians: the lowest "from" and the highest "to" of anyone
 		self.assertEqual(self.extremes(doc, MODULE, self.stock), (10, 90))
 		self.assertEqual(self.average(doc, MODULE, self.stock), (20.7, 53.3))
+		self.assertEqual(line(doc, MODULE, self.stock).average, 37)
 		# another level or size is another thing to estimate
 		self.assertIsNone(line(configuration([self.stock], users=5), MODULE, self.stock).hours_from)
 		other = configuration([self.stock])
@@ -203,7 +204,7 @@ class TestRanges(FrappeTestCase):
 		self.assertEqual([round(hours, 6) for hours in self.extremes(doc, PROJECT_MANAGEMENT)], [1, 10])
 		self.assertEqual(self.average(doc, PROJECT_MANAGEMENT), (2, 5.3))
 		result = calculate(lines_of(doc))
-		self.assertEqual([round(result[figure], 1) for figure in FIGURES], [11, 12, 24, 30, 12, 25.3])
+		self.assertEqual([round(result[figure], 1) for figure in FIGURES], [11, 12, 24, 30, 12, 25.3, 18.7])
 
 	def test_project_management_is_a_share_of_the_modules(self):
 		doc = configuration([self.stock, self.selling])

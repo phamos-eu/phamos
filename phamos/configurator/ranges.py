@@ -38,8 +38,8 @@ WIDE = 2  # "to" above this many times "from" is a wide range
 
 # The figures of a line and of the total: the middle "from" and "to", and around them the lowest "from" and the
 # highest "to" that anyone estimated. The arithmetic averages stand beside them: one far-off estimate moves them, so
-# they are not the range.
-FIGURES = ("lowest", "hours_from", "hours_to", "highest", "average_from", "average_to")
+# they are not the range. "average" is the middle of the two, as one number.
+FIGURES = ("lowest", "hours_from", "hours_to", "highest", "average_from", "average_to", "average")
 NO_RANGE = dict.fromkeys(FIGURES)
 
 
@@ -107,6 +107,8 @@ def calculate(lines):
 	for line in result:
 		if line.line_type == PROJECT_MANAGEMENT:
 			line.update(_project_management(modules))
+		if line.hours_from is not None:
+			line.average = mean((line.average_from, line.average_to))
 		line.wide = line.hours_from is not None and line.hours_to > WIDE * line.hours_from
 	known = [line for line in result if line.hours_from is not None]
 	return frappe._dict(
@@ -186,7 +188,8 @@ def _project_management(modules):
 	if waits or len(shares) < MIN_PEOPLE:
 		return {**NO_RANGE, "people": 0, "waits": waits}
 	lows, highs = zip(*shares.values(), strict=True)
-	hours = {figure: sum(line[figure] for line in modules) for figure in FIGURES}
+	hours = {figure: sum(line[figure] for line in modules)
+		for figure in ("hours_from", "hours_to", "average_from", "average_to")}
 	# the two shares are estimated apart, so the lower one can belong to the higher hours
 	low, high = sorted((median(lows) * hours["hours_from"], median(highs) * hours["hours_to"]))
 	average_low, average_high = sorted((mean(lows) * hours["average_from"], mean(highs) * hours["average_to"]))
