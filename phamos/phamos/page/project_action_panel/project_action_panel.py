@@ -2,7 +2,7 @@ import html
 import re
 import frappe
 import pytz
-from frappe.utils import get_datetime
+from frappe.utils import get_datetime, get_system_timezone
 from frappe import _
 from frappe.model.document import Document
 from frappe.utils import cstr, now_datetime, time_diff_in_seconds, get_datetime,time_diff,today
@@ -968,15 +968,17 @@ def total_hours_worked_today():
     # --- Get employee ---
     employee_name = frappe.db.get_value("Employee", {"user_id": frappe.session.user}, "name")
 
-    # --- User timezone ---
-    user_tz = frappe.db.get_value("User", frappe.session.user, "time_zone") or "UTC"
-    tz = pytz.timezone(user_tz)
-
-    # --- Today in user timezone ---
-    now = now_datetime().astimezone(tz)
-    today_date = now.date()
-    today_start = tz.localize(datetime.combine(today_date, datetime.min.time()))
-    today_end = tz.localize(datetime.combine(today_date, datetime.max.time()))
+    # --- The user's own day, in site time ---
+    # Stored times carry no zone and are in the site's. Frappe drops the zone of a filter value,
+    # and astimezone() would read a time without one as the server's.
+    site_tz = pytz.timezone(get_system_timezone())
+    user_tz = frappe.db.get_value("User", frappe.session.user, "time_zone")
+    tz = pytz.timezone(user_tz) if user_tz else site_tz
+    today_date = site_tz.localize(now_datetime()).astimezone(tz).date()
+    today_start, today_end = (
+        tz.localize(datetime.combine(today_date, limit)).astimezone(site_tz).replace(tzinfo=None)
+        for limit in (datetime.min.time(), datetime.max.time())
+    )
 
     # --- Fetch timesheet records that could overlap today ---
     records = frappe.get_all(
@@ -998,12 +1000,9 @@ def total_hours_worked_today():
     green = amber = red = 0
 
     for rec in records:
-        rec_start = get_datetime(rec.from_time).astimezone(tz)
-        rec_end = get_datetime(rec.to_time).astimezone(tz)
-
         # Calculate overlap with today
-        overlap_start = max(rec_start, today_start)
-        overlap_end = min(rec_end, today_end)
+        overlap_start = max(get_datetime(rec.from_time), today_start)
+        overlap_end = min(get_datetime(rec.to_time), today_end)
 
         if overlap_start < overlap_end:
             duration_seconds = time_diff_in_seconds(overlap_end, overlap_start)
@@ -1041,7 +1040,7 @@ def total_hours_worked_today():
 @frappe.whitelist()
 def total_hours_worked_in_this_week():
     employee_name = frappe.db.get_value("Employee", {"user_id": frappe.session.user}, "name")
-    today_date = datetime.today().date()
+    today_date = now_datetime().date()  # the site's date, like creation
     start_of_week = today_date - timedelta(days=today_date.weekday())
     end_of_week = start_of_week + timedelta(days=6)
 
@@ -1106,7 +1105,7 @@ def total_hours_worked_in_this_week():
 @frappe.whitelist()
 def total_hours_worked_in_this_month():
     employee_name = frappe.db.get_value("Employee", {"user_id": frappe.session.user}, "name")
-    today_date = datetime.today().date()
+    today_date = now_datetime().date()  # the site's date, like creation
 
     # Start & end of current month
     start_of_month = today_date.replace(day=1)
