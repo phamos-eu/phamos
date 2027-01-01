@@ -12,10 +12,14 @@ frappe.ui.form.on("Implementation Configuration", {
 			});
 		frm.set_query("hosting", () => item_query(frm.configurator_groups.hosting_item_group));
 		frm.set_query("sla", () => item_query(frm.configurator_groups.sla_item_group));
+		const hours = frm.fields_dict.planned_hours_per_week;
+		if (hours) hours.format_for_input = hours_or_empty;
 	},
 
 	// "Save revision" (#2269): a snapshot of the configuration as it is now, e.g. after a clarification call.
 	refresh(frm) {
+		// the same for users who may only read: there the field shows its formatted value
+		frm.set_df_property("planned_hours_per_week", "formatter", hours_or_empty);
 		if (frm.is_new()) return;
 		add_followup_buttons(frm);
 		if (!frm.perm[0]?.write) return;
@@ -43,6 +47,12 @@ frappe.ui.form.on("Implementation Configuration", {
 		});
 	},
 });
+
+// A number field can't store "not answered": it holds 0. Shown as empty, so "I don't know" doesn't read as
+// "no time at all" (#2542).
+function hours_or_empty(value) {
+	return cint(value) || "";
+}
 
 function item_query(group) {
 	return group ? { filters: { item_group: ["descendants of (inclusive)", group] } } : {};

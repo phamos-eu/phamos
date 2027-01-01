@@ -1,7 +1,13 @@
 {#- After "Send to phamos" (phamos.configurator.submit, #2247). Sent in the configuration's language. -#}
 <p>{{ _("Hello {0},").format(first_name | e) }}</p>
+{#- has_pdf is off when the PDF could not be made: the mail then doesn't promise an attachment. -#}
+{%- if has_pdf %}
 <p>{{ _("Thank you for your configuration. You will find the summary attached as a PDF.") }}</p>
 <p>{{ _("You can also open it online for the next {0} days:").format(days) }}<br>
+{%- else %}
+<p>{{ _("Thank you for your configuration.") }}</p>
+<p>{{ _("You can open the summary online for the next {0} days:").format(days) }}<br>
+{%- endif %}
 	<a href="{{ summary_url | e }}">{{ _("Open your configuration") }}</a></p>
 <p>{{ _("We will look at your configuration and prepare your quotation.") }}
 	{{ _("May we send you a few short follow-up questions for your quotation? If so, please confirm it on the page behind the link above. Without your confirmation we send no further mails.") }}</p>
