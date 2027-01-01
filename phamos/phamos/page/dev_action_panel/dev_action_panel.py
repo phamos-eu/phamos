@@ -22,6 +22,7 @@ from phamos.gitlab_integration.issue_refs import issue_created_during, link_gitl
 from frappe.query_builder import Order
 from frappe.query_builder.functions import Coalesce, Sum, Count, Max
 from pypika import Case
+from phamos.phamos.page.project_action_panel.project_action_panel import only_for_desk_users
 
 
 # ---------------------------------------------------------------------------
@@ -39,6 +40,7 @@ def get_my_issues():
        (e.g. "simon.wanyama" matches "simon.wanyama@phamos.eu").
     3. No match → is_mine = False.
     """
+    only_for_desk_users()
     user = frappe.session.user
 
     user_email = (frappe.db.get_value("User", user, "email") or "").lower()
@@ -272,6 +274,7 @@ def _calc_elapsed_seconds(rows):
 @frappe.whitelist()
 def get_issue_timesheets(gitlab_issue_name):
     """Return all Timesheet Records (non-cancelled) for a given GitLab issue, newest first."""
+    only_for_desk_users()
     records = frappe.get_all(
         "Timesheet Record",
         filters={"gitlab_issue": gitlab_issue_name, "docstatus": ["!=", 2]},
@@ -479,9 +482,20 @@ def _empty_stats():
 # Pause / Resume / Stop
 # ---------------------------------------------------------------------------
 
+def _own_timesheet_record(name):
+    """The Timesheet Record, if it belongs to my Employee (Administrator may act on any). The timer
+    functions save it with ignore_permissions, so nothing else checks whose it is."""
+    doc = frappe.get_doc("Timesheet Record", name)
+    if frappe.session.user != "Administrator":
+        owner = doc.employee and frappe.db.get_value("Employee", doc.employee, "user_id")
+        if owner != frappe.session.user:
+            frappe.throw(_("This timesheet record is not yours."), frappe.PermissionError)
+    return doc
+
+
 @frappe.whitelist()
 def pause_timer(name):
-    doc = frappe.get_doc("Timesheet Record", name)
+    doc = _own_timesheet_record(name)
     now = now_datetime()
     for row in reversed(doc.item):
         if not row.get("to_time"):
@@ -495,7 +509,7 @@ def pause_timer(name):
 
 @frappe.whitelist()
 def resume_timer(name):
-    doc = frappe.get_doc("Timesheet Record", name)
+    doc = _own_timesheet_record(name)
     now = now_datetime()
     for row in reversed(doc.item):
         if not row.get("to_time"):
@@ -513,7 +527,7 @@ def stop_timer(name, result, percent_billable=None, activity_type=None, manual_e
     URLs in Goal / Result are used. Either way child and parent issue are worked out.
     `activity_type` is ignored: the record keeps the fallback from Phamos Settings (#2409); the
     parameter stays so tabs opened before the update still work."""
-    doc = frappe.get_doc("Timesheet Record", name)
+    doc = _own_timesheet_record(name)
     # Checked first: a stop over the time limit is only saved, and submitted later without asking (#2408).
     if not (working_mode or doc.working_mode):
         frappe.throw(_("Please pick a Working Mode."))
@@ -688,6 +702,7 @@ def get_dev_all_projects():
     cancelled assignment does not count. Order: assigned to me first, then the rest; within
     each, last used first (my latest Timesheet Record), then by name.
     """
+    only_for_desk_users()
     user = frappe.session.user
 
     Project = frappe.qb.DocType("Project")
