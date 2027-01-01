@@ -104,7 +104,7 @@
    "label": "Send Weekly Reports Now"
   },
   {
-   "description": "Loads every issue of every project from GitLab, and marks issues as deleted that GitLab no longer returns.<br><b>Why it is dangerous:</b> it can take very long and stop halfway when the server's time limit is reached. With a token that sees fewer issues, existing issues can be marked as deleted by mistake.<br><b>Use it</b> only when issues are missing. The same sync runs every night in the background.",
+   "description": "Loads every issue of every project from GitLab, and marks issues as deleted that GitLab no longer returns.<br><b>Why it is dangerous:</b> it starts a background job for every project and can keep the worker for long jobs busy for a long time. Newsletters wait behind it. With a token that sees fewer issues, existing issues can be marked as deleted by mistake.<br><b>Use it</b> only when issues are missing. The same sync runs every night in the background.",
    "fieldname": "sync_all_issues_section",
    "fieldtype": "Section Break",
    "label": "Sync All Issues"

@@ -252,7 +252,6 @@ def get_all_groups(page=1, per_page=100):
     response.raise_for_status()
     return response.json()
 
-@frappe.whitelist()
 def sync_gitlab_labels():
     frappe.has_permission("GitLab Settings", "write", throw=True)
     settings = frappe.get_single("GitLab Settings")
@@ -1008,10 +1007,10 @@ _ISSUE_COMPARED_FIELDS = [
 _PROJECT_SYNC_FIELDS = ["name", "project_id", "title", "namespace", "last_synced"]
 
 
-@frappe.whitelist()
 def sync_all_issues(full=True):
     """Issues of every GitLab Project, one project after the other. The 2-hourly run passes
-    full=False; the "Sync All Issues" button in GitLab Settings keeps the full sync."""
+    full=False. Not whitelisted on purpose: it takes longer than a page request may (#2585), the
+    "Sync All Issues" button starts sync_all_issues_background."""
     frappe.has_permission("GitLab Settings", "write", throw=True)
     full = cint(full)
     for project in frappe.get_all("GitLab Project", fields=_PROJECT_SYNC_FIELDS):
@@ -1029,7 +1028,7 @@ def sync_all_issues(full=True):
 
 
 def sync_project_issues_job(project_name, full=True):
-    """One project's issues as a job of its own, queued by the nightly full sync."""
+    """One project's issues as a job of its own, queued by _queue_issue_syncs."""
     project = frappe.db.get_value("GitLab Project", project_name, _PROJECT_SYNC_FIELDS, as_dict=True)
     if not project:
         return
@@ -1043,6 +1042,59 @@ def sync_project_issues_job(project_name, full=True):
             title="GitLab Project Sync Error",
             message=f"Project: {project.title}\n{frappe.get_traceback()}",
         )
+
+
+def _queue_issue_syncs():
+    """The full sync of every project's issues, each as a job of its own (#2451). Returns the
+    number of projects. A project whose job is still waiting or running is not queued again."""
+    projects = frappe.get_all("GitLab Project", pluck="name")
+    for project_name in projects:
+        frappe.enqueue(
+            "phamos.gitlab_integration.gitlab_utils.sync_project_issues_job",
+            queue="long",
+            timeout=_ISSUE_SYNC_TIMEOUT,
+            job_id=f"gitlab_issue_sync_{project_name}",
+            deduplicate=True,
+            project_name=project_name,
+            full=True,
+        )
+    return len(projects)
+
+
+@frappe.whitelist()
+def sync_all_issues_background():
+    """The "Sync All Issues" button in GitLab Settings."""
+    frappe.has_permission("GitLab Settings", "write", throw=True)
+    return {
+        "status": "queued",
+        "message": _("The issues of {0} projects are synced in the background.").format(_queue_issue_syncs()),
+    }
+
+
+def _queue_sync(method, job_id):
+    frappe.enqueue(
+        f"phamos.gitlab_integration.gitlab_utils.{method}",
+        queue="long",
+        timeout=_ISSUE_SYNC_TIMEOUT,
+        job_id=job_id,
+        deduplicate=True,
+    )
+
+
+@frappe.whitelist()
+def sync_gitlab_milestones_background():
+    """ "Sync Milestones" in the menu "GitLab Sync"."""
+    frappe.has_permission("GitLab Settings", "write", throw=True)
+    _queue_sync("sync_gitlab_milestones", "gitlab_milestone_sync")
+    return {"status": "queued", "message": _("The milestones are synced in the background.")}
+
+
+@frappe.whitelist()
+def sync_gitlab_labels_background():
+    """ "Sync Labels" in the menu "GitLab Sync"."""
+    frappe.has_permission("GitLab Settings", "write", throw=True)
+    _queue_sync("sync_gitlab_labels", "gitlab_label_sync")
+    return {"status": "queued", "message": _("The labels are synced in the background.")}
 
 
 @frappe.whitelist()
@@ -1063,7 +1115,6 @@ def sync_issues_for_project(project_name):
     return f"Issues synced successfully for {project.title}"
 
 
-@frappe.whitelist()
 def sync_gitlab_milestones():
     frappe.has_permission("GitLab Settings", "write", throw=True)
     projects = frappe.get_all("GitLab Project", fields=["name", "project_id"])
@@ -1213,16 +1264,7 @@ def sync_gitlab_data():
     try:
         sync_projects_only()
         sync_gitlab_milestones()
-        for project_name in frappe.get_all("GitLab Project", pluck="name"):
-            frappe.enqueue(
-                "phamos.gitlab_integration.gitlab_utils.sync_project_issues_job",
-                queue="long",
-                timeout=_ISSUE_SYNC_TIMEOUT,
-                job_id=f"gitlab_issue_sync_{project_name}",
-                deduplicate=True,
-                project_name=project_name,
-                full=True,
-            )
+        _queue_issue_syncs()
         frappe.enqueue(
             "phamos.gitlab_integration.gitlab_utils.sync_gitlab_releases",
             queue="long",

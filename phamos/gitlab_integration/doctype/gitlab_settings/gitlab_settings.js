@@ -8,8 +8,8 @@ const GITLAB_UTILS = "phamos.gitlab_integration.gitlab_utils";
 const GITLAB_SYNC_ACTIONS = {
 	"Sync Groups": "sync_groups_only",
 	"Sync Projects": "sync_projects_only",
-	"Sync Milestones": "sync_gitlab_milestones",
-	"Sync Labels": "sync_gitlab_labels",
+	"Sync Milestones": "sync_gitlab_milestones_background",
+	"Sync Labels": "sync_gitlab_labels_background",
 };
 
 const DANGER_BUTTONS = [
@@ -66,8 +66,10 @@ frappe.ui.form.on("GitLab Settings", {
 		if (has_unsaved_changes(frm)) return;
 		ask_before(
 			__("Sync All Issues"),
-			__("This loads every issue of every project from GitLab. Keep this page open until it is done."),
-			`${GITLAB_UTILS}.sync_all_issues`
+			__(
+				"This loads every issue of every project from GitLab, in the background. Newsletters and other long jobs may have to wait until it is done."
+			),
+			`${GITLAB_UTILS}.sync_all_issues_background`
 		);
 	},
 
