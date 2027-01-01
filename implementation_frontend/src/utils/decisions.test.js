@@ -40,6 +40,8 @@ describe("values", () => {
 	it("formats dates, levels, lists and empty values", () => {
 		expect(formatValue("target_date", "2027-02-19")).toBe("19 Feb 2027")
 		expect(formatValue("target_level", 4)).toBe("L4")
+		expect(formatValue("estimate_to", 60)).toBe("60 h")
+		expect(formatValue("estimate_to", 0)).toBe("—")
 		expect(formatValue("ranking", ["F-2", "F-1"])).toBe("F-2, F-1")
 		expect(formatValue("priority", null)).toBe("—")
 		expect(formatValue("priority", "High")).toBe("High")

@@ -39,6 +39,9 @@
 				<p v-if="!data.chapters.length && !data.others.length" class="rounded-lg border border-dashed border-outline-gray-2 px-3 py-3 text-sm text-ink-gray-5">
 					{{ __("No chapters or milestones yet.") }}
 				</p>
+				<p v-if="data.hours.total" class="px-1 text-sm tabular-nums text-ink-gray-7">
+					{{ __("{0} h spent in total, {1} h of them not attributable to a chapter.", [formatHours(data.hours.total), formatHours(data.hours.not_attributable)]) }}
+				</p>
 				<section v-for="(chapter, index) in data.chapters" :key="chapter.name" class="rounded-lg border border-outline-gray-2 bg-surface-white" :aria-label="chapter.title">
 					<header class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5">
 						<h2 class="text-sm font-semibold text-ink-gray-9">
@@ -46,6 +49,7 @@
 						</h2>
 						<StatusBadge :status="chapter.status" />
 						<span class="text-xs tabular-nums text-ink-gray-6">{{ formatDate(chapter.planned_start) }} – {{ formatDate(chapter.target_date) }}</span>
+						<HoursNote v-if="chapter.estimate_to || chapter.hours_spent" class="text-xs" :of="chapter" />
 						<span class="ml-auto" />
 						<OrderNote
 							v-if="chapter.open && openMilestones(chapter).length > 1"
@@ -79,6 +83,7 @@ import { computed, ref, watch } from "vue"
 import dayjs from "dayjs"
 import { Button, FeatherIcon, call } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
+import HoursNote from "../components/HoursNote.vue"
 import MethodNote from "../components/MethodNote.vue"
 import MilestoneTable from "../components/MilestoneTable.vue"
 import OrderNote from "../components/OrderNote.vue"
@@ -86,6 +91,7 @@ import RankDialog from "../components/RankDialog.vue"
 import StatusBadge from "../components/StatusBadge.vue"
 import spaConfig from "../config"
 import { scope } from "../scopeStore.js"
+import { formatHours } from "../utils/hours.js"
 import { lastSynced, totals } from "../utils/milestones.js"
 
 const props = defineProps({ implementation: { type: String, required: true } })
@@ -126,6 +132,7 @@ const note = {
 		__("Each chapter is worked through its GitLab milestones. Here you see how many of their issues are open and closed."),
 		__("A milestone belongs to one chapter. Its issues are opened, moved and closed in GitLab; this page only shows them."),
 		__("If a lower place means a chapter misses its target date, propose a new date on the Roadmap. Earlier orders are on the Decisions page."),
+		__("Hours come from all timesheets of the implementation, billable or not. They count for a chapter when the timesheet names a GitLab issue in one of its milestones; an issue without a milestone counts for its parent's. All other hours are not attributable to a chapter."),
 		__("Milestones of the implementation's GitLab projects that no chapter lists are at the end, under \"Not in a chapter\"."),
 	],
 }

@@ -2,6 +2,8 @@
 // get_roadmap (#2033) into RoadmapGantt rows (#2034), the viewer's remembered settings, the
 // redirect of the old Planning page, and proposing a chapter's dates or level (#2243).
 
+import { estimateToPropose } from "./hours.js"
+
 export const ZOOMS = ["week", "month", "quarter"]
 export const PREFS_KEY = "implementation-cockpit-roadmap"
 const DEFAULT_PREFS = { zoom: "month", showBaseline: false }
@@ -73,7 +75,7 @@ export function proposalDates(bar) {
 /**
  * What the proposal dialog sends: one proposal per change type, with only the values that differ
  * from the chapter's. A type with an open proposal is left out (one open per record and type,
- * #2219 decision 7). Dates as "YYYY-MM-DD", the level as a number.
+ * #2219 decision 7). Dates as "YYYY-MM-DD", the level as a number, the estimate as both figures.
  */
 export function proposalsToSend(bar, form) {
 	const out = []
@@ -85,6 +87,8 @@ export function proposalsToSend(bar, form) {
 	if (level && level !== Number(bar.target_level) && !openProposal(bar, "Target level")) {
 		out.push({ change_type: "Target level", values: { target_level: level } })
 	}
+	const estimate = estimateToPropose(bar, form).values
+	if (estimate && !openProposal(bar, "Estimate")) out.push({ change_type: "Estimate", values: estimate })
 	return out
 }
 

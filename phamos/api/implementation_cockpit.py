@@ -19,7 +19,7 @@ import json
 import frappe
 from frappe import _
 from frappe.query_builder import Order
-from frappe.query_builder.functions import Count, Sum
+from frappe.query_builder.functions import Coalesce, Count, NullIf, Sum
 from frappe.utils import add_days, add_months, cint, flt, formatdate, getdate, now_datetime, today
 from frappe.utils.html_utils import sanitize_html
 
@@ -1062,6 +1062,8 @@ ROADMAP_CHAPTER_FIELDS = (
 	"target_date",
 	"current_level",
 	"target_level",
+	"estimate_from",
+	"estimate_to",
 )
 
 
@@ -1251,6 +1253,8 @@ def get_roadmap(implementation):
 	chapter_names = {c.name for c in chapters}
 	depends_on = _chapter_dependencies(chapter_names)
 	path = critical_path(_path_rows(chapters, depends_on))["items"]
+	listed = _chapter_milestones(chapter_names)
+	hours = _hours_by_milestone(implementation)[1]
 
 	baseline, baseline_chapters, baseline_features = _baseline_rows(implementation)
 	side = side_of(implementation)
@@ -1279,6 +1283,8 @@ def get_roadmap(implementation):
 			"start_level": (cint(then.current_level) or None) if then else None,
 			"current_level": cint(chapter.current_level) or None,
 			"target_level": cint(chapter.target_level) or None,
+			**_estimate(chapter),
+			"hours_spent": _chapter_hours(listed.get(chapter.name, []), hours),
 			"done": done,
 			"critical": False if done else on_path.get("critical"),
 			"slack_days": None if done else on_path.get("slack_days"),
@@ -1398,6 +1404,66 @@ def get_roadmap(implementation):
 MILESTONE_FIELDS = ("name", "title", "state", "start_date", "due_date", "web_url", "gitlab_project")
 
 
+def _chapter_milestones(chapters):
+	"""{chapter: [its GitLab milestone rows with their estimates]}, in the order of the chapter's list."""
+	listed = {}
+	for row in frappe.get_all(
+		"Implementation Chapter Milestone",
+		filters={"parent": ["in", list(chapters) or [""]], "parenttype": "Implementation Chapter"},
+		fields=["parent", "gitlab_milestone", "estimate_from", "estimate_to"],
+		order_by="idx asc",
+	):
+		listed.setdefault(row.parent, []).append(row)
+	return listed
+
+
+def _estimate(row):
+	"""The from-to estimate in hours of a chapter or of a milestone on it (#2553); None without one."""
+	return {"estimate_from": flt(row.estimate_from) or None, "estimate_to": flt(row.estimate_to) or None}
+
+
+def _hours_by_milestone(implementation):
+	"""(all hours, {milestone: hours}) from the Implementation's timesheets (#2553), billable or not
+	and drafts included, as the Timesheets page counts them.
+
+	A timesheet counts for the milestone of the GitLab issue on its Timesheet Record; an issue
+	without a milestone counts for its parent's. The record keeps an issue without a parent in
+	gitlab_parent_issue (issue_refs.py).
+	"""
+	base = _timesheet_query(implementation)
+	if not base:
+		return 0.0, {}
+	query, ts = base
+	total = flt(query.select(Sum(ts.total_hours)).run()[0][0])
+
+	query, ts = _timesheet_query(implementation)
+	record = frappe.qb.DocType("Timesheet Record")
+	issue = frappe.qb.DocType("GitLab Issue")
+	parent = frappe.qb.DocType("GitLab Issue").as_("parent_issue")
+	rows = (
+		query.join(record)
+		.on((record.timesheet == ts.name) & (record.docstatus == 1))
+		.join(issue)
+		.on(issue.name == Coalesce(NullIf(record.gitlab_issue, ""), record.gitlab_parent_issue))
+		.left_join(parent)
+		.on(parent.name == issue.parent_issue)
+		.select(
+			ts.name,
+			ts.total_hours,
+			Coalesce(NullIf(issue.gitlab_milestone, ""), parent.gitlab_milestone).as_("milestone"),
+		)
+	).run(as_dict=True)
+	hours = {}
+	# a record makes one timesheet; keyed by it, two records on one could not count it twice
+	for row in {row.name: row for row in rows if row.milestone}.values():
+		hours[row.milestone] = hours.get(row.milestone, 0.0) + flt(row.total_hours)
+	return total, hours
+
+
+def _chapter_hours(milestone_rows, hours):
+	return round(sum(hours.get(row.gitlab_milestone, 0.0) for row in milestone_rows), 2)
+
+
 def _issue_counts(milestones, internal):
 	"""{milestone: {"open": n, "closed": n}} from the synced GitLab issues.
 
@@ -1431,6 +1497,9 @@ def get_milestones(implementation):
 	Customers get neither Draft nor Cancelled chapters, nor the milestones on them, and only
 	milestones of GitLab projects linked to this Implementation: a chapter may list a milestone of
 	any project, such as one of phamos' own apps, which the customer may not know about.
+
+	Each chapter has its estimate and the hours spent on its milestones (#2553), the same figures
+	for both sides. The split by milestone is phamos' own planning: staff only.
 	"""
 	_require_implementation(implementation)
 
@@ -1438,18 +1507,14 @@ def get_milestones(implementation):
 	chapters = frappe.get_all(
 		"Implementation Chapter",
 		filters={"implementation": implementation},
-		fields=["name", "chapter_title", "status", "planned_start", "target_date"],
+		fields=["name", "chapter_title", "status", "planned_start", "target_date", "estimate_from", "estimate_to"],
 		order_by="planned_start asc, creation asc",
 	)
-	listed = {}
-	for row in frappe.get_all(
-		"Implementation Chapter Milestone",
-		filters={"parent": ["in", [c.name for c in chapters] or [""]], "parenttype": "Implementation Chapter"},
-		fields=["parent", "gitlab_milestone"],
-		order_by="idx asc",
-	):
-		listed.setdefault(row.parent, []).append(row.gitlab_milestone)
+	rows_of = _chapter_milestones([c.name for c in chapters])
+	listed = {chapter: [row.gitlab_milestone for row in rows] for chapter, rows in rows_of.items()}
+	estimates = {row.gitlab_milestone: _estimate(row) for rows in rows_of.values() for row in rows}
 	in_a_chapter = {name for names in listed.values() for name in names}
+	total_hours, hours = _hours_by_milestone(implementation)
 	orders = latest_orders(implementation)
 	open_proposals = set(
 		frappe.get_all(
@@ -1507,6 +1572,14 @@ def get_milestones(implementation):
 			"closed": count["closed"],
 			# staff see why a customer doesn't get this milestone
 			"hidden_from_customer": m.gitlab_project not in linked_projects,
+			**(
+				{
+					**estimates.get(name, {"estimate_from": None, "estimate_to": None}),
+					"hours_spent": round(hours.get(name, 0.0), 2),
+				}
+				if internal
+				else {}
+			),
 		}
 
 	by_name = {c.name: c for c in chapters}
@@ -1524,6 +1597,8 @@ def get_milestones(implementation):
 			"target_date": c.target_date,
 			"open": c.status in RANKED_CHAPTER_STATUSES,
 			"order": order_info("Implementation Chapter", c.name),
+			**_estimate(c),
+			"hours_spent": _chapter_hours(rows_of.get(c.name, []), hours),
 			"milestones": [
 				milestone_row(name)
 				for name in ranked(
@@ -1543,6 +1618,11 @@ def get_milestones(implementation):
 	return {
 		"side": side_of(implementation),
 		"order": order_info("Implementation", implementation),
+		# what the chapters shown don't account for: no issue, or an issue outside their milestones
+		"hours": {
+			"total": round(total_hours, 2),
+			"not_attributable": round(total_hours - sum(c["hours_spent"] for c in shown), 2),
+		},
 		# for phamos to name the meeting an order was decided in; get_list: only what they may read
 		"meetings": [
 			{"name": m.name, "label": f"{_(m.meeting_type)}, {formatdate(m.meeting_date)}"}

@@ -4529,7 +4529,6 @@ One person on the side,Eine Person nebenbei
 More than 50,Mehr als 50
 Confirm,Bestätigen
 Required: the other side reads it before deciding.,"Pflichtfeld: Die andere Seite liest ihn, bevor sie entscheidet."
-The dates are proposed; the target level was not: {0},"Die Termine sind vorgeschlagen, das Ziel-Level nicht: {0}"
 "A dashed outline shows the dates someone proposed for a chapter, and “proposed” marks a chapter with an open proposal. Open the chapter to agree or reject it.","Ein gestrichelter Rahmen zeigt die für ein Kapitel vorgeschlagenen Termine, „vorgeschlagen“ markiert ein Kapitel mit offenem Vorschlag. Öffnen Sie das Kapitel, um zuzustimmen oder abzulehnen."
 Which direction?,In welche Richtung?
 Out of ERPNext only,Nur aus ERPNext heraus
@@ -5718,6 +5717,31 @@ Rank,Reihenfolge
 "When two need the same people in a week, the higher one gets them first. Both can run in parallel, and no dates move.","Brauchen zwei in einer Woche dieselben Personen, hat das höhere Vorrang. Beide können parallel laufen, und Termine verschieben sich nicht."
 "If a lower place means a chapter misses its target date, propose a new date on the Roadmap. Earlier orders are on the Decisions page.","Verpasst ein Kapitel durch einen niedrigeren Platz seinen Zieltermin, schlagen Sie auf der Roadmap einen neuen Termin vor. Frühere Reihenfolgen finden Sie auf der Seite „Entscheidungen“."
 Decided in meeting (optional),Entschieden im Meeting (optional)
+Estimate,Schätzung
+Estimate From,Schätzung von
+Estimate To,Schätzung bis
+Estimate from (hours),Schätzung von (Stunden)
+Estimate to (hours),Schätzung bis (Stunden)
+Hours,Stunden
+Hours spent,Geleistete Stunden
+{0} h of {1},{0} h von {1}
+{0} h spent,{0} h geleistet
+No estimate yet,Noch keine Schätzung
+More hours spent than the upper figure of the estimate,Mehr Stunden geleistet als die Obergrenze der Schätzung
+"Hours spent, and their share of the upper figure of the estimate",Geleistete Stunden und ihr Anteil an der Obergrenze der Schätzung
+Only phamos sees the hours per milestone.,Die Stunden je Meilenstein sieht nur phamos.
+"{0} h spent in total, {1} h of them not attributable to a chapter.","Insgesamt {0} h geleistet, davon {1} h keinem Kapitel zuzuordnen."
+"Hours come from all timesheets of the implementation, billable or not. They count for a chapter when the timesheet names a GitLab issue in one of its milestones; an issue without a milestone counts for its parent's. All other hours are not attributable to a chapter.","Die Stunden stammen aus allen Zeiterfassungen der Implementierung, abrechenbar oder nicht. Sie zählen für ein Kapitel, wenn die Zeiterfassung ein GitLab-Issue aus einem seiner Meilensteine nennt; ein Issue ohne Meilenstein zählt zum Meilenstein des übergeordneten Issues. Alle anderen Stunden sind keinem Kapitel zuzuordnen."
+An estimate proposal is open; decide on it first.,Ein Vorschlag zur Schätzung ist offen; entscheiden Sie zuerst darüber.
+Enter the upper figure of the estimate.,Geben Sie die Obergrenze der Schätzung ein.
+Estimate To must not be lower than Estimate From.,Die Schätzung bis darf nicht niedriger sein als die Schätzung von.
+GitLab Milestone {0}: To (h) must not be lower than From (h).,GitLab-Meilenstein {0}: Bis (h) darf nicht niedriger sein als Von (h).
+From (h),Von (h)
+To (h),Bis (h)
+Only a part was proposed. Not proposed: {0},Nur ein Teil wurde vorgeschlagen. Nicht vorgeschlagen: {0}
+"Lower figure of the estimate for this chapter, in hours.","Untergrenze der Schätzung für dieses Kapitel, in Stunden."
+"Lower figure of the estimate for this milestone, in hours.","Untergrenze der Schätzung für diesen Meilenstein, in Stunden."
+"Upper figure, in hours. People set it; it is not summed up from issues.","Obergrenze, in Stunden. Sie wird von Hand gesetzt und nicht aus Issues summiert."
 Data Protection System,System oder Empfänger
 Data Protection Category System,System einer Datenart
 System or Receiver,System oder Empfänger
