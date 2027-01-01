@@ -325,7 +325,7 @@ def _stakeholder_pages(lang, published_only=True):
 def _years_between(start, end=None):
 	if not start:
 		return None
-	start, end = getdate(start), getdate(end) if end else date.today()
+	start, end = getdate(start), getdate(end or None)
 	return max(0, int((end - start).days // 365.25))
 
 
@@ -366,7 +366,7 @@ def _experience_years(since, until=None):
 	up to today, for alumni up to their leaving date. None without a start year."""
 	if not since:
 		return None
-	return max(0, getdate(until or date.today()).year - since)
+	return max(0, getdate(until or None).year - since)
 
 
 # --- loaders --------------------------------------------------------------------------------------

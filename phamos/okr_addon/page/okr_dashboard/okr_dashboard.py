@@ -567,10 +567,6 @@ def get_child_objectives_by_kra(kra_name):
     
     return children
 
-def get_okrs_by_kra(kra_name):
-    """Get all OKRs linked to a specific KR (alias for backward compatibility)"""
-    return get_child_objectives_by_kra(kra_name)
-
 def count_risk_factors(okr):
     """Count risk factors for an OKR"""
     risk_count = 0

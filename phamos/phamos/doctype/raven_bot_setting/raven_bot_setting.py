@@ -1,7 +1,6 @@
 # Copyright (c) 2026, phamos.eu and contributors
 # For license information, please see license.txt
 
-import frappe
 from frappe.model.document import Document
 
 
@@ -30,10 +29,3 @@ class RavenBotSetting(Document):
 				"response_message": response,
 				"is_enabled": 1,
 			})
-
-
-def ensure_default_bot_options():
-	"""Repair a setting created when only some default option rows existed."""
-	settings = frappe.get_single("Raven Bot Setting")
-	settings.save(ignore_permissions=True)
-	return [row.option_key for row in settings.get("table_npdu", [])]

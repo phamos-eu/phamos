@@ -133,10 +133,11 @@ def _new_channel(people):
 	ascii_title = unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode()
 	base = re.sub(r"[^a-z0-9]+", "-", ascii_title.lower())[:60].strip("-") or "chat"
 	slug, number = base, 1
-	# Raven's record name is "<workspace>-<name>"; a renamed channel can still hold it.
+	# Raven's record name is "<workspace>-<name>", lower case with dashes; a renamed channel can still hold it.
+	prefix = workspace.lower().replace(" ", "-")
 	while frappe.db.exists(
 		"Raven Channel", {"channel_name": slug, "workspace": workspace}
-	) or frappe.db.exists("Raven Channel", f"{workspace}-{slug}"):
+	) or frappe.db.exists("Raven Channel", f"{prefix}-{slug}"):
 		number += 1
 		slug = f"{base}-{number}"
 	channel = frappe.get_doc(

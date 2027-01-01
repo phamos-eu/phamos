@@ -25,15 +25,28 @@ def ensure_company():
 	return company
 
 
+def _ticket_item_group():
+	"""A group of its own: ERPNext's test groups carry Item Tax Templates, which would replace the event's."""
+	name = "Event Tickets (Test)"
+	if not frappe.db.exists("Item Group", name):
+		frappe.get_doc({"doctype": "Item Group", "item_group_name": name, "is_group": 0,
+			"parent_item_group": "All Item Groups"}).insert(ignore_permissions=True)
+	return name
+
+
 def make_ticket_item(rate=100):
 	if not frappe.db.exists("Item", TICKET_ITEM):
 		frappe.get_doc({"doctype": "Item", "item_code": TICKET_ITEM, "item_name": "Event Ticket",
-			"item_group": frappe.db.get_value("Item Group", {"is_group": 0}) or "All Item Groups",
+			"item_group": _ticket_item_group(),
 			"stock_uom": "Nos", "is_stock_item": 0, "include_item_in_manufacturing": 0}).insert(ignore_permissions=True)
+	else:
+		frappe.db.set_value("Item", TICKET_ITEM, "item_group", _ticket_item_group())
 	price_list = frappe.db.get_single_value("Selling Settings", "selling_price_list") or "Standard Selling"
 	if not frappe.db.exists("Price List", price_list):
-		frappe.get_doc({"doctype": "Price List", "price_list_name": price_list, "selling": 1,
+		frappe.get_doc({"doctype": "Price List", "price_list_name": price_list, "enabled": 1, "selling": 1,
 			"currency": "EUR"}).insert(ignore_permissions=True)
+	elif not frappe.db.get_value("Price List", price_list, "enabled"):  # switched off by another test
+		frappe.db.set_value("Price List", price_list, {"enabled": 1, "selling": 1})
 	if not frappe.db.exists("Item Price", {"item_code": TICKET_ITEM, "price_list": price_list}):
 		frappe.get_doc({"doctype": "Item Price", "item_code": TICKET_ITEM, "price_list": price_list,
 			"price_list_rate": rate}).insert(ignore_permissions=True)
