@@ -1,5 +1,6 @@
 import frappe
 
+from phamos.access import only_for_desk_users
 from phamos.phamos.team_capacity_utils import get_period_leave_hours
 from frappe.query_builder import DocType
 from frappe.query_builder.functions import Sum, Avg, Count
@@ -8,6 +9,7 @@ from datetime import datetime, timedelta, date
 
 @frappe.whitelist()
 def get_team_capacity(filters=None):
+    only_for_desk_users()
     if isinstance(filters, str):
         filters = frappe.parse_json(filters)
     filters = filters or {}
@@ -311,6 +313,7 @@ def shift_period(start, end, comparison_type):
 
 @frappe.whitelist()
 def get_all_teams(txt="", **kwargs):
+    only_for_desk_users()
     Team = DocType("Team")
     result = (
         frappe.qb.from_(Team)

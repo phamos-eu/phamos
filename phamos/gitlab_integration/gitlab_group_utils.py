@@ -200,6 +200,7 @@ def create_gitlab_project(project_name, group_id, customer_doc=None):
 def create_gitlab_group_for_customer(customer_name, gitlab_group_name=None):
     if not customer_name:
         frappe.throw("Customer name is required")
+    frappe.has_permission("Customer", "write", doc=customer_name, throw=True)
 
     gitlab_group_name = gitlab_group_name or customer_name
 
@@ -255,6 +256,7 @@ def create_gitlab_group_for_customer(customer_name, gitlab_group_name=None):
 def create_gitlab_project_for_implementation(implementation_name, gitlab_project_name=None):
     if not implementation_name:
         frappe.throw("Implementation name is required")
+    frappe.has_permission("Implementation", "write", doc=implementation_name, throw=True)
 
     gitlab_project_name = gitlab_project_name or implementation_name
 

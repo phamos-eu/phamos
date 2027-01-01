@@ -54,6 +54,7 @@ def _get_daily_image_file_url(settings, quote):
 @frappe.whitelist()
 def create_raven_thread():
 	"""Create the daily good-morning thread in Raven (weekday scheduler)."""
+	frappe.has_permission("phamos Settings", "write", throw=True)  # the scheduler runs as Administrator
 	_validate_raven_installed()
 
 	settings = _get_settings()
@@ -202,6 +203,7 @@ def _create_raven_thread(settings, today_date, post_image_sync=False):
 @frappe.whitelist()
 def test_raven_thread():
 	"""Manually trigger the Raven daily thread (ignores last-run date)."""
+	frappe.has_permission("phamos Settings", "write", throw=True)
 	_validate_raven_installed()
 	settings = _get_settings()
 

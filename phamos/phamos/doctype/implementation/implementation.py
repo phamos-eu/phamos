@@ -263,7 +263,7 @@ class Implementation(Document):
 		if not self.customer or not self.name:
 			return
 
-		financial_history = get_financial_history(self.name, self.customer) or {}
+		financial_history = financial_history_of(self.name, self.customer) or {}
 		self.sales_order_total_hrs = int(flt(financial_history.get("sales_order_qty")))
 		self.total_hrs_timesheet = flt(financial_history.get("timesheet_hrs"))
 		self.remaining_hrs = flt(financial_history.get("remaining_hrs"))
@@ -516,7 +516,20 @@ class Implementation(Document):
 						
 
 @frappe.whitelist()
-def get_financial_history(name, customer = None):
+def get_financial_history(name, customer=None):
+	_check_may_read(name)
+	return financial_history_of(name, customer)
+
+
+def _check_may_read(name):
+	"""The form also asks for a new Implementation, which is not saved yet: then the DocType decides."""
+	doc = name if name and frappe.db.exists("Implementation", name) else None
+	frappe.has_permission("Implementation", "read", doc=doc, throw=True)
+
+
+def financial_history_of(name, customer=None):
+	"""For server code: no permission check, a Monthly Implementation Summary is saved by people who
+	may not read the Implementation."""
 	if not customer:
 		return {}
 
@@ -662,8 +675,9 @@ def get_sales_order_status_information(name, customer=None):
 
 @frappe.whitelist()
 def get_financial_snapshot(name, customer=None):
+	_check_may_read(name)
 	return {
-		"financial_history": get_financial_history(name=name, customer=customer),
+		"financial_history": financial_history_of(name=name, customer=customer),
 		"sales_order_status_information": get_sales_order_status_information(name=name, customer=customer),
 	}
 
@@ -672,6 +686,8 @@ def get_financial_snapshot(name, customer=None):
 def sync_modules_with_implementation_chapters(name):
 	if not name:
 		return {"added_count": 0, "updated_count": 0}
+	# read, not write: the form calls this on load for everyone who may open it
+	_check_may_read(name)
 
 	existing_chapters = {
 		(chapter or "").strip()
@@ -774,6 +790,8 @@ def sync_modules_with_implementation_chapters(name):
 @frappe.whitelist()
 def recompute_implementation_stats(name):
 	"""Rebuild resource planning from Timesheets and recompute stats fields for one record."""
+	# read, not write: the form calls this on load for everyone who may open it
+	_check_may_read(name)
 	doc = frappe.get_doc("Implementation", name)
 	doc.add_resource_planning()
 
@@ -813,6 +831,7 @@ def recompute_implementation_stats(name):
 
 @frappe.whitelist()
 def get_implementation_rank_overview(name):
+	_check_may_read(name)
 	doc = frappe.get_doc("Implementation", name)
 	doc.add_implementation_stats()
 	doc.add_rank_html()
@@ -828,6 +847,7 @@ def get_implementation_rank_overview(name):
 @frappe.whitelist()
 def recompute_all_implementation_stats(limit=None):
 	"""Backfill stats for all Implementation records (optional limit)."""
+	frappe.has_permission("Implementation", "write", throw=True)
 	limit = int(limit) if limit else None
 	names = frappe.get_all("Implementation", pluck="name", limit=limit)
 	return [recompute_implementation_stats(name) for name in names]
@@ -835,6 +855,7 @@ def recompute_all_implementation_stats(limit=None):
 
 @frappe.whitelist()
 def are_all_projects_closed(implementation_name):
+    _check_may_read(implementation_name)
     linked_projects = frappe.get_all('Project', filters={'custom_implementation': implementation_name}, fields=['status'])
     
     for proj in linked_projects:
@@ -849,6 +870,7 @@ def graphical_representation(customer, name):
 
 @frappe.whitelist()
 def generate_auto_email_reports(docname):
+    frappe.has_permission("Implementation", "write", doc=docname, throw=True)
     # Get Implementation document
     implementation = frappe.get_doc("Implementation", docname)
 
@@ -948,6 +970,7 @@ def generate_auto_email_reports(docname):
 @frappe.whitelist()
 def get_auto_email_reports(user_email: str):
     """Return count of Auto Email Reports where user matches Implementation.user_with_permission."""
+    frappe.has_permission("Implementation", "read", throw=True)
     if not user_email:
         return 0
     return frappe.db.count(
@@ -960,6 +983,7 @@ def get_gitlab_projects_count(implementation: str):
     """Return count of GitLab Projects linked with this Implementation."""
     if not implementation:
         return 0
+    _check_may_read(implementation)
 
     return frappe.db.count(
         "GitLab Project",
@@ -973,6 +997,7 @@ def get_gitlab_issues_count(implementation: str):
     """Return count of GitLab Issues linked via GitLab Projects of this Implementation."""
     if not implementation:
         return 0
+    _check_may_read(implementation)
 
     return frappe.db.count(
         "GitLab Issue",
@@ -989,6 +1014,7 @@ def get_gitlab_milestones_count(implementation: str):
     """Return count of GitLab Milestones linked via GitLab Projects of this Implementation."""
     if not implementation:
         return 0
+    _check_may_read(implementation)
 
     return frappe.db.count(
         "GitLab Milestones",
@@ -1039,6 +1065,8 @@ def _get_escalation_snapshot(implementation, open_date):
 
 @frappe.whitelist()
 def escalate_implementation(implementation_name, reason):
+	# saved with ignore_permissions below; the other statuses go through a normal save of the form
+	frappe.has_permission("Implementation", "write", doc=implementation_name, throw=True)
 	open_date = today()
 
 	# Snapshot before save — today's row still holds the pre-escalation status
@@ -1069,6 +1097,7 @@ def generate_weekly_customer_report(implementation_name, from_date=None, to_date
 
 @frappe.whitelist()
 def get_auto_email_reports_for_users(user_list):
+    frappe.has_permission("Implementation", "read", throw=True)
     if isinstance(user_list, str):
         user_list = [user_list]
 
