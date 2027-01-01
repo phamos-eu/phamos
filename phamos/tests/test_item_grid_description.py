@@ -4,7 +4,7 @@
 """Description column in the item tables (#1858): property setters from phamos.setup.item_grid."""
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.setup import item_grid
 

@@ -8,7 +8,7 @@ from unittest.mock import patch
 from urllib.parse import quote
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.phamos.doctype.implementation_baseline.implementation_baseline import (
 	create_baseline,

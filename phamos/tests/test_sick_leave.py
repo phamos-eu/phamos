@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase, assign_holiday_list
 
 from phamos.api import personal_leave
 from phamos.mailcow_integration.caldav import client
@@ -49,7 +49,7 @@ class TestSickLeave(FrappeTestCase):
 			}
 		).insert(ignore_permissions=True, ignore_if_duplicate=True)
 		for employee in (self.me, self.colleague):
-			frappe.db.set_value("Employee", employee, "holiday_list", holiday_list.name)
+			assign_holiday_list("Employee", employee, holiday_list.name)
 		for leave_type in (SICK, CHILD_SICK, OTHER):
 			if not frappe.db.exists("Leave Type", leave_type):
 				frappe.get_doc({"doctype": "Leave Type", "leave_type_name": leave_type, "is_lwp": 1}).insert(

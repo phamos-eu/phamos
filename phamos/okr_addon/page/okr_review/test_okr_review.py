@@ -4,7 +4,7 @@
 import frappe
 from erpnext.setup.doctype.employee.test_employee import make_employee
 from frappe.permissions import add_permission, update_permission_property
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import add_days, add_months, getdate, nowdate
 
 from phamos.okr_addon.okr_test_setup import (

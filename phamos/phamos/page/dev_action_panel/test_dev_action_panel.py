@@ -6,7 +6,7 @@
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.phamos.doctype.stakeholder_meeting.test_stakeholder_meeting import make_implementation
 from phamos.phamos.doctype.working_mode.test_working_mode import ensure_working_mode

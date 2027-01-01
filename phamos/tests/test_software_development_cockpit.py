@@ -4,7 +4,7 @@
 """The Software Development cockpit (#1462) is wired like the other department cockpits."""
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.api import human_resources_spa
 from phamos.api import software_development_spa as sd

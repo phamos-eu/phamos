@@ -6,7 +6,7 @@
 import unittest
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import add_days, add_months, getdate, nowdate
 
 from phamos.api import employment_contracts as api
@@ -17,7 +17,7 @@ from phamos.phamos.doctype.stakeholder_meeting.test_stakeholder_meeting import m
 class TestEmploymentContractsApi(FrappeTestCase):
 	def setUp(self):
 		frappe.set_user("Administrator")
-		self.company = frappe.db.get_value("Company", {}, "name")
+		self.company = (frappe.defaults.get_global_default("company") or frappe.db.get_value("Company", {}, "name"))
 		if not self.company:
 			raise unittest.SkipTest("needs a company")
 		self.employee = self.make_employee("Cockpit", "Tester")

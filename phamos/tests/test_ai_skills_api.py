@@ -4,7 +4,7 @@
 """The cockpit API for AI skills: list, edit, dry run, run history."""
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.api import ai_skills
 from phamos.setup.accounting_receipt import ACCOUNTING_AGENT, ensure_accounting_receipt_setup

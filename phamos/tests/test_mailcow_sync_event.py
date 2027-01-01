@@ -11,7 +11,7 @@ from unittest.mock import MagicMock, patch
 
 import frappe
 import requests
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.mailcow_integration.caldav import client
 from phamos.mailcow_integration.caldav import sync_event

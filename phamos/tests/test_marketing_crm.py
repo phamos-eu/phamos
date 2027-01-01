@@ -1,7 +1,7 @@
 """CRM resolution for attendees. bench --site <site> run-tests --module phamos.tests.test_marketing_crm"""
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.marketing import crm
 from phamos.tests.marketing_fixtures import ensure_company, make_attendee, make_customer, make_event

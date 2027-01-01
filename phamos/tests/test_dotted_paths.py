@@ -23,7 +23,7 @@ from functools import cache
 from pathlib import Path
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 APP = "phamos"
 DOTTED_PATH_RE = re.compile(r"^phamos(?:\.[A-Za-z_][A-Za-z0-9_]*){2,}$")

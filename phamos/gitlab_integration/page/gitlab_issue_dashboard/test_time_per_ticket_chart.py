@@ -1,5 +1,5 @@
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import now
 
 from phamos.gitlab_integration.page.gitlab_issue_dashboard.time_per_ticket_chart import (

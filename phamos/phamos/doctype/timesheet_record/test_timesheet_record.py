@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 import frappe
 import pytz
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import now_datetime
 
 from phamos.phamos.doctype.working_mode.test_working_mode import ensure_working_mode
@@ -243,6 +243,7 @@ class TestDapStartProjectTimer(FrappeTestCase):
 			"Timesheet Record",
 			filters={"employee": "EMP-001", "docstatus": 0},
 			fields=["name"],
+			order_by="modified desc",
 			limit=3,
 		)
 		new_doc.assert_called_once_with("Timesheet Record")
@@ -284,6 +285,7 @@ class TestDapStartProjectTimer(FrappeTestCase):
 			"Timesheet Record",
 			filters={"employee": "EMP-001", "docstatus": 0},
 			fields=["name"],
+			order_by="modified desc",
 			limit=3,
 		)
 

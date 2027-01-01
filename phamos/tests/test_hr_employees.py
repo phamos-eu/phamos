@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase, assign_holiday_list
 from frappe.utils import add_days, getdate, nowdate
 
 from phamos.api import hr_employees
@@ -65,8 +65,9 @@ class HrEmployeesFixture(FrappeTestCase):
 			frappe.db.set_value(
 				"Employee",
 				employee,
-				{"holiday_list": holiday_list.name, "date_of_joining": "2020-01-01", "date_of_birth": "1990-05-17"},
+				{"date_of_joining": "2020-01-01", "date_of_birth": "1990-05-17"},
 			)
+			assign_holiday_list("Employee", employee, holiday_list.name)
 		for leave_type, lwp in ((ANNUAL, 0), (SPECIAL, 0), (SICK, 1)):
 			if not frappe.db.exists("Leave Type", leave_type):
 				frappe.get_doc({"doctype": "Leave Type", "leave_type_name": leave_type, "is_lwp": lwp}).insert(
@@ -171,7 +172,8 @@ class TestHrEmployees(HrEmployeesFixture):
 
 	def test_last_next_and_pending_leave_ignore_sick_leave(self):
 		self._leave(self.ben, ANNUAL, self.year_start, self.year_start)
-		self._leave(self.ben, SICK, add_days(self.today, -1), add_days(self.today, -1))
+		sick_day = max(getdate(add_days(self.today, -1)), getdate(add_days(self.year_start, 1)))  # also on 1 and 2 January
+		self._leave(self.ben, SICK, sick_day, sick_day)
 		self._leave(self.ben, SICK, add_days(self.today, 10), add_days(self.today, 10))
 		self._leave(self.ben, SICK, add_days(self.today, 20), add_days(self.today, 20), status="Open")
 		row = self._row(self._list(HR_USER), self.ben)

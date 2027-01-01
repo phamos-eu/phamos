@@ -5,7 +5,7 @@
 
 import frappe
 from frappe.model import no_value_fields
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import today
 
 from phamos.personal_cockpit.idea_delete import delete_idea

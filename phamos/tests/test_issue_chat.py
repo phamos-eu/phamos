@@ -11,7 +11,7 @@ import frappe
 from frappe.desk.form.assign_to import add as add_assignment
 from frappe.desk.form.assign_to import remove as remove_assignment
 from frappe.desk.form.load import get_assignments
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.api import accounting_spa
 from phamos.api import human_resources_spa

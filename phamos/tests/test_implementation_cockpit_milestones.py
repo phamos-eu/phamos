@@ -6,7 +6,7 @@
 import random
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.api.implementation_cockpit import get_milestones
 from phamos.phamos.doctype.implementation_change.test_implementation_change import (

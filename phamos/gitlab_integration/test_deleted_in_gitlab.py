@@ -1,7 +1,7 @@
 from datetime import date
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import now
 
 from phamos.gitlab_integration.gitlab_utils import mark_issues_deleted_in_gitlab

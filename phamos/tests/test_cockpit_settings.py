@@ -8,7 +8,7 @@ import json
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.cockpits.settings import COCKPITS, GLOW_EDGES, NEUTRAL_THEME_COLOR, cockpit_window
 from phamos.patches.v1_0 import move_cockpit_settings as move

@@ -5,7 +5,7 @@
 
 from datetime import date
 
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import add_days, getdate, today
 
 from phamos.phamos.doctype.implementation.implementation import compute_next_review_due

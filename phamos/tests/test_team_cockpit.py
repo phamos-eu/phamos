@@ -4,8 +4,10 @@
 """The Team Cockpit (#1955): wired like the department cockpits, but scoped to the session user's
 active Team, which the server resolves from their membership."""
 
+from unittest.mock import patch
+
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import add_days, today
 
 from phamos.api import software_development_spa
@@ -64,7 +66,7 @@ def _make_employee(user):
 				"gender": frappe.db.get_value("Gender", {}, "name"),
 				"date_of_birth": "1990-01-01",
 				"date_of_joining": "2020-01-01",
-				"company": frappe.db.get_value("Company", {}, "name"),
+				"company": (frappe.defaults.get_global_default("company") or frappe.db.get_value("Company", {}, "name")),
 				"user_id": user,
 				# no automatic User Permission on the Employee: it would hide records by company
 				"create_user_permission": 0,
@@ -190,18 +192,18 @@ class TestTeamCockpitWiring(FrappeTestCase):
 		phriend_setup.ensure_issue_fields()
 		frappe.clear_cache(doctype="Issue")
 		meta = frappe.get_meta("Issue")
-		section, team, reporter = meta.fields[:3]
+		section, team, implementation, reporter = meta.fields[:4]
 		self.assertEqual(section.fieldname, "custom_implementation_specific")
 		# shown on every Issue, so a team can be set on each of them
 		self.assertFalse(section.depends_on)
 		self.assertEqual(team.fieldname, "custom_team")
+		self.assertFalse(implementation.depends_on)  # also on every Issue (#2112)
 		# Phriend's fields follow and stay hidden on Issues that are no report and have no GitLab issue
-		self.assertEqual(reporter.fieldname, "phriend_reported_by")
+		self.assertEqual((implementation.fieldname, reporter.fieldname), ("custom_implementation", "phriend_reported_by"))
 		for fieldname in (
 			"phriend_reported_by",
 			"phriend_reported_by_name",
 			"phriend_source_system",
-			"custom_implementation",
 			"phriend_gitlab_issues",
 			"phriend_col",
 			"phriend_screenshot_preview",
@@ -320,8 +322,6 @@ class TestTeamScope(TeamCockpitTestCase):
 		self.assertNotIn(issue.name, {row["name"] for row in tc.get_issues()["items"]})
 
 		# stands in for Project.custom_implementation -> Implementation.team
-		from unittest.mock import patch
-
 		with patch("phamos.cockpits.teams.team_projects", return_value=[project.name]):
 			self.assertIn(issue.name, {row["name"] for row in tc.get_issues()["items"]})
 			self.assertEqual(tc.get_issue(issue.name)["name"], issue.name)
@@ -423,7 +423,9 @@ class TestCockpitSwitcher(TeamCockpitTestCase):
 
 	def test_only_cockpits_are_offered(self):
 		frappe.set_user("Administrator")
-		routes = {cockpit["route"] for cockpit in spa_boot.user_cockpits()}
+		# that one needs an Implementation to show, which a fresh site has not
+		with patch("phamos.api.implementation_cockpit.check_app_permission", return_value=True):
+			routes = {cockpit["route"] for cockpit in spa_boot.user_cockpits()}
 		self.assertEqual(routes, set(COCKPITS))
 
 

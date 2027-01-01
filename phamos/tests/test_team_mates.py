@@ -10,6 +10,7 @@ import frappe
 
 from phamos.api import team_cockpit
 from phamos.cockpits import team_chat, team_status, teams
+from phamos.tests.compat import assign_holiday_list
 from phamos.tests.test_team_assignment import TEAM_A, TEAM_B, TeamAssignmentTestCase
 
 NOW = datetime(2026, 3, 4, 11, 0)  # a Wednesday
@@ -25,12 +26,21 @@ class TeamMatesTestCase(TeamAssignmentTestCase):
 		self.ben_user = frappe.db.get_value("Employee", self.ben, "user_id")
 		self.cara_user = frappe.db.get_value("Employee", self.cara, "user_id")
 		for employee in (self.anna, self.ben, self.cara):
-			frappe.db.set_value("Employee", employee, "holiday_list", None)
+			assign_holiday_list("Employee", employee, None)
 
 	def checkin(self, employee, log_type, time):
 		doc = frappe.get_doc({"doctype": "Employee Checkin", "employee": employee, "log_type": log_type, "time": time})
 		doc.flags.ignore_validate = True
 		doc.db_insert()
+
+
+def _project():
+	existing = frappe.get_all("Project", limit=1, pluck="name")
+	if existing:
+		return existing[0]
+	return frappe.get_doc(
+		{"doctype": "Project", "project_name": "Team Mates Test", "project_owner": "Administrator"}
+	).insert(ignore_permissions=True).name
 
 
 class TestPresence(TeamMatesTestCase):
@@ -77,7 +87,7 @@ class TestPresence(TeamMatesTestCase):
 				],
 			}
 		).insert(ignore_permissions=True)
-		frappe.db.set_value("Employee", self.anna, "holiday_list", name)
+		assign_holiday_list("Employee", self.anna, name)
 		self.assertEqual(team_status._presence(self.anna, NOW), {"presence": "holiday"})
 		self.assertEqual(team_status._presence(self.anna, datetime(2026, 3, 7, 11, 0)), {"presence": "day_off"})
 		# working on the weekend: checked in wins
@@ -91,7 +101,7 @@ class TestTimerAndFocus(TeamMatesTestCase):
 			{
 				"doctype": "Timesheet Record",
 				"employee": employee,
-				"project": frappe.get_all("Project", limit=1, pluck="name")[0],
+				"project": _project(),
 				"from_time": created,
 				"item": [{"from_time": f, "to_time": t} for f, t in rows],
 			}

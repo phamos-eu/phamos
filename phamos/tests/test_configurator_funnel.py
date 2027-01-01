@@ -5,7 +5,7 @@ bench --site <site> run-tests --app phamos --module phamos.tests.test_configurat
 
 import frappe
 from frappe.desk.query_report import run
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import add_days, nowdate
 
 from phamos.api.sales_configurator import get_configurator_funnel

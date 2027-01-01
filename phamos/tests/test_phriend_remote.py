@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import frappe
 import requests
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import get_url
 from frappe.utils.password import set_encrypted_password
 

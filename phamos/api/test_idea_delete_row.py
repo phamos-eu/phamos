@@ -6,7 +6,7 @@
 import os
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 
 def frontend_source(*parts):

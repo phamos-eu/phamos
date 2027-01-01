@@ -5,7 +5,7 @@
 the pause after a stop before the chat and the call open."""
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.api import ophice
 from phamos.patches.v1_0 import set_ophice_encounter_delay_default as patch

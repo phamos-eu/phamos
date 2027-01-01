@@ -11,7 +11,7 @@ leave the server.
 import unittest.mock
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.api import implementation_cockpit as ic
 

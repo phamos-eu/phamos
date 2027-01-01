@@ -4,7 +4,7 @@ bench --site <site> run-tests --app phamos --module phamos.tests.test_implementa
 """
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 PREFIX = "_Test Proc "
 NOBODY = "implementation-process-nobody@example.com"

@@ -6,7 +6,7 @@ bench --site <site> run-tests --module phamos.tests.test_event_desk_permissions
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import nowdate
 
 from phamos.marketing import api, billing

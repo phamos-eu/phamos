@@ -8,7 +8,7 @@ replaces their translation of the same source string everywhere, not only on
 phamos's own pages.
 """
 
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.translate import get_translations_from_apps
 
 

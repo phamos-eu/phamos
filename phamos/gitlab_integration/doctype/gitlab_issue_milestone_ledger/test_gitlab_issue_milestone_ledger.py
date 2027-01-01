@@ -5,7 +5,7 @@ from datetime import datetime
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.gitlab_integration import gitlab_utils, milestone_ledger
 from phamos.gitlab_integration.milestone_ledger import _build_milestone_intervals, milestone_ledger_needs_sync

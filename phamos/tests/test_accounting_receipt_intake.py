@@ -8,7 +8,7 @@ from email.message import EmailMessage
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from pypdf import PdfReader, PdfWriter
 
 from phamos.accounting import intake

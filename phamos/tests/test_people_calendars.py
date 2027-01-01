@@ -280,5 +280,5 @@ class TestPeopleCalendars(CalendarCase):
 				"holidays": rows,
 			}
 		).insert(ignore_permissions=True)
-		with patch.object(people, "_holiday_list", lambda _employee: holidays.name):
+		with patch.object(people, "employee_lists", return_value=[holidays.name]):
 			self.assertEqual(people._days_off([ANNA, BEN], getdate(MONDAY), getdate(SUNDAY)), ["2026-12-08"])

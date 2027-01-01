@@ -11,7 +11,7 @@ from copy import deepcopy
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.bookstack_integration import selection, sync
 from phamos.bookstack_integration.api_client import BookstackAPIError
@@ -158,7 +158,7 @@ class TestBookstackWebsiteSync(_BookstackSyncCase):
 			self.assertNotIn(unsafe, html)
 		for unsafe in ("position", "z-index", "data-wp-contact"):
 			self.assertNotIn(unsafe, html, "styles and data attributes that could cover the site")
-		self.assertIn('style="text-align: center;"', html)
+		self.assertRegex(html, 'style="text-align: ?center;"')
 		self.assertIn('<table>', html)
 		self.assertIn('id="bkmrk-intro"', html)
 		self.assertIn('class="callout info"', html)

@@ -7,7 +7,7 @@ from datetime import timedelta
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import get_datetime, now_datetime
 
 from phamos.api import personal_cockpit as pc

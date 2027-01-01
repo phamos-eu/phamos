@@ -7,7 +7,7 @@ from datetime import date
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.api import team_cockpit
 from phamos.cockpits import team_hours, teams
@@ -205,7 +205,7 @@ class TestAbsences(FrappeTestCase):
 				return [leave]
 			return real_get_all(doctype, *args, **kwargs)
 
-		with patch.object(utils, "employee_holiday_list", return_value="HL"), patch.object(
+		with patch.object(team_hours.holiday_lists, "employee_lists", return_value=["HL"]), patch.object(
 			team_hours.frappe, "get_all", side_effect=get_all
 		):
 			absent = team_hours._absences("EMP", *WEEK)

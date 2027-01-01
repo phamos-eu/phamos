@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.marketing import billing, crm, ticketing
 from phamos.marketing.api import create_customers, create_opportunities, create_sales_invoices, create_sales_orders

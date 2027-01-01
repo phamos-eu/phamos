@@ -6,7 +6,7 @@
 import json
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.api import cockpit_preferences as prefs
 

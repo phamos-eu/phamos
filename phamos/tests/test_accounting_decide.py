@@ -4,7 +4,7 @@
 """The decision engine: checks, flags and the decision for a read receipt."""
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.accounting import decide
 from phamos.api import accounting_receipts

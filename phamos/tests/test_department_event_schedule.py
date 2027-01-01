@@ -7,7 +7,7 @@ bench --site <site> run-tests --module phamos.tests.test_department_event_schedu
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.events import team_daily_schedule
 from phamos.patches.v1_0 import move_company_events_to_department as move_patch
@@ -118,7 +118,7 @@ class TestDepartmentEventSchedule(EventScheduleCase):
 		self.assertEqual(synced.mailcow_synced, 1)
 		self.assertEqual(synced.required_attendees, "a@example.com, b@example.com")
 		# The invite links back to the Department, not to Company.
-		self.assertIn("/app/department/", synced.description)
+		self.assertRegex(synced.description, "/(app|desk)/department/")
 
 		department.reload()
 		department.event_schedule = [r for r in department.event_schedule if r.name != row.name]
@@ -309,7 +309,7 @@ class TestMoveCompanyEvents(EventScheduleCase):
 		self.assertFalse(frappe.db.exists("Custom Field", "Company-event_schedule"))
 		description = frappe.db.get_value("Team Daily Schedule", name, "description")
 		self.assertIn("https://erp.example.com/app/department/", description)
-		self.assertNotIn("/app/company/", description)
+		self.assertNotRegex(description, "/(app|desk)/company/")
 		self.put.assert_not_called()
 		self.delete.assert_not_called()
 
@@ -339,6 +339,15 @@ class TestMoveCompanyEvents(EventScheduleCase):
 
 class TestReadableSyncError(FrappeTestCase):
 	"""The cockpit shows one line of mailcow_last_error; it must be the line that names the problem."""
+
+	def setUp(self):
+		super().setUp()
+		# a fresh site has no Mailcow server in its settings
+		patcher = patch.object(
+			team_daily_schedule, "settings", return_value=frappe._dict(base_url="https://mailcow.example.com")
+		)
+		patcher.start()
+		self.addCleanup(patcher.stop)
 
 	def test_a_long_traceback_keeps_its_exception_line(self):
 		from phamos.api.general_management_spa import _sync_error_line

@@ -4,7 +4,7 @@
 """Hour estimates on chapters and milestones, and the hours spent on them (#2553, part of #2549)."""
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.api.implementation_cockpit import get_changes, get_milestones, get_roadmap
 from phamos.phamos.doctype.implementation_change.implementation_change import agree_change, propose_change

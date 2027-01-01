@@ -1,7 +1,7 @@
 """Attendee doctype rules and permissions. bench --site <site> run-tests --module phamos.tests.test_marketing_attendee"""
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.tests.marketing_fixtures import ensure_company, make_attendee, make_event
 

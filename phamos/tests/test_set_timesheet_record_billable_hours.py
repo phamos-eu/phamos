@@ -4,7 +4,7 @@
 """Patch set_timesheet_record_billable_hours (#1746)."""
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.patches.v1_0.set_timesheet_record_billable_hours import execute
 

@@ -9,7 +9,7 @@ from datetime import date
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase, assign_holiday_list
 from frappe.utils import get_last_day, getdate
 
 from phamos.phamos import team_capacity_utils as utils
@@ -119,7 +119,7 @@ class TestWeeklyTeamCapacity(FrappeTestCase):
 		_clear_cache()
 		self.addCleanup(frappe.db.rollback)
 		self.addCleanup(_clear_cache)
-		if not (frappe.db.get_value("Company", {}, "name") and frappe.db.get_value("Gender", {}, "name")):
+		if not ((frappe.defaults.get_global_default("company") or frappe.db.get_value("Company", {}, "name")) and frappe.db.get_value("Gender", {}, "name")):
 			self.skipTest("needs a Company and a Gender")
 		if frappe.db.exists("Holiday List", HOLIDAY_LIST):
 			frappe.delete_doc("Holiday List", HOLIDAY_LIST, force=True)
@@ -159,9 +159,9 @@ class TestWeeklyTeamCapacity(FrappeTestCase):
 			).insert(ignore_permissions=True)
 		existing = frappe.db.get_value("Employee", {"user_id": EMPLOYEE_USER}, "name")
 		if existing:
-			frappe.db.set_value("Employee", existing, "holiday_list", HOLIDAY_LIST)
+			assign_holiday_list("Employee", existing, HOLIDAY_LIST)
 			return existing
-		return (
+		employee = (
 			frappe.get_doc(
 				{
 					"doctype": "Employee",
@@ -169,16 +169,17 @@ class TestWeeklyTeamCapacity(FrappeTestCase):
 					"gender": frappe.db.get_value("Gender", {}, "name"),
 					"date_of_birth": "1990-01-01",
 					"date_of_joining": "2020-01-01",
-					"company": frappe.db.get_value("Company", {}, "name"),
+					"company": (frappe.defaults.get_global_default("company") or frappe.db.get_value("Company", {}, "name")),
 					"user_id": EMPLOYEE_USER,
 					"create_user_permission": 0,
-					"holiday_list": HOLIDAY_LIST,
 					"status": "Active",
 				}
 			)
 			.insert(ignore_permissions=True)
 			.name
 		)
+		assign_holiday_list("Employee", employee, HOLIDAY_LIST)
+		return employee
 
 	def _refresh(self, today):
 		week_start, week_end = team_module.get_week_bounds(today)

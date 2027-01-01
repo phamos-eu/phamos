@@ -12,7 +12,7 @@ the rest of this app. Nothing is committed and no table is changed: everything i
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.data_protection import scan
 from phamos.data_protection.doctype.data_protection_category.data_protection_category import field_options

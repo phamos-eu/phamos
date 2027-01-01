@@ -4,7 +4,7 @@
 """AI Assistant Playbook (#2314): assistants only suggest, trainers activate, one call reads the manual."""
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.ai_agents import playbook
 from phamos.setup import issue_assistant as setup
@@ -36,7 +36,7 @@ class TestAIAssistantPlaybook(FrappeTestCase):
 		ensure_user(AI_USER, [playbook.AI_ROLE])
 		ensure_user(TRAINER, ["Issue Assistant Trainer"])
 		ensure_user(SUPPORT, ["Support Team"])
-		ensure_user(OUTSIDER, ["Blogger"])
+		ensure_user(OUTSIDER, ["Website Manager"])
 
 	def tearDown(self):
 		frappe.set_user("Administrator")

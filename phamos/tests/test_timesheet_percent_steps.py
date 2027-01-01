@@ -6,7 +6,7 @@
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.patches.v1_0 import timesheet_record_percent_to_int
 from phamos.phamos.doctype.timesheet_record.timesheet_record import largest_percent_billable_that_fits
