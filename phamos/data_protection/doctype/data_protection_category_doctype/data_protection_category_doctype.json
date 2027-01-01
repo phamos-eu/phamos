@@ -1,0 +1,136 @@
+{
+ "actions": [],
+ "creation": "2027-01-01 12:00:00.000000",
+ "description": "A doctype that stores one kind of personal data, with its personal fields and the period the data is kept (#2536).",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "document_type",
+  "section_fields",
+  "fields_picker",
+  "personal_fields_display",
+  "personal_fields",
+  "section_period",
+  "retention_period",
+  "retention_unit",
+  "column_break_period",
+  "counted_from",
+  "counted_from_detail",
+  "section_end",
+  "at_the_end",
+  "column_break_end",
+  "note"
+ ],
+ "fields": [
+  {
+   "fieldname": "document_type",
+   "fieldtype": "Link",
+   "options": "DocType",
+   "label": "Doctype",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 3,
+   "description": "A doctype that stores this data."
+  },
+  {
+   "fieldname": "section_fields",
+   "fieldtype": "Section Break",
+   "label": "Personal Fields"
+  },
+  {
+   "fieldname": "fields_picker",
+   "fieldtype": "HTML"
+  },
+  {
+   "fieldname": "personal_fields_display",
+   "fieldtype": "Small Text",
+   "label": "Personal Fields",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 3
+  },
+  {
+   "fieldname": "personal_fields",
+   "fieldtype": "Small Text",
+   "label": "Personal Field Names",
+   "hidden": 1,
+   "description": "Field names, one per line. A field of a child table is written as table.field."
+  },
+  {
+   "fieldname": "section_period",
+   "fieldtype": "Section Break",
+   "label": "How Long It Is Kept"
+  },
+  {
+   "fieldname": "retention_period",
+   "fieldtype": "Int",
+   "label": "Period",
+   "non_negative": 1,
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "How long the data is kept. Empty or 0 means it is still open."
+  },
+  {
+   "fieldname": "retention_unit",
+   "fieldtype": "Select",
+   "label": "Unit",
+   "options": "\nDays\nMonths\nYears",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "column_break_period",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "counted_from",
+   "fieldtype": "Select",
+   "label": "Counted From",
+   "options": "\nCreated\nLast Changed\nDate Field\nOther Event",
+   "description": "From when the period runs."
+  },
+  {
+   "fieldname": "counted_from_detail",
+   "fieldtype": "Data",
+   "label": "Date Field or Event",
+   "depends_on": "eval:in_list([\"Date Field\", \"Other Event\"], doc.counted_from)",
+   "description": "The name of the date field, or the event in words, for example the end of the contract."
+  },
+  {
+   "fieldname": "section_end",
+   "fieldtype": "Section Break",
+   "label": "At the End"
+  },
+  {
+   "fieldname": "at_the_end",
+   "fieldtype": "Select",
+   "label": "At the End",
+   "options": "\nDelete\nAnonymise\nBlock\nKeep",
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "What happens when the period is over: delete the record, remove the person's data from it, block its use, or keep it."
+  },
+  {
+   "fieldname": "column_break_end",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "note",
+   "fieldtype": "Small Text",
+   "label": "Note",
+   "description": "For example the law that requires keeping the data."
+  }
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2027-01-01 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Data Protection",
+ "name": "Data Protection Category DocType",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}
