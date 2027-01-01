@@ -2,7 +2,7 @@ import html
 import re
 import frappe
 import pytz
-from frappe.utils import get_datetime
+from frappe.utils import get_datetime, get_system_timezone
 from frappe import _
 from frappe.model.document import Document
 from frappe.utils import cstr, now_datetime, time_diff_in_seconds, get_datetime,time_diff,today
@@ -15,7 +15,7 @@ from frappe.query_builder import Field, Case, Order, DocType, functions as fn
 from frappe.query_builder.functions import Concat, Max, Sum, Round, Coalesce, IfNull
 from frappe.utils import getdate, nowdate, get_first_day, get_last_day, add_days, add_months
 from phamos.access import only_for_desk_users
-from phamos.phamos.timesheet_utils import billable_seconds_term, normalize_percent_billable
+from phamos.phamos.timesheet_utils import billable_seconds_term, billable_share, normalize_percent_billable
 from phamos.phamos.doctype.timesheet_record.timesheet_record import compute_time_limit_status
 
 
@@ -968,15 +968,17 @@ def total_hours_worked_today():
     # --- Get employee ---
     employee_name = frappe.db.get_value("Employee", {"user_id": frappe.session.user}, "name")
 
-    # --- User timezone ---
-    user_tz = frappe.db.get_value("User", frappe.session.user, "time_zone") or "UTC"
-    tz = pytz.timezone(user_tz)
-
-    # --- Today in user timezone ---
-    now = now_datetime().astimezone(tz)
-    today_date = now.date()
-    today_start = tz.localize(datetime.combine(today_date, datetime.min.time()))
-    today_end = tz.localize(datetime.combine(today_date, datetime.max.time()))
+    # --- The user's own day, in site time ---
+    # Stored times carry no zone and are in the site's. Frappe drops the zone of a filter value,
+    # and astimezone() would read a time without one as the server's.
+    site_tz = pytz.timezone(get_system_timezone())
+    user_tz = frappe.db.get_value("User", frappe.session.user, "time_zone")
+    tz = pytz.timezone(user_tz) if user_tz else site_tz
+    today_date = site_tz.localize(now_datetime()).astimezone(tz).date()
+    today_start, today_end = (
+        tz.localize(datetime.combine(today_date, limit)).astimezone(site_tz).replace(tzinfo=None)
+        for limit in (datetime.min.time(), datetime.max.time())
+    )
 
     # --- Fetch timesheet records that could overlap today ---
     records = frappe.get_all(
@@ -987,7 +989,10 @@ def total_hours_worked_today():
             "from_time": ["<=", today_end],
             "to_time": [">=", today_start]
         },
-        fields=["from_time", "to_time", "actual_time", "percent_billable", "timesheet_record_color"]
+        fields=[
+            "from_time", "to_time", "docstatus", "actual_time", "billable_hours",
+            "percent_billable", "value_add", "timesheet_record_color",
+        ]
     )
 
     total_actual_seconds = 0
@@ -995,19 +1000,15 @@ def total_hours_worked_today():
     green = amber = red = 0
 
     for rec in records:
-        rec_start = get_datetime(rec.from_time).astimezone(tz)
-        rec_end = get_datetime(rec.to_time).astimezone(tz)
-
         # Calculate overlap with today
-        overlap_start = max(rec_start, today_start)
-        overlap_end = min(rec_end, today_end)
+        overlap_start = max(get_datetime(rec.from_time), today_start)
+        overlap_end = min(get_datetime(rec.to_time), today_end)
 
         if overlap_start < overlap_end:
             duration_seconds = time_diff_in_seconds(overlap_end, overlap_start)
             total_actual_seconds += duration_seconds
 
-            percent = float(rec.percent_billable or 0)
-            total_billable_seconds += duration_seconds * percent / 100
+            total_billable_seconds += duration_seconds * billable_share(rec)
 
         # Count color
         if rec.timesheet_record_color == "Green":
@@ -1039,7 +1040,7 @@ def total_hours_worked_today():
 @frappe.whitelist()
 def total_hours_worked_in_this_week():
     employee_name = frappe.db.get_value("Employee", {"user_id": frappe.session.user}, "name")
-    today_date = datetime.today().date()
+    today_date = now_datetime().date()  # the site's date, like creation
     start_of_week = today_date - timedelta(days=today_date.weekday())
     end_of_week = start_of_week + timedelta(days=6)
 
@@ -1104,7 +1105,7 @@ def total_hours_worked_in_this_week():
 @frappe.whitelist()
 def total_hours_worked_in_this_month():
     employee_name = frappe.db.get_value("Employee", {"user_id": frappe.session.user}, "name")
-    today_date = datetime.today().date()
+    today_date = now_datetime().date()  # the site's date, like creation
 
     # Start & end of current month
     start_of_month = today_date.replace(day=1)
@@ -1174,7 +1175,8 @@ def total_hours_worked_in_this_month():
 
 
 def format_duration(duration_in_seconds):
-    total_minutes = int(duration_in_seconds) // 60
+    # Rounded to seconds first: 20 minutes stored as 0.333333333 h are 1199.99 s, not 19 minutes.
+    total_minutes = round(duration_in_seconds) // 60
     hours, minutes = divmod(total_minutes, 60)
 
     result = []

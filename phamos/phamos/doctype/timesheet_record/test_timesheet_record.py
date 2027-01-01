@@ -3,10 +3,15 @@
 
 """Tests for Timesheet Record, including DAP/PAP create-path guards."""
 
+import os
+import time
+from contextlib import contextmanager
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import frappe
+import pytz
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import now_datetime
 
@@ -573,7 +578,7 @@ class TestBillableHoursWithValueAdd(FrappeTestCase):
 	def _switch(self, on):
 		frappe.db.set_single_value("Phamos Settings", "value_add_in_billing", on)
 
-	def _record(self, percent_billable="100", value_add="50", hours=2, submit=True):
+	def _record(self, percent_billable="100", value_add="50", hours=2, submit=True, **values):
 		doc = frappe.get_doc(
 			{
 				"doctype": "Timesheet Record",
@@ -588,11 +593,40 @@ class TestBillableHoursWithValueAdd(FrappeTestCase):
 				"working_mode": ensure_working_mode(),
 				"percent_billable": percent_billable,
 				"value_add": value_add,
+				**values,
 			}
 		).insert(ignore_permissions=True)
 		if submit:
 			doc.submit()
 		return doc
+
+	def _panel_today(self, now=datetime(2026, 5, 10, 12), time_zone=None):
+		"""(working, billable) as the Project Action Panel shows them at `now` (site time)."""
+		frappe.db.set_value("User", self.USER, "time_zone", time_zone)
+		frappe.set_user(self.USER)
+		with patch.object(pap, "now_datetime", return_value=now):
+			totals = pap.total_hours_worked_today()
+		frappe.set_user("Administrator")
+		return totals["value"], totals["billable"]
+
+	@contextmanager
+	def _server_clock(self, zone, now):
+		"""A site in Europe/Berlin at `now` (site time), on a server whose clock runs in `zone`."""
+		site_zone = "Europe/Berlin"
+		instant = pytz.timezone(site_zone).localize(now)
+		server_now = instant.astimezone(pytz.timezone(zone)).replace(tzinfo=None)
+		server_datetime = type("ServerDatetime", (datetime,), {"today": classmethod(lambda cls: server_now)})
+		try:
+			with (
+				patch.dict(os.environ, TZ=zone),
+				patch.object(pap, "get_system_timezone", return_value=site_zone),
+				patch.object(pap, "now_datetime", return_value=now),
+				patch.object(pap, "datetime", server_datetime),
+			):
+				time.tzset()
+				yield
+		finally:
+			time.tzset()
 
 	def test_switch_on_multiplies_value_add(self):
 		self.assertEqual(self._record().billable_hours, 1.0)
@@ -645,6 +679,62 @@ class TestBillableHoursWithValueAdd(FrappeTestCase):
 		with patch("frappe.utils.nowdate", return_value="2026-05-10"):
 			stats = dap.get_time_stats()
 		self.assertEqual(stats["today"]["billable_seconds"], 3600)
+
+	def test_project_action_panel_today_uses_the_stored_hours(self):
+		self._record()
+		self.assertEqual(self._panel_today(), ("2 h", "1 h"))
+		self._switch(0)
+		self.assertEqual(self._panel_today(), ("2 h", "1 h"))
+
+	def test_project_action_panel_today_counts_a_draft_as_it_would_be_stored(self):
+		self._record(submit=False)
+		self.assertEqual(self._panel_today(), ("2 h", "1 h"))
+		self._switch(0)
+		self.assertEqual(self._panel_today(), ("2 h", "2 h"))
+
+	def test_project_action_panel_today_counts_only_the_part_after_midnight(self):
+		self._record(from_time="2026-05-09 22:00:00", to_time="2026-05-10 02:00:00", actual_time=4 * 3600)
+		self.assertEqual(self._panel_today(), ("2 h", "1 h"))
+
+	def test_project_action_panel_shows_full_minutes_for_stored_hours(self):
+		# 20 minutes are stored as 0.333333333 h, which is a fraction of a second short of 20 minutes.
+		self._record(value_add="100", to_time="2026-05-10 09:20:00", actual_time=20 * 60)
+		self.assertEqual(self._panel_today(), ("20 m", "20 m"))
+		frappe.set_user(self.USER)
+		self.assertEqual(pap.total_hours_worked_in_this_week()["billable"], "20 m")
+		self.assertEqual(pap.total_hours_worked_in_this_month()["billable"], "20 m")
+
+	def test_project_action_panel_today_is_the_users_own_day(self):
+		# #2541: start of a one-hour entry on the user's 10 May, and now; both in site time (Europe/Berlin).
+		cases = (
+			("Europe/Berlin", datetime(2026, 5, 10, 22, 30), datetime(2026, 5, 10, 23, 45)),
+			("Asia/Karachi", datetime(2026, 5, 9, 22), datetime(2026, 5, 10, 12)),  # 01:00 there
+			("America/New_York", datetime(2026, 5, 11, 1), datetime(2026, 5, 11, 2, 30)),  # 19:00 there
+			(None, datetime(2026, 5, 10, 0, 30), datetime(2026, 5, 10, 12)),  # no zone: the site's
+		)
+		doc = self._record(submit=False)
+		for zone, start, now in cases:
+			frappe.db.set_value(
+				"Timesheet Record", doc.name, {"from_time": start, "to_time": start + timedelta(hours=1)}
+			)
+			for server in ("Europe/Berlin", "UTC"):
+				for days, expected in ((-1, (0, 0)), (0, ("1 h", "30 m")), (1, (0, 0))):
+					day = now + timedelta(days=days)
+					with self.subTest(user=zone, server=server, days=days), self._server_clock(server, day):
+						self.assertEqual(self._panel_today(day, zone), expected)
+
+	def test_project_action_panel_week_and_month_start_at_the_sites_midnight(self):
+		# #2541: Monday 1 June, 00:30 on the site, is still Sunday 31 May on a server in UTC.
+		now = datetime(2026, 6, 1, 0, 30)
+		doc = self._record(submit=False, hours=1)
+		for created, expected in (("2026-06-01 00:10:00", "1 h"), ("2026-05-31 23:50:00", 0)):
+			frappe.db.set_value("Timesheet Record", doc.name, "creation", created, update_modified=False)
+			for server in ("Europe/Berlin", "UTC"):
+				with self.subTest(created=created, server=server), self._server_clock(server, now):
+					frappe.set_user(self.USER)
+					self.assertEqual(pap.total_hours_worked_in_this_week()["value"], expected)
+					self.assertEqual(pap.total_hours_worked_in_this_month()["value"], expected)
+					frappe.set_user("Administrator")
 
 
 class TestSetTimesheetRecordBillableHoursPatch(FrappeTestCase):
