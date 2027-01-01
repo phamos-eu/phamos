@@ -45,6 +45,11 @@
 #     end of each job log names the failed modules; the pipeline's Tests tab
 #     shows the single tests.
 #
+# nightly_tests_v16
+#   The same on Frappe, ERPNext and HRMS 16 (#2600). Off until CI_BENCH_TAG_V16
+#   names an image (ci/image/build.sh 16). May fail without failing the
+#   pipeline until the move to version 16.
+#
 # tests_switched_off
 #   Runs on MRs into develop while DEVELOP_TESTS_ENABLED=false. Its log says
 #   that the unit tests did not run, so a green pipeline is not read as
@@ -138,6 +143,8 @@ variables:
   # A new tag per build: the runner pulls "if-not-present", so a reused tag
   # would keep running the cached image.
   CI_BENCH_TAG: "v15-20261029-1620"
+  # Empty: nightly_tests_v16 is off.
+  CI_BENCH_TAG_V16: ""
 
 .unit_tests:
   stage: test
@@ -413,6 +420,15 @@ nightly_tests:
     - if: '$NIGHTLY_TESTS == "true"'
   variables:
     SHARD_MODULES: each
+
+nightly_tests_v16:
+  extends: nightly_tests
+  image: $CI_REGISTRY_IMAGE/ci-bench:$CI_BENCH_TAG_V16
+  allow_failure: true
+  rules:
+    - if: '$UNIT_TESTS_ENABLED == "false" || $CI_BENCH_TAG_V16 == ""'
+      when: never
+    - if: '$NIGHTLY_TESTS == "true"'
 
 tests_switched_off:
   stage: quick
