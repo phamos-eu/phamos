@@ -846,6 +846,7 @@ def get_gitlab_group_count(customer: str):
     """Return count of GitLab Groups linked with this Customer."""
     if not customer:
         return 0
+    frappe.has_permission("Customer", "read", customer, throw=True)
 
     return frappe.db.count(
         "GitLab Group",
@@ -858,6 +859,7 @@ def get_gitlab_group_count(customer: str):
 def get_gitlab_project_count(customer: str):
     if not customer:
         return 0
+    frappe.has_permission("Customer", "read", customer, throw=True)
 
     gitlab_groups = frappe.get_all(
         "GitLab Group",
@@ -880,6 +882,7 @@ def get_gitlab_issue_count(customer: str):
     """Return count of GitLab Issues linked via Groups → Projects of this Customer."""
     if not customer:
         return 0
+    frappe.has_permission("Customer", "read", customer, throw=True)
 
     gitlab_groups = frappe.get_all(
         "GitLab Group",

@@ -241,6 +241,13 @@ class TestFunctionPermissions(FrappeTestCase):
 		self.check(f"{GROUPS}.create_gitlab_project_for_implementation", f"{GROUPS}.create_gitlab_project",
 			implementation_name="Checks Implementation")
 
+	def test_gitlab_counts_of_a_customer(self):
+		_record("GitLab Group", "Checks Group", customer="Checks Customer")
+		_record("GitLab Project", "Checks GitLab Project", group="Checks Group")
+		_record("GitLab Issue", "Checks GitLab Issue", gitlab_project="Checks GitLab Project")
+		for method in ("get_gitlab_group_count", "get_gitlab_project_count", "get_gitlab_issue_count"):
+			self.assertEqual(self.check(f"phamos.api.{method}", customer="Checks Customer"), 1)
+
 	def test_okr(self):
 		for method in ("get_measurable_summary_static", "get_child_kra_progress", "recalculate_measurable_progress"):
 			self.check(f"{OKR}.{method}", okr_name="Checks OKR")

@@ -69,7 +69,7 @@ NO_CHECK = {
 		phriend/api.py: get_test_target
 	""",
 	"settings, labels, counts or a calculation, no records": """
-		api/__init__.py: get_gitlab_group_count get_gitlab_project_count get_gitlab_issue_count get_popup_doctypes
+		api/__init__.py: get_popup_doctypes
 		api/human_resources_spa.py: get_privacy_settings
 		phamos/doctype/have_a_great_day/have_a_great_day.py: get_user_time
 		phamos/doctype/implementation/implementation.py: graphical_representation
@@ -82,10 +82,6 @@ NO_CHECK = {
 		phamos/page/extract_pdf/extract_pdf.py: party_rules save_party_rules
 		phamos/page/project_action_panel/project_action_panel.py: is_task_running
 	""",
-}
-# The check of these comes with other work.
-ELSEWHERE = {
-	"phamos/page/implementation_dashb/implementation_dashb.py",  # #2291
 }
 # Moves to its own app (#2517).
 SKIPPED_FOLDERS = {"bookstack_integration", "node_modules"}
@@ -172,7 +168,7 @@ def unchecked():
 	out = set()
 	for path in sorted(APP.rglob("*.py")):
 		short = path.relative_to(APP)
-		if SKIPPED_FOLDERS & set(short.parts) or str(short) in ELSEWHERE:
+		if SKIPPED_FOLDERS & set(short.parts):
 			continue
 		for node in ast.walk(_module(path)[0]):
 			if (
