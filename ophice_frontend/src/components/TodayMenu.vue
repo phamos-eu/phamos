@@ -4,7 +4,7 @@
 		Personal Cockpit; planning, sorting and closing the day stay there. My timer is a menu of its
 		own above it, TimerMenu (PM, 2026-12-24): play on a ToDo opens the start form there.
 	-->
-	<FloatingMenu class="ophice-today" name="today" icon="check-square" :title="__('Today')" :size="size" :docked="docked" :on-card="onCard" @update:size="(next) => $emit('size', next)" @keydown="spacePresses" @click="letGo">
+	<FloatingMenu class="ophice-today" name="today" icon="check-square" :title="__('Today')" :size="size" :on-card="onCard" @update:size="(next) => $emit('size', next)" @keydown="spacePresses" @click="letGo">
 		<template #default="{ open }">
 			<!-- A strip: how far I am. -->
 			<div v-if="!open" class="flex flex-col items-center" data-testid="today-strip">
@@ -167,7 +167,6 @@ import { belongsTo, matching, runningTodo, timerPreset, timeToday } from "../uti
 defineProps({
 	/** "icon", "strip" or "open" */
 	size: { type: String, required: true },
-	docked: { type: Boolean, default: false },
 	onCard: { type: Function, default: () => {} },
 })
 // play: (preset) the timer's start form, filled in for a ToDo

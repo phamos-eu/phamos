@@ -6,17 +6,15 @@
 		own chip. The layer spans the map, so a moved menu can go anywhere on it.
 	-->
 	<div
-		class="ophice-z-cards pointer-events-none absolute inset-0 flex gap-2 p-3"
-		:class="docked ? 'flex-col items-end' : 'items-start justify-end'"
+		class="ophice-z-cards pointer-events-none absolute inset-0 flex items-start justify-end gap-2 p-3"
 		data-testid="ophice-menus"
 	>
 		<!-- My timer and "Today" (#2489), in a column of their own beside the others: they keep their
-		     height however many menus there are. In a meeting's tiles they come first in the one column,
-		     which is as wide as the strips every meeting starts with. -->
-		<div class="flex min-h-0 flex-col items-end gap-2" :class="docked ? 'max-h-full flex-shrink-0' : 'self-stretch'" data-testid="menus-first">
+		     height however many menus there are. -->
+		<div class="flex min-h-0 flex-col items-end gap-2 self-stretch" data-testid="menus-first">
 			<slot name="first" />
 		</div>
-		<div class="flex min-h-0 flex-col items-end gap-2" :class="{ 'self-stretch': !docked }">
+		<div class="flex min-h-0 flex-col items-end gap-2 self-stretch">
 		<FloatingMenu
 			v-if="cockpits.length"
 			v-slot="{ open }"
@@ -202,8 +200,6 @@ import FloatingMenu from "./FloatingMenu.vue"
 const props = defineProps({
 	/** { cockpits, tools, view }: "icon", "strip" or "open" */
 	sizes: { type: Object, required: true },
-	/** In a meeting's tiles: every menu waits at the right, wherever it was dragged */
-	docked: { type: Boolean, default: false },
 	/** (name, element or null, moved) => void: which menu is where, for the map */
 	onCard: { type: Function, default: () => {} },
 	/** [{ route, title, logo }] */
@@ -226,7 +222,7 @@ defineEmits(["size", "open", "text-step", "text-reset", "areas", "claim", "backg
 
 // One function per menu, so a render does not hand the menus new ones.
 const cardOf = Object.fromEntries(["cockpits", "tools", "view"].map((name) => [name, (el, moved) => props.onCard(name, el, moved)]))
-const menu = (name) => ({ size: props.sizes[name], docked: props.docked, onCard: cardOf[name] })
+const menu = (name) => ({ size: props.sizes[name], onCard: cardOf[name] })
 const moveHint = __("Move with WASD, the arrow keys or a right click on the map, Shift to go faster, Space to jump (twice: double jump, hold: fly)")
 </script>
 
