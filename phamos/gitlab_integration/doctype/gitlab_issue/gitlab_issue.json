@@ -10,6 +10,7 @@
   "description",
   "state",
   "deleted_in_gitlab",
+  "confidential",
   "created_at",
   "closed_at",
   "due_date",
@@ -64,6 +65,14 @@
    "fieldtype": "Check",
    "in_standard_filter": 1,
    "label": "Deleted in GitLab",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "description": "Confidential in GitLab. The Implementation Cockpit neither shows nor counts these issues for customers.",
+   "fieldname": "confidential",
+   "fieldtype": "Check",
+   "label": "Confidential",
    "read_only": 1
   },
   {

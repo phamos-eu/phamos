@@ -43,6 +43,9 @@
 					show-error
 				/>
 
+				<!-- New dates may follow from a new order of the work (#2552) -->
+				<FormControl v-if="datesChanged && orderOptions.length > 1" v-model="form.follows_from" type="select" :label="__('Follows from (optional)')" :options="orderOptions" />
+
 				<!-- Cmd/Ctrl+Enter proposes from the reason, the last thing filled in -->
 				<FormControl
 					v-model="form.reason"
@@ -61,11 +64,13 @@
 
 <script setup>
 import { computed, reactive, ref, watch } from "vue"
+import dayjs from "dayjs"
 import { call } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
 import { notifySuccess } from "@spa/utils/notify.js"
 import DateEffect from "./DateEffect.vue"
-import { CHANGE_API } from "../utils/decisions.js"
+import spaConfig from "../config"
+import { CHANGE_API, isOrderInForce } from "../utils/decisions.js"
 import { openProposal, proposalsToSend } from "../utils/roadmapView.js"
 
 const props = defineProps({
@@ -76,7 +81,7 @@ const props = defineProps({
 })
 const emit = defineEmits(["update:modelValue", "proposed"])
 
-const form = reactive({ planned_start: "", target_date: "", target_level: "", reason: "" })
+const form = reactive({ planned_start: "", target_date: "", target_level: "", reason: "", follows_from: "" })
 const saving = ref(false)
 const error = ref("")
 
@@ -103,11 +108,29 @@ watch(
 			target_date: props.bar.target_date || "",
 			target_level: props.bar.target_level ? String(props.bar.target_level) : "",
 			reason: "",
+			follows_from: "",
 		})
 		error.value = ""
+		loadOrders()
 	},
 	{ immediate: true }
 )
+
+// The orders new dates can follow from, newest first. The field is optional: without it the
+// proposal works as before, so a failure here stays quiet.
+const orderOptions = ref([])
+async function loadOrders() {
+	orderOptions.value = []
+	try {
+		const { changes } = await call(`${spaConfig.api}.get_changes`, { implementation: props.implementation })
+		orderOptions.value = [
+			{ label: "—", value: "" },
+			...changes.filter(isOrderInForce).map((c) => ({ label: `${c.target.label}, ${dayjs(c.applied_on).format("D MMM YYYY")}`, value: c.name })),
+		]
+	} catch {
+		// see above
+	}
+}
 
 function close() {
 	emit("update:modelValue", false)
@@ -132,6 +155,7 @@ async function submit() {
 				change_type: proposal.change_type,
 				proposed_values: JSON.stringify(proposal.values),
 				reason: form.reason.trim(),
+				...(proposal.change_type === "Dates" && form.follows_from ? { follows_from: form.follows_from } : {}),
 			})
 			sent++
 		}

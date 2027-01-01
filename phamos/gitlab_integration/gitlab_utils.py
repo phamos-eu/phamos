@@ -874,6 +874,7 @@ def _issue_fields_from_gitlab(issue, project_name, milestone_cache):
         "gitlab_username": assignee.get("username", ""),
         "issue_url": issue["web_url"],
         "labels": ", ".join(issue.get("labels", [])),
+        "confidential": 1 if issue.get("confidential") else 0,
     }
     fields.update(_get_issue_timestamp_fields(issue))
     fields.update(_get_issue_time_fields(issue))
@@ -978,7 +979,7 @@ def _sync_project_issues(project, full=False):
 _ISSUE_COMPARED_FIELDS = [
     "title", "description", "state", "due_date", "assignee", "assignee_email", "gitlab_username",
     "issue_url", "labels", "created_at", "closed_at", "aging_days", "time_estimate_hours",
-    "time_spent_hours", "gitlab_milestone",
+    "time_spent_hours", "gitlab_milestone", "confidential",
 ]
 _PROJECT_SYNC_FIELDS = ["name", "project_id", "title", "namespace", "last_synced"]
 
@@ -1386,6 +1387,7 @@ def _handle_issue_webhook(payload):
         "labels"         : labels_str,
         "gitlab_milestone": milestone_name,
         "deleted_in_gitlab": 0,
+        "confidential": 1 if issue_attrs.get("confidential") else 0,
     }
     data.update(timestamp_data)
     data.update(_get_issue_time_fields(issue_attrs))

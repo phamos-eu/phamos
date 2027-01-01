@@ -20,7 +20,7 @@ import frappe
 from frappe import _
 from frappe.query_builder import Order
 from frappe.query_builder.functions import Count, Sum
-from frappe.utils import add_days, add_months, cint, flt, getdate, now_datetime, today
+from frappe.utils import add_days, add_months, cint, flt, formatdate, getdate, now_datetime, today
 from frappe.utils.html_utils import sanitize_html
 
 from phamos.api.issue_common import update_status
@@ -31,6 +31,14 @@ from phamos.phamos.doctype.implementation_change.implementation_change import (
 	TITLE_FIELDS,
 	proposer_side,
 	side_of,
+)
+from phamos.phamos.doctype.implementation_change.ranking import (
+	RANKED_CHAPTER_STATUSES,
+	OrderRows,
+	in_order,
+	is_order,
+	latest_orders,
+	order_label,
 )
 from phamos.phriend.setup import MERGED_STATUS
 from phamos.setup.implementation_cockpit import IMPLEMENTATION_ROLE
@@ -1386,6 +1394,179 @@ def get_roadmap(implementation):
 	}
 
 
+# Milestones (#2551, part of #2549): each chapter's GitLab milestones with their issue counts.
+MILESTONE_FIELDS = ("name", "title", "state", "start_date", "due_date", "web_url", "gitlab_project")
+
+
+def _issue_counts(milestones, internal):
+	"""{milestone: {"open": n, "closed": n}} from the synced GitLab issues.
+
+	Issues deleted in GitLab never count; confidential ones count for phamos staff only.
+	"""
+	if not milestones:
+		return {}
+	issue = frappe.qb.DocType("GitLab Issue")
+	query = (
+		frappe.qb.from_(issue)
+		.select(issue.gitlab_milestone, issue.state, Count("*").as_("issues"))
+		.where(issue.gitlab_milestone.isin(milestones))
+		.where(issue.deleted_in_gitlab == 0)
+		.groupby(issue.gitlab_milestone, issue.state)
+	)
+	if not internal:
+		query = query.where(issue.confidential == 0)
+	counts = {}
+	for row in query.run(as_dict=True):
+		entry = counts.setdefault(row.gitlab_milestone, {"open": 0, "closed": 0})
+		entry["closed" if row.state == "closed" else "open"] += row.issues
+	return counts
+
+
+@frappe.whitelist()
+def get_milestones(implementation):
+	"""The Milestones page: the chapters of an Implementation with their GitLab milestones, then the
+	milestones of its GitLab projects that no chapter lists. Open chapters and milestones come in
+	the order both sides last set (#2552).
+
+	Customers get neither Draft nor Cancelled chapters, nor the milestones on them, and only
+	milestones of GitLab projects linked to this Implementation: a chapter may list a milestone of
+	any project, such as one of phamos' own apps, which the customer may not know about.
+	"""
+	_require_implementation(implementation)
+
+	internal = is_internal_user()
+	chapters = frappe.get_all(
+		"Implementation Chapter",
+		filters={"implementation": implementation},
+		fields=["name", "chapter_title", "status", "planned_start", "target_date"],
+		order_by="planned_start asc, creation asc",
+	)
+	listed = {}
+	for row in frappe.get_all(
+		"Implementation Chapter Milestone",
+		filters={"parent": ["in", [c.name for c in chapters] or [""]], "parenttype": "Implementation Chapter"},
+		fields=["parent", "gitlab_milestone"],
+		order_by="idx asc",
+	):
+		listed.setdefault(row.parent, []).append(row.gitlab_milestone)
+	in_a_chapter = {name for names in listed.values() for name in names}
+	orders = latest_orders(implementation)
+	open_proposals = set(
+		frappe.get_all(
+			"Implementation Change",
+			filters={"implementation": implementation, "change_type": "Rank", "status": ["in", OPEN_CHANGE_STATUSES]},
+			pluck="target_name",
+		)
+	)
+	linked_projects = set(frappe.get_all("GitLab Project", filters={"implementation": implementation}, pluck="name"))
+
+	milestones = {
+		m.name: m
+		for m in frappe.get_all(
+			"GitLab Milestones",
+			or_filters=[
+				["name", "in", list(in_a_chapter) or [""]],
+				["gitlab_project", "in", list(linked_projects) or [""]],
+			],
+			fields=list(MILESTONE_FIELDS),
+			order_by="due_date is null, due_date asc, title asc",
+		)
+	}
+	if not internal:
+		chapters = [c for c in chapters if c.status not in CHAPTER_STATUSES_HIDDEN_FROM_CUSTOMERS]
+		milestones = {name: m for name, m in milestones.items() if m.gitlab_project in linked_projects}
+	counts = _issue_counts(list(milestones), internal)
+
+	def order_info(target_doctype, target_name):
+		"""When the current order was set, and whether a proposal for a new one is open. The reason
+		is on the Decisions page, which leaves out orders a customer must not learn of."""
+		change = orders.get((target_doctype, target_name))
+		return {
+			"applied_on": change and change.applied_on,
+			"status": change and change.status,
+			"proposal_open": target_name in open_proposals,
+		}
+
+	def ranked(names, is_open, target):
+		"""Open ones in their order, then the rest (closed, completed, cancelled)."""
+		change = orders.get(target)
+		open_names = [name for name in names if is_open(name)]
+		return in_order(open_names, change and change.ranking) + [name for name in names if not is_open(name)]
+
+	def milestone_row(name):
+		m = milestones[name]
+		count = counts.get(name, {"open": 0, "closed": 0})
+		return {
+			"name": m.name,
+			"title": m.title or m.name,
+			"state": m.state,
+			"start_date": m.start_date,
+			"due_date": m.due_date,
+			"web_url": m.web_url,
+			"open": count["open"],
+			"closed": count["closed"],
+			# staff see why a customer doesn't get this milestone
+			"hidden_from_customer": m.gitlab_project not in linked_projects,
+		}
+
+	by_name = {c.name: c for c in chapters}
+	chapter_order = ranked(
+		list(by_name),
+		lambda name: by_name[name].status in RANKED_CHAPTER_STATUSES,
+		("Implementation", implementation),
+	)
+	shown = [
+		{
+			"name": c.name,
+			"title": c.chapter_title or c.name,
+			"status": c.status,
+			"planned_start": c.planned_start,
+			"target_date": c.target_date,
+			"open": c.status in RANKED_CHAPTER_STATUSES,
+			"order": order_info("Implementation Chapter", c.name),
+			"milestones": [
+				milestone_row(name)
+				for name in ranked(
+					[name for name in listed.get(c.name, []) if name in milestones],
+					lambda name: milestones[name].state != "closed",
+					("Implementation Chapter", c.name),
+				)
+			],
+		}
+		for c in (by_name[name] for name in chapter_order)
+	]
+	# `in_a_chapter` still holds the milestones of chapters hidden from customers, so those don't
+	# turn up here instead
+	others = [milestone_row(name) for name in milestones if name not in in_a_chapter]
+	projects = {milestones[row["name"]].gitlab_project for c in shown for row in c["milestones"]}
+	projects = (projects | linked_projects) - {None, ""}
+	return {
+		"side": side_of(implementation),
+		"order": order_info("Implementation", implementation),
+		# for phamos to name the meeting an order was decided in; get_list: only what they may read
+		"meetings": [
+			{"name": m.name, "label": f"{_(m.meeting_type)}, {formatdate(m.meeting_date)}"}
+			for m in frappe.get_list(
+				"Stakeholder Meeting",
+				filters={"implementation": implementation, "docstatus": ["<", 2]},
+				fields=["name", "meeting_type", "meeting_date"],
+				order_by="meeting_date desc",
+				limit=10,
+			)
+		]
+		if internal and frappe.has_permission("Stakeholder Meeting", "read")
+		else [],
+		"chapters": shown,
+		"others": others,
+		"projects": frappe.get_all(
+			"GitLab Project",
+			filters={"name": ["in", list(projects) or [""]]},
+			fields=["name", "title", "web_url", "last_synced"],
+			order_by="title asc",
+		),
+	}
+
+
 # Decisions on plan changes (#2219): proposals, direct edits and their decisions, for both sides.
 CHANGE_FIELDS = (
 	"name",
@@ -1396,6 +1577,7 @@ CHANGE_FIELDS = (
 	"old_values",
 	"proposed_values",
 	"reason",
+	"follows_from",
 	"decision_reason",
 	"dispute_reason",
 	"proposed_by",
@@ -1446,13 +1628,24 @@ def _change_rows(implementation, side, filters=None):
 	"""The implementation's plan changes for the cockpit, newest first: what changes from what to
 	what, why, who proposed and decided, and what waits for whom. Names only, no e-mail
 	addresses. Staff and customers see the same rows (#2219 decision 8); `actions` depend on
-	`side`."""
+	`side`. An order of chapters or milestones shows what moved; a customer gets neither names
+	they don't see elsewhere nor an order that moved only those (#2552)."""
 	changes = frappe.get_all(
 		"Implementation Change",
 		filters={"implementation": implementation, **(filters or {})},
 		fields=list(CHANGE_FIELDS),
 		order_by="creation desc",
 	)
+	causes = {
+		c.name: c
+		for c in frappe.get_all(
+			"Implementation Change",
+			filters={"name": ["in", [c.follows_from for c in changes if c.follows_from] or [""]]},
+			fields=["name", "change_type", "target_doctype", "target_name", "old_values", "proposed_values", "applied_on"],
+		)
+	}
+	orders = OrderRows(implementation, [*changes, *causes.values()], is_internal_user())
+	changes = [c for c in changes if not (is_order(c.target_doctype, c.change_type) and orders.hidden(c))]
 	labels = {}
 	for doctype, field in TITLE_FIELDS.items():
 		names = [c.target_name for c in changes if c.target_doctype == doctype and c.target_name]
@@ -1476,6 +1669,10 @@ def _change_rows(implementation, side, filters=None):
 	rows = []
 	for change in changes:
 		old, new = _json_values(change.old_values), _json_values(change.proposed_values)
+		ordering = is_order(change.target_doctype, change.change_type)
+		cause = causes.get(change.follows_from)
+		if cause and orders.hidden(cause):
+			cause = None
 		meta = metas.setdefault(change.target_doctype, frappe.get_meta(change.target_doctype))
 		rows.append(
 			{
@@ -1485,15 +1682,20 @@ def _change_rows(implementation, side, filters=None):
 				"target": {
 					"doctype": change.target_doctype,
 					"name": change.target_name,
-					"label": labels.get(change.target_doctype, {}).get(change.target_name)
+					"label": (ordering and order_label(change, orders.chapters))
+					or labels.get(change.target_doctype, {}).get(change.target_name)
 					or change.target_name
 					or implementation,
 				},
-				"values": [
+				"values": orders.moves(change)
+				if ordering
+				else [
 					{"field": field, "label": _(df.label) if df else field, "old": old.get(field), "new": new.get(field)}
 					for field, df in ((f, meta.get_field(f)) for f in dict.fromkeys([*new, *old]))
 				],
 				"reason": change.reason,
+				"follows_from": cause
+				and {"name": cause.name, "label": order_label(cause, orders.chapters), "applied_on": cause.applied_on},
 				"decision_reason": change.decision_reason,
 				"dispute_reason": change.dispute_reason,
 				"proposed_by": {

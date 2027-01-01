@@ -14,7 +14,7 @@ _real_get_issue_parent = gitlab_utils.get_issue_parent
 _real_get_issue_parents = gitlab_utils.get_issue_parents
 
 
-def _gitlab_issue(iid, title="Title", updated_at="2026-12-16T10:00:00.000Z"):
+def _gitlab_issue(iid, title="Title", updated_at="2026-12-16T10:00:00.000Z", confidential=False):
 	"""An issue the way GitLab's REST API returns it."""
 	return {
 		"iid": iid,
@@ -29,6 +29,7 @@ def _gitlab_issue(iid, title="Title", updated_at="2026-12-16T10:00:00.000Z"):
 		"closed_at": None,
 		"updated_at": updated_at,
 		"milestone": None,
+		"confidential": confidential,
 		"time_stats": {"time_estimate": 3600, "total_time_spent": 0},
 	}
 
@@ -94,6 +95,15 @@ class TestGitLabIssueSync(FrappeTestCase):
 		self.assertTrue(frappe.db.get_value("GitLab Project", self.project_id, "last_synced"))
 		# last_synced is written without touching modified
 		self.assertEqual(frappe.db.get_value("GitLab Project", self.project_id, "modified"), project_modified)
+
+	def test_confidential_follows_gitlab(self):
+		self.gitlab_issues = [_gitlab_issue(1, confidential=True), _gitlab_issue(2)]
+		self.sync(full=True)
+		self.assertEqual(frappe.db.get_value("GitLab Issue", self.issue_name(1), "confidential"), 1)
+		self.assertEqual(frappe.db.get_value("GitLab Issue", self.issue_name(2), "confidential"), 0)
+		self.gitlab_issues = [_gitlab_issue(1, confidential=False), _gitlab_issue(2)]
+		self.sync(full=True)
+		self.assertEqual(frappe.db.get_value("GitLab Issue", self.issue_name(1), "confidential"), 0)
 
 	def test_unchanged_issue_is_not_saved_again(self):
 		self.gitlab_issues = [_gitlab_issue(1), _gitlab_issue(2)]

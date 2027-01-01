@@ -3,12 +3,22 @@
 
 """Chapter planning links and the WIP limits agreed with the customer (#1970)."""
 
+import random
+
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
+from phamos.patches.v1_0 import chapter_milestones_from_single_link
 from phamos.phamos.doctype.implementation_chapter.implementation_chapter import get_wip_status
 from phamos.phamos.doctype.implementation_feature.test_implementation_feature import make_feature
 from phamos.phamos.doctype.stakeholder_meeting.test_stakeholder_meeting import make_chapter, make_implementation
+
+
+def make_milestone(title):
+	"""A GitLab milestone as the sync would store it; returns its name (the GitLab id)."""
+	milestone = frappe.new_doc("GitLab Milestones")
+	milestone.update({"title": title, "milestone_id": random.randint(10**8, 10**9)})
+	return milestone.insert(ignore_permissions=True).name
 
 
 class TestImplementationChapterPlanning(FrappeTestCase):
@@ -67,6 +77,43 @@ class TestImplementationChapterPlanning(FrappeTestCase):
 		second.append("features", {"feature": feature.name})
 		second.append("features", {"feature": feature.name})
 		self.assertRaises(frappe.ValidationError, second.save)
+
+	def test_a_chapter_lists_several_milestones_and_a_milestone_sits_on_one_chapter(self):
+		one, two, three = (make_milestone(title) for title in ("Catalog", "Ranges", "Launch"))
+		first = make_chapter(self.implementation.name, title="Lead to Quote")
+		for milestone in (one, two, three):
+			first.append("gitlab_milestones", {"gitlab_milestone": milestone})
+		first.save()
+		first.reload()
+		self.assertEqual([row.gitlab_milestone for row in first.gitlab_milestones], [one, two, three])
+
+		second = make_chapter(self.implementation.name, title="Go Live")
+		second.append("gitlab_milestones", {"gitlab_milestone": two})
+		with self.assertRaises(frappe.ValidationError) as refused:
+			second.save()
+		self.assertIn("Lead to Quote", str(refused.exception))
+
+		# Another Implementation may use the same milestone: the rule is per Implementation.
+		elsewhere = make_chapter(make_implementation().name, title="Elsewhere")
+		elsewhere.append("gitlab_milestones", {"gitlab_milestone": two})
+		elsewhere.save()
+
+		first.append("gitlab_milestones", {"gitlab_milestone": one})
+		self.assertRaises(frappe.ValidationError, first.save)
+
+	def test_patch_carries_the_single_milestone_into_the_list_once(self):
+		milestone = make_milestone("Sprint")
+		chapter = make_chapter(self.implementation.name, title="Warehouse")
+		frappe.db.set_value("Implementation Chapter", chapter.name, "gitlab_milestone", milestone)
+		modified = frappe.db.get_value("Implementation Chapter", chapter.name, "modified")
+
+		chapter_milestones_from_single_link.execute()
+		chapter_milestones_from_single_link.execute()
+
+		chapter.reload()
+		self.assertEqual([row.gitlab_milestone for row in chapter.gitlab_milestones], [milestone])
+		self.assertEqual(chapter.modified, modified)
+		chapter.save()
 
 	def test_limits_cannot_be_negative(self):
 		for field in ("max_parallel_chapters", "max_parallel_features"):

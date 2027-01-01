@@ -1,22 +1,15 @@
 <template>
 	<!--
 		My timesheet timer (#2489), a menu of its own above "Today" (PM, 2026-12-24): always in view,
-		folded or as a strip it still shows the running time. Starting, pausing and stopping happen in
+		folded it still shows the running time. Starting, pausing and stopping happen in
 		here: nothing opens on top of the map (PM, 2026-12-23).
 	-->
-	<FloatingMenu class="ophice-timer" :class="{ 'ophice-timer--reminds': reminder }" name="timer" icon="clock" :title="size === 'icon' && reminder ? `${__('Timer')}: ${reminder}` : __('Timer')" :size="size" :docked="docked" :on-card="onCard" @update:size="(next) => $emit('size', next)" @keydown="spacePresses" @click="letGo">
+	<FloatingMenu class="ophice-timer" :class="{ 'ophice-timer--reminds': reminder }" name="timer" icon="clock" :title="size === 'icon' && reminder ? `${__('Timer')}: ${reminder}` : __('Timer')" :size="size" :on-card="onCard" @update:size="(next) => $emit('size', next)" @keydown="spacePresses" @click="letGo">
 		<template v-if="session" #icon>
 			<span class="px-2 font-mono text-sm tabular-nums" :class="clockClass" data-testid="timer-clock">{{ clock }}</span>
 		</template>
-		<template #default="{ open }">
-			<!-- A strip: the time, or play, which opens the start form. -->
-			<div v-if="!open" class="flex flex-col items-center" data-testid="timer-strip">
-				<button type="button" class="ophice-timer__tile" :title="reminder || (session ? session.project_name : noTimer || __('Start timer'))" data-testid="timer-strip-button" @click="openTimer">
-					<span v-if="session" class="font-mono text-sm tabular-nums" :class="clockClass" data-testid="timer-clock">{{ clock }}</span>
-					<FeatherIcon v-else name="play" class="h-4 w-4" :class="{ 'opacity-40': noTimer }" />
-				</button>
-			</div>
-			<div v-else class="px-3 text-sm">
+		<template #default>
+			<div class="px-3 text-sm">
 				<template v-if="timer.state?.available">
 					<div class="-mx-1" :class="{ 'pb-2': reminder || fitting }" data-testid="timer-control"><TimerControl narrow :start-button="reminderAction !== 'start'" @step="(isOpen) => (stepOpen = isOpen)" @started="(project) => $emit('started', project)" /></div>
 					<TimerReminder v-if="reminder" :text="reminder" :button="reminderButton" :busy="pausing" @act="react" @not-now="putAway" />
@@ -51,9 +44,8 @@ import { letGo, spacePresses } from "../utils/cardKeys.js"
 import { shortClock, timerPreset } from "../utils/today.js"
 
 const props = defineProps({
-	/** "icon", "strip" or "open" */
+	/** "icon" or "open" */
 	size: { type: String, required: true },
-	docked: { type: Boolean, default: false },
 	onCard: { type: Function, default: () => {} },
 	/** Remind me to start, pause or stop my timer (#2494), and my status on the map for it */
 	remind: { type: Boolean, default: false },
@@ -126,15 +118,6 @@ async function unfold() {
 	await nextTick()
 }
 
-/** From the strip: the whole menu, with the start form open when nothing runs. */
-async function openTimer() {
-	await unfold()
-	if (!timer.state?.available || timer.state.session) return
-	// While the menu reminds me, this is its Start button.
-	if (reminderAction.value === "start") await start()
-	else requestTimerStart()
-}
-
 /** Play on a ToDo ("Today"), a GitLab issue (my own chip) or the place: the start form for it; what
     runs is stopped first, in here too. */
 async function startFor(preset) {
@@ -189,17 +172,5 @@ onBeforeUnmount(() => {
 .ophice-timer__button:hover {
 	background: var(--surface-gray-3);
 	color: var(--ink-gray-9);
-}
-.ophice-timer__tile {
-	display: flex;
-	min-width: 2.75rem;
-	align-items: center;
-	justify-content: center;
-	border-radius: 0.5rem;
-	padding: 0.375rem 0.25rem;
-	color: var(--ink-gray-7);
-}
-.ophice-timer__tile:hover {
-	background: var(--surface-gray-2);
 }
 </style>

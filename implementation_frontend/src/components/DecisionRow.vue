@@ -19,6 +19,9 @@
 		</ul>
 
 		<p v-if="change.reason" class="mt-1.5 whitespace-pre-line text-ink-gray-7">“{{ change.reason }}”</p>
+		<p v-if="change.follows_from" class="mt-1 text-xs text-ink-gray-7">
+			<span class="text-ink-gray-5">{{ __("Follows from") }}:</span> {{ change.follows_from.label }}, {{ day(change.follows_from.applied_on) }}
+		</p>
 		<p class="mt-1 text-xs text-ink-gray-5">{{ byline }}</p>
 		<p v-if="change.decision_reason" class="mt-1 text-xs text-ink-gray-7">
 			<span class="text-ink-gray-5">{{ __("Reason for the decision") }}:</span> {{ change.decision_reason }}

@@ -11,6 +11,7 @@ import Issues from "./views/Issues.vue"
 import Links from "./views/Links.vue"
 import Features from "./views/Features.vue"
 import NoImplementation from "./views/NoImplementation.vue"
+import Milestones from "./views/Milestones.vue"
 import Roadmap from "./views/Roadmap.vue"
 import Decisions from "./views/Decisions.vue"
 import CockpitChatPage from "@spa/views/CockpitChatPage.vue"
@@ -19,7 +20,6 @@ import { planningRedirect } from "./utils/roadmapView.js"
 // Every page belongs to one implementation, so it is part of the URL: links into the cockpit
 // (report emails, GitLab) always open the right one (#1672).
 const sections = [
-	{ path: "milestones", name: "Milestones", issue: "#1679" },
 	{ path: "team", name: "Team", label: "Contact & Team", issue: "#1684" },
 ]
 
@@ -43,6 +43,8 @@ const router = createRouter({
 		{ path: "/:implementation/features", name: "Features", component: Features, props: true },
 		// a feature opens in the side panel of the Features page, so the list or board stays in view
 		{ path: "/:implementation/features/:feature", name: "FeatureDetail", component: Features, props: true },
+		// Milestones (#2551): each chapter's GitLab milestones with their issue counts
+		{ path: "/:implementation/milestones", name: "Milestones", component: Milestones, props: true },
 		// Roadmap (#2035): modules, chapters and features over time; it replaced the Planning placeholder
 		{ path: "/:implementation/roadmap", name: "Roadmap", component: Roadmap, props: true },
 		{ path: "/:implementation/planning", redirect: planningRedirect },
