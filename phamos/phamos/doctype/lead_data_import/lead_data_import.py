@@ -115,7 +115,7 @@ class LeadDataImport(Document):
         )
 
         try:
-            extract_leads(self.name)
+            _start_extraction(self.name)
             frappe.msgprint(_("Auto-extraction started in the background."))
         except Exception:
             frappe.log_error(
@@ -203,7 +203,7 @@ def sync_email_attachment_and_extract(lead_data_import_name):
         },
         update_modified=False,
     )
-    extract_leads(lead_data_import_name)
+    _start_extraction(lead_data_import_name)
     return True
 
 
@@ -360,6 +360,11 @@ def _populate_lead_data_child_tables(lead_data_doc, company, extracted=None):
     return implementation(lead_data_doc, company, extracted)
 @frappe.whitelist()
 def extract_leads(lead_data_import_name):
+    frappe.has_permission(LEAD_DATA_IMPORT_DOCTYPE, "write", doc=lead_data_import_name, throw=True)
+    return _start_extraction(lead_data_import_name)
+
+
+def _start_extraction(lead_data_import_name):
     _ensure_lead_data_import_schema()
 
     doc = frappe.get_doc(LEAD_DATA_IMPORT_DOCTYPE, lead_data_import_name)
@@ -387,11 +392,13 @@ def extract_leads(lead_data_import_name):
     return {"ok": True, "message": "Extraction started. Refresh the page in a moment to see results."}
 @frappe.whitelist()
 def preview_screenshot_leads(lead_data_import_name):
+    frappe.has_permission(LEAD_DATA_IMPORT_DOCTYPE, "write", doc=lead_data_import_name, throw=True)
     from .pipelines.screenshot import preview
 
     return preview(lead_data_import_name)
 @frappe.whitelist()
 def create_leads_from_preview(lead_data_import_name, leads_json, replace_existing=True):
+    frappe.has_permission(LEAD_DATA_IMPORT_DOCTYPE, "write", doc=lead_data_import_name, throw=True)
     from .pipelines.screenshot import create_from_preview
 
     return create_from_preview(lead_data_import_name, leads_json, replace_existing)

@@ -89,7 +89,7 @@ class TestExtractionRun(AgentTestCase):
 		company = frappe.db.get_value("Accounting Receipt", receipt.name, "company")
 		if expense_accounts.chart_family(company) != "SKR04":
 			self.skipTest("needs an SKR04 company")
-		expense_accounts.seed_expense_accounts(company, check_permission=False)
+		expense_accounts.mark_seed_accounts(company)
 		frappe.db.set_value("AI Skill", {"agent": ACCOUNTING_AGENT, "handler": "classify_lines"}, "enabled", 1)
 		proposal = {"lines": [{"index": 1, "account_number": "6303", "confidence": 0.9, "reason": "Beratung ist Fremdleistung"}]}
 		self.chat.side_effect = lambda prompt, *a, **k: (

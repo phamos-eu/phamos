@@ -11,6 +11,7 @@ def get_context(context):
 @frappe.whitelist()
 def get_dashboard_data(filters = None, page = 1, items_per_page = 50):
     """Get comprehensive dashboard data with advanced filtering and pagination"""
+    frappe.has_permission("OKR", "read", throw=True)
     try:
         # Parse filters
         if filters:
@@ -608,6 +609,7 @@ def get_empty_stats():
 @frappe.whitelist()
 def export_dashboard_data(filters=None, format="excel"):
     """Export dashboard data"""
+    frappe.has_permission("OKR", "read", throw=True)
     try:
         if filters:
             filters = json.loads(filters)
@@ -646,6 +648,7 @@ def export_to_pdf(okrs):
 @frappe.whitelist()
 def get_dashboard_template():
     """Get the OKR dashboard template in the proper Frappe way"""
+    frappe.has_permission("OKR", "read", throw=True)
     try:
         import os
         # Get the path to the template file relative to this file

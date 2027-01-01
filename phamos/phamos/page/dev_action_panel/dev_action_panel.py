@@ -3,6 +3,7 @@ import re
 import frappe
 from frappe import _
 from frappe.utils import cint, cstr, now_datetime, add_to_date, time_diff_in_seconds, get_datetime
+from phamos.access import only_for_desk_users
 from phamos.phamos.timesheet_utils import (
     billable_seconds_sql,
     billable_seconds_term,
@@ -15,7 +16,6 @@ from phamos.gitlab_integration.issue_refs import issue_created_during, link_gitl
 from frappe.query_builder import Order
 from frappe.query_builder.functions import Coalesce, Sum, Count, Max
 from pypika import Case
-from phamos.phamos.page.project_action_panel.project_action_panel import only_for_desk_users
 
 
 # ---------------------------------------------------------------------------

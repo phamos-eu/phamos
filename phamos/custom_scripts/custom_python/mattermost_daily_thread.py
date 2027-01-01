@@ -89,6 +89,7 @@ def post_to_mattermost(channel_id, message, bot_username="Jarvis", parent_id=Non
 
 @frappe.whitelist()
 def create_mattermost_thread():
+    frappe.has_permission("phamos Settings", "write", throw=True)  # the scheduler runs as Administrator
     # Get today's date in the desired format (YYYY-MM-DD)
     today_date = frappe.utils.today()  # Returns a string in YYYY-MM-DD format
     

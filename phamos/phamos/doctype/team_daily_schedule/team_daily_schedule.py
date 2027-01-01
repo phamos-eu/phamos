@@ -4,6 +4,8 @@
 import frappe
 from frappe.model.document import Document
 
+from phamos.access import only_for_desk_users
+
 
 class TeamDailySchedule(Document):
 	pass
@@ -13,6 +15,7 @@ class TeamDailySchedule(Document):
 @frappe.validate_and_sanitize_search_inputs
 def email_account_with_dav_password_query(doctype, txt, searchfield, start, page_len, filters):
 	"""Return Email Accounts whose email_id exists in Mailcow DAV Password.user."""
+	only_for_desk_users()
 	return frappe.db.sql(
 		"""
 		SELECT DISTINCT

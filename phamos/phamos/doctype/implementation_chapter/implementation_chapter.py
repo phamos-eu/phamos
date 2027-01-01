@@ -261,6 +261,7 @@ def set_as_planned(name):
 	"""Freeze the Chapter's current agreed content as an immutable Revision 1
 	and move the Chapter from Draft to Planned."""
 	doc = frappe.get_doc("Implementation Chapter", name)
+	doc.check_permission("write")
 
 	if doc.status != "Draft":
 		frappe.throw(frappe._("Only Draft chapters can be set as Planned."))

@@ -37,6 +37,7 @@ from ..lead_data_import import (
 
 @frappe.whitelist()
 def re_enrich_incomplete(lead_data_import_name):
+    frappe.has_permission(LEAD_DATA_IMPORT_DOCTYPE, "write", doc=lead_data_import_name, throw=True)
     return _re_enrich_import_rows(lead_data_import_name, only_incomplete=True)
 
 

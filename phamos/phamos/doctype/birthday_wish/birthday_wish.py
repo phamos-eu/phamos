@@ -8,6 +8,8 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import add_days, getdate, now_datetime, today
 
+from phamos.access import only_for_desk_users
+
 BIRTHDAY_LOOKAHEAD_DAYS = 30
 
 
@@ -113,6 +115,7 @@ def _mute_until_for_type(mute_type, reference=None):
 @frappe.whitelist()
 def get_pending_birthday_wish_prompts():
 	"""Colleagues with birthdays in the next 30 days the current user can still wish."""
+	only_for_desk_users()
 	wish_giver = _get_current_employee()
 	today_date = getdate(today())
 	employees = frappe.get_all(
@@ -462,6 +465,7 @@ def post_birthday_wishes_to_raven_thread(thread_channel_id, raven_bot, today_dat
 @frappe.whitelist()
 def test_post_birthday_wish_to_raven(birthday_wish, thread_channel_id=None):
 	"""Manually post one Birthday Wish to Raven (for testing)."""
+	frappe.has_permission("Birthday Wish", "write", doc=birthday_wish, throw=True)
 	from phamos.custom_scripts.custom_python.raven_daily_thread import (
 		_bot_send_message,
 		_get_settings,

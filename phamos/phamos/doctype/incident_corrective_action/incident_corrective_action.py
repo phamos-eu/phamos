@@ -14,6 +14,7 @@ class IncidentCorrectiveAction(Document):
 def share_with_internal_team(name):
 	"""Share this document (read/write) with every Team member who is an internal user."""
 	doc = frappe.get_doc("Incident Corrective Action", name)
+	doc.check_permission("write")
 
 	team_users = {row.user for row in doc.team if row.user}
 	if not team_users:

@@ -12,6 +12,7 @@ LEAD_STATUSES = [
 @frappe.whitelist()
 def get_leads():
     """Return all non-disabled leads; is_mine when user is lead_owner or has an open ToDo."""
+    frappe.has_permission("Lead", "read", throw=True)
     user = frappe.session.user
 
     Lead = frappe.qb.DocType("Lead")
@@ -63,6 +64,7 @@ def set_lead_status(lead_name, status):
     if status not in LEAD_STATUSES:
         frappe.throw(_("Invalid lead status: {0}").format(status))
     doc = frappe.get_doc("Lead", lead_name)
+    doc.check_permission("write")
     doc.status = status
     doc.save(ignore_permissions=True)
     frappe.db.commit()
