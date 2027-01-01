@@ -1,7 +1,10 @@
-// The sizes of the floating menus, without Vue.
+// The sizes of the map's menus (#2563), without Vue: open, or folded to one icon.
 
-/** The sizes a meeting starts with: open menus would lie over the video, whose place ends at the
-    strips. Folded ones stay folded. */
-export function meetingSizes(sizes) {
-	return Object.fromEntries(Object.entries(sizes).map(([name, size]) => [name, size === "open" ? "strip" : size]))
+/**
+ * The stored sizes, by menu, over the `defaults`. A menu left as the compact strip of icons, which is
+ * gone, is folded: it took little room, so it does not open over the map by itself.
+ */
+export function menuSizesFrom(stored, defaults) {
+	const known = { icon: "icon", strip: "icon", open: "open" }
+	return Object.fromEntries(Object.entries(defaults).map(([name, size]) => [name, known[stored?.[name]] || size]))
 }
