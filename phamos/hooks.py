@@ -404,6 +404,9 @@ permission_query_conditions = {
 	"AI Skill": "phamos.ai_agents.permissions.ai_skill_query",
 	"AI Agent Run": "phamos.ai_agents.permissions.ai_agent_run_query",
 	"Calendar Access Request": "phamos.mailcow_integration.doctype.calendar_access_request.calendar_access_request.get_permission_query_conditions",
+	# An estimate is for its author only, and so are its lines: Frappe lists child rows without the parent's rule (#2570).
+	"Estimate": "phamos.configurator.estimates.estimate_query",
+	"Estimate Line": "phamos.configurator.estimates.estimate_line_query",
 }
 
 has_permission = {
@@ -417,6 +420,7 @@ has_permission = {
 	"AI Skill": "phamos.ai_agents.permissions.ai_skill_has_permission",
 	"AI Agent Run": "phamos.ai_agents.permissions.ai_agent_run_has_permission",
 	"Calendar Access Request": "phamos.mailcow_integration.doctype.calendar_access_request.calendar_access_request.has_permission",
+	"Estimate": "phamos.configurator.estimates.estimate_has_permission",
 }
 
 # DocType Class
@@ -1008,6 +1012,8 @@ user_data_fields = [
 	{"doctype": "Phriend Feedback", "filter_by": "user", "redact_fields": ["comment"]},
 	# Configurator follow-ups and their answers, by the prospect's address (#1787)
 	{"doctype": "Configurator Follow-up", "filter_by": "contact_email"},
+	# Who estimated how many hours for a configuration (#2570)
+	{"doctype": "Estimate", "filter_by": "user"},
 	# Event attendees are matched by their email address (they have no user account).
 	{"doctype": "Attendee", "filter_by": "email", "redact_fields": ["first_name", "last_name", "full_name",
 		"phone", "company_name", "job_title", "notes", "follow_up_notes"]},

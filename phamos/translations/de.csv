@@ -5882,3 +5882,61 @@ How many people will work in the system?,Wie viele Personen werden mit dem Syste
 Number of Users,Anzahl Benutzer
 Number of users,Anzahl Benutzer
 How many people will work in the system. Empty if you don't know yet.,"Wie viele Personen mit dem System arbeiten werden. Leer, wenn Sie es noch nicht wissen."
+Estimates,Schätzungen
+Estimate Round,Schätzrunde
+Estimate Line,Schätzzeile
+"One configuration put to the company, to estimate the hours it takes (#2570).","Eine Konfiguration, für die alle im Unternehmen die Stunden schätzen (#2570)."
+What one person estimates in one round. Only that person can read it (#2570).,Was eine Person in einer Runde schätzt. Nur diese Person kann es lesen (#2570).
+"One line of an estimate, with what it was estimated for (#2570).","Eine Zeile einer Schätzung mit dem, wofür geschätzt wurde (#2570)."
+"Emptied when the configuration is deleted. The estimates stay, they name no customer.","Wird geleert, wenn die Konfiguration gelöscht wird. Die Schätzungen bleiben, sie nennen keinen Kunden."
+Kind of Project,Art des Projekts
+Past Project,Vergangenes Projekt
+New Project,Neues Projekt
+Past Project: the configuration describes an Implementation.,Vergangenes Projekt: Die Konfiguration beschreibt eine Implementierung.
+Opened On,Geöffnet am
+Open Until,Offen bis
+Part of the Work,Teil der Arbeit
+Hour Range,Stundenspanne
+Set by the system.,Vom System gesetzt.
+All Modules Estimated,Alle Module geschätzt
+No module was skipped. Only then does project management count as a share of the module hours.,Kein Modul wurde ausgelassen. Nur dann zählt das Projektmanagement als Anteil an den Modulstunden.
+Lines,Zeilen
+Data Take-over,Datenübernahme
+Users of the System,Benutzer des Systems
+Empty: the number of users was not known.,Leer: Die Anzahl der Benutzer war nicht bekannt.
+What was chosen for data take-over or training. Empty: not answered.,Was bei Datenübernahme oder Schulung gewählt wurde. Leer: nicht beantwortet.
+How many integrations.,Wie viele Schnittstellen.
+Hours From,Stunden von
+Hours To,Stunden bis
+Booked hours.,Gebuchte Stunden.
+Estimates and Ranges,Schätzungen und Spannen
+Estimates Enabled,Schätzungen eingeschaltet
+Lets colleagues estimate the hours of a configuration and shows the combined range on it. Estimates are stored by name: switch it on once the privacy questions are answered.,"Kolleginnen und Kollegen können die Stunden einer Konfiguration schätzen, und die gemeinsame Spanne steht dort. Schätzungen werden mit Namen gespeichert: erst einschalten, wenn die Datenschutzfragen beantwortet sind."
+up to 10,bis 10
+11 to 50,11 bis 50
+over 50,über 50
+This configuration is being estimated already.,Diese Konfiguration wird bereits geschätzt.
+This round is closed.,Diese Runde ist beendet.
+You have already estimated in this round.,Sie haben in dieser Runde bereits geschätzt.
+Estimate at least one line.,Schätzen Sie mindestens eine Zeile.
+An estimate can't be changed.,Eine Schätzung kann nicht geändert werden.
+Please check the hours.,Bitte prüfen Sie die Stunden.
+The higher number of hours must not be below the lower one.,Die höhere Stundenzahl darf nicht unter der niedrigeren liegen.
+Estimates are switched off in the Configurator Settings.,Schätzungen sind in den Einstellungen des Konfigurators ausgeschaltet.
+"Enter both numbers of a line, or leave both empty.","Geben Sie beide Zahlen einer Zeile ein, oder lassen Sie beide leer."
+Felt depth {0}/10,Gefühlte Tiefe {0}/10
+"Estimated, {0} people","Geschätzt, {0} Personen"
+"Usually needs {0}, not chosen","Braucht meist {0}, nicht gewählt"
+Number of users not known,Anzahl Benutzer nicht bekannt
+Needs a range for every module,Braucht eine Spanne für jedes Modul
+Wide range,Weite Spanne
+Estimates are open until {0}.,Schätzungen sind bis {0} möglich.
+"You see the range once you have estimated, or when the round is over.","Sie sehen die Spanne, sobald Sie geschätzt haben oder die Runde vorbei ist."
+The range is unclear: a module that others can hardly do without was not chosen.,"Die Spanne ist unklar: Ein Modul, ohne das andere kaum auskommen, wurde nicht gewählt."
+The total is incomplete: some lines have no range yet.,Die Summe ist unvollständig: Einige Zeilen haben noch keine Spanne.
+Booked hours. A line needs the estimates of at least three people.,Gebuchte Stunden. Eine Zeile braucht Schätzungen von mindestens drei Personen.
+Save estimate,Schätzung speichern
+Your estimate is saved.,Ihre Schätzung ist gespeichert.
+"How many hours will we book for each line, from and to? Leave a line empty if you can't say. You can't change your estimate after saving.","Wie viele Stunden werden wir je Zeile buchen, von und bis? Lassen Sie eine Zeile leer, wenn Sie es nicht sagen können. Nach dem Speichern können Sie Ihre Schätzung nicht mehr ändern."
+Users of the system: {0},Benutzer des Systems: {0}
+Data take-over,Datenübernahme

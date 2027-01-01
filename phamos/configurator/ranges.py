@@ -1,17 +1,40 @@
 # Copyright (c) 2027, phamos.eu and contributors
 # For license information, please see license.txt
 
-"""Size classes (#2569): how big a project is, by the number of people who will work in the system.
+"""Ranges of hours for a configuration (#2569, #2570).
 
-The class is worked out from Implementation Configuration.number_of_users and never stored, so its borders can move
-without touching old records.
+A configuration is a list of lines: one per chosen module, project management, data take-over, integrations and
+training. People estimate the lines; the range of a line is worked out from their estimates each time it is shown and
+never stored. Nothing in here returns a person: only ranges and how many people are behind them.
+
+The size class is worked out from Implementation Configuration.number_of_users, so its borders can move. An estimate
+keeps the class it was made for.
 """
 
+from collections import defaultdict
+from statistics import median
+
+import frappe
+from frappe.query_builder import Case
+from frappe.query_builder.functions import Sum
 from frappe.utils import cint
+
+from phamos.configurator.catalog import dependencies
+from phamos.configurator.doctype.implementation_configuration.implementation_configuration import _parse_json
+from phamos.configurator.summary import CHOICE_LABELS
 
 # Largest number of users of each class, smallest class first; more than the last one is LARGE.
 SIZE_CLASSES = ((10, "up to 10"), (50, "11 to 50"))
 LARGE = "over 50"
+
+# Estimate Line.line_type
+MODULE, PROJECT_MANAGEMENT, DATA, INTEGRATIONS, TRAINING = (
+	"Module", "Project Management", "Data Take-over", "Integrations", "Training")
+# Lines that depend on a chosen answer, with its key in Implementation Configuration.answers
+ANSWER_LINES = {DATA: "migration", TRAINING: "training"}
+
+MIN_PEOPLE = 3  # with fewer, a range would show what a single person thinks
+WIDE = 2  # "to" above this many times "from" is a wide range
 
 
 def size_class(number):
@@ -20,3 +43,164 @@ def size_class(number):
 	if number < 1:
 		return None
 	return next((name for largest, name in SIZE_CLASSES if number <= largest), LARGE)
+
+
+# --- the lines of a configuration -----------------------------------------------------------------------------
+
+
+def lines_of(doc):
+	"""What is estimated for a configuration: [{line_type, module, target_level, size_class, option, quantity}]."""
+	answers = _parse_json(doc.answers, "answers") or {}
+	size = size_class(doc.number_of_users)
+	lines = [_line(MODULE, module=row.module, target_level=cint(row.target_level), size_class=size) for row in doc.modules]
+	if lines:  # a share of the module hours, so nothing without modules
+		lines.append(_line(PROJECT_MANAGEMENT))
+	migration, training = (_choice(answers, ANSWER_LINES[line_type]) for line_type in (DATA, TRAINING))
+	integrations = _stored(answers, "integrations")
+	if migration != "none":
+		lines.append(_line(DATA, option=migration, size_class=size))
+	if isinstance(integrations, list) and integrations:
+		lines.append(_line(INTEGRATIONS, quantity=len(integrations)))
+	if training != "none":
+		lines.append(_line(TRAINING, option=training, size_class=size))
+	return lines
+
+
+def _line(line_type, module=None, target_level=None, size_class=None, option=None, quantity=None):
+	return frappe._dict(line_type=line_type, module=module, target_level=target_level, size_class=size_class,
+		option=option, quantity=quantity)
+
+
+def _stored(answers, key):
+	# both shapes of the answers, see summary.py
+	group = answers.get("operation")
+	return answers.get(key) or (group.get(key) if isinstance(group, dict) else None)
+
+
+def _choice(answers, key):
+	"""The chosen answer, or None when the question was not answered (or with an older free text)."""
+	value = _stored(answers, key)
+	return value if isinstance(value, str) and value in CHOICE_LABELS[key] else None
+
+
+# --- the range of each line -----------------------------------------------------------------------------------
+
+
+def calculate(lines):
+	"""Ranges for `lines` (see lines_of) from all estimates: {lines, hours_from, hours_to, incomplete, unclear}.
+
+	Each line comes back with hours_from and hours_to (None without a range), people, wide, unknown (what was not
+	answered and widens it) and missing: the modules it usually needs that were not chosen. Project management also
+	says that it waits while a module has no range.
+	"""
+	chosen = {line.module for line in lines if line.line_type == MODULE}
+	estimated = _estimated(chosen)
+	result = [frappe._dict(line, **_range(line, estimated), missing=_missing(line, chosen)) for line in lines]
+
+	modules = [line for line in result if line.line_type == MODULE]
+	for line in result:
+		if line.line_type == PROJECT_MANAGEMENT:
+			line.update(_project_management(modules))
+		line.wide = line.hours_from is not None and line.hours_to > WIDE * line.hours_from
+	known = [line for line in result if line.hours_from is not None]
+	return frappe._dict(
+		lines=result,
+		hours_from=sum(line.hours_from for line in known) if known else None,
+		hours_to=sum(line.hours_to for line in known) if known else None,
+		incomplete=len(known) < len(result),
+		unclear=any(dep.strength == "High" for line in result for dep in line.missing),
+	)
+
+
+def _missing(line, chosen):
+	if line.line_type != MODULE:
+		return []
+	return [dep for dep in dependencies(line.module, frappe.local.lang) if dep.module not in chosen]
+
+
+def _estimated(modules):
+	"""{(line type, module, level): {(size class, option): {user: (from, to)}}}: everyone's latest estimate."""
+	line, estimate = frappe.qb.DocType("Estimate Line"), frappe.qb.DocType("Estimate")
+	rows = (
+		frappe.qb.from_(line).join(estimate).on(estimate.name == line.parent)
+		.select(estimate.user, line.line_type, line.module, line.target_level, line.size_class, line.option,
+			line.quantity, line.hours_from, line.hours_to)
+		.where(line.parenttype == "Estimate")
+		.where((line.line_type.isin([DATA, INTEGRATIONS, TRAINING]))
+			| ((line.line_type == MODULE) & line.module.isin(list(modules) or [""])))
+		.orderby(estimate.creation).orderby(estimate.name)
+	).run(as_dict=True)
+	estimated = defaultdict(lambda: defaultdict(dict))
+	for row in rows:
+		# hours per integration, whatever the size of the company
+		quantity = max(cint(row.quantity), 1) if row.line_type == INTEGRATIONS else 1
+		estimated[_key(row)][(row.size_class or None, row.option or None)][row.user] = (
+			row.hours_from / quantity, row.hours_to / quantity)
+	return estimated
+
+
+def _key(line):
+	return (line.line_type, line.module or None, cint(line.target_level))
+
+
+def _range(line, estimated):
+	"""The middle "from" to the middle "to" of the estimates made for the same thing.
+
+	What is not known about the configuration widens the range: lowest to highest over all sizes or answers. Every
+	group counts only with enough people of its own, or the lowest value could be one person's.
+	"""
+	unknown = []
+	if line.line_type in (MODULE, DATA, TRAINING) and not line.size_class:
+		unknown.append("size")
+	if line.line_type in ANSWER_LINES and not line.option:
+		unknown.append("answer")
+	groups = [people for (size, option), people in estimated.get(_key(line), {}).items()
+		if ("size" in unknown or size == line.size_class) and ("answer" in unknown or option == line.option)
+		and len(people) >= MIN_PEOPLE]
+	if not groups:
+		return {"hours_from": None, "hours_to": None, "people": 0, "unknown": unknown}
+	quantity = line.quantity or 1
+	return {
+		# not answered may also mean "nothing to do"
+		"hours_from": 0 if "answer" in unknown else quantity * min(median(low for low, _high in g.values()) for g in groups),
+		"hours_to": quantity * max(median(high for _low, high in g.values()) for g in groups),
+		"people": len(set().union(*groups)),
+		"unknown": unknown,
+	}
+
+
+def _project_management(modules):
+	"""Project management as a share of the module hours, as people estimated both together."""
+	shares = _project_management_shares()
+	waits = any(line.hours_from is None for line in modules)
+	if waits or len(shares) < MIN_PEOPLE:
+		return {"hours_from": None, "hours_to": None, "people": 0, "waits": waits}
+	# the two shares are estimated apart, so the lower one can belong to the higher hours
+	low, high = sorted((
+		median(low for low, _high in shares.values()) * sum(line.hours_from for line in modules),
+		median(high for _low, high in shares.values()) * sum(line.hours_to for line in modules),
+	))
+	return {"hours_from": low, "hours_to": high, "people": len(shares)}
+
+
+def _project_management_shares():
+	"""{user: (share of the lower hours, share of the higher hours)}, everyone's latest estimate of all modules."""
+	line, estimate = frappe.qb.DocType("Estimate Line"), frappe.qb.DocType("Estimate")
+
+	def total(line_type, field):
+		return Sum(Case().when(line.line_type == line_type, field).else_(0))
+
+	rows = (
+		frappe.qb.from_(line).join(estimate).on(estimate.name == line.parent)
+		.select(estimate.user, total(MODULE, line.hours_from).as_("modules_from"), total(MODULE, line.hours_to).as_("modules_to"),
+			total(PROJECT_MANAGEMENT, line.hours_from).as_("low"), total(PROJECT_MANAGEMENT, line.hours_to).as_("high"))
+		.where(line.parenttype == "Estimate").where(estimate.all_modules == 1)
+		.groupby(estimate.name, estimate.user, estimate.creation)
+		.orderby(estimate.creation).orderby(estimate.name)
+	).run(as_dict=True)
+	shares = {}
+	for row in rows:
+		if row.high and row.modules_to:
+			high = row.high / row.modules_to
+			shares[row.user] = (row.low / row.modules_from if row.modules_from else high, high)
+	return shares
