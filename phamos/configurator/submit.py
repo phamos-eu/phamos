@@ -49,6 +49,7 @@ MAX_SKIPPED = 100
 MAX_COMMENT = 1000
 MAX_ANSWERS = 20_000  # characters of the free answers as JSON
 MAX_HOURS_PER_WEEK = 168
+MAX_USERS = 100_000
 
 
 def _max_per_hour():
@@ -192,6 +193,7 @@ def _answers(answers, offered_only=True):
 	return {
 		"main_interest": _str(answers.get("main_interest")) or None,
 		"used_erpnext_before": _str(answers.get("used_erpnext_before")) or None,
+		"number_of_users": _users(answers.get("number_of_users")),
 		"modules": rows,
 		"hosting": _offered_item(answers.get("hosting"), "hosting_item_group") if offered_only else (
 			_str(answers.get("hosting")) or None),
@@ -246,6 +248,12 @@ def _hours(value):
 	if not 0 <= hours <= MAX_HOURS_PER_WEEK:
 		frappe.throw(_("Please check the planned hours per week."))
 	return hours
+
+
+def _users(value):
+	"""How many people will work in the system; anything that can't be a number of people counts as not answered."""
+	users = cint(value)
+	return users if 1 <= users <= MAX_USERS else None
 
 
 # --- one transaction ----------------------------------------------------------------------------------------

@@ -83,7 +83,7 @@ def as_configuration(doc, revision):
 	snapshot = json.loads(frappe.db.get_value(DOCTYPE, revision, "snapshot") or "{}")
 	copy = frappe.get_doc(doc.as_dict(no_default_fields=False))
 	for field in ("main_interest", "used_erpnext_before", "hosting", "sla", "priority_order", "budget_range",
-			"start_date", "go_live_target", "planned_hours_per_week"):
+			"start_date", "go_live_target", "planned_hours_per_week", "number_of_users"):
 		copy.set(field, snapshot.get(field) or None)
 	copy.set("modules", [{"module": row.get("module"), "target_level": row.get("target_level"),
 		"felt_depth": row.get("felt_depth"), "go_live_date": row.get("go_live_date") or None, "comments": row.get("comments") or None}

@@ -23,7 +23,7 @@ from phamos.configurator.submit import _answers, _parse, is_sales_or_staff
 # The records staff can describe, with the link field of Implementation Configuration that points to them.
 RECORD_FIELDS = {"Implementation": "implementation", "Lead": "lead", "Opportunity": "opportunity"}
 DEFAULT_LEVEL = 4
-ANSWER_FIELDS = ("main_interest", "used_erpnext_before", "hosting", "sla", "start_date", "go_live_target",
+ANSWER_FIELDS = ("main_interest", "used_erpnext_before", "number_of_users", "hosting", "sla", "start_date", "go_live_target",
 	"planned_hours_per_week", "priority_order", "budget_range")
 
 
@@ -75,7 +75,8 @@ def configuration_answers(doc):
 	answers = {field: doc.get(field) or "" for field in ANSWER_FIELDS}
 	for field in ("start_date", "go_live_target"):
 		answers[field] = _iso(doc.get(field))
-	answers["planned_hours_per_week"] = doc.planned_hours_per_week or None
+	for field in ("planned_hours_per_week", "number_of_users"):
+		answers[field] = doc.get(field) or None
 	answers["modules"] = [{"module": row.module, "target_level": cint(row.target_level) or DEFAULT_LEVEL,
 		"felt_depth": cint(row.get("felt_depth")) or None, "go_live_date": _iso(row.go_live_date), "comments": row.comments or ""} for row in doc.modules]
 	answers["skipped"] = _json(doc.skipped, [])

@@ -6,6 +6,8 @@
 // (whole system and per module), dates (a table of dates), number, text, rank, summary.
 // `key` is what Skip and "I don't know" record in `skipped`.
 
+import { MAX_HOURS, MAX_USERS } from "./model.js"
+
 /** @param {(text: string, replace?: any[]) => string} __ */
 export function buildStages(__) {
 	// `intro`: shown before the stage's first question until the visitor clicks "Got it".
@@ -123,6 +125,18 @@ export function buildScreens(__, available = { hosting: [], sla: [], apps: [] })
 			},
 		},
 		{
+			id: "number_of_users",
+			stage: "D",
+			type: "number",
+			key: "number_of_users",
+			field: "number_of_users",
+			question: __("How many people will work in the system?"),
+			why: __("More people means more training, more roles and more data."),
+			unit: __("people"),
+			min: 1,
+			max: MAX_USERS,
+		},
+		{
 			// hosting and support as two tables on one screen (#2378); a block without Items is left out
 			id: "operation",
 			stage: "D",
@@ -226,6 +240,8 @@ export function buildScreens(__, available = { hosting: [], sla: [], apps: [] })
 			question: __("How many hours a week can your team spend on the project?"),
 			why: __("Your team's time is often what sets the pace."),
 			unit: __("hours a week"),
+			min: 0,
+			max: MAX_HOURS,
 		},
 		{
 			id: "priority_order",

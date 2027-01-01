@@ -26,6 +26,7 @@
   "main_interest",
   "column_break_needs",
   "used_erpnext_before",
+  "number_of_users",
   "modules_section",
   "modules",
   "hosting_section",
@@ -180,6 +181,12 @@
    "label": "Used ERPNext Before",
    "options": "\nYes\nNo\nUnknown",
    "description": "Whether your team has worked with ERPNext before."
+  },
+  {
+   "fieldname": "number_of_users",
+   "fieldtype": "Int",
+   "label": "Number of Users",
+   "description": "How many people will work in the system. Empty if you don't know yet."
   },
   {
    "fieldname": "modules_section",

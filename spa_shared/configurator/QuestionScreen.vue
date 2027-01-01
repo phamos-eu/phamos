@@ -179,8 +179,8 @@
 			<input
 				ref="field"
 				type="number"
-				min="0"
-				max="168"
+				:min="screen.min"
+				:max="screen.max"
 				inputmode="numeric"
 				class="form-input w-28 rounded border-outline-gray-2 bg-surface-white text-base text-ink-gray-9"
 				:value="value ?? ''"
@@ -288,7 +288,7 @@ function removeItem(name) {
 
 function updateNumber(raw) {
 	const number = Number.parseInt(raw, 10)
-	emit("update", Number.isFinite(number) && number >= 0 ? Math.min(number, 168) : null)
+	emit("update", number >= props.screen.min ? Math.min(number, props.screen.max) : null)
 }
 
 /** Keys 1–9: the option at `index`, for choices, cards and the ranking. */

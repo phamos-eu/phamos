@@ -22,12 +22,15 @@ export const TRAINING = ["none", "key_users", "all_users"]
 const MAX_TEXT = 2000
 const MAX_LIST = 30
 const MAX_DATES = 20
+export const MAX_HOURS = 168
+export const MAX_USERS = 100000
 
 /** Answers before the first question: nothing chosen, nothing pre-ticked. */
 export function emptyAnswers() {
 	return {
 		main_interest: "",
 		used_erpnext_before: "",
+		number_of_users: null,
 		modules: [],
 		hosting: "",
 		sla: "",
@@ -90,6 +93,12 @@ function level(value) {
 	return LEVELS.includes(number) ? number : DEFAULT_LEVEL
 }
 
+/** A whole number from `min` to `max`; null, "not answered", for anything else. */
+function wholeNumber(value, min, max) {
+	const number = Number.parseInt(value, 10)
+	return number >= min && number <= max ? number : null
+}
+
 /** Rows {date, label} of "Dates to know"; rows without both are dropped. An old free text becomes one row. */
 export function specialDates(value) {
 	if (typeof value === "string") return value.trim() ? [{ date: "", label: text(value, 140).trim() }] : []
@@ -123,16 +132,16 @@ export function normalizeAnswers(raw) {
 	// A go-live before the start can't be meant: the go-live goes, the start stays (#2379).
 	const start = isoDate(source.start_date)
 	const goLive = isoDate(source.go_live_target)
-	const hours = Number.parseInt(source.planned_hours_per_week, 10)
 	return {
 		main_interest: oneOf(source.main_interest, MAIN_INTEREST),
 		used_erpnext_before: oneOf(source.used_erpnext_before, USED_BEFORE),
+		number_of_users: wholeNumber(source.number_of_users, 1, MAX_USERS),
 		modules,
 		hosting: text(source.hosting, 140),
 		sla: text(source.sla, 140),
 		start_date: start,
 		go_live_target: start && goLive && goLive < start ? "" : goLive,
-		planned_hours_per_week: Number.isFinite(hours) && hours >= 0 && hours <= 168 ? hours : null,
+		planned_hours_per_week: wholeNumber(source.planned_hours_per_week, 0, MAX_HOURS),
 		priority_order: priorityOrder(source.priority_order),
 		skipped: keys(source.skipped),
 		answers: {
