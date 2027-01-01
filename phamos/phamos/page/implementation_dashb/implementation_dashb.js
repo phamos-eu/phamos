@@ -90,8 +90,10 @@ frappe.pages['implementation-dashb'].on_page_load = function (wrapper) {
     let timesheetFilterGroup = null;
     let appliedTimesheetFilters = '[]';
 
+    // Rows without a value yet are left out, as Frappe does when the popover closes.
     function get_timesheet_filters() {
-        return timesheetFilterGroup ? timesheetFilterGroup.get_filters().map(f => f.slice(0, 4)) : [];
+        if (!timesheetFilterGroup) return [];
+        return timesheetFilterGroup.get_filters().map(f => f.slice(0, 4)).filter(f => f[3] != null);
     }
 
     function clear_timesheet_filters() {
@@ -202,7 +204,7 @@ frappe.pages['implementation-dashb'].on_page_load = function (wrapper) {
             team: filters.team.get_value() ? filters.team.get_value().join(',') : '',
             implementation: filters.implementation.get_value() ? filters.implementation.get_value().join(',') : '',
             department: filters.department.get_value() ? filters.department.get_value().join(',') : '',
-            timesheet_filters: get_timesheet_filters()
+            timesheet_filters: appliedTimesheetFilters
         };
 
         frappe.call({
