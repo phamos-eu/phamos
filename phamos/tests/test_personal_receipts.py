@@ -58,7 +58,7 @@ class ReceiptCase(FrappeTestCase):
 	"""Two employees with a receipt each, one user without an Employee, the switch on."""
 
 	def setUp(self):
-		# after every test: `title` is unique on version-15. Added first, so it runs after the files are deleted.
+		# after every test, so that the titles stay free. Added first, so it runs after the files are deleted.
 		self.addCleanup(frappe.db.rollback)
 		frappe.set_user("Administrator")
 		for user in (ME, OTHER, NO_EMPLOYEE):
@@ -231,7 +231,7 @@ class TestHandInReceipt(ReceiptCase):
 		self.assertIn(doc.name, [row.name for row in pc.get_my_receipts()["receipts"]])
 
 	def test_files_with_the_same_name_do_not_clash(self):
-		# `title` is unique on version-15
+		# numbered, so that accounting can tell them apart
 		titles = [self._hand_in(user=user)["title"] for user in (ME, OTHER, ME)]
 		self.assertEqual(titles, ["Invoice November", "Invoice November (2)", "Invoice November (3)"])
 

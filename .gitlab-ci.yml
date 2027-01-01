@@ -275,6 +275,7 @@ unit_tests_2:
       phamos.tests.test_web_profile
       phamos.tests.test_accounting_receivables
       phamos.phamos.doctype.accounting_receipt.test_data_extract
+      phamos.tests.test_accounting_receipt_email_pull
       phamos.tests.test_personal_ideas
       phamos.tests.test_idea_import
       phamos.tests.test_idea_votes

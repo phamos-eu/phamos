@@ -75,7 +75,7 @@ def _receipt_with_pdf(
 
 
 def _free_title(title):
-	"""The title, numbered when it is taken: on version-15 `title` is unique, and many people call
+	"""The title, numbered when it is taken, so that receipts can be told apart: many people call
 	their file "invoice.pdf"."""
 	free, number = title[:140], 1
 	while frappe.db.exists(DOCTYPE, {"title": free}):
