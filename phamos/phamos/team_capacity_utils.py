@@ -3,6 +3,8 @@ from datetime import timedelta
 
 from frappe.utils import getdate
 
+from phamos.phamos.hr.holiday_lists import employee_lists
+
 
 def _get_team_capacity_cache():
     """Return request-scoped cache for expensive team capacity lookups."""
@@ -110,10 +112,8 @@ def get_employee_weekly_hours(employee, on_date):
 
 
 def employee_holiday_list(employee):
-	"""The employee's Holiday List, else their company's default, as HRMS reads it; None if neither."""
-	from erpnext.setup.doctype.employee.employee import get_holiday_list_for_employee
-
-	return get_holiday_list_for_employee(employee, raise_exception=False) or None
+	"""The employee's Holiday List of today, else their company's; None if neither."""
+	return (employee_lists(employee) or [None])[0]
 
 
 def _weekly_working_hours(employee):
@@ -148,16 +148,16 @@ def get_period_leave_hours(employee, period_start, period_end):
     total = 0.0
     holiday_dates = set()
 
-    holiday_list = employee_holiday_list(employee)
-    if holiday_list:
-        holidays_key = (holiday_list, period_start, period_end)
+    holiday_lists = employee_lists(employee, period_start, period_end)
+    if holiday_lists:
+        holidays_key = (tuple(holiday_lists), period_start, period_end)
         if holidays_key in cache["holidays_by_period"]:
             holidays = cache["holidays_by_period"][holidays_key]
         else:
             holidays = frappe.db.get_all(
                 "Holiday",
                 filters={
-                    "parent": holiday_list,
+                    "parent": ["in", holiday_lists],
                     "holiday_date": ["between", [period_start, period_end]]
                 },
                 fields=["holiday_date"]

@@ -23,6 +23,7 @@ import re
 import frappe
 from frappe import _
 
+from phamos.marketing import attribution
 from phamos.marketing.defaults import LEAD_DIRECTION_FIELD, LEAD_DIRECTIONS, LEAD_SOURCE
 from phamos.marketing.utils import join_name, normalize_email
 
@@ -157,7 +158,7 @@ def lead_set_direction(doc, method=None):
 	"""
 	if doc.get(LEAD_DIRECTION_FIELD):
 		return
-	direction = lead_source_direction(doc.get("source")) or doc.flags.get("lead_direction_default")
+	direction = lead_source_direction(doc.get(attribution.source_field())) or doc.flags.get("lead_direction_default")
 	if not direction and (frappe.session.user == "Guest" or doc.flags.ignore_mandatory):
 		direction = "Inbound"
 	if direction:
@@ -167,16 +168,17 @@ def lead_set_direction(doc, method=None):
 def lead_source_direction(source):
 	"""The default direction of a Lead Source, or None."""
 	# Before the first migrate after install, the column does not exist yet.
-	if not source or not frappe.get_meta("Lead Source").has_field(LEAD_DIRECTION_FIELD):
+	doctype = attribution.source_doctype()
+	if not source or not frappe.get_meta(doctype).has_field(LEAD_DIRECTION_FIELD):
 		return None
-	direction = frappe.db.get_value("Lead Source", source, LEAD_DIRECTION_FIELD)
+	direction = frappe.db.get_value(doctype, source, LEAD_DIRECTION_FIELD)
 	return direction if direction in LEAD_DIRECTIONS else None
 
 
 def ensure_lead_source(name=LEAD_SOURCE):
-	if not frappe.db.exists("Lead Source", name):
+	if not frappe.db.exists(attribution.source_doctype(), name):
 		# Infrastructure record, created once for everybody: no user permission involved.
-		frappe.get_doc({"doctype": "Lead Source", "source_name": name}).insert(ignore_permissions=True)
+		attribution.new_source(name).insert(ignore_permissions=True)
 	return name
 
 
@@ -212,8 +214,7 @@ def create_lead(*, email, first_name, last_name="", company_name="", phone="", j
 		"job_title": job_title or None,
 		"salutation": salutation if salutation and frappe.db.exists("Salutation", salutation) else None,
 		"status": "Lead",
-		"source": source or ensure_lead_source(),
-		"campaign_name": campaign,
+		**attribution.attribution("Lead", source or ensure_lead_source(), campaign),
 		# None: ERPNext's default, the current user. The website passes WEBSITE_LEAD_OWNER.
 		**({"lead_owner": lead_owner} if lead_owner else {}),
 	})
@@ -224,7 +225,8 @@ def create_lead(*, email, first_name, last_name="", company_name="", phone="", j
 
 
 # Leads from the website are owned by "Guest": the Lead Assignment Rule ("Based on Field lead_owner",
-# condition lead_owner != "Guest") leaves them alone, as it always did for the contact form (phamos/phamos#1718).
+# condition lead_owner != "Guest") leaves them alone, as it always did for the contact form (phamos/phamos#1718). ERPNext 16 empties the field
+# when a Lead is owned by "Guest"; without an owner the rule assigns nobody either.
 WEBSITE_LEAD_OWNER = "Guest"
 
 

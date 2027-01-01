@@ -438,6 +438,7 @@ def get_inbox(config: CockpitConfig, view="assigned", include_closed=0):
 				"status": ("not in", ("Cancelled", "Closed")),
 			},
 			fields=["reference_name"],
+			order_by="modified desc",
 			limit_page_length=500,
 		)
 		names = list({t.reference_name for t in todos if t.reference_name})
@@ -811,6 +812,13 @@ def update_issue(config: CockpitConfig, name, **fields):
 	return get_issue(config, name)
 
 
+def _task_dates(task):
+	"""Plain days for the pages: the two fields are Date in ERPNext 15 and Datetime in 16."""
+	return {
+		field: getdate(task.get(field)) if task.get(field) else None for field in ("exp_start_date", "exp_end_date")
+	}
+
+
 def _serialize_task_row(row):
 	assignees = _parse_assignees(row.get("_assign"))
 	return {
@@ -821,8 +829,7 @@ def _serialize_task_row(row):
 		"priority": row.get("priority"),
 		"project": row.get("project"),
 		"department": row.get("department"),
-		"exp_start_date": row.get("exp_start_date"),
-		"exp_end_date": row.get("exp_end_date"),
+		**_task_dates(row),
 		"progress": row.get("progress") or 0,
 		"color": row.get("color"),
 		"depends_on_tasks": row.get("depends_on_tasks") or "",
@@ -920,8 +927,7 @@ def _serialize_task_detail(doc):
 		"department": doc.department,
 		"custom_team": doc.get("custom_team") or None,
 		"issue": issue_name,
-		"exp_start_date": doc.exp_start_date,
-		"exp_end_date": doc.exp_end_date,
+		**_task_dates(doc),
 		"progress": doc.progress or 0,
 		"color": doc.color,
 		"depends_on_tasks": doc.depends_on_tasks or "",
@@ -959,7 +965,7 @@ def _task_dependencies(doc):
 		)
 	}
 	return [
-		{**readable[name], "readable": True} if name in readable else {"name": name, "readable": False}
+		{**readable[name], **_task_dates(readable[name]), "readable": True} if name in readable else {"name": name, "readable": False}
 		for name in names
 	]
 
@@ -1706,7 +1712,7 @@ def search_dependency_candidates(config: CockpitConfig, name, txt=""):
 			filters.append(["subject", "like", f"%{txt}%"])
 		else:
 			or_filters = [["subject", "like", f"%{txt}%"], ["name", "like", f"%{txt}%"]]
-	return frappe.get_list(
+	rows = frappe.get_list(
 		"Task",
 		filters=filters,
 		or_filters=or_filters,
@@ -1714,3 +1720,4 @@ def search_dependency_candidates(config: CockpitConfig, name, txt=""):
 		order_by="exp_end_date desc, modified desc",
 		limit_page_length=DEPENDENCY_SEARCH_LIMIT,
 	)
+	return [{**row, **_task_dates(row)} for row in rows]

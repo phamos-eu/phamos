@@ -13,6 +13,8 @@ import datetime
 import frappe
 from frappe.utils import add_days, get_datetime, getdate
 
+from phamos.phamos.hr.holiday_lists import assigned_lists
+
 MAX_LOOKAHEAD = 370  # days: a year of holidays never blocks the search
 
 
@@ -31,7 +33,8 @@ class Holidays(set):
 def company_holidays(company=None):
 	"""The company's default Holiday List as Holidays, or None when there is no list."""
 	company = company or frappe.db.get_single_value("Configurator Settings", "company")
-	holiday_list = company and frappe.db.get_value("Company", company, "default_holiday_list")
+	today = getdate()
+	[holiday_list] = assigned_lists("Company", [company], today, today).get(company) or [None]
 	if not holiday_list:
 		return None
 	start, end = frappe.db.get_value("Holiday List", holiday_list, ["from_date", "to_date"]) or (None, None)
@@ -71,8 +74,7 @@ def add_working_days(value, days, holidays=None):
 def _employee(user):
 	if not user or not frappe.db.exists("DocType", "Employee"):
 		return None
-	return frappe.db.get_value("Employee", {"user_id": user, "status": "Active"}, ["name", "holiday_list"],
-		as_dict=True)
+	return frappe.db.get_value("Employee", {"user_id": user, "status": "Active"}, "name")
 
 
 def _on_leave(employee, day):
@@ -89,12 +91,13 @@ def contact_back_on(user, day=None, holidays=None):
 	employee = _employee(user)
 	if not employee:
 		return None
-	own = _holiday_dates(employee.holiday_list) if employee.holiday_list else set()
+	day = getdate(day)
+	lists = assigned_lists("Employee", [employee], day, add_days(day, MAX_LOOKAHEAD)).get(employee, [])
+	own = set().union(*map(_holiday_dates, lists))
 
 	def away(date):
-		return date in own or _on_leave(employee.name, date)
+		return date in own or _on_leave(employee, date)
 
-	day = getdate(day)
 	if not away(day):
 		return None
 	for _i in range(MAX_LOOKAHEAD):

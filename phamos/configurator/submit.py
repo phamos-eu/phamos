@@ -318,6 +318,8 @@ def send_summary_job(configuration, email, first_name):
 
 
 def _create_opportunity(match, contact, configuration, settings, source):
+	from phamos.marketing.attribution import source_field
+
 	party_type, party = ("Customer", match.customer) if match.customer else ("Lead", match.lead)
 	# The Opportunity needs a company: the settings' one, else the site's default.
 	company = settings.company or frappe.defaults.get_global_default("company")
@@ -330,7 +332,7 @@ def _create_opportunity(match, contact, configuration, settings, source):
 		"contact_email": contact.email,
 		"contact_mobile": contact.phone or None,
 		"opportunity_owner": configuration.sales_contact,
-		"source": source,
+		source_field(): source,
 		"currency": "EUR",  # the budget ranges are in EUR
 		# the language the visitor used for this configuration; without it the site's default is filled in
 		"language": language_of(configuration),

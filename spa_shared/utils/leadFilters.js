@@ -85,7 +85,7 @@ export function leadDeskListUrl(filters = {}) {
 	if (filters.direction) {
 		params.set("custom_lead_direction", filters.direction === NOT_SET ? json(["is", "not set"]) : filters.direction)
 	}
-	if (filters.source) params.set("source", filters.source === NOT_SET ? json(["is", "not set"]) : filters.source)
+	if (filters.source) params.set(globalThis.window?.frappe?.boot?.lead_source?.fieldname || "source", filters.source === NOT_SET ? json(["is", "not set"]) : filters.source)
 	if (filters.status) params.set("status", filters.status)
 	const query = params.toString()
 	return query ? `/app/lead?${query}` : "/app/lead"

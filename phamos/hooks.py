@@ -359,6 +359,7 @@ after_migrate = [
 	"phamos.setup.timesheet_working_mode.after_migrate",  # Working Mode on the Timesheet row (#2408)
 	"phamos.setup.activity_cost_privacy.after_migrate",  # costing rates: permlevel 1, Activity Cost for HR/Accounts (#2411)
 	"phamos.setup.employee_supplier.ensure_employee_supplier_field",  # Supplier on Employee (#2296)
+	"phamos.setup.version_16.after_migrate",  # lead sources, campaigns and interview rounds after the upgrade
 	"phamos.setup.newsletter_field.ensure_newsletter_field",  # only where Newsletter is installed
 	"phamos.setup.carried_fields.ensure_carried_fields",  # fields once made in the UI (#2523)
 	"phamos.data_protection.scan.scan_after_update",  # new doctypes appear in the register's scan, if switched on (#2538)

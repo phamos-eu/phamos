@@ -3,6 +3,7 @@
 
 import frappe
 from frappe import _
+from phamos.marketing.attribution import source_doctype, source_field
 from phamos.www.spa_boot import get_spa_boot, theme_color
 from phamos.api.sales_spa import check_app_permission
 
@@ -36,6 +37,9 @@ def get_context_for_dev():
 
 
 def get_boot():
-	return get_spa_boot("/sales-cockpit")
+	boot = get_spa_boot("/sales-cockpit")
+	# The Lead's source is another field and DocType from ERPNext 16 on.
+	boot["lead_source"] = {"fieldname": source_field(), "doctype": source_doctype()}
+	return boot
 
 

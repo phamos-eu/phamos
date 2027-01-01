@@ -3,9 +3,9 @@ from frappe.model.document import Document
 from frappe.utils import nowdate
 from datetime import date, timedelta
 
+from phamos.phamos.hr.holiday_lists import employee_lists
 from phamos.phamos.team_capacity_utils import (
     LEAVE_FIELDS,
-    employee_holiday_list,
     get_employee_daily_hours,
     get_period_leave_hours,
     leave_day_share,
@@ -84,12 +84,12 @@ def refresh_team_capacity(doc, today, month_start, month_end, week_start, week_e
         employee_holiday_dates = set()
 
         # Holidays for current month
-        holiday_list = employee_holiday_list(employee)
-        if holiday_list:
+        holiday_lists = employee_lists(employee, month_start, month_end)
+        if holiday_lists:
             holidays = frappe.db.get_all(
                 "Holiday",
                 filters={
-                    "parent": holiday_list,
+                    "parent": ["in", holiday_lists],
                     "holiday_date": ["between", [month_start, month_end]]
                 },
                 fields=["holiday_date", "description"]

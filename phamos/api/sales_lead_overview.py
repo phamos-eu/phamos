@@ -16,6 +16,7 @@ import frappe
 from frappe import _
 from frappe.utils import getdate
 
+from phamos.marketing.attribution import source_field
 from phamos.marketing.defaults import LEAD_DIRECTION_FIELD, LEAD_DIRECTIONS
 
 NOT_SET = "none"
@@ -40,10 +41,12 @@ def get_lead_overview(direction=None):
 	# get_list, not get_all: User Permissions must narrow the figures just as they narrow the list.
 	rows = frappe.get_list(
 		"Lead",
-		fields=["creation", "source", "status", LEAD_DIRECTION_FIELD],
+		fields=["creation", source_field(), "status", LEAD_DIRECTION_FIELD],
 		limit_page_length=0,
 		order_by="creation asc",
 	)
+	for row in rows:
+		row["source"] = row.get(source_field())
 	return build_overview(rows, getdate(), direction=direction)
 
 

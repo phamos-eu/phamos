@@ -12,6 +12,7 @@ user, the role and the permission copies its rights left behind (``remove_unneed
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 
+from phamos.marketing import attribution
 from phamos.marketing.crm import ensure_lead_source
 from phamos.marketing.defaults import LEAD_DIRECTION_FIELD, LEAD_SOURCE_DIRECTIONS
 
@@ -66,9 +67,10 @@ LEAD_DIRECTION_FIELDS = {
 	"Lead": [{**_DIRECTION, "insert_after": "custom_next_followup", "in_list_view": 1, "in_standard_filter": 1,
 		"mandatory_depends_on": "eval:doc.__islocal", "search_index": 1,
 		"description": "Inbound: they came to us (website, email, event). Outbound: we went to them."}],
-	"Lead Source": [{**_DIRECTION, "insert_after": "source_name", "in_list_view": 1,
-		"description": "Filled into a Lead when this source is chosen."}],
 }
+# On Lead Source, or on UTM Source from ERPNext 16 on.
+SOURCE_DIRECTION_FIELD = {**_DIRECTION, "insert_after": "source_name", "in_list_view": 1,
+	"description": "Filled into a Lead when this source is chosen."}
 
 
 def after_migrate():
@@ -79,10 +81,12 @@ def after_migrate():
 
 def ensure_lead_direction():
 	"""Fields, and the default direction of the standard Lead Sources where none is set yet."""
-	create_custom_fields(LEAD_DIRECTION_FIELDS, update=True)
+	doctype = attribution.source_doctype()
+	field = {**SOURCE_DIRECTION_FIELD, "insert_after": "description" if doctype == "UTM Source" else "source_name"}
+	create_custom_fields({**LEAD_DIRECTION_FIELDS, doctype: [field]}, update=True)
 	for source, direction in LEAD_SOURCE_DIRECTIONS.items():
-		if frappe.db.exists("Lead Source", source) and not frappe.db.get_value("Lead Source", source, LEAD_DIRECTION_FIELD):
-			frappe.db.set_value("Lead Source", source, LEAD_DIRECTION_FIELD, direction, update_modified=False)
+		if frappe.db.exists(doctype, source) and not frappe.db.get_value(doctype, source, LEAD_DIRECTION_FIELD):
+			frappe.db.set_value(doctype, source, LEAD_DIRECTION_FIELD, direction, update_modified=False)
 
 
 def ensure_sales_document_fields():

@@ -67,7 +67,7 @@ def generate_interview_ai_summary(interview_name):
     context_lines = [
         f"Candidate: {applicant_name or 'N/A'}",
         f"Position: {job_title or 'N/A'}",
-        f"Interview Round: {interview.interview_round or 'N/A'}",
+        f"Interview Round: {interview.get('interview_round') or interview.get('interview_type') or 'N/A'}",
         f"Scheduled On: {interview.scheduled_on or 'N/A'}",
         f"Total Feedbacks: {len(feedbacks)}",
         "",

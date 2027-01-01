@@ -205,7 +205,7 @@ def get_task_dashboard():
 			{
 				"name": row.name,
 				"subject": row.subject,
-				"exp_end_date": row.exp_end_date,
+				"exp_end_date": getdate(row.exp_end_date),  # a Datetime in ERPNext 16
 				"overdue": getdate(row.exp_end_date) < day,
 			}
 			for row in next_due

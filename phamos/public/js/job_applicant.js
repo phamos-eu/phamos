@@ -8,7 +8,8 @@ frappe.ui.form.on("Job Applicant", {
 						label: __("Interview Round"),
 						fieldname: "interview_round",
 						fieldtype: "Link",
-						options: "Interview Round",
+						// HRMS 16 has Interview Type instead
+						options: frappe.meta.has_field("Interview", "interview_round") ? "Interview Round" : "Interview Type",
 						reqd: 1,
 						get_query: function() {
 							return {
