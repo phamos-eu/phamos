@@ -14,6 +14,7 @@ from phamos.phamos.doctype.implementation.implementation import generate_weekly_
 DANGEROUS = [
 	gitlab_utils.register_webhooks_for_all_projects,
 	gitlab_utils.sync_all_issues,
+	gitlab_utils.sync_all_issues_background,
 	gitlab_utils.backfill_issue_comments,
 	gitlab_utils.backfill_issue_comments_background,
 	label_ledger.backfill_label_ledger_background,
@@ -26,7 +27,9 @@ SYNCS = [
 	gitlab_utils.sync_groups_only,
 	gitlab_utils.sync_projects_only,
 	gitlab_utils.sync_gitlab_milestones,
+	gitlab_utils.sync_gitlab_milestones_background,
 	gitlab_utils.sync_gitlab_labels,
+	gitlab_utils.sync_gitlab_labels_background,
 	gitlab_utils.sync_gitlab_data,
 	gitlab_utils.sync_gitlab_data_background,
 ]
@@ -80,6 +83,35 @@ class TestDangerZone(FrappeTestCase):
 					action()
 		for mock in (enqueue, request, commit, warning):
 			mock.assert_not_called()
+
+	def test_the_long_syncs_run_in_the_background(self):
+		"""Going through all projects takes longer than a page request may (#2585)."""
+		projects = frappe.get_all("GitLab Project", pluck="name") + ["999999901", "999999902"]
+		buttons = {
+			gitlab_utils.sync_all_issues_background: [f"gitlab_issue_sync_{name}" for name in projects],
+			gitlab_utils.sync_gitlab_milestones_background: ["gitlab_milestone_sync"],
+			gitlab_utils.sync_gitlab_labels_background: ["gitlab_label_sync"],
+		}
+		for name in projects[-2:]:
+			frappe.get_doc({"doctype": "GitLab Project", "name": name, "project_id": name, "title": name}).db_insert()
+		for button, job_ids in buttons.items():
+			with self.subTest(button.__name__), patch("frappe.enqueue") as enqueue, patch(
+				"requests.api.request", side_effect=ConnectionError
+			) as request:
+				self.assertEqual(button()["status"], "queued")
+				request.assert_not_called()
+				self.assertCountEqual([call.kwargs["job_id"] for call in enqueue.call_args_list], job_ids)
+				for call in enqueue.call_args_list:
+					self.assertEqual((call.kwargs["queue"], call.kwargs["deduplicate"]), ("long", True))
+					self.assertTrue(callable(frappe.get_attr(call.args[0])))
+
+	def test_the_page_can_not_start_the_long_syncs_directly(self):
+		for sync in (
+			gitlab_utils.sync_all_issues,
+			gitlab_utils.sync_gitlab_milestones,
+			gitlab_utils.sync_gitlab_labels,
+		):
+			self.assertNotIn(sync, frappe.whitelisted)
 
 	def test_the_projects_are_counted_without_read_access_to_them(self):
 		"""The question before "Set Webhooks" names the number of projects."""
