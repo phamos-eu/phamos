@@ -25,12 +25,12 @@ def execute(filters=None):
 
 def get_columns():
 	return [
-		{"fieldname": "stage", "label": _("Configurator Stage"), "fieldtype": "Data", "width": 210},
-		{"fieldname": "started", "label": _("Sessions Started"), "fieldtype": "Int", "width": 155},
-		{"fieldname": "finished", "label": _("Sessions Finished"), "fieldtype": "Int", "width": 155},
-		{"fieldname": "fastest_time", "label": _("Fastest Time"), "fieldtype": "Duration", "width": 125},
-		{"fieldname": "median_time", "label": _("Median Time"), "fieldtype": "Duration", "width": 125},
-		{"fieldname": "slowest_time", "label": _("Slowest Time"), "fieldtype": "Duration", "width": 125},
+		{"fieldname": "stage", "label": _("Configurator Stage"), "fieldtype": "Data", "width": 200},
+		{"fieldname": "started", "label": _("Sessions Started"), "fieldtype": "Int", "width": 168},
+		{"fieldname": "finished", "label": _("Sessions Finished"), "fieldtype": "Int", "width": 168},
+		{"fieldname": "fastest_time", "label": _("Fastest Time"), "fieldtype": "Duration", "width": 135},
+		{"fieldname": "median_time", "label": _("Median Time"), "fieldtype": "Duration", "width": 135},
+		{"fieldname": "slowest_time", "label": _("Slowest Time"), "fieldtype": "Duration", "width": 135},
 	]
 
 
