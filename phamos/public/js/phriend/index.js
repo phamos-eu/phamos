@@ -113,6 +113,10 @@ class Phriend {
 
 	menu_entries() {
 		const __ = this.__;
+		const size = this.ball.is_resized()
+			? [{ label: __("Normal size"), action: () => this.ball.reset_size() }]
+			: [];
+		if (!this.has_menu()) return size; // the way back from a resize is there without the rest (#2592)
 		const now = this.now();
 		const entries = [];
 		if (quiet.is_quiet(this.quiet, now)) {
@@ -150,6 +154,7 @@ class Phriend {
 			});
 		}
 		entries.push({ separator: true }, { label: __("Report a problem"), action: () => this.report() });
+		entries.push(...size);
 		if (this.host.can_configure && this.host.open_settings)
 			entries.push({ label: __("Phriend Settings"), action: () => this.host.open_settings() });
 		return entries;
@@ -412,7 +417,7 @@ class Phriend {
 			start: this.host.start,
 			close_label: __("Close"),
 			hands: this.feature("reactions"),
-			menu: this.has_menu() ? () => this.menu_entries() : null,
+			menu: () => this.menu_entries(),
 			on_waiting_click: () => this.voice.open_next(),
 			on_drag_end: (samples) => this.on_drag_end(samples),
 			waiting_label: (count) =>
