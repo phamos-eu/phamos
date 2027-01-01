@@ -472,6 +472,27 @@ class TestConfiguratorSubmit(FrappeTestCase):
 		summary = configurator_summary(self.configuration_for("send-skipped@example.com"))
 		self.assertEqual(summary.skipped, ["Erweiterungen und Apps", "Wichtige Termine"])
 
+	def test_number_of_users_is_stored_and_shown(self):
+		with patch("frappe.utils.pdf.get_pdf", return_value=b"%PDF") as get_pdf:
+			self.send(payload(email="send-users@example.com", number_of_users=37))
+		self.assertIn("Anzahl Benutzer", get_pdf.call_args.args[0], "the PDF of the mail")
+		configuration = self.configuration_for("send-users@example.com")
+		self.assertEqual(configuration.number_of_users, 37)
+		self.assertIn(("Anzahl Benutzer", "37"), configurator_summary(configuration).operation)
+		_status, html = self.summary_page(configuration.name, make_token(configuration.name, "summary", 90))
+		self.assertIn("Anzahl Benutzer", html)
+		self.assertFalse(frappe.db.get_value("Lead", configuration.lead, "no_of_employees"), "users are not employees")
+
+	def test_a_number_of_users_that_can_t_be_is_not_answered(self):
+		for value in (None, "", 0, -5, "many", 100_001, [], {}):
+			self.assertIsNone(configurator._answers({"number_of_users": value})["number_of_users"], value)
+		self.assertEqual(configurator._answers({"number_of_users": "100000"})["number_of_users"], 100_000)
+		# answers from before the question existed
+		self.send(payload(email="send-no-users@example.com"))
+		configuration = self.configuration_for("send-no-users@example.com")
+		self.assertFalse(configuration.number_of_users)
+		self.assertNotIn("Anzahl Benutzer", dict(configurator_summary(configuration).operation))
+
 	def test_company_size_is_not_invented(self):
 		# #2542: Frappe fills the first option of the Select, "1-10", into every new Lead and Opportunity.
 		self.send(payload(email="send-size@example.com"))

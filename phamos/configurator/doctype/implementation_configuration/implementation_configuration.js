@@ -1,6 +1,8 @@
 // Copyright (c) 2026, phamos.eu and contributors
 // For license information, please see license.txt
 
+const MAY_BE_UNKNOWN = ["planned_hours_per_week", "number_of_users"];
+
 // Hosting and SLA offer only the Items of the groups set in Configurator Settings (#2245).
 frappe.ui.form.on("Implementation Configuration", {
 	setup(frm) {
@@ -12,14 +14,16 @@ frappe.ui.form.on("Implementation Configuration", {
 			});
 		frm.set_query("hosting", () => item_query(frm.configurator_groups.hosting_item_group));
 		frm.set_query("sla", () => item_query(frm.configurator_groups.sla_item_group));
-		const hours = frm.fields_dict.planned_hours_per_week;
-		if (hours) hours.format_for_input = hours_or_empty;
+		for (const fieldname of MAY_BE_UNKNOWN) {
+			const field = frm.fields_dict[fieldname];
+			if (field) field.format_for_input = number_or_empty;
+		}
 	},
 
 	// "Save revision" (#2269): a snapshot of the configuration as it is now, e.g. after a clarification call.
 	refresh(frm) {
 		// the same for users who may only read: there the field shows its formatted value
-		frm.set_df_property("planned_hours_per_week", "formatter", hours_or_empty);
+		for (const fieldname of MAY_BE_UNKNOWN) frm.set_df_property(fieldname, "formatter", number_or_empty);
 		if (frm.is_new()) return;
 		show_summary(frm);
 		add_followup_buttons(frm);
@@ -51,7 +55,7 @@ frappe.ui.form.on("Implementation Configuration", {
 
 // A number field can't store "not answered": it holds 0. Shown as empty, so "I don't know" doesn't read as
 // "no time at all" (#2542).
-function hours_or_empty(value) {
+function number_or_empty(value) {
 	return cint(value) || "";
 }
 

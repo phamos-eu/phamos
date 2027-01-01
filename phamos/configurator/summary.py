@@ -54,6 +54,7 @@ QUESTION_LABELS = {
 	"used_erpnext_before": "Used ERPNext before",
 	"modules": "Modules",
 	"apps": "Add-ons and apps",
+	"number_of_users": "Number of users",
 	"hosting": "Hosting",
 	"sla": "Support agreement (SLA)",
 	"start_date": "Start date",
@@ -122,6 +123,7 @@ def configurator_summary(doc, lang=None):
 		(t("Budget range"), t(doc.budget_range) if doc.budget_range else None),
 	]
 	operation = [
+		(t("Number of users"), str(cint(doc.number_of_users)) if doc.number_of_users else None),
 		(t("Hosting"), _item_name(doc.hosting) or _undecided(answers, skipped, "hosting", t)),
 		(t("Support agreement (SLA)"), _item_name(doc.sla) or _undecided(answers, skipped, "sla", t)),
 		*[(t(label), _answer(answers, "operation", key, t)) for key, label in OPERATION_ANSWERS.items()],
