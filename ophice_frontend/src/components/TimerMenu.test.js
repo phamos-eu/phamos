@@ -24,13 +24,12 @@ describe("the timer's own menu (PM, 2026-12-24)", () => {
 	it("shows the running time in every size", async () => {
 		timer.state.session = running
 		expect(await render("icon")).toContain("0:42")
-		expect(await render("strip")).toContain("0:42")
 		expect(await render("open")).toContain("timer control")
 	})
 
 	it("says why there is no timer instead of showing nothing", async () => {
 		timer.state = { available: false, session: null }
-		for (const size of ["strip", "open"]) expect(await render(size)).toContain("Timers need an active Employee linked to your user.")
+		expect(await render("open")).toContain("Timers need an active Employee linked to your user.")
 		expect(await render("open")).not.toContain("timer control")
 		timer.state = null
 		expect(await render("open")).toContain("The timer could not be loaded.")
@@ -51,14 +50,12 @@ describe("the reminder on the timer's menu (#2494)", () => {
 		expect(html).toContain('data-start="false"')
 	})
 
-	it("only changes its colour when folded or a strip, with the line as tooltip", async () => {
+	it("only changes its colour when folded, with the line as tooltip", async () => {
 		timer.state = idle
-		for (const size of ["icon", "strip"]) {
-			const html = await render(size, { remind: true })
-			expect(reminds(html)).toBe(true)
-			expect(html).toMatch(/title="(Timer: )?No timer for 45 min"/)
-			expect(html).not.toContain('data-testid="timer-reminder"')
-		}
+		const html = await render("icon", { remind: true })
+		expect(reminds(html)).toBe(true)
+		expect(html).toContain('title="Timer: No timer for 45 min"')
+		expect(html).not.toContain('data-testid="timer-reminder"')
 	})
 
 	it("offers the break while I am away, and to stop a timer well over its time", async () => {
