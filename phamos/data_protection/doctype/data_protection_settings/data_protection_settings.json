@@ -1,0 +1,83 @@
+{
+ "actions": [],
+ "creation": "2027-01-01 18:00:00.000000",
+ "description": "Settings of the data protection register: when the scan runs and what it looks for (#2538).",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "section_scan",
+  "scan_after_update",
+  "section_looks_for",
+  "person_doctypes",
+  "column_break_hints",
+  "field_name_hints"
+ ],
+ "fields": [
+  {
+   "fieldname": "section_scan",
+   "fieldtype": "Section Break",
+   "label": "When the Scan Runs"
+  },
+  {
+   "default": "0",
+   "description": "After an update or a new app, the scan runs by itself. New doctypes then appear in the scan results as not assigned.",
+   "fieldname": "scan_after_update",
+   "fieldtype": "Check",
+   "label": "Scan After Every Update"
+  },
+  {
+   "fieldname": "section_looks_for",
+   "fieldtype": "Section Break",
+   "label": "What the Scan Looks For"
+  },
+  {
+   "description": "One per line. A doctype with a link to one of these is found. Empty brings back the built-in list.",
+   "fieldname": "person_doctypes",
+   "fieldtype": "Small Text",
+   "label": "Doctypes That Stand for a Person"
+  },
+  {
+   "fieldname": "column_break_hints",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Separated by commas. A field is found when its name starts with one of these words or has it after an underscore, such as birth in date_of_birth. Empty brings back the built-in list.",
+   "fieldname": "field_name_hints",
+   "fieldtype": "Small Text",
+   "label": "Words in Field Names"
+  }
+ ],
+ "issingle": 1,
+ "links": [],
+ "modified": "2027-01-01 18:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Data Protection",
+ "name": "Data Protection Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "print": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "print": 1,
+   "read": 1,
+   "role": "Data Protection Manager",
+   "write": 1
+  },
+  {
+   "print": 1,
+   "read": 1,
+   "role": "Data Protection Officer"
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}
