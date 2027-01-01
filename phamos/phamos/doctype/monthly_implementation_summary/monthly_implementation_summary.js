@@ -52,6 +52,19 @@ function _mis_setup_status_buttons(frm) {
 	}
 }
 
+// Names the documents that failed to submit. Call it in then() and not in frappe.call's callback: between the
+// two, Frappe shows the messages of the server and closes the popup that is open.
+function _mis_show_failed_submits(details, fieldname) {
+	if (!details || !details.length) return;
+	frappe.msgprint({
+		title: __("Some submissions failed"),
+		indicator: "orange",
+		message: details
+			.map(item => `${_mis_escape(item[fieldname] || "")} : ${_mis_escape(item.error || "")}`)
+			.join("<br>"),
+	});
+}
+
 // ── DN creation ─────────────────────────────────────────────────────────────
 
 function _mis_run_create_dn_allocation(frm, allocations, submit_after_create, project) {
@@ -80,20 +93,10 @@ function _mis_run_create_dn_allocation(frm, allocations, submit_after_create, pr
 						args: { docname: frm.doc.name, delivery_notes: created },
 						freeze: true,
 						freeze_message: __("Submitting Delivery Note(s)..."),
-						callback: function(sr) {
-							const d = sr.message || {};
-							if (d.failed_details && d.failed_details.length) {
-								frappe.msgprint({
-									title: __("Some submissions failed"),
-									indicator: "orange",
-									message: d.failed_details
-										.map(item => `${_mis_escape(item.delivery_note || "")} : ${_mis_escape(item.error || "")}`)
-										.join("<br>"),
-								});
-							}
-							frm.reload_doc();
-							resolve();
-						}
+					}).then(function(sr) {
+						_mis_show_failed_submits((sr.message || {}).failed_details, "delivery_note");
+						frm.reload_doc();
+						resolve();
 					});
 					return;
 				}
@@ -139,19 +142,9 @@ function _mis_run_create_si(frm, delivery_notes, submit_after_create) {
 					args: { docname: frm.doc.name, sales_invoices: created },
 					freeze: true,
 					freeze_message: __("Submitting Sales Invoice(s)..."),
-					callback: function(r) {
-						const d = r.message || {};
-						if (d.failed_details && d.failed_details.length) {
-							frappe.msgprint({
-								title: __("Some submissions failed"),
-								indicator: "orange",
-								message: d.failed_details
-									.map(item => `${_mis_escape(item.sales_invoice || "")} : ${_mis_escape(item.error || "")}`)
-									.join("<br>"),
-							});
-						}
-						resolve();
-					}
+				}).then(function(r) {
+					_mis_show_failed_submits((r.message || {}).failed_details, "sales_invoice");
+					resolve();
 				});
 			});
 		})
@@ -677,15 +670,7 @@ function _mis_submit_selected_timesheets(frm, dialog) {
 			indicator: cint(data.failed || 0) ? "orange" : "green",
 		});
 
-		if (data.failed_details && data.failed_details.length) {
-			frappe.msgprint({
-				title: __("Some submissions failed"),
-				indicator: "orange",
-				message: data.failed_details
-					.map((item) => `${_mis_escape(item.timesheet || "")} : ${_mis_escape(item.error || "")}`)
-					.join("<br>"),
-			});
-		}
+		_mis_show_failed_submits(data.failed_details, "timesheet");
 
 		return frm.reload_doc().then(() => true);
 	});
