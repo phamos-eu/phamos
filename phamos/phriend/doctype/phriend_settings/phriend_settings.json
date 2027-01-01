@@ -204,7 +204,7 @@
    "label": "GitLab URL"
   },
   {
-   "description": "Project path (e.g. phamos/phamos) or numeric ID",
+   "description": "Project path (e.g. phamos/phamos) or numeric ID, for the connection test and for test results. New GitLab issues go to the GitLab Project linked to the Issue's Implementation.",
    "fieldname": "gitlab_project",
    "fieldtype": "Data",
    "label": "Default GitLab Project"

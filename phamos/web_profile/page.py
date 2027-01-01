@@ -1,6 +1,7 @@
 """Context shared by the listing and profile www pages: language, SEO tags, hreflang, breadcrumbs."""
 
 import json
+from urllib.parse import quote
 
 import frappe
 from frappe import _
@@ -55,7 +56,8 @@ def set_seo(context, *, title, description, path, alternates, image=None, canoni
 		"title": title,
 		"description": description,
 		"url": context.canonical_url,
-		"image": get_url(image) if image else None,
+		# file names keep their spaces; some crawlers refuse such a URL ("%" stays: it may be quoted already)
+		"image": quote(get_url(image), safe=":/?&=#%") if image else None,
 		"og:url": context.canonical_url,
 		"og:site_name": "phamos",
 		"og:type": "website",

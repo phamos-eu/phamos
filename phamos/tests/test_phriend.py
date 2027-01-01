@@ -889,6 +889,12 @@ class TestPhriend(FrappeTestCase):
 			api.create_gitlab_issue(issue.name)
 
 		self.assertIn("No GitLab Project is linked to Implementation PHRIEND-TEST-2167-B", str(raised.exception))
+		self.assertIn("/app/gitlab-project", str(raised.exception))
+		with patch("phamos.phriend.api.frappe.has_permission", return_value=False):
+			with self.assertRaises(frappe.ValidationError) as raised:
+				api._gitlab_target(frappe.get_doc("Issue", issue.name))
+		self.assertNotIn("/app/gitlab-project", str(raised.exception))
+		self.assertIn("System Manager", str(raised.exception))
 		post.assert_not_called()
 		self.assertEqual(api.get_gitlab_defaults(issue.name)["gitlab_projects"], [])
 
