@@ -312,6 +312,80 @@ class TestApproveKeepsApprovals(FrappeTestCase):
 		self.assertIn("mis_name", inspect.signature(job).parameters)
 
 
+class TestFailedApprovalIsUndone(FrappeTestCase):
+	"""A Timesheet that fails late in its submit already has docstatus 1 in the database. It must go back to
+	Draft, or it is billed although the popup says "Failed"."""
+
+	def setUp(self):
+		activity_type = frappe.get_doc(
+			{"doctype": "Activity Type", "activity_type": "_Test MIS Failed Approval"}
+		).insert()
+		self.bad, self.good = (self._make_timesheet(activity_type.name, hour) for hour in (9, 11))
+		self.mis = frappe.get_doc({
+			"doctype": "Monthly Implementation Summary", "name": "_T-MIS-FAILED-APPROVAL",
+			"timesheets_table": [{"timesheet": name} for name in (self.bad, self.good)],
+		})
+		self.mis.db_insert()
+		self.mis.set_parent_in_children()
+		for row in self.mis.timesheets_table:
+			row.db_insert()
+
+	def tearDown(self):
+		frappe.db.rollback()
+
+	def _make_timesheet(self, activity_type, hour):
+		return frappe.get_doc({
+			"doctype": "Timesheet",
+			"time_logs": [{
+				"activity_type": activity_type, "hours": 1,
+				"from_time": f"2031-03-03 {hour:02}:00:00", "to_time": f"2031-03-03 {hour + 1:02}:00:00",
+			}],
+		}).insert().name
+
+	def _docstatus(self, name):
+		return frappe.db.get_value("Timesheet", name, "docstatus")
+
+	def _approve(self, *timesheets):
+		"""The on_submit hook fails for self.bad. Commit and rollback work on a savepoint, because a real commit
+		would leave the test's records on the site."""
+		seen_in_hook = {}
+
+		def hook(doc, method=None):
+			seen_in_hook[doc.name] = self._docstatus(doc.name)
+			if doc.name == self.bad:
+				raise frappe.ValidationError("boom")
+
+		db_rollback = frappe.db.rollback
+		frappe.db.savepoint("last_commit")
+		with patch.object(
+			frappe.db, "commit", side_effect=lambda: frappe.db.savepoint("last_commit")
+		), patch.object(
+			frappe.db, "rollback", side_effect=lambda: db_rollback(save_point="last_commit")
+		), patch(f"{MIS}.refresh_mis_hours_on_timesheet_change", side_effect=hook), patch(
+			f"{MIS}.refresh_mis_timesheet_hours"
+		):
+			result = mis.approve_timesheets_in_mis(self.mis.name, list(timesheets))
+		self.assertEqual(seen_in_hook[self.bad], 1)  # it did fail after the docstatus was written
+		return result
+
+	def _assert_only_the_good_one_is_submitted(self, result):
+		self.assertEqual((result["approved"], result["failed"]), (1, 1))
+		self.assertEqual(result["failed_details"], [{"timesheet": self.bad, "error": "boom"}])
+		self.assertEqual(self._docstatus(self.bad), 0)
+		self.assertEqual(self._docstatus(self.good), 1)
+
+	def test_failed_timesheet_before_an_approved_one_stays_a_draft(self):
+		self._assert_only_the_good_one_is_submitted(self._approve(self.bad, self.good))
+
+	def test_failed_timesheet_after_an_approved_one_stays_a_draft(self):
+		self._assert_only_the_good_one_is_submitted(self._approve(self.good, self.bad))
+
+	def test_failed_timesheet_alone_stays_a_draft(self):
+		result = self._approve(self.bad)
+		self.assertEqual((result["approved"], result["failed"]), (0, 1))
+		self.assertEqual(self._docstatus(self.bad), 0)
+
+
 class TestMisAssignmentNotResent(FrappeTestCase):
 	def _on_update(self, open_todo_exists, month="December", timesheet_refresh=False):
 		doc = frappe.get_doc({

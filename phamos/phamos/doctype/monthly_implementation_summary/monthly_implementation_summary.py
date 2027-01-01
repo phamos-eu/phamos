@@ -1452,14 +1452,19 @@ def approve_timesheets_in_mis(docname: str, timesheets):
 				# This MIS is refreshed once below, not once per Timesheet by the on_submit hook.
 				ts_doc.flags.mis_refreshed_by_caller = doc.name
 				ts_doc.submit()
-
-			approved += 1
 		except Exception as e:
+			# submit() writes docstatus 1 before its last steps (Project, hooks) run, so a late error leaves a
+			# half-submitted Timesheet: undo it. A full rollback and no savepoint, because only that also
+			# drops the jobs and browser messages the failed submit queued for after the commit.
+			frappe.db.rollback()
 			failed_details.append({"timesheet": ts_name, "error": str(e)})
+		else:
+			# Commit each approval, so neither a later failed Timesheet nor the MIS refresh below undoes it.
+			# Outside the try: an error after the commit must not report a submitted Timesheet as failed.
+			frappe.db.commit()
+			approved += 1
 
 	if approved:
-		# Keep the approvals even if the MIS refresh below fails.
-		frappe.db.commit()
 		try:
 			refresh_mis_timesheet_hours(doc.name)
 			frappe.db.commit()
