@@ -71,13 +71,12 @@
    "label": "General Section"
   },
   {
-   "description": "This is a human readable name of the receipt. It is auto set when the Accounting Receipt is created by E-Mail-inbox",
+   "description": "Human readable name of the receipt. Set from the e-mail subject when the receipt comes from the inbox; it does not need to be unique.",
    "fieldname": "title",
    "fieldtype": "Data",
    "in_list_view": 1,
    "label": "Title",
-   "reqd": 1,
-   "unique": 1
+   "reqd": 1
   },
   {
    "description": "This is the date of the receipt",
@@ -393,7 +392,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-04-30 13:30:31.878140",
+ "modified": "2027-01-01 19:30:00.000000",
  "modified_by": "Administrator",
  "module": "Phamos",
  "name": "Accounting Receipt",

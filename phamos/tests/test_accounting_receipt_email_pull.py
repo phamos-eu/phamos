@@ -7,6 +7,7 @@ the job list and the pull itself are patched."""
 from unittest.mock import patch
 
 import frappe
+from frappe.email.receive import InboundMail
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import add_to_date, now_datetime
 
@@ -142,6 +143,35 @@ class TestFetchReceiptEmails(FrappeTestCase):
 		self.make_mail(self.receipt_account, old_reply)
 		self.assertEqual(email_pull.receipts_created(self.receipt_account, since), 1)
 		self.assertEqual(email_pull.receipts_created(self.issue_account, since), 1)
+
+	def receive(self, message_id, sender, subject):
+		"""Let Frappe turn one incoming mail into a receipt; returns the receipt's name."""
+		raw = (
+			f"From: {sender}\r\nTo: receipts@example.com\r\nSubject: {subject}\r\n"
+			f"Message-ID: <{message_id}@example.com>\r\nDate: Fri, 01 Jan 2027 10:00:00 +0100\r\n"
+			"Content-Type: text/plain; charset=utf-8\r\n\r\nPlease find the invoice attached.\r\n"
+		)
+		account = frappe.get_doc("Email Account", self.receipt_account)
+		mail = InboundMail(raw, account, append_to="Accounting Receipt").process()
+		self.assertEqual(mail.reference_doctype, "Accounting Receipt")
+		return mail.reference_name
+
+	def test_mails_with_the_same_subject_give_a_receipt_each(self):
+		"""Suppliers use one subject for every invoice (#2455)."""
+		subject = f"Your invoice {frappe.generate_hash(length=6)}"
+		names = {
+			self.receive("receipt-2455-a", "shop-a@example.com", subject),
+			self.receive("receipt-2455-b", "shop-b@example.com", subject),
+			self.receive("receipt-2455-c", "shop-a@example.com", subject),
+		}
+		self.assertEqual(len(names), 3)
+		self.assertEqual(frappe.db.count("Accounting Receipt", {"title": subject}), 3)
+
+	def test_the_same_mail_fetched_twice_gives_one_receipt(self):
+		subject = f"Your invoice {frappe.generate_hash(length=6)}"
+		first = self.receive("receipt-2455-d", "shop-a@example.com", subject)
+		self.assertEqual(self.receive("receipt-2455-d", "shop-a@example.com", subject), first)
+		self.assertEqual(frappe.db.count("Accounting Receipt", {"title": subject}), 1)
 
 	def make_receipt(self, creation=None):
 		doc = frappe.new_doc("Accounting Receipt")
