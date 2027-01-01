@@ -944,11 +944,12 @@
 			<div v-else-if="error" class="text-sm text-ink-red-4">{{ error }}</div>
 		</div>
 		<!-- The menus at the right (#2496): cockpits, map tools, view. They float over the map (#2447):
-		     folding or moving one never moves it. -->
+		     folding or moving one never moves it. Only on the map (PM, 2027-01-01): in a meeting they are
+		     hidden, not gone, so the timer and its reminders keep running. -->
 		<OphiceMenus
 			v-if="me"
+			v-show="!inTiles"
 			:sizes="menuSizes"
-			:docked="inTiles"
 			:on-card="onMenuCard"
 			:cockpits="barCockpits"
 			:open-route="openRoute"
@@ -974,8 +975,8 @@
 		>
 			<!-- My timer and today's priorities (#2489), always in view, one menu each (PM, 2026-12-24). -->
 			<template #first>
-				<TimerMenu ref="timerMenu" :size="menuSizes.timer" :docked="inTiles" :on-card="firstCard.timer" :remind="timerReminders" :status="me?.status" :offer="placeOffer" @started="rememberProject" @size="(size) => setMenuSize('timer', size)" />
-				<TodayMenu ref="todayMenu" :size="menuSizes.today" :docked="inTiles" :on-card="firstCard.today" @size="(size) => setMenuSize('today', size)" @play="(preset) => timerMenu?.startFor(preset)" />
+				<TimerMenu ref="timerMenu" :size="menuSizes.timer" :on-card="firstCard.timer" :remind="timerReminders" :status="me?.status" :offer="placeOffer" @started="rememberProject" @size="(size) => setMenuSize('timer', size)" />
+				<TodayMenu ref="todayMenu" :size="menuSizes.today" :on-card="firstCard.today" @size="(size) => setMenuSize('today', size)" @play="(preset) => timerMenu?.startFor(preset)" />
 			</template>
 		</OphiceMenus>
 		<!-- Over an open cockpit (#2074): the office small, with pings and quick replies. -->
@@ -1107,7 +1108,6 @@ import SpaceLayer from "../components/SpaceLayer.vue"
 import { calendarHere, namedSpaces, toggled } from "../utils/spaceCalendars.js"
 import { placeDefault } from "../utils/ophiceSpaces.js"
 import { timerPreset } from "../utils/today.js"
-import { meetingSizes } from "../utils/menuSizes.js"
 import MeetingPanel from "../components/MeetingPanel.vue"
 import AreaChat from "../components/AreaChat.vue"
 import FoundMark from "../components/FoundMark.vue"
@@ -1247,9 +1247,8 @@ const MINI_SHARE = 0.3
 const MINI_MIN = 260
 const MINI_MAX = 440
 const STAGE_PAD = 16
-// The floating cards (#2447): their gap to the window's edge, the folded strip and the open width.
+// The floating cards (#2447): their gap to the window's edge.
 const CARD_GAP_PX = 12
-const SIDE_STRIP_PX = 64
 // The chat's column in a meeting can be made wider or narrower (#2414), remembered in this browser;
 // it keeps room for the call.
 const COLUMN_KEY = "phamos_ophice_meeting_column"
@@ -1476,14 +1475,13 @@ const mapBig = ref(false)
 const inTiles = computed(() => Boolean(meetingArea.value && !props.cockpitOpen && !pipBody.value && view.width))
 // The places themselves, without asking whether a meeting is on: the mini map's camera reads them
 // while the page is still being set up.
-// Measured from the window's edge (#2447); the call keeps clear of the menus as strips.
+// Measured from the window's edge (#2447).
 const fixedPlaces = computed(() =>
 	meetingPlaces(view, {
 		...gridSize(),
 		leftW: miniWidth.value,
 		mapBig: mapBig.value,
 		pad: STAGE_PAD,
-		right: SIDE_STRIP_PX + CARD_GAP_PX,
 	})
 )
 const tileRects = computed(() => (inTiles.value ? fixedPlaces.value : null))
@@ -3228,21 +3226,10 @@ function foldNarrowMenus() {
 	if (Object.values(narrowSizes.value).some((size) => size !== "icon")) narrowSizes.value = allMenus("icon")
 }
 watch(narrow, foldNarrowMenus)
-// In a meeting's tiles an open menu lies over the video and its buttons: each meeting starts with
-// strips. What I open there is for that meeting only.
-const callSizes = ref(meetingSizes(wideSizes.value))
-watch(inTiles, (on) => on && (callSizes.value = meetingSizes(wideSizes.value)), { flush: "sync" })
-const menuSizes = computed(() => {
-	if (narrow.value) return narrowSizes.value
-	return inTiles.value ? callSizes.value : wideSizes.value
-})
+const menuSizes = computed(() => (narrow.value ? narrowSizes.value : wideSizes.value))
 function setMenuSize(name, size) {
 	if (narrow.value) {
 		narrowSizes.value = { ...narrowSizes.value, [name]: size }
-		return
-	}
-	if (inTiles.value) {
-		callSizes.value = { ...callSizes.value, [name]: size }
 		return
 	}
 	wideSizes.value = { ...wideSizes.value, [name]: size }
@@ -3258,17 +3245,17 @@ function onMenuCard(name, el, moved) {
 	cardInsets.measure()
 }
 // The timer and "Today" (#2489) sit at the top beside the other menus, one above the other, so they
-// count there; in a meeting's tiles they are in the others' column at the right.
+// count there.
 const FIRST_MENUS = ["timer", "today"]
 const firstCards = shallowRef(Object.fromEntries(FIRST_MENUS.map((name) => [name, { el: null, moved: false }])))
 // One function per menu, so a render does not hand the menus new ones.
 const firstCard = Object.fromEntries(FIRST_MENUS.map((name) => [name, (el, moved) => (firstCards.value = { ...firstCards.value, [name]: { el, moved } })]))
 watch(
-	() => [firstCards.value, inTiles.value],
-	([cards, tiles]) => {
+	firstCards,
+	(cards) => {
 		for (const name of FIRST_MENUS) {
 			const { el, moved } = cards[name]
-			cardInsets.track(`menu-${name}`, moved ? "free" : tiles ? "right" : "top")(el)
+			cardInsets.track(`menu-${name}`, moved ? "free" : "top")(el)
 		}
 		cardInsets.measure()
 	},
