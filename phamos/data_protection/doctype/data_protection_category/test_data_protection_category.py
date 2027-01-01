@@ -16,8 +16,9 @@ from phamos.data_protection.doctype.data_protection_category import data_protect
 
 
 # The runner would create and commit Frappe's standard test users for the linked doctypes. These tests make
-# their own users and roll them back, so nothing stays behind on the site they run on.
-test_ignore = ["User", "DocType"]
+# their own users and roll them back, so nothing stays behind on the site they run on. The systems have their
+# own tests, and through them the runner would reach Country and Contract.
+test_ignore = ["User", "DocType", "Data Protection System"]
 
 PREFIX = "_Test DP "
 MANAGER = "dp-register-manager@example.com"

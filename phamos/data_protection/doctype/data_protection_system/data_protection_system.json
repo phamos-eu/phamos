@@ -1,0 +1,132 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "autoname": "field:system_name",
+ "creation": "2027-01-01 15:30:00.000000",
+ "description": "A system where personal data lives, or someone who receives it, in the data protection register. It lists every kind of data behind it. No passwords or keys are stored here (#2537).",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "system_name",
+  "operator",
+  "located_in",
+  "location_details",
+  "column_break_where",
+  "responsible",
+  "contract",
+  "purpose",
+  "section_kinds",
+  "kinds_of_data"
+ ],
+ "fields": [
+  {
+   "fieldname": "system_name",
+   "fieldtype": "Data",
+   "label": "System or Receiver",
+   "reqd": 1,
+   "unique": 1,
+   "description": "Where personal data lives, or who receives it, for example the hosting provider, the mail server or the tax advisor."
+  },
+  {
+   "fieldname": "operator",
+   "fieldtype": "Data",
+   "label": "Run By",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "The company that runs it. Our own name if we run it ourselves."
+  },
+  {
+   "fieldname": "located_in",
+   "fieldtype": "Link",
+   "options": "Country",
+   "label": "Country",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "The country where the data is located.",
+   "ignore_user_permissions": 1
+  },
+  {
+   "fieldname": "location_details",
+   "fieldtype": "Data",
+   "label": "Location Details",
+   "description": "For example the city or the data centre."
+  },
+  {
+   "fieldname": "column_break_where",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "responsible",
+   "fieldtype": "Link",
+   "options": "User",
+   "label": "Responsible Person",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "Who answers questions about this system."
+  },
+  {
+   "fieldname": "contract",
+   "fieldtype": "Link",
+   "options": "Contract",
+   "label": "Contract",
+   "in_list_view": 1,
+   "description": "The contract with the company that runs it."
+  },
+  {
+   "fieldname": "purpose",
+   "fieldtype": "Small Text",
+   "label": "Purpose",
+   "description": "What we use it for, in one or two sentences."
+  },
+  {
+   "fieldname": "section_kinds",
+   "fieldtype": "Section Break",
+   "label": "Kinds of Data Behind It"
+  },
+  {
+   "fieldname": "kinds_of_data",
+   "fieldtype": "HTML",
+   "label": "Kinds of Data"
+  }
+ ],
+ "links": [],
+ "modified": "2027-01-01 16:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Data Protection",
+ "name": "Data Protection System",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "print": 1,
+   "export": 1
+  },
+  {
+   "role": "Data Protection Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "print": 1,
+   "export": 1
+  },
+  {
+   "role": "Data Protection Officer",
+   "read": 1,
+   "report": 1,
+   "print": 1
+  }
+ ],
+ "search_fields": "operator",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

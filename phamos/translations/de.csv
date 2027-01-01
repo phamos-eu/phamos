@@ -5656,7 +5656,7 @@ From when the period runs.,Ab wann die Frist läuft.
 "The name of the date field, or the event in words, for example the end of the contract.","Der Name des Datumsfelds oder das Ereignis in Worten, zum Beispiel das Ende des Vertrags."
 "What happens when the period is over: delete the record, remove the person's data from it, block its use, or keep it.","Was passiert, wenn die Frist abgelaufen ist: den Datensatz löschen, die Daten der Person daraus entfernen, die Nutzung sperren oder ihn behalten."
 For example the law that requires keeping the data.,"Zum Beispiel das Gesetz, das die Aufbewahrung verlangt."
-"One kind of personal data in the data protection register: what it is for, whose data it is, and where it is stored (#2536).","Eine Art personenbezogener Daten im Datenschutz-Verzeichnis: wofür sie da ist, wessen Daten es sind und wo sie gespeichert ist (#2536)."
+"One kind of personal data in the data protection register: what it is for, whose data it is, where it is stored and who receives it (#2536, #2537).","Eine Art personenbezogener Daten im Datenschutz-Verzeichnis: wofür sie da ist, wessen Daten es sind, wo sie gespeichert ist und wer sie erhält (#2536, #2537)."
 "A doctype that stores one kind of personal data, with its personal fields and the period the data is kept (#2536).","Ein Doctype, in dem eine Art personenbezogener Daten gespeichert ist, mit den personenbezogenen Feldern und der Aufbewahrungsfrist (#2536)."
 Row {0}: {1} is already in this list.,Zeile {0}: {1} steht schon in dieser Liste.
 Row {0}: {1} has no field {2} that can hold data.,"Zeile {0}: {1} hat kein Feld {2}, das Daten enthalten kann."
@@ -5718,3 +5718,26 @@ Rank,Reihenfolge
 "When two need the same people in a week, the higher one gets them first. Both can run in parallel, and no dates move.","Brauchen zwei in einer Woche dieselben Personen, hat das höhere Vorrang. Beide können parallel laufen, und Termine verschieben sich nicht."
 "If a lower place means a chapter misses its target date, propose a new date on the Roadmap. Earlier orders are on the Decisions page.","Verpasst ein Kapitel durch einen niedrigeren Platz seinen Zieltermin, schlagen Sie auf der Roadmap einen neuen Termin vor. Frühere Reihenfolgen finden Sie auf der Seite „Entscheidungen“."
 Decided in meeting (optional),Entschieden im Meeting (optional)
+Data Protection System,System oder Empfänger
+Data Protection Category System,System einer Datenart
+System or Receiver,System oder Empfänger
+Systems and Receivers,Systeme und Empfänger
+Run By,Betrieben von
+What It Gets,Was es bekommt
+Kinds of Data Behind It,Datenarten dahinter
+Where It Lives and Who Receives It,Wo die Daten liegen und wer sie erhält
+"Where personal data lives, or who receives it, for example the hosting provider, the mail server or the tax advisor.","Wo personenbezogene Daten liegen oder wer sie erhält, zum Beispiel der Hosting-Anbieter, der Mailserver oder die Steuerberatung."
+The company that runs it. Our own name if we run it ourselves.,"Das Unternehmen, das es betreibt. Unser eigener Name, wenn wir es selbst betreiben."
+Who answers questions about this system.,Wer Fragen zu diesem System beantwortet.
+The country where the data is located.,"Das Land, in dem die Daten liegen."
+For example the city or the data centre.,Zum Beispiel die Stadt oder das Rechenzentrum.
+The contract with the company that runs it.,"Der Vertrag mit dem Unternehmen, das es betreibt."
+"What we use it for, in one or two sentences.","Wofür wir es nutzen, in ein oder zwei Sätzen."
+The systems where this data lives and the people or companies that receive it. A system lists every kind of data that names it.,"Die Systeme, in denen diese Daten liegen, und die Personen oder Unternehmen, die sie erhalten. Ein System listet jede Datenart auf, die es nennt."
+"A system where this data lives, or someone who receives it.","Ein System, in dem diese Daten liegen, oder jemand, der sie erhält."
+"What of this data is there, for example everything, or only names and email addresses.","Was von diesen Daten dort liegt, zum Beispiel alles oder nur Namen und E-Mail-Adressen."
+"A system where personal data lives, or someone who receives it, in the data protection register. It lists every kind of data behind it. No passwords or keys are stored here (#2537).","Ein System, in dem personenbezogene Daten liegen, oder jemand, der sie erhält, im Datenschutz-Verzeichnis. Es listet jede Datenart dahinter auf. Hier werden keine Passwörter oder Schlüssel gespeichert (#2537)."
+"A system or receiver of one kind of personal data, with what it gets (#2537).","Ein System oder Empfänger einer Art personenbezogener Daten, mit dem, was es bekommt (#2537)."
+"Kinds of data name their systems. Once this one is saved, they are listed here.","Datenarten nennen ihre Systeme. Sobald dieses gespeichert ist, stehen sie hier."
+No kind of data names this system yet. Open a kind of data and add it under Systems and Receivers.,Noch keine Datenart nennt dieses System. Öffnen Sie eine Datenart und tragen Sie es unter Systeme und Empfänger ein.
+Kinds of data: {0}. With special categories: {1}.,Datenarten: {0}. Mit besonderen Kategorien: {1}.

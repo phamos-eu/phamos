@@ -3,7 +3,7 @@
  "allow_rename": 1,
  "autoname": "field:category_name",
  "creation": "2027-01-01 12:00:00.000000",
- "description": "One kind of personal data in the data protection register: what it is for, whose data it is, and where it is stored (#2536).",
+ "description": "One kind of personal data in the data protection register: what it is for, whose data it is, where it is stored and who receives it (#2536, #2537).",
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
@@ -20,7 +20,9 @@
   "legal_basis",
   "legal_basis_details",
   "section_doctypes",
-  "doctypes"
+  "doctypes",
+  "section_systems",
+  "systems"
  ],
  "fields": [
   {
@@ -117,10 +119,22 @@
    "label": "Doctypes",
    "options": "Data Protection Category DocType",
    "description": "The doctypes that store this data, with their personal fields and how long the data is kept. This is written down only: nothing is deleted from here."
+  },
+  {
+   "fieldname": "section_systems",
+   "fieldtype": "Section Break",
+   "label": "Where It Lives and Who Receives It"
+  },
+  {
+   "fieldname": "systems",
+   "fieldtype": "Table",
+   "label": "Systems and Receivers",
+   "options": "Data Protection Category System",
+   "description": "The systems where this data lives and the people or companies that receive it. A system lists every kind of data that names it."
   }
  ],
  "links": [],
- "modified": "2027-01-01 12:00:00.000000",
+ "modified": "2027-01-01 15:30:00.000000",
  "modified_by": "Administrator",
  "module": "Data Protection",
  "name": "Data Protection Category",
