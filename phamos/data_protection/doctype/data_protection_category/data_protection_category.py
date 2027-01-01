@@ -9,6 +9,9 @@ writes this down: nothing here reads, changes or deletes records of the doctypes
 
 The scan results of its doctypes follow it (#2538): a doctype that a kind of data names counts as assigned.
 
+What a kind of data still lacks is stored with it as its open points (#2539): purpose, legal basis, periods,
+systems. Nothing is decided by that: it only shows where a person still has to decide.
+
 The module must be able to move into an app of its own, so it links to nothing that only this app has.
 """
 
@@ -16,6 +19,7 @@ import frappe
 from frappe import _
 from frappe.model import no_value_fields, table_fields
 from frappe.model.document import Document
+from frappe.utils import cint
 
 from phamos.data_protection import scan
 
@@ -34,6 +38,12 @@ class DataProtectionCategory(Document):
 	def validate(self):
 		self.validate_doctypes()
 		self.validate_systems()
+		self.set_open_points()
+
+	def set_open_points(self):
+		points = open_points(self)
+		self.open_points = "\n".join(points)
+		self.open_count = len(points)
 
 	def on_update(self):
 		before = self.get_doc_before_save()
@@ -77,6 +87,30 @@ class DataProtectionCategory(Document):
 
 			if row.retention_period and not row.retention_unit:
 				frappe.throw(_("Row {0}: choose a unit for the period.").format(row.idx))
+
+
+def open_points(doc):
+	"""What a kind of data still lacks, as keys that the form and the overview turn into words.
+
+	``periods:2/3`` means: for 2 of its 3 doctypes the period or what happens at the end is not set."""
+	points = []
+	if not (doc.purpose or "").strip():
+		points.append("purpose")
+	if not doc.legal_basis:
+		points.append("legal_basis")
+	if not doc.doctypes:
+		points.append("doctypes")
+	else:
+		open_rows = sum(
+			1
+			for row in doc.doctypes
+			if not (cint(row.retention_period) and row.retention_unit and row.at_the_end)
+		)
+		if open_rows:
+			points.append(f"periods:{open_rows}/{len(doc.doctypes)}")
+	if not doc.systems:
+		points.append("systems")
+	return points
 
 
 def _names(text):

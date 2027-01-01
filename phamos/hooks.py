@@ -366,6 +366,9 @@ after_app_install = [
 	"phamos.data_protection.scan.scan_after_update",  # as after an update (#2538)
 ]
 
+# What this app suggests for the data protection register of its site; added by a person with one click (#2539).
+data_protection_suggestions = ["phamos.setup.data_protection_suggestions.suggestions"]
+
 # Uninstallation
 # ------------
 

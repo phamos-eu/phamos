@@ -13,6 +13,8 @@
   "special_categories",
   "files_from_outside",
   "processed_for_customer",
+  "open_count",
+  "open_points",
   "section_purpose",
   "purpose",
   "data_subjects",
@@ -71,6 +73,24 @@
    "default": "0",
    "in_standard_filter": 1,
    "description": "We process this data on behalf of a customer, not for ourselves."
+  },
+  {
+   "default": "0",
+   "description": "How many of these are still missing: purpose, legal basis, doctypes, periods, systems. The line at the top of the form names them.",
+   "fieldname": "open_count",
+   "fieldtype": "Int",
+   "in_standard_filter": 1,
+   "label": "Open Points",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "open_points",
+   "fieldtype": "Small Text",
+   "hidden": 1,
+   "label": "Open Point Keys",
+   "no_copy": 1,
+   "read_only": 1
   },
   {
    "fieldname": "section_purpose",
@@ -134,7 +154,7 @@
   }
  ],
  "links": [],
- "modified": "2027-01-01 15:30:00.000000",
+ "modified": "2027-01-01 20:05:00.000000",
  "modified_by": "Administrator",
  "module": "Data Protection",
  "name": "Data Protection Category",

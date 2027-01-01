@@ -1,0 +1,67 @@
+// Copyright (c) 2027, phamos.eu and contributors
+// For license information, please see license.txt
+
+// Data Protection Category, the list (#2539). It shows how many points of a kind of data are still open, and it
+// offers the suggestions of the installed apps as long as this site lacks some of them.
+
+const SUGGESTIONS = "phamos.data_protection.suggestions";
+
+frappe.listview_settings["Data Protection Category"] = {
+	// Fetched for the indicator, which says at a glance whether a kind of data still has open points.
+	add_fields: ["open_count"],
+
+	get_indicator(doc) {
+		const count = cint(doc.open_count);
+		return count
+			? [__("{0} open", [count]), "orange", "open_count,>,0"]
+			: [__("Nothing Open"), "green", "open_count,=,0"];
+	},
+
+	onload(listview) {
+		// The server answers with nothing for people who may not create kinds of data.
+		frappe.call({ method: `${SUGGESTIONS}.preview` }).then((r) => {
+			const names = r.message || {};
+			const kinds = names.kinds_of_data || [];
+			const systems = names.systems || [];
+			if (!kinds.length && !systems.length) return;
+			const $button = listview.page.add_inner_button(__("Add Suggestions"), () =>
+				add_suggestions(listview, kinds, systems, $button)
+			);
+		});
+	},
+};
+
+function add_suggestions(listview, kinds, systems, $button) {
+	const list = (title, names) =>
+		names.length
+			? `<p><b>${title}</b><br>${names.map((name) => frappe.utils.escape_html(name)).join("<br>")}</p>`
+			: "";
+	const question =
+		`<p>${__("These are added as drafts. What already exists under the same name stays as it is.")}</p>` +
+		list(__("Kinds of Data"), kinds) +
+		list(__("Systems and Receivers"), systems) +
+		`<p>${__("Legal bases and periods stay empty. They are for you to decide, and each draft shows them as open.")}</p>`;
+
+	frappe.confirm(question, () => {
+		frappe.call({ method: `${SUGGESTIONS}.add`, freeze: true }).then((r) => {
+			const added = r.message || {};
+			const lines = [
+				__("Added: {0} kinds of data and {1} systems.", [
+					(added.kinds_of_data || []).length,
+					(added.systems || []).length,
+				]),
+			];
+			Object.entries(added.left_out || {}).forEach(([kind, doctypes]) => {
+				lines.push(
+					__("{0}: left out, because this site does not have them: {1}", [
+						frappe.utils.escape_html(kind),
+						doctypes.map((name) => frappe.utils.escape_html(name)).join(", "),
+					])
+				);
+			});
+			frappe.msgprint({ title: __("Suggestions"), message: lines.join("<br>"), indicator: "green" });
+			$button && $button.remove();
+			listview.refresh();
+		});
+	});
+}
