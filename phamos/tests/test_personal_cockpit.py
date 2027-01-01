@@ -87,9 +87,11 @@ class TestPersonalCockpitWiring(FrappeTestCase):
 	def test_no_code_refers_to_the_retired_apps(self):
 		app_dir = Path(frappe.get_app_path("phamos"))
 		needles = ("i_own_my_work", "i-own-my-work", "I Own My Work", "issue_raven")
+		# version-15 only: the release note of #1769 names the app the Personal Cockpit replaced
+		allowed = {app_dir / "patches" / "v1_0" / "announce_personal_cockpit.py"}
 		offenders = []
 		for path in app_dir.rglob("*"):
-			if path.suffix not in (".py", ".json", ".csv", ".txt"):
+			if path.suffix not in (".py", ".json", ".csv", ".txt") or path in allowed:
 				continue
 			if "tests" in path.parts or "node_modules" in path.parts or "public" in path.parts:
 				continue
