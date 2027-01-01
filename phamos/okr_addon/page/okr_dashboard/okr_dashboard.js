@@ -961,3 +961,7 @@ const DashboardInitializer = {
         DataManager.loadDashboardData();
     }
 };
+
+// Frappe 16 runs a page's script in a scope of its own. The buttons in the template call these
+// objects by name (onclick), so they have to be on window.
+Object.assign(window, { DataManager, FilterManager, HierarchyManager, UIControls });
