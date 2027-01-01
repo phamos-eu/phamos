@@ -5592,3 +5592,61 @@ No hours match the filter.,Keine Stunden passen zum Filter.
 You cannot filter Timesheets by {0}.,Sie können Zeiterfassungen nicht nach {0} filtern.
 "Filters must be a list of [doctype, field, condition, value] rows.","Filter müssen eine Liste von Zeilen der Form [DocType, Feld, Bedingung, Wert] sein."
 "Only merging duplicate reports in Phriend sets or changes the status Merged.","Den Status „Gemergt“ setzt und ändert nur Phriend, wenn doppelte Meldungen zusammengeführt werden."
+Data Protection,Datenschutz
+Data Protection Category,Datenart
+Data Protection Category DocType,Doctype einer Datenart
+Data Protection Manager,Datenschutz-Manager
+Data Protection Officer,Datenschutzbeauftragte
+Kind of Data,Datenart
+Kinds of Data,Datenarten
+Responsible Person,Verantwortliche Person
+Special Categories,Besondere Kategorien
+Takes Files from Outside,Nimmt Dateien von außen an
+Processed for a Customer,Im Auftrag eines Kunden verarbeitet
+People Concerned,Betroffene
+Legal Basis,Rechtsgrundlage
+Legal Basis Details,Details zur Rechtsgrundlage
+Consent of the Person,Einwilligung der Person
+Legal Obligation,Rechtliche Verpflichtung
+Vital Interests,Lebenswichtige Interessen
+Public Interest,Öffentliches Interesse
+Legitimate Interests,Berechtigtes Interesse
+Where It Is Stored,Wo die Daten gespeichert sind
+Personal Fields,Personenbezogene Felder
+Personal Field Names,Namen der personenbezogenen Felder
+How Long It Is Kept,Wie lange die Daten aufbewahrt werden
+Years,Jahre
+Counted From,Frist läuft ab
+Last Changed,Zuletzt geändert
+Date Field,Datumsfeld
+Other Event,Anderes Ereignis
+Date Field or Event,Datumsfeld oder Ereignis
+At the End,Am Ende
+Anonymise,Anonymisieren
+Block,Sperren
+"A kind of personal data we hold, for example Applicants or Leads and contacts.","Eine Art personenbezogener Daten, die wir halten, zum Beispiel Bewerber oder Leads und Kontakte."
+Who answers questions about this data.,Wer Fragen zu diesen Daten beantwortet.
+"Health, religion, union membership and similar data (Art. 9 GDPR).","Gesundheit, Religion, Gewerkschaftszugehörigkeit und ähnliche Daten (Art. 9 DSGVO)."
+"People outside the company can send or upload files here, for example leads, customers or applicants.","Personen außerhalb des Unternehmens können hier Dateien senden oder hochladen, zum Beispiel Leads, Kunden oder Bewerber."
+"We process this data on behalf of a customer, not for ourselves.","Wir verarbeiten diese Daten im Auftrag eines Kunden, nicht für uns selbst."
+"What we use this data for, in one or two sentences.","Wofür wir diese Daten nutzen, in ein oder zwei Sätzen."
+"Whose data this is, for example leads, contact persons of customers or employees.","Wessen Daten das sind, zum Beispiel Leads, Ansprechpartner von Kunden oder Mitarbeitende."
+Decided with the data protection officer. Leave it empty while it is open.,"Wird mit der oder dem Datenschutzbeauftragten entschieden. Leer lassen, solange es offen ist."
+"The article or law, and the reasoning.","Der Artikel oder das Gesetz, und die Begründung."
+"The doctypes that store this data, with their personal fields and how long the data is kept. This is written down only: nothing is deleted from here.","Die Doctypes, in denen diese Daten gespeichert sind, mit ihren personenbezogenen Feldern und der Aufbewahrungsdauer. Das wird hier nur festgehalten: Von hier aus wird nichts gelöscht."
+A doctype that stores this data.,"Ein Doctype, in dem diese Daten gespeichert sind."
+Tick the fields that say something about a person.,"Kreuzen Sie die Felder an, die etwas über eine Person aussagen."
+"Field names, one per line. A field of a child table is written as table.field.","Feldnamen, einer pro Zeile. Ein Feld einer Untertabelle wird als tabelle.feld geschrieben."
+How long the data is kept. Empty or 0 means it is still open.,"Wie lange die Daten aufbewahrt werden. Leer oder 0 heißt: noch offen."
+From when the period runs.,Ab wann die Frist läuft.
+"The name of the date field, or the event in words, for example the end of the contract.","Der Name des Datumsfelds oder das Ereignis in Worten, zum Beispiel das Ende des Vertrags."
+"What happens when the period is over: delete the record, remove the person's data from it, block its use, or keep it.","Was passiert, wenn die Frist abgelaufen ist: den Datensatz löschen, die Daten der Person daraus entfernen, die Nutzung sperren oder ihn behalten."
+For example the law that requires keeping the data.,"Zum Beispiel das Gesetz, das die Aufbewahrung verlangt."
+"One kind of personal data in the data protection register: what it is for, whose data it is, and where it is stored (#2536).","Eine Art personenbezogener Daten im Datenschutz-Verzeichnis: wofür sie da ist, wessen Daten es sind und wo sie gespeichert ist (#2536)."
+"A doctype that stores one kind of personal data, with its personal fields and the period the data is kept (#2536).","Ein Doctype, in dem eine Art personenbezogener Daten gespeichert ist, mit den personenbezogenen Feldern und der Aufbewahrungsfrist (#2536)."
+Row {0}: {1} is already in this list.,Zeile {0}: {1} steht schon in dieser Liste.
+Row {0}: {1} has no field {2} that can hold data.,"Zeile {0}: {1} hat kein Feld {2}, das Daten enthalten kann."
+Row {0}: choose a unit for the period.,Zeile {0}: Wählen Sie eine Einheit für den Zeitraum.
+Choose a doctype first.,Wählen Sie zuerst einen Doctype.
+This doctype has no fields that can hold data.,"Dieser Doctype hat keine Felder, die Daten enthalten können."
+Table: {0},Tabelle: {0}

@@ -1,0 +1,116 @@
+// Copyright (c) 2027, phamos.eu and contributors
+// For license information, please see license.txt
+
+// Data Protection Category (#2536). The personal fields of a doctype are ticked inside the row itself, with no
+// window on top. The list of fields comes from the server, so the people who keep the register need no rights
+// on the doctypes they describe.
+
+const FIELD_OPTIONS =
+	"phamos.data_protection.doctype.data_protection_category.data_protection_category.get_field_options";
+
+frappe.ui.form.on("Data Protection Category", {
+	setup(frm) {
+		// A child table is reached through the table field of its parent.
+		frm.set_query("document_type", "doctypes", () => ({ filters: { istable: 0 } }));
+	},
+
+	refresh(frm) {
+		// A period that is still open is stored as 0. "0" would read as "keep for no time", so the table shows nothing.
+		frm.fields_dict.doctypes.grid.update_docfield_property(
+			"retention_period",
+			"formatter",
+			(value, df, options, doc) => (cint(value) ? frappe.form.formatters.Int(value, df, options, doc) : "")
+		);
+	},
+});
+
+frappe.ui.form.on("Data Protection Category DocType", {
+	form_render(frm, cdt, cdn) {
+		render_field_picker(frm, cdt, cdn);
+	},
+
+	document_type(frm, cdt, cdn) {
+		// The fields of the doctype chosen before mean nothing for this one.
+		frappe.model.set_value(cdt, cdn, { personal_fields: "", personal_fields_display: "" });
+		render_field_picker(frm, cdt, cdn);
+	},
+});
+
+function render_field_picker(frm, cdt, cdn) {
+	const grid_row = frm.fields_dict.doctypes.grid.grid_rows_by_docname[cdn];
+	const picker = grid_row && grid_row.grid_form && grid_row.grid_form.fields_dict.fields_picker;
+	if (!picker) return; // the row is not open
+
+	const $wrapper = $(picker.wrapper).empty();
+	const hint = (text) => $('<p class="text-muted small"></p>').text(text).appendTo($wrapper);
+	const document_type = locals[cdt][cdn].document_type;
+	if (!document_type) {
+		hint(__("Choose a doctype first."));
+		return;
+	}
+
+	frappe.call({ method: FIELD_OPTIONS, args: { document_type } }).then((r) => {
+		const row = locals[cdt] && locals[cdt][cdn];
+		// The answer of a doctype that was changed meanwhile, or of a row closed meanwhile, is dropped.
+		if (!row || row.document_type !== document_type || !$wrapper.closest("body").length) return;
+		$wrapper.empty();
+
+		const options = r.message || [];
+		if (!options.length) {
+			hint(__("This doctype has no fields that can hold data."));
+			return;
+		}
+		// Readers see what is ticked but can't change it.
+		const can_write = frm.perm && frm.perm[0] && frm.perm[0].write;
+		if (can_write) hint(__("Tick the fields that say something about a person."));
+
+		// The doctype's own fields first, then one block per child table, in the order of the form.
+		const groups = [];
+		for (const option of options) {
+			let group = groups.find((g) => g.label === option.group);
+			if (!group) groups.push((group = { label: option.group, options: [] }));
+			group.options.push(option);
+		}
+
+		const chosen = new Set((row.personal_fields || "").split("\n").filter(Boolean));
+		const label_of = (option) => (option.group ? `${option.group}: ${option.label}` : option.label);
+		const controls = [];
+		const store = () => {
+			const values = new Set(controls.flatMap((control) => control.get_value()));
+			const ticked = options.filter((option) => values.has(option.value));
+			frappe.model.set_value(cdt, cdn, {
+				personal_fields: ticked.map((option) => option.value).join("\n"),
+				personal_fields_display: ticked.map(label_of).join(", "),
+			});
+		};
+
+		groups.forEach((group, index) => {
+			controls.push(
+				frappe.ui.form.make_control({
+					parent: $wrapper,
+					df: {
+						fieldtype: "MultiCheck",
+						fieldname: `fields_picker_${index}`,
+						label: group.label ? __("Table: {0}", [frappe.utils.escape_html(group.label)]) : "",
+						columns: 3,
+						sort_options: false,
+						// The control puts labels into the page as HTML.
+						options: group.options.map((option) => ({
+							label: frappe.utils.escape_html(option.label),
+							value: option.value,
+							checked: chosen.has(option.value),
+						})),
+						on_change: store,
+					},
+					render_input: true,
+				})
+			);
+		});
+
+		if (!can_write) $wrapper.find(":checkbox").prop("disabled", true);
+
+		// A field its doctype no longer has can't be unticked: drop it, so the record can be saved again.
+		const known = new Set(options.map((option) => option.value));
+		if (can_write && [...chosen].some((name) => !known.has(name))) store();
+	});
+}
