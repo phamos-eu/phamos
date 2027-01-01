@@ -391,6 +391,7 @@ unit_tests_2:
       phamos.ophice.doctype.ophice_space.test_ophice_space_background
       phamos.tests.test_activity_cost
       phamos.tests.test_calendar_endpoints
+      phamos.tests.test_implementation_dashboard_filters
       phamos.phamos.page.project_action_panel.test_panel_access
       phamos.phamos.page.project_action_panel.test_team_calendar_leaves
       phamos.tests.test_portal_timesheets

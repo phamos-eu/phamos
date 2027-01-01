@@ -5586,4 +5586,9 @@ On Delivery Note,Auf Lieferschein
 Hours to Deliver,Zu liefernde Stunden
 not hours,keine Stunden
 "Every line of the Sales Orders, also delivered ones. Lines with 0 are left out. A line can get more than it has open. Enter hours: a line sold in days gets them as days on the Delivery Note. Only lines in hours or days count against the billable hours to deliver.","Alle Positionen der Aufträge, auch gelieferte. Positionen mit 0 werden weggelassen. Eine Position kann mehr bekommen, als offen ist. Stunden eingeben: eine in Tagen verkaufte Position bekommt sie auf dem Lieferschein als Tage. Nur Positionen in Stunden oder Tagen zählen gegen die zu liefernden abrechenbaren Stunden."
+Filter by Timesheet fields,Nach Feldern der Zeiterfassung filtern
+"Filtered by Timesheet fields: the hours are added up from the Timesheets you may read. Prediction and capacity are hidden, because they are not kept per Timesheet.","Nach Feldern der Zeiterfassung gefiltert: Die Stunden sind aus den Zeiterfassungen summiert, die Sie lesen dürfen. Prognose und Kapazität sind ausgeblendet, weil sie nicht je Zeiterfassung vorliegen."
+No hours match the filter.,Keine Stunden passen zum Filter.
+You cannot filter Timesheets by {0}.,Sie können Zeiterfassungen nicht nach {0} filtern.
+"Filters must be a list of [doctype, field, condition, value] rows.","Filter müssen eine Liste von Zeilen der Form [DocType, Feld, Bedingung, Wert] sein."
 "Only merging duplicate reports in Phriend sets or changes the status Merged.","Den Status „Gemergt“ setzt und ändert nur Phriend, wenn doppelte Meldungen zusammengeführt werden."
