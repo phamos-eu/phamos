@@ -29,7 +29,6 @@
    "label": "Kind of Data",
    "reqd": 1,
    "unique": 1,
-   "in_list_view": 1,
    "description": "A kind of personal data we hold, for example Applicants or Leads and contacts."
   },
   {
@@ -97,7 +96,9 @@
    "fieldtype": "Select",
    "label": "Legal Basis",
    "options": "\nConsent of the Person\nContract\nLegal Obligation\nVital Interests\nPublic Interest\nLegitimate Interests",
-   "description": "Decided with the data protection officer. Leave it empty while it is open."
+   "description": "Decided with the data protection officer. Leave it empty while it is open.",
+   "in_list_view": 1,
+   "in_standard_filter": 1
   },
   {
    "fieldname": "legal_basis_details",
