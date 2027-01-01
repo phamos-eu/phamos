@@ -19,8 +19,8 @@ from urllib.parse import urlencode
 import frappe
 from frappe import _
 from frappe.rate_limiter import rate_limit
-from frappe.translate import print_language
-from frappe.utils import cint, getdate, now_datetime, validate_email_address
+from frappe.translate import get_user_lang, print_language
+from frappe.utils import cint, escape_html, getdate, now_datetime, validate_email_address
 
 from phamos.configurator.setup import CONSENT_FIELD, CONSENT_ON_FIELD, LEAD_SOURCE
 from phamos.configurator.summary import language_of
@@ -346,12 +346,15 @@ def fill_opportunity(opportunity, configuration):
 def _assign(opportunity, configuration):
 	if not configuration.sales_contact:
 		return
+	# Who wrote, in the language of the sales contact, not of the visitor. The description is HTML.
+	description = _("New request from the configurator: {0}", lang=get_user_lang(configuration.sales_contact)).format(
+		escape_html(configuration.company_name or configuration.contact_name))
 	# _add: the public add() of this Frappe version has no ignore_permissions, and the visitor is a Guest.
 	from frappe.desk.form.assign_to import _add as assign
 
 	try:
 		assign({"assign_to": [configuration.sales_contact], "doctype": "Opportunity", "name": opportunity.name,
-			"description": _("New configuration {0} from the configurator").format(configuration.name)},
+			"description": description},
 			ignore_permissions=True)
 	except Exception:
 		# A disabled sales contact must not cost the request; the Opportunity is there.

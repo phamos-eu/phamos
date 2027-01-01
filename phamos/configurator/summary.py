@@ -70,19 +70,24 @@ MAX_TEXT = 2000
 
 
 def language_of(doc):
-	lang = (doc.get("language") or "en").split("-")[0].lower()
+	return _supported(doc.get("language"))
+
+
+def _supported(lang):
+	lang = (lang or "en").split("-")[0].lower()
 	return lang if lang in LANGUAGES else "en"
 
 
-def configurator_summary(doc):
-	"""Sections of the summary of an Implementation Configuration, translated into its language.
+def configurator_summary(doc, lang=None):
+	"""Sections of the summary of an Implementation Configuration, translated into its language, or into `lang`
+	for a reader at phamos (#2561).
 
 	Exposed to jinja (hooks ``jinja``) for the print format; takes the document, never a name, so a template
 	only shows what it already has.
 	"""
 	if not isinstance(doc, frappe.model.document.Document) or doc.doctype != "Implementation Configuration":
 		raise TypeError("configurator_summary expects an Implementation Configuration document")
-	lang = language_of(doc)
+	lang = _supported(lang) if lang else language_of(doc)
 
 	def t(text):
 		return _(text, lang=lang)
