@@ -33,6 +33,7 @@ from frappe.utils import add_days, add_months, get_first_day, get_last_day, getd
 
 from phamos.phamos import team_capacity_utils as capacity
 from phamos.phamos.doctype.team_assignment.team_assignment import members_between
+from phamos.phamos.hr import holiday_lists
 from phamos.phamos.team_capacity_utils import LEAVE_FIELDS, leave_day_share
 
 GROUPS = ("billable", "non_billable", "internal")
@@ -49,11 +50,11 @@ def _absences(employee, start, end):
 	"""{date: share of the day absent} from holidays and approved leave in [start, end]. A holiday
 	inside a leave counts once, as a holiday."""
 	absent = {}
-	holiday_list = capacity.employee_holiday_list(employee)
-	if holiday_list:
+	lists = holiday_lists.employee_lists(employee, start, end)
+	if lists:
 		for day in frappe.get_all(
 			"Holiday",
-			filters={"parent": holiday_list, "holiday_date": ["between", [start, end]]},
+			filters={"parent": ["in", lists], "holiday_date": ["between", [start, end]]},
 			pluck="holiday_date",
 		):
 			absent[getdate(day)] = 1

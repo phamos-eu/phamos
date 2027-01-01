@@ -268,6 +268,7 @@ def create_sales_order(event_doc, attendees, customer, *, pricing=None, submit=F
 	``event_ticket_order``: the Event Ticket Order (default: the one all attendees share, if any).
 	Every line names its Attendee; the Attendees get ``billing_customer`` (from the hooks) and their ``ticket_type``.
 	"""
+	from phamos.marketing.attribution import attribution
 	from phamos.marketing.crm import ensure_lead_source, get_or_create_campaign
 
 	if pricing:
@@ -293,8 +294,7 @@ def create_sales_order(event_doc, attendees, customer, *, pricing=None, submit=F
 	so.currency = pricing.currency
 	so.ignore_pricing_rule = 1
 	so.disable_rounded_total = 1  # the buyer pays exactly the confirmed total, no whole-euro rounding
-	so.campaign = get_or_create_campaign(event_doc)
-	so.source = ensure_lead_source(LEAD_SOURCE)
+	so.update(attribution("Sales Order", ensure_lead_source(LEAD_SOURCE), get_or_create_campaign(event_doc)))
 	so.project = event_doc.get("project")
 	so.contact_person = contact
 	so.contact_email = email

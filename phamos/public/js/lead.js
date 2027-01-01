@@ -202,23 +202,30 @@ function show_dialog_with_content(frm, full_name, formatted_date, relative_date)
 
 // Inbound / Outbound (phamos/phamos#574): the Lead Source carries a default direction. Choosing a source fills
 // an empty direction (a chosen one wins); choosing a direction narrows the source list to matching and
-// unmapped sources.
+// unmapped sources. ERPNext 16 renamed the field and the DocType (utm_source, UTM Source).
+const lead_source_field = () => (frappe.meta.has_field('Lead', 'utm_source') ? 'utm_source' : 'source');
+const lead_source_doctype = () => (lead_source_field() === 'utm_source' ? 'UTM Source' : 'Lead Source');
+
+const fill_lead_direction = (frm) => {
+    const source = frm.doc[lead_source_field()];
+    if (!source || frm.doc.custom_lead_direction) return;
+    frappe.db.get_value(lead_source_doctype(), source, 'custom_lead_direction').then(({ message }) => {
+        const direction = message && message.custom_lead_direction;
+        if (direction && !frm.doc.custom_lead_direction) {
+            frm.set_value('custom_lead_direction', direction);
+        }
+    });
+};
+
 frappe.ui.form.on('Lead', {
     setup: function(frm) {
-        frm.set_query('source', () => {
+        frm.set_query(lead_source_field(), () => {
             const direction = frm.doc.custom_lead_direction;
             if (!direction) return {};
-            return { filters: [['Lead Source', 'custom_lead_direction', 'in', [direction, '']]] };
+            return { filters: [[lead_source_doctype(), 'custom_lead_direction', 'in', [direction, '']]] };
         });
     },
 
-    source: function(frm) {
-        if (!frm.doc.source || frm.doc.custom_lead_direction) return;
-        frappe.db.get_value('Lead Source', frm.doc.source, 'custom_lead_direction').then(({ message }) => {
-            const direction = message && message.custom_lead_direction;
-            if (direction && !frm.doc.custom_lead_direction) {
-                frm.set_value('custom_lead_direction', direction);
-            }
-        });
-    },
+    source: fill_lead_direction,
+    utm_source: fill_lead_direction,
 });

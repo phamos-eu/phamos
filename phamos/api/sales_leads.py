@@ -17,6 +17,7 @@ from frappe.utils import get_url, getdate, now_datetime
 from frappe.utils.html_utils import clean_email_html
 
 from phamos.api.department_cockpit import _user_images, _user_label, role_shortlist_users
+from phamos.marketing.attribution import source_field
 from phamos.phamos.page.sales_action_panel.sales_action_panel import LEAD_STATUSES
 
 LEAD_ROLES = ("System Manager", "Sales Manager", "Sales User")
@@ -35,7 +36,6 @@ LEAD_LIST_FIELDS = [
 	"territory",
 	"custom_next_followup",
 	"custom_status_comment",
-	"source",
 	"custom_lead_direction",
 	"creation",
 	"modified",
@@ -261,6 +261,7 @@ def _is_overdue(next_followup, today_date=None):
 
 def _serialize_lead_row(row, owner_names, owner_images, today_date):
 	owner = row.get("lead_owner")
+	row["source"] = row.pop(source_field(), None)
 	row["owner_name"] = owner_names.get(owner) or owner
 	row["owner_image"] = owner_images.get(owner) or ""
 	row["overdue"] = _is_overdue(row.get("custom_next_followup"), today_date)
@@ -281,7 +282,7 @@ def _overview_filters(created_from, created_to, direction, source, status):
 	if direction:
 		filters.append([LEAD_DIRECTION_FIELD, "is", "not set"] if direction == NOT_SET else [LEAD_DIRECTION_FIELD, "=", direction])
 	if source:
-		filters.append(["source", "is", "not set"] if source == NOT_SET else ["source", "=", source])
+		filters.append([source_field(), "is", "not set"] if source == NOT_SET else [source_field(), "=", source])
 	if status == NOT_SET:
 		filters.append(["status", "is", "not set"])
 	elif status:
@@ -296,7 +297,7 @@ def get_leads(created_from=None, created_to=None, direction=None, source=None, s
 	"""Return Leads for the list, sorted for follow-up triage.
 
 	Without filters: every non-disabled Lead. Leads with no `custom_next_followup` sort first (need triage),
-	then dated ones, ascending — MariaDB sorts NULL first under `IS NULL ... DESC`.
+	then dated ones, ascending — MariaDB sorts NULL first.
 
 	With a filter from the lead overview (phamos/phamos#1758): exactly the leads its figure counted —
 	disabled ones included, since the overview counts every lead that came in — newest first.
@@ -309,8 +310,8 @@ def get_leads(created_from=None, created_to=None, direction=None, source=None, s
 	rows = frappe.get_list(
 		"Lead",
 		filters=overview_filters or {"disabled": 0},
-		fields=LEAD_LIST_FIELDS,
-		order_by="creation desc" if overview_filters else "custom_next_followup is null desc, custom_next_followup asc",
+		fields=[*LEAD_LIST_FIELDS, source_field()],
+		order_by="creation desc" if overview_filters else "custom_next_followup asc",
 		limit_page_length=LEAD_LIST_LIMIT + 1,
 	)
 	truncated = len(rows) > LEAD_LIST_LIMIT
@@ -363,7 +364,7 @@ def _serialize_lead_detail(doc):
 		"state": doc.state,
 		"country": doc.country,
 		"territory": doc.territory,
-		"source": doc.source,
+		"source": doc.get(source_field()),
 		"industry": doc.industry,
 		"no_of_employees": doc.no_of_employees,
 		"market_segment": doc.market_segment,
@@ -528,7 +529,7 @@ def update_lead(
 		updates["custom_status_comment_modified_date"] = now_datetime()
 
 	for key, value in updates.items():
-		doc.set(key, value)
+		doc.set(source_field() if key == "source" else key, value)
 
 	doc.save()
 	result = get_lead(name)

@@ -24,6 +24,7 @@ import frappe
 from frappe import _
 
 from phamos.marketing import billing, crm, ticketing
+from phamos.marketing.attribution import attribution
 
 
 def _names(names):
@@ -311,8 +312,7 @@ def create_opportunities(names):
 			"title": _("Follow-up {0}: {1}").format(event.title, att.full_name)[:140],
 			"contact_person": att.contact,
 			"contact_email": att.email,
-			"source": crm.ensure_lead_source(),
-			"campaign": crm.get_or_create_campaign(event),
+			**attribution("Opportunity", crm.ensure_lead_source(), crm.get_or_create_campaign(event)),
 			"opportunity_owner": frappe.session.user,
 			"status": "Open",
 		})

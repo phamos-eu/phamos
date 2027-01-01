@@ -14,6 +14,8 @@ from datetime import timedelta
 import frappe
 from frappe.utils import getdate
 
+from phamos.phamos.hr.holiday_lists import employee_lists
+
 WEEKEND = (5, 6)  # Saturday, Sunday
 # Bound for searches, so a holiday list covering everything cannot loop forever.
 MAX_SEARCH_DAYS = 60
@@ -21,14 +23,6 @@ MAX_SEARCH_DAYS = 60
 
 def _employee(user):
 	return frappe.db.get_value("Employee", {"user_id": user, "status": "Active"}, "name")
-
-
-def _holiday_list(employee):
-	try:
-		from erpnext.setup.doctype.employee.employee import get_holiday_list_for_employee
-	except ImportError:
-		return None
-	return get_holiday_list_for_employee(employee, raise_exception=False)
 
 
 def days_off(user, start, end):
@@ -39,13 +33,13 @@ def days_off(user, start, end):
 		return set()
 
 	off = set()
-	holiday_list = _holiday_list(employee)
-	if holiday_list:
+	holiday_lists = employee_lists(employee, start, end)
+	if holiday_lists:
 		off.update(
 			getdate(day)
 			for day in frappe.get_all(
 				"Holiday",
-				filters={"parent": holiday_list, "holiday_date": ("between", (start, end))},
+				filters={"parent": ("in", holiday_lists), "holiday_date": ("between", (start, end))},
 				pluck="holiday_date",
 			)
 		)
