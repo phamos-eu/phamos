@@ -5896,3 +5896,12 @@ As many as in the {0} days before,Genauso viele wie in den {0} Tagen davor
 In the {0} days before: {1} of {2} at this stage,In den {0} Tagen davor: {1} von {2} in diesem Abschnitt
 {0}: {1} of {2},{0}: {1} von {2}
 No comparison with the {0} days before: the step log starts on {1}.,Kein Vergleich mit den {0} Tagen davor: Das Schrittprotokoll beginnt am {1}.
+Module Coverage of Timesheets,Modulabdeckung der Zeiterfassung
+Booked Hours,Gebuchte Stunden
+Via Chapter,Über Kapitel
+Via Feature,Über Feature
+Via Project Row,Über Projektzeile
+Several Modules,Mehrere Module
+No Module,Ohne Modul
+No Module (%),Ohne Modul (%)
+Without Implementation,Ohne Implementierung
