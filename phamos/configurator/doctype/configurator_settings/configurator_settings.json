@@ -7,6 +7,7 @@
  "field_order": [
   "guests_enabled",
   "max_submissions_per_hour",
+  "step_log_enabled",
   "column_break_general",
   "company",
   "default_sales_contact",
@@ -47,6 +48,13 @@
    "fieldtype": "Int",
    "label": "Max Submissions per Hour",
    "description": "How often one visitor (one IP address) may send a configuration to phamos within an hour."
+  },
+  {
+   "default": "0",
+   "fieldname": "step_log_enabled",
+   "fieldtype": "Check",
+   "label": "Step Log Enabled",
+   "description": "Stores which stages visitors reach and how long they take, without anything that names them. Switch it on once the privacy questions are answered. Log Settings deletes old rows."
   },
   {
    "fieldname": "column_break_general",

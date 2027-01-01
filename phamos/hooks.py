@@ -1014,5 +1014,9 @@ export_python_type_annotations = True
 #	"phamos.auth.validate"
 # ]
 
+# Days until old rows are deleted; added to Log Settings by its daily clean-up, where it can be changed.
+# The step log (#2543) stays off until the privacy owner has set its period (#2547); 90 is a placeholder.
+default_log_clearing_doctypes = {"Configurator Step": 90}
+
 # A reaction taken back in Raven or on the map goes live to the chats on the map (#2476).
 raven_message_reaction_after_delete = ["phamos.api.ophice_channel.on_reaction_delete"]
