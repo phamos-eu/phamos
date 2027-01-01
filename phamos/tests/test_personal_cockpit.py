@@ -55,7 +55,7 @@ class TestPersonalCockpitWiring(FrappeTestCase):
 		expected = {
 			name.replace("get_human_resources_settings", pc.CONFIG.settings_method_name)
 			for name in _whitelisted(human_resources_spa)
-		}
+		} - {"get_privacy_settings"}  # only the Human Resources Cockpit hides values (#1839)
 		self.assertLessEqual(expected, _whitelisted(pc))
 
 	def test_config_is_personal_and_needs_no_settings(self):
