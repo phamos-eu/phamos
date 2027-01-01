@@ -316,6 +316,7 @@ class TestImplementationHours(FrappeTestCase):
 					"doctype": "Project",
 					"project_name": f"_Test Hours {frappe.generate_hash(length=6)}",
 					"status": "Open",
+					"project_owner": "Administrator",  # mandatory custom field
 					"custom_implementation": implementation,
 				}
 			)

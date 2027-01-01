@@ -30,5 +30,5 @@ class TestSoftwareDevelopmentCockpit(FrappeTestCase):
 		expected = {
 			name.replace("get_human_resources_settings", sd.CONFIG.settings_method_name)
 			for name in _whitelisted(human_resources_spa)
-		}
+		} - {"get_privacy_settings"}  # only the Human Resources Cockpit hides values (#1839)
 		self.assertEqual(_whitelisted(sd), expected)
