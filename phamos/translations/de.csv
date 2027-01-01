@@ -5813,3 +5813,11 @@ Random code of one open page. It is not kept in the browser: a reload starts a n
 The person was logged in. Who it was is not stored.,"Die Person war angemeldet. Wer es war, wird nicht gespeichert."
 "How the stage ended: on to a later stage, back to an earlier one, page closed or reloaded, or answers sent to phamos.","Wie der Abschnitt endete: weiter zu einem späteren, zurück zu einem früheren, Seite geschlossen oder neu geladen, oder Antworten an phamos gesendet."
 "Time in the stage while the page was visible, one hour at most.","Zeit im Abschnitt, während die Seite sichtbar war, höchstens eine Stunde."
+Configurator Funnel,Konfigurator-Trichter
+German,Deutsch
+Include Staff Runs,Läufe von Mitarbeitenden einbeziehen
+Sessions Started,Sitzungen begonnen
+Sessions Finished,Sitzungen beendet
+Median Time,Mittlere Dauer (Median)
+"Finished: the visitor went on to a later stage, or sent the answers in the summary. Median Time: of the sessions that finished the stage, all visits to it added up.","Beendet: Die Person ist zu einem späteren Abschnitt weitergegangen oder hat in der Zusammenfassung die Antworten gesendet. Mittlere Dauer: der Sitzungen, die den Abschnitt beendet haben, alle Besuche des Abschnitts zusammengezählt."
+The step log is switched off in Configurator Settings: new visits are not counted.,Das Schrittprotokoll ist in den Konfigurator-Einstellungen ausgeschaltet: Neue Besuche werden nicht gezählt.
