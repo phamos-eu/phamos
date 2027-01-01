@@ -13,6 +13,7 @@ from frappe.utils import cint, flt, now_datetime
 
 from phamos.configurator.ranges import (
 	ANSWER_LINES,
+	FIGURES,
 	INTEGRATIONS,
 	MODULE,
 	calculate,
@@ -155,7 +156,7 @@ def _describe(line, felt):
 
 
 def _hours(row):
-	return {key: None if row[key] is None else flt(row[key], 1) for key in ("hours_from", "hours_to")}
+	return {key: None if row[key] is None else flt(row[key], 1) for key in FIGURES}
 
 
 def _source(line):

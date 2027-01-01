@@ -36,6 +36,11 @@ ANSWER_LINES = {DATA: "migration", TRAINING: "training"}
 MIN_PEOPLE = 3  # with fewer, a range would show what a single person thinks
 WIDE = 2  # "to" above this many times "from" is a wide range
 
+# The figures of a line and of the total: the middle "from" and "to", and around them the lowest "from" and the
+# highest "to" that anyone estimated.
+FIGURES = ("lowest", "hours_from", "hours_to", "highest")
+NO_RANGE = dict.fromkeys(FIGURES)
+
 
 def size_class(number):
 	"""The size class of `number` users, or None when the number is not known (empty or 0)."""
@@ -87,9 +92,9 @@ def _choice(answers, key):
 
 
 def calculate(lines):
-	"""Ranges for `lines` (see lines_of) from all estimates: {lines, hours_from, hours_to, incomplete, unclear}.
+	"""Ranges for `lines` (see lines_of) from all estimates: {lines, the FIGURES in total, incomplete, unclear}.
 
-	Each line comes back with hours_from and hours_to (None without a range), people, wide, unknown (what was not
+	Each line comes back with the FIGURES (None without a range), people, wide, unknown (what was not
 	answered and widens it) and missing: the modules it usually needs that were not chosen. Project management also
 	says that it waits while a module has no range.
 	"""
@@ -105,8 +110,7 @@ def calculate(lines):
 	known = [line for line in result if line.hours_from is not None]
 	return frappe._dict(
 		lines=result,
-		hours_from=sum(line.hours_from for line in known) if known else None,
-		hours_to=sum(line.hours_to for line in known) if known else None,
+		**{figure: sum(line[figure] for line in known) if known else None for figure in FIGURES},
 		incomplete=len(known) < len(result),
 		unclear=any(dep.strength == "High" for line in result for dep in line.missing),
 	)
@@ -158,12 +162,15 @@ def _range(line, estimated):
 		if ("size" in unknown or size == line.size_class) and ("answer" in unknown or option == line.option)
 		and len(people) >= MIN_PEOPLE]
 	if not groups:
-		return {"hours_from": None, "hours_to": None, "people": 0, "unknown": unknown}
+		return {**NO_RANGE, "people": 0, "unknown": unknown}
 	quantity = line.quantity or 1
+	# not answered may also mean "nothing to do"
+	start = 0 if "answer" in unknown else quantity
 	return {
-		# not answered may also mean "nothing to do"
-		"hours_from": 0 if "answer" in unknown else quantity * min(median(low for low, _high in g.values()) for g in groups),
+		"lowest": start * min(low for g in groups for low, _high in g.values()),
+		"hours_from": start * min(median(low for low, _high in g.values()) for g in groups),
 		"hours_to": quantity * max(median(high for _low, high in g.values()) for g in groups),
+		"highest": quantity * max(high for g in groups for _low, high in g.values()),
 		"people": len(set().union(*groups)),
 		"unknown": unknown,
 	}
@@ -174,13 +181,18 @@ def _project_management(modules):
 	shares = _project_management_shares()
 	waits = any(line.hours_from is None for line in modules)
 	if waits or len(shares) < MIN_PEOPLE:
-		return {"hours_from": None, "hours_to": None, "people": 0, "waits": waits}
+		return {**NO_RANGE, "people": 0, "waits": waits}
+	lows, highs = zip(*shares.values(), strict=True)
+	hours_from, hours_to = (sum(line[figure] for line in modules) for figure in ("hours_from", "hours_to"))
 	# the two shares are estimated apart, so the lower one can belong to the higher hours
-	low, high = sorted((
-		median(low for low, _high in shares.values()) * sum(line.hours_from for line in modules),
-		median(high for _low, high in shares.values()) * sum(line.hours_to for line in modules),
-	))
-	return {"hours_from": low, "hours_to": high, "people": len(shares)}
+	low, high = sorted((median(lows) * hours_from, median(highs) * hours_to))
+	return {
+		"lowest": min(low, min(lows) * hours_from),
+		"hours_from": low,
+		"hours_to": high,
+		"highest": max(high, max(highs) * hours_to),
+		"people": len(shares),
+	}
 
 
 def _project_management_shares():

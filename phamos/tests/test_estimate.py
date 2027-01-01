@@ -210,6 +210,7 @@ class TestEstimate(FrappeTestCase):
 			self.assertTrue(hidden["hidden"], user)
 			self.assertNotIn("lines", hidden)
 			self.assertNotIn("total", hidden)
+			self.assertEqual(set(hidden), {"enabled", "can_estimate", "open_until", "hidden"})
 		close(self.doc)
 		self.assertEqual(self.range_for(SALES)["lines"][0]["hours_to"], 20)
 		self.assertNotIn("hidden", self.range_for(DAN))
@@ -226,7 +227,7 @@ class TestEstimate(FrappeTestCase):
 			"Wide range"])
 		self.assertEqual((management["hours_from"], management["hours_to"]), (1, 3))
 		self.assertEqual((data["source"], data["detail"]), ("No estimate yet", "Not answered"))
-		self.assertEqual(result["total"], {"hours_from": 11, "hours_to": 33})
+		self.assertEqual(result["total"], {"lowest": 11, "hours_from": 11, "hours_to": 33, "highest": 33})
 		self.assertTrue(result["unclear"] and result["incomplete"])
 		self.assertFalse(result["can_estimate"])
 		for user in ESTIMATORS:

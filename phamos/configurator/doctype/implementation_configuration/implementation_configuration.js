@@ -130,10 +130,17 @@ function range_html(range) {
 	const until = range.open_until && frappe.datetime.str_to_user(range.open_until).replace(/(:\d\d):\d\d$/, "$1");
 	const open = until ? note(__("Estimates are open until {0}.", [until])) : "";
 	if (range.hidden) return open + `<p>${esc(__("You see the range once you have estimated, or when the round is over."))}</p>`;
+	// the middle "from" and "to" stand out between the lowest and the highest estimate
+	const figures = (line, tag) =>
+		["lowest", "hours_from", "hours_to", "highest"]
+			.map((key) => {
+				const muted = ["lowest", "highest"].includes(key) ? " text-muted" : "";
+				return `<${tag} class="text-right${muted}">${number(line[key])}</${tag}>`;
+			})
+			.join("");
 	const row = (line) => `<tr>
 		<td>${esc(line.title)}${line.detail ? `<div class="text-muted small">${esc(line.detail)}</div>` : ""}</td>
-		<td class="text-right">${number(line.hours_from)}</td>
-		<td class="text-right">${number(line.hours_to)}</td>
+		${figures(line, "td")}
 		<td>${esc(line.source)}</td>
 		<td>${line.notes.map((text) => `<div>${esc(text)}</div>`).join("")}</td>
 	</tr>`;
@@ -145,18 +152,21 @@ function range_html(range) {
 		${warnings.map((text) => `<p><span class="indicator orange"></span>${esc(text)}</p>`).join("")}
 		<div class="table-responsive"><table class="table table-bordered">
 			<thead><tr>
-				<th>${__("Part of the Work")}</th><th class="text-right">${__("Hours From")}</th><th class="text-right">${__("Hours To")}</th>
+				<th>${__("Part of the Work")}</th>
+				<th class="text-right text-muted">${__("Lowest Estimate")}</th>
+				<th class="text-right">${__("Hours From")}</th>
+				<th class="text-right">${__("Hours To")}</th>
+				<th class="text-right text-muted">${__("Highest Estimate")}</th>
 				<th>${__("Source")}</th><th>${__("Remarks")}</th>
 			</tr></thead>
 			<tbody>${range.lines.map(row).join("")}</tbody>
 			<tfoot><tr>
 				<th>${__("Total")}</th>
-				<th class="text-right">${number(range.total.hours_from)}</th>
-				<th class="text-right">${number(range.total.hours_to)}</th>
+				${figures(range.total, "th")}
 				<th colspan="2"></th>
 			</tr></tfoot>
 		</table></div>
-		${note(__("Booked hours. A line needs the estimates of at least three people."))}`;
+		${note(__("Booked hours. Hours from and to are the middle of all estimates. A line needs the estimates of at least three people."))}`;
 }
 
 // One dialog with all lines. The form's own figures stay out of it: nobody should be led by them.
