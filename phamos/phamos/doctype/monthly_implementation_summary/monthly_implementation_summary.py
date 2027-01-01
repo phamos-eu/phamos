@@ -1,9 +1,11 @@
 # Copyright (c) 2026, phamos.eu and contributors
 # For license information, please see license.txt
 
+import re
+
 import frappe
 from frappe.model.document import Document
-from frappe.utils import cint, get_first_day, get_last_day, flt, getdate, add_to_date, date_diff
+from frappe.utils import cint, get_first_day, get_last_day, flt, getdate, add_to_date, date_diff, strip_html
 from frappe.query_builder import Case, DocType, Order
 from frappe.query_builder.functions import Sum
 from frappe.desk.form.assign_to import add
@@ -1064,8 +1066,21 @@ def set_mis_open_status(docname: str, closed):
 
 
 
+def _take_error_text(error, messages_before):
+	"""Plain error text for the popup that names the failed document. The messages of its submit leave the
+	response, or the user reads the same error a second time, without the document's name."""
+	messages = [frappe.parse_json(m) for m in frappe.local.message_log[messages_before:]]
+	del frappe.local.message_log[messages_before:]
+	# Without a thrown message, e.g. for missing mandatory fields, the plain messages are what the user understands.
+	messages = [m for m in messages if m.get("raise_exception")] or messages
+	text = "<br>".join(str(m.get("message") or "") for m in messages) or str(error) or type(error).__name__
+	text = re.sub(r"<(br|li|p)\b", r" <\1", text)  # or the words around a line break run together
+	return " ".join(strip_html(text).split())
+
+
 def _submit_docs_in_mis(docname, names, doctype, child_fieldname, allowed_fn):
-	"""Shared body for submit_delivery_notes_in_mis / submit_sales_invoices_in_mis."""
+	"""Shared body for submit_delivery_notes_in_mis / submit_sales_invoices_in_mis.
+	Commits and rolls back per document: don't call it with unsaved work in the same transaction."""
 	_require_docname(docname)
 	doc = frappe.get_doc("Monthly Implementation Summary", docname)
 	doc.check_permission("write")
@@ -1094,13 +1109,18 @@ def _submit_docs_in_mis(docname, names, doctype, child_fieldname, allowed_fn):
 		if docstatus == 1:
 			already_submitted += 1
 			continue
+		messages_before = len(frappe.local.message_log)
 		try:
 			target_doc = frappe.get_doc(doctype, name)
 			target_doc.check_permission("submit")
 			target_doc.submit()
-			submitted += 1
 		except Exception as e:
-			failed_details.append({child_fieldname: name, "error": str(e)})
+			# Undo a half-submitted document and commit each good one, see approve_timesheets_in_mis.
+			frappe.db.rollback()
+			failed_details.append({child_fieldname: name, "error": _take_error_text(e, messages_before)})
+		else:
+			frappe.db.commit()
+			submitted += 1
 
 	return {
 		"submitted": submitted,
@@ -1629,6 +1649,7 @@ def approve_timesheets_in_mis(docname: str, timesheets):
 			failed_details.append({"timesheet": ts_name, "error": "Timesheet not found."})
 			continue
 
+		messages_before = len(frappe.local.message_log)
 		try:
 			ts_doc = frappe.get_doc("Timesheet", ts_name)
 			ts_doc.check_permission("submit")
@@ -1643,14 +1664,19 @@ def approve_timesheets_in_mis(docname: str, timesheets):
 				# This MIS is refreshed once below, not once per Timesheet by the on_submit hook.
 				ts_doc.flags.mis_refreshed_by_caller = doc.name
 				ts_doc.submit()
-
-			approved += 1
 		except Exception as e:
-			failed_details.append({"timesheet": ts_name, "error": str(e)})
+			# submit() writes docstatus 1 before its last steps (Project, hooks) run, so a late error leaves a
+			# half-submitted Timesheet: undo it. A full rollback and no savepoint, because only that also
+			# drops the jobs and browser messages the failed submit queued for after the commit.
+			frappe.db.rollback()
+			failed_details.append({"timesheet": ts_name, "error": _take_error_text(e, messages_before)})
+		else:
+			# Commit each approval, so neither a later failed Timesheet nor the MIS refresh below undoes it.
+			# Outside the try: an error after the commit must not report a submitted Timesheet as failed.
+			frappe.db.commit()
+			approved += 1
 
 	if approved:
-		# Keep the approvals even if the MIS refresh below fails.
-		frappe.db.commit()
 		try:
 			refresh_mis_timesheet_hours(doc.name)
 			frappe.db.commit()

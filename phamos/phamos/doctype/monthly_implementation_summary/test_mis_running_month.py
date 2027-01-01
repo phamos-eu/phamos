@@ -2,9 +2,11 @@
 # For license information, please see license.txt
 """MIS of the running month: created on the 1st (empty), filled as timesheets are saved."""
 
+from contextlib import contextmanager
 from unittest.mock import MagicMock, patch
 
 import frappe
+from frappe.model.document import Document
 from frappe.tests.utils import FrappeTestCase
 
 from phamos.phamos.doctype.monthly_implementation_summary import (
@@ -315,6 +317,157 @@ class TestApproveKeepsApprovals(FrappeTestCase):
 
 		job = frappe.get_attr(f"{MIS}.refresh_mis_timesheet_hours_job")
 		self.assertIn("mis_name", inspect.signature(job).parameters)
+
+
+@contextmanager
+def _commits_on_a_savepoint():
+	"""Commit and rollback work on a savepoint, because a real commit would leave the test's records on the site."""
+	db_rollback = frappe.db.rollback
+	frappe.db.savepoint("last_commit")
+	with patch.object(frappe.db, "commit", side_effect=lambda: frappe.db.savepoint("last_commit")), patch.object(
+		frappe.db, "rollback", side_effect=lambda: db_rollback(save_point="last_commit")
+	):
+		yield
+
+
+class TestFailedApprovalIsUndone(FrappeTestCase):
+	"""A Timesheet that fails late in its submit already has docstatus 1 in the database. It must go back to
+	Draft, or it is billed although the popup says "Failed"."""
+
+	def setUp(self):
+		activity_type = frappe.get_doc(
+			{"doctype": "Activity Type", "activity_type": "_Test MIS Failed Approval"}
+		).insert()
+		self.bad, self.good = (self._make_timesheet(activity_type.name, hour) for hour in (9, 11))
+		self.mis = frappe.get_doc({
+			"doctype": "Monthly Implementation Summary", "name": "_T-MIS-FAILED-APPROVAL",
+			"timesheets_table": [{"timesheet": name} for name in (self.bad, self.good)],
+		})
+		self.mis.db_insert()
+		self.mis.set_parent_in_children()
+		for row in self.mis.timesheets_table:
+			row.db_insert()
+
+	def tearDown(self):
+		frappe.db.rollback()
+
+	def _make_timesheet(self, activity_type, hour):
+		return frappe.get_doc({
+			"doctype": "Timesheet",
+			"time_logs": [{
+				"activity_type": activity_type, "hours": 1,
+				"from_time": f"2031-03-03 {hour:02}:00:00", "to_time": f"2031-03-03 {hour + 1:02}:00:00",
+			}],
+		}).insert().name
+
+	def _docstatus(self, name):
+		return frappe.db.get_value("Timesheet", name, "docstatus")
+
+	def _approve(self, *timesheets):
+		"""The on_submit hook fails for self.bad."""
+		seen_in_hook = {}
+
+		def hook(doc, method=None):
+			seen_in_hook[doc.name] = self._docstatus(doc.name)
+			if doc.name == self.bad:
+				raise frappe.ValidationError("boom")
+
+		with _commits_on_a_savepoint(), patch(
+			f"{MIS}.refresh_mis_hours_on_timesheet_change", side_effect=hook
+		), patch(f"{MIS}.refresh_mis_timesheet_hours"):
+			result = mis.approve_timesheets_in_mis(self.mis.name, list(timesheets))
+		self.assertEqual(seen_in_hook[self.bad], 1)  # it did fail after the docstatus was written
+		return result
+
+	def _assert_only_the_good_one_is_submitted(self, result):
+		self.assertEqual((result["approved"], result["failed"]), (1, 1))
+		self.assertEqual(result["failed_details"], [{"timesheet": self.bad, "error": "boom"}])
+		self.assertEqual(self._docstatus(self.bad), 0)
+		self.assertEqual(self._docstatus(self.good), 1)
+
+	def test_failed_timesheet_before_an_approved_one_stays_a_draft(self):
+		self._assert_only_the_good_one_is_submitted(self._approve(self.bad, self.good))
+
+	def test_failed_timesheet_after_an_approved_one_stays_a_draft(self):
+		self._assert_only_the_good_one_is_submitted(self._approve(self.good, self.bad))
+
+	def test_failed_timesheet_alone_stays_a_draft(self):
+		result = self._approve(self.bad)
+		self.assertEqual((result["approved"], result["failed"]), (0, 1))
+		self.assertEqual(self._docstatus(self.bad), 0)
+
+
+class TestFailedDeliveryNoteOrInvoiceIsUndone(FrappeTestCase):
+	"""The same for the Delivery Notes and Sales Invoices that the two Create popups submit."""
+
+	MIS_NAME = "_T-MIS-FAILED-SUBMIT"
+
+	def setUp(self):
+		frappe.get_doc({"doctype": "Monthly Implementation Summary", "name": self.MIS_NAME}).db_insert()
+
+	def tearDown(self):
+		frappe.db.rollback()
+
+	def _submit(self, doctype, submit, names):
+		"""Bare records through the real submit(), without the validations of ERPNext, which would need a whole
+		company. on_submit fails for the names with BAD and shows a message for the others."""
+		for name in names:
+			frappe.get_doc(
+				{"doctype": doctype, "name": name, "custom_monthly_implementation_summary": self.MIS_NAME}
+			).db_insert()
+		seen_in_on_submit = {}
+
+		def run_method(doc, method, *args, **kwargs):
+			if method == "on_submit":
+				seen_in_on_submit[doc.name] = frappe.db.get_value(doctype, doc.name, "docstatus")
+				if "BAD" in doc.name:
+					frappe.msgprint("a warning")
+					frappe.throw("Account is disabled:<br><strong>4185 - P</strong>")
+				frappe.msgprint(f"note for {doc.name}")
+
+		frappe.clear_messages()
+		with _commits_on_a_savepoint(), patch.object(Document, "run_method", run_method), patch.object(
+			Document, "_validate"
+		), patch.object(Document, "_validate_links"):
+			result = submit(self.MIS_NAME, names)
+		self.assertEqual(seen_in_on_submit, dict.fromkeys(names, 1))  # all got past writing the docstatus
+		return result
+
+	def _check(self, doctype, submit, fieldname):
+		for names in (["_T-1-BAD", "_T-1-GOOD"], ["_T-2-GOOD", "_T-2-BAD"], ["_T-3-BAD"]):
+			with self.subTest(names=names):
+				result = self._submit(doctype, submit, names)
+				bad = [name for name in names if "BAD" in name]
+				self.assertEqual(result["submitted"], len(names) - 1)
+				self.assertEqual(result["failed"], 1)
+				# plain text for the popup that names the document...
+				self.assertEqual(
+					result["failed_details"], [{fieldname: bad[0], "error": "Account is disabled: 4185 - P"}]
+				)
+				# ...and no second popup for it, only what the submitted ones had to say
+				self.assertEqual(
+					[m.message for m in frappe.local.message_log],
+					[f"note for {name}" for name in names if name not in bad],
+				)
+				for name in names:
+					self.assertEqual(
+						frappe.db.get_value(doctype, name, "docstatus"), 0 if name in bad else 1, name
+					)
+
+	def test_failed_delivery_note_stays_a_draft(self):
+		self._check("Delivery Note", mis.submit_delivery_notes_in_mis, "delivery_note")
+
+	def test_failed_sales_invoice_stays_a_draft(self):
+		self._check("Sales Invoice", mis.submit_sales_invoices_in_mis, "sales_invoice")
+
+	def test_error_text_without_a_thrown_message(self):
+		frappe.clear_messages()
+		self.assertEqual(mis._take_error_text(frappe.PermissionError(), 0), "PermissionError")
+		# missing mandatory fields: the messages are readable, the exception "[Project, PROJ-1]: project_owner" is not
+		frappe.msgprint("Value missing for Project: Project Owner")
+		error = frappe.MandatoryError("[Project, PROJ-1]: project_owner")
+		self.assertEqual(mis._take_error_text(error, 0), "Value missing for Project: Project Owner")
+		self.assertEqual(frappe.local.message_log, [])
 
 
 class TestMisAssignmentNotResent(FrappeTestCase):
