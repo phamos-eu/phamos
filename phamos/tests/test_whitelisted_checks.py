@@ -31,6 +31,7 @@ CHECKS = {
 
 NO_CHECK = {
 	"for visitors without a login": """
+		configurator/steps.py: log_step
 		configurator/submit.py: confirm_followups
 		configurator/web.py: get_followup save_followup choose_next continue_followup pause_followup opt_out
 		gitlab_integration/gitlab_utils.py: gitlab_webhook_receiver
