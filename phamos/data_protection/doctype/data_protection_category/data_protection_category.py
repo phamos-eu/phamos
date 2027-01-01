@@ -7,6 +7,8 @@ It says what the data is for, whose data it is, and in which doctypes and fields
 each is kept. It also names the systems where the data lives and who receives it (#2537). The register only
 writes this down: nothing here reads, changes or deletes records of the doctypes it names.
 
+The scan results of its doctypes follow it (#2538): a doctype that a kind of data names counts as assigned.
+
 The module must be able to move into an app of its own, so it links to nothing that only this app has.
 """
 
@@ -14,6 +16,8 @@ import frappe
 from frappe import _
 from frappe.model import no_value_fields, table_fields
 from frappe.model.document import Document
+
+from phamos.data_protection import scan
 
 
 DOCTYPE = "Data Protection Category"
@@ -30,6 +34,16 @@ class DataProtectionCategory(Document):
 	def validate(self):
 		self.validate_doctypes()
 		self.validate_systems()
+
+	def on_update(self):
+		before = self.get_doc_before_save()
+		scan.sync_status(
+			[row.document_type for row in self.doctypes]
+			+ [row.document_type for row in (before.doctypes if before else [])]
+		)
+
+	def after_delete(self):
+		scan.sync_status([row.document_type for row in self.doctypes])
 
 	def validate_systems(self):
 		seen = set()
@@ -78,7 +92,8 @@ def _names(text):
 def field_options(document_type, translate=False):
 	"""The fields of `document_type` that can hold data, then those of its child tables as ``table.field``.
 
-	Custom fields are included. Layout fields (sections, buttons, HTML) are left out."""
+	Custom fields are included. Layout fields (sections, buttons, HTML) are left out. A link field also says
+	which doctype it points at."""
 	if not document_type or not frappe.db.exists("DocType", document_type):
 		return []
 	label = _ if translate else (lambda text: text)
@@ -94,11 +109,24 @@ def field_options(document_type, translate=False):
 							"value": f"{df.fieldname}.{child_df.fieldname}",
 							"label": label(child_df.label or child_df.fieldname),
 							"group": label(df.label or df.fieldname),
+							"target": _target(child_df),
 						}
 					)
 		elif df.fieldtype not in no_value_fields:
-			options.append({"value": df.fieldname, "label": label(df.label or df.fieldname), "group": ""})
+			options.append(
+				{
+					"value": df.fieldname,
+					"label": label(df.label or df.fieldname),
+					"group": "",
+					"target": _target(df),
+				}
+			)
 	return options
+
+
+def _target(df):
+	"""The doctype a link field points at."""
+	return (df.options or "") if df.fieldtype == "Link" else ""
 
 
 def field_labels(document_type, names, translate=True):
