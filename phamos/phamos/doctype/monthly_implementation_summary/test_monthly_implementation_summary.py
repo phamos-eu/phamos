@@ -658,6 +658,37 @@ class TestMisOneWayLinks(FrappeTestCase):
 		self.assertIsNone(frappe.db.get_value("Timesheet", "_T-MIS-TS-1", "custom_delivery_note"))
 		self.assertIsNone(frappe.db.get_value("Timesheets", "_T-MIS-TSROW-1", "delivery_note"))
 
+	def test_deleting_a_draft_dn_frees_its_timesheets(self):
+		mis = self._mis()
+		self._dn("_T-DN-1", mis.name, 2, status="Draft", docstatus=0)
+		self._dn("_T-DN-2", mis.name, 2, status="Draft", docstatus=0)
+		for i in (1, 2):
+			frappe.get_doc({
+				"doctype": "Timesheet", "name": f"_T-MIS-TS-{i}", "docstatus": 1, "custom_delivery_note": f"_T-DN-{i}",
+			}).db_insert()
+			frappe.get_doc({
+				"doctype": "Timesheets", "name": f"_T-MIS-TSROW-{i}", "parent": mis.name, "docstatus": 1, "idx": i,
+				"parenttype": "Monthly Implementation Summary", "parentfield": "timesheets_table",
+				"timesheet": f"_T-MIS-TS-{i}", "delivery_note": f"_T-DN-{i}",
+			}).db_insert()
+			frappe.get_doc({
+				"doctype": "Delivery Note Item", "name": f"_T-MIS-DNROW-{i}", "parent": mis.name, "idx": i,
+				"parenttype": "Monthly Implementation Summary", "parentfield": "delivery_note_item",
+				"custom_ref_doc": f"_T-DN-{i}",
+			}).db_insert()
+
+		frappe.delete_doc("Delivery Note", "_T-DN-1")
+
+		self.assertFalse(frappe.db.exists("Delivery Note", "_T-DN-1"))
+		mis.reload()
+		# only the links of the deleted Delivery Note are gone
+		self.assertEqual(
+			[frappe.db.get_value("Timesheet", f"_T-MIS-TS-{i}", "custom_delivery_note") for i in (1, 2)],
+			[None, "_T-DN-2"],
+		)
+		self.assertEqual([r.delivery_note for r in mis.timesheets_table], [None, "_T-DN-2"])
+		self.assertEqual([r.custom_ref_doc for r in mis.delivery_note_item], ["_T-DN-2"])
+
 	def test_amended_dn_gets_the_timesheets_back(self):
 		from phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary import (
 			_restamp_amended_delivery_note,
