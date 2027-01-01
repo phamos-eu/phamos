@@ -311,11 +311,12 @@
 			</div>
 			<!--
 				Burn and chat notices (#2057, #2066) sit where they happened, on the map (PM): at their
-				space, or next to my chip. In the meeting view (small map) they wait at the bottom right.
+				space, or next to my chip. In the meeting view (small map) they wait at the bottom right,
+				above Phriend (#2559), which would cover their buttons.
 			-->
 			<div
 				v-if="meetingArea && (noticeList.length || batchNoticeList.length)"
-				class="ophice-z-cards pointer-events-none absolute bottom-3 flex flex-col items-end gap-2"
+				class="ophice-z-cards pointer-events-none absolute bottom-28 flex flex-col items-end gap-2"
 				:style="{ right: 'var(--ophice-right-inset)' }"
 				data-testid="notice-stack"
 			>
@@ -1127,6 +1128,7 @@ import TodayMenu from "../components/TodayMenu.vue"
 import { __ } from "@spa/utils/i18n.js"
 import { notify } from "@spa/utils/notify.js"
 import { mountPhriend } from "@spa/phriend.js"
+import { phriendStart } from "../utils/phriendStart.js"
 import { timer } from "@spa/timerStore.js"
 import router from "../router.js"
 
@@ -4987,7 +4989,7 @@ function startPhriend() {
 
 // Until someone drags it, Phriend stands left of the menus, not on them.
 function startLeftOfMenus() {
-	phriend?.ball?.set_start({ right: menusCover.value + 24, bottom: 24 })
+	phriend?.ball?.set_start(phriendStart(menusCover.value, view.width || window.innerWidth))
 }
 
 function showPhriend() {
@@ -4995,7 +4997,7 @@ function showPhriend() {
 }
 
 watch(() => props.cockpitOpen, showPhriend)
-watch(menusCover, startLeftOfMenus)
+watch([menusCover, () => view.width], startLeftOfMenus)
 
 onBeforeUnmount(() => {
 	pendingStop.cancel()
