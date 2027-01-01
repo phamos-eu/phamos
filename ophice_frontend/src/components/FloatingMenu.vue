@@ -8,7 +8,7 @@
 		ref="box"
 		class="ophice-menu ophice-card pointer-events-auto flex flex-col overflow-hidden text-ink-gray-9"
 		:class="{ 'flex-shrink-0': size === 'icon', 'min-h-0': size !== 'icon', 'w-16': size === 'strip', 'w-72': size === 'open', 'ophice-menu--dragging': dragging }"
-		:style="docked ? null : style"
+		:style="style"
 		:aria-label="title"
 		:data-testid="`menu-${name}`"
 		:data-size="size"
@@ -22,7 +22,7 @@
 			:aria-label="title"
 			aria-expanded="false"
 			data-testid="menu-icon"
-			@pointerdown="docked || start($event, { onButton: true })"
+			@pointerdown="start($event, { onButton: true })"
 			@click="isClick() && $emit('update:size', before)"
 		>
 			<!-- The timer shows the running time here (#2489). -->
@@ -34,7 +34,7 @@
 				:class="size === 'open' ? 'gap-2 py-2 pl-3 pr-2' : 'flex-wrap justify-center pb-0.5'"
 				:title="__('Drag to move, double-click to put it back')"
 				data-testid="menu-handle"
-				@pointerdown="docked || start($event)"
+				@pointerdown="start($event)"
 				@dblclick="$event.target.closest('button') || reset()"
 			>
 				<template v-if="size === 'open'">
@@ -53,7 +53,7 @@
 					data-testid="menu-widen"
 					@click="$emit('update:size', size === 'open' ? 'strip' : 'open')"
 				>
-					<FeatherIcon :name="(size === 'open') === (docked || place?.x !== 'left') ? 'chevrons-right' : 'chevrons-left'" class="h-3.5 w-3.5" />
+					<FeatherIcon :name="(size === 'open') === (place?.x !== 'left') ? 'chevrons-right' : 'chevrons-left'" class="h-3.5 w-3.5" />
 				</button>
 				<button
 					type="button"
@@ -86,8 +86,6 @@ const props = defineProps({
 	icon: { type: String, required: true },
 	/** "icon", "strip" (icons) or "open" (names too) */
 	size: { type: String, required: true },
-	/** Stays in its place at the right, wherever it was dragged */
-	docked: { type: Boolean, default: false },
 	/** (element or null, moved: bool) => void: tells the map which card is where */
 	onCard: { type: Function, default: () => {} },
 })
@@ -97,7 +95,7 @@ const box = ref(null)
 const { place, style, dragging, start, reset, isClick } = useMovable(`phamos_ophice_menu_${props.name}`, box, {
 	onMoved: () => props.onCard(box.value, moved.value),
 })
-const moved = computed(() => Boolean(place.value) && !props.docked)
+const moved = computed(() => Boolean(place.value))
 // The icon unfolds to the size the menu had.
 const before = ref(props.size === "icon" ? "strip" : props.size)
 watch(

@@ -4,7 +4,7 @@
 		folded or as a strip it still shows the running time. Starting, pausing and stopping happen in
 		here: nothing opens on top of the map (PM, 2026-12-23).
 	-->
-	<FloatingMenu class="ophice-timer" :class="{ 'ophice-timer--reminds': reminder }" name="timer" icon="clock" :title="size === 'icon' && reminder ? `${__('Timer')}: ${reminder}` : __('Timer')" :size="size" :docked="docked" :on-card="onCard" @update:size="(next) => $emit('size', next)" @keydown="spacePresses" @click="letGo">
+	<FloatingMenu class="ophice-timer" :class="{ 'ophice-timer--reminds': reminder }" name="timer" icon="clock" :title="size === 'icon' && reminder ? `${__('Timer')}: ${reminder}` : __('Timer')" :size="size" :on-card="onCard" @update:size="(next) => $emit('size', next)" @keydown="spacePresses" @click="letGo">
 		<template v-if="session" #icon>
 			<span class="px-2 font-mono text-sm tabular-nums" :class="clockClass" data-testid="timer-clock">{{ clock }}</span>
 		</template>
@@ -53,7 +53,6 @@ import { shortClock, timerPreset } from "../utils/today.js"
 const props = defineProps({
 	/** "icon", "strip" or "open" */
 	size: { type: String, required: true },
-	docked: { type: Boolean, default: false },
 	onCard: { type: Function, default: () => {} },
 	/** Remind me to start, pause or stop my timer (#2494), and my status on the map for it */
 	remind: { type: Boolean, default: false },
