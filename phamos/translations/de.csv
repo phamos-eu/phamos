@@ -4092,7 +4092,7 @@ User training,Anwenderschulung
 Configure your implementation,Konfigurieren Sie Ihre Implementierung
 "Choose the modules and apps you need, how far each should go, and how you want to run it. It takes about 10 minutes.","Wählen Sie die Module und Apps, die Sie brauchen, wie weit jedes gehen soll und wie Sie das System betreiben möchten. Das dauert etwa 10 Minuten."
 "Choose the modules and apps you need, how far each should go, and how you want to run it.","Wählen Sie die Module und Apps, die Sie brauchen, wie weit jedes gehen soll und wie Sie das System betreiben möchten."
-"Nothing is sent to us until you choose to. Your answers stay in this browser, and you can download them at any time.","Nichts wird an uns gesendet, bevor Sie es möchten. Ihre Antworten bleiben in diesem Browser, und Sie können sie jederzeit herunterladen."
+"Your answers stay in this browser until you choose to send them to us, and you can download them at any time.","Ihre Antworten bleiben in diesem Browser, bis Sie sie an uns senden möchten, und Sie können sie jederzeit herunterladen."
 Pick up where you left off,"Dort weitermachen, wo Sie aufgehört haben"
 Continue from a file,Aus Datei fortsetzen
 "Keyboard: 1–9 choose, Enter continues, ← goes back, S skips, ? shows the step's introduction again.","Tastatur: 1–9 wählen, Enter geht weiter, ← geht zurück, S überspringt, ? zeigt die Erklärung des Schritts erneut."
@@ -5435,3 +5435,179 @@ No GitLab Project is linked to Implementation {0}. Link one in {1} first.,Mit de
 GitLab Project {0} does not belong to Implementation {1},GitLab-Projekt {0} gehört nicht zur Implementierung {1}
 Implementation {0} has several GitLab Projects. Choose one.,Die Implementierung {0} hat mehrere GitLab-Projekte. Wählen Sie eines aus.
 Save the Issue first.,Speichern Sie zuerst die Anfrage.
+"Only merging duplicate reports in Phriend sets or changes the status Merged.","Den Status „Gemergt“ setzt und ändert nur Phriend, wenn doppelte Meldungen zusammengeführt werden."
+Data Protection,Datenschutz
+Data Protection Category,Datenart
+Data Protection Category DocType,Doctype einer Datenart
+Data Protection Manager,Datenschutz-Manager
+Data Protection Officer,Datenschutzbeauftragte
+Kind of Data,Datenart
+Kinds of Data,Datenarten
+Responsible Person,Verantwortliche Person
+Special Categories,Besondere Kategorien
+Takes Files from Outside,Nimmt Dateien von außen an
+Processed for a Customer,Im Auftrag eines Kunden verarbeitet
+People Concerned,Betroffene
+Legal Basis,Rechtsgrundlage
+Legal Basis Details,Details zur Rechtsgrundlage
+Consent of the Person,Einwilligung der Person
+Legal Obligation,Rechtliche Verpflichtung
+Vital Interests,Lebenswichtige Interessen
+Public Interest,Öffentliches Interesse
+Legitimate Interests,Berechtigtes Interesse
+Where It Is Stored,Wo die Daten gespeichert sind
+Personal Fields,Personenbezogene Felder
+Personal Field Names,Namen der personenbezogenen Felder
+How Long It Is Kept,Wie lange die Daten aufbewahrt werden
+Years,Jahre
+Counted From,Frist läuft ab
+Last Changed,Zuletzt geändert
+Date Field,Datumsfeld
+Other Event,Anderes Ereignis
+Date Field or Event,Datumsfeld oder Ereignis
+At the End,Am Ende
+Anonymise,Anonymisieren
+Block,Sperren
+"A kind of personal data we hold, for example Applicants or Leads and contacts.","Eine Art personenbezogener Daten, die wir halten, zum Beispiel Bewerber oder Leads und Kontakte."
+Who answers questions about this data.,Wer Fragen zu diesen Daten beantwortet.
+"Health, religion, union membership and similar data (Art. 9 GDPR).","Gesundheit, Religion, Gewerkschaftszugehörigkeit und ähnliche Daten (Art. 9 DSGVO)."
+"People outside the company can send or upload files here, for example leads, customers or applicants.","Personen außerhalb des Unternehmens können hier Dateien senden oder hochladen, zum Beispiel Leads, Kunden oder Bewerber."
+"We process this data on behalf of a customer, not for ourselves.","Wir verarbeiten diese Daten im Auftrag eines Kunden, nicht für uns selbst."
+"What we use this data for, in one or two sentences.","Wofür wir diese Daten nutzen, in ein oder zwei Sätzen."
+"Whose data this is, for example leads, contact persons of customers or employees.","Wessen Daten das sind, zum Beispiel Leads, Ansprechpartner von Kunden oder Mitarbeitende."
+Decided with the data protection officer. Leave it empty while it is open.,"Wird mit der oder dem Datenschutzbeauftragten entschieden. Leer lassen, solange es offen ist."
+"The article or law, and the reasoning.","Der Artikel oder das Gesetz, und die Begründung."
+"The doctypes that store this data, with their personal fields and how long the data is kept. This is written down only: nothing is deleted from here.","Die Doctypes, in denen diese Daten gespeichert sind, mit ihren personenbezogenen Feldern und der Aufbewahrungsdauer. Das wird hier nur festgehalten: Von hier aus wird nichts gelöscht."
+A doctype that stores this data.,"Ein Doctype, in dem diese Daten gespeichert sind."
+Tick the fields that say something about a person.,"Kreuzen Sie die Felder an, die etwas über eine Person aussagen."
+"Field names, one per line. A field of a child table is written as table.field.","Feldnamen, einer pro Zeile. Ein Feld einer Untertabelle wird als tabelle.feld geschrieben."
+How long the data is kept. Empty or 0 means it is still open.,"Wie lange die Daten aufbewahrt werden. Leer oder 0 heißt: noch offen."
+From when the period runs.,Ab wann die Frist läuft.
+"The name of the date field, or the event in words, for example the end of the contract.","Der Name des Datumsfelds oder das Ereignis in Worten, zum Beispiel das Ende des Vertrags."
+"What happens when the period is over: delete the record, remove the person's data from it, block its use, or keep it.","Was passiert, wenn die Frist abgelaufen ist: den Datensatz löschen, die Daten der Person daraus entfernen, die Nutzung sperren oder ihn behalten."
+For example the law that requires keeping the data.,"Zum Beispiel das Gesetz, das die Aufbewahrung verlangt."
+"One kind of personal data in the data protection register: what it is for, whose data it is, where it is stored and who receives it (#2536, #2537).","Eine Art personenbezogener Daten im Datenschutz-Verzeichnis: wofür sie da ist, wessen Daten es sind, wo sie gespeichert ist und wer sie erhält (#2536, #2537)."
+"A doctype that stores one kind of personal data, with its personal fields and the period the data is kept (#2536).","Ein Doctype, in dem eine Art personenbezogener Daten gespeichert ist, mit den personenbezogenen Feldern und der Aufbewahrungsfrist (#2536)."
+Row {0}: {1} is already in this list.,Zeile {0}: {1} steht schon in dieser Liste.
+Row {0}: {1} has no field {2} that can hold data.,"Zeile {0}: {1} hat kein Feld {2}, das Daten enthalten kann."
+Row {0}: choose a unit for the period.,Zeile {0}: Wählen Sie eine Einheit für den Zeitraum.
+Choose a doctype first.,Wählen Sie zuerst einen Doctype.
+This doctype has no fields that can hold data.,"Dieser Doctype hat keine Felder, die Daten enthalten können."
+Table: {0},Tabelle: {0}
+Implementation Chapter Milestone,Meilenstein des Implementierungskapitels
+GitLab Milestone,GitLab-Meilenstein
+GitLab Milestones,GitLab-Meilensteine
+GitLab Milestone (old),GitLab-Meilenstein (alt)
+A GitLab milestone that carries work of this chapter.,"Ein GitLab-Meilenstein, der Arbeit dieses Kapitels trägt."
+"Optional: the GitLab milestones that carry this chapter's work. A milestone belongs to one chapter of an implementation.","Optional: die GitLab-Meilensteine, die die Arbeit dieses Kapitels tragen. Ein Meilenstein gehört zu einem Kapitel einer Implementierung."
+"Replaced by GitLab Milestones (#2550). Kept for one release, then removed.","Ersetzt durch GitLab-Meilensteine (#2550). Bleibt für ein Release erhalten und wird dann entfernt."
+GitLab Milestone {0} already belongs to chapter {1}.,GitLab-Meilenstein {0} gehört bereits zu Kapitel {1}.
+Issues closed,Issues geschlossen
+Not in a chapter,In keinem Kapitel
+Last synced: {0},Zuletzt abgeglichen: {0}
+Not synced yet,Noch nicht abgeglichen
+Start – due,Start – fällig
+Past its due date,Fälligkeit überschritten
+"{0} open, {1} closed","{0} offen, {1} geschlossen"
+Work in progress – please refer to git.phamos.eu for live data,In Arbeit – den aktuellen Stand finden Sie auf git.phamos.eu
+No chapters or milestones yet.,Noch keine Kapitel oder Meilensteine.
+No milestones in this chapter yet.,Noch keine Meilensteine in diesem Kapitel.
+Could not load the milestones,Die Meilensteine konnten nicht geladen werden
+Not shown to the customer: its GitLab project is not linked to this implementation.,Für den Kunden nicht sichtbar: Das GitLab-Projekt ist nicht mit dieser Implementierung verknüpft.
+Each chapter is worked through its GitLab milestones. Here you see how many of their issues are open and closed.,"Jedes Kapitel wird über seine GitLab-Meilensteine abgearbeitet. Hier sehen Sie, wie viele Issues darin offen und geschlossen sind."
+"A milestone belongs to one chapter. Its issues are opened, moved and closed in GitLab; this page only shows them.","Ein Meilenstein gehört zu einem Kapitel. Seine Issues werden in GitLab angelegt, verschoben und geschlossen; diese Seite zeigt sie nur an."
+"Milestones of the implementation's GitLab projects that no chapter lists are at the end, under ""Not in a chapter"".","Meilensteine aus den GitLab-Projekten der Implementierung, die in keinem Kapitel stehen, finden Sie am Ende unter „In keinem Kapitel“."
+Confidential in GitLab. The Implementation Cockpit neither shows nor counts these issues for customers.,In GitLab vertraulich. Das Implementation Cockpit zeigt und zählt diese Issues für Kunden nicht.
+Order of chapters,Reihenfolge der Kapitel
+Order of milestones: {0},Reihenfolge der Meilensteine: {0}
+Order chapters,Kapitel ordnen
+Order milestones,Meilensteine ordnen
+Save order,Reihenfolge speichern
+Propose order,Reihenfolge vorschlagen
+Move up: {0},Nach oben: {0}
+Move down: {0},Nach unten: {0}
+Required: the customer reads it before confirming.,"Erforderlich: Der Kunde liest sie, bevor er bestätigt."
+Saved. The customer is asked to confirm it.,Gespeichert. Der Kunde wird um Bestätigung gebeten.
+Saved.,Gespeichert.
+Could not save the order,Die Reihenfolge konnte nicht gespeichert werden
+A new order is proposed,Eine neue Reihenfolge ist vorgeschlagen
+"Order set on {0}, awaiting the customer","Reihenfolge vom {0}, wartet auf den Kunden"
+"Order set on {0}, disputed","Reihenfolge vom {0}, widersprochen"
+Order set on {0},Reihenfolge vom {0}
+Follows from,Folgt aus
+Follows From,Folgt aus
+Follows from (optional),Folgt aus (optional)
+For new dates: the change of the order they follow from.,"Bei neuen Terminen: die Änderung der Reihenfolge, aus der sie folgen."
+Only the milestones of an open chapter are ranked.,Nur die Meilensteine eines offenen Kapitels werden geordnet.
+Only chapters and milestones are ranked here.,Hier werden nur Kapitel und Meilensteine geordnet.
+The list has changed in the meantime. Reload the page and set the order again.,Die Liste hat sich inzwischen geändert. Laden Sie die Seite neu und legen Sie die Reihenfolge noch einmal fest.
+Replaced by a newer order before the customer confirmed it.,"Durch eine neuere Reihenfolge ersetzt, bevor der Kunde sie bestätigt hat."
+The order has not changed.,Die Reihenfolge ist unverändert.
+New dates can follow from a change of the order in this implementation only.,Neue Termine können nur aus einer Änderung der Reihenfolge in dieser Implementierung folgen.
+Rank,Reihenfolge
+"When two need the same people in a week, the higher one gets them first. Both can run in parallel, and no dates move.","Brauchen zwei in einer Woche dieselben Personen, hat das höhere Vorrang. Beide können parallel laufen, und Termine verschieben sich nicht."
+"If a lower place means a chapter misses its target date, propose a new date on the Roadmap. Earlier orders are on the Decisions page.","Verpasst ein Kapitel durch einen niedrigeren Platz seinen Zieltermin, schlagen Sie auf der Roadmap einen neuen Termin vor. Frühere Reihenfolgen finden Sie auf der Seite „Entscheidungen“."
+Decided in meeting (optional),Entschieden im Meeting (optional)
+Estimate,Schätzung
+Estimate From,Schätzung von
+Estimate To,Schätzung bis
+Estimate from (hours),Schätzung von (Stunden)
+Estimate to (hours),Schätzung bis (Stunden)
+Hours,Stunden
+Hours spent,Geleistete Stunden
+{0} h of {1},{0} h von {1}
+{0} h spent,{0} h geleistet
+No estimate yet,Noch keine Schätzung
+More hours spent than the upper figure of the estimate,Mehr Stunden geleistet als die Obergrenze der Schätzung
+"Hours spent, and their share of the upper figure of the estimate",Geleistete Stunden und ihr Anteil an der Obergrenze der Schätzung
+Only phamos sees the hours per milestone.,Die Stunden je Meilenstein sieht nur phamos.
+"{0} h spent in total, {1} h of them not attributable to a chapter.","Insgesamt {0} h geleistet, davon {1} h keinem Kapitel zuzuordnen."
+"Hours come from all timesheets of the implementation, billable or not. They count for a chapter when the timesheet names a GitLab issue in one of its milestones; an issue without a milestone counts for its parent's. All other hours are not attributable to a chapter.","Die Stunden stammen aus allen Zeiterfassungen der Implementierung, abrechenbar oder nicht. Sie zählen für ein Kapitel, wenn die Zeiterfassung ein GitLab-Issue aus einem seiner Meilensteine nennt; ein Issue ohne Meilenstein zählt zum Meilenstein des übergeordneten Issues. Alle anderen Stunden sind keinem Kapitel zuzuordnen."
+An estimate proposal is open; decide on it first.,Ein Vorschlag zur Schätzung ist offen; entscheiden Sie zuerst darüber.
+Enter the upper figure of the estimate.,Geben Sie die Obergrenze der Schätzung ein.
+Estimate To must not be lower than Estimate From.,Die Schätzung bis darf nicht niedriger sein als die Schätzung von.
+GitLab Milestone {0}: To (h) must not be lower than From (h).,GitLab-Meilenstein {0}: Bis (h) darf nicht niedriger sein als Von (h).
+From (h),Von (h)
+To (h),Bis (h)
+Only a part was proposed. Not proposed: {0},Nur ein Teil wurde vorgeschlagen. Nicht vorgeschlagen: {0}
+"Lower figure of the estimate for this chapter, in hours.","Untergrenze der Schätzung für dieses Kapitel, in Stunden."
+"Lower figure of the estimate for this milestone, in hours.","Untergrenze der Schätzung für diesen Meilenstein, in Stunden."
+"Upper figure, in hours. People set it; it is not summed up from issues.","Obergrenze, in Stunden. Sie wird von Hand gesetzt und nicht aus Issues summiert."
+Data Protection System,System oder Empfänger
+Data Protection Category System,System einer Datenart
+System or Receiver,System oder Empfänger
+Systems and Receivers,Systeme und Empfänger
+Run By,Betrieben von
+What It Gets,Was es bekommt
+Kinds of Data Behind It,Datenarten dahinter
+Where It Lives and Who Receives It,Wo die Daten liegen und wer sie erhält
+"Where personal data lives, or who receives it, for example the hosting provider, the mail server or the tax advisor.","Wo personenbezogene Daten liegen oder wer sie erhält, zum Beispiel der Hosting-Anbieter, der Mailserver oder die Steuerberatung."
+The company that runs it. Our own name if we run it ourselves.,"Das Unternehmen, das es betreibt. Unser eigener Name, wenn wir es selbst betreiben."
+Who answers questions about this system.,Wer Fragen zu diesem System beantwortet.
+The country where the data is located.,"Das Land, in dem die Daten liegen."
+For example the city or the data centre.,Zum Beispiel die Stadt oder das Rechenzentrum.
+The contract with the company that runs it.,"Der Vertrag mit dem Unternehmen, das es betreibt."
+"What we use it for, in one or two sentences.","Wofür wir es nutzen, in ein oder zwei Sätzen."
+The systems where this data lives and the people or companies that receive it. A system lists every kind of data that names it.,"Die Systeme, in denen diese Daten liegen, und die Personen oder Unternehmen, die sie erhalten. Ein System listet jede Datenart auf, die es nennt."
+"A system where this data lives, or someone who receives it.","Ein System, in dem diese Daten liegen, oder jemand, der sie erhält."
+"What of this data is there, for example everything, or only names and email addresses.","Was von diesen Daten dort liegt, zum Beispiel alles oder nur Namen und E-Mail-Adressen."
+"A system where personal data lives, or someone who receives it, in the data protection register. It lists every kind of data behind it. No passwords or keys are stored here (#2537).","Ein System, in dem personenbezogene Daten liegen, oder jemand, der sie erhält, im Datenschutz-Verzeichnis. Es listet jede Datenart dahinter auf. Hier werden keine Passwörter oder Schlüssel gespeichert (#2537)."
+"A system or receiver of one kind of personal data, with what it gets (#2537).","Ein System oder Empfänger einer Art personenbezogener Daten, mit dem, was es bekommt (#2537)."
+"Kinds of data name their systems. Once this one is saved, they are listed here.","Datenarten nennen ihre Systeme. Sobald dieses gespeichert ist, stehen sie hier."
+No kind of data names this system yet. Open a kind of data and add it under Systems and Receivers.,Noch keine Datenart nennt dieses System. Öffnen Sie eine Datenart und tragen Sie es unter Systeme und Empfänger ein.
+Kinds of data: {0}. With special categories: {1}.,Datenarten: {0}. Mit besonderen Kategorien: {1}.
+Configurator Step,Konfigurator-Schritt
+Step Log Enabled,Schrittprotokoll eingeschaltet
+"Stores which stages visitors reach and how long they take, without anything that names them. Switch it on once the privacy questions are answered. Log Settings deletes old rows.","Speichert, welche Abschnitte Besucher erreichen und wie lange sie brauchen, ohne etwas, das sie erkennbar macht. Erst einschalten, wenn die Datenschutzfragen beantwortet sind. Alte Zeilen löschen die Protokolleinstellungen."
+Session Code,Sitzungscode
+Staff Run,Lauf von Mitarbeitenden
+Configurator Stage,Konfigurator-Abschnitt
+Seconds,Sekunden
+Continued,Weitergegangen
+Left the Page,Seite verlassen
+Went Back,Zurückgegangen
+"Only the day is stored, not the time of day: next to the time of a Lead it could show who the visitor was.","Gespeichert wird nur der Tag, nicht die Uhrzeit: Neben der Uhrzeit eines Leads könnte sie zeigen, wer die Person war."
+Random code of one open page. It is not kept in the browser: a reload starts a new one.,Zufälliger Code einer geöffneten Seite. Er wird nicht im Browser gespeichert: Neu laden erzeugt einen neuen.
+The person was logged in. Who it was is not stored.,"Die Person war angemeldet. Wer es war, wird nicht gespeichert."
+"How the stage ended: on to a later stage, back to an earlier one, page closed or reloaded, or answers sent to phamos.","Wie der Abschnitt endete: weiter zu einem späteren, zurück zu einem früheren, Seite geschlossen oder neu geladen, oder Antworten an phamos gesendet."
+"Time in the stage while the page was visible, one hour at most.","Zeit im Abschnitt, während die Seite sichtbar war, höchstens eine Stunde."
