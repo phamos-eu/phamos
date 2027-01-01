@@ -270,6 +270,11 @@ function addDraft() {
 	draft.value = ""
 }
 
+/** Skipping a question drops what was typed but not added. */
+function clearDraft() {
+	draft.value = ""
+}
+
 /** Enter adds the typed name; on an empty field it continues (the form's submit). */
 function onListEnter(event) {
 	if (!draft.value.trim()) return
@@ -303,5 +308,5 @@ function focusField() {
 	field.value?.focus?.()
 }
 
-defineExpose({ choose, focusField })
+defineExpose({ choose, focusField, addDraft, clearDraft })
 </script>

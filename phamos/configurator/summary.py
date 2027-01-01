@@ -26,8 +26,24 @@ OPERATION_ANSWERS = {
 	"integrations": "Interfaces to other systems",
 	"training": "User training",
 }
+# Answers chosen from a list are stored as keys; these are the words the page shows for them
+# (spa_shared/configurator/screens.js). Anything else, such as an older free text, is shown as it is.
+CHOICE_LABELS = {
+	"migration": {
+		"none": "Nothing, we start fresh",
+		"master_data": "Master data",
+		"open_items": "Master data and open invoices and orders",
+		"history": "Everything, including past years",
+	},
+	"training": {
+		"none": "No training needed",
+		"key_users": "Key users",
+		"all_users": "Everyone who will use the system",
+	},
+}
 WISH_ANSWERS = {
-	"different": "What should be different afterwards",
+	# The page asks "What do you do differently from others in your industry?"
+	"different": "Different from others",
 	"challenge": "Biggest challenge",
 	"wish": "Wishes",
 }
@@ -37,10 +53,12 @@ QUESTION_LABELS = {
 	"main_interest": "Main interest",
 	"used_erpnext_before": "Used ERPNext before",
 	"modules": "Modules",
+	"apps": "Add-ons and apps",
 	"hosting": "Hosting",
 	"sla": "Support agreement (SLA)",
 	"start_date": "Start date",
 	"go_live_target": "Go-live target",
+	"special_dates": "Dates to know",
 	"planned_hours_per_week": "Planned hours per week",
 	"priority_order": "Priorities",
 	"budget_range": "Budget range",
@@ -175,6 +193,8 @@ def _answer(answers, group, key, t):
 	value = answers.get(key)
 	if value in (None, "", [], {}) and isinstance(answers.get(group), dict):
 		value = answers[group].get(key)
+	if isinstance(value, str) and value in CHOICE_LABELS.get(key, {}):
+		return t(CHOICE_LABELS[key][value])
 	return _plain(value, t)
 
 
