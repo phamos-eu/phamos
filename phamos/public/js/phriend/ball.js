@@ -495,8 +495,7 @@ export class Ball {
 			if (e.pointerType !== "mouse" && this.options.menu) {
 				press_timer = setTimeout(() => {
 					if (!start || dragging) return;
-					pressed = true;
-					this.open_menu();
+					pressed = this.open_menu();
 				}, LONG_PRESS_MS);
 			}
 		});
@@ -708,13 +707,11 @@ export class Ball {
 	setup_menu() {
 		if (!this.options.menu) return;
 		this.hit.addEventListener("contextmenu", (e) => {
-			e.preventDefault();
-			this.open_menu();
+			if (this.open_menu()) e.preventDefault();
 		});
 		this.hit.addEventListener("keydown", (e) => {
 			if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
-				e.preventDefault();
-				this.open_menu();
+				if (this.open_menu()) e.preventDefault();
 			}
 		});
 		this.menu.addEventListener("pointerdown", (e) => e.stopPropagation());
@@ -733,16 +730,17 @@ export class Ball {
 
 	// entries from options.menu(): { heading }, { note }, { separator: true },
 	// { label, action }, or { row: [{ label, action, title }] } for buttons side by side.
-	// Labels and notes are plain text.
+	// Labels and notes are plain text. False: nothing to show, the browser does what it always does.
 	open_menu() {
 		const entries = (this.options.menu && this.options.menu()) || [];
-		if (!entries.length) return;
+		if (!entries.length) return false;
 		this.hide_bubble();
 		this.menu.replaceChildren(...entries.map((entry) => this.menu_entry(entry)));
 		this.menu.hidden = false;
 		this.fit_menu();
 		const first = this.menu.querySelector("button");
 		if (first) first.focus();
+		return true;
 	}
 
 	menu_entry(entry) {
