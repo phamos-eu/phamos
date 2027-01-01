@@ -111,6 +111,19 @@ frappe.pages['implementation-dashb'].on_page_load = function (wrapper) {
         schedule_chart_reload(0);
     }
 
+    // Frappe starts each new row on ID ("name"). Hours are mostly looked up by customer, so the first
+    // row starts there; further rows keep Frappe's default. FilterGroup has no option for this (#2291).
+    function start_first_filter_on_customer(group) {
+        const add_filter = group.add_filter;
+        group.add_filter = function (doctype, fieldname, ...rest) {
+            const is_first_row = !this.filters.some(f => f.field);
+            if (fieldname === 'name' && !rest.length && is_first_row && frappe.meta.has_field(doctype, 'customer')) {
+                fieldname = 'customer';
+            }
+            return add_filter.call(this, doctype, fieldname, ...rest);
+        };
+    }
+
     function make_timesheet_filter_button() {
         const $group = $(`
             <div class="filter-section"><div class="filter-selector"><div class="btn-group">
@@ -130,6 +143,7 @@ frappe.pages['implementation-dashb'].on_page_load = function (wrapper) {
             filter_x_button: $group.find('.filter-x-button'),
             on_change: on_timesheet_filter_change
         });
+        start_first_filter_on_customer(timesheetFilterGroup);
         // Outside a list view Frappe's clear button empties the filters without calling on_change.
         $group.find('.filter-x-button').on('click', on_timesheet_filter_change);
     }
