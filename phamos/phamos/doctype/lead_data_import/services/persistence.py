@@ -343,7 +343,7 @@ def _build_import_info(company):
                 continue
             label = contact.get("name") or ""
             email = contact.get("email") or ""
-            lines.append(f"  - {label}" + (f" <{email}>" if email else ""))
+            lines.append(f"  - {label}" + (f" ({email})" if email else ""))
 
     website_research = company.get("website_research") or {}
     if isinstance(website_research, dict) and website_research:

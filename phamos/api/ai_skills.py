@@ -41,6 +41,7 @@ def _skill_stats(agent_name, days=STATS_DAYS):
 		"AI Agent Run",
 		filters={"agent": agent_name, "creation": (">=", add_days(now_datetime(), -days))},
 		fields=["steps"],
+		order_by="creation desc",
 		limit_page_length=2000,
 	)
 	stats = {}
@@ -64,7 +65,7 @@ def get_ai_skills(doctype="Accounting Receipt"):
 		filters={"agent": agent.name, "origin": ("!=", "Suggested")},
 		fields=["name", "skill_name", "phase", "order", "enabled", "handler", "party_doctype", "party", "origin",
 			"description", "modified"],
-		order_by="`order` asc, creation asc",
+		order_by="`tabAI Skill`.`order` asc, creation asc",
 	)
 	for skill in skills:
 		skill["stats"] = stats.get(skill.name, {"runs": 0})
