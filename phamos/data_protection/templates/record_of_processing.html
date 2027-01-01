@@ -1,4 +1,4 @@
-{#- The record of processing activities (#2540). A simple layout: one block per approved kind of data. -#}
+{#- The record of processing activities (#2540). A simple layout: one block per approved processing activity. -#}
 <style>
 	/* Sizes are smaller than they look: the PDF engine prints them about a third larger. */
 	.record { font-family: Helvetica, Arial, sans-serif; font-size: 7.5pt; line-height: 1.35; color: #1f272e; }
@@ -23,9 +23,9 @@
 	<h1>{{ _("Record of Processing Activities") }}</h1>
 	<p class="muted">{{ _("Art. 30 GDPR") }} · {{ _("Printed on {0} by {1}").format(printed_on, printed_by | e) }}</p>
 
-	{% if kinds | length < all_count %}
+	{% if activities | length < all_count %}
 	<div class="notice">
-		{{ _("This record holds {0} of {1} kinds of data: the ones the data protection officer has approved. The others are not approved yet and are missing here.").format(kinds | length, all_count) }}
+		{{ _("This record holds {0} of {1} processing activities: the ones the data protection officer has approved. The others are not approved yet and are missing here.").format(activities | length, all_count) }}
 	</div>
 	{% endif %}
 
@@ -34,44 +34,44 @@
 		<tr><td class="label">{{ _("Data Protection Officer") }}</td><td>{{ value(officer) }}</td></tr>
 	</table>
 
-	{% if not kinds %}
-	<p>{{ _("No kind of data is approved yet.") }}</p>
+	{% if not activities %}
+	<p>{{ _("No processing activity is approved yet.") }}</p>
 	{% endif %}
 
-	{% for kind in kinds %}
-	<div class="kind">
-		<h2>{{ loop.index }}. {{ kind.name | e }}</h2>
-		{% if kind.open_points %}
-		<p class="open">{{ _("Approved with open points: {0}").format(kind.open_points | join(", ")) }}</p>
+	{% for activity in activities %}
+	<div class="activity">
+		<h2>{{ loop.index }}. {{ activity.name | e }}</h2>
+		{% if activity.open_points %}
+		<p class="open">{{ _("Approved with open points: {0}").format(activity.open_points | join(", ")) }}</p>
 		{% endif %}
 		<table>
-			<tr><td class="label">{{ _("Purpose") }}</td><td>{{ value(kind.purpose) }}</td></tr>
-			<tr><td class="label">{{ _("People Concerned") }}</td><td>{{ value(kind.data_subjects) }}</td></tr>
+			<tr><td class="label">{{ _("Purpose") }}</td><td>{{ value(activity.purpose) }}</td></tr>
+			<tr><td class="label">{{ _("People Concerned") }}</td><td>{{ value(activity.data_subjects) }}</td></tr>
 			<tr>
 				<td class="label">{{ _("Legal Basis") }}</td>
-				<td>{{ value(kind.legal_basis) }}{% if kind.legal_basis_details %}<br>{{ kind.legal_basis_details | e | replace("\n", "<br>") }}{% endif %}</td>
+				<td>{{ value(activity.legal_basis) }}{% if activity.legal_basis_details %}<br>{{ activity.legal_basis_details | e | replace("\n", "<br>") }}{% endif %}</td>
 			</tr>
 			<tr>
 				<td class="label">{{ _("Special Categories") }}</td>
-				<td>{{ _("Yes") if kind.special_categories else _("No") }}</td>
+				<td>{{ _("Yes") if activity.special_categories else _("No") }}</td>
 			</tr>
 			<tr>
 				<td class="label">{{ _("Takes Files from Outside") }}</td>
-				<td>{{ _("Yes") if kind.files_from_outside else _("No") }}</td>
+				<td>{{ _("Yes") if activity.files_from_outside else _("No") }}</td>
 			</tr>
 			<tr>
 				<td class="label">{{ _("Processed for a Customer") }}</td>
-				<td>{{ _("Yes") if kind.processed_for_customer else _("No") }}</td>
+				<td>{{ _("Yes") if activity.processed_for_customer else _("No") }}</td>
 			</tr>
-			<tr><td class="label">{{ _("Responsible Person") }}</td><td>{{ value(kind.responsible) }}</td></tr>
+			<tr><td class="label">{{ _("Responsible Person") }}</td><td>{{ value(activity.responsible) }}</td></tr>
 			<tr>
 				<td class="label">{{ _("Approved") }}</td>
-				<td>{{ kind.approved_by | e }}, {{ kind.approved_on }}</td>
+				<td>{{ activity.approved_by | e }}, {{ activity.approved_on }}</td>
 			</tr>
 		</table>
 
 		<h3>{{ _("Data and Periods") }}</h3>
-		{% if kind.doctypes %}
+		{% if activity.doctypes %}
 		<table>
 			<thead><tr>
 				<th style="width: 20%">{{ _("Stored In") }}</th>
@@ -79,7 +79,7 @@
 				<th style="width: 24%">{{ _("Kept For") }}</th>
 				<th style="width: 12%">{{ _("At the End") }}</th>
 			</tr></thead>
-			{% for row in kind.doctypes %}
+			{% for row in activity.doctypes %}
 			<tr>
 				<td>{{ row.name | e }}</td>
 				<td>{{ row.fields | e }}{% if row.note %}<br><span class="muted">{{ row.note | e }}</span>{% endif %}</td>
@@ -93,7 +93,7 @@
 		{% endif %}
 
 		<h3>{{ _("Systems and Receivers") }}</h3>
-		{% if kind.systems %}
+		{% if activity.systems %}
 		<table>
 			<thead><tr>
 				<th style="width: 20%">{{ _("System or Receiver") }}</th>
@@ -101,7 +101,7 @@
 				<th style="width: 24%">{{ _("Where") }}</th>
 				<th>{{ _("What It Gets") }}</th>
 			</tr></thead>
-			{% for row in kind.systems %}
+			{% for row in activity.systems %}
 			<tr>
 				<td>{{ row.name | e }}</td>
 				<td>{{ value(row.operator) }}</td>

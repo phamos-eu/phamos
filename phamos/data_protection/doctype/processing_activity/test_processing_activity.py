@@ -1,9 +1,9 @@
 # Copyright (c) 2027, phamos.eu and contributors
 # For license information, please see license.txt
 
-"""Data protection register: kinds of data, entered by hand (phamos/phamos#2536).
+"""Data protection register: processing activities, entered by hand (phamos/phamos#2536).
 
-bench --site <site> run-tests --app phamos --module phamos.data_protection.doctype.data_protection_category.test_data_protection_category
+bench --site <site> run-tests --app phamos --module phamos.data_protection.doctype.processing_activity.test_processing_activity
 
 Uses only doctypes of the framework (Contact, ToDo, Error Log), so the module can be tested without the rest of this app.
 Nothing is committed and no table is changed: everything is rolled back at the end.
@@ -12,7 +12,7 @@ Nothing is committed and no table is changed: everything is rolled back at the e
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from phamos.data_protection.doctype.data_protection_category import data_protection_category as register
+from phamos.data_protection.doctype.processing_activity import processing_activity as register
 
 
 # The runner would create and commit Frappe's standard test users for the linked doctypes. These tests make
@@ -37,24 +37,24 @@ def _user(email, *roles):
 	return email
 
 
-def _category(name="Contacts", rows=None, **values):
+def _activity(name="Contacts", rows=None, **values):
 	return frappe.get_doc(
 		{
-			"doctype": "Data Protection Category",
-			"category_name": PREFIX + name,
+			"doctype": "Processing Activity",
+			"activity_name": PREFIX + name,
 			"doctypes": rows or [],
 			**values,
 		}
 	)
 
 
-class TestDataProtectionCategory(FrappeTestCase):
+class TestProcessingActivity(FrappeTestCase):
 	def tearDown(self):
 		frappe.set_user("Administrator")
 		frappe.db.rollback()
 
 	def test_fields_are_kept_in_order_and_shown_by_label(self):
-		doc = _category(
+		doc = _activity(
 			rows=[
 				{
 					"document_type": "Contact",
@@ -81,7 +81,7 @@ class TestDataProtectionCategory(FrappeTestCase):
 	def test_unknown_field_is_refused(self):
 		for fields in ("no_such_field", "email_ids.no_such_field", "first_name.email_id"):
 			with self.assertRaises(frappe.ValidationError, msg=fields):
-				_category(rows=[{"document_type": "Contact", "personal_fields": fields}]).insert()
+				_activity(rows=[{"document_type": "Contact", "personal_fields": fields}]).insert()
 
 	def test_layout_and_table_fields_cannot_be_ticked(self):
 		values = {option["value"] for option in register.field_options("Contact")}
@@ -107,12 +107,12 @@ class TestDataProtectionCategory(FrappeTestCase):
 
 	def test_same_doctype_twice_is_refused(self):
 		with self.assertRaises(frappe.ValidationError):
-			_category(rows=[{"document_type": "Contact"}, {"document_type": "Contact"}]).insert()
+			_activity(rows=[{"document_type": "Contact"}, {"document_type": "Contact"}]).insert()
 
 	def test_period_needs_a_unit(self):
 		with self.assertRaises(frappe.ValidationError):
-			_category(rows=[{"document_type": "Contact", "retention_period": 3}]).insert()
-		doc = _category(
+			_activity(rows=[{"document_type": "Contact", "retention_period": 3}]).insert()
+		doc = _activity(
 			rows=[
 				{
 					"document_type": "Contact",
@@ -126,15 +126,15 @@ class TestDataProtectionCategory(FrappeTestCase):
 		self.assertEqual(doc.doctypes[0].retention_period, 3)
 
 	def test_a_doctype_without_fields_and_period_is_fine(self):
-		# A kind of data can be written down before the details are known.
-		doc = _category(rows=[{"document_type": "Contact"}], purpose="Keep in touch").insert()
+		# A processing activity can be written down before the details are known.
+		doc = _activity(rows=[{"document_type": "Contact"}], purpose="Keep in touch").insert()
 		self.assertEqual(doc.doctypes[0].personal_fields or "", "")
 
 	def test_only_the_two_roles_reach_the_register(self):
 		manager = _user(MANAGER, "Data Protection Manager")
 		officer = _user(OFFICER, "Data Protection Officer")
 		outsider = _user(OUTSIDER, "Sales User")
-		doc = _category(rows=[{"document_type": "Contact", "personal_fields": "first_name"}]).insert()
+		doc = _activity(rows=[{"document_type": "Contact", "personal_fields": "first_name"}]).insert()
 
 		expected = {manager: (True, True), officer: (True, False), outsider: (False, False)}
 		for user, (read, write) in expected.items():
@@ -159,7 +159,7 @@ class TestDataProtectionCategory(FrappeTestCase):
 			register.get_field_options("Error Log")
 
 	def test_form_shows_the_labels_in_the_users_language(self):
-		doc = _category(rows=[{"document_type": "Contact", "personal_fields": "first_name"}]).insert()
+		doc = _activity(rows=[{"document_type": "Contact", "personal_fields": "first_name"}]).insert()
 		stored = doc.doctypes[0].personal_fields_display
 		loaded = frappe.get_doc(doc.doctype, doc.name)
 		loaded.run_method("onload")

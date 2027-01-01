@@ -8,7 +8,7 @@ hold personal data. It reads field names, field types and link targets only, nev
 too much rather than too little: a person decides what each doctype is.
 
 A child table is not listed on its own. Its fields count for the doctype whose table they fill, written as
-``table.field``, the way a kind of data stores them.
+``table.field``, the way a processing activity stores them.
 
 The module must be able to move into an app of its own, so it links to nothing that only this app has.
 """
@@ -24,18 +24,18 @@ from frappe.utils import cint
 
 RESULT = "Data Protection Scan Result"
 SETTINGS = "Data Protection Settings"
-CATEGORY = "Data Protection Category"
-CATEGORY_ROW = "Data Protection Category DocType"
+ACTIVITY = "Processing Activity"
+ACTIVITY_ROW = "Processing Activity DocType"
 
 NOT_ASSIGNED = "Not Assigned"
-ASSIGNED = "In a Kind of Data"
+ASSIGNED = "In a Processing Activity"
 NO_PERSONAL_DATA = "No Personal Data"
 
 # Why a doctype is listed, strongest reason first.
 PERSONAL_FIELDS = "Personal Fields"
 LINKS_TO_PEOPLE = "Links to People"
 DELETE_MY_DATA = "Download / Delete My Data"
-KIND_OF_DATA = "Kind of Data"
+PROCESSING_ACTIVITY = "Processing Activity"
 
 # What the scan looks for while the settings say nothing else.
 DEFAULT_PERSON_DOCTYPES = ("User", "Employee", "Contact", "Address", "Lead", "Job Applicant")
@@ -213,23 +213,23 @@ def _looks_personal(df, pattern):
 
 
 def assigned_doctypes():
-	"""The doctypes that a kind of data names."""
+	"""The doctypes that a processing activity names."""
 	return set(
 		frappe.get_all(
-			CATEGORY_ROW,
-			filters={"parenttype": CATEGORY, "parentfield": "doctypes"},
+			ACTIVITY_ROW,
+			filters={"parenttype": ACTIVITY, "parentfield": "doctypes"},
 			pluck="document_type",
 		)
 	)
 
 
-def kinds_of_data(document_type):
-	"""The names of the kinds of data that name the doctype."""
+def processing_activities(document_type):
+	"""The names of the processing activities that name the doctype."""
 	return sorted(
 		set(
 			frappe.get_all(
-				CATEGORY_ROW,
-				filters={"document_type": document_type, "parenttype": CATEGORY, "parentfield": "doctypes"},
+				ACTIVITY_ROW,
+				filters={"document_type": document_type, "parenttype": ACTIVITY, "parentfield": "doctypes"},
 				pluck="parent",
 			)
 		)
@@ -246,7 +246,7 @@ def run():
 	"""Scan the site and bring the stored results in line with it. Returns the counts for the message.
 
 	A doctype gets a result when it has personal fields or links to people, when Frappe's "download / delete my
-	data" covers it, or when a kind of data names it. A result that nothing points at any more is removed, unless
+	data" covers it, or when a processing activity names it. A result that nothing points at any more is removed, unless
 	a person has decided on it and the doctype still exists: then the decision stays on record."""
 	hits = find_personal_data(read_definitions(), person_doctypes(), field_name_hints())
 	delete_my_data = {entry.get("doctype") for entry in frappe.get_hooks("user_data_fields")}
@@ -305,7 +305,7 @@ def _found_by(hit, assigned):
 	if hit.in_delete_my_data:
 		return DELETE_MY_DATA
 	if assigned:
-		return KIND_OF_DATA
+		return PROCESSING_ACTIVITY
 	return None
 
 
@@ -325,7 +325,7 @@ def _values(hit):
 
 
 def sync_status(document_types):
-	"""The results of these doctypes follow the register. Called when a kind of data was saved or deleted."""
+	"""The results of these doctypes follow the register. Called when a processing activity was saved or deleted."""
 	document_types = sorted({document_type for document_type in document_types if document_type})
 	if not document_types:
 		return
@@ -334,13 +334,13 @@ def sync_status(document_types):
 		filters={"document_type": ["in", document_types]},
 		fields=["name", "document_type", "status", "no_personal_data"],
 	):
-		assigned = bool(kinds_of_data(row.document_type))
+		assigned = bool(processing_activities(row.document_type))
 		if assigned and cint(row.no_personal_data):
-			# A kind of data now names the doctype, so the mark "no personal data" no longer holds. The person who
-			# changed the kind of data decided that; the result's history keeps the mark and its reason.
+			# A processing activity now names the doctype, so the mark "no personal data" no longer holds. The person who
+			# changed the processing activity decided that; the result's history keeps the mark and its reason.
 			doc = frappe.get_doc(RESULT, row.name)
 			doc.no_personal_data = 0
-			# The right to change the kind of data is what counts here, and it was checked when that was saved.
+			# The right to change the processing activity is what counts here, and it was checked when that was saved.
 			doc.save(ignore_permissions=True)
 			frappe.msgprint(
 				_("{0} was marked as holding no personal data. The mark was removed.").format(

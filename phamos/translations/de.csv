@@ -5606,12 +5606,11 @@ You cannot filter Timesheets by {0}.,Sie können Zeiterfassungen nicht nach {0} 
 "Filters must be a list of [doctype, field, condition, value] rows.","Filter müssen eine Liste von Zeilen der Form [DocType, Feld, Bedingung, Wert] sein."
 "Only merging duplicate reports in Phriend sets or changes the status Merged.","Den Status „Gemergt“ setzt und ändert nur Phriend, wenn doppelte Meldungen zusammengeführt werden."
 Data Protection,Datenschutz
-Data Protection Category,Datenart
-Data Protection Category DocType,Doctype einer Datenart
+Processing Activity,Verarbeitungstätigkeit
+Processing Activity DocType,Doctype einer Verarbeitungstätigkeit
 Data Protection Manager,Datenschutz-Manager
 Data Protection Officer,Datenschutzbeauftragte
-Kind of Data,Datenart
-Kinds of Data,Datenarten
+Processing Activities,Verarbeitungstätigkeiten
 Responsible Person,Verantwortliche Person
 Special Categories,Besondere Kategorien
 Takes Files from Outside,Nimmt Dateien von außen an
@@ -5637,7 +5636,7 @@ Date Field or Event,Datumsfeld oder Ereignis
 At the End,Am Ende
 Anonymise,Anonymisieren
 Block,Sperren
-"A kind of personal data we hold, for example Applicants or Leads and contacts.","Eine Art personenbezogener Daten, die wir halten, zum Beispiel Bewerber oder Leads und Kontakte."
+"What we do with personal data, named after its purpose, for example Application procedure or Payroll.","Was wir mit personenbezogenen Daten tun, benannt nach dem Zweck, zum Beispiel Bewerbungsverfahren oder Lohnabrechnung."
 Who answers questions about this data.,Wer Fragen zu diesen Daten beantwortet.
 "Health, religion, union membership and similar data (Art. 9 GDPR).","Gesundheit, Religion, Gewerkschaftszugehörigkeit und ähnliche Daten (Art. 9 DSGVO)."
 "People outside the company can send or upload files here, for example leads, customers or applicants.","Personen außerhalb des Unternehmens können hier Dateien senden oder hochladen, zum Beispiel Leads, Kunden oder Bewerber."
@@ -5655,8 +5654,8 @@ From when the period runs.,Ab wann die Frist läuft.
 "The name of the date field, or the event in words, for example the end of the contract.","Der Name des Datumsfelds oder das Ereignis in Worten, zum Beispiel das Ende des Vertrags."
 "What happens when the period is over: delete the record, remove the person's data from it, block its use, or keep it.","Was passiert, wenn die Frist abgelaufen ist: den Datensatz löschen, die Daten der Person daraus entfernen, die Nutzung sperren oder ihn behalten."
 For example the law that requires keeping the data.,"Zum Beispiel das Gesetz, das die Aufbewahrung verlangt."
-"One kind of personal data in the data protection register: what it is for, whose data it is, where it is stored and who receives it (#2536, #2537).","Eine Art personenbezogener Daten im Datenschutz-Verzeichnis: wofür sie da ist, wessen Daten es sind, wo sie gespeichert ist und wer sie erhält (#2536, #2537)."
-"A doctype that stores one kind of personal data, with its personal fields and the period the data is kept (#2536).","Ein Doctype, in dem eine Art personenbezogener Daten gespeichert ist, mit den personenbezogenen Feldern und der Aufbewahrungsfrist (#2536)."
+"One processing activity in the data protection register: what we use personal data for, whose data it is, where it is stored and who receives it (#2536, #2537).","Eine Verarbeitungstätigkeit im Datenschutz-Verzeichnis: wofür wir personenbezogene Daten verwenden, wessen Daten es sind, wo sie gespeichert sind und wer sie erhält (#2536, #2537)."
+"A doctype that stores one processing activity, with its personal fields and the period the data is kept (#2536).","Ein Doctype, in dem die Daten einer Verarbeitungstätigkeit gespeichert sind, mit den personenbezogenen Feldern und der Aufbewahrungsfrist (#2536)."
 Row {0}: {1} is already in this list.,Zeile {0}: {1} steht schon in dieser Liste.
 Row {0}: {1} has no field {2} that can hold data.,"Zeile {0}: {1} hat kein Feld {2}, das Daten enthalten kann."
 Row {0}: choose a unit for the period.,Zeile {0}: Wählen Sie eine Einheit für den Zeitraum.
@@ -5743,12 +5742,12 @@ Only a part was proposed. Not proposed: {0},Nur ein Teil wurde vorgeschlagen. Ni
 "Lower figure of the estimate for this milestone, in hours.","Untergrenze der Schätzung für diesen Meilenstein, in Stunden."
 "Upper figure, in hours. People set it; it is not summed up from issues.","Obergrenze, in Stunden. Sie wird von Hand gesetzt und nicht aus Issues summiert."
 Data Protection System,System oder Empfänger
-Data Protection Category System,System einer Datenart
+Processing Activity System,System einer Verarbeitungstätigkeit
 System or Receiver,System oder Empfänger
 Systems and Receivers,Systeme und Empfänger
 Run By,Betrieben von
 What It Gets,Was es bekommt
-Kinds of Data Behind It,Datenarten dahinter
+Processing Activities Behind It,Verarbeitungstätigkeiten dahinter
 Where It Lives and Who Receives It,Wo die Daten liegen und wer sie erhält
 "Where personal data lives, or who receives it, for example the hosting provider, the mail server or the tax advisor.","Wo personenbezogene Daten liegen oder wer sie erhält, zum Beispiel der Hosting-Anbieter, der Mailserver oder die Steuerberatung."
 The company that runs it. Our own name if we run it ourselves.,"Das Unternehmen, das es betreibt. Unser eigener Name, wenn wir es selbst betreiben."
@@ -5757,14 +5756,14 @@ The country where the data is located.,"Das Land, in dem die Daten liegen."
 For example the city or the data centre.,Zum Beispiel die Stadt oder das Rechenzentrum.
 The contract with the company that runs it.,"Der Vertrag mit dem Unternehmen, das es betreibt."
 "What we use it for, in one or two sentences.","Wofür wir es nutzen, in ein oder zwei Sätzen."
-The systems where this data lives and the people or companies that receive it. A system lists every kind of data that names it.,"Die Systeme, in denen diese Daten liegen, und die Personen oder Unternehmen, die sie erhalten. Ein System listet jede Datenart auf, die es nennt."
+The systems where this data lives and the people or companies that receive it. A system lists every processing activity that names it.,"Die Systeme, in denen diese Daten liegen, und die Personen oder Unternehmen, die sie erhalten. Ein System listet jede Verarbeitungstätigkeit auf, die es nennt."
 "A system where this data lives, or someone who receives it.","Ein System, in dem diese Daten liegen, oder jemand, der sie erhält."
 "What of this data is there, for example everything, or only names and email addresses.","Was von diesen Daten dort liegt, zum Beispiel alles oder nur Namen und E-Mail-Adressen."
-"A system where personal data lives, or someone who receives it, in the data protection register. It lists every kind of data behind it. No passwords or keys are stored here (#2537).","Ein System, in dem personenbezogene Daten liegen, oder jemand, der sie erhält, im Datenschutz-Verzeichnis. Es listet jede Datenart dahinter auf. Hier werden keine Passwörter oder Schlüssel gespeichert (#2537)."
-"A system or receiver of one kind of personal data, with what it gets (#2537).","Ein System oder Empfänger einer Art personenbezogener Daten, mit dem, was es bekommt (#2537)."
-"Kinds of data name their systems. Once this one is saved, they are listed here.","Datenarten nennen ihre Systeme. Sobald dieses gespeichert ist, stehen sie hier."
-No kind of data names this system yet. Open a kind of data and add it under Systems and Receivers.,Noch keine Datenart nennt dieses System. Öffnen Sie eine Datenart und tragen Sie es unter Systeme und Empfänger ein.
-Kinds of data: {0}. With special categories: {1}.,Datenarten: {0}. Mit besonderen Kategorien: {1}.
+"A system where personal data lives, or someone who receives it, in the data protection register. It lists every processing activity behind it. No passwords or keys are stored here (#2537).","Ein System, in dem personenbezogene Daten liegen, oder jemand, der sie erhält, im Datenschutz-Verzeichnis. Es listet jede Verarbeitungstätigkeit dahinter auf. Hier werden keine Passwörter oder Schlüssel gespeichert (#2537)."
+"A system or receiver of one processing activity, with what it gets (#2537).","Ein System oder Empfänger einer Verarbeitungstätigkeit, mit dem, was es bekommt (#2537)."
+"Processing activities name their systems. Once this one is saved, they are listed here.","Verarbeitungstätigkeiten nennen ihre Systeme. Sobald dieses gespeichert ist, stehen sie hier."
+No processing activity names this system yet. Open a processing activity and add it under Systems and Receivers.,Noch keine Verarbeitungstätigkeit nennt dieses System. Öffnen Sie eine Verarbeitungstätigkeit und tragen Sie es unter Systeme und Empfänger ein.
+Processing activities: {0}. With special categories: {1}.,Verarbeitungstätigkeiten: {0}. Mit besonderen Kategorien: {1}.
 GitLab Issue Milestone Ledger,GitLab-Issue-Meilensteinverlauf
 GitLab Milestone ID,GitLab-Meilenstein-ID
 "The ID in GitLab. No link, so the history stays when the milestone is deleted.","Die ID in GitLab. Keine Verknüpfung, damit der Verlauf bleibt, wenn der Meilenstein gelöscht wird."
@@ -5828,7 +5827,7 @@ Data Protection Settings,Datenschutz-Einstellungen
 "A doctype the scan found: why it looks like it holds personal data, and what was decided about it (#2538).","Ein Doctype, den der Scan gefunden hat: warum er nach personenbezogenen Daten aussieht und was dazu entschieden wurde (#2538)."
 Settings of the data protection register: when the scan runs and what it looks for (#2538).,Einstellungen des Datenschutz-Verzeichnisses: wann der Scan läuft und wonach er sucht (#2538).
 Not Assigned,Nicht zugeordnet
-In a Kind of Data,In einer Datenart
+In a Processing Activity,In einer Verarbeitungstätigkeit
 No Personal Data,Keine personenbezogenen Daten
 Found By,Gefunden durch
 Links to People,Verknüpfungen zu Personen
@@ -5856,19 +5855,19 @@ One per line. A doctype with a link to one of these is found. Empty brings back 
 Words in Field Names,Wörter in Feldnamen
 "Separated by commas. A field is found when its name starts with one of these words or has it after an underscore, such as birth in date_of_birth. Empty brings back the built-in list.","Durch Kommas getrennt. Ein Feld wird gefunden, wenn sein Name mit einem dieser Wörter beginnt oder es nach einem Unterstrich enthält, zum Beispiel birth in date_of_birth. Leer stellt die eingebaute Liste wieder her."
 Give a reason why {0} holds no personal data.,"Bitte einen Grund angeben, warum {0} keine personenbezogenen Daten enthält."
-{0} is in the kind of data {1}. Remove it there first.,{0} steht in der Datenart {1}. Bitte zuerst dort entfernen.
+{0} is in the processing activity {1}. Remove it there first.,{0} steht in der Verarbeitungstätigkeit {1}. Bitte zuerst dort entfernen.
 Choose at least one scan result.,Bitte mindestens ein Scan-Ergebnis auswählen.
 {0} was marked as holding no personal data. The mark was removed.,{0} war als „keine personenbezogenen Daten“ markiert. Die Markierung wurde entfernt.
 {0} is not a doctype of this site.,{0} ist kein Doctype dieser Site.
 "{0} is not a word the scan can look for. Use letters, digits and underscores.","{0} ist kein Wort, nach dem der Scan suchen kann. Bitte Buchstaben, Ziffern und Unterstriche verwenden."
-Add to a Kind of Data,Zu einer Datenart hinzufügen
-The doctype is added with the fields the scan found. Set the period in the kind of data.,"Der Doctype wird mit den Feldern hinzugefügt, die der Scan gefunden hat. Die Frist wird in der Datenart festgelegt."
-The doctypes are added with the fields the scan found. Set the periods in the kind of data.,"Die Doctypes werden mit den Feldern hinzugefügt, die der Scan gefunden hat. Die Fristen werden in der Datenart festgelegt."
+Add to a Processing Activity,Zu einer Verarbeitungstätigkeit hinzufügen
+The doctype is added with the fields the scan found. Set the period in the processing activity.,"Der Doctype wird mit den Feldern hinzugefügt, die der Scan gefunden hat. Die Frist wird in der Verarbeitungstätigkeit festgelegt."
+The doctypes are added with the fields the scan found. Set the periods in the processing activity.,"Die Doctypes werden mit den Feldern hinzugefügt, die der Scan gefunden hat. Die Fristen werden in der Verarbeitungstätigkeit festgelegt."
 Added to {0}.,Zu {0} hinzugefügt.
 {0} names this doctype already.,{0} nennt diesen Doctype bereits.
-"A kind of data names this doctype, but you may not read it.","Eine Datenart nennt diesen Doctype, aber Sie dürfen sie nicht lesen."
-No kind of data names this doctype yet.,Noch keine Datenart nennt diesen Doctype.
-These kinds of data name this doctype:,Diese Datenarten nennen diesen Doctype:
+"A processing activity names this doctype, but you may not read it.","Eine Verarbeitungstätigkeit nennt diesen Doctype, aber Sie dürfen sie nicht lesen."
+No processing activity names this doctype yet.,Noch keine Verarbeitungstätigkeit nennt diesen Doctype.
+These processing activities name this doctype:,Diese Verarbeitungstätigkeiten nennen diesen Doctype:
 Run the Scan,Scan starten
 Reading the doctypes of this site...,Die Doctypes dieser Site werden gelesen...
 Scan done. Doctypes found: {0}. New: {1}. Not assigned: {2}.,Scan fertig. Gefundene Doctypes: {0}. Neu: {1}. Nicht zugeordnet: {2}.
@@ -5917,7 +5916,7 @@ open,offen
 Add Suggestions,Vorschläge hinzufügen
 These are added as drafts. What already exists under the same name stays as it is.,"Diese werden als Entwürfe hinzugefügt. Was es unter demselben Namen schon gibt, bleibt, wie es ist."
 "Legal bases and periods stay empty. They are for you to decide, and each draft shows them as open.","Rechtsgrundlagen und Fristen bleiben leer. Darüber entscheiden Sie, und jeder Entwurf zeigt sie als offen."
-Added: {0} kinds of data and {1} systems.,Hinzugefügt: {0} Datenarten und {1} Systeme.
+Added: {0} processing activities and {1} systems.,Hinzugefügt: {0} Verarbeitungstätigkeiten und {1} Systeme.
 "{0}: left out, because this site does not have them: {1}","{0}: ausgelassen, weil es sie in diesem System nicht gibt: {1}"
 Still open: {0},Noch offen: {0}
 the period or what happens at the end for {0} of {1} doctypes,die Frist oder was am Ende geschieht bei {0} von {1} Doctypes
@@ -5929,7 +5928,7 @@ Added as a suggestion. It is a draft: check it before you rely on it.,"Als Vorsc
 Nothing Open,Nichts offen
 Check and Approval,Prüfung und Genehmigung
 To Check,Zu prüfen
-The data protection officer approves a kind of data. A later change sets it back to To Check.,Die oder der Datenschutzbeauftragte genehmigt eine Datenart. Eine spätere Änderung setzt sie zurück auf „Zu prüfen“.
+The data protection officer approves a processing activity. A later change sets it back to To Check.,Die oder der Datenschutzbeauftragte genehmigt eine Verarbeitungstätigkeit. Eine spätere Änderung setzt sie zurück auf „Zu prüfen“.
 Approved By,Genehmigt von
 Approved On,Genehmigt am
 Record of Processing,Verarbeitungsverzeichnis
@@ -5938,10 +5937,10 @@ Controller,Verantwortlicher
 Name and contact details. Printed on the record of processing.,Name und Kontaktdaten. Steht auf dem Verarbeitungsverzeichnis.
 Record of Processing (PDF),Verarbeitungsverzeichnis (PDF)
 {} To Check,{} zu prüfen
-This kind of data was approved. Your change sets it back to {0}.,Diese Datenart war genehmigt. Ihre Änderung setzt sie zurück auf {0}.
+This processing activity was approved. Your change sets it back to {0}.,Diese Verarbeitungstätigkeit war genehmigt. Ihre Änderung setzt sie zurück auf {0}.
 It was renamed from {0}.,"Sie wurde umbenannt, vorher: {0}."
 Back to {0}: {1},Zurück auf {0}: {1}
-Only the data protection officer approves a kind of data.,Nur die oder der Datenschutzbeauftragte genehmigt eine Datenart.
+Only the data protection officer approves a processing activity.,Nur die oder der Datenschutzbeauftragte genehmigt eine Verarbeitungstätigkeit.
 The system {0} was changed.,Das System {0} wurde geändert.
 The system {0} was renamed to {1}.,Das System {0} wurde in {1} umbenannt.
 counted from: {0},gezählt ab: {0}
@@ -5958,8 +5957,8 @@ Still open: {0}. Approve it as it is?,Noch offen: {0}. So genehmigen?
 Record of Processing Activities,Verzeichnis von Verarbeitungstätigkeiten
 Art. 30 GDPR,Art. 30 DSGVO
 Printed on {0} by {1},Gedruckt am {0} von {1}
-This record holds {0} of {1} kinds of data: the ones the data protection officer has approved. The others are not approved yet and are missing here.,"Dieses Verzeichnis enthält {0} von {1} Datenarten: die, die die oder der Datenschutzbeauftragte genehmigt hat. Die anderen sind noch nicht genehmigt und fehlen hier."
-No kind of data is approved yet.,Noch ist keine Datenart genehmigt.
+This record holds {0} of {1} processing activities: the ones the data protection officer has approved. The others are not approved yet and are missing here.,"Dieses Verzeichnis enthält {0} von {1} Verarbeitungstätigkeiten: die, die die oder der Datenschutzbeauftragte genehmigt hat. Die anderen sind noch nicht genehmigt und fehlen hier."
+No processing activity is approved yet.,Noch ist keine Verarbeitungstätigkeit genehmigt.
 Approved with open points: {0},Mit offenen Punkten genehmigt: {0}
 Data and Periods,Daten und Fristen
 Stored In,Gespeichert in
@@ -5967,7 +5966,7 @@ Kept For,Aufbewahrt für
 Where,Wo
 Technical and Organisational Measures,Technische und organisatorische Maßnahmen
 Not part of this register yet.,Noch nicht Teil dieses Verzeichnisses.
-This kind of data was changed in the meantime. Reload it and check it again.,Diese Datenart wurde inzwischen geändert. Bitte neu laden und noch einmal prüfen.
+This processing activity was changed in the meantime. Reload it and check it again.,Diese Verarbeitungstätigkeit wurde inzwischen geändert. Bitte neu laden und noch einmal prüfen.
 No GitLab Project is linked to Implementation {0}. Ask a System Manager to link one.,Mit der Implementierung {0} ist kein GitLab-Projekt verknüpft. Bitten Sie einen System Manager darum.
 "Project path (e.g. phamos/phamos) or numeric ID, for the connection test and for test results. New GitLab issues go to the GitLab Project linked to the Issue's Implementation.","Projektpfad (z. B. phamos/phamos) oder numerische ID, für den Verbindungstest und für Testergebnisse. Neue GitLab-Issues kommen in das GitLab-Projekt, das mit der Implementierung der Anfrage verknüpft ist."
 At most {0} months at a time.,Höchstens {0} Monate auf einmal.

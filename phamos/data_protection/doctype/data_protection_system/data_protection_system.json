@@ -3,7 +3,7 @@
  "allow_rename": 1,
  "autoname": "field:system_name",
  "creation": "2027-01-01 15:30:00.000000",
- "description": "A system where personal data lives, or someone who receives it, in the data protection register. It lists every kind of data behind it. No passwords or keys are stored here (#2537).",
+ "description": "A system where personal data lives, or someone who receives it, in the data protection register. It lists every processing activity behind it. No passwords or keys are stored here (#2537).",
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
@@ -15,8 +15,8 @@
   "responsible",
   "contract",
   "purpose",
-  "section_kinds",
-  "kinds_of_data"
+  "section_activities",
+  "processing_activities"
  ],
  "fields": [
   {
@@ -79,18 +79,18 @@
    "description": "What we use it for, in one or two sentences."
   },
   {
-   "fieldname": "section_kinds",
+   "fieldname": "section_activities",
    "fieldtype": "Section Break",
-   "label": "Kinds of Data Behind It"
+   "label": "Processing Activities Behind It"
   },
   {
-   "fieldname": "kinds_of_data",
+   "fieldname": "processing_activities",
    "fieldtype": "HTML",
-   "label": "Kinds of Data"
+   "label": "Processing Activities"
   }
  ],
  "links": [],
- "modified": "2027-01-01 16:00:00.000000",
+ "modified": "2027-01-01 23:00:00.000000",
  "modified_by": "Administrator",
  "module": "Data Protection",
  "name": "Data Protection System",

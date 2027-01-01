@@ -1,14 +1,14 @@
 // Copyright (c) 2027, phamos.eu and contributors
 // For license information, please see license.txt
 
-// Data Protection Category (#2536). The personal fields of a doctype are ticked inside the row itself, with no
+// Processing Activity (#2536). The personal fields of a doctype are ticked inside the row itself, with no
 // window on top. The list of fields comes from the server, so the people who keep the register need no rights
 // on the doctypes they describe.
 
-const CATEGORY = "phamos.data_protection.doctype.data_protection_category.data_protection_category";
-const FIELD_OPTIONS = `${CATEGORY}.get_field_options`;
+const ACTIVITY = "phamos.data_protection.doctype.processing_activity.processing_activity";
+const FIELD_OPTIONS = `${ACTIVITY}.get_field_options`;
 
-frappe.ui.form.on("Data Protection Category", {
+frappe.ui.form.on("Processing Activity", {
 	setup(frm) {
 		// A child table is reached through the table field of its parent.
 		frm.set_query("document_type", "doctypes", () => ({ filters: { istable: 0 } }));
@@ -29,7 +29,7 @@ frappe.ui.form.on("Data Protection Category", {
 	},
 });
 
-// The data protection officer approves a kind of data, or takes the approval back (#2540). One click; a question
+// The data protection officer approves a processing activity, or takes the approval back (#2540). One click; a question
 // only when something is still open.
 function show_approval(frm) {
 	if (frm.is_new() || !frappe.user.has_role("Data Protection Officer")) return;
@@ -41,9 +41,9 @@ function show_approval(frm) {
 		}
 		frappe
 			.call({
-				method: `${CATEGORY}.${method}`,
+				method: `${ACTIVITY}.${method}`,
 				// The server refuses an approval of a version the officer is not looking at.
-				args: { kind_of_data: frm.doc.name, modified: frm.doc.modified },
+				args: { processing_activity: frm.doc.name, modified: frm.doc.modified },
 				freeze: true,
 			})
 			.then(() => frm.reload_doc());
@@ -65,7 +65,7 @@ function show_approval(frm) {
 		.addClass("btn-primary");
 }
 
-// What the kind of data still lacks, as one line on top of the form (#2539). The server stores the points as keys.
+// What the processing activity still lacks, as one line on top of the form (#2539). The server stores the points as keys.
 function open_points(frm) {
 	return frm.is_new() ? [] : (frm.doc.open_points || "").split("\n").filter(Boolean);
 }
@@ -94,7 +94,7 @@ function open_point_label(point) {
 	);
 }
 
-frappe.ui.form.on("Data Protection Category DocType", {
+frappe.ui.form.on("Processing Activity DocType", {
 	form_render(frm, cdt, cdn) {
 		render_field_picker(frm, cdt, cdn);
 	},

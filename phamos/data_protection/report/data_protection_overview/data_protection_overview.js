@@ -9,9 +9,9 @@ frappe.query_reports["Data Protection Overview"] = {
 	formatter(value, row, column, data, default_formatter) {
 		const html = default_formatter(value, row, column, data);
 		if (!data) return html;
-		if (column.fieldname === "kind_of_data" && value) {
+		if (column.fieldname === "processing_activity" && value) {
 			// The name as it is: see the note at the column.
-			const route = `/app/data-protection-category/${encodeURIComponent(value)}`;
+			const route = `/app/processing-activity/${encodeURIComponent(value)}`;
 			return `<a href="${route}">${frappe.utils.escape_html(value)}</a>`;
 		}
 		if ((data.open_fields || []).includes(column.fieldname)) {

@@ -1,19 +1,19 @@
 # Copyright (c) 2027, phamos.eu and contributors
 # For license information, please see license.txt
 
-"""Data Protection Category (#2536): one kind of personal data in the data protection register.
+"""Processing Activity (#2536): one processing activity in the data protection register.
 
 It says what the data is for, whose data it is, and in which doctypes and fields it is stored, with the period
 each is kept. It also names the systems where the data lives and who receives it (#2537). The register only
 writes this down: nothing here reads, changes or deletes records of the doctypes it names.
 
-The scan results of its doctypes follow it (#2538): a doctype that a kind of data names counts as assigned.
+The scan results of its doctypes follow it (#2538): a doctype that a processing activity names counts as assigned.
 
-What a kind of data still lacks is stored with it as its open points (#2539): purpose, legal basis, periods,
+What a processing activity still lacks is stored with it as its open points (#2539): purpose, legal basis, periods,
 systems. Nothing is decided by that: it only shows where a person still has to decide.
 
-The data protection officer approves a kind of data (#2540). Saving never approves, and a later change to what a
-kind of data says takes the approval back. The record of processing is made of the approved ones.
+The data protection officer approves a processing activity (#2540). Saving never approves, and a later change to what a
+processing activity says takes the approval back. The record of processing is made of the approved ones.
 
 The module must be able to move into an app of its own, so it links to nothing that only this app has.
 """
@@ -27,14 +27,14 @@ from frappe.utils import cint, cstr, now_datetime
 from phamos.data_protection import scan
 
 
-DOCTYPE = "Data Protection Category"
+DOCTYPE = "Processing Activity"
 TO_CHECK = "To Check"
 APPROVED = "Approved"
 OFFICER = "Data Protection Officer"
 
-# What a kind of data says. A change to any of it takes an approval back.
+# What a processing activity says. A change to any of it takes an approval back.
 CONTENT_FIELDS = (
-	"category_name",
+	"activity_name",
 	"responsible",
 	"special_categories",
 	"files_from_outside",
@@ -59,7 +59,7 @@ CONTENT_ROWS = {
 }
 
 
-class DataProtectionCategory(Document):
+class ProcessingActivity(Document):
 	def onload(self):
 		# The stored summary carries the labels as the doctype defines them; the form shows the user's language.
 		for row in self.doctypes:
@@ -75,7 +75,7 @@ class DataProtectionCategory(Document):
 
 	def keep_or_take_back_approval(self):
 		"""Nobody approves by saving, whatever the request says: only `approve` does. And a change to what an
-		approved kind of data says takes the approval back."""
+		approved processing activity says takes the approval back."""
 		if self.flags.approval:
 			return
 		before = None if self.is_new() else self.get_doc_before_save()
@@ -88,7 +88,7 @@ class DataProtectionCategory(Document):
 				)
 				return
 			frappe.msgprint(
-				_("This kind of data was approved. Your change sets it back to {0}.").format(
+				_("This processing activity was approved. Your change sets it back to {0}.").format(
 					frappe.bold(_(TO_CHECK))
 				),
 				alert=True,
@@ -149,7 +149,7 @@ class DataProtectionCategory(Document):
 
 
 def open_points(doc):
-	"""What a kind of data still lacks, as keys that the form and the overview turn into words.
+	"""What a processing activity still lacks, as keys that the form and the overview turn into words.
 
 	``periods:2/3`` means: for 2 of its 3 doctypes the period or what happens at the end is not set."""
 	points = []
@@ -194,7 +194,7 @@ def open_point_labels(points):
 
 
 def content(doc):
-	"""Everything a kind of data says, as plain text, to see whether a save changed any of it."""
+	"""Everything a processing activity says, as plain text, to see whether a save changed any of it."""
 	return (
 		[cstr(doc.get(fieldname) or "") for fieldname in CONTENT_FIELDS],
 		{
@@ -205,7 +205,7 @@ def content(doc):
 
 
 def take_back(names, reason):
-	"""Set approved kinds of data back to "To Check" because something they rest on changed, and say why.
+	"""Set approved processing activities back to "To Check" because something they rest on changed, and say why.
 
 	For a rename and for a change to a system they name: the person was allowed to make that change, and it
 	writes the three approval fields only. The note in the timeline keeps the reason."""
@@ -217,34 +217,36 @@ def take_back(names, reason):
 
 
 @frappe.whitelist(methods=["POST"])
-def approve(kind_of_data: str, modified: str | None = None):
-	"""The data protection officer approves a kind of data as it stands now.
+def approve(processing_activity: str, modified: str | None = None):
+	"""The data protection officer approves a processing activity as it stands now.
 
-	`modified` is when the version the officer is looking at was saved. If somebody changed the kind of data
+	`modified` is when the version the officer is looking at was saved. If somebody changed the processing activity
 	after that, the approval is refused: nobody approves what they have not seen."""
-	return _set_approval(kind_of_data, approved=True, modified=modified)
+	return _set_approval(processing_activity, approved=True, modified=modified)
 
 
 @frappe.whitelist(methods=["POST"])
-def take_back_approval(kind_of_data: str, modified: str | None = None):
+def take_back_approval(processing_activity: str, modified: str | None = None):
 	"""The data protection officer takes an approval back. `modified` is accepted and not needed."""
-	return _set_approval(kind_of_data, approved=False)
+	return _set_approval(processing_activity, approved=False)
 
 
-def _set_approval(kind_of_data, approved, modified=None):
+def _set_approval(processing_activity, approved, modified=None):
 	if OFFICER not in frappe.get_roles():
-		frappe.throw(_("Only the data protection officer approves a kind of data."), frappe.PermissionError)
-	doc = frappe.get_doc(DOCTYPE, kind_of_data)
+		frappe.throw(
+			_("Only the data protection officer approves a processing activity."), frappe.PermissionError
+		)
+	doc = frappe.get_doc(DOCTYPE, processing_activity)
 	doc.check_permission("read")
 	if approved and modified and cstr(doc.modified) != cstr(modified):
-		frappe.throw(_("This kind of data was changed in the meantime. Reload it and check it again."))
+		frappe.throw(_("This processing activity was changed in the meantime. Reload it and check it again."))
 	doc.flags.approval = True
 	if approved:
 		doc.status, doc.approved_by, doc.approved_on = APPROVED, frappe.session.user, now_datetime()
 	else:
 		doc.status, doc.approved_by, doc.approved_on = TO_CHECK, None, None
 	# The officer reads the register and does not write it. This changes the three approval fields only, and
-	# the save records who did it in the history of the kind of data.
+	# the save records who did it in the history of the processing activity.
 	doc.save(ignore_permissions=True)
 	return doc.status
 

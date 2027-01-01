@@ -11,7 +11,7 @@ frappe.listview_settings["Data Protection Scan Result"] = {
 	hide_name_column: true,
 
 	get_indicator(doc) {
-		const colors = { "Not Assigned": "orange", "In a Kind of Data": "green", "No Personal Data": "gray" };
+		const colors = { "Not Assigned": "orange", "In a Processing Activity": "green", "No Personal Data": "gray" };
 		return [__(doc.status), colors[doc.status] || "gray", "status,=," + doc.status];
 	},
 
@@ -22,8 +22,8 @@ frappe.listview_settings["Data Protection Scan Result"] = {
 		// away again. This button stays.
 		listview.page.add_inner_button(__("Run the Scan"), () => run_scan(listview), null, "primary");
 
-		if (frappe.model.can_write("Data Protection Category")) {
-			listview.page.add_action_item(__("Add to a Kind of Data"), () => add_to_kind_of_data(listview));
+		if (frappe.model.can_write("Processing Activity")) {
+			listview.page.add_action_item(__("Add to a Processing Activity"), () => add_to_processing_activity(listview));
 		}
 		listview.page.add_action_item(__("No Personal Data"), () => mark_no_personal_data(listview));
 	},
@@ -57,37 +57,37 @@ function run_scan(listview) {
 		});
 }
 
-function add_to_kind_of_data(listview) {
+function add_to_processing_activity(listview) {
 	const results = checked(listview);
 	frappe.prompt(
 		{
-			fieldname: "kind_of_data",
+			fieldname: "processing_activity",
 			fieldtype: "Link",
-			options: "Data Protection Category",
-			label: __("Kind of Data"),
+			options: "Processing Activity",
+			label: __("Processing Activity"),
 			reqd: 1,
 			only_select: 1, // no second window on top of this one
 			description: __(
-				"The doctypes are added with the fields the scan found. Set the periods in the kind of data."
+				"The doctypes are added with the fields the scan found. Set the periods in the processing activity."
 			),
 		},
-		({ kind_of_data }) => {
+		({ processing_activity }) => {
 			frappe
 				.call({
-					method: `${SCAN_RESULT}.add_to_kind_of_data`,
-					args: { results, kind_of_data },
+					method: `${SCAN_RESULT}.add_to_processing_activity`,
+					args: { results, processing_activity },
 					freeze: true,
 				})
 				.then((r) => {
 					frappe.show_alert({
-						message: __("Doctypes added to {0}: {1}.", [kind_of_data, (r.message || []).length]),
+						message: __("Doctypes added to {0}: {1}.", [processing_activity, (r.message || []).length]),
 						indicator: "green",
 					});
 					listview.clear_checked_items();
 					listview.refresh();
 				});
 		},
-		__("Add to a Kind of Data"),
+		__("Add to a Processing Activity"),
 		__("Add")
 	);
 }

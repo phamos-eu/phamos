@@ -1,11 +1,11 @@
 # Copyright (c) 2027, phamos.eu and contributors
 # For license information, please see license.txt
 
-"""The record of processing activities as a PDF (#2540), made of the approved kinds of data.
+"""The record of processing activities as a PDF (#2540), made of the approved processing activities.
 
 A simple layout first. What an authority expects to see is for the data protection officer to say. The record
 prints what the register holds and nothing else: names of doctypes, fields and systems, never a record of them.
-A kind of data that is not approved is not in it, and the first page says how many are missing.
+A processing activity that is not approved is not in it, and the first page says how many are missing.
 """
 
 import frappe
@@ -13,13 +13,13 @@ from frappe import _
 from frappe.utils import cint, format_date, format_datetime, get_fullname, today
 from frappe.utils.pdf import get_pdf
 
-from phamos.data_protection.doctype.data_protection_category.data_protection_category import (
+from phamos.data_protection.doctype.processing_activity.processing_activity import (
 	APPROVED,
 	field_labels,
 	open_point_labels,
 )
-from phamos.data_protection.doctype.data_protection_category.data_protection_category import (
-	DOCTYPE as CATEGORY,
+from phamos.data_protection.doctype.processing_activity.processing_activity import (
+	DOCTYPE as ACTIVITY,
 )
 
 
@@ -42,7 +42,7 @@ def period_text(row):
 
 
 def describe(doc):
-	"""One kind of data as the record prints it."""
+	"""One processing activity as the record prints it."""
 	systems = []
 	for row in doc.systems:
 		system = (
@@ -92,11 +92,11 @@ def describe(doc):
 
 
 def context():
-	"""What the template prints. Only kinds of data the user may read, and of those only the approved ones."""
-	names = frappe.get_list(CATEGORY, filters={"status": APPROVED}, order_by="name asc", pluck="name")
+	"""What the template prints. Only processing activities the user may read, and of those only the approved ones."""
+	names = frappe.get_list(ACTIVITY, filters={"status": APPROVED}, order_by="name asc", pluck="name")
 	return {
-		"kinds": [describe(frappe.get_doc(CATEGORY, name)) for name in names],
-		"all_count": frappe.db.count(CATEGORY),
+		"activities": [describe(frappe.get_doc(ACTIVITY, name)) for name in names],
+		"all_count": frappe.db.count(ACTIVITY),
 		"controller": frappe.db.get_single_value(SETTINGS, "controller"),
 		"officer": frappe.db.get_single_value(SETTINGS, "data_protection_officer"),
 		"printed_on": format_date(today()),
@@ -110,8 +110,8 @@ def html():
 
 @frappe.whitelist()
 def download():
-	"""The record of processing as a PDF, for everyone who may read the kinds of data."""
-	frappe.has_permission(CATEGORY, "read", throw=True)
+	"""The record of processing as a PDF, for everyone who may read the processing activities."""
+	frappe.has_permission(ACTIVITY, "read", throw=True)
 	frappe.local.response.filename = f"record-of-processing-{today()}.pdf"
 	frappe.local.response.filecontent = get_pdf(html(), {"margin-top": "18mm", "margin-bottom": "18mm"})
 	frappe.local.response.type = "pdf"

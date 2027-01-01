@@ -1,13 +1,13 @@
 {
  "actions": [],
  "allow_rename": 1,
- "autoname": "field:category_name",
+ "autoname": "field:activity_name",
  "creation": "2027-01-01 12:00:00.000000",
- "description": "One kind of personal data in the data protection register: what it is for, whose data it is, where it is stored and who receives it (#2536, #2537).",
+ "description": "One processing activity in the data protection register: what we use personal data for, whose data it is, where it is stored and who receives it (#2536, #2537).",
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
-  "category_name",
+  "activity_name",
   "responsible",
   "column_break_flags",
   "special_categories",
@@ -33,12 +33,12 @@
  ],
  "fields": [
   {
-   "fieldname": "category_name",
+   "fieldname": "activity_name",
    "fieldtype": "Data",
-   "label": "Kind of Data",
+   "label": "Processing Activity",
    "reqd": 1,
    "unique": 1,
-   "description": "A kind of personal data we hold, for example Applicants or Leads and contacts."
+   "description": "What we do with personal data, named after its purpose, for example Application procedure or Payroll."
   },
   {
    "fieldname": "responsible",
@@ -86,7 +86,7 @@
   },
   {
    "default": "To Check",
-   "description": "The data protection officer approves a kind of data. A later change sets it back to To Check.",
+   "description": "The data protection officer approves a processing activity. A later change sets it back to To Check.",
    "fieldname": "status",
    "fieldtype": "Select",
    "in_standard_filter": 1,
@@ -177,7 +177,7 @@
    "fieldname": "doctypes",
    "fieldtype": "Table",
    "label": "Doctypes",
-   "options": "Data Protection Category DocType",
+   "options": "Processing Activity DocType",
    "description": "The doctypes that store this data, with their personal fields and how long the data is kept. This is written down only: nothing is deleted from here."
   },
   {
@@ -189,15 +189,15 @@
    "fieldname": "systems",
    "fieldtype": "Table",
    "label": "Systems and Receivers",
-   "options": "Data Protection Category System",
-   "description": "The systems where this data lives and the people or companies that receive it. A system lists every kind of data that names it."
+   "options": "Processing Activity System",
+   "description": "The systems where this data lives and the people or companies that receive it. A system lists every processing activity that names it."
   }
  ],
  "links": [],
- "modified": "2027-01-01 21:00:00.000000",
+ "modified": "2027-01-01 23:00:00.000000",
  "modified_by": "Administrator",
  "module": "Data Protection",
- "name": "Data Protection Category",
+ "name": "Processing Activity",
  "naming_rule": "By fieldname",
  "owner": "Administrator",
  "permissions": [

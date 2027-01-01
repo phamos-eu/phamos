@@ -14,7 +14,7 @@ from frappe.tests.utils import FrappeTestCase
 from phamos.data_protection import scan
 
 
-# See the tests of the kinds of data: the runner must not create and commit Frappe's standard test users.
+# See the tests of the processing activities: the runner must not create and commit Frappe's standard test users.
 test_ignore = ["User", "DocType"]
 
 SETTINGS = scan.SETTINGS

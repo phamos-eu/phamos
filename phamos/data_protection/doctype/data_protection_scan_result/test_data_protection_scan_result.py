@@ -15,21 +15,21 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 
 from phamos.data_protection import scan
-from phamos.data_protection.doctype.data_protection_category.data_protection_category import field_options
-from phamos.data_protection.doctype.data_protection_category.test_data_protection_category import (
+from phamos.data_protection.doctype.data_protection_scan_result import (
+	data_protection_scan_result as results,
+)
+from phamos.data_protection.doctype.processing_activity.processing_activity import field_options
+from phamos.data_protection.doctype.processing_activity.test_processing_activity import (
 	MANAGER,
 	OFFICER,
 	OUTSIDER,
-	_category,
+	_activity,
 	_user,
-)
-from phamos.data_protection.doctype.data_protection_scan_result import (
-	data_protection_scan_result as results,
 )
 
 
 # The runner would create and commit Frappe's standard test users for the linked doctypes. See the tests of the
-# kinds of data.
+# processing activities.
 test_ignore = ["User", "DocType"]
 
 RESULT = scan.RESULT
@@ -76,7 +76,7 @@ def _made_up_definitions():
 
 
 def _free_doctypes(count):
-	"""Framework doctypes that no kind of data of this site names."""
+	"""Framework doctypes that no processing activity of this site names."""
 	assigned = scan.assigned_doctypes()
 	candidates = ["Note", "Event", "Newsletter", "Web Page", "Print Format", "Letter Head", "Workflow"]
 	free = [name for name in candidates if name not in assigned and frappe.db.exists("DocType", name)]
@@ -199,7 +199,7 @@ class TestDataProtectionScan(FrappeTestCase):
 		doc.save()
 		self.assertEqual((doc.status, doc.reason, doc.decided_by), (scan.NOT_ASSIGNED, None, None))
 
-	def test_add_to_a_kind_of_data_ticks_the_found_fields_and_the_status_follows(self):
+	def test_add_to_a_processing_activity_ticks_the_found_fields_and_the_status_follows(self):
 		_user(MANAGER, "Data Protection Manager")
 		document_type, other = _free_doctypes(2)
 		known = field_options(document_type)[0]["value"]
@@ -207,37 +207,37 @@ class TestDataProtectionScan(FrappeTestCase):
 		untouched = _result(other)
 
 		frappe.set_user(MANAGER)
-		category = _category("Notes").insert()
-		added = results.add_to_kind_of_data([result.name], category.name)
+		activity = _activity("Notes").insert()
+		added = results.add_to_processing_activity([result.name], activity.name)
 		self.assertEqual(added, [document_type])
-		category.reload()
-		row = category.doctypes[0]
+		activity.reload()
+		row = activity.doctypes[0]
 		self.assertEqual((row.document_type, row.personal_fields), (document_type, known))
 		self.assertFalse(row.retention_period)  # the period stays open for a person to set
 		self.assertEqual(frappe.db.get_value(RESULT, result.name, "status"), scan.ASSIGNED)
 		self.assertEqual(frappe.db.get_value(RESULT, untouched.name, "status"), scan.NOT_ASSIGNED)
 
-		# A second time adds nothing, and a doctype a kind of data names cannot be marked.
-		self.assertEqual(results.add_to_kind_of_data([result.name], category.name), [])
+		# A second time adds nothing, and a doctype a processing activity names cannot be marked.
+		self.assertEqual(results.add_to_processing_activity([result.name], activity.name), [])
 		self.assertRaises(
 			frappe.ValidationError, results.mark_no_personal_data, [result.name], "No names in it."
 		)
 
-		category.reload()
-		category.set("doctypes", [])
-		category.save()
+		activity.reload()
+		activity.set("doctypes", [])
+		activity.save()
 		self.assertEqual(frappe.db.get_value(RESULT, result.name, "status"), scan.NOT_ASSIGNED)
 
-	def test_naming_a_doctype_in_a_kind_of_data_removes_the_mark(self):
+	def test_naming_a_doctype_in_a_processing_activity_removes_the_mark(self):
 		(document_type,) = _free_doctypes(1)
 		result = _result(document_type, no_personal_data=1, reason="No names in it.")
 		self.assertEqual(result.status, scan.NO_PERSONAL_DATA)
 
-		category = _category("Notes", rows=[{"document_type": document_type}]).insert()
+		activity = _activity("Notes", rows=[{"document_type": document_type}]).insert()
 		result.reload()
 		self.assertEqual((result.status, result.no_personal_data, result.reason), (scan.ASSIGNED, 0, None))
 
-		category.delete()
+		activity.delete()
 		self.assertEqual(frappe.db.get_value(RESULT, result.name, "status"), scan.NOT_ASSIGNED)
 
 	def test_only_the_manager_scans_and_decides(self):
@@ -246,7 +246,7 @@ class TestDataProtectionScan(FrappeTestCase):
 		_user(OUTSIDER, "Sales User")
 		(document_type,) = _free_doctypes(1)
 		name = _result(document_type).name
-		category = _category("Notes").insert()
+		activity = _activity("Notes").insert()
 
 		frappe.set_user(MANAGER)
 		self.assertTrue(frappe.has_permission(RESULT, "write"))
@@ -259,7 +259,7 @@ class TestDataProtectionScan(FrappeTestCase):
 		self.assertFalse(frappe.has_permission(SETTINGS, "write"))
 		self.assertRaises(frappe.PermissionError, results.run_scan)
 		self.assertRaises(frappe.PermissionError, results.mark_no_personal_data, [name], "No names in it.")
-		self.assertRaises(frappe.PermissionError, results.add_to_kind_of_data, [name], category.name)
+		self.assertRaises(frappe.PermissionError, results.add_to_processing_activity, [name], activity.name)
 
 		frappe.set_user(OUTSIDER)
 		self.assertFalse(frappe.has_permission(RESULT, "read"))

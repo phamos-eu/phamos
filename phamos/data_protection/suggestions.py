@@ -1,33 +1,33 @@
 # Copyright (c) 2027, phamos.eu and contributors
 # For license information, please see license.txt
 
-"""Suggestions for the data protection register (#2539): kinds of data and systems that an app proposes for its site.
+"""Suggestions for the data protection register (#2539): processing activities and systems that an app proposes for its site.
 
 The module itself suggests nothing, so it can move into an app of its own. An app names a function in its hooks::
 
     data_protection_suggestions = ["my_app.setup.data_protection_suggestions.suggestions"]
 
-The function returns ``{"systems": [...], "kinds_of_data": [...]}`` as `add` describes it. A person who may create
-kinds of data adds them with one click. What already exists under the same name is never touched, so the click
+The function returns ``{"systems": [...], "processing_activities": [...]}`` as `add` describes it. A person who may create
+processing activities adds them with one click. What already exists under the same name is never touched, so the click
 can be repeated.
 
 A suggestion is a draft. It never carries a legal basis, a period, what happens at the end, a responsible person
-or an approval: only the fields named in `SYSTEM_FIELDS`, `KIND_FIELDS` and `ROW_FIELDS` are read, whatever an app
+or an approval: only the fields named in `SYSTEM_FIELDS`, `ACTIVITY_FIELDS` and `ROW_FIELDS` are read, whatever an app
 supplies. Those decisions belong to people, and the register shows them as open until then.
 """
 
 import frappe
 from frappe import _
 
-from phamos.data_protection.doctype.data_protection_category.data_protection_category import field_options
+from phamos.data_protection.doctype.processing_activity.processing_activity import field_options
 
 
 HOOK = "data_protection_suggestions"
-CATEGORY = "Data Protection Category"
+ACTIVITY = "Processing Activity"
 SYSTEM = "Data Protection System"
 
 SYSTEM_FIELDS = ("operator", "location_details", "purpose")
-KIND_FIELDS = (
+ACTIVITY_FIELDS = (
 	"purpose",
 	"data_subjects",
 	"special_categories",
@@ -38,57 +38,57 @@ ROW_FIELDS = ("note",)
 
 
 def collect():
-	"""The systems and kinds of data that the installed apps suggest. Of two with the same name the first counts."""
-	systems, kinds = {}, {}
+	"""The systems and processing activities that the installed apps suggest. Of two with the same name the first counts."""
+	systems, activities = {}, {}
 	for path in frappe.get_hooks(HOOK):
 		content = frappe.get_attr(path)() or {}
 		for system in content.get("systems") or []:
 			systems.setdefault(system["system_name"], system)
-		for kind in content.get("kinds_of_data") or []:
-			kinds.setdefault(kind["category_name"], kind)
-	return list(systems.values()), list(kinds.values())
+		for activity in content.get("processing_activities") or []:
+			activities.setdefault(activity["activity_name"], activity)
+	return list(systems.values()), list(activities.values())
 
 
 def missing():
 	"""The suggestions this site does not have yet, by name."""
-	systems, kinds = collect()
+	systems, activities = collect()
 	return (
 		[system for system in systems if not frappe.db.exists(SYSTEM, system["system_name"])],
-		[kind for kind in kinds if not frappe.db.exists(CATEGORY, kind["category_name"])],
+		[activity for activity in activities if not frappe.db.exists(ACTIVITY, activity["activity_name"])],
 	)
 
 
 def may_add():
-	return frappe.has_permission(CATEGORY, "create") and frappe.has_permission(SYSTEM, "create")
+	return frappe.has_permission(ACTIVITY, "create") and frappe.has_permission(SYSTEM, "create")
 
 
 @frappe.whitelist()
 def preview():
 	"""The names that `add` would create, for the question before the click. Empty for people who may not add."""
 	if not may_add():
-		return {"systems": [], "kinds_of_data": []}
-	systems, kinds = missing()
+		return {"systems": [], "processing_activities": []}
+	systems, activities = missing()
 	return {
 		"systems": [system["system_name"] for system in systems],
-		"kinds_of_data": [kind["category_name"] for kind in kinds],
+		"processing_activities": [activity["activity_name"] for activity in activities],
 	}
 
 
 @frappe.whitelist(methods=["POST"])
 def add():
-	"""Create the suggested systems and kinds of data that this site does not have yet.
+	"""Create the suggested systems and processing activities that this site does not have yet.
 
 	A system: ``{"system_name", "operator", "located_in", "location_details", "purpose"}``.
-	A kind of data: ``{"category_name", "purpose", "data_subjects", the three flags, "doctypes": [{"document_type",
+	A processing activity: ``{"activity_name", "purpose", "data_subjects", the three flags, "doctypes": [{"document_type",
 	"fields": [...], "note"}], "systems": [{"system", "what_it_gets"}]}``.
 
 	Doctypes and fields that this site does not have are left out. The records are created as the person who
 	clicked, through the normal permission checks. Returns what was added and which doctypes were left out."""
-	frappe.has_permission(CATEGORY, "create", throw=True)
+	frappe.has_permission(ACTIVITY, "create", throw=True)
 	frappe.has_permission(SYSTEM, "create", throw=True)
 
-	systems, kinds = missing()
-	added = {"systems": [], "kinds_of_data": [], "left_out": {}}
+	systems, activities = missing()
+	added = {"systems": [], "processing_activities": [], "left_out": {}}
 	draft = _("Added as a suggestion. It is a draft: check it before you rely on it.")
 
 	for system in systems:
@@ -102,15 +102,15 @@ def add():
 		doc.add_comment("Info", draft)
 		added["systems"].append(doc.name)
 
-	for kind in kinds:
-		doc = frappe.new_doc(CATEGORY)
-		doc.category_name = kind["category_name"]
-		for fieldname in KIND_FIELDS:
-			doc.set(fieldname, kind.get(fieldname))
-		for row in kind.get("doctypes") or []:
+	for activity in activities:
+		doc = frappe.new_doc(ACTIVITY)
+		doc.activity_name = activity["activity_name"]
+		for fieldname in ACTIVITY_FIELDS:
+			doc.set(fieldname, activity.get(fieldname))
+		for row in activity.get("doctypes") or []:
 			document_type = row["document_type"]
 			if not frappe.db.exists("DocType", document_type) or frappe.get_meta(document_type).istable:
-				added["left_out"].setdefault(doc.category_name, []).append(document_type)
+				added["left_out"].setdefault(doc.activity_name, []).append(document_type)
 				continue
 			known = {option["value"] for option in field_options(document_type)}
 			doc.append(
@@ -121,11 +121,11 @@ def add():
 					**{fieldname: row.get(fieldname) for fieldname in ROW_FIELDS},
 				},
 			)
-		for row in kind.get("systems") or []:
+		for row in activity.get("systems") or []:
 			if frappe.db.exists(SYSTEM, row["system"]):
 				doc.append("systems", {"system": row["system"], "what_it_gets": row.get("what_it_gets")})
 		doc.insert()
 		doc.add_comment("Info", draft)
-		added["kinds_of_data"].append(doc.name)
+		added["processing_activities"].append(doc.name)
 
 	return added

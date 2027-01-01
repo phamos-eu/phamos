@@ -4,7 +4,7 @@
 """Data Protection Scan Result (#2538): a doctype the scan found, and what was decided about it.
 
 The scan (``phamos.data_protection.scan``) makes and updates these records. A person only decides: add the
-doctype to a kind of data, or mark it as holding no personal data, with a reason. The status follows from that.
+doctype to a processing activity, or mark it as holding no personal data, with a reason. The status follows from that.
 """
 
 import frappe
@@ -13,11 +13,11 @@ from frappe.model.document import Document
 from frappe.utils import cint, now_datetime
 
 from phamos.data_protection import scan
-from phamos.data_protection.doctype.data_protection_category.data_protection_category import field_options
+from phamos.data_protection.doctype.processing_activity.processing_activity import field_options
 
 
 DOCTYPE = scan.RESULT
-CATEGORY = scan.CATEGORY
+ACTIVITY = scan.ACTIVITY
 
 
 class DataProtectionScanResult(Document):
@@ -27,17 +27,17 @@ class DataProtectionScanResult(Document):
 		self.people_links_display = ", ".join(
 			_labels(self.document_type, self.people_links, with_target=True)
 		)
-		kinds = scan.kinds_of_data(self.document_type)
-		# Only the kinds of data the user may read.
+		activities = scan.processing_activities(self.document_type)
+		# Only the processing activities the user may read.
 		self.set_onload(
-			"kinds_of_data",
-			frappe.get_list(CATEGORY, filters={"name": ["in", kinds]}, pluck="name", order_by="name asc")
-			if kinds
+			"processing_activities",
+			frappe.get_list(ACTIVITY, filters={"name": ["in", activities]}, pluck="name", order_by="name asc")
+			if activities
 			else [],
 		)
 
 	def validate(self):
-		kinds = scan.kinds_of_data(self.document_type)
+		activities = scan.processing_activities(self.document_type)
 		# Outside the form the tick arrives as text ("0"), which would count as set.
 		self.no_personal_data = cint(self.no_personal_data)
 		if self.no_personal_data:
@@ -45,10 +45,10 @@ class DataProtectionScanResult(Document):
 				frappe.throw(
 					_("Give a reason why {0} holds no personal data.").format(frappe.bold(self.document_type))
 				)
-			if kinds:
+			if activities:
 				frappe.throw(
-					_("{0} is in the kind of data {1}. Remove it there first.").format(
-						frappe.bold(self.document_type), frappe.bold(", ".join(kinds))
+					_("{0} is in the processing activity {1}. Remove it there first.").format(
+						frappe.bold(self.document_type), frappe.bold(", ".join(activities))
 					)
 				)
 			if (
@@ -62,7 +62,7 @@ class DataProtectionScanResult(Document):
 			self.reason = None
 			self.decided_by = None
 			self.decided_on = None
-		self.status = scan.status_of(bool(kinds), self.no_personal_data)
+		self.status = scan.status_of(bool(activities), self.no_personal_data)
 
 
 def _labels(document_type, names, with_target=False):
@@ -97,16 +97,16 @@ def run_scan():
 
 
 @frappe.whitelist(methods=["POST"])
-def add_to_kind_of_data(results: str | list, kind_of_data: str):
-	"""Add the doctypes of these scan results to a kind of data, with the fields the scan found already ticked.
+def add_to_processing_activity(results: str | list, processing_activity: str):
+	"""Add the doctypes of these scan results to a processing activity, with the fields the scan found already ticked.
 
-	The period and what happens at the end stay open: a person sets them in the kind of data."""
+	The period and what happens at the end stay open: a person sets them in the processing activity."""
 	results = _list(results)
 	frappe.has_permission(DOCTYPE, "read", throw=True)
-	frappe.has_permission(CATEGORY, "write", doc=kind_of_data, throw=True)
+	frappe.has_permission(ACTIVITY, "write", doc=processing_activity, throw=True)
 
-	category = frappe.get_doc(CATEGORY, kind_of_data)
-	listed = {row.document_type for row in category.doctypes}
+	activity = frappe.get_doc(ACTIVITY, processing_activity)
+	listed = {row.document_type for row in activity.doctypes}
 	added = []
 	for result in frappe.get_list(
 		DOCTYPE,
@@ -122,13 +122,13 @@ def add_to_kind_of_data(results: str | list, kind_of_data: str):
 			for name in scan.lines(result.personal_fields) + scan.lines(result.people_links)
 			if name in known
 		]
-		category.append(
+		activity.append(
 			"doctypes", {"document_type": result.document_type, "personal_fields": "\n".join(names)}
 		)
 		listed.add(result.document_type)
 		added.append(result.document_type)
 	if added:
-		category.save()
+		activity.save()
 	return added
 
 

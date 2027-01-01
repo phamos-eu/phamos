@@ -12,15 +12,15 @@ Nothing is committed: everything is rolled back at the end.
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from phamos.data_protection.doctype.data_protection_category.test_data_protection_category import (
+from phamos.data_protection.doctype.data_protection_system import data_protection_system as systems
+from phamos.data_protection.doctype.processing_activity.test_processing_activity import (
 	MANAGER,
 	OFFICER,
 	OUTSIDER,
 	PREFIX,
-	_category,
+	_activity,
 	_user,
 )
-from phamos.data_protection.doctype.data_protection_system import data_protection_system as systems
 
 
 # The runner would create and commit the standard test records of the linked doctypes, with customers and
@@ -39,24 +39,24 @@ class TestDataProtectionSystem(FrappeTestCase):
 		frappe.set_user("Administrator")
 		frappe.db.rollback()
 
-	def test_a_system_lists_the_kinds_of_data_behind_it(self):
+	def test_a_system_lists_the_processing_activities_behind_it(self):
 		hosting = _system("Hosting", operator="A hosting company")
 		mail = _system("Mail")
-		_category(
+		_activity(
 			"Employees",
 			special_categories=1,
 			rows=[{"document_type": "Contact"}, {"document_type": "ToDo"}],
 			systems=[{"system": hosting.name, "what_it_gets": "Everything"}, {"system": mail.name}],
 		).insert()
-		_category(
+		_activity(
 			"Applicants",
 			files_from_outside=1,
 			systems=[{"system": hosting.name, "what_it_gets": "Names"}],
 		).insert()
-		_category("Newsletter", rows=[{"document_type": "Contact"}]).insert()  # names no system
+		_activity("Newsletter", rows=[{"document_type": "Contact"}]).insert()  # names no system
 
-		found = systems.kinds_of_data(hosting.name)
-		self.assertEqual([kind.name for kind in found], [PREFIX + "Applicants", PREFIX + "Employees"])
+		found = systems.processing_activities(hosting.name)
+		self.assertEqual([activity.name for activity in found], [PREFIX + "Applicants", PREFIX + "Employees"])
 		applicants, employees = found
 		self.assertEqual(employees.what_it_gets, "Everything")
 		self.assertEqual(employees.doctypes, ["Contact", "ToDo"])
@@ -67,17 +67,19 @@ class TestDataProtectionSystem(FrappeTestCase):
 		self.assertFalse(applicants.special_categories)
 		self.assertTrue(applicants.files_from_outside)
 
-		self.assertEqual([kind.name for kind in systems.kinds_of_data(mail.name)], [PREFIX + "Employees"])
-		self.assertEqual(systems.kinds_of_data(_system("Unused").name), [])
+		self.assertEqual(
+			[activity.name for activity in systems.processing_activities(mail.name)], [PREFIX + "Employees"]
+		)
+		self.assertEqual(systems.processing_activities(_system("Unused").name), [])
 
 	def test_same_system_twice_is_refused(self):
 		hosting = _system("Hosting")
 		with self.assertRaises(frappe.ValidationError):
-			_category(systems=[{"system": hosting.name}, {"system": hosting.name}]).insert()
+			_activity(systems=[{"system": hosting.name}, {"system": hosting.name}]).insert()
 
 	def test_a_system_in_use_cannot_be_deleted(self):
 		hosting = _system("Hosting")
-		doc = _category(systems=[{"system": hosting.name}]).insert()
+		doc = _activity(systems=[{"system": hosting.name}]).insert()
 		with self.assertRaises(frappe.LinkExistsError):
 			frappe.delete_doc(hosting.doctype, hosting.name)
 
@@ -106,13 +108,14 @@ class TestDataProtectionSystem(FrappeTestCase):
 		_user(OFFICER, "Data Protection Officer")
 		_user(OUTSIDER, "Sales User")
 		hosting = _system("Hosting")
-		_category("Employees", systems=[{"system": hosting.name}]).insert()
+		_activity("Employees", systems=[{"system": hosting.name}]).insert()
 
 		frappe.set_user(OFFICER)
 		self.assertEqual(
-			[kind.name for kind in systems.get_kinds_of_data(hosting.name)], [PREFIX + "Employees"]
+			[activity.name for activity in systems.get_processing_activities(hosting.name)],
+			[PREFIX + "Employees"],
 		)
 
 		frappe.set_user(OUTSIDER)
 		with self.assertRaises(frappe.PermissionError):
-			systems.get_kinds_of_data(hosting.name)
+			systems.get_processing_activities(hosting.name)

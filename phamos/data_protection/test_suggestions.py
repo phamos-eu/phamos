@@ -13,7 +13,7 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 
 from phamos.data_protection import suggestions
-from phamos.data_protection.doctype.data_protection_category.test_data_protection_category import (
+from phamos.data_protection.doctype.processing_activity.test_processing_activity import (
 	MANAGER,
 	OFFICER,
 	PREFIX,
@@ -25,7 +25,7 @@ from phamos.setup import data_protection_suggestions as ours
 test_ignore = ["User", "DocType"]
 
 SYSTEM = PREFIX + "Suggested System"
-KIND = PREFIX + "Suggested Kind"
+ACTIVITY = PREFIX + "Suggested Activity"
 
 
 def _content():
@@ -38,9 +38,9 @@ def _content():
 				"responsible": "Administrator",  # never read
 			}
 		],
-		"kinds_of_data": [
+		"processing_activities": [
 			{
-				"category_name": KIND,
+				"activity_name": ACTIVITY,
 				"purpose": "Testing",
 				"data_subjects": "Nobody",
 				"files_from_outside": 1,
@@ -69,7 +69,7 @@ class TestDataProtectionSuggestions(FrappeTestCase):
 		_user(MANAGER, "Data Protection Manager")
 		_user(OFFICER, "Data Protection Officer")
 		patcher = patch.object(
-			suggestions, "collect", lambda: (_content()["systems"], _content()["kinds_of_data"])
+			suggestions, "collect", lambda: (_content()["systems"], _content()["processing_activities"])
 		)
 		patcher.start()
 		self.addCleanup(patcher.stop)
@@ -80,89 +80,93 @@ class TestDataProtectionSuggestions(FrappeTestCase):
 
 	def test_the_manager_adds_the_suggestions_once(self):
 		frappe.set_user(MANAGER)
-		self.assertEqual(suggestions.preview(), {"systems": [SYSTEM], "kinds_of_data": [KIND]})
+		self.assertEqual(suggestions.preview(), {"systems": [SYSTEM], "processing_activities": [ACTIVITY]})
 
 		added = suggestions.add()
 		self.assertEqual(added["systems"], [SYSTEM])
-		self.assertEqual(added["kinds_of_data"], [KIND])
-		self.assertEqual(added["left_out"], {KIND: [PREFIX + "No Such DocType"]})
+		self.assertEqual(added["processing_activities"], [ACTIVITY])
+		self.assertEqual(added["left_out"], {ACTIVITY: [PREFIX + "No Such DocType"]})
 
-		kind = frappe.get_doc("Data Protection Category", KIND)
-		self.assertEqual(kind.purpose, "Testing")
-		self.assertEqual(kind.files_from_outside, 1)
-		self.assertEqual([row.document_type for row in kind.doctypes], ["User"])
-		self.assertEqual(kind.doctypes[0].personal_fields, "email")
-		self.assertEqual(kind.doctypes[0].note, "A note")
-		self.assertEqual([(row.system, row.what_it_gets) for row in kind.systems], [(SYSTEM, "Everything")])
+		activity = frappe.get_doc("Processing Activity", ACTIVITY)
+		self.assertEqual(activity.purpose, "Testing")
+		self.assertEqual(activity.files_from_outside, 1)
+		self.assertEqual([row.document_type for row in activity.doctypes], ["User"])
+		self.assertEqual(activity.doctypes[0].personal_fields, "email")
+		self.assertEqual(activity.doctypes[0].note, "A note")
+		self.assertEqual(
+			[(row.system, row.what_it_gets) for row in activity.systems], [(SYSTEM, "Everything")]
+		)
 		self.assertEqual(frappe.db.get_value("Data Protection System", SYSTEM, "operator"), "Somebody")
 
 		# The second click finds nothing to add, and changes nothing.
-		self.assertEqual(suggestions.preview(), {"systems": [], "kinds_of_data": []})
-		self.assertEqual(suggestions.add(), {"systems": [], "kinds_of_data": [], "left_out": {}})
+		self.assertEqual(suggestions.preview(), {"systems": [], "processing_activities": []})
+		self.assertEqual(suggestions.add(), {"systems": [], "processing_activities": [], "left_out": {}})
 
 	def test_a_suggestion_decides_nothing(self):
 		frappe.set_user(MANAGER)
 		suggestions.add()
 
-		kind = frappe.get_doc("Data Protection Category", KIND)
-		self.assertFalse(kind.legal_basis)
-		self.assertFalse(kind.responsible)
-		self.assertFalse(kind.doctypes[0].retention_period)
-		self.assertFalse(kind.doctypes[0].retention_unit)
-		self.assertFalse(kind.doctypes[0].at_the_end)
+		activity = frappe.get_doc("Processing Activity", ACTIVITY)
+		self.assertFalse(activity.legal_basis)
+		self.assertFalse(activity.responsible)
+		self.assertFalse(activity.doctypes[0].retention_period)
+		self.assertFalse(activity.doctypes[0].retention_unit)
+		self.assertFalse(activity.doctypes[0].at_the_end)
 		self.assertFalse(frappe.db.get_value("Data Protection System", SYSTEM, "responsible"))
-		# ... and the kind of data says so.
-		self.assertEqual(kind.open_points, "legal_basis\nperiods:1/1")
-		self.assertEqual(kind.open_count, 2)
+		# ... and the processing activity says so.
+		self.assertEqual(activity.open_points, "legal_basis\nperiods:1/1")
+		self.assertEqual(activity.open_count, 2)
 
 	def test_what_a_person_wrote_is_never_touched(self):
 		frappe.set_user(MANAGER)
 		frappe.get_doc(
-			{"doctype": "Data Protection Category", "category_name": KIND, "purpose": "Written by a person"}
+			{"doctype": "Processing Activity", "activity_name": ACTIVITY, "purpose": "Written by a person"}
 		).insert()
 
 		added = suggestions.add()
-		self.assertEqual(added["kinds_of_data"], [])
+		self.assertEqual(added["processing_activities"], [])
 		self.assertEqual(added["systems"], [SYSTEM])
 		self.assertEqual(
-			frappe.db.get_value("Data Protection Category", KIND, "purpose"), "Written by a person"
+			frappe.db.get_value("Processing Activity", ACTIVITY, "purpose"), "Written by a person"
 		)
 
 	def test_the_officer_cannot_add(self):
 		frappe.set_user(OFFICER)
-		self.assertEqual(suggestions.preview(), {"systems": [], "kinds_of_data": []})
+		self.assertEqual(suggestions.preview(), {"systems": [], "processing_activities": []})
 		self.assertRaises(frappe.PermissionError, suggestions.add)
 		self.assertFalse(frappe.db.exists("Data Protection System", SYSTEM))
 
 	def test_open_points_close_one_by_one(self):
 		frappe.set_user(MANAGER)
 		suggestions.add()
-		kind = frappe.get_doc("Data Protection Category", KIND)
+		activity = frappe.get_doc("Processing Activity", ACTIVITY)
 
-		kind.legal_basis = "Contract"
-		kind.doctypes[0].retention_period = 3
-		kind.doctypes[0].retention_unit = "Years"
-		kind.save()
+		activity.legal_basis = "Contract"
+		activity.doctypes[0].retention_period = 3
+		activity.doctypes[0].retention_unit = "Years"
+		activity.save()
 		# A period without what happens at the end is still open.
-		self.assertEqual(kind.open_points, "periods:1/1")
+		self.assertEqual(activity.open_points, "periods:1/1")
 
-		kind.doctypes[0].at_the_end = "Delete"
-		kind.save()
-		self.assertEqual(kind.open_points, "")
-		self.assertEqual(kind.open_count, 0)
+		activity.doctypes[0].at_the_end = "Delete"
+		activity.save()
+		self.assertEqual(activity.open_points, "")
+		self.assertEqual(activity.open_count, 0)
 
-		kind.set("systems", [])
-		kind.purpose = ""
-		kind.save()
-		self.assertEqual(kind.open_points, "purpose\nsystems")
+		activity.set("systems", [])
+		activity.purpose = ""
+		activity.save()
+		self.assertEqual(activity.open_points, "purpose\nsystems")
 
 
 class TestSuggestionsOfPhamos(FrappeTestCase):
 	"""The content that phamos suggests: its shape, not its wording."""
 
 	def test_the_hook_finds_our_suggestions(self):
-		systems, kinds = suggestions.collect()
-		self.assertIn("Prospects from the configurator", [kind["category_name"] for kind in kinds])
+		systems, activities = suggestions.collect()
+		self.assertIn(
+			"Answering configurator requests", [activity["activity_name"] for activity in activities]
+		)
 		self.assertIn("ERPNext on Frappe Cloud", [system["system_name"] for system in systems])
 
 	def test_nothing_in_them_is_a_decision(self):
@@ -174,22 +178,24 @@ class TestSuggestionsOfPhamos(FrappeTestCase):
 			"retention_unit",
 		}
 		decisions |= {"counted_from", "counted_from_detail", "at_the_end"}
-		for kind in ours.KINDS_OF_DATA:
-			self.assertFalse(decisions & set(kind), kind["category_name"])
-			for row in kind["doctypes"]:
-				self.assertFalse(decisions & set(row), f"{kind['category_name']}: {row['document_type']}")
+		for activity in ours.PROCESSING_ACTIVITIES:
+			self.assertFalse(decisions & set(activity), activity["activity_name"])
+			for row in activity["doctypes"]:
+				self.assertFalse(decisions & set(row), f"{activity['activity_name']}: {row['document_type']}")
 		for system in ours.SYSTEMS:
 			self.assertFalse(decisions & set(system), system["system_name"])
 
 	def test_they_fit_together(self):
-		kinds = [kind["category_name"] for kind in ours.KINDS_OF_DATA]
+		activities = [activity["activity_name"] for activity in ours.PROCESSING_ACTIVITIES]
 		systems = [system["system_name"] for system in ours.SYSTEMS]
-		self.assertEqual(len(kinds), len(set(kinds)))
+		self.assertEqual(len(activities), len(set(activities)))
 		self.assertEqual(len(systems), len(set(systems)))
-		self.assertTrue(12 <= len(kinds) <= 15, len(kinds))
-		for kind in ours.KINDS_OF_DATA:
-			doctypes = [row["document_type"] for row in kind["doctypes"]]
-			self.assertEqual(len(doctypes), len(set(doctypes)), kind["category_name"])
-			self.assertTrue(kind.get("purpose") and kind.get("data_subjects"), kind["category_name"])
-			for row in kind["systems"]:
-				self.assertIn(row["system"], systems, kind["category_name"])
+		self.assertTrue(12 <= len(activities) <= 15, len(activities))
+		for activity in ours.PROCESSING_ACTIVITIES:
+			doctypes = [row["document_type"] for row in activity["doctypes"]]
+			self.assertEqual(len(doctypes), len(set(doctypes)), activity["activity_name"])
+			self.assertTrue(
+				activity.get("purpose") and activity.get("data_subjects"), activity["activity_name"]
+			)
+			for row in activity["systems"]:
+				self.assertIn(row["system"], systems, activity["activity_name"])

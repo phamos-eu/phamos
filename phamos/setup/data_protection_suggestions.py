@@ -77,9 +77,14 @@ def _to(system, what_it_gets):
 	return {"system": system, "what_it_gets": what_it_gets}
 
 
-KINDS_OF_DATA = [
+def _files(note):
+	"""The files of an activity. Files are a place, not a purpose, so each activity that takes them names them."""
+	return _row("File", ["file_name", "file_url", "attached_to_doctype", "attached_to_name"], note)
+
+
+PROCESSING_ACTIVITIES = [
 	{
-		"category_name": "Prospects from the configurator",
+		"activity_name": "Answering configurator requests",
 		"purpose": "Answer a configuration that was sent to us, prepare an offer and ask the follow-up questions the prospect agreed to.",
 		"data_subjects": "People who fill in the ERPNext configurator: prospects and their contact persons.",
 		"doctypes": [
@@ -128,13 +133,13 @@ KINDS_OF_DATA = [
 					"phamos_contact_consent",
 					"phamos_contact_consent_on",
 				],
-				'The consent to follow-up questions is recorded here. Lead is also in "Leads and contacts from sales and marketing".',
+				'The consent to follow-up questions is recorded here. Lead is also in "Winning new customers".',
 			),
 		],
 		"systems": [HOSTING, _to("Mistral", "To check: whether answers are sent to it.")],
 	},
 	{
-		"category_name": "Leads and contacts from sales and marketing",
+		"activity_name": "Winning new customers",
 		"purpose": "Win new customers: know who asked for what, and stay in touch.",
 		"data_subjects": "Leads and contact persons at companies that are not customers yet.",
 		"doctypes": [
@@ -207,7 +212,7 @@ KINDS_OF_DATA = [
 		"systems": [HOSTING, _to(MAIL, "The emails we exchange with leads.")],
 	},
 	{
-		"category_name": "Customers' contact persons",
+		"activity_name": "Working with customers",
 		"purpose": "Deliver our services and stay in contact with the people we work with at the customer.",
 		"data_subjects": "Contact persons at customers.",
 		"doctypes": [
@@ -265,7 +270,7 @@ KINDS_OF_DATA = [
 		],
 	},
 	{
-		"category_name": "Support tickets",
+		"activity_name": "Customer support",
 		"files_from_outside": 1,
 		"purpose": "Solve problems that customers report in their systems.",
 		"data_subjects": "The people who report a problem, and the people whose data shows in screenshots and examples from the customer's system.",
@@ -286,6 +291,7 @@ KINDS_OF_DATA = [
 				],
 				'Screenshots can show data from the customer\'s system. Open question for the data protection officer: do we act for the customer there? Then tick "Processed for a Customer".',
 			),
+			_files("Screenshots and files attached to a ticket."),
 		],
 		"systems": [
 			HOSTING,
@@ -295,7 +301,7 @@ KINDS_OF_DATA = [
 		],
 	},
 	{
-		"category_name": "Employees",
+		"activity_name": "Personnel administration",
 		"special_categories": 1,
 		"purpose": "Employ people: contracts, working time, leave and expenses.",
 		"data_subjects": "Employees, former employees and the people they name for emergencies.",
@@ -376,7 +382,7 @@ KINDS_OF_DATA = [
 		],
 	},
 	{
-		"category_name": "Payroll",
+		"activity_name": "Payroll",
 		"purpose": "Pay salaries and keep the payroll records.",
 		"data_subjects": "Employees and former employees.",
 		"doctypes": [
@@ -406,7 +412,7 @@ KINDS_OF_DATA = [
 		],
 	},
 	{
-		"category_name": "Applicants",
+		"activity_name": "Application procedure",
 		"files_from_outside": 1,
 		"purpose": "Fill open positions: read applications, hold interviews, make offers.",
 		"data_subjects": "People who apply for a job.",
@@ -439,11 +445,12 @@ KINDS_OF_DATA = [
 				"Interview Feedback",
 				["job_applicant", "interviewer", "result", "feedback", "skill_assessment.rating"],
 			),
+			_files("The CV and other files of an application."),
 		],
 		"systems": [HOSTING, _to(MAIL, "Applications that arrive by email, with the CV.")],
 	},
 	{
-		"category_name": "Event attendees",
+		"activity_name": "Running events",
 		"purpose": "Run our events: registration, tickets, check-in and the list of attendees.",
 		"data_subjects": "People who register for an event, and the buyers of their tickets.",
 		"doctypes": [
@@ -492,8 +499,8 @@ KINDS_OF_DATA = [
 		"systems": [HOSTING, _to(MAIL, "Confirmations and tickets sent by email.")],
 	},
 	{
-		"category_name": "Website forms and requests",
-		"purpose": "Take what people send us through the website: requests for a copy of their data and requests to delete it.",
+		"activity_name": "Answering requests about personal data",
+		"purpose": "Answer people who ask for a copy of their data or want it deleted.",
 		"data_subjects": "Visitors of the website and people with a login.",
 		"doctypes": [
 			_row("Personal Data Download Request", ["user", "user_name"]),
@@ -502,7 +509,7 @@ KINDS_OF_DATA = [
 		"systems": [HOSTING],
 	},
 	{
-		"category_name": "Chat",
+		"activity_name": "Internal communication",
 		"files_from_outside": 1,
 		"purpose": "Talk to each other at work: channels, direct messages and the chats in the cockpits and on the ophice map.",
 		"data_subjects": "Everyone who writes in a chat or is named in one: the team, and guests where they are let in.",
@@ -518,11 +525,12 @@ KINDS_OF_DATA = [
 			),
 			_row("Ophice Chat Batch", ["participants.user", "events.user", "events.at"]),
 			_row("Ophice Encounter", ["user_a", "user_b", "opened_at", "jitsi_room"]),
+			_files("Files sent in a chat."),
 		],
 		"systems": [HOSTING, _to("Mattermost", "To check: whether messages still live there.")],
 	},
 	{
-		"category_name": "Emails and calendar",
+		"activity_name": "Correspondence and appointments",
 		"files_from_outside": 1,
 		"purpose": "Write and receive emails, keep them next to the lead, customer, project or ticket they belong to, and plan appointments.",
 		"data_subjects": "Everyone who writes to us or is written to, and everyone invited to an appointment.",
@@ -549,6 +557,7 @@ KINDS_OF_DATA = [
 			_row(
 				"Mailcow DAV Password", ["user", "shares.shared_with"], "The access to a person's calendars."
 			),
+			_files("Files that arrive with an email. Nobody looks at them after that today."),
 		],
 		"systems": [
 			HOSTING,
@@ -556,21 +565,7 @@ KINDS_OF_DATA = [
 		],
 	},
 	{
-		"category_name": "Files and attachments",
-		"files_from_outside": 1,
-		"purpose": "Keep the files that belong to a record next to it.",
-		"data_subjects": "Everyone named or shown in a file.",
-		"doctypes": [
-			_row(
-				"File",
-				["file_name", "file_url", "attached_to_doctype", "attached_to_name"],
-				"Files arrive by email, through web forms and by upload. Nobody looks at them after that today.",
-			),
-		],
-		"systems": [HOSTING],
-	},
-	{
-		"category_name": "System users and logins",
+		"activity_name": "Access and IT security",
 		"purpose": "Give people access to the system and see who did what, for security.",
 		"data_subjects": "Everyone with a login: employees, and customers and partners with portal access.",
 		"doctypes": [
@@ -615,7 +610,7 @@ KINDS_OF_DATA = [
 		"systems": [HOSTING],
 	},
 	{
-		"category_name": "Newsletter readers",
+		"activity_name": "Newsletter",
 		"purpose": "Send our newsletter to people who asked for it.",
 		"data_subjects": "Readers of the newsletter.",
 		"doctypes": [
@@ -629,7 +624,7 @@ KINDS_OF_DATA = [
 		"systems": [HOSTING, _to(MAIL, "The email addresses, when a newsletter is sent.")],
 	},
 	{
-		"category_name": "Invoices and accounting records",
+		"activity_name": "Invoicing and bookkeeping",
 		"purpose": "Write invoices, book payments and keep the books.",
 		"data_subjects": "Contact persons named on invoices and payments of customers and suppliers.",
 		"doctypes": [
@@ -675,4 +670,4 @@ KINDS_OF_DATA = [
 
 def suggestions():
 	"""For the hook ``data_protection_suggestions``."""
-	return {"systems": SYSTEMS, "kinds_of_data": KINDS_OF_DATA}
+	return {"systems": SYSTEMS, "processing_activities": PROCESSING_ACTIVITIES}
