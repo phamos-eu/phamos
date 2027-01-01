@@ -15,14 +15,43 @@ frappe.ui.form.on("Data Protection Category", {
 	},
 
 	refresh(frm) {
-		// A period that is still open is stored as 0. "0" would read as "keep for no time", so the table shows nothing.
+		// A period that is still open is stored as 0. "0" would read as "keep for no time", so the table says "open".
 		frm.fields_dict.doctypes.grid.update_docfield_property(
 			"retention_period",
 			"formatter",
-			(value, df, options, doc) => (cint(value) ? frappe.form.formatters.Int(value, df, options, doc) : "")
+			(value, df, options, doc) =>
+				cint(value)
+					? frappe.form.formatters.Int(value, df, options, doc)
+					: `<span class="text-muted">${__("open")}</span>`
 		);
+		show_open_points(frm);
 	},
 });
+
+// What the kind of data still lacks, as one line on top of the form (#2539). The server stores the points as keys.
+function show_open_points(frm) {
+	const points = frm.is_new() ? [] : (frm.doc.open_points || "").split("\n").filter(Boolean);
+	frm.set_intro("");
+	if (points.length) {
+		frm.set_intro(__("Still open: {0}", [points.map(open_point_label).join(", ")]), "orange");
+	}
+}
+
+function open_point_label(point) {
+	const [key, detail] = point.split(":");
+	if (key === "periods") {
+		const [open, all] = (detail || "").split("/");
+		return __("the period or what happens at the end for {0} of {1} doctypes", [open, all]);
+	}
+	return (
+		{
+			purpose: __("the purpose"),
+			legal_basis: __("the legal basis"),
+			doctypes: __("the doctypes"),
+			systems: __("the systems and receivers"),
+		}[key] || key
+	);
+}
 
 frappe.ui.form.on("Data Protection Category DocType", {
 	form_render(frm, cdt, cdn) {

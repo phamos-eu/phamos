@@ -5882,3 +5882,20 @@ How many people will work in the system?,Wie viele Personen werden mit dem Syste
 Number of Users,Anzahl Benutzer
 Number of users,Anzahl Benutzer
 How many people will work in the system. Empty if you don't know yet.,"Wie viele Personen mit dem System arbeiten werden. Leer, wenn Sie es noch nicht wissen."
+Open Points,Offene Punkte
+Open Point Keys,Schlüssel der offenen Punkte
+"How many of these are still missing: purpose, legal basis, doctypes, periods, systems. The line at the top of the form names them.","Wie viele davon noch fehlen: Zweck, Rechtsgrundlage, Doctypes, Fristen, Systeme. Die Zeile oben im Formular nennt sie."
+open,offen
+Add Suggestions,Vorschläge hinzufügen
+These are added as drafts. What already exists under the same name stays as it is.,"Diese werden als Entwürfe hinzugefügt. Was es unter demselben Namen schon gibt, bleibt, wie es ist."
+"Legal bases and periods stay empty. They are for you to decide, and each draft shows them as open.","Rechtsgrundlagen und Fristen bleiben leer. Darüber entscheiden Sie, und jeder Entwurf zeigt sie als offen."
+Added: {0} kinds of data and {1} systems.,Hinzugefügt: {0} Datenarten und {1} Systeme.
+"{0}: left out, because this site does not have them: {1}","{0}: ausgelassen, weil es sie in diesem System nicht gibt: {1}"
+Still open: {0},Noch offen: {0}
+the period or what happens at the end for {0} of {1} doctypes,die Frist oder was am Ende geschieht bei {0} von {1} Doctypes
+the purpose,der Zweck
+the legal basis,die Rechtsgrundlage
+the doctypes,die Doctypes
+the systems and receivers,die Systeme und Empfänger
+Added as a suggestion. It is a draft: check it before you rely on it.,"Als Vorschlag hinzugefügt. Das ist ein Entwurf: bitte prüfen, bevor Sie sich darauf verlassen."
+Nothing Open,Nichts offen
