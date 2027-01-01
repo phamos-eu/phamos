@@ -5,7 +5,7 @@
 			<thead>
 				<tr class="text-left text-xs text-ink-gray-5">
 					<th scope="col" class="px-4 py-1.5 font-normal">{{ __("Milestone") }}</th>
-					<th scope="col" class="w-44 px-2 py-1.5 font-normal">{{ __("Start – due") }}</th>
+					<th scope="col" class="w-56 px-2 py-1.5 font-normal">{{ __("Start – due") }}</th>
 					<th scope="col" class="w-20 px-2 py-1.5 text-right font-normal">{{ __("Open") }}</th>
 					<th scope="col" class="w-20 px-2 py-1.5 text-right font-normal">{{ __("Closed") }}</th>
 					<th scope="col" class="w-40 px-4 py-1.5 font-normal">{{ __("Issues closed") }}</th>
@@ -27,7 +27,7 @@
 							>{{ __("Internal") }}</span
 						>
 					</td>
-					<td class="px-2 py-2 tabular-nums" :class="isLate(m) ? 'text-ink-red-4' : 'text-ink-gray-7'" :title="isLate(m) ? __('Past its due date') : undefined">
+					<td class="whitespace-nowrap px-2 py-2 tabular-nums" :class="isLate(m) ? 'text-ink-red-4' : 'text-ink-gray-7'" :title="isLate(m) ? __('Past its due date') : undefined">
 						{{ dates(m) }}
 					</td>
 					<td class="px-2 py-2 text-right tabular-nums text-ink-gray-8">{{ m.open }}</td>
