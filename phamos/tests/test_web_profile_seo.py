@@ -77,6 +77,12 @@ class TestWebProfileSeo(FrappeTestCase):
 		self._set_share_image(SHARE_IMAGE)
 		self.assertEqual(_seo().metatags["image"], get_url(SHARE_IMAGE))
 
+	def test_an_image_name_with_spaces_gives_a_valid_url(self):
+		self._set_share_image("/files/wp test bänner.png")
+		self.assertEqual(_seo().metatags["image"], get_url("/files/wp%20test%20b%C3%A4nner.png"))
+		# already quoted: not quoted twice
+		self.assertEqual(_seo(image="/files/a%20b.png").metatags["image"], get_url("/files/a%20b.png"))
+
 	def test_a_page_with_its_own_image_keeps_it(self):
 		self._set_share_image(SHARE_IMAGE)
 		self.assertEqual(_seo(image=OWN_IMAGE).metatags["image"], get_url(OWN_IMAGE))

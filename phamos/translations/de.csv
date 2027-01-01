@@ -5968,3 +5968,6 @@ Where,Wo
 Technical and Organisational Measures,Technische und organisatorische Maßnahmen
 Not part of this register yet.,Noch nicht Teil dieses Verzeichnisses.
 This kind of data was changed in the meantime. Reload it and check it again.,Diese Datenart wurde inzwischen geändert. Bitte neu laden und noch einmal prüfen.
+No GitLab Project is linked to Implementation {0}. Ask a System Manager to link one.,Mit der Implementierung {0} ist kein GitLab-Projekt verknüpft. Bitten Sie einen System Manager darum.
+"Project path (e.g. phamos/phamos) or numeric ID, for the connection test and for test results. New GitLab issues go to the GitLab Project linked to the Issue's Implementation.","Projektpfad (z. B. phamos/phamos) oder numerische ID, für den Verbindungstest und für Testergebnisse. Neue GitLab-Issues kommen in das GitLab-Projekt, das mit der Implementierung der Anfrage verknüpft ist."
+At most {0} months at a time.,Höchstens {0} Monate auf einmal.

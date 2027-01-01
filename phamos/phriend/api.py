@@ -945,12 +945,16 @@ def _gitlab_target(doc, gitlab_project=None):
 		)
 	projects = _gitlab_projects_of(implementation)
 	if not projects:
-		frappe.throw(
-			_("No GitLab Project is linked to Implementation {0}. Link one in {1} first.").format(
+		if frappe.has_permission("GitLab Project", "write"):
+			message = _("No GitLab Project is linked to Implementation {0}. Link one in {1} first.").format(
 				escape_html(implementation), f'<a href="/app/gitlab-project">{_("GitLab Project")}</a>'
-			),
-			title=_("No GitLab Project"),
-		)
+			)
+		else:
+			# no link to a list this user may not open
+			message = _("No GitLab Project is linked to Implementation {0}. Ask a System Manager to link one.").format(
+				escape_html(implementation)
+			)
+		frappe.throw(message, title=_("No GitLab Project"))
 	if gitlab_project:
 		for project in projects:
 			if project.name == cstr(gitlab_project):
