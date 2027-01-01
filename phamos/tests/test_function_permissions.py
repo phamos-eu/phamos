@@ -13,6 +13,7 @@ from frappe.utils import add_days, today
 WEBSITE = "checks-website@example.com"
 STAFF = "checks-staff@example.com"  # no role that opens the records below
 MANAGER = "checks-manager@example.com"  # may read and change them
+ACCOUNTANT = "checks-accountant@example.com"  # may create a Purchase Invoice
 MANAGER_ROLES = ("System Manager", "Sales Manager", "Sales User", "Sales Master Manager", "Employee")
 
 IMPLEMENTATION = "phamos.phamos.doctype.implementation.implementation"
@@ -30,6 +31,7 @@ DASHBOARD = "phamos.gitlab_integration.page.gitlab_issue_dashboard.gitlab_issue_
 OKR = "phamos.okr_addon.doctype.okr.okr"
 OKR_DASHBOARD = "phamos.okr_addon.page.okr_dashboard.okr_dashboard"
 RAVEN = "phamos.custom_scripts.custom_python.raven_daily_thread"
+RECEIPT = "phamos.phamos.doctype.accounting_receipt"
 MATTERMOST = "phamos.custom_scripts.custom_python.mattermost_daily_thread"
 COCKPIT = "phamos.api.personal_cockpit"
 PROPOSALS = "phamos.mailcow_integration.hybrid_meeting.create_proposals_and_send_email"
@@ -85,6 +87,7 @@ class TestFunctionPermissions(FrappeTestCase):
 		_user(WEBSITE, [])
 		_user(STAFF, ["Projects User"])
 		_user(MANAGER, MANAGER_ROLES)
+		_user(ACCOUNTANT, ["Accounts User"])
 		_record("Customer", "Checks Customer", customer_name="Checks Customer")
 		_record("Implementation", "Checks Implementation", customer="Checks Customer", status="Active",
 			user_with_permission=MANAGER)
@@ -235,6 +238,49 @@ class TestFunctionPermissions(FrappeTestCase):
 		_record("GitLab Group", "Checks Group", title="Checks Group", group_id="1", customer="Checks Customer")
 		self.check(f"{GROUPS}.create_gitlab_project_for_implementation", f"{GROUPS}.create_gitlab_project",
 			implementation_name="Checks Implementation")
+
+	def test_gitlab_counts_of_a_customer(self):
+		_record("GitLab Group", "Checks Group", customer="Checks Customer")
+		_record("GitLab Project", "Checks GitLab Project", group="Checks Group")
+		_record("GitLab Issue", "Checks GitLab Issue", gitlab_project="Checks GitLab Project")
+		for method in ("get_gitlab_group_count", "get_gitlab_project_count", "get_gitlab_issue_count"):
+			self.assertEqual(self.check(f"phamos.api.{method}", customer="Checks Customer"), 1)
+
+	def test_receipt_from_an_issue(self):
+		"""Needs write permission on the Issue: it gets the link, and its files move to the receipt."""
+		method = f"{RECEIPT}.accounting_receipt.make_accounting_receipt"
+		_record("Issue", "Checks Issue", subject="Checks Issue")
+		frappe.share.add("Issue", "Checks Issue", MANAGER, read=1, notify=0)
+		for user in (WEBSITE, STAFF, MANAGER):
+			self.assert_refused(user, method, issue="Checks Issue")
+		frappe.set_user("Administrator")
+		frappe.share.add("Issue", "Checks Issue", MANAGER, read=1, write=1, notify=0)
+		# The link field was added to Issue in the Desk, a new site lacks it.
+		with patch.object(type(frappe.get_doc("Issue", "Checks Issue")), "db_set") as link:
+			receipt = self.assert_answers(MANAGER, method, issue="Checks Issue")
+		link.assert_called_once_with("accounting_receipt", receipt)
+
+	def test_invoice_from_a_receipt(self):
+		"""Needs write permission on the receipt and the right to create a Purchase Invoice."""
+		_record("Accounting Receipt", "Checks Receipt", title="Checks Receipt")
+		receipt = frappe.get_doc("Accounting Receipt", "Checks Receipt")
+		frappe.share.add("Accounting Receipt", "Checks Receipt", ACCOUNTANT, read=1, notify=0)
+		insert = "erpnext.accounts.doctype.purchase_invoice.purchase_invoice.PurchaseInvoice.insert"
+		with patch(insert, side_effect=Reached), patch(
+			"erpnext.accounts.doctype.purchase_invoice.purchase_invoice.PurchaseInvoice.set_missing_values"
+		):
+			# MANAGER may write the receipt, but not create the invoice
+			for user in (WEBSITE, STAFF, ACCOUNTANT, MANAGER):
+				frappe.set_user(user)
+				with self.subTest(user=user), self.assertRaises(frappe.PermissionError):
+					receipt.make_purchase_invoice()
+			frappe.set_user("Administrator")
+			frappe.share.add("Accounting Receipt", "Checks Receipt", ACCOUNTANT, read=1, write=1, notify=0)
+			frappe.set_user(ACCOUNTANT)
+			self.assertRaises(Reached, receipt.make_purchase_invoice)
+
+	def test_receipt_fields_for_the_extraction(self):
+		self.assertTrue(self.check(f"{RECEIPT}.data_extract.get_accounting_receipt_extraction_meta")["fields"])
 
 	def test_okr(self):
 		for method in ("get_measurable_summary_static", "get_child_kra_progress", "recalculate_measurable_progress"):

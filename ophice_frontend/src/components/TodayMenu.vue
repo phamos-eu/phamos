@@ -4,16 +4,9 @@
 		Personal Cockpit; planning, sorting and closing the day stay there. My timer is a menu of its
 		own above it, TimerMenu (PM, 2026-12-24): play on a ToDo opens the start form there.
 	-->
-	<FloatingMenu class="ophice-today" name="today" icon="check-square" :title="__('Today')" :size="size" :docked="docked" :on-card="onCard" @update:size="(next) => $emit('size', next)" @keydown="spacePresses" @click="letGo">
-		<template #default="{ open }">
-			<!-- A strip: how far I am. -->
-			<div v-if="!open" class="flex flex-col items-center" data-testid="today-strip">
-				<button type="button" class="ophice-today__tile" :title="__('Priorities')" data-testid="today-progress" @click="$emit('size', 'open')">
-					<FeatherIcon name="check-square" class="h-4 w-4" />
-					<span v-if="today.items.length" class="text-[11px] tabular-nums">{{ __("{0} of {1}", [doneCount, today.items.length]) }}</span>
-				</button>
-			</div>
-			<div v-else class="px-3 text-sm">
+	<FloatingMenu class="ophice-today" name="today" icon="check-square" :title="__('Today')" :size="size" :on-card="onCard" @update:size="(next) => $emit('size', next)" @keydown="spacePresses" @click="letGo">
+		<template #default>
+			<div class="px-3 text-sm">
 				<section :aria-label="__('Priorities')">
 					<div class="flex items-center gap-2 text-xs text-ink-gray-5">
 						<span class="flex-1 font-medium">{{ __("Priorities") }}</span>
@@ -165,9 +158,8 @@ import { letGo, spacePresses } from "../utils/cardKeys.js"
 import { belongsTo, matching, runningTodo, timerPreset, timeToday } from "../utils/today.js"
 
 defineProps({
-	/** "icon", "strip" or "open" */
+	/** "icon" or "open" */
 	size: { type: String, required: true },
-	docked: { type: Boolean, default: false },
 	onCard: { type: Function, default: () => {} },
 })
 // play: (preset) the timer's start form, filled in for a ToDo
@@ -323,18 +315,5 @@ onBeforeUnmount(() => {
 	.group:focus-within > .ophice-today__button--quiet {
 		opacity: 1;
 	}
-}
-.ophice-today__tile {
-	display: flex;
-	min-width: 2.75rem;
-	flex-direction: column;
-	align-items: center;
-	gap: 0.125rem;
-	border-radius: 0.5rem;
-	padding: 0.375rem 0.25rem;
-	color: var(--ink-gray-7);
-}
-.ophice-today__tile:hover {
-	background: var(--surface-gray-2);
 }
 </style>

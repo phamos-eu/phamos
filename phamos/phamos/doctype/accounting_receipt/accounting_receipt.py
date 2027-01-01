@@ -92,6 +92,8 @@ class AccountingReceipt(Document):
 		"""
 			Create a Purchase Invoice from Accounting Receipt
 		"""
+		self.check_permission("write")
+		frappe.has_permission("Purchase Invoice", "create", throw=True)
 		is_return = bool(self.is_return)
 
 		pi = frappe.new_doc("Purchase Invoice")
@@ -134,6 +136,7 @@ def make_accounting_receipt(issue):
 		Create an Accouting Receipt from an Issue
 	"""
 	issue_doc = frappe.get_doc("Issue",issue)
+	issue_doc.check_permission("write")
 	ar = frappe.new_doc("Accounting Receipt")
 	ar.posting_date = today()
 	ar.customer = issue_doc.customer

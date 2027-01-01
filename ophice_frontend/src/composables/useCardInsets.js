@@ -24,6 +24,12 @@ export function useCardInsets(viewSize) {
 		for (const [key, { el, side }] of cards) {
 			if (!el?.isConnected) continue
 			const rect = el.getBoundingClientRect()
+			// Hidden (the menus in a meeting): it covers nothing. Its rect is all zeros, which would
+			// read as a card from the left edge on.
+			if (rect.right <= rect.left || rect.bottom <= rect.top) {
+				delete coveredRight[key]
+				continue
+			}
 			list.push({ side, rect })
 			if (side === "right") coveredRight[key] = Math.max(0, viewSize().width - rect.left)
 			else delete coveredRight[key]

@@ -254,6 +254,7 @@ def get_extraction_schema_for_prompt():
 @frappe.whitelist()
 def get_accounting_receipt_extraction_meta():
 	"""API: Return extractable fields meta and key map for building Mistral prompts."""
+	frappe.has_permission(DOCTYPE, "read", throw=True)
 	return {
 		"fields": get_extractable_fields_meta(),
 		"key_map": get_extraction_key_map(),

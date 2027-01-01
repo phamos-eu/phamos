@@ -29,6 +29,17 @@ describe("useCardInsets (#2449)", () => {
 		expect(cards.coveredRight.sidebar).toBeUndefined()
 	})
 
+	it("a hidden card covers nothing (the menus in a meeting, #2559)", () => {
+		const cards = useCardInsets(() => ({ width: 1000, height: 800 }))
+		const menu = new FakeElement({ left: 924, right: 988, top: 12, bottom: 400 })
+		cards.track("menu", "right")(menu)
+		expect(cards.coveredRight.menu).toBe(76)
+		menu.rect = { left: 0, right: 0, top: 0, bottom: 0 }
+		cards.measure()
+		expect(cards.coveredRight.menu).toBeUndefined()
+		expect(cards.insets.right).toBe(0)
+	})
+
 	it("a card dragged onto the map covers no side any more, back in its place it does", () => {
 		const cards = useCardInsets(() => ({ width: 1000, height: 800 }))
 		const search = new FakeElement({ left: 12, right: 268, top: 12, bottom: 50 })

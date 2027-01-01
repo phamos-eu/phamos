@@ -1,6 +1,6 @@
 // The "Today" menu and the dialog on my own chip (#2488): what they say, without Vue.
 
-/** "00:42:13" as "0:42", "+01:05:12" as "+1:05": the strip and the folded menu have little room. */
+/** "00:42:13" as "0:42", "+01:05:12" as "+1:05": the folded menu has little room. */
 export function shortClock(text) {
 	const match = /^(\+?)(\d+):(\d{2}):\d{2}$/.exec(text || "")
 	return match ? `${match[1]}${Number(match[2])}:${match[3]}` : text || ""

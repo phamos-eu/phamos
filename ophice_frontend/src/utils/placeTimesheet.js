@@ -2,8 +2,8 @@
 // and the project I last started a timer with in an area.
 import { contains } from "./ophiceShapes.js"
 
-// Nobody works in these: everyone arrives in the start area, and Phriend stands in the other.
-const NOT_MINE = ["Start", "Phriend"]
+// Nobody works in these: everyone arrives in the start area.
+const NOT_MINE = ["Start"]
 const MOST_AREAS = 50
 
 /**
