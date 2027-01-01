@@ -5,13 +5,15 @@
 
 configurator.html is the built configurator_frontend SPA. While guests are off (Configurator
 Settings), visitors without a sales or implementation role get a short "coming soon" page with the
-website's contact dialog instead. Answers stay in the browser; nothing is written here.
+website's contact dialog instead. Answers stay in the browser; nothing is written here. With the step log on
+(phamos.configurator.steps), the page reports which stages it leaves.
 """
 
 import frappe
 from frappe import _
 
 from phamos.configurator.catalog import is_staff
+from phamos.configurator.steps import step_log_enabled
 from phamos.configurator.submit import is_sales_or_staff
 from phamos.configurator.web import guests_enabled, has_access
 from phamos.hooks import CONFIGURATOR_ROUTES
@@ -64,6 +66,8 @@ def get_context(context):
 			"can_send": guests_enabled() or logged_in,
 			# Staff mode (#2248): describe an Implementation, Lead or Opportunity.
 			"can_describe": is_sales_or_staff(),
+			# Whether the page reports the stages it leaves (#2543).
+			"step_log": step_log_enabled(),
 			"routes": {code: f"/{route}" for code, route in CONFIGURATOR_ROUTES.items()},
 			# Follow-up questions (#1787): the row and its token from the mail's link, and what the link asked for.
 			"followup": followup,

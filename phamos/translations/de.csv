@@ -4088,7 +4088,7 @@ User training,Anwenderschulung
 Configure your implementation,Konfigurieren Sie Ihre Implementierung
 "Choose the modules and apps you need, how far each should go, and how you want to run it. It takes about 10 minutes.","Wählen Sie die Module und Apps, die Sie brauchen, wie weit jedes gehen soll und wie Sie das System betreiben möchten. Das dauert etwa 10 Minuten."
 "Choose the modules and apps you need, how far each should go, and how you want to run it.","Wählen Sie die Module und Apps, die Sie brauchen, wie weit jedes gehen soll und wie Sie das System betreiben möchten."
-"Nothing is sent to us until you choose to. Your answers stay in this browser, and you can download them at any time.","Nichts wird an uns gesendet, bevor Sie es möchten. Ihre Antworten bleiben in diesem Browser, und Sie können sie jederzeit herunterladen."
+"Your answers stay in this browser until you choose to send them to us, and you can download them at any time.","Ihre Antworten bleiben in diesem Browser, bis Sie sie an uns senden möchten, und Sie können sie jederzeit herunterladen."
 Pick up where you left off,"Dort weitermachen, wo Sie aufgehört haben"
 Continue from a file,Aus Datei fortsetzen
 "Keyboard: 1–9 choose, Enter continues, ← goes back, S skips, ? shows the step's introduction again.","Tastatur: 1–9 wählen, Enter geht weiter, ← geht zurück, S überspringt, ? zeigt die Erklärung des Schritts erneut."
@@ -5798,3 +5798,18 @@ Could not load the burn-up,Burn-up konnte nicht geladen werden
 This chapter does not belong to the implementation.,Dieses Kapitel gehört nicht zur Implementierung.
 The burn-up shows all issues of a chapter and the closed ones over time. An issue counts from the day it came into the chapter; a reopened issue counts as open for its whole past. The milestones are those the chapter has today.,"Der Burn-up zeigt alle Issues eines Kapitels und die geschlossenen im Zeitverlauf. Ein Issue zählt ab dem Tag, an dem es ins Kapitel kam; ein wieder geöffnetes Issue zählt rückwirkend als offen. Es gelten die Meilensteine, die das Kapitel heute hat."
 to chapter {0},in Kapitel {0}
+Configurator Step,Konfigurator-Schritt
+Step Log Enabled,Schrittprotokoll eingeschaltet
+"Stores which stages visitors reach and how long they take, without anything that names them. Switch it on once the privacy questions are answered. Log Settings deletes old rows.","Speichert, welche Abschnitte Besucher erreichen und wie lange sie brauchen, ohne etwas, das sie erkennbar macht. Erst einschalten, wenn die Datenschutzfragen beantwortet sind. Alte Zeilen löschen die Protokolleinstellungen."
+Session Code,Sitzungscode
+Staff Run,Lauf von Mitarbeitenden
+Configurator Stage,Konfigurator-Abschnitt
+Seconds,Sekunden
+Continued,Weitergegangen
+Left the Page,Seite verlassen
+Went Back,Zurückgegangen
+"Only the day is stored, not the time of day: next to the time of a Lead it could show who the visitor was.","Gespeichert wird nur der Tag, nicht die Uhrzeit: Neben der Uhrzeit eines Leads könnte sie zeigen, wer die Person war."
+Random code of one open page. It is not kept in the browser: a reload starts a new one.,Zufälliger Code einer geöffneten Seite. Er wird nicht im Browser gespeichert: Neu laden erzeugt einen neuen.
+The person was logged in. Who it was is not stored.,"Die Person war angemeldet. Wer es war, wird nicht gespeichert."
+"How the stage ended: on to a later stage, back to an earlier one, page closed or reloaded, or answers sent to phamos.","Wie der Abschnitt endete: weiter zu einem späteren, zurück zu einem früheren, Seite geschlossen oder neu geladen, oder Antworten an phamos gesendet."
+"Time in the stage while the page was visible, one hour at most.","Zeit im Abschnitt, während die Seite sichtbar war, höchstens eine Stunde."

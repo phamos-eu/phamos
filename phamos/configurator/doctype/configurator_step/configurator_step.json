@@ -1,0 +1,136 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2027-01-01 18:00:00.000000",
+ "description": "A stage of the configurator one visitor left, without anything that names the visitor (#2543). Written by the page; Log Settings deletes old rows.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "stage",
+  "outcome",
+  "seconds",
+  "language",
+  "column_break_1",
+  "session_code",
+  "staff",
+  "day"
+ ],
+ "fields": [
+  {
+   "fieldname": "stage",
+   "fieldtype": "Select",
+   "in_list_view": 0,
+   "in_standard_filter": 1,
+   "label": "Configurator Stage",
+   "options": "Start\nModules\nAdd-ons and apps\nHosting and support\nDates and priorities\nWhat is special\nSummary",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "outcome",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Outcome",
+   "options": "Continued\nWent Back\nLeft the Page\nSent",
+   "read_only": 1,
+   "reqd": 1,
+   "description": "How the stage ended: on to a later stage, back to an earlier one, page closed or reloaded, or answers sent to phamos."
+  },
+  {
+   "fieldname": "seconds",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Seconds",
+   "read_only": 1,
+   "non_negative": 1,
+   "description": "Time in the stage while the page was visible, one hour at most."
+  },
+  {
+   "fieldname": "language",
+   "fieldtype": "Select",
+   "in_standard_filter": 1,
+   "label": "Language",
+   "options": "de\nen",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "session_code",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Session Code",
+   "read_only": 1,
+   "reqd": 1,
+   "search_index": 1,
+   "description": "Random code of one open page. It is not kept in the browser: a reload starts a new one."
+  },
+  {
+   "default": "0",
+   "fieldname": "staff",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Staff Run",
+   "read_only": 1,
+   "description": "The person was logged in. Who it was is not stored."
+  },
+  {
+   "fieldname": "day",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Day",
+   "read_only": 1,
+   "reqd": 1,
+   "search_index": 1,
+   "description": "Only the day is stored, not the time of day: next to the time of a Lead it could show who the visitor was."
+  }
+ ],
+ "in_create": 1,
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2027-01-01 18:10:00.000000",
+ "modified_by": "Administrator",
+ "module": "Configurator",
+ "name": "Configurator Step",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "email": 0,
+   "export": 1,
+   "print": 0,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 0,
+   "delete": 1
+  },
+  {
+   "email": 0,
+   "export": 1,
+   "print": 0,
+   "read": 1,
+   "report": 1,
+   "role": "Sales Manager",
+   "share": 0
+  },
+  {
+   "email": 0,
+   "export": 1,
+   "print": 0,
+   "read": 1,
+   "report": 1,
+   "role": "Sales User",
+   "share": 0
+  }
+ ],
+ "sort_field": "session_code",
+ "sort_order": "ASC",
+ "states": [],
+ "track_changes": 0,
+ "title_field": "stage"
+}
