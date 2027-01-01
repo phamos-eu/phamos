@@ -224,7 +224,7 @@ class ImplementationChapter(Document):
 		for row in self.get("gitlab_milestones", []):
 			if flt(row.estimate_from) > flt(row.estimate_to):
 				frappe.throw(
-					frappe._("GitLab Milestone {0}: Estimate To must not be lower than Estimate From.").format(
+					frappe._("GitLab Milestone {0}: To (h) must not be lower than From (h).").format(
 						_milestone_title(row.gitlab_milestone)
 					)
 				)
