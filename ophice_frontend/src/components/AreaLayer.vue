@@ -19,7 +19,6 @@
 				'area--lifted': gesture?.area?.name === area.name && draft,
 				'area--start': area.kind === 'Start',
 				'area--guests': area.kind === 'Guest' || area.kind === 'Customer meeting',
-				'area--phriend': area.kind === 'Phriend',
 				'area--ellipse': shapeOf(area) === 'Ellipse',
 				'area--polygon': shapeOf(area) === 'Polygon',
 				'area--closed': area.closed,
@@ -39,14 +38,8 @@
 				<polygon :points="svgPoints(area)" vector-effect="non-scaling-stroke" />
 			</svg>
 			<div :style="contentStyle(area)">
-			<!-- Phriend's place (#2053): the ball itself stands on it (Ophice.vue); while editing, a
-				 dashed frame to move it by. The anchor in the middle tells Ophice where to pin the ball. -->
 			<!-- Closed to me (#2442): outline, name and a lock; nothing of what is inside. -->
 			<FeatherIcon v-if="area.closed" name="lock" class="area__start-icon" data-testid="area-closed-icon" />
-			<template v-else-if="area.kind === 'Phriend'">
-				<span class="area__phriend-anchor" data-phriend-anchor />
-				<span v-if="editing" class="area__title truncate">{{ __("Phriend") }}</span>
-			</template>
 			<!-- The start space (#2072): where people are beamed in; no meeting, so no Jitsi logo. -->
 			<FeatherIcon v-else-if="area.kind === 'Start'" name="log-in" class="area__start-icon" />
 			<!-- A cockpit space (#2076): the cockpit's app icon -->
@@ -73,7 +66,6 @@
 			/>
 			<span v-else class="area__logo-text">Jitsi</span>
 			<span
-				v-if="area.kind !== 'Phriend'"
 				class="area__title truncate"
 				:title="area.enter_label ? __('Who may enter: {0}', [area.enter_label]) : undefined"
 				data-testid="area-title"
@@ -542,27 +534,6 @@ function cancel() {
 </script>
 
 <style scoped>
-/* Phriend's place: invisible on the map (Phriend itself stands there), a dashed frame while
-   editing. The anchor is one tile in the middle; Ophice pins the ball onto it. */
-.area--phriend {
-	background: transparent;
-	border-color: transparent;
-	box-shadow: none;
-	overflow: visible;
-}
-.area--phriend.area--editing {
-	border: 2px dashed rgba(255, 255, 255, 0.9);
-	background: rgba(0, 0, 0, 0.15);
-}
-.area__phriend-anchor {
-	position: absolute;
-	left: 50%;
-	top: 50%;
-	width: var(--tile-px, 24px);
-	height: var(--tile-px, 24px);
-	transform: translate(-50%, -50%);
-	pointer-events: none;
-}
 /* Clearly visible on any map (PM: "a little more solid"), each area in its own random color
    (--area-h, a hue; PM 2026-11-22): a solid tint, a firm edge with a light inner line, and
    the white Jitsi watermark with a dark halo. Saturation and lightness stay fixed so the

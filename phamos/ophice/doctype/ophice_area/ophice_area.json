@@ -45,12 +45,12 @@
   },
   {
    "default": "Meeting",
-   "description": "Meeting: whoever stops inside joins its meeting and chat. Start: where chips are beamed in when people come in (#2072); only one. Guest: where external guests arrive and stay (#2080); only one. Customer meeting: where employees meet guests they invited (#2080). Cockpit: stopping inside opens its cockpit (#2076); a meeting is optional. Phriend: where Phriend stands on the map (only one).",
+   "description": "Meeting: whoever stops inside joins its meeting and chat. Start: where chips are beamed in when people come in (#2072); only one. Guest: where external guests arrive and stay (#2080); only one. Customer meeting: where employees meet guests they invited (#2080). Cockpit: stopping inside opens its cockpit (#2076); a meeting is optional.",
    "fieldname": "kind",
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Kind",
-   "options": "Meeting\nStart\nGuest\nCustomer meeting\nCockpit\nPhriend"
+   "options": "Meeting\nStart\nGuest\nCustomer meeting\nCockpit"
   },
   {
    "depends_on": "eval:doc.kind == 'Cockpit'",
@@ -67,8 +67,8 @@
    "in_list_view": 1,
    "label": "Meeting URL",
    "reqd": 0,
-   "mandatory_depends_on": "eval:!['Start', 'Cockpit', 'Phriend'].includes(doc.kind)",
-   "depends_on": "eval:!['Start', 'Phriend'].includes(doc.kind)"
+   "mandatory_depends_on": "eval:!['Start', 'Cockpit'].includes(doc.kind)",
+   "depends_on": "eval:doc.kind != 'Start'"
   },
   {
    "fieldname": "column_break_main",
@@ -188,7 +188,7 @@
    "fieldname": "section_jitsi",
    "fieldtype": "Section Break",
    "label": "Jitsi",
-   "depends_on": "eval:!['Start', 'Phriend'].includes(doc.kind)"
+   "depends_on": "eval:doc.kind != 'Start'"
   },
   {
    "description": "From the meeting URL.",
