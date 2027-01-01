@@ -44,7 +44,11 @@ def get_message():
 
 
 def get_data(filters):
-	sessions = get_sessions(filters)
+	return get_rows(get_sessions(filters))
+
+
+def get_rows(sessions):
+	"""One row per stage, then the sessions that sent their answers."""
 	rows = []
 	for index, stage in enumerate(STAGES.values()):
 		started = [s for s in sessions if index in s.seconds or index == s.unlogged]

@@ -15,7 +15,7 @@ import { __ } from "@spa/utils/i18n.js"
 
 const route = useRoute()
 
-const LEAD_ROUTES = ["Leads", "LeadsOverview", "LeadsFollowUps", "LeadDetail"]
+const LEAD_ROUTES = ["Leads", "LeadsOverview", "LeadsFollowUps", "LeadDetail", "ConfiguratorFunnel"]
 
 const NAV_ITEMS = [
 	{
@@ -31,6 +31,7 @@ const NAV_ITEMS = [
 				icon: "phone-call",
 				match: ["LeadsFollowUps", "LeadDetail"],
 			},
+			{ name: "ConfiguratorFunnel", label: "Configurator", icon: "filter", match: ["ConfiguratorFunnel"] },
 		],
 	},
 	// The cockpit's chat: one Raven channel for the cockpit (#2470)
@@ -82,6 +83,7 @@ const pageTitle = computed(() => {
 const pageSubtitle = computed(() => {
 	if (route.name === "Chat") return "The Sales chat"
 	if (route.name === "LeadsOverview") return __("How many new leads, compared with what")
+	if (route.name === "ConfiguratorFunnel") return __("How far visitors get in the configurator")
 	if (LEAD_ROUTES.includes(route.name)) return __("All leads, sorted for follow-up")
 	if (route.name === "TasksGantt" || route.name === "TaskDetail") {
 		return __("Sales department tasks")

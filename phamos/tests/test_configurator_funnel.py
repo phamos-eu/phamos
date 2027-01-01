@@ -8,6 +8,7 @@ from frappe.desk.query_report import run
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import add_days, nowdate
 
+from phamos.api.sales_configurator import get_configurator_funnel
 from phamos.configurator import steps
 from phamos.tests.test_configurator_web import CUSTOMER, SALES, _user
 
@@ -123,3 +124,36 @@ class TestConfiguratorFunnel(FrappeTestCase):
 	def test_only_sales_opens_it(self):
 		self.assertTrue(self._report(user=_user(SALES, ["Sales User"]))["result"])
 		self.assertRaises(frappe.PermissionError, self._report, user=_user(CUSTOMER, ["Customer"]))
+
+	def _cockpit(self, user="Administrator", **filters):
+		frappe.set_user(user)
+		try:
+			return get_configurator_funnel(**filters)
+		finally:
+			frappe.set_user("Administrator")
+
+	def test_the_sales_cockpit_shows_the_figures_of_the_report(self):
+		self._session(("A", "Continued", 10), ("B", "Left the Page", 5))
+		self._session(("A", "Continued", 20), ("B", "Left the Page", 5), language="en")
+		self._session(("A", "Continued", 30), ("B", "Continued", 60), ("H", "Sent", 80), day=add_days(nowdate(), -30))
+		self._session(("A", "Left the Page", 1), user=_user(SALES, ["Sales User"]))
+		for filters in ({}, {"language": "en"}, {"include_staff": 1}):
+			out = self._cockpit(user=_user(SALES, ["Sales User"]), days=30, **filters)
+			*stages, sent = self._report(from_date=add_days(nowdate(), -30), **filters)["result"]
+			self.assertEqual(out["stages"], stages, filters)
+			self.assertEqual(out["sent"], sent["finished"], filters)
+		out = self._cockpit(days="30")
+		self.assertEqual((out["sessions"], out["sent"]), (3, 1))
+		self.assertEqual(out["biggest_loss"], {"stage": "Modules", "lost": 2, "started": 3})
+		self.assertEqual(self._cockpit(days=7)["sessions"], 2)
+
+	def test_the_sales_cockpit_without_visits(self):
+		out = self._cockpit()
+		self.assertEqual((out["sessions"], out["sent"], out["biggest_loss"]), (0, 0, None))
+		self.assertTrue(out["step_log_enabled"])
+
+	def test_the_sales_cockpit_refuses_others_and_unknown_filters(self):
+		self.assertRaises(frappe.PermissionError, self._cockpit, user=_user(CUSTOMER, ["Customer"]))
+		self.assertRaises(frappe.PermissionError, self._cockpit, user="Guest")
+		self.assertRaises(frappe.ValidationError, self._cockpit, days=5000)
+		self.assertRaises(frappe.ValidationError, self._cockpit, language="fr")

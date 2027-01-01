@@ -5878,3 +5878,15 @@ Marked as holding no personal data: {0}.,Als „keine personenbezogenen Daten“
 Set the Mark,Markierung setzen
 Scan Results,Scan-Ergebnisse
 {} Not Assigned,{} nicht zugeordnet
+How far visitors get in the configurator,Wie weit Besucher im Konfigurator kommen
+"{0} to {1}. Every opening of the configurator page is a session of its own.","{0} bis {1}. Jeder Aufruf der Konfigurator-Seite ist eine eigene Sitzung."
+Report in Desk,Bericht im Desk
+Could not load the configurator funnel,Der Konfigurator-Trichter konnte nicht geladen werden
+Unknown filter for the configurator funnel,Unbekannter Filter für den Konfigurator-Trichter
+Most sessions end in,Die meisten Sitzungen enden bei
+{0} of {1} sessions went no further,{0} von {1} Sitzungen gingen nicht weiter
+No sessions in this period.,Keine Sitzungen in diesem Zeitraum.
+Sessions per stage,Sitzungen je Abschnitt
+Started but not finished,"Begonnen, nicht beendet"
+{0} of {1} sessions finished this stage,{0} von {1} Sitzungen haben diesen Abschnitt beendet
+All languages,Alle Sprachen
