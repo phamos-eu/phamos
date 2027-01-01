@@ -54,6 +54,14 @@ describe("my day in the dialog on my own chip (#2490)", () => {
 		expect(brb).not.toContain("status-back-at")
 		expect(await render({ status: { kind: "away", until: "2026-10-14T12:00:00Z" } })).toContain("status-back-at")
 	})
+
+	it("says on each status what happens when someone walks up to me (#2292)", async () => {
+		const html = await render({})
+		const meaning = (id) => html.match(new RegExp(`title="([^"]*)"[^>]*data-testid="${id}"`))?.[1]
+		expect(meaning("status-available")).toContain("microphone and camera are on right away")
+		expect(meaning("status-brb")).toContain("You join muted")
+		expect(meaning("status-away")).toBe("Nobody can walk up to you or call you.")
+	})
 })
 
 describe("a status that can't be saved (#2490)", () => {

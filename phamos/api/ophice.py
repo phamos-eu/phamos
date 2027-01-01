@@ -34,7 +34,7 @@ from zoneinfo import ZoneInfo
 
 import frappe
 from frappe import _
-from frappe.utils import add_to_date, escape_html, flt, get_datetime, now_datetime, strip_html
+from frappe.utils import add_to_date, escape_html, flt, get_datetime, getdate, now_datetime, strip_html, today
 
 from phamos.api import ophice_shapes as shapes
 from phamos.api import ophice_access as access
@@ -43,7 +43,9 @@ from phamos.api import group_calendars
 from phamos.api import ophice_dates
 from phamos.api import ophice_fog
 from phamos.api import ophice_spaces
+from phamos.api import personal_checkin
 from phamos.cockpits.settings import COCKPITS as _COCKPITS
+from phamos.cockpits.workdays import _employee
 
 # One shared world for everyone; the frontend draws exactly this grid.
 # The walkable grid (#2089): a site value map editors can grow; these are the defaults.
@@ -1637,10 +1639,12 @@ def open_encounter(with_user):
 		frappe.throw(_("Move closer to chat."))
 	if _call_area_at(mine) or _call_area_at(theirs):
 		frappe.throw(_("This space has its own meeting: use its call and chat."))
-	# Only "Available" can be met (#2168): no chat and no call that turns on someone's mic and camera.
-	if _status_of(with_user):
+	# Away can't be met (#2168). Be right back can (#2292): they join muted, see _approached_muted.
+	if (_status_of(with_user) or {}).get("kind") == "away":
 		frappe.throw(_("Not available right now."))
-	if _status_of(me):
+	# My own page asks too when someone walked up to me, so Be right back passes here (#2292); a page
+	# that starts a chat itself sets me back to Available first.
+	if (_status_of(me) or {}).get("kind") == "away":
 		frappe.throw(_("Set yourself to Available first."))
 
 	pair_key = _pair_key(me, with_user)
@@ -1682,6 +1686,8 @@ def open_encounter(with_user):
 	payload = _encounter_payload(_require_party(name, for_update=True))
 	# Now they have met (#2485): the fog hides neither from the other any more.
 	ophice_fog.meet(me, with_user)
+	# Only for me: whether I join muted if it was the other one who walked up (#2292).
+	payload["approached_muted"] = _approached_muted(me)
 	# Chats start on a key press now (standing next to someone), not by walking past: tell the
 	# other page, so its bubble opens without a key press there.
 	frappe.publish_realtime(EVENT_STARTED, {"encounter": name, "with": me}, user=with_user, after_commit=True)
@@ -2547,6 +2553,38 @@ def _inside_area(area, user):
 	if not position:
 		return False
 	return shapes.contains(area, position[0] + 0.5, position[1] + 0.5, AREA_SLACK)
+
+
+# Being approached (#2292): the person approached joins with mic and camera on right away, unless
+# they are on Be right back, or the Cockpit Settings toggle asks for a check-in and they are not
+# checked in today. Away blocks the call before this. (Quiet spaces on the map: #2294.)
+CHECKIN_TOGGLE = "ophice_on_when_approached_needs_checkin"
+
+
+def _approached_muted(user):
+	"""Whether `user` joins muted when someone walks up to them."""
+	if (_status_of(user) or {}).get("kind") == "brb":
+		return True
+	if frappe.db.get_single_value("Cockpit Settings", CHECKIN_TOGGLE):
+		return not _checked_in_today(user)
+	return False
+
+
+def _checked_in_today(user):
+	"""The user's last Employee Checkin is an IN from today. No HR app or no Employee: not checked in."""
+	if not personal_checkin.available():
+		return False
+	employee = _employee(user)
+	if not employee:
+		return False
+	last = frappe.get_all(
+		"Employee Checkin",
+		filters={"employee": employee},
+		fields=["log_type", "time"],
+		order_by="time desc, creation desc",
+		limit=1,
+	)
+	return bool(last and last[0].log_type == "IN" and getdate(last[0].time) == getdate(today()))
 
 
 def _call_area_at(position):
