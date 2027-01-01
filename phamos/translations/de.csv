@@ -5813,6 +5813,16 @@ Random code of one open page. It is not kept in the browser: a reload starts a n
 The person was logged in. Who it was is not stored.,"Die Person war angemeldet. Wer es war, wird nicht gespeichert."
 "How the stage ended: on to a later stage, back to an earlier one, page closed or reloaded, or answers sent to phamos.","Wie der Abschnitt endete: weiter zu einem späteren, zurück zu einem früheren, Seite geschlossen oder neu geladen, oder Antworten an phamos gesendet."
 "Time in the stage while the page was visible, one hour at most.","Zeit im Abschnitt, während die Seite sichtbar war, höchstens eine Stunde."
+Configurator Funnel,Konfigurator-Trichter
+German,Deutsch
+Include Staff Runs,Läufe von Mitarbeitenden einbeziehen
+Sessions Started,Sitzungen begonnen
+Sessions Finished,Sitzungen beendet
+Fastest Time,Kürzeste Dauer
+Median Time,Mittlere Dauer
+Slowest Time,Längste Dauer
+"Finished: the visitor went on to a later stage, or sent the answers in the summary. Times: only of sessions that finished the stage, all visits to it added up; the median is the one in the middle.","Beendet: Die Person ist zu einem späteren Abschnitt weitergegangen oder hat in der Zusammenfassung die Antworten gesendet. Dauer: nur von Sitzungen, die den Abschnitt beendet haben, alle Besuche des Abschnitts zusammengezählt; die mittlere Dauer ist der Median."
+The step log is switched off in Configurator Settings: new visits are not counted.,Das Schrittprotokoll ist in den Konfigurator-Einstellungen ausgeschaltet: Neue Besuche werden nicht gezählt.
 Data Protection Scan Result,Scan-Ergebnis
 Data Protection Settings,Datenschutz-Einstellungen
 "A doctype the scan found: why it looks like it holds personal data, and what was decided about it (#2538).","Ein Doctype, den der Scan gefunden hat: warum er nach personenbezogenen Daten aussieht und was dazu entschieden wurde (#2538)."
@@ -5868,6 +5878,24 @@ Marked as holding no personal data: {0}.,Als „keine personenbezogenen Daten“
 Set the Mark,Markierung setzen
 Scan Results,Scan-Ergebnisse
 {} Not Assigned,{} nicht zugeordnet
+How far visitors get in the configurator,Wie weit Besucher im Konfigurator kommen
+"{0} to {1}. Every opening of the configurator page is a session of its own.","{0} bis {1}. Jeder Aufruf der Konfigurator-Seite ist eine eigene Sitzung."
+Report in Desk,Bericht im Desk
+Could not load the configurator funnel,Der Konfigurator-Trichter konnte nicht geladen werden
+Unknown filter for the configurator funnel,Unbekannter Filter für den Konfigurator-Trichter
+Most sessions end in,Die meisten Sitzungen enden bei
+{0} of {1} sessions went no further,{0} von {1} Sitzungen gingen nicht weiter
+No sessions in this period.,Keine Sitzungen in diesem Zeitraum.
+Sessions per stage,Sitzungen je Abschnitt
+Started but not finished,"Begonnen, nicht beendet"
+{0} of {1} sessions finished this stage,{0} von {1} Sitzungen haben diesen Abschnitt beendet
+All languages,Alle Sprachen
+As many as in the {0} days before,Genauso viele wie in den {0} Tagen davor
+{0} more than in the {1} days before,{0} mehr als in den {1} Tagen davor
+{0} fewer than in the {1} days before,{0} weniger als in den {1} Tagen davor
+In the {0} days before: {1} of {2} at this stage,In den {0} Tagen davor: {1} von {2} in diesem Abschnitt
+{0}: {1} of {2},{0}: {1} von {2}
+No comparison with the {0} days before: the step log starts on {1}.,Kein Vergleich mit den {0} Tagen davor: Das Schrittprotokoll beginnt am {1}.
 Module Coverage of Timesheets,Modulabdeckung der Zeiterfassung
 Booked Hours,Gebuchte Stunden
 Via Chapter,Über Kapitel
