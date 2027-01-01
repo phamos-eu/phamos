@@ -1062,7 +1062,8 @@ def set_mis_open_status(docname: str, closed):
 
 
 def _submit_docs_in_mis(docname, names, doctype, child_fieldname, allowed_fn):
-	"""Shared body for submit_delivery_notes_in_mis / submit_sales_invoices_in_mis."""
+	"""Shared body for submit_delivery_notes_in_mis / submit_sales_invoices_in_mis.
+	Commits and rolls back per document: don't call it with unsaved work in the same transaction."""
 	_require_docname(docname)
 	doc = frappe.get_doc("Monthly Implementation Summary", docname)
 	doc.check_permission("write")
@@ -1095,9 +1096,13 @@ def _submit_docs_in_mis(docname, names, doctype, child_fieldname, allowed_fn):
 			target_doc = frappe.get_doc(doctype, name)
 			target_doc.check_permission("submit")
 			target_doc.submit()
-			submitted += 1
 		except Exception as e:
+			# Undo a half-submitted document and commit each good one, see approve_timesheets_in_mis.
+			frappe.db.rollback()
 			failed_details.append({child_fieldname: name, "error": str(e)})
+		else:
+			frappe.db.commit()
+			submitted += 1
 
 	return {
 		"submitted": submitted,
