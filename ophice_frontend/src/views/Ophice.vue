@@ -4974,44 +4974,32 @@ onMounted(async () => {
 	startPhriend()
 })
 
-// --- Phriend on the map (#2053, PM 2026-11-22): not the floating ball of the cockpits, but standing
-// on the place a map editor gave it (a space of the kind Phriend), a little bigger than a person.
-// It is the real Phriend (report a problem, the reports here, its menu); Ophice only pins it there.
-// Hidden while editing spaces (it would cover its own place), while a cockpit is open (the
-// cockpit has its own Phriend) and when its place is off screen.
+// --- Phriend on the map (#2559): the same floating ball as in Desk and the cockpits, at the place it
+// was last dragged to. Hidden while a cockpit is open: the cockpit in the frame has its own Phriend.
 
 let phriend = null
-let phriendTimer = null
-// Phriend's width next to a person's chip (one tile): "slightly bigger".
-const PHRIEND_TILES = 1.25
 
 function startPhriend() {
-	phriend = mountPhriend(router, () => __("Ophice"), socket, { pinned: true })
-	if (!phriend?.ball) return
-	pinPhriend()
-	phriendTimer = setInterval(pinPhriend, 200)
+	phriend = mountPhriend(router, () => __("Ophice"), socket)
+	startLeftOfMenus()
+	showPhriend()
 }
 
-function pinPhriend() {
-	const ball = phriend?.ball
-	if (!ball) return
-	const anchor = document.querySelector("[data-phriend-anchor]")
-	if (!anchor || props.cockpitOpen || editingAreas.value) return ball.pin(null)
-	const spot = anchor.getBoundingClientRect()
-	const box = stage.value?.getBoundingClientRect()
-	const onScreen =
-		spot.width > 0 && box && spot.right > box.left && spot.left < box.right && spot.bottom > box.top && spot.top < box.bottom
-	if (!onScreen) return ball.pin(null)
-	const size = Math.max(28, spot.width * PHRIEND_TILES)
-	const height = (size * 76) / 64
-	// The head on the middle of the place, the legs below it, like a chip.
-	ball.pin({ left: spot.left + spot.width / 2 - size / 2, top: spot.top + spot.height / 2 - height * 0.42, size })
+// Until someone drags it, Phriend stands left of the menus, not on them.
+function startLeftOfMenus() {
+	phriend?.ball?.set_start({ right: menusCover.value + 24, bottom: 24 })
 }
+
+function showPhriend() {
+	phriend?.ball?.set_shown(!props.cockpitOpen)
+}
+
+watch(() => props.cockpitOpen, showPhriend)
+watch(menusCover, startLeftOfMenus)
 
 onBeforeUnmount(() => {
 	pendingStop.cancel()
-	clearInterval(phriendTimer)
-	phriend?.ball?.pin(null)
+	phriend?.ball?.set_shown(false)
 	clearInterval(clockTimer)
 	clearInterval(peopleTimer)
 	clearTimeout(peopleSoon)
