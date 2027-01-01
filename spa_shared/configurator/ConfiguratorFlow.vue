@@ -37,7 +37,7 @@
 				</h1>
 				<div class="flex flex-col gap-3 text-base text-ink-gray-7">
 					<p>{{ __("Choose the modules and apps you need, when you want to start and how you want to run it. It takes about 10 minutes.") }}</p>
-					<p>{{ __("Nothing is sent to us until you choose to. Your answers stay in this browser, and you can download them at any time.") }}</p>
+					<p>{{ __("Your answers stay in this browser until you choose to send them to us, and you can download them at any time.") }}</p>
 				</div>
 				<div class="flex flex-wrap gap-2">
 					<Button variant="solid" size="md" @click="next">{{ __("Start") }}</Button>
@@ -88,7 +88,7 @@
 				<!-- "Send to phamos" (#2247), only where sending is possible. -->
 				<section v-if="canSend && !record" class="mt-6 rounded-lg border border-outline-gray-2 bg-surface-white p-4">
 					<h2 class="mb-3 text-lg font-semibold text-ink-gray-9">{{ __("Send to phamos") }}</h2>
-					<slot name="send-to-phamos" :answers="answers" />
+					<slot name="send-to-phamos" :answers="answers" :sent="() => stepLog?.leave('Sent')" />
 				</section>
 			</template>
 
@@ -244,6 +244,7 @@ import {
 	toggleModule,
 } from "./model.js"
 import { buildScreens, buildStages, isStageEnd } from "./screens.js"
+import { startStepLog } from "./stepLog.js"
 
 const props = defineProps({
 	// {modules, hosting, sla} from phamos.configurator.web.get_catalog
@@ -259,6 +260,8 @@ const props = defineProps({
 	homeUrl: { type: String, default: "" },
 	// where progress is kept: the browser's localStorage when omitted, null keeps nothing
 	storage: { type: Object, default: undefined },
+	// whether the page reports the stages it leaves (#2543), without anything about the visitor
+	logSteps: { type: Boolean, default: false },
 })
 
 function browserStorage() {
@@ -289,6 +292,12 @@ const progress = computed(() => Math.round((index.value / Math.max(1, screens.va
 const stageEnd = computed(() => isStageEnd(screens.value, index.value))
 
 const stage = computed(() => stages.value[stageIndex.value] || {})
+
+const stepLog = props.logSteps ? startStepLog({ language: props.lang, current: () => stage.value.id }) : null
+if (stepLog) {
+	watch(() => stage.value.id, stepLog.move, { immediate: true })
+	onBeforeUnmount(stepLog.stop)
+}
 
 const heading = ref(null)
 const question = ref(null)

@@ -14,9 +14,10 @@
 			:lang="lang"
 			:other-language="otherLanguage"
 			:home-url="lang === 'en' ? '/en' : '/'"
+			:log-steps="Boolean(boot.step_log)"
 		>
-			<template #send-to-phamos="{ answers }">
-				<SendToPhamos :answers="normalizeAnswers(answers)" :language="lang" />
+			<template #send-to-phamos="{ answers, sent }">
+				<SendToPhamos :answers="normalizeAnswers(answers)" :language="lang" @sent="sent" />
 			</template>
 		</ConfiguratorFlow>
 	</div>
