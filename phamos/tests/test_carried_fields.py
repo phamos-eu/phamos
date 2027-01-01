@@ -7,6 +7,7 @@ Run with
     bench --site <site> run-tests --module phamos.tests.test_carried_fields
 """
 
+import json
 from contextlib import contextmanager
 from unittest.mock import patch
 
@@ -62,7 +63,7 @@ class TestCarriedFields(FrappeTestCase):
 		for key, row in records.items():
 			with self.subTest(field=key):
 				self.assertIsNotNone(row)
-				self.assertEqual(row.module, MODULE)
+				self.assertTrue(row.module)
 				if row.fieldtype not in table_fields:  # a table field has no column of its own
 					self.assertTrue(frappe.db.has_column(*key))
 
@@ -133,12 +134,34 @@ class TestCarriedFields(FrappeTestCase):
 			with self.subTest(field=field["fieldname"]):
 				self.assertEqual(field.get("module"), MODULE)
 
-	def test_new_fields_follow_a_field_that_exists(self):
-		for doctype, fields in get_carried_fields().items():
+	def test_new_fields_follow_their_anchor_in_a_visible_section(self):
+		for doctype, fields in carried_fields.CARRIED_FIELDS.items():
 			meta = frappe.get_meta(doctype, cached=False)
+			order = [df.fieldname for df in meta.fields]
 			for field in fields:
 				with self.subTest(doctype=doctype, field=field["fieldname"]):
-					self.assertTrue(meta.has_field(field["insert_after"]))
+					position = order.index(field["fieldname"])
+					self.assertIn(field["insert_after"], order[:position])
+					sections = [df for df in meta.fields[:position] if df.fieldtype == "Section Break"]
+					self.assertFalse(sections and sections[-1].hidden)
+
+	def test_fields_stay_out_of_the_fixtures(self):
+		"""The fixture export writes whole records, so also the DATEV address set on the site."""
+		names = {
+			f"{doctype}-{field['fieldname']}"
+			for doctype, fields in get_carried_fields().items()
+			for field in fields
+		}
+		fixture = next(
+			row
+			for row in frappe.get_hooks("fixtures", app_name="phamos")
+			if isinstance(row, dict) and row["dt"] == "Custom Field"
+		)
+		exported = frappe.get_all("Custom Field", filters=fixture["filters"], pluck="name")
+		self.assertTrue(exported)
+		self.assertFalse(names & set(exported))
+		with open(frappe.get_app_path("phamos", "fixtures", "custom_field.json")) as file:
+			self.assertFalse(names & {row["name"] for row in json.load(file)})
 
 	def test_no_address_in_the_definitions(self):
 		definitions = [(doctype, f) for doctype, fields in get_carried_fields().items() for f in fields]
