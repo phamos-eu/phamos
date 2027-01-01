@@ -65,16 +65,20 @@
 			</div>
 
 			<div class="flex min-h-0 flex-1 gap-4 px-5 pb-6">
-				<div class="mx-auto flex min-h-0 w-full max-w-3xl flex-1">
-					<textarea
-						ref="writer"
-						v-model="autosave.draft.content"
-						class="min-h-0 w-full flex-1 resize-none rounded-xl border border-outline-gray-2 bg-surface-white p-5 text-lg leading-relaxed text-ink-gray-9 outline-none focus:border-outline-gray-3 focus:ring-0"
-						:placeholder="__('Write. Nothing else is on this screen.')"
-						:readonly="phase !== 'writing'"
-						@focus="autosave.setFocused('content', true)"
-						@blur="autosave.setFocused('content', false)"
-					/>
+				<!-- The text frame stays in the middle of this room; dragging an edge moves both sides (#2566). -->
+				<div ref="room" class="flex min-h-0 min-w-0 flex-1 items-center justify-center">
+					<div ref="frame" class="relative max-h-full max-w-full" :style="frameStyle" data-testid="writing-frame">
+						<textarea
+							ref="writer"
+							v-model="autosave.draft.content"
+							class="block h-full w-full resize-none rounded-xl border border-outline-gray-2 bg-surface-white p-5 text-lg leading-relaxed text-ink-gray-9 outline-none focus:border-outline-gray-3 focus:ring-0"
+							:placeholder="__('Write. Nothing else is on this screen.')"
+							:readonly="phase !== 'writing'"
+							@focus="autosave.setFocused('content', true)"
+							@blur="autosave.setFocused('content', false)"
+						/>
+						<WindowEdges @start="startResize" />
+					</div>
 				</div>
 				<aside class="hidden w-72 shrink-0 flex-col gap-2 border-l border-outline-gray-1 pl-4 md:flex">
 					<p class="text-sm font-medium text-ink-gray-8">{{ __("Side idea") }}</p>
@@ -102,11 +106,13 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue"
 import { onBeforeRouteLeave, useRouter } from "vue-router"
 import { call } from "frappe-ui"
+import WindowEdges from "@spa/components/WindowEdges.vue"
 import { useAutosaveDoc } from "@spa/composables/useAutosaveDoc.js"
 import { nowForApi } from "@spa/utils/datetime.js"
 import { __ } from "@spa/utils/i18n.js"
 import { countWords, htmlToPlainText, plainTextToHtml, wordGoal } from "@spa/utils/ideaText.js"
 import { notify } from "@spa/utils/notify.js"
+import { centeredSize } from "@spa/utils/windowBox.js"
 import spaConfig from "../config"
 import { applyIdea } from "../ideasStore.js"
 
@@ -158,6 +164,61 @@ function start(choice) {
 		el.setSelectionRange(el.value.length, el.value.length)
 		el.scrollTop = el.scrollHeight
 	})
+}
+
+// The size of the text frame, kept in this browser. CSS limits it to the room, so a smaller window
+// shrinks the frame without changing the remembered size.
+const FRAME_STORE = "phamos-idea-writing-frame"
+const FRAME_MIN = { width: 320, height: 200 }
+const room = ref(null)
+const frame = ref(null)
+const frameSize = ref({ width: 768, height: "full", ...storedFrameSize() })
+const frameStyle = computed(() => ({ width: cssSize(frameSize.value.width), height: cssSize(frameSize.value.height) }))
+
+function cssSize(value) {
+	return value === "full" ? "100%" : `${value}px`
+}
+
+function storedFrameSize() {
+	try {
+		const stored = JSON.parse(localStorage.getItem(FRAME_STORE) || "null") || {}
+		const valid = (key) => stored[key] === "full" || (Number.isFinite(stored[key]) && stored[key] >= FRAME_MIN[key])
+		return Object.fromEntries(["width", "height"].filter(valid).map((key) => [key, stored[key]]))
+	} catch {
+		return {}
+	}
+}
+
+let endResize = null // set while an edge is dragged
+
+function startResize(event, edge) {
+	if (event.button !== 0 || endResize) return
+	const start = { x: event.clientX, y: event.clientY }
+	const size = { width: frame.value.offsetWidth, height: frame.value.offsetHeight }
+	const space = { width: room.value.clientWidth, height: room.value.clientHeight }
+	const userSelect = document.body.style.userSelect
+	document.body.style.userSelect = "none"
+	const onMove = (e) => {
+		if (e.pointerId !== event.pointerId) return // a second finger
+		const changed = centeredSize(size, edge, e.clientX - start.x, e.clientY - start.y, FRAME_MIN, space)
+		frameSize.value = { ...frameSize.value, ...changed }
+	}
+	const end = () => {
+		endResize = null
+		window.removeEventListener("pointermove", onMove)
+		window.removeEventListener("pointerup", end)
+		window.removeEventListener("pointercancel", end)
+		document.body.style.userSelect = userSelect
+		try {
+			localStorage.setItem(FRAME_STORE, JSON.stringify(frameSize.value))
+		} catch {
+			// Storage is full or blocked: the size holds for this session.
+		}
+	}
+	endResize = end
+	window.addEventListener("pointermove", onMove)
+	window.addEventListener("pointerup", end)
+	window.addEventListener("pointercancel", end)
 }
 
 // Side ideas: typing pauses for 1.5 s → a child idea; further typing updates the same child.
@@ -259,6 +320,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
 	window.removeEventListener("keydown", onKeydown)
+	endResize?.()
 	clearTimeout(captureTimer)
 })
 </script>

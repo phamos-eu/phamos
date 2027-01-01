@@ -24,3 +24,26 @@ export function resizedBox(box, edge, dx, dy, min) {
 	}
 	return { left, top, width, height }
 }
+
+/**
+ * The new size after dragging `edge` of a frame that stays centered in its room: both sides move,
+ * so the size changes by twice the way of the pointer and the dragged edge stays under it. Only
+ * the directions the edge changes are returned. A frame as large as its room is "full" there, so
+ * it also fills a larger room later.
+ *
+ * @param {{width: number, height: number}} size where the drag began
+ * @param {string} edge one of EDGES
+ * @param {{width: number, height: number}} min
+ * @param {{width: number, height: number}} room
+ * @returns {{width?: number|"full", height?: number|"full"}}
+ */
+export function centeredSize(size, edge, dx, dy, min, room) {
+	const fit = (value, direction) =>
+		value >= room[direction] ? "full" : Math.min(room[direction], Math.max(min[direction], value))
+	const changed = {}
+	if (edge.includes("e")) changed.width = fit(size.width + 2 * dx, "width")
+	if (edge.includes("w")) changed.width = fit(size.width - 2 * dx, "width")
+	if (edge.includes("s")) changed.height = fit(size.height + 2 * dy, "height")
+	if (edge.includes("n")) changed.height = fit(size.height - 2 * dy, "height")
+	return changed
+}
