@@ -1,6 +1,6 @@
 {
  "charts": [],
- "content": "[{\"id\":\"dp-head\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Data Protection</b></span>\",\"col\":12}},{\"id\":\"dp-sc-0\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Kinds of Data\",\"col\":3}}]",
+ "content": "[{\"id\":\"dp-head\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Data Protection</b></span>\",\"col\":12}},{\"id\":\"dp-sc-0\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Kinds of Data\",\"col\":3}},{\"id\":\"dp-sc-1\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Systems and Receivers\",\"col\":3}}]",
  "creation": "2027-01-01 12:00:00.000000",
  "custom_blocks": [],
  "docstatus": 0,
@@ -13,7 +13,7 @@
  "is_hidden": 0,
  "label": "Data Protection",
  "links": [],
- "modified": "2027-01-01 12:00:00.000000",
+ "modified": "2027-01-01 15:30:00.000000",
  "modified_by": "Administrator",
  "module": "Data Protection",
  "name": "Data Protection",
@@ -41,6 +41,15 @@
    "format": "{}",
    "label": "Kinds of Data",
    "link_to": "Data Protection Category",
+   "stats_filter": "[]",
+   "type": "DocType"
+  },
+  {
+   "color": "Grey",
+   "doc_view": "List",
+   "format": "{}",
+   "label": "Systems and Receivers",
+   "link_to": "Data Protection System",
    "stats_filter": "[]",
    "type": "DocType"
   }
