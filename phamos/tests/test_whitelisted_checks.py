@@ -49,6 +49,7 @@ NO_CHECK = {
 			move_in_day start_day get_timer_state get_timeline get_my_checkins get_my_contracts get_my_leave
 			get_my_leave_balance get_leave_form_options get_my_receipts get_ideas get_idea_options
 		api/timesheet_timer.py: get_active_project_session start_project_timer create_break_timesheet
+		events/event_calendar.py: get_events
 		events/job_applicant.py: invite_for_interview
 		events/project.py: make_timesheet
 		mailcow_integration/availability/create_event.py: create_sogo_event
