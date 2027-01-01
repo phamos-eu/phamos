@@ -2,9 +2,11 @@
 # For license information, please see license.txt
 """MIS of the running month: created on the 1st (empty), filled as timesheets are saved."""
 
+from contextlib import contextmanager
 from unittest.mock import MagicMock, patch
 
 import frappe
+from frappe.model.document import Document
 from frappe.tests.utils import FrappeTestCase
 
 from phamos.phamos.doctype.monthly_implementation_summary import (
@@ -312,6 +314,17 @@ class TestApproveKeepsApprovals(FrappeTestCase):
 		self.assertIn("mis_name", inspect.signature(job).parameters)
 
 
+@contextmanager
+def _commits_on_a_savepoint():
+	"""Commit and rollback work on a savepoint, because a real commit would leave the test's records on the site."""
+	db_rollback = frappe.db.rollback
+	frappe.db.savepoint("last_commit")
+	with patch.object(frappe.db, "commit", side_effect=lambda: frappe.db.savepoint("last_commit")), patch.object(
+		frappe.db, "rollback", side_effect=lambda: db_rollback(save_point="last_commit")
+	):
+		yield
+
+
 class TestFailedApprovalIsUndone(FrappeTestCase):
 	"""A Timesheet that fails late in its submit already has docstatus 1 in the database. It must go back to
 	Draft, or it is billed although the popup says "Failed"."""
@@ -346,8 +359,7 @@ class TestFailedApprovalIsUndone(FrappeTestCase):
 		return frappe.db.get_value("Timesheet", name, "docstatus")
 
 	def _approve(self, *timesheets):
-		"""The on_submit hook fails for self.bad. Commit and rollback work on a savepoint, because a real commit
-		would leave the test's records on the site."""
+		"""The on_submit hook fails for self.bad."""
 		seen_in_hook = {}
 
 		def hook(doc, method=None):
@@ -355,15 +367,9 @@ class TestFailedApprovalIsUndone(FrappeTestCase):
 			if doc.name == self.bad:
 				raise frappe.ValidationError("boom")
 
-		db_rollback = frappe.db.rollback
-		frappe.db.savepoint("last_commit")
-		with patch.object(
-			frappe.db, "commit", side_effect=lambda: frappe.db.savepoint("last_commit")
-		), patch.object(
-			frappe.db, "rollback", side_effect=lambda: db_rollback(save_point="last_commit")
-		), patch(f"{MIS}.refresh_mis_hours_on_timesheet_change", side_effect=hook), patch(
-			f"{MIS}.refresh_mis_timesheet_hours"
-		):
+		with _commits_on_a_savepoint(), patch(
+			f"{MIS}.refresh_mis_hours_on_timesheet_change", side_effect=hook
+		), patch(f"{MIS}.refresh_mis_timesheet_hours"):
 			result = mis.approve_timesheets_in_mis(self.mis.name, list(timesheets))
 		self.assertEqual(seen_in_hook[self.bad], 1)  # it did fail after the docstatus was written
 		return result
@@ -384,6 +390,59 @@ class TestFailedApprovalIsUndone(FrappeTestCase):
 		result = self._approve(self.bad)
 		self.assertEqual((result["approved"], result["failed"]), (0, 1))
 		self.assertEqual(self._docstatus(self.bad), 0)
+
+
+class TestFailedDeliveryNoteOrInvoiceIsUndone(FrappeTestCase):
+	"""The same for the Delivery Notes and Sales Invoices that the two Create popups submit."""
+
+	MIS_NAME = "_T-MIS-FAILED-SUBMIT"
+
+	def setUp(self):
+		frappe.get_doc({"doctype": "Monthly Implementation Summary", "name": self.MIS_NAME}).db_insert()
+
+	def tearDown(self):
+		frappe.db.rollback()
+
+	def _submit(self, doctype, submit, names):
+		"""Bare records through the real submit(), without the validations of ERPNext, which would need a whole
+		company. on_submit fails for the names with BAD."""
+		for name in names:
+			frappe.get_doc(
+				{"doctype": doctype, "name": name, "custom_monthly_implementation_summary": self.MIS_NAME}
+			).db_insert()
+		seen_in_on_submit = {}
+
+		def run_method(doc, method, *args, **kwargs):
+			if method == "on_submit":
+				seen_in_on_submit[doc.name] = frappe.db.get_value(doctype, doc.name, "docstatus")
+				if "BAD" in doc.name:
+					raise frappe.ValidationError("boom")
+
+		with _commits_on_a_savepoint(), patch.object(Document, "run_method", run_method), patch.object(
+			Document, "_validate"
+		), patch.object(Document, "_validate_links"):
+			result = submit(self.MIS_NAME, names)
+		self.assertEqual(seen_in_on_submit, dict.fromkeys(names, 1))  # all got past writing the docstatus
+		return result
+
+	def _check(self, doctype, submit, fieldname):
+		for names in (["_T-1-BAD", "_T-1-GOOD"], ["_T-2-GOOD", "_T-2-BAD"], ["_T-3-BAD"]):
+			with self.subTest(names=names):
+				result = self._submit(doctype, submit, names)
+				bad = [name for name in names if "BAD" in name]
+				self.assertEqual(result["submitted"], len(names) - 1)
+				self.assertEqual(result["failed"], 1)
+				self.assertEqual(result["failed_details"], [{fieldname: bad[0], "error": "boom"}])
+				for name in names:
+					self.assertEqual(
+						frappe.db.get_value(doctype, name, "docstatus"), 0 if name in bad else 1, name
+					)
+
+	def test_failed_delivery_note_stays_a_draft(self):
+		self._check("Delivery Note", mis.submit_delivery_notes_in_mis, "delivery_note")
+
+	def test_failed_sales_invoice_stays_a_draft(self):
+		self._check("Sales Invoice", mis.submit_sales_invoices_in_mis, "sales_invoice")
 
 
 class TestMisAssignmentNotResent(FrappeTestCase):
