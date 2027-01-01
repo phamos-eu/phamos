@@ -930,8 +930,9 @@ override_doctype_dashboards = {
 }
 
 # exempt linked doctypes from being automatically cancelled
-#
-# auto_cancel_exempted_doctypes = ["Auto Repeat"]
+# Worked hours stay when the Delivery Note, Sales Invoice or Salary Slip that used them is cancelled: each of them
+# unlinks its Timesheets itself. Without this, Desk's "Cancel All Documents" cancels the Timesheets first.
+auto_cancel_exempted_doctypes = ["Timesheet"]
 
 # Ignore links to specified DocTypes when deleting documents
 # -----------------------------------------------------------
