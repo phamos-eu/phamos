@@ -712,6 +712,40 @@ fixtures = [
     {"dt": "Custom Field", "filters": [
         [
             "module", "=", "Phamos"
+        ],
+        # phamos.setup.carried_fields looks after these (#2523). As fixtures they would overwrite
+        # the site's settings on every migrate, and the export would write its DATEV address here.
+        [
+            "name", "not in", [
+                "Customer-invoice_to",
+                "Lead-customer_group",
+                "Lead-tax_category",
+                "Opportunity-custom_implementation",
+                "Project-contact_email",
+                "Project-contact_person",
+                "Project-custom_active_phase",
+                "Project-custom_gitlab_project_url",
+                "Project-custom_implementation",
+                "Project-custom_project_phases",
+                "Project-percent_billable",
+                "Project-planned_hours",
+                "Project-project_owner",
+                "Project-task_in_timesheet_record",
+                "Quotation Item-positionsart",
+                "Quotation-custom_implementation",
+                "Quotation-project",
+                "Sales Invoice-an_datev_übertragen",
+                "Sales Invoice-custom_no_remarks",
+                "Sales Invoice-custom_performance_period",
+                "Sales Invoice-datev_email",
+                "Sales Invoice-invoice_to",
+                "Sales Invoice-sent_to_customer",
+                "Sales Order-service_end",
+                "Sales Order-service_start",
+                "Sales Order-verantwortung_bei",
+                "Sales Order-wird_erledigt_durch",
+                "Timesheet-project_owner",
+            ]
         ]
     ]},
     {"dt": "Property Setter", "filters": [

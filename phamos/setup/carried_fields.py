@@ -7,6 +7,9 @@ A site that has a field keeps it as it is: only an empty module is filled in. La
 required, position and options stay what the site made of them. A site without the field gets it
 from the definition here. Nothing is removed. Called from after_migrate. Idempotent.
 
+The fields stay out of the Custom Field fixture (see the filter in hooks.py): a fixture overwrites
+the site's settings, and its export would carry the site's DATEV address into the repository.
+
 Project is the exception for the definitions: they stay in phamos/custom/project.json, which every
 migrate writes over the site's records before this runs. The module is set there too; without it,
 each migrate would empty the module again.
@@ -45,7 +48,7 @@ CARRIED_FIELDS = {
 			"label": "Invoice to",
 			"fieldtype": "Data",
 			"options": "Email",
-			"insert_after": "email_id",
+			"insert_after": "territory",
 		},
 	],
 	"Lead": [
