@@ -576,7 +576,7 @@ def get_spaces(mine=0):
 
 # --- Building in your own space (#2437)
 
-# Kinds of area people build in their own spaces; the single kinds (start, guest area, Phriend)
+# Kinds of area people build in their own spaces; the single kinds (start, guest area)
 # and cockpit spaces stay with Map Editors.
 BUILDER_KINDS = ("Meeting",)
 # A suggested spot farther than this from the related spaces (in tiles) is not "next to" them:
