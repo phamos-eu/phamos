@@ -110,6 +110,14 @@ add_to_apps_screen = [
 		"route": "/app/bookstack",
 		"has_permission": "phamos.bookstack_integration.api.check_app_permission",
 	},
+	# Never shown. Frappe 16 opens the tile named like the app when phamos is the Default App.
+	{
+		"name": "phamos",
+		"logo": "/assets/phamos/manifest/personal-icon-192.png",
+		"title": "phamos",
+		"route": "/phamos_start",
+		"has_permission": "phamos.setup.start_screen.never",
+	},
 ]
 
 # Includes in <head>
@@ -298,6 +306,7 @@ on_login = ["phamos.website.on_login"]
 # Phriend: whether the ball shows up for this user (#1850)
 boot_session = [
 	"phamos.phriend.boot.boot_session",
+	"phamos.setup.start_screen.boot_session",  # one tile per cockpit on Frappe 16
 ]
 
 update_website_context = [

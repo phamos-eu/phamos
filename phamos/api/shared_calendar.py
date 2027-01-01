@@ -767,8 +767,9 @@ def _plain_text(description: str | None, record: dict | None) -> str:
 	text = SYNC_MARKERS.sub("", html_to_text(description))
 	if record:
 		# whatever the site was called when the Event was written
-		path = re.escape(get_absolute_url(record["doctype"], record["name"]))
-		text = re.sub(rf"https?://[^\s/]+{path}(?!\S)", "", text)
+		# ("/app/…" up to Frappe 15, "/desk/…" since)
+		path = re.escape(re.sub("^/(app|desk)/", "", get_absolute_url(record["doctype"], record["name"])))
+		text = re.sub(rf"https?://[^\s/]+/(?:app|desk)/{path}(?!\S)", "", text)
 	return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 

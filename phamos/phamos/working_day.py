@@ -21,11 +21,8 @@ DEFAULT_END = datetime.timedelta(hours=18)
 
 def get_working_day():
 	"""(start, end) of the working day as timedeltas since midnight."""
-	# The raw values: get_single_value turns an empty Time into 00:00, which is a valid time here.
-	stored = (
-		frappe.db.get_value("phamos Settings", None, ["working_day_start", "working_day_end"], as_dict=True)
-		or {}
-	)
+	# The raw values: read through the settings, an empty Time and 00:00, a valid time here, look the same.
+	stored = frappe.db.get_singles_dict("phamos Settings", cast=False)
 	start, end = stored.get("working_day_start"), stored.get("working_day_end")
 	return (to_timedelta(start) if start else DEFAULT_START, to_timedelta(end) if end else DEFAULT_END)
 
