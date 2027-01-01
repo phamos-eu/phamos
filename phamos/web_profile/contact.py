@@ -115,15 +115,34 @@ def _create_opportunity(item, person, visitor):
 	_record(visitor, subject, "Opportunity", opportunity.name, _content(item, visitor, person))
 
 	if owner:
-		from frappe.desk.form.assign_to import add as assign
-
-		try:
-			assign({"assign_to": [owner], "doctype": "Opportunity", "name": opportunity.name,
-				"description": subject}, ignore_permissions=True)
-		except Exception:
-			frappe.log_error(title="Web Profile contact: assignment failed", reference_doctype="Opportunity",
-				reference_name=opportunity.name)
+		_assign(opportunity, owner, subject)
 	return opportunity.name
+
+
+def _assign(opportunity, owner, subject):
+	"""An owner who can't be assigned must not cost the visitor the request: the Opportunity stays."""
+	# _add: the public add() has no ignore_permissions, and the visitor is a Guest.
+	from frappe.desk.form.assign_to import _add
+	from frappe.share import add_docshare
+
+	frappe.db.savepoint("web_profile_contact_assign")
+	try:
+		# _add shares the Opportunity with an owner who can't read it, but checks the Guest's right to
+		# share. So it is shared here first.
+		if not frappe.has_permission("Opportunity", doc=opportunity, user=owner) and not frappe.get_system_settings(
+				"disable_document_sharing"):
+			add_docshare("Opportunity", opportunity.name, owner, flags={"ignore_share_permission": True})
+		_add({"assign_to": [owner], "doctype": "Opportunity", "name": opportunity.name, "description": subject},
+			ignore_permissions=True)
+	except Exception:
+		traceback = frappe.get_traceback()
+		frappe.db.rollback(save_point="web_profile_contact_assign")
+		frappe.log_error(title="Web Profile contact: assignment failed", message=traceback,
+			reference_doctype="Opportunity", reference_name=opportunity.name)
+	finally:
+		# Frappe's messages can name the owner's account, also without an error ("Already in the following
+		# Users ToDo list", when an Assignment Rule was faster). The visitor must not see them.
+		frappe.clear_messages()
 
 
 # --- external people: record + forward by email ------------------------------------------------------

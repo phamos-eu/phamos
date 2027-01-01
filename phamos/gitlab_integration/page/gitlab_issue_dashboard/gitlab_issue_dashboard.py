@@ -4,9 +4,12 @@ import json
 import frappe
 from frappe.utils import cint, getdate, nowdate
 
+from phamos.access import only_for_desk_users
+
 
 @frappe.whitelist()
 def get_gitlab_issue_dashboard_data(projects=None, year=None, from_date=None, to_date=None, issue_scope=None, compare_to_company=None, lifetime_labels=None, lifetime_label_mode=None):
+    only_for_desk_users()
     selected_projects = _normalize_projects(projects)
     issue_scope = _normalize_issue_scope(issue_scope)
     compare_to_company = _to_bool(compare_to_company)
@@ -175,6 +178,7 @@ def get_gitlab_issue_drilldown(
 	`require_touch_time` / `require_cycle_time` restrict to issues with a counted
 	Timesheet Record / a resolved cycle_time_started_at, matching the population
 	the respective KPI average is built from."""
+	only_for_desk_users()
 	where_sql, params, date_field = _build_drilldown_where(
 		projects, issue_scope, date_field, from_date, to_date, rolling_months, state, aging_bucket
 	)
@@ -710,6 +714,7 @@ def _build_lifetime_ticket_rows(from_date, to_date, selected_projects, issue_sco
 
 @frappe.whitelist()
 def get_lifetime_ticket_drilldown(projects=None, issue_scope=None, year=None, month=None, lifetime_state=None, start=0, labels=None, label_mode=None):
+	only_for_desk_users()
 	selected_projects = _normalize_projects(projects)
 	issue_scope = _normalize_issue_scope(issue_scope)
 	lifetime_state = (lifetime_state or "open").strip().lower() if isinstance(lifetime_state, str) else "open"

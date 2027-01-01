@@ -349,6 +349,7 @@ after_migrate = [
 	"phamos.setup.timesheet_working_mode.after_migrate",  # Working Mode on the Timesheet row (#2408)
 	"phamos.setup.activity_cost_privacy.after_migrate",  # costing rates: permlevel 1, Activity Cost for HR/Accounts (#2411)
 	"phamos.setup.employee_supplier.ensure_employee_supplier_field",  # Supplier on Employee (#2296)
+	"phamos.setup.carried_fields.ensure_carried_fields",  # fields once made in the UI (#2523)
 ]
 
 # Uninstallation
@@ -712,6 +713,40 @@ fixtures = [
     {"dt": "Custom Field", "filters": [
         [
             "module", "=", "Phamos"
+        ],
+        # phamos.setup.carried_fields looks after these (#2523). As fixtures they would overwrite
+        # the site's settings on every migrate, and the export would write its DATEV address here.
+        [
+            "name", "not in", [
+                "Customer-invoice_to",
+                "Lead-customer_group",
+                "Lead-tax_category",
+                "Opportunity-custom_implementation",
+                "Project-contact_email",
+                "Project-contact_person",
+                "Project-custom_active_phase",
+                "Project-custom_gitlab_project_url",
+                "Project-custom_implementation",
+                "Project-custom_project_phases",
+                "Project-percent_billable",
+                "Project-planned_hours",
+                "Project-project_owner",
+                "Project-task_in_timesheet_record",
+                "Quotation Item-positionsart",
+                "Quotation-custom_implementation",
+                "Quotation-project",
+                "Sales Invoice-an_datev_übertragen",
+                "Sales Invoice-custom_no_remarks",
+                "Sales Invoice-custom_performance_period",
+                "Sales Invoice-datev_email",
+                "Sales Invoice-invoice_to",
+                "Sales Invoice-sent_to_customer",
+                "Sales Order-service_end",
+                "Sales Order-service_start",
+                "Sales Order-verantwortung_bei",
+                "Sales Order-wird_erledigt_durch",
+                "Timesheet-project_owner",
+            ]
         ]
     ]},
     {"dt": "Property Setter", "filters": [
@@ -835,6 +870,8 @@ override_whitelisted_methods = {
 	# ERPNext's version reads Activity Cost without a permission check; the costing rate comes from
 	# salary, so users who may not read Activity Cost get 0 (#2411)
 	"erpnext.projects.doctype.timesheet.timesheet.get_activity_cost": "phamos.phamos.activity_cost.get_activity_cost",
+	# The Desk calendar of Event also shows the chosen start of a weekly repeat (#1992)
+	"frappe.desk.doctype.event.event.get_events": "phamos.events.event_calendar.get_events",
 }
 #
 # each overriding function accepts a `data` argument;

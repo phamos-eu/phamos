@@ -234,10 +234,15 @@ unit_tests_1:
       phamos.tests.test_calendar_access
       phamos.phamos.page.project_action_panel.test_team_calendar_leaves
       phamos.phamos.page.project_action_panel.test_panel_access
+      phamos.tests.test_function_permissions
+      phamos.tests.test_whitelisted_checks
+      phamos.tests.test_implementation_dashboard_filters
       phamos.tests.test_people_calendars
       phamos.tests.test_group_calendars
       phamos.tests.test_fake_sogo
       phamos.tests.test_mailcow_sync_event
+      phamos.tests.test_event_calendar
+      phamos.tests.test_carried_fields
       phamos.tests.test_ophice_loadtest
       phamos.ophice.doctype.ophice_space.test_ophice_space
       phamos.ophice.doctype.ophice_space.test_ophice_space_building
@@ -267,6 +272,7 @@ unit_tests_2:
       phamos.tests.test_bookstack_website_sync
       phamos.tests.test_website_font
       phamos.tests.test_web_profile_chrome
+      phamos.tests.test_web_profile
       phamos.tests.test_accounting_receivables
       phamos.phamos.doctype.accounting_receipt.test_data_extract
       phamos.tests.test_personal_ideas

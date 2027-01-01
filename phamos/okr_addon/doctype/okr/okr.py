@@ -785,6 +785,7 @@ def ensure_parent_is_group(parent_okr):
     """Ensure parent OKR has is_group = 1, update if needed"""
     if not parent_okr:
         return {"updated": False}
+    frappe.has_permission("OKR", "write", doc=parent_okr, throw=True)
 
     parent_is_group = frappe.db.get_value("OKR", parent_okr, "is_group")
 
@@ -804,6 +805,7 @@ def ensure_parent_is_group(parent_okr):
 def get_measurable_summary_static(okr_name):
     """Static method to get measurable summary for frontend"""
     doc = frappe.get_doc("OKR", okr_name)
+    doc.check_permission("read")
     return doc.get_measurable_summary()
 
 def parse_parent_kra(value):
@@ -865,6 +867,8 @@ def _get_parent_kra_options_with_title(parent_okr, current=None):
 @frappe.whitelist()
 def get_krs_from_parent_okr(parent_okr):
     """Get list of unique KR names from parent OKR's measurables (for filters)."""
+    if parent_okr:
+        frappe.has_permission("OKR", "read", doc=parent_okr, throw=True)
     options = _get_parent_kra_options_with_title(parent_okr)
     seen = set()
     out = []
@@ -913,6 +917,8 @@ def parent_kra_link_query(doctype, txt, searchfield, start, page_len, filters):
     Uses unique value (metric_name||idx) when same KR has different titles so duplicates are visible.
     """
     parent_okr = (filters or {}).get("parent_okr")
+    if parent_okr:
+        frappe.has_permission("OKR", "read", doc=parent_okr, throw=True)
     options = _get_parent_kra_options_with_title(parent_okr)
     if not options:
         return []
@@ -924,8 +930,9 @@ def parent_kra_link_query(doctype, txt, searchfield, start, page_len, filters):
 @frappe.whitelist()
 def get_child_kra_progress(okr_name):
     """Get child KRA progress data for each measurable in the parent OKR"""
-    if not okr_name:
+    if not okr_name or not frappe.db.exists("OKR", okr_name):  # the form of a new OKR asks too
         return []
+    frappe.has_permission("OKR", "read", doc=okr_name, throw=True)
 
     try:
         parent_doc = frappe.get_doc("OKR", okr_name)
@@ -1186,6 +1193,8 @@ def period_elapsed_percent(due_date, months, today) -> float:
 @frappe.whitelist()
 def recalculate_measurable_progress(okr_name):
     """Recalculate measurable progress for an OKR (useful for refreshing on form load)"""
+    if okr_name:
+        frappe.has_permission("OKR", "write", doc=okr_name, throw=True)
     try:
         if not okr_name:
             return False
@@ -1285,6 +1294,7 @@ def get_okr_type_options(parent_okr: str | None = None):
 
     A parent or a type without a level is not checked.
     """
+    frappe.has_permission("OKR", "read", throw=True)
     setting = frappe.get_single("OKR Setting")
     parent_level = None
     if parent_okr:
@@ -1316,7 +1326,7 @@ def ensure_type_kr(okr_type: str | None) -> str | None:
 
     None when the type is not one of the OKR Types in OKR Setting.
     """
-    if not okr_type or okr_type not in get_okr_type_options():
+    if not okr_type or okr_type not in [row.okr_type for row in frappe.get_single("OKR Setting").okr_types]:
         return None
     name = f"{okr_type} KR"
     if not frappe.db.exists("KR", name):

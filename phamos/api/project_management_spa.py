@@ -616,9 +616,9 @@ def _next_pending_implementation_name(current_name=None):
 
 
 def _build_weekly_monitoring_detail(doc):
-	from phamos.phamos.doctype.implementation.implementation import get_financial_history
+	from phamos.phamos.doctype.implementation.implementation import financial_history_of
 
-	financial = get_financial_history(doc.name, doc.customer) or {}
+	financial = financial_history_of(doc.name, doc.customer) or {}
 	reviewed_today = doc.name in _get_reviewed_today_names([doc.name])
 
 	return {

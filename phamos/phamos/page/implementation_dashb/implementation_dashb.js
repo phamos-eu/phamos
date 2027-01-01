@@ -14,6 +14,7 @@ frappe.pages['implementation-dashb'].on_page_load = function (wrapper) {
                     <button id="clear-filters-btn" class="btn btn-secondary btn-sm">Clear Filters</button>
                 </div>
             </div>
+            <div class="text-muted small mb-2" id="timesheet-filter-note" role="status" style="display: none;"></div>
             <div class="frappe-card p-4" id="chart-container">Chart will load here</div>
         </div>
     `);
@@ -80,9 +81,66 @@ frappe.pages['implementation-dashb'].on_page_load = function (wrapper) {
         filters.team.set_value([]);
         filters.implementation.set_value([]);
         filters.department.set_value([]);
+        clear_timesheet_filters();
         suppressFilterOnChange = false;
         load_chart();
     });
+
+    // Frappe's own Filter button on Timesheet fields, as in the Timesheet list and report (#2291).
+    let timesheetFilterGroup = null;
+    let appliedTimesheetFilters = '[]';
+
+    // Rows without a value yet are left out, as Frappe does when the popover closes.
+    function get_timesheet_filters() {
+        if (!timesheetFilterGroup) return [];
+        return timesheetFilterGroup.get_filters().map(f => f.slice(0, 4)).filter(f => f[3] != null);
+    }
+
+    function clear_timesheet_filters() {
+        if (!timesheetFilterGroup) return;
+        timesheetFilterGroup.clear_filters();
+        timesheetFilterGroup.update_filter_button();
+        appliedTimesheetFilters = '[]';
+    }
+
+    // Frappe calls this each time the filter popover closes, also when nothing changed.
+    function on_timesheet_filter_change() {
+        const current = JSON.stringify(get_timesheet_filters());
+        if (current === appliedTimesheetFilters) return;
+        appliedTimesheetFilters = current;
+        schedule_chart_reload(0);
+    }
+
+    function make_timesheet_filter_button() {
+        const $group = $(`
+            <div class="filter-section"><div class="filter-selector"><div class="btn-group">
+                <button class="btn btn-default btn-sm filter-button" title="${__('Filter by Timesheet fields')}">
+                    <span class="filter-icon">${frappe.utils.icon('es-line-filter', 'sm')}</span>
+                    <span class="button-label hidden-xs">${__('Filter')}</span>
+                </button>
+                <button class="btn btn-default btn-sm filter-x-button" title="${__('Clear all filters')}">
+                    <span class="filter-x-icon">${frappe.utils.icon('es-small-close', 'sm')}</span>
+                </button>
+            </div></div></div>
+        `).appendTo(page.custom_actions.removeClass('hide'));
+
+        timesheetFilterGroup = new frappe.ui.FilterGroup({
+            doctype: 'Timesheet',
+            filter_button: $group.find('.filter-button'),
+            filter_x_button: $group.find('.filter-x-button'),
+            on_change: on_timesheet_filter_change
+        });
+        // Outside a list view Frappe's clear button empties the filters without calling on_change.
+        $group.find('.filter-x-button').on('click', on_timesheet_filter_change);
+    }
+
+    function show_timesheet_filter_note(active, has_hours) {
+        const parts = [
+            __('Filtered by Timesheet fields: the hours are added up from the Timesheets you may read. Prediction and capacity are hidden, because they are not kept per Timesheet.')
+        ];
+        if (!has_hours) parts.unshift(__('No hours match the filter.'));
+        $('#timesheet-filter-note').text(parts.join(' ')).toggle(active);
+    }
 
     // Resolve the chart's colors from the ERP's own theme setting (document's
     // resolved data-theme, set by Frappe's User "Desk Theme" preference),
@@ -126,7 +184,10 @@ frappe.pages['implementation-dashb'].on_page_load = function (wrapper) {
     // Set dedicated color for Internal Projects
     implementationColorMap['Internal Projects'] = ['#ff9933', '#ffcc99']; // Orange theme
 
+    let lastRequest = 0;
+
     function load_chart() {
+        const request = ++lastRequest;
         let from_date = filters.from_date.get_value();
         let to_date = filters.to_date.get_value();
 
@@ -142,13 +203,15 @@ frappe.pages['implementation-dashb'].on_page_load = function (wrapper) {
             to_date: filters.to_date.get_value(),
             team: filters.team.get_value() ? filters.team.get_value().join(',') : '',
             implementation: filters.implementation.get_value() ? filters.implementation.get_value().join(',') : '',
-            department: filters.department.get_value() ? filters.department.get_value().join(',') : ''
+            department: filters.department.get_value() ? filters.department.get_value().join(',') : '',
+            timesheet_filters: appliedTimesheetFilters
         };
 
         frappe.call({
             method: 'phamos.phamos.page.implementation_dashb.implementation_dashb.get_chart_data',
             args: args,
             callback: function (r) {
+                if (request !== lastRequest) return; // a newer filter is already loading
                 if (!r.message) {
                     $('#chart-container').html('<div class="text-muted p-3">No data found</div>');
                     return;
@@ -159,6 +222,8 @@ frappe.pages['implementation-dashb'].on_page_load = function (wrapper) {
                 const internalProjectsData = r.message.internal_projects || [];
                 const teamCapacityAvg = r.message.team_capacity_avg || [];
                 const implementationTeams = r.message.implementation_teams || {};
+                const filteredByTimesheets = Boolean(r.message.filtered_by_timesheets);
+                show_timesheet_filter_note(filteredByTimesheets, planningData.length + internalProjectsData.length > 0);
 
 
                 const categories = generateMonthRange(
@@ -301,8 +366,8 @@ frappe.pages['implementation-dashb'].on_page_load = function (wrapper) {
                     return averages.length ? averages.reduce((a, b) => a + b, 0) : null;
                 });
 
-                // Push cumulative dotted line
-                series.push({
+                // Push cumulative dotted line. Prediction and capacity can't follow a Timesheet filter.
+                if (!filteredByTimesheets) series.push({
                     name: "Total Prediction (Sum of Avg)",
                     type: "line",
                     data: totalPredictionSeries,
@@ -323,7 +388,7 @@ frappe.pages['implementation-dashb'].on_page_load = function (wrapper) {
 
 
                 const selectedTeams = filters.team.get_value() || [];
-                series.push({
+                if (!filteredByTimesheets) series.push({
                     name: selectedTeams.length
                         ? `Team Capacity (${selectedTeams.join(', ')})`
                         : "Overall Team Capacity",
@@ -346,6 +411,8 @@ frappe.pages['implementation-dashb'].on_page_load = function (wrapper) {
                     'split': 'Billable vs Non-Billable Time with Prediction',
                     'combined': 'Total Time (Billable + Non-Billable) with Prediction'
                 };
+
+                const chartTitle = chartTitles[currentDisplayMode] || 'Time with Prediction';
 
                 // Chart rendering
                 const chartTheme = get_chart_theme();
@@ -435,7 +502,7 @@ frappe.pages['implementation-dashb'].on_page_load = function (wrapper) {
                 const chart = Highcharts.chart('implementation-chart', {
                     chart: { zoomType: 'xy', backgroundColor: chartTheme.background, style: { color: chartTheme.text } },
                     legend: { enabled: false },
-                    title: { text: chartTitles[currentDisplayMode] || 'Time with Prediction', style: { color: chartTheme.text } },
+                    title: { text: filteredByTimesheets ? chartTitle.replace(' with Prediction', '') : chartTitle, style: { color: chartTheme.text } },
                     xAxis: {
                         categories: categories,
                         labels: { style: { color: chartTheme.text } },
@@ -922,6 +989,9 @@ frappe.pages['implementation-dashb'].on_page_load = function (wrapper) {
     }
 
     frappe.require("open_months.bundle.js").then(load_chart);
+    if (frappe.model.can_read('Timesheet')) {
+        frappe.model.with_doctype('Timesheet', make_timesheet_filter_button);
+    }
     Object.values(filters).forEach(ctrl => {
         ctrl.df.onchange = () => schedule_chart_reload();
     });

@@ -12,7 +12,7 @@ from frappe.desk.form.assign_to import add
 from frappe.desk.form.assign_to import add as add_assignment
 
 from phamos.phamos.doctype.implementation.implementation import (
-	get_financial_history as get_implementation_financial_history,
+	financial_history_of as get_implementation_financial_history,
 )
 
 MONTH_NAME_TO_NUM = {
@@ -813,6 +813,7 @@ def _project_remaining_hours(doc, project):
 def get_dn_allocation_project_summary(docname: str, timesheets=None):
 	_require_docname(docname)
 	doc = frappe.get_doc("Monthly Implementation Summary", docname)
+	doc.check_permission("read")
 	projects = [r.project for r in (doc.project_hours or []) if r.project]
 	labels = (
 		dict(frappe.get_all("Project", filters={"name": ["in", projects]}, fields=["name", "project_name"], as_list=True))
@@ -846,6 +847,7 @@ def get_dn_allocation_project_summary(docname: str, timesheets=None):
 def get_dn_allocation_preview(docname: str, project: str, sales_orders=None):
 	_require_docname(docname)
 	doc = frappe.get_doc("Monthly Implementation Summary", docname)
+	doc.check_permission("read")
 	pool = _project_remaining_hours(doc, project)
 	wanted = set(_parse_timesheet_names(sales_orders)) if sales_orders else None
 	rows = _build_dn_allocation_rows(doc, pool, wanted, project)
@@ -899,6 +901,7 @@ def _save_after_dn_creation(doc):
 def create_dns_from_allocations(docname: str, project: str, allocations):
 	_require_docname(docname)
 	doc = frappe.get_doc("Monthly Implementation Summary", docname)
+	doc.check_permission("write")
 	if doc.status == "Closed":
 		frappe.throw(frappe._("This Monthly Implementation Summary is closed."))
 
@@ -1207,7 +1210,7 @@ def get_timesheet_approval_rows(docname: str):
 def save_timesheet_billable_in_mis(docname: str, rows):
 	_require_docname(docname)
 	doc = frappe.get_doc("Monthly Implementation Summary", docname)
-	doc.check_permission("read")
+	doc.check_permission("write")
 
 	updates = _parse_timesheet_billable_rows(rows)
 	if not updates:
