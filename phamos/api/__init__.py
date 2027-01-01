@@ -2,7 +2,7 @@
 # For license information, please see license.txt
 import frappe
 import random
-from frappe.utils import getdate, get_url, format_datetime, strip_html, nowdate, getdate
+from frappe.utils import cint, getdate, get_url, format_datetime, strip_html, nowdate, getdate
 from frappe import _
 
 
@@ -89,8 +89,8 @@ def get_timesheets(from_date=None, to_date=None, project=None, offset=0, limit=2
         FROM `tabTimesheet` ts
         WHERE ts.docstatus IN (0, 1) {conditions}
         ORDER BY {order_field} {order_direction}
-        LIMIT {limit} OFFSET {offset}
-    """, values, as_dict=True)
+        LIMIT %s OFFSET %s
+    """, [*values, max(cint(limit), 0), max(cint(offset), 0)], as_dict=True)
 
     return {"timesheets": timesheets, "total": total}
 
@@ -115,6 +115,10 @@ def get_projects_for_logged_in_customer():
 @frappe.whitelist()
 def update_customer_comment(ts_name, comment=None, custom_rating=None):
     ts = frappe.get_doc("Timesheet", ts_name)
+    # The portal shows customers their own Timesheets only; db_set below checks nothing.
+    customer = get_customer_for_user(frappe.session.user)
+    if not (customer and ts.customer == customer):
+        ts.check_permission("write")
 
     # Update fields in Timesheet
     if comment is not None:
@@ -231,13 +235,17 @@ def get_graph_data(from_date=None, to_date=None, project=None):
     if not customer:
         frappe.throw("No Customer linked to user.", frappe.PermissionError)
 
-    filters = f" AND customer = '{customer}'"
+    conditions = " AND customer = %s"
+    values = [customer]
     if from_date:
-        filters += f" AND start_date >= '{from_date}'"
+        conditions += " AND start_date >= %s"
+        values.append(getdate(from_date))
     if to_date:
-        filters += f" AND end_date <= '{to_date}'"
+        conditions += " AND end_date <= %s"
+        values.append(getdate(to_date))
     if project:
-        filters += f" AND parent_project = '{project}'"
+        conditions += " AND parent_project = %s"
+        values.append(project)
 
     data = frappe.db.sql(f"""
         SELECT
@@ -249,9 +257,9 @@ def get_graph_data(from_date=None, to_date=None, project=None):
             COALESCE(NULLIF(project_name, ''), parent_project) as project_label,
             employee
         FROM `tabTimesheet`
-        WHERE docstatus IN (0, 1) {filters}
+        WHERE docstatus IN (0, 1) {conditions}
         ORDER BY start_date
-    """, as_dict=True)
+    """, values, as_dict=True)
 
     return {"timesheets": data}
 
