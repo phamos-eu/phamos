@@ -26,6 +26,8 @@ one open proposal per record and type (#2219).
 Releases (#1986) are triaged the same way: a new target date ("Dates", `target_date`), a new
 order of their features ("Rank", `ranking`: the feature names in the new order) or a feature
 moved to another release ("Rank", `feature` + `to_release`). Their direct edits are recorded too.
+
+The order of chapters and of a chapter's milestones is a Rank change too (#2552, ranking.py).
 """
 
 import json
@@ -35,6 +37,12 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import getdate, now_datetime, today
 
+from phamos.phamos.doctype.implementation_change.ranking import (
+	is_order,
+	order_of,
+	settle_replaced,
+	validate_order,
+)
 from phamos.phamos.doctype.implementation_release.implementation_release import ranking_of
 
 AWAITING = "Applied – awaiting customer"
@@ -113,6 +121,11 @@ class ImplementationChange(Document):
 			feature.flags.from_implementation_change = True
 			feature.insert(ignore_permissions=True)
 			self.target_name = feature.name
+		elif is_order(self.target_doctype, self.change_type):
+			# the change itself holds the order; nothing is written to the chapter or to GitLab
+			current = order_of(self.implementation, self.target_doctype, self.target_name)
+			self.old_values = frappe.as_json({"ranking": current})
+			settle_replaced(self.target_doctype, self.target_name)
 		elif self.target_doctype == "Implementation Release" and self.change_type == "Rank":
 			from phamos.phamos.doctype.implementation_release.implementation_release import apply_ranking
 
@@ -378,8 +391,11 @@ def propose_change(
 	target_name=None,
 	reason=None,
 	stakeholder_meeting=None,
+	follows_from=None,
 ):
 	"""Propose a change to agreed plan values. The proposer's side counts as agreed.
+
+	`follows_from`: for new dates, the Rank change they follow from (#2552).
 
 	Returns the name of the new Implementation Change. The values are checked when it is inserted
 	(`_check_new_proposal`); the type and fields already here, before the current values are read.
@@ -392,16 +408,19 @@ def propose_change(
 	_validate_proposal(implementation, target_doctype, target_name, change_type, values)
 	if stakeholder_meeting:
 		check_planning_meeting(stakeholder_meeting, implementation)
+	if follows_from:
+		_check_follows_from(implementation, change_type, follows_from)
 	change = _insert_change(
 		implementation,
 		target_doctype,
 		target_name,
 		change_type,
-		_current_values(target_doctype, target_name, change_type, values),
+		_current_values(implementation, target_doctype, target_name, change_type, values),
 		values,
 		status="Proposed",
 		reason=reason,
 		stakeholder_meeting=stakeholder_meeting,
+		follows_from=follows_from,
 		**_consent_of(side, implementation),
 	)
 	if side == "customer":
@@ -409,10 +428,26 @@ def propose_change(
 	return change.name
 
 
-def _current_values(target_doctype, target_name, change_type, values):
+def _check_follows_from(implementation, change_type, follows_from):
+	"""New dates may name the order of this implementation they follow from, nothing else."""
+	cause = frappe.db.get_value(
+		"Implementation Change", follows_from, ["implementation", "target_doctype", "change_type"], as_dict=True
+	)
+	if (
+		change_type != "Dates"
+		or not cause
+		or cause.implementation != implementation
+		or not is_order(cause.target_doctype, cause.change_type)
+	):
+		frappe.throw(_("New dates can follow from a change of the order in this implementation only."))
+
+
+def _current_values(implementation, target_doctype, target_name, change_type, values):
 	"""What the proposal would replace, kept with it so both sides see old and new."""
 	if not target_name:
 		return {}
+	if is_order(target_doctype, change_type):
+		return {"ranking": order_of(implementation, target_doctype, target_name)}
 	if target_doctype == "Implementation Release" and change_type == "Rank":
 		return {"ranking": ranking_of(target_name)}
 	return frappe.db.get_value(target_doctype, target_name, list(values), as_dict=True) or {}
@@ -483,10 +518,10 @@ def _check_values_on_a_copy(implementation, target_doctype, target_name, change_
 
 	The values go onto an unsaved copy of the target, which runs the field checks and the
 	target's own validate (a date before the start, a negative limit, ...). Nothing is saved; the
-	copy's warnings are dropped, the refusal reaches the proposer. A release ranking is checked by
-	_validate_release_ranking.
+	copy's warnings are dropped, the refusal reaches the proposer. Rankings have their own checks
+	(_validate_release_ranking, validate_order).
 	"""
-	if target_doctype == "Implementation Release" and change_type == "Rank":
+	if change_type == "Rank":
 		return
 	if target_name:
 		doc = frappe.get_doc(target_doctype, target_name)
@@ -619,6 +654,9 @@ def _validate_proposal(implementation, target_doctype, target_name, change_type,
 	)
 	if owner != implementation:
 		frappe.throw(_("The record belongs to another implementation."))
+	if is_order(target_doctype, change_type):
+		validate_order(implementation, target_doctype, target_name, values)
+		return
 	if target_doctype == "Implementation Chapter":
 		_validate_chapter_proposal(target_name, change_type)
 	if target_doctype == "Implementation Release":

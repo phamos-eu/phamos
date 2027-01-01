@@ -1,10 +1,19 @@
 <template>
 	<!-- Milestones (#2551): the chapters of the implementation with their GitLab milestones and how
-	     many issues are open and closed. Read-only: issues are worked, moved and closed in GitLab. -->
+	     many issues are open and closed. Issues are worked, moved and closed in GitLab; set here is
+	     only the order of chapters and milestones (#2552). -->
 	<div class="flex h-full min-h-0 flex-col gap-2 bg-surface-gray-1 p-4">
 		<header class="flex flex-wrap items-center gap-x-4 gap-y-2">
 			<h1 class="text-lg font-semibold text-ink-gray-9">{{ __("Milestones") }}</h1>
 			<MethodNote class="min-w-[12rem] flex-1" :summary="note.summary" :details="note.details" />
+			<OrderNote
+				v-if="data && openChapters.length > 1"
+				:order="data.order"
+				:implementation="implementation"
+				:label="__('Order chapters')"
+				:can-rank="Boolean(data.side)"
+				@rank="rankChapters"
+			/>
 		</header>
 
 		<div v-if="error" class="flex items-center gap-2 rounded-lg border border-outline-gray-2 bg-surface-red-1 px-3 py-2 text-sm text-ink-red-4" role="alert">
@@ -30,14 +39,25 @@
 				<p v-if="!data.chapters.length && !data.others.length" class="rounded-lg border border-dashed border-outline-gray-2 px-3 py-3 text-sm text-ink-gray-5">
 					{{ __("No chapters or milestones yet.") }}
 				</p>
-				<section v-for="chapter in data.chapters" :key="chapter.name" class="rounded-lg border border-outline-gray-2 bg-surface-white" :aria-label="chapter.title">
+				<section v-for="(chapter, index) in data.chapters" :key="chapter.name" class="rounded-lg border border-outline-gray-2 bg-surface-white" :aria-label="chapter.title">
 					<header class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5">
-						<h2 class="text-sm font-semibold text-ink-gray-9">{{ chapter.title }}</h2>
+						<h2 class="text-sm font-semibold text-ink-gray-9">
+							<span v-if="chapter.open" class="mr-1 font-normal tabular-nums text-ink-gray-5">{{ index + 1 }}.</span>{{ chapter.title }}
+						</h2>
 						<StatusBadge :status="chapter.status" />
 						<span class="text-xs tabular-nums text-ink-gray-6">{{ formatDate(chapter.planned_start) }} – {{ formatDate(chapter.target_date) }}</span>
-						<span v-if="chapter.milestones.length" class="ml-auto text-xs tabular-nums text-ink-gray-6">{{ sumLabel(chapter.milestones) }}</span>
+						<span class="ml-auto" />
+						<OrderNote
+							v-if="chapter.open && openMilestones(chapter).length > 1"
+							:order="chapter.order"
+							:implementation="implementation"
+							:label="__('Order milestones')"
+							:can-rank="Boolean(data.side)"
+							@rank="rankMilestones(chapter)"
+						/>
+						<span v-if="chapter.milestones.length" class="text-xs tabular-nums text-ink-gray-6">{{ sumLabel(chapter.milestones) }}</span>
 					</header>
-					<MilestoneTable v-if="chapter.milestones.length" :milestones="chapter.milestones" :is-internal="scope.isInternal" />
+					<MilestoneTable v-if="chapter.milestones.length" :ranked="chapter.open" :milestones="chapter.milestones" :is-internal="scope.isInternal" />
 					<p v-else class="border-t border-outline-gray-1 px-4 py-2 text-sm text-ink-gray-5">{{ __("No milestones in this chapter yet.") }}</p>
 				</section>
 				<section v-if="data.others.length" class="rounded-lg border border-dashed border-outline-gray-2 bg-surface-white" :aria-label="__('Not in a chapter')">
@@ -49,6 +69,8 @@
 				</section>
 			</div>
 		</div>
+
+		<RankDialog v-if="ranking" v-model="rankOpen" v-bind="ranking" :implementation="implementation" :is-internal="scope.isInternal" @saved="load" />
 	</div>
 </template>
 
@@ -59,6 +81,8 @@ import { Button, FeatherIcon, call } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
 import MethodNote from "../components/MethodNote.vue"
 import MilestoneTable from "../components/MilestoneTable.vue"
+import OrderNote from "../components/OrderNote.vue"
+import RankDialog from "../components/RankDialog.vue"
 import StatusBadge from "../components/StatusBadge.vue"
 import spaConfig from "../config"
 import { scope } from "../scopeStore.js"
@@ -71,10 +95,36 @@ const loading = ref(false)
 const error = ref("")
 const synced = computed(() => lastSynced(data.value?.projects || []))
 
+const openChapters = computed(() => (data.value?.chapters || []).filter((c) => c.open))
+
+function openMilestones(chapter) {
+	return chapter.milestones.filter((m) => m.state !== "closed")
+}
+
+// What the RankDialog orders: the open chapters, or one chapter's open milestones
+const ranking = ref(null)
+const rankOpen = ref(false)
+
+function rankChapters() {
+	ranking.value = { title: __("Order of chapters"), targetDoctype: "Implementation", targetName: props.implementation, items: openChapters.value }
+	rankOpen.value = true
+}
+
+function rankMilestones(chapter) {
+	ranking.value = {
+		title: __("Order of milestones: {0}", [chapter.title]),
+		targetDoctype: "Implementation Chapter",
+		targetName: chapter.name,
+		items: openMilestones(chapter),
+	}
+	rankOpen.value = true
+}
+
 const note = {
 	summary: __("Each chapter is worked through its GitLab milestones. Here you see how many of their issues are open and closed."),
 	details: [
 		__("A milestone belongs to one chapter. Its issues are opened, moved and closed in GitLab; this page only shows them."),
+		__("The order of chapters and milestones says what comes first when work competes. It moves no dates; earlier orders are on the Decisions page."),
 		__("Milestones of the implementation's GitLab projects that no chapter lists are at the end, under \"Not in a chapter\"."),
 	],
 }

@@ -32,6 +32,14 @@ from phamos.phamos.doctype.implementation_change.implementation_change import (
 	proposer_side,
 	side_of,
 )
+from phamos.phamos.doctype.implementation_change.ranking import (
+	RANKED_CHAPTER_STATUSES,
+	OrderRows,
+	in_order,
+	is_order,
+	latest_orders,
+	order_label,
+)
 from phamos.phriend.setup import MERGED_STATUS
 from phamos.setup.implementation_cockpit import IMPLEMENTATION_ROLE
 
@@ -1417,7 +1425,8 @@ def _issue_counts(milestones, internal):
 @frappe.whitelist()
 def get_milestones(implementation):
 	"""The Milestones page: the chapters of an Implementation with their GitLab milestones, then the
-	milestones of its GitLab projects that no chapter lists. Read-only.
+	milestones of its GitLab projects that no chapter lists. Open chapters and milestones come in
+	the order both sides last set (#2552).
 
 	Customers get neither Draft nor Cancelled chapters, nor the milestones on them, and only
 	milestones of GitLab projects linked to this Implementation: a chapter may list a milestone of
@@ -1441,6 +1450,14 @@ def get_milestones(implementation):
 	):
 		listed.setdefault(row.parent, []).append(row.gitlab_milestone)
 	in_a_chapter = {name for names in listed.values() for name in names}
+	orders = latest_orders(implementation)
+	open_proposals = set(
+		frappe.get_all(
+			"Implementation Change",
+			filters={"implementation": implementation, "change_type": "Rank", "status": ["in", OPEN_CHANGE_STATUSES]},
+			pluck="target_name",
+		)
+	)
 	linked_projects = set(frappe.get_all("GitLab Project", filters={"implementation": implementation}, pluck="name"))
 
 	milestones = {
@@ -1460,6 +1477,22 @@ def get_milestones(implementation):
 		milestones = {name: m for name, m in milestones.items() if m.gitlab_project in linked_projects}
 	counts = _issue_counts(list(milestones), internal)
 
+	def order_info(target_doctype, target_name):
+		"""When the current order was set, and whether a proposal for a new one is open. The reason
+		is on the Decisions page, which leaves out orders a customer must not learn of."""
+		change = orders.get((target_doctype, target_name))
+		return {
+			"applied_on": change and change.applied_on,
+			"status": change and change.status,
+			"proposal_open": target_name in open_proposals,
+		}
+
+	def ranked(names, is_open, target):
+		"""Open ones in their order, then the rest (closed, completed, cancelled)."""
+		change = orders.get(target)
+		open_names = [name for name in names if is_open(name)]
+		return in_order(open_names, change and change.ranking) + [name for name in names if not is_open(name)]
+
 	def milestone_row(name):
 		m = milestones[name]
 		count = counts.get(name, {"open": 0, "closed": 0})
@@ -1476,6 +1509,12 @@ def get_milestones(implementation):
 			"hidden_from_customer": m.gitlab_project not in linked_projects,
 		}
 
+	by_name = {c.name: c for c in chapters}
+	chapter_order = ranked(
+		list(by_name),
+		lambda name: by_name[name].status in RANKED_CHAPTER_STATUSES,
+		("Implementation", implementation),
+	)
 	shown = [
 		{
 			"name": c.name,
@@ -1483,9 +1522,18 @@ def get_milestones(implementation):
 			"status": c.status,
 			"planned_start": c.planned_start,
 			"target_date": c.target_date,
-			"milestones": [milestone_row(name) for name in listed.get(c.name, []) if name in milestones],
+			"open": c.status in RANKED_CHAPTER_STATUSES,
+			"order": order_info("Implementation Chapter", c.name),
+			"milestones": [
+				milestone_row(name)
+				for name in ranked(
+					[name for name in listed.get(c.name, []) if name in milestones],
+					lambda name: milestones[name].state != "closed",
+					("Implementation Chapter", c.name),
+				)
+			],
 		}
-		for c in chapters
+		for c in (by_name[name] for name in chapter_order)
 	]
 	# `in_a_chapter` still holds the milestones of chapters hidden from customers, so those don't
 	# turn up here instead
@@ -1493,6 +1541,8 @@ def get_milestones(implementation):
 	projects = {milestones[row["name"]].gitlab_project for c in shown for row in c["milestones"]}
 	projects = (projects | linked_projects) - {None, ""}
 	return {
+		"side": side_of(implementation),
+		"order": order_info("Implementation", implementation),
 		"chapters": shown,
 		"others": others,
 		"projects": frappe.get_all(
@@ -1514,6 +1564,7 @@ CHANGE_FIELDS = (
 	"old_values",
 	"proposed_values",
 	"reason",
+	"follows_from",
 	"decision_reason",
 	"dispute_reason",
 	"proposed_by",
@@ -1564,13 +1615,24 @@ def _change_rows(implementation, side, filters=None):
 	"""The implementation's plan changes for the cockpit, newest first: what changes from what to
 	what, why, who proposed and decided, and what waits for whom. Names only, no e-mail
 	addresses. Staff and customers see the same rows (#2219 decision 8); `actions` depend on
-	`side`."""
+	`side`. An order of chapters or milestones shows what moved; a customer gets neither names
+	they don't see elsewhere nor an order that moved only those (#2552)."""
 	changes = frappe.get_all(
 		"Implementation Change",
 		filters={"implementation": implementation, **(filters or {})},
 		fields=list(CHANGE_FIELDS),
 		order_by="creation desc",
 	)
+	causes = {
+		c.name: c
+		for c in frappe.get_all(
+			"Implementation Change",
+			filters={"name": ["in", [c.follows_from for c in changes if c.follows_from] or [""]]},
+			fields=["name", "change_type", "target_doctype", "target_name", "old_values", "proposed_values", "applied_on"],
+		)
+	}
+	orders = OrderRows(implementation, [*changes, *causes.values()], is_internal_user())
+	changes = [c for c in changes if not (is_order(c.target_doctype, c.change_type) and orders.hidden(c))]
 	labels = {}
 	for doctype, field in TITLE_FIELDS.items():
 		names = [c.target_name for c in changes if c.target_doctype == doctype and c.target_name]
@@ -1594,6 +1656,10 @@ def _change_rows(implementation, side, filters=None):
 	rows = []
 	for change in changes:
 		old, new = _json_values(change.old_values), _json_values(change.proposed_values)
+		ordering = is_order(change.target_doctype, change.change_type)
+		cause = causes.get(change.follows_from)
+		if cause and orders.hidden(cause):
+			cause = None
 		meta = metas.setdefault(change.target_doctype, frappe.get_meta(change.target_doctype))
 		rows.append(
 			{
@@ -1603,15 +1669,20 @@ def _change_rows(implementation, side, filters=None):
 				"target": {
 					"doctype": change.target_doctype,
 					"name": change.target_name,
-					"label": labels.get(change.target_doctype, {}).get(change.target_name)
+					"label": (ordering and order_label(change, orders.chapters))
+					or labels.get(change.target_doctype, {}).get(change.target_name)
 					or change.target_name
 					or implementation,
 				},
-				"values": [
+				"values": orders.moves(change)
+				if ordering
+				else [
 					{"field": field, "label": _(df.label) if df else field, "old": old.get(field), "new": new.get(field)}
 					for field, df in ((f, meta.get_field(f)) for f in dict.fromkeys([*new, *old]))
 				],
 				"reason": change.reason,
+				"follows_from": cause
+				and {"name": cause.name, "label": order_label(cause, orders.chapters), "applied_on": cause.applied_on},
 				"decision_reason": change.decision_reason,
 				"dispute_reason": change.dispute_reason,
 				"proposed_by": {

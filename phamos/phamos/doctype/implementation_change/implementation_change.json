@@ -16,6 +16,7 @@
   "column_break_values",
   "proposed_values",
   "reason",
+  "follows_from",
   "section_break_consent",
   "proposed_by",
   "agreed_by_phamos",
@@ -111,6 +112,15 @@
    "fieldname": "reason",
    "fieldtype": "Small Text",
    "label": "Reason"
+  },
+  {
+   "depends_on": "follows_from",
+   "description": "For new dates: the change of the order they follow from.",
+   "fieldname": "follows_from",
+   "fieldtype": "Link",
+   "label": "Follows From",
+   "options": "Implementation Change",
+   "read_only": 1
   },
   {
    "fieldname": "section_break_consent",

@@ -1,5 +1,5 @@
 // Run with `yarn test:spa` (vitest globals, see personal_frontend/vitest.config.js).
-import { AWAITING, doneMessage, formatValue, groupChanges, reasonFor, shiftDays, shiftLabel, targetRoute, valueLines } from "./decisions.js"
+import { AWAITING, doneMessage, formatValue, groupChanges, isOrderInForce, reasonFor, shiftDays, shiftLabel, targetRoute, valueLines } from "./decisions.js"
 
 const change = (name, status, waiting_for = null, extra = {}) => ({ name, status, waiting_for, actions: [], values: [], ...extra })
 
@@ -108,5 +108,26 @@ describe("decisions", () => {
 		expect(doneMessage("agree", "Applied")).toBe("Agreed. The change is applied.")
 		expect(doneMessage("agree", "Agreed")).toMatch("Planning meeting")
 		expect(doneMessage("reject", "Rejected")).toBe("Rejected.")
+	})
+})
+
+describe("an order of chapters or milestones", () => {
+	const order = (doctype, extra = {}) => ({ change_type: "Rank", target: { doctype, name: "X" }, applied_on: "2027-01-01 10:00:00", ...extra })
+
+	it("leads to the Milestones page, a release's ranking to the features", () => {
+		expect(targetRoute(order("Implementation"), "IMP").name).toBe("Milestones")
+		expect(targetRoute(order("Implementation Chapter"), "IMP").name).toBe("Milestones")
+		expect(targetRoute(order("Implementation Release"), "IMP").name).toBe("Features")
+	})
+
+	it("can be followed from once it applied", () => {
+		expect(isOrderInForce(order("Implementation"))).toBe(true)
+		expect(isOrderInForce(order("Implementation", { applied_on: null }))).toBe(false)
+		expect(isOrderInForce(order("Implementation Release"))).toBe(false)
+	})
+
+	it("shows each move as old and new place", () => {
+		const lines = valueLines({ target: { label: "Order of chapters" }, values: [{ field: "C1", label: "Launch", old: 3, new: 1 }] })
+		expect(lines).toEqual([{ field: "C1", label: "Launch", old: "3", new: "1", shift: null }])
 	})
 })

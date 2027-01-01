@@ -12,8 +12,9 @@
 				</tr>
 			</thead>
 			<tbody>
-				<tr v-for="m in milestones" :key="m.name" class="border-t border-outline-gray-1">
+				<tr v-for="(m, index) in milestones" :key="m.name" class="border-t border-outline-gray-1">
 					<td class="px-4 py-2">
+						<span v-if="ranked && m.state !== 'closed'" class="mr-1.5 tabular-nums text-ink-gray-5">{{ index + 1 }}.</span>
 						<a v-if="m.web_url" :href="m.web_url" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 text-ink-gray-9 hover:underline">
 							{{ m.title }}<FeatherIcon name="external-link" class="h-3 w-3 shrink-0 text-ink-gray-5" />
 						</a>
@@ -45,6 +46,8 @@ import { closedShare, isLate } from "../utils/milestones.js"
 defineProps({
 	milestones: { type: Array, required: true },
 	isInternal: { type: Boolean, default: false },
+	/** the open ones come first, in their order: number them (#2552) */
+	ranked: { type: Boolean, default: false },
 })
 
 function formatDate(value) {
