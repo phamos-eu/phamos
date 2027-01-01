@@ -353,6 +353,7 @@ after_migrate = [
 	"phamos.setup.timesheet_working_mode.after_migrate",  # Working Mode on the Timesheet row (#2408)
 	"phamos.setup.activity_cost_privacy.after_migrate",  # costing rates: permlevel 1, Activity Cost for HR/Accounts (#2411)
 	"phamos.setup.employee_supplier.ensure_employee_supplier_field",  # Supplier on Employee (#2296)
+	"phamos.setup.carried_fields.ensure_carried_fields",  # fields once made in the UI (#2523)
 ]
 
 # Uninstallation
