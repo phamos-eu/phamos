@@ -3,9 +3,12 @@
 // so it stays small: the capture and the report flow load on demand (flow.js).
 
 import { bubble_path, jitter, TAIL_H, TAIL_INSET, TAIL_LEAN } from "./bubble";
+import { HEIGHT, WIDTH, clamp_scale, is_zoom_wheel, parse_scale, wheel_scale } from "./size";
 import { escape_html, host_theme, storage_get, storage_set, watch_theme } from "./util";
 
 const POS_KEY = "phriend:position";
+const SIZE_KEY = "phriend:size";
+const RESIZE_END_MS = 250; // no wheel event for this long: the pinch or scroll is over
 
 export const SVG = `
 <svg viewBox="0 0 64 76" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -94,8 +97,11 @@ const BASE_CSS = `
 }
 * { box-sizing: border-box; }
 a { color: inherit; text-decoration: underline; cursor: pointer; }
+/* --s: Phriend's size (#2592), 1 is normal. Only the drawing grows; the badges, the bubble and
+   the menu keep theirs and move along. */
 .ball {
-	position: fixed; right: 24px; bottom: 24px; width: 64px; height: 76px;
+	--s: 1;
+	position: fixed; right: 24px; bottom: 24px; width: calc(64px * var(--s)); height: calc(76px * var(--s));
 	user-select: none; -webkit-user-select: none;
 }
 .hit { width: 100%; height: 100%; touch-action: none; cursor: grab; outline: none; }
@@ -150,7 +156,7 @@ button.link:focus-visible, .bubble a:focus-visible { outline: 2px solid var(--ph
    legs; still breathing. Full strength again while the pointer is on it. */
 .hit svg { transition: transform 0.4s ease, opacity 0.4s ease; transform-origin: 50% 60%; }
 .eyes, .mouth, .leg { transition: opacity 0.3s ease; }
-.ball.resting .hit svg { transform: translateY(10px) scale(0.6); opacity: 0.55; }
+.ball.resting .hit svg { transform: translateY(calc(10px * var(--s))) scale(0.6); opacity: 0.55; }
 .ball.resting .eyes, .ball.resting .mouth, .ball.resting .leg { opacity: 0; }
 .ball.resting .shadow { opacity: 0; animation: none; }
 .ball.resting:hover .hit svg, .ball.resting .hit:focus-visible svg { opacity: 0.9; }
@@ -219,14 +225,14 @@ button.link:focus-visible, .bubble a:focus-visible { outline: 2px solid var(--ph
 @keyframes hand-flex { from { transform: rotate(0) scale(1); } to { transform: rotate(-12deg) scale(1.2); } }
 @keyframes hand-launch { 0% { transform: none; } 30% { transform: translate(-2px, 2px); } 100% { transform: translate(14px, -26px); opacity: 0; } }
 .badge, .badge-testing {
-	position: absolute; top: -2px; right: -2px; border: 0; font-family: inherit; min-width: 20px; height: 20px; padding: 0 5px;
+	position: absolute; top: calc(8px * var(--s) - 10px); right: calc(8px * var(--s) - 10px); border: 0; font-family: inherit; min-width: 20px; height: 20px; padding: 0 5px;
 	border-radius: 10px; background: #e03636; color: #fff; font-size: 11px; font-weight: 600;
 	line-height: 20px; text-align: center; cursor: pointer; box-shadow: 0 0 0 2px var(--ph-bg);
 }
 .badge:empty, .badge-testing:empty { display: none; }
 /* Tickets from this page Testing on Production, under the red badge; GitLab's label colour.
    Its own class, not .badge, so the red badge's lookup can never pick it up (AI review of !1322). */
-.badge-testing { top: 20px; background: #5b2a86; }
+.badge-testing { top: calc(8px * var(--s) + 12px); background: #5b2a86; }
 /* The shortcut, small and light under the feet: an invitation to try it (PM, 2026-11-15). */
 .keys { position: absolute; top: calc(100% + 1px); left: 50%; transform: translateX(-50%);
 	padding: 1px 6px; border-radius: 6px; white-space: nowrap; pointer-events: none;
@@ -234,11 +240,11 @@ button.link:focus-visible, .bubble a:focus-visible { outline: 2px solid var(--ph
 	background: color-mix(in srgb, var(--ph-bg) 70%, transparent); }
 .keys:empty { display: none; }
 .ball:hover .keys { opacity: 1; }
-.pending { position: absolute; left: -2px; top: -2px; width: 12px; height: 12px; border-radius: 50%;
+.pending { position: absolute; left: calc(4px * var(--s) - 6px); top: calc(4px * var(--s) - 6px); width: 12px; height: 12px; border-radius: 50%;
 	background: #e8a23a; box-shadow: 0 0 0 2px var(--ph-bg); display: none; }
 .ball.has-pending .pending { display: block; }
 /* One voice (#2011): something waits for the user. Click: the oldest one, in a bubble. */
-.waiting { position: absolute; left: 30px; top: -5px; min-width: 14px; height: 14px; padding: 0 3px; border: 0;
+.waiting { position: absolute; left: calc(37px * var(--s) - 7px); top: calc(2px * var(--s) - 7px); min-width: 14px; height: 14px; padding: 0 3px; border: 0;
 	border-radius: 7px; background: #2f6fdb; color: #fff; font: 600 9px/14px var(--ph-font); text-align: center;
 	cursor: pointer; box-shadow: 0 0 0 2px var(--ph-bg); }
 .waiting:focus-visible { outline: 2px solid var(--ph-focus); outline-offset: 2px; }
@@ -250,7 +256,7 @@ button.link:focus-visible, .bubble a:focus-visible { outline: 2px solid var(--ph
    Phriend, never behind it. The tilt is only on the way in: a shown bubble always rests
    horizontal, so it is easy to read (PM, 2026-11-23, #2095). */
 .bubble {
-	position: absolute; z-index: 3; bottom: 76px; right: 36px; width: max-content; max-width: 260px;
+	position: absolute; z-index: 3; bottom: calc(68px * var(--s) + 8px); right: calc(32px * var(--s) + 4px); width: max-content; max-width: 260px;
 	padding: 8px 12px; color: var(--ph-text); font-size: 13px; line-height: 1.4;
 	--jx: 0px; --jy: 0px; --jr: 0deg; transform-origin: calc(100% - 22px) calc(100% + 8px);
 	opacity: 0; transform: translate(var(--jx), calc(var(--jy) + 6px)) rotate(var(--jr));
@@ -283,7 +289,7 @@ button.link:focus-visible, .bubble a:focus-visible { outline: 2px solid var(--ph
 .bubble-close { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 6px;
 	background: transparent; color: var(--ph-muted); font: inherit; font-size: 15px; line-height: 20px; cursor: pointer; }
 .bubble-close:hover { color: var(--ph-text); background: var(--ph-surface); }
-.ball.flip .bubble { right: auto; left: 36px; transform-origin: 22px calc(100% + 8px); }
+.ball.flip .bubble { right: auto; left: calc(32px * var(--s) + 4px); transform-origin: 22px calc(100% + 8px); }
 /* 4 / 21 = 19.05 %, 9 / 21 = 42.86 %, 16 / 21 = 76.19 % */
 @keyframes breathe {
 	0% { transform: scale(1, 1); animation-timing-function: ease-in-out; }
@@ -360,8 +366,10 @@ export class Ball {
 
 		this.sync_theme();
 		if (options.start) this.set_start(options.start);
+		this.restore_size();
 		this.restore_position();
 		this.setup_drag();
+		this.setup_resize();
 		this.setup_eyes();
 		this.setup_interest();
 		this.setup_pause();
@@ -440,10 +448,10 @@ export class Ball {
 	}
 
 	set_position(left, top) {
-		const w = this.root.offsetWidth || 64;
+		const w = this.root.offsetWidth || WIDTH * this.scale;
 		// room for the keys label under the feet, measured: it follows the CSS
 		const keys = this.keys && this.keys.textContent ? this.keys.offsetHeight + 1 : 0;
-		const h = (this.root.offsetHeight || 76) + keys;
+		const h = (this.root.offsetHeight || HEIGHT * this.scale) + keys;
 		left = Math.max(4, Math.min(window.innerWidth - w - 4, left));
 		top = Math.max(4, Math.min(window.innerHeight - h - 4, top));
 		Object.assign(this.root.style, { left: `${left}px`, top: `${top}px`, right: "auto", bottom: "auto" });
@@ -452,12 +460,14 @@ export class Ball {
 
 	/**
 	 * Show or hide the ball. Ophice hides its own while a cockpit, which has one too, is open over
-	 * the map (#2559). Shown again, it stands where it was dragged to in the meantime.
+	 * the map (#2559). Shown again, it has the place and size it was given in the meantime.
 	 * @param {boolean} shown
 	 */
 	set_shown(shown) {
 		this.host.style.display = shown ? "" : "none";
-		if (shown) this.restore_position();
+		if (!shown) return;
+		this.restore_size();
+		this.restore_position();
 	}
 
 	clamp_into_view() {
@@ -515,10 +525,7 @@ export class Ball {
 			} else if (dragging) {
 				this.root.classList.remove("dragging");
 				if (this.options.on_drag_end) this.options.on_drag_end(samples);
-				storage_set(
-					POS_KEY,
-					JSON.stringify({ left: parseFloat(this.root.style.left), top: parseFloat(this.root.style.top) })
-				);
+				this.save_position();
 			} else if (!cancelled) {
 				this.options.on_click();
 			}
@@ -526,6 +533,103 @@ export class Ball {
 		};
 		this.hit.addEventListener("pointerup", (e) => end(e, false));
 		this.hit.addEventListener("pointercancel", (e) => end(e, true));
+	}
+
+	// ---- size (#2592)
+
+	restore_size() {
+		this.set_scale(parse_scale(storage_get(SIZE_KEY)));
+	}
+
+	set_scale(scale) {
+		this.scale = clamp_scale(scale);
+		this.root.style.setProperty("--s", this.scale);
+	}
+
+	is_resized() {
+		return Math.abs(this.scale - 1) > 0.01;
+	}
+
+	reset_size() {
+		this.resize_to(1, this.centre());
+		this.save_size();
+	}
+
+	centre() {
+		const rect = this.root.getBoundingClientRect();
+		return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+	}
+
+	// Around `centre`, inside the window. Until it is dragged the ball grows out of its corner instead.
+	resize_to(scale, centre) {
+		this.set_scale(scale);
+		if (this.root.style.left)
+			this.set_position(centre.x - (WIDTH * this.scale) / 2, centre.y - (HEIGHT * this.scale) / 2);
+		if (this.menu_open()) this.fit_menu();
+	}
+
+	save_size() {
+		storage_set(SIZE_KEY, this.is_resized() ? String(this.scale) : null);
+		if (this.root.style.left) this.save_position();
+	}
+
+	save_position() {
+		storage_set(
+			POS_KEY,
+			JSON.stringify({ left: parseFloat(this.root.style.left), top: parseFloat(this.root.style.top) })
+		);
+	}
+
+	// Pinch or Ctrl/Cmd + scroll over the ball. Once begun it belongs to the ball until it ends:
+	// a shrinking ball slips away from under the pointer, and the page would zoom instead.
+	setup_resize() {
+		let centre = null; // where it was when this resize began; null: none going on
+		let timer = null;
+		// the ball and its badges; in the bubble and the menu the browser keeps its own zoom
+		const on_ball = (e) => !e.composedPath().some((el) => el === this.bubble || el === this.menu);
+		const end = () => {
+			clearTimeout(timer);
+			if (!centre) return;
+			centre = null;
+			window.removeEventListener("wheel", on_wheel, true);
+			this.save_size();
+		};
+		const on_wheel = (e) => {
+			if (!is_zoom_wheel(e) || (!centre && !on_ball(e))) return;
+			e.preventDefault();
+			e.stopPropagation();
+			if (this.root.classList.contains("dragging")) return;
+			if (!centre) {
+				centre = this.centre();
+				window.addEventListener("wheel", on_wheel, { capture: true, passive: false });
+			}
+			this.resize_to(wheel_scale(this.scale, e), centre);
+			clearTimeout(timer);
+			timer = setTimeout(end, RESIZE_END_MS);
+		};
+		this.root.addEventListener("wheel", on_wheel, { passive: false });
+
+		// Safari on a Mac has gesture events for a pinch. Phones have them too: not there (#2592).
+		if (navigator.maxTouchPoints > 0) return;
+		let from = 1;
+		const on_change = (e) => {
+			e.preventDefault();
+			this.resize_to(from * e.scale, centre);
+		};
+		const on_end = () => {
+			window.removeEventListener("gesturechange", on_change, true);
+			window.removeEventListener("gestureend", on_end, true);
+			end();
+		};
+		this.root.addEventListener("gesturestart", (e) => {
+			if (!on_ball(e)) return;
+			e.preventDefault();
+			end();
+			centre = this.centre();
+			from = this.scale;
+			window.addEventListener("gesturechange", on_change, { capture: true, passive: false });
+			window.addEventListener("gestureend", on_end, true);
+		});
 	}
 
 	// ---- personality

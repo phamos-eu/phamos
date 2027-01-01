@@ -150,6 +150,7 @@ class Phriend {
 			});
 		}
 		entries.push({ separator: true }, { label: __("Report a problem"), action: () => this.report() });
+		if (this.ball.is_resized()) entries.push({ label: __("Normal size"), action: () => this.ball.reset_size() });
 		if (this.host.can_configure && this.host.open_settings)
 			entries.push({ label: __("Phriend Settings"), action: () => this.host.open_settings() });
 		return entries;
