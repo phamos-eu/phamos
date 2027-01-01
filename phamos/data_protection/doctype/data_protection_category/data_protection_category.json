@@ -13,8 +13,13 @@
   "special_categories",
   "files_from_outside",
   "processed_for_customer",
+  "section_approval",
+  "status",
   "open_count",
   "open_points",
+  "column_break_approval",
+  "approved_by",
+  "approved_on",
   "section_purpose",
   "purpose",
   "data_subjects",
@@ -75,6 +80,22 @@
    "description": "We process this data on behalf of a customer, not for ourselves."
   },
   {
+   "fieldname": "section_approval",
+   "fieldtype": "Section Break",
+   "label": "Check and Approval"
+  },
+  {
+   "default": "To Check",
+   "description": "The data protection officer approves a kind of data. A later change sets it back to To Check.",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_standard_filter": 1,
+   "label": "Status",
+   "no_copy": 1,
+   "options": "To Check\nApproved",
+   "read_only": 1
+  },
+  {
    "default": "0",
    "description": "How many of these are still missing: purpose, legal basis, doctypes, periods, systems. The line at the top of the form names them.",
    "fieldname": "open_count",
@@ -89,6 +110,25 @@
    "fieldtype": "Small Text",
    "hidden": 1,
    "label": "Open Point Keys",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_approval",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "approved_by",
+   "fieldtype": "Link",
+   "label": "Approved By",
+   "no_copy": 1,
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "approved_on",
+   "fieldtype": "Datetime",
+   "label": "Approved On",
    "no_copy": 1,
    "read_only": 1
   },
@@ -154,7 +194,7 @@
   }
  ],
  "links": [],
- "modified": "2027-01-01 20:05:00.000000",
+ "modified": "2027-01-01 21:00:00.000000",
  "modified_by": "Administrator",
  "module": "Data Protection",
  "name": "Data Protection Category",

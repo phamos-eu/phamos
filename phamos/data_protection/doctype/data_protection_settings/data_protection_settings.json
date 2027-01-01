@@ -10,7 +10,11 @@
   "section_looks_for",
   "person_doctypes",
   "column_break_hints",
-  "field_name_hints"
+  "field_name_hints",
+  "section_record",
+  "controller",
+  "column_break_record",
+  "data_protection_officer"
  ],
  "fields": [
   {
@@ -45,11 +49,32 @@
    "fieldname": "field_name_hints",
    "fieldtype": "Small Text",
    "label": "Words in Field Names"
+  },
+  {
+   "fieldname": "section_record",
+   "fieldtype": "Section Break",
+   "label": "Record of Processing"
+  },
+  {
+   "description": "Name and address of the company that is responsible for the data, and how to reach it. Printed on the record of processing.",
+   "fieldname": "controller",
+   "fieldtype": "Small Text",
+   "label": "Controller"
+  },
+  {
+   "fieldname": "column_break_record",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Name and contact details. Printed on the record of processing.",
+   "fieldname": "data_protection_officer",
+   "fieldtype": "Small Text",
+   "label": "Data Protection Officer"
   }
  ],
  "issingle": 1,
  "links": [],
- "modified": "2027-01-01 18:00:00.000000",
+ "modified": "2027-01-01 21:00:00.000000",
  "modified_by": "Administrator",
  "module": "Data Protection",
  "name": "Data Protection Settings",

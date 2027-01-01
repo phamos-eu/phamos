@@ -7,18 +7,42 @@ Kinds of data name their systems. A system lists them back, so that one look ans
 reachable there. That is the question an incident asks first.
 
 Only names are kept: what the system is, who runs it and where. No passwords, keys or other credentials.
+
+A change to what a system says takes back the approval of the kinds of data that name it (#2540): the record of
+processing prints the system with them.
 """
 
 import frappe
+from frappe import _
 from frappe.model.document import Document
+
+from phamos.data_protection.doctype.data_protection_category.data_protection_category import take_back
 
 
 DOCTYPE = "Data Protection System"
 CATEGORY = "Data Protection Category"
 
 
+# What the record of processing prints of a system.
+RECORD_FIELDS = ("operator", "located_in", "location_details", "purpose", "contract")
+
+
 class DataProtectionSystem(Document):
-	pass
+	def on_update(self):
+		if self.get_doc_before_save() and any(self.has_value_changed(name) for name in RECORD_FIELDS):
+			take_back(named_by(self.name), _("The system {0} was changed.").format(self.name))
+
+	def after_rename(self, old, new, merge=False):
+		take_back(named_by(new), _("The system {0} was renamed to {1}.").format(old, new))
+
+
+def named_by(system):
+	"""The names of the kinds of data that name `system`."""
+	return frappe.get_all(
+		"Data Protection Category System",
+		filters={"system": system, "parenttype": CATEGORY, "parentfield": "systems"},
+		pluck="parent",
+	)
 
 
 def kinds_of_data(system):
