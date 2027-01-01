@@ -392,6 +392,20 @@ class TestMisOneWayLinks(FrappeTestCase):
 					found.append((df["fieldname"], f["fieldname"]))
 		self.assertEqual(found, [])
 
+	def test_cancel_all_leaves_the_timesheets_of_a_dn_alone(self):
+		"""Desk asks for the linked submitted documents and cancels them before the Delivery Note."""
+		from frappe.desk.form.linked_with import cancel_all_linked_docs, get_submitted_linked_docs
+
+		self._dn("_T-DN-1", self._mis().name, 2)
+		frappe.get_doc({
+			"doctype": "Timesheet", "name": "_T-MIS-TS-1", "docstatus": 1, "custom_delivery_note": "_T-DN-1",
+		}).db_insert()
+
+		self.assertEqual(get_submitted_linked_docs("Delivery Note", "_T-DN-1")["docs"], [])
+
+		cancel_all_linked_docs(frappe.as_json([{"doctype": "Timesheet", "name": "_T-MIS-TS-1", "docstatus": 1}]))
+		self.assertEqual(frappe.db.get_value("Timesheet", "_T-MIS-TS-1", "docstatus"), 1)
+
 	def test_cancelling_a_dn_of_a_submitted_mis_is_not_blocked(self):
 		from frappe.model.delete_doc import get_linked_docs
 
