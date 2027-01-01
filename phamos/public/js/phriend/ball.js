@@ -341,7 +341,7 @@ export class Ball {
 		this.bubble_content = this.bubble.querySelector(".content");
 		this.bubble_shape = this.bubble.querySelector(".shape");
 		// The outline follows the bubble's size (#2095): a bubble that came up while Phriend was
-		// hidden (pinned off screen on Ophice) measured 0 × 0 and stayed without its background.
+		// hidden (on Ophice, behind an open cockpit) measured 0 × 0 and stayed without its background.
 		if (typeof ResizeObserver !== "undefined") {
 			this._bubble_size = "";
 			new ResizeObserver(() => {
@@ -363,9 +363,7 @@ export class Ball {
 			this.root.style.right = `${options.start.right}px`;
 			this.root.style.bottom = `${options.start.bottom}px`;
 		}
-		// Pinned (Ophice's map, #2053): the host places the ball; it is not dragged and does not
-		// remember a position (that one belongs to the floating ball of Desk and the cockpits).
-		if (!options.pinned) this.restore_position();
+		this.restore_position();
 		this.setup_drag();
 		this.setup_eyes();
 		this.setup_interest();
@@ -446,27 +444,13 @@ export class Ball {
 	}
 
 	/**
-	 * Pinned mode: stand on a spot of the host's page, `size` px wide (the height follows the
-	 * ball's 64:76 shape), or hide while the spot is not on screen.
-	 * @param {{left: number, top: number, size: number} | null} spot
+	 * Show or hide the ball. Ophice hides its own while a cockpit, which has one too, is open over
+	 * the map (#2559). Shown again, it stands where it was dragged to in the meantime.
+	 * @param {boolean} shown
 	 */
-	pin(spot) {
-		this.host.style.display = spot ? "" : "none";
-		if (!spot) return;
-		const width = Math.round(spot.size);
-		Object.assign(this.root.style, {
-			width: `${width}px`,
-			height: `${Math.round((width * 76) / 64)}px`,
-			left: `${Math.round(spot.left)}px`,
-			top: `${Math.round(spot.top)}px`,
-			right: "auto",
-			bottom: "auto",
-		});
-		const flip = spot.left < 260; // keep the speech bubble on screen
-		if (flip !== this.root.classList.contains("flip")) {
-			this.root.classList.toggle("flip", flip);
-			if (this.bubble_showing()) this.draw_bubble(false); // the tail moves to the other side
-		}
+	set_shown(shown) {
+		this.host.style.display = shown ? "" : "none";
+		if (shown) this.restore_position();
 	}
 
 	clamp_into_view() {
@@ -502,7 +486,7 @@ export class Ball {
 
 		this.hit.addEventListener("pointermove", (e) => {
 			if (!start) return;
-			if (!dragging && !pressed && !this.options.pinned && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 5) {
+			if (!dragging && !pressed && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 5) {
 				dragging = true;
 				clearTimeout(press_timer);
 				this.root.classList.add("dragging");

@@ -410,7 +410,6 @@ class Phriend {
 			on_testing_badge_click: () => this.open_testing(),
 			on_first_interest: () => this.load_flow().catch(() => {}),
 			start: this.host.start,
-			pinned: !!this.host.pinned,
 			close_label: __("Close"),
 			hands: this.feature("reactions"),
 			menu: this.has_menu() ? () => this.menu_entries() : null,

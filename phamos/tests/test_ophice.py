@@ -2376,7 +2376,7 @@ class OphiceAreaJitsiTestCase(FrappeTestCase):
 
 
 class OphicePhriendPlaceTestCase(_OphiceRoomBase):
-	"""Phriend on the map (#2053): a map editor gives it one place; no meeting, no chat."""
+	"""Phriend has no place of its own on the map any more (#2559): it floats as everywhere else."""
 
 	def setUp(self):
 		super().setUp()
@@ -2385,23 +2385,21 @@ class OphicePhriendPlaceTestCase(_OphiceRoomBase):
 		frappe.db.delete("Ophice Space Owner")
 		frappe.db.delete("Ophice Space")
 
-	def test_one_place_without_meeting(self):
+	def test_kind_is_gone(self):
 		frappe.set_user(self.A)  # map editor
-		name = ophice.save_area("Phriend", "https://jitsi.example.org/Ignored", 5, 5, 1, 1, kind="Phriend")
-		area = frappe.get_doc(ophice.AREA_DOCTYPE, name)
-		self.assertEqual((area.kind, area.meeting_url, area.jitsi_room), ("Phriend", "", ""))
 		with self.assertRaises(frappe.ValidationError):
-			ophice.save_area("Second", "", 9, 9, 1, 1, kind="Phriend")
-		# Not a meeting: nobody joins it, it has no chat, and the people list does not name it.
-		self._put(self.B, 5, 5)
-		frappe.set_user(self.B)
-		with self.assertRaises(frappe.ValidationError):
-			ophice.get_area_chat(name)
-		b = next(p for p in ophice.get_people()["people"] if p["user"] == self.B)
-		self.assertEqual(b["area"], "")
-		frappe.set_user(self.B)  # not a map editor
-		with self.assertRaises(frappe.PermissionError):
-			ophice.save_area("Mine", "", 9, 9, 1, 1, kind="Phriend")
+			ophice.save_area("Phriend", "", 5, 5, 1, 1, kind="Phriend")
+
+	def test_patch_removes_only_phriend_areas(self):
+		from phamos.patches.v1_0.remove_ophice_phriend_areas import execute
+
+		frappe.set_user(self.A)
+		phriend = ophice.save_area("Phriend", "https://jitsi.example.org/One", 5, 5, 1, 1)
+		meeting = ophice.save_area("Meeting", "https://jitsi.example.org/Two", 9, 9, 1, 1)
+		frappe.db.set_value(ophice.AREA_DOCTYPE, phriend, "kind", "Phriend")
+		execute()
+		execute()  # safe to run twice
+		self.assertEqual(frappe.get_all(ophice.AREA_DOCTYPE, pluck="name"), [meeting])
 
 
 class OphiceInstantTestCase(FrappeTestCase):
