@@ -1,0 +1,236 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2027-01-01 18:00:00.000000",
+ "description": "A doctype the scan found: why it looks like it holds personal data, and what was decided about it (#2538).",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "document_type",
+  "status",
+  "found_by",
+  "column_break_where",
+  "app",
+  "module",
+  "is_single",
+  "section_seen",
+  "personal_fields_display",
+  "personal_fields",
+  "people_links_display",
+  "people_links",
+  "column_break_marks",
+  "in_delete_my_data",
+  "can_hold_files",
+  "section_register",
+  "kinds_of_data",
+  "section_decision",
+  "no_personal_data",
+  "reason",
+  "column_break_decided",
+  "decided_by",
+  "decided_on"
+ ],
+ "fields": [
+  {
+   "fieldname": "document_type",
+   "fieldtype": "Link",
+   "label": "Doctype",
+   "options": "DocType",
+   "read_only": 1,
+   "reqd": 1,
+   "set_only_once": 1,
+   "unique": 1
+  },
+  {
+   "default": "Not Assigned",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Status",
+   "options": "Not Assigned\nIn a Kind of Data\nNo Personal Data",
+   "read_only": 1
+  },
+  {
+   "description": "The strongest reason why the scan lists this doctype.",
+   "fieldname": "found_by",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Found By",
+   "options": "\nPersonal Fields\nLinks to People\nDownload / Delete My Data\nKind of Data",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_where",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "app",
+   "fieldtype": "Data",
+   "in_standard_filter": 1,
+   "label": "App",
+   "read_only": 1
+  },
+  {
+   "fieldname": "module",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Module",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "description": "A doctype with one record only, as settings are.",
+   "fieldname": "is_single",
+   "fieldtype": "Check",
+   "in_standard_filter": 1,
+   "label": "Settings Doctype",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_seen",
+   "fieldtype": "Section Break",
+   "label": "What the Scan Saw"
+  },
+  {
+   "description": "Fields whose name or type points at a person.",
+   "fieldname": "personal_fields_display",
+   "fieldtype": "Small Text",
+   "label": "Personal Fields",
+   "read_only": 1
+  },
+  {
+   "fieldname": "personal_fields",
+   "fieldtype": "Small Text",
+   "hidden": 1,
+   "label": "Personal Field Names",
+   "read_only": 1
+  },
+  {
+   "description": "Links to a doctype that stands for a person.",
+   "fieldname": "people_links_display",
+   "fieldtype": "Small Text",
+   "label": "Links to People",
+   "read_only": 1
+  },
+  {
+   "fieldname": "people_links",
+   "fieldtype": "Small Text",
+   "hidden": 1,
+   "label": "Names of the Links to People",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_marks",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "description": "Frappe's own function for downloading or deleting a person's data covers this doctype.",
+   "fieldname": "in_delete_my_data",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "In Download / Delete My Data",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "description": "It has a field for an attached file.",
+   "fieldname": "can_hold_files",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Can Hold Files",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_register",
+   "fieldtype": "Section Break",
+   "label": "In the Register"
+  },
+  {
+   "fieldname": "kinds_of_data",
+   "fieldtype": "HTML"
+  },
+  {
+   "depends_on": "eval:doc.status !== \"In a Kind of Data\"",
+   "fieldname": "section_decision",
+   "fieldtype": "Section Break",
+   "label": "Decision"
+  },
+  {
+   "default": "0",
+   "description": "Tick this when the doctype holds no data about people. It then leaves the list of doctypes that are not assigned.",
+   "fieldname": "no_personal_data",
+   "fieldtype": "Check",
+   "label": "No Personal Data"
+  },
+  {
+   "depends_on": "eval:doc.no_personal_data",
+   "fieldname": "reason",
+   "fieldtype": "Small Text",
+   "label": "Reason",
+   "mandatory_depends_on": "eval:doc.no_personal_data"
+  },
+  {
+   "fieldname": "column_break_decided",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "decided_by",
+   "fieldtype": "Link",
+   "label": "Decided By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "decided_on",
+   "fieldtype": "Datetime",
+   "label": "Decided On",
+   "read_only": 1
+  }
+ ],
+ "in_create": 1,
+ "links": [],
+ "modified": "2027-01-01 18:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Data Protection",
+ "name": "Data Protection Scan Result",
+ "naming_rule": "Random",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "delete": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Data Protection Manager",
+   "write": 1
+  },
+  {
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Data Protection Officer"
+  }
+ ],
+ "search_fields": "document_type, status, found_by",
+ "show_title_field_in_link": 1,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "document_type",
+ "track_changes": 1
+}
