@@ -6,11 +6,11 @@
 			<thead>
 				<tr class="text-left text-xs text-ink-gray-5">
 					<th scope="col" class="px-4 py-1.5 font-normal">{{ __("Milestone") }}</th>
-					<th scope="col" class="w-56 px-2 py-1.5 font-normal">{{ __("Start – due") }}</th>
-					<th scope="col" class="w-20 px-2 py-1.5 text-right font-normal">{{ __("Open") }}</th>
-					<th scope="col" class="w-20 px-2 py-1.5 text-right font-normal">{{ __("Closed") }}</th>
+					<th scope="col" class="w-48 px-2 py-1.5 font-normal">{{ __("Start – due") }}</th>
+					<th scope="col" class="w-16 px-2 py-1.5 text-right font-normal">{{ __("Open") }}</th>
+					<th scope="col" class="w-16 px-2 py-1.5 text-right font-normal">{{ __("Closed") }}</th>
 					<th scope="col" class="w-40 px-4 py-1.5 font-normal">{{ __("Issues closed") }}</th>
-					<th v-if="isInternal" scope="col" class="w-48 px-4 py-1.5 font-normal" :title="__('Only phamos sees the hours per milestone.')">{{ __("Hours") }}</th>
+					<th v-if="isInternal" scope="col" class="w-40 px-2 py-1.5 font-normal" :title="__('Only phamos sees the hours per milestone.')">{{ __("Hours") }}</th>
 				</tr>
 			</thead>
 			<tbody>
@@ -35,7 +35,7 @@
 					<td class="px-2 py-2 text-right tabular-nums text-ink-gray-8">{{ m.open }}</td>
 					<td class="px-2 py-2 text-right tabular-nums text-ink-gray-8">{{ m.closed }}</td>
 					<td class="px-4 py-2"><ProgressBar :value="closedShare(m)" /></td>
-					<td v-if="isInternal" class="px-4 py-2"><HoursNote :of="m" /></td>
+					<td v-if="isInternal" class="px-2 py-2"><HoursNote :of="m" /></td>
 				</tr>
 			</tbody>
 		</table>
