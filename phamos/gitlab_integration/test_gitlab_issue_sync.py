@@ -59,7 +59,7 @@ class TestGitLabIssueSync(FrappeTestCase):
 			),
 			patch.object(gitlab_utils, "get_issue_parents", return_value={}),
 			patch.object(gitlab_utils, "sync_cycle_start_label_from_gitlab"),
-			patch.object(gitlab_utils, "_sync_label_ledger_safely"),
+			patch.object(gitlab_utils, "_sync_ledgers_safely"),
 			patch.object(gitlab_utils.frappe.db, "get_single_value", side_effect=self.single_value),
 		]
 		self.mocks = {p.attribute: p.start() for p in patches}

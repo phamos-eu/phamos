@@ -6,7 +6,7 @@ from unittest.mock import patch
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from phamos.gitlab_integration import generate_weekly_report, gitlab_utils, label_ledger
+from phamos.gitlab_integration import generate_weekly_report, gitlab_utils, label_ledger, milestone_ledger
 from phamos.gitlab_integration.doctype.gitlab_settings.gitlab_settings import count_gitlab_projects
 from phamos.phamos.doctype.implementation.implementation import generate_weekly_customer_report
 
@@ -17,6 +17,7 @@ DANGEROUS = [
 	gitlab_utils.backfill_issue_comments,
 	gitlab_utils.backfill_issue_comments_background,
 	label_ledger.backfill_label_ledger_background,
+	milestone_ledger.backfill_milestone_ledger_background,
 	generate_weekly_report.send_weekly_reports_for_all_implementations,
 	generate_weekly_report.send_weekly_reports_for_all_implementations_background,
 ]
@@ -102,7 +103,7 @@ class TestDangerZone(FrappeTestCase):
 		zone = fields[start + 1 :]
 		self.assertFalse([f.fieldname for f in fields[:start] if f.fieldtype == "Button"])
 		buttons = [i for i, field in enumerate(zone) if field.fieldtype == "Button"]
-		self.assertEqual(len(buttons), 5)
+		self.assertEqual(len(buttons), 6)
 		for i in buttons:
 			with self.subTest(zone[i].fieldname):
 				self.assertEqual(zone[i - 1].fieldtype, "Section Break")
