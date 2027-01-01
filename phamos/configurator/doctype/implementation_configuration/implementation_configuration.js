@@ -26,6 +26,7 @@ frappe.ui.form.on("Implementation Configuration", {
 		for (const fieldname of MAY_BE_UNKNOWN) frm.set_df_property(fieldname, "formatter", number_or_empty);
 		if (frm.is_new()) return;
 		show_summary(frm);
+		show_range(frm);
 		add_followup_buttons(frm);
 		if (!frm.perm[0]?.write) return;
 		frm.add_custom_button(__("Save revision"), () => {
@@ -103,4 +104,141 @@ function add_followup_buttons(frm) {
 			group
 		);
 	});
+}
+
+// The range of hours from the colleagues' estimates (#2570). Hidden while estimates are switched off.
+function show_range(frm) {
+	const { name } = frm.doc;
+	// a button of the record shown before must not stay while the answer is on its way
+	frm.remove_custom_button(__("Estimate"));
+	frappe
+		.call({ method: "phamos.configurator.estimates.get_range", type: "GET", args: { configuration: name } })
+		.then(({ message: range }) => {
+			if (!range || frm.doc.name !== name) return;
+			frm.set_df_property("range_section", "hidden", range.enabled ? 0 : 1);
+			if (!range.enabled) return;
+			frm.fields_dict.range_html.$wrapper.html(range_html(range));
+			if (range.can_estimate) frm.add_custom_button(__("Estimate"), () => open_estimate(frm));
+		});
+}
+
+function range_html(range) {
+	const esc = (text) => frappe.utils.escape_html(String(text ?? ""));
+	const number = (value) => (value === null ? "" : format_number(value, null, Number.isInteger(value) ? 0 : 1));
+	const note = (text) => `<p class="text-muted small">${esc(text)}</p>`;
+	// without the seconds
+	const until = range.open_until && frappe.datetime.str_to_user(range.open_until).replace(/(:\d\d):\d\d$/, "$1");
+	const open = until ? note(__("Estimates are open until {0}.", [until])) : "";
+	if (range.hidden) return open + `<p>${esc(__("You see the range once you have estimated, or when the round is over."))}</p>`;
+	// the middle "from" and "to" stand out between the lowest and the highest estimate
+	const figures = (line, tag) =>
+		["lowest", "hours_from", "hours_to", "highest"]
+			.map((key) => {
+				const muted = ["lowest", "highest"].includes(key) ? " text-muted" : "";
+				return `<${tag} class="text-right${muted}">${number(line[key])}</${tag}>`;
+			})
+			.join("") +
+		`<${tag} class="text-right text-nowrap">${number(line.average)}${
+			line.average === null
+				? ""
+				: `<div class="text-muted small">${number(line.average_from)} – ${number(line.average_to)}</div>`
+		}</${tag}>`;
+	const row = (line) => `<tr>
+		<td>${esc(line.title)}${line.detail ? `<div class="text-muted small">${esc(line.detail)}</div>` : ""}</td>
+		${figures(line, "td")}
+		<td>${esc(line.source)}${line.notes.map((text) => `<div class="text-muted small">${esc(text)}</div>`).join("")}</td>
+	</tr>`;
+	const warnings = [
+		range.unclear && __("The range is unclear: a module that others can hardly do without was not chosen."),
+		range.incomplete && __("The total is incomplete: some lines have no range yet."),
+	].filter(Boolean);
+	return `${open}
+		${warnings.map((text) => `<p><span class="indicator orange"></span>${esc(text)}</p>`).join("")}
+		<div class="table-responsive"><table class="table table-bordered">
+			<thead><tr>
+				<th>${__("Part of the Work")}</th>
+				<th class="text-right text-muted">${__("Lowest Estimate")}</th>
+				<th class="text-right">${__("Hours From")}</th>
+				<th class="text-right">${__("Hours To")}</th>
+				<th class="text-right text-muted">${__("Highest Estimate")}</th>
+				<th class="text-right">${__("Average")}</th>
+				<th>${__("Source")}</th>
+			</tr></thead>
+			<tbody>${range.lines.map(row).join("")}</tbody>
+			<tfoot><tr>
+				<th>${__("Total")}</th>
+				${figures(range.total, "th")}
+				<th></th>
+			</tr></tfoot>
+		</table></div>
+		${note(__("Booked hours. Hours from and to are the middle of all estimates, so a single far-off estimate hardly moves them; it does move the average. A line needs the estimates of at least three people."))}`;
+}
+
+// One dialog with all lines. The form's own figures stay out of it: nobody should be led by them.
+function open_estimate(frm) {
+	if (frm.is_dirty()) {
+		frappe.msgprint(__("Please save the configuration first."));
+		return;
+	}
+	const configuration = frm.doc.name;
+	frappe
+		.call({ method: "phamos.configurator.estimates.get_lines", type: "GET", args: { configuration } })
+		.then(({ message }) => {
+			const { size, lines } = message;
+			const esc = (text) => frappe.utils.escape_html(String(text ?? ""));
+			const input = (index, key, line, label) =>
+				`<td style="width: 110px"><input type="number" min="0" step="any" class="form-control text-right" data-index="${index}"
+					data-key="${key}" aria-label="${esc(`${line.title}: ${label}`)}"></td>`;
+			const dialog = new frappe.ui.Dialog({
+				title: __("Estimate"),
+				size: "large",
+				primary_action_label: __("Save estimate"),
+				primary_action() {
+					const estimated = lines.map(({ line_type, module }, index) => ({
+						line_type,
+						module,
+						hours_from: value(index, "hours_from"),
+						hours_to: value(index, "hours_to"),
+					}));
+					dialog.disable_primary_action();
+					frappe
+						.call({
+							method: "phamos.configurator.estimates.save_estimate",
+							type: "POST",
+							args: { configuration, lines: estimated },
+						})
+						.then(() => {
+							dialog.hide();
+							frappe.show_alert({ message: __("Your estimate is saved."), indicator: "green" });
+							if (frm.doc.name === configuration) show_range(frm);
+						})
+						.finally(() => dialog.enable_primary_action());
+				},
+			});
+			const value = (index, key) => {
+				const typed = dialog.$body.find(`input[data-index="${index}"][data-key="${key}"]`).val();
+				return typed === "" ? null : Number(typed);
+			};
+			dialog.$body.html(`
+				<p>${esc(__("How many hours will we book for each line, from and to? Leave a line empty if you can't say. You can't change your estimate after saving."))}</p>
+				<p class="text-muted">${esc(size ? __("Users of the system: {0}", [size]) : __("Number of users not known"))}</p>
+				<table class="table table-bordered">
+					<thead><tr><th>${__("Part of the Work")}</th><th class="text-right">${__("Hours From")}</th><th class="text-right">${__("Hours To")}</th></tr></thead>
+					<tbody>${lines
+						.map(
+							(line, index) => `<tr><td>${esc(line.title)}${
+								line.detail ? `<div class="text-muted small">${esc(line.detail)}</div>` : ""
+							}</td>${input(index, "hours_from", line, __("Hours From"))}${input(index, "hours_to", line, __("Hours To"))}</tr>`
+						)
+						.join("")}</tbody>
+					<tfoot><tr><th>${__("Total")}</th><th class="text-right" data-total="hours_from">0</th><th class="text-right" data-total="hours_to">0</th></tr></tfoot>
+				</table>`);
+			dialog.$body.on("input", "input", () => {
+				for (const key of ["hours_from", "hours_to"]) {
+					const sum = lines.reduce((total, _line, index) => total + (value(index, key) || 0), 0);
+					dialog.$body.find(`[data-total="${key}"]`).text(format_number(sum, null, Number.isInteger(sum) ? 0 : 1));
+				}
+			});
+			dialog.show();
+		});
 }

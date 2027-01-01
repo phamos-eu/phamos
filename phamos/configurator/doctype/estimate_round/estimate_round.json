@@ -1,0 +1,89 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2027-01-01 20:30:00.000000",
+ "description": "One configuration put to the company, to estimate the hours it takes (#2570).",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "configuration",
+  "kind",
+  "column_break_1",
+  "status",
+  "opened_on",
+  "closes_on"
+ ],
+ "fields": [
+  {
+   "fieldname": "configuration",
+   "fieldtype": "Link",
+   "label": "Configuration",
+   "options": "Implementation Configuration",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "search_index": 1,
+   "description": "Emptied when the configuration is deleted. The estimates stay, they name no customer."
+  },
+  {
+   "fieldname": "kind",
+   "fieldtype": "Select",
+   "label": "Kind of Project",
+   "options": "Past Project\nNew Project",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "Past Project: the configuration describes an Implementation."
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Open\nClosed",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "opened_on",
+   "fieldtype": "Datetime",
+   "label": "Opened On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "closes_on",
+   "fieldtype": "Datetime",
+   "label": "Open Until",
+   "read_only": 1,
+   "in_list_view": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2027-01-01 20:30:00.000000",
+ "modified_by": "Administrator",
+ "module": "Configurator",
+ "name": "Estimate Round",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "Employee",
+   "read": 1
+  },
+  {
+   "role": "phamos Implementation",
+   "read": 1,
+   "create": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0,
+ "autoname": "EST-.YYYY.-.#####",
+ "naming_rule": "Expression (old style)"
+}

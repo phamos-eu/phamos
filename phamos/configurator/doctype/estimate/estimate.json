@@ -1,0 +1,84 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2027-01-01 20:30:00.000000",
+ "description": "What one person estimates in one round. Only that person can read it (#2570).",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "round",
+  "column_break_1",
+  "user",
+  "all_modules",
+  "lines_section",
+  "lines"
+ ],
+ "fields": [
+  {
+   "fieldname": "round",
+   "fieldtype": "Link",
+   "label": "Estimate Round",
+   "options": "Estimate Round",
+   "reqd": 1,
+   "read_only": 1,
+   "in_list_view": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "user",
+   "fieldtype": "Link",
+   "label": "User",
+   "options": "User",
+   "reqd": 1,
+   "read_only": 1,
+   "search_index": 1,
+   "description": "Set by the system."
+  },
+  {
+   "fieldname": "all_modules",
+   "fieldtype": "Check",
+   "label": "All Modules Estimated",
+   "default": "0",
+   "read_only": 1,
+   "description": "No module was skipped. Only then does project management count as a share of the module hours."
+  },
+  {
+   "fieldname": "lines_section",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "lines",
+   "fieldtype": "Table",
+   "label": "Lines",
+   "options": "Estimate Line",
+   "reqd": 1,
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2027-01-01 20:30:00.000000",
+ "modified_by": "Administrator",
+ "module": "Configurator",
+ "name": "Estimate",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "Employee",
+   "read": 1,
+   "create": 1,
+   "if_owner": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0,
+ "autoname": "hash",
+ "naming_rule": "Random",
+ "in_create": 1
+}

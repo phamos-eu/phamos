@@ -113,8 +113,11 @@ class ImplementationConfiguration(Document):
 		on_status_change(self)
 
 	def on_trash(self):
+		from phamos.configurator.doctype.estimate_round.estimate_round import close_rounds
 		from phamos.configurator.revisions import delete_revisions
 
+		# The estimates stay: they name no customer and feed the ranges of other projects (#2570).
+		close_rounds(self.name, unlink=True)
 		delete_revisions(self.name)
 
 	def to_implementation_items(self):

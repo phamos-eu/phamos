@@ -32,7 +32,9 @@
   "column_break_templates",
   "invite_template_en",
   "reminder_template_en",
-  "thanks_template_en"
+  "thanks_template_en",
+  "estimates_section",
+  "estimates_enabled"
  ],
  "fields": [
   {
@@ -205,6 +207,18 @@
    "fieldtype": "Link",
    "label": "Thanks (English)",
    "options": "Email Template"
+  },
+  {
+   "fieldname": "estimates_section",
+   "fieldtype": "Section Break",
+   "label": "Estimates and Ranges"
+  },
+  {
+   "default": "0",
+   "fieldname": "estimates_enabled",
+   "fieldtype": "Check",
+   "label": "Estimates Enabled",
+   "description": "Lets colleagues estimate the hours of a configuration and shows the combined range on it. Estimates are stored by name: switch it on once the privacy questions are answered."
   }
  ],
  "issingle": 1,

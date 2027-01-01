@@ -1,0 +1,96 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2027-01-01 20:30:00.000000",
+ "description": "One line of an estimate, with what it was estimated for (#2570).",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "line_type",
+  "module",
+  "target_level",
+  "size_class",
+  "option",
+  "quantity",
+  "hours_from",
+  "hours_to"
+ ],
+ "fields": [
+  {
+   "fieldname": "line_type",
+   "fieldtype": "Select",
+   "label": "Part of the Work",
+   "options": "Module\nProject Management\nData Take-over\nIntegrations\nTraining",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "module",
+   "fieldtype": "Link",
+   "label": "Module",
+   "options": "Implementation Module",
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "target_level",
+   "fieldtype": "Int",
+   "label": "Target Level",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "size_class",
+   "fieldtype": "Data",
+   "label": "Users of the System",
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Empty: the number of users was not known."
+  },
+  {
+   "fieldname": "option",
+   "fieldtype": "Data",
+   "label": "Answer",
+   "description": "What was chosen for data take-over or training. Empty: not answered."
+  },
+  {
+   "fieldname": "quantity",
+   "fieldtype": "Int",
+   "label": "Quantity",
+   "description": "How many integrations."
+  },
+  {
+   "fieldname": "hours_from",
+   "fieldtype": "Float",
+   "label": "Hours From",
+   "precision": "1",
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "Booked hours."
+  },
+  {
+   "fieldname": "hours_to",
+   "fieldtype": "Float",
+   "label": "Hours To",
+   "precision": "1",
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "Booked hours."
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2027-01-01 20:30:00.000000",
+ "modified_by": "Administrator",
+ "module": "Configurator",
+ "name": "Estimate Line",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0,
+ "istable": 1,
+ "editable_grid": 1
+}

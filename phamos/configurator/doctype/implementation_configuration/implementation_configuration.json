@@ -16,6 +16,8 @@
   "language",
   "summary_section",
   "summary_html",
+  "range_section",
+  "range_html",
   "sales_section",
   "sales_contact",
   "lead",
@@ -119,6 +121,17 @@
    "fieldname": "summary_html",
    "fieldtype": "HTML",
    "label": "Summary"
+  },
+  {
+   "fieldname": "range_section",
+   "fieldtype": "Section Break",
+   "hidden": 1,
+   "label": "Hour Range"
+  },
+  {
+   "fieldname": "range_html",
+   "fieldtype": "HTML",
+   "label": "Hour Range"
   },
   {
    "fieldname": "sales_section",
