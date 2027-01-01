@@ -21,6 +21,7 @@ frappe.ui.form.on("Implementation Configuration", {
 		// the same for users who may only read: there the field shows its formatted value
 		frm.set_df_property("planned_hours_per_week", "formatter", hours_or_empty);
 		if (frm.is_new()) return;
+		show_summary(frm);
 		add_followup_buttons(frm);
 		if (!frm.perm[0]?.write) return;
 		frm.add_custom_button(__("Save revision"), () => {
@@ -52,6 +53,17 @@ frappe.ui.form.on("Implementation Configuration", {
 // "no time at all" (#2542).
 function hours_or_empty(value) {
 	return cint(value) || "";
+}
+
+// Every answer in words, as on the prospect's own summary (#2561). The raw JSON below is for System Managers.
+function show_summary(frm) {
+	const { name } = frm.doc;
+	frappe
+		.call({ method: "phamos.configurator.answers.get_answers", type: "GET", args: { configuration: name } })
+		.then(({ message }) => {
+			if (!message || frm.doc.name !== name) return;
+			frm.fields_dict.summary_html.$wrapper.html(phamos_configurator_answers.body(message));
+		});
 }
 
 function item_query(group) {

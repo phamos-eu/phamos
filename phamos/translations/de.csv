@@ -4030,7 +4030,16 @@ Last name,Nachname
 Live with real data,Live mit echten Daten
 Main interest,Hauptinteresse
 Module {0} can't be chosen in the configurator.,Das Modul {0} kann im Konfigurator nicht gewählt werden.
-New configuration {0} from the configurator,Neue Konfiguration {0} aus dem Konfigurator
+New request from the configurator: {0},Neue Anfrage aus dem Konfigurator: {0}
+Request from the configurator,Anfrage aus dem Konfigurator
+Answers from the configurator,Antworten aus dem Konfigurator
+View answers,Antworten ansehen
+Open configuration,Konfiguration öffnen
+Other configurations,Weitere Konfigurationen
+Changed since it was sent.,Seit dem Absenden geändert.
+What was sent,Was gesendet wurde
+What is needed,Was gebraucht wird
+Answers of the configurator belong to a Lead or an Opportunity.,Antworten aus dem Konfigurator gehören zu einem Interessenten oder einer Chance.
 Next steps,Nächste Schritte
 No modules chosen yet.,Noch keine Module gewählt.
 Open your configuration,Ihre Konfiguration öffnen
