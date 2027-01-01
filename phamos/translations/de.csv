@@ -5899,3 +5899,44 @@ the doctypes,die Doctypes
 the systems and receivers,die Systeme und Empfänger
 Added as a suggestion. It is a draft: check it before you rely on it.,"Als Vorschlag hinzugefügt. Das ist ein Entwurf: bitte prüfen, bevor Sie sich darauf verlassen."
 Nothing Open,Nichts offen
+Check and Approval,Prüfung und Genehmigung
+To Check,Zu prüfen
+The data protection officer approves a kind of data. A later change sets it back to To Check.,Die oder der Datenschutzbeauftragte genehmigt eine Datenart. Eine spätere Änderung setzt sie zurück auf „Zu prüfen“.
+Approved By,Genehmigt von
+Approved On,Genehmigt am
+Record of Processing,Verarbeitungsverzeichnis
+Controller,Verantwortlicher
+"Name and address of the company that is responsible for the data, and how to reach it. Printed on the record of processing.","Name und Anschrift des Unternehmens, das für die Daten verantwortlich ist, und wie es erreichbar ist. Steht auf dem Verarbeitungsverzeichnis."
+Name and contact details. Printed on the record of processing.,Name und Kontaktdaten. Steht auf dem Verarbeitungsverzeichnis.
+Record of Processing (PDF),Verarbeitungsverzeichnis (PDF)
+{} To Check,{} zu prüfen
+This kind of data was approved. Your change sets it back to {0}.,Diese Datenart war genehmigt. Ihre Änderung setzt sie zurück auf {0}.
+It was renamed from {0}.,"Sie wurde umbenannt, vorher: {0}."
+Back to {0}: {1},Zurück auf {0}: {1}
+Only the data protection officer approves a kind of data.,Nur die oder der Datenschutzbeauftragte genehmigt eine Datenart.
+The system {0} was changed.,Das System {0} wurde geändert.
+The system {0} was renamed to {1}.,Das System {0} wurde in {1} umbenannt.
+counted from: {0},gezählt ab: {0}
+Data Protection Overview,Datenschutz-Übersicht
+Periods,Fristen
+{0} of {1} open,{0} von {1} offen
+With Open Points,Mit offenen Punkten
+Doctypes Not Assigned,Nicht zugeordnete Doctypes
+Not scanned yet,Noch nicht gescannt
+Take Back the Approval,Genehmigung zurücknehmen
+Still open: {0}. Approve it as it is?,Noch offen: {0}. So genehmigen?
+"Approved, {0} open","Genehmigt, {0} offen"
+"To Check, {0} open","Zu prüfen, {0} offen"
+Record of Processing Activities,Verzeichnis von Verarbeitungstätigkeiten
+Art. 30 GDPR,Art. 30 DSGVO
+Printed on {0} by {1},Gedruckt am {0} von {1}
+This record holds {0} of {1} kinds of data: the ones the data protection officer has approved. The others are not approved yet and are missing here.,"Dieses Verzeichnis enthält {0} von {1} Datenarten: die, die die oder der Datenschutzbeauftragte genehmigt hat. Die anderen sind noch nicht genehmigt und fehlen hier."
+No kind of data is approved yet.,Noch ist keine Datenart genehmigt.
+Approved with open points: {0},Mit offenen Punkten genehmigt: {0}
+Data and Periods,Daten und Fristen
+Stored In,Gespeichert in
+Kept For,Aufbewahrt für
+Where,Wo
+Technical and Organisational Measures,Technische und organisatorische Maßnahmen
+Not part of this register yet.,Noch nicht Teil dieses Verzeichnisses.
+This kind of data was changed in the meantime. Reload it and check it again.,Diese Datenart wurde inzwischen geändert. Bitte neu laden und noch einmal prüfen.

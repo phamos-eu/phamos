@@ -1,23 +1,33 @@
 // Copyright (c) 2027, phamos.eu and contributors
 // For license information, please see license.txt
 
-// Data Protection Category, the list (#2539). It shows how many points of a kind of data are still open, and it
-// offers the suggestions of the installed apps as long as this site lacks some of them.
+// Data Protection Category, the list (#2539, #2540). It shows whether a kind of data is approved and how many of
+// its points are still open, offers the suggestions of the installed apps as long as this site lacks some of
+// them, and opens the record of processing.
 
 const SUGGESTIONS = "phamos.data_protection.suggestions";
 
 frappe.listview_settings["Data Protection Category"] = {
-	// Fetched for the indicator, which says at a glance whether a kind of data still has open points.
-	add_fields: ["open_count"],
+	// Fetched for the indicator, which says both things at a glance: approved or not, and how much is open.
+	add_fields: ["open_count", "status"],
 
 	get_indicator(doc) {
 		const count = cint(doc.open_count);
+		if (doc.status === "Approved") {
+			return count
+				? [__("Approved, {0} open", [count]), "yellow", "status,=,Approved"]
+				: [__("Approved"), "green", "status,=,Approved"];
+		}
 		return count
-			? [__("{0} open", [count]), "orange", "open_count,>,0"]
-			: [__("Nothing Open"), "green", "open_count,=,0"];
+			? [__("To Check, {0} open", [count]), "orange", "status,=,To Check"]
+			: [__("To Check"), "blue", "status,=,To Check"];
 	},
 
 	onload(listview) {
+		listview.page.add_inner_button(__("Record of Processing (PDF)"), () =>
+			window.open("/api/method/phamos.data_protection.record.download")
+		);
+
 		// The server answers with nothing for people who may not create kinds of data.
 		frappe.call({ method: `${SUGGESTIONS}.preview` }).then((r) => {
 			const names = r.message || {};
