@@ -8,7 +8,7 @@ Run with
 """
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.web_profile import golive
 from phamos.web_profile.sections import get_items

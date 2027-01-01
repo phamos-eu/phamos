@@ -11,7 +11,7 @@ check. The Desk pop-up uses checklist_inbox.get_checklists_for_reference since
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.api import checklist_inbox
 from phamos.phamos.doctype.checklist import checklist as checklist_module

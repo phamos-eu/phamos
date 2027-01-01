@@ -6,7 +6,7 @@
 import random
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.patches.v1_0 import chapter_milestones_from_single_link
 from phamos.phamos.doctype.implementation_chapter.implementation_chapter import get_wip_status

@@ -8,7 +8,7 @@ from datetime import timedelta
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import add_days, get_datetime, getdate, now_datetime, today
 
 from phamos.api import personal_checkin as checkin
@@ -33,7 +33,7 @@ def _ensure_employee(user):
 	name = frappe.db.get_value("Employee", {"user_id": user}, "name")
 	if name:
 		return name
-	company = frappe.db.get_value("Company", {}, "name")
+	company = (frappe.defaults.get_global_default("company") or frappe.db.get_value("Company", {}, "name"))
 	return (
 		frappe.get_doc(
 			{

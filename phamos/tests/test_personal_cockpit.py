@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import frappe
 from frappe.desk.form.assign_to import add as add_assignment
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.api import department_cockpit as dc
 from phamos.api import human_resources_spa

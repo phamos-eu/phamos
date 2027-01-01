@@ -4,7 +4,7 @@
 """Approval, overview and the record of processing (#2540). The tests roll back and must not commit."""
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.data_protection import record, scan
 from phamos.data_protection.doctype.data_protection_category.data_protection_category import (
@@ -24,7 +24,6 @@ from phamos.data_protection.doctype.data_protection_category.test_data_protectio
 from phamos.data_protection.report.data_protection_overview.data_protection_overview import execute
 
 
-test_ignore = ["User", "DocType"]
 CATEGORY = "Data Protection Category"
 SYSTEM = "Data Protection System"
 

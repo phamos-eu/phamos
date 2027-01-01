@@ -7,7 +7,7 @@ who may open the cockpit. First cockpit: General Management."""
 from unittest import skipUnless
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.api import cockpit_chat as api
 from phamos.setup.general_management import GENERAL_MANAGEMENT_ROLE
@@ -57,7 +57,7 @@ class TestCockpitChat(FrappeTestCase):
 			frappe.get_doc({"doctype": "Raven Workspace", "workspace_name": WORKSPACE, "type": "Private"}).insert(
 				ignore_permissions=True
 			)
-		company = frappe.db.get_value("Company", "phamos", "name") or frappe.db.get_value("Company", {}, "name")
+		company = frappe.db.get_value("Company", "phamos", "name") or (frappe.defaults.get_global_default("company") or frappe.db.get_value("Company", {}, "name"))
 		self.department = self._department(DEPARTMENT_NAME, company)
 		self.sales_department = self._department(SALES_DEPARTMENT_NAME, company)
 		frappe.db.set_single_value("phamos Settings", "enable_issue_chat", 1)

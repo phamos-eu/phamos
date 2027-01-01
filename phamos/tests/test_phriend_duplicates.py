@@ -2,7 +2,7 @@
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.ai_agents import llm
 from phamos.phriend import duplicates, setup
@@ -205,7 +205,7 @@ class TestPhriendDuplicates(FrappeTestCase):
 		self.assertEqual(options.count("Merged"), 1)
 		self.assertEqual(options[:5], ["Open", "Replied", "On Hold", "Resolved", "Closed"])
 		self.assertEqual(
-			frappe.db.get_value("Property Setter", {"doc_type": "Issue", "field_name": "status"}, "module"),
+			frappe.db.get_value("Property Setter", {"doc_type": "Issue", "field_name": "status", "property": "options"}, "module"),
 			"Phriend",
 		)
 

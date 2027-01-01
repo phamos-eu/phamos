@@ -7,7 +7,7 @@ import json
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.configurator import answers
 from phamos.configurator.submit import submit
@@ -33,7 +33,7 @@ class TestConfiguratorAnswers(FrappeTestCase):
 			frappe.get_doc({"doctype": "User", "email": SALES, "first_name": "Cfg Sales", "send_welcome_email": 0,
 				"roles": [{"role": "Sales User"}]}).insert(ignore_permissions=True)
 		frappe.db.set_single_value("Configurator Settings", {"guests_enabled": 1, "default_sales_contact": SALES,
-			"company": frappe.db.get_value("Company", {}, "name"), "max_submissions_per_hour": 5,
+			"company": (frappe.defaults.get_global_default("company") or frappe.db.get_value("Company", {}, "name")), "max_submissions_per_hour": 5,
 			"hosting_item_group": None, "sla_item_group": None})
 
 	def tearDown(self):
@@ -119,7 +119,7 @@ class TestConfiguratorAnswers(FrappeTestCase):
 	def test_only_who_may_read_configurations(self):
 		if not frappe.db.exists("User", NOBODY):
 			frappe.get_doc({"doctype": "User", "email": NOBODY, "first_name": "Nobody", "send_welcome_email": 0,
-				"roles": [{"role": "Blogger"}]}).insert(ignore_permissions=True)
+				"roles": [{"role": "Website Manager"}]}).insert(ignore_permissions=True)
 		config = self.sent()
 		for user in (NOBODY, "Guest"):
 			with self.assertRaises(frappe.PermissionError):

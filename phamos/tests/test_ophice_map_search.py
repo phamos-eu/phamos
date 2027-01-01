@@ -6,7 +6,7 @@
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.api import ophice, ophice_search, ophice_spaces
 from phamos.api import ophice_access as access

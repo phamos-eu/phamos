@@ -6,7 +6,7 @@
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.custom_scripts.custom_python.issue_dashboard import get_issue_dashboard_data
 from phamos.patches.v1_0 import issue_duplicate_of_from_merged

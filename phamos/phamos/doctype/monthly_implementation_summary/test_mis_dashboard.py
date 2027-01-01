@@ -3,7 +3,7 @@
 """The MIS Connections section: every internal link points at a real table and Link field (#1629)."""
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary_dashboard import (
 	get_data,

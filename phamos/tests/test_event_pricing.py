@@ -9,7 +9,7 @@ from contextlib import redirect_stdout
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import flt
 
 from phamos.marketing import billing, ticketing
@@ -111,7 +111,8 @@ class TestEventPricing(FrappeTestCase):
 
 	def test_tax_rate_comes_from_the_item_tax_template(self, enqueue):
 		company = billing.default_company()
-		low, high = frappe.get_all("Account", filters={"company": company, "account_type": "Tax", "is_group": 0},
+		low, high = frappe.get_all("Account", filters={"company": company, "is_group": 0,
+			"account_type": ("in", ["Tax", "Chargeable", "Income Account", "Expense Account"])},
 			pluck="name", order_by="name", limit=2)
 		sales = frappe.get_doc({"doctype": "Sales Taxes and Charges Template", "title": "Test 7 and 19",
 			"company": company, "taxes": [

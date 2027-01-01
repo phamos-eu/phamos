@@ -11,7 +11,7 @@ share that comes with an assignment is what lets them open and tick their item. 
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import add_days, getdate, today
 
 from phamos.api import checklist_inbox

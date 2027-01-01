@@ -4,7 +4,7 @@
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.gitlab_integration import generate_weekly_report, gitlab_utils, label_ledger, milestone_ledger
 from phamos.gitlab_integration.doctype.gitlab_settings.gitlab_settings import count_gitlab_projects

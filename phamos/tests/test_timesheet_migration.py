@@ -17,7 +17,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.patches.v1_0 import migrate_timesheet_working_modes as the_patch
 from phamos.setup import timesheet_activity_type as setup
@@ -306,7 +306,7 @@ class TestDryRun(_MigrationTestCase):
 		self.assertEqual(report["draft_timesheets_checked"], 2)
 		failing = {row["timesheet"]: row["error"] for row in report["draft_timesheets_failing"]}
 		self.assertEqual(list(failing), [broken], failing)
-		self.assertIn("To date cannot be before from date", failing[broken])
+		self.assertRegex(failing[broken], "To (date|Time) cannot be before from date")
 		self.assertEqual(sorted(report["activity_types_to_disable"]), sorted(LEGACY))
 		changes = report["changes"]
 		self.assertGreaterEqual(changes["Timesheet Record: working_mode from the old Activity Type"].get("submitted", 0), 1)

@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.accounting import branching, classify, expense_accounts, library
 from phamos.ai_agents import llm

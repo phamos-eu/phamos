@@ -4,7 +4,7 @@
 """Stakeholder Meeting rules not covered by test_stakeholder_meeting (#1071)."""
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.patches.v1_0 import backfill_reviewed_revision_on_meeting_reviews
 from phamos.phamos.doctype.implementation_chapter.implementation_chapter import (

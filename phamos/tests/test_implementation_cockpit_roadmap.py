@@ -4,7 +4,7 @@
 """Roadmap data of the Implementation Cockpit (#2033, part of #1694)."""
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import getdate
 
 from phamos.api.implementation_cockpit import get_roadmap

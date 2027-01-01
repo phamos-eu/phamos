@@ -9,7 +9,7 @@ everything back afterwards. Run with
 """
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import add_years, getdate, nowdate
 
 from phamos.web_profile import contact

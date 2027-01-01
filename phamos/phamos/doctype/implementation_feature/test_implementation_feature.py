@@ -2,7 +2,7 @@
 # See license.txt
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.phamos.doctype.implementation_feature.implementation_feature import take_over_from_sales
 from phamos.phamos.doctype.stakeholder_meeting.test_stakeholder_meeting import make_implementation

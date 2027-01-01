@@ -6,7 +6,7 @@ bench --site <site> run-tests --module phamos.tests.test_event_ticket_order
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.marketing import billing
 from phamos.marketing.doctype.event_ticket_order.event_ticket_order import order_status, refresh_status

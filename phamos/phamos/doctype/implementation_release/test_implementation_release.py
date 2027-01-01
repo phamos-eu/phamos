@@ -7,7 +7,7 @@ import random
 from unittest import mock
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import add_days, getdate, today
 
 from phamos.phamos.doctype.implementation_feature.test_implementation_feature import make_feature
@@ -104,7 +104,7 @@ class TestImplementationRelease(FrappeTestCase):
 			).db_insert()
 		frappe.db.set_value("Implementation", self.implementation, {"team": team, "team_capacity_share": 50})
 		monday, friday = "2030-01-07", "2030-01-11"
-		with mock.patch("phamos.cockpits.workdays._holiday_list", return_value=None):
+		with mock.patch("phamos.cockpits.workdays.employee_lists", return_value=[]):
 			self.assertEqual(team_capacity(self.implementation, monday, friday), 30.0)  # (8 + 4) × 5 × 50%
 			frappe.get_doc(
 				{

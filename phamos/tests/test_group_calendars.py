@@ -70,7 +70,7 @@ class TestGroupCalendars(CalendarCase):
 			self.addCleanup(slot_cache.invalidate, box)
 			slot_cache.invalidate(box)
 		self.team = self._make_team(TEAM, TEAM_BOX, lead=BEN, members=[ANNA])
-		company = frappe.db.get_value("Company", {}, "name")
+		company = (frappe.defaults.get_global_default("company") or frappe.db.get_value("Company", {}, "name"))
 		self.sales = frappe.get_doc(
 			{
 				"doctype": "Department",

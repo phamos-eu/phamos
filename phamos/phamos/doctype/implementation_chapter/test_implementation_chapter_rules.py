@@ -6,7 +6,7 @@
 from datetime import date
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import getdate
 
 from phamos.phamos.doctype.stakeholder_meeting.test_stakeholder_meeting import (

@@ -4,7 +4,7 @@
 """Learning from corrections: recorded on the run, turned into suggested reading rules."""
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.accounting import feedback
 from phamos.ai_agents.context import AgentContext

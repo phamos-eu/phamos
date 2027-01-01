@@ -4,7 +4,7 @@
 """The HR cockpit lives at /human-resources-cockpit; old /hr-cockpit links redirect there."""
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.website.path_resolver import resolve_redirect
 
 

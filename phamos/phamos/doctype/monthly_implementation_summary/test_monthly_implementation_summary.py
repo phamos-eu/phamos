@@ -4,7 +4,7 @@
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 PROJECT = "_T-MIS-PROJ"
 MOD = "phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary"
@@ -221,18 +221,17 @@ class TestMisDnMultiLine(FrappeTestCase):
 		frappe.db.rollback()
 
 	def _edit_billable(self, logs, target):
-		"""Run the MIS edit, then save the way ERPNext does: Timesheet.update_billing_hours on every log."""
+		"""Run the MIS edit, then save the way ERPNext does: update_billing_hours on every log."""
 		from types import SimpleNamespace
-
-		from erpnext.projects.doctype.timesheet.timesheet import Timesheet
 
 		from phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary import (
 			_set_timesheet_billable_hours,
 		)
 
 		def save(**kw):
+			sheet = frappe.new_doc("Timesheet")
 			for log in logs:
-				Timesheet.update_billing_hours(None, log)
+				sheet.update_billing_hours(log)
 
 		ts = SimpleNamespace(
 			name="_T-MIS-TS-2290", docstatus=0, time_logs=logs,
@@ -244,11 +243,11 @@ class TestMisDnMultiLine(FrappeTestCase):
 		return [(log.billing_hours, log.is_billable) for log in logs]
 
 	def test_billable_set_to_zero_stays_zero(self):
-		logs = [frappe._dict(idx=1, project=PROJECT, hours=2, billing_hours=2, is_billable=1)]
+		logs = [frappe.new_doc("Timesheet Detail", idx=1, project=PROJECT, hours=2, billing_hours=2, is_billable=1)]
 		self.assertEqual(self._edit_billable(logs, 0), [(0, 0)])
 
 	def test_billable_hours_on_a_non_billable_log_are_kept(self):
-		logs = [frappe._dict(idx=1, project=PROJECT, hours=2, billing_hours=0, is_billable=0)]
+		logs = [frappe.new_doc("Timesheet Detail", idx=1, project=PROJECT, hours=2, billing_hours=0, is_billable=0)]
 		self.assertEqual(self._edit_billable(logs, 1.5), [(1.5, 1)])
 
 	def _logged_comment(self, before_total, before_rows, after_rows):

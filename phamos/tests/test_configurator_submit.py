@@ -13,7 +13,7 @@ import re
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import add_to_date, now_datetime
 from frappe.website.serve import get_response
 

@@ -10,7 +10,7 @@ from unittest.mock import MagicMock, patch
 
 import frappe
 from cryptography.fernet import Fernet
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils.password import set_encrypted_password
 
 from phamos.gitlab_integration import gitlab_group_utils, gitlab_utils

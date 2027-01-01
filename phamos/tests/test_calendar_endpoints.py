@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.mailcow_integration import dav_password, hybrid_meeting
 from phamos.mailcow_integration.availability import caldav_read, next_free_slot
@@ -260,7 +260,8 @@ class TestOldCalendarPagesAreGone(FrappeTestCase):
 
 	def _run(self):
 		# dropping a table commits, a test must not
-		with patch.object(frappe.db, "sql_ddl") as sql_ddl:
+		# in_migrate: Frappe 16 deletes a standard page only in a migration
+		with patch.object(frappe.db, "sql_ddl") as sql_ddl, patch.dict(frappe.flags, in_migrate=True):
 			delete_employee_availability.execute()
 		sql_ddl.assert_called_once_with("drop table if exists `tabEmployee Availability`")
 

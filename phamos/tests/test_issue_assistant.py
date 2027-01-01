@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import frappe
 from frappe.utils import cstr
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.ai_agents import runner
 from phamos.ai_agents.agents import issue as assistant
@@ -920,7 +920,7 @@ class TestIdentify(IssueAssistantTestCase):
 		email = "issue-assistant-employee@example.com"
 		employee = frappe.get_doc({"doctype": "Employee", "first_name": "Assistant", "last_name": "Employee",
 			"gender": frappe.db.get_value("Gender", {}, "name"), "date_of_birth": "1990-01-01",
-			"date_of_joining": "2020-01-01", "company": frappe.db.get_value("Company", {}, "name"),
+			"date_of_joining": "2020-01-01", "company": (frappe.defaults.get_global_default("company") or frappe.db.get_value("Company", {}, "name")),
 			"status": "Active", "company_email": email}).insert(ignore_permissions=True)
 		doc = self.issue(raised_by=email)
 		run = self.run_assistant(doc)
@@ -1610,7 +1610,7 @@ class TestDrafts(ChatTestCase):
 		from urllib.parse import quote
 
 		url = frappe.utils.get_url(f"/implementation-cockpit/{quote(impl, safe='')}/issues/{doc.name}")
-		self.assertIn(f'<a href="{url}">', comm.content)
+		self.assertIn(f'<a href="{url}"', comm.content)
 		# without an Implementation the cockpit's status route finds the page
 		doc.custom_implementation = None
 		with patch("phamos.ai_agents.agents.issue.implementation_of", return_value=None):

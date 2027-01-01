@@ -4,7 +4,7 @@
 """#2234: the Issue chat's card lists status, priority, type, customer, Implementation, project, sender."""
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.setup import issue_chat_card
 

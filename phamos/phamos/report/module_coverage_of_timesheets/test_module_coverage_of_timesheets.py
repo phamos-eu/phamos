@@ -5,7 +5,7 @@
 
 import frappe
 from frappe.desk.query_report import run
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.phamos.doctype.stakeholder_meeting.test_stakeholder_meeting import make_implementation
 from phamos.phamos.report.module_coverage_of_timesheets.module_coverage_of_timesheets import PATHS, execute
@@ -41,12 +41,12 @@ class TestModuleCoverageOfTimesheets(FrappeTestCase):
 		self.implementation, self.customer = implementation.name, implementation.customer
 		self.project = _project(frappe.generate_hash(length=10), self.implementation, self.customer)
 		self.gitlab_project = make_project(self.implementation)
-		self.selling, self.stock = (self.module(title) for title in ("Selling", "Stock"))
+		self.selling, self.stock = (self.make_module(title) for title in ("Selling", "Stock"))
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
 
-	def module(self, title):
+	def make_module(self, title):
 		name = f"_Test {title} {frappe.generate_hash(length=6)}"
 		doc = frappe.get_doc({"doctype": "Implementation Module", "module_name": name, "name": name})
 		doc.db_insert()

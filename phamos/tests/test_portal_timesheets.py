@@ -7,7 +7,7 @@ values only, and customers comment on their own Timesheets only (phamos/phamos#2
 from unittest.mock import MagicMock, patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos import api
 from phamos.phamos.report.timesheet_record.timesheet_record import get_data

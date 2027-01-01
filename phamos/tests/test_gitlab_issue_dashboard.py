@@ -5,7 +5,7 @@
 while the monthly charts still use full months."""
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import getdate
 
 from phamos.gitlab_integration.page.gitlab_issue_dashboard import gitlab_issue_dashboard as dashboard

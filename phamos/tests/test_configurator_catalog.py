@@ -4,7 +4,7 @@ bench --site <site> run-tests --app phamos --module phamos.tests.test_configurat
 """
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.configurator import catalog
 from phamos.patches.v1_0 import seed_configurator_catalog

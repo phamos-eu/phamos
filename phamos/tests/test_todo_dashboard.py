@@ -8,7 +8,7 @@ from datetime import timedelta
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import add_days, getdate, now_datetime, today
 
 from phamos.api import dashboard_metrics as dm

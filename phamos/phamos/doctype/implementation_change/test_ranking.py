@@ -4,7 +4,7 @@
 """The order of chapters and of a chapter's milestones (#2552, part of #2549)."""
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.api.implementation_cockpit import get_changes, get_milestones
 from phamos.phamos.doctype.implementation_change.implementation_change import (

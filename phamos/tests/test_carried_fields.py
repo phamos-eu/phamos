@@ -14,7 +14,7 @@ from unittest.mock import patch
 import frappe
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 from frappe.model import table_fields
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.setup import carried_fields
 from phamos.setup.carried_fields import MODULE, ensure_carried_fields, get_carried_fields

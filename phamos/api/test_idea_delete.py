@@ -4,7 +4,7 @@
 """Deleting an idea: only its creator may do it, and votes do not block it."""
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import now_datetime, today
 
 from phamos.api.idea_delete import delete_idea

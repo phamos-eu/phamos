@@ -4,7 +4,7 @@
 """Patch backfill_chapter_revision_status_and_levels (#1071)."""
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.patches.v1_0.backfill_chapter_revision_status_and_levels import execute
 from phamos.phamos.doctype.stakeholder_meeting.test_stakeholder_meeting import (

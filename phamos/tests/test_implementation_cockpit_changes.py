@@ -5,7 +5,7 @@
 open proposals on the Roadmap (#2219, child #2241)."""
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import getdate
 
 from phamos.api.implementation_cockpit import get_changes, get_overview, get_roadmap, preview_chapter_dates

@@ -4,7 +4,7 @@
 """A Lead's Connections show its Event Ticket Orders and Attendees (phamos/phamos#2215)."""
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 
 class TestLeadDashboard(FrappeTestCase):

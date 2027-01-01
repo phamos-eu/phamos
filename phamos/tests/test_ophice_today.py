@@ -10,7 +10,7 @@ from datetime import date, datetime
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from pytz import UTC
 
 from phamos.api import ophice_today, personal_timer

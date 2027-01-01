@@ -6,7 +6,7 @@
 import unittest
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.accounting import branching, expense_accounts
 from phamos.api import accounting_receipts as api

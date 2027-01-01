@@ -6,7 +6,7 @@
 from xml.etree import ElementTree
 
 import requests
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.tests.fake_sogo import API_KEY, FakeSogo, add_demo_data, ics
 

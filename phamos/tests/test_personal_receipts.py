@@ -8,7 +8,7 @@ from unittest import skipUnless
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils.file_manager import save_file
 from PIL import Image
 from pypdf import PdfReader, PdfWriter

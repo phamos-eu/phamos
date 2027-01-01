@@ -6,7 +6,7 @@
 
 import frappe
 from frappe.desk.search import search_widget
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import add_days, today
 
 from phamos.api import general_management_spa as gm
@@ -435,7 +435,7 @@ class TestCompanyAppointments(FrappeTestCase):
 		self.assertIn(saved["name"], [a["name"] for a in listed["appointments"]])
 		# Stored on the Department, so the invite's source link points there (not to Company).
 		self.assertEqual(frappe.db.get_value("Team Daily Schedule", saved["name"], "parenttype"), "Department")
-		self.assertIn("/app/department/", frappe.db.get_value("Team Daily Schedule", saved["name"], "description"))
+		self.assertRegex(frappe.db.get_value("Team Daily Schedule", saved["name"], "description"), "/(app|desk)/department/")
 
 		frappe.set_user("Administrator")
 		self.assertEqual(self._department_fields(), before)

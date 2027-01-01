@@ -6,7 +6,7 @@ bench --site <site> run-tests --app phamos --module phamos.tests.test_configurat
 import json
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.configurator import revisions, staff
 from phamos.configurator.tokens import make_token

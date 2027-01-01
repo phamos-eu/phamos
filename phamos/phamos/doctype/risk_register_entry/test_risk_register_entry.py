@@ -2,10 +2,11 @@
 # For license information, please see license.txt
 
 import frappe
-from frappe.tests import IntegrationTestCase
+
+from phamos.tests.compat import FrappeTestCase
 
 
-class TestRiskRegisterEntry(IntegrationTestCase):
+class TestRiskRegisterEntry(FrappeTestCase):
 	def _make(self, impl_sev, comp_sev, likelihood):
 		doc = frappe.get_doc({
 			"doctype": "Risk Register Entry",

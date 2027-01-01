@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import add_days, flt, nowdate
 
 from phamos.phamos import activity_cost
@@ -79,7 +79,7 @@ class TestCostingRate(unittest.TestCase):
 class TestActivityCostSync(FrappeTestCase):
 	def setUp(self):
 		frappe.set_user("Administrator")
-		self.company = frappe.db.get_value("Company", {}, "name")
+		self.company = (frappe.defaults.get_global_default("company") or frappe.db.get_value("Company", {}, "name"))
 		if not self.company:
 			raise unittest.SkipTest("needs a company")
 		if not frappe.db.exists("Activity Type", ACTIVITY_TYPE):
@@ -222,7 +222,7 @@ class TestCostingPrivacy(FrappeTestCase):
 		frappe.set_user("Administrator")
 		# Inside the test's transaction, so it also holds on a fresh CI site; idempotent here.
 		after_migrate()
-		self.company = frappe.db.get_value("Company", {}, "name")
+		self.company = (frappe.defaults.get_global_default("company") or frappe.db.get_value("Company", {}, "name"))
 		if not self.company:
 			raise unittest.SkipTest("needs a company")
 		if not frappe.db.exists("Activity Type", ACTIVITY_TYPE):

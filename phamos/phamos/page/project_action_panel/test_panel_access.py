@@ -6,7 +6,7 @@
 from unittest.mock import MagicMock, patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 PAP = "phamos.phamos.page.project_action_panel.project_action_panel"
 DAP = "phamos.phamos.page.dev_action_panel.dev_action_panel"
