@@ -20,12 +20,8 @@
 					<li v-for="(item, index) in order" :key="item.name" class="flex items-center gap-2 border-b border-outline-gray-1 px-3 py-1.5 text-sm last:border-b-0">
 						<span class="w-6 shrink-0 text-right tabular-nums text-ink-gray-5">{{ index + 1 }}</span>
 						<span class="min-w-0 flex-1 text-ink-gray-9">{{ item.title }}</span>
-						<Button size="sm" variant="ghost" :disabled="index === 0" :aria-label="__('Move up: {0}', [item.title])" :data-move="`${item.name}:-1`" @click="move(index, -1)">
-							<template #icon><FeatherIcon name="arrow-up" class="h-4 w-4" /></template>
-						</Button>
-						<Button size="sm" variant="ghost" :disabled="index === order.length - 1" :aria-label="__('Move down: {0}', [item.title])" :data-move="`${item.name}:1`" @click="move(index, 1)">
-							<template #icon><FeatherIcon name="arrow-down" class="h-4 w-4" /></template>
-						</Button>
+						<Button size="sm" variant="ghost" :disabled="index === 0" icon="arrow-up" :label="__('Move up: {0}', [item.title])" :data-move="`${item.name}:-1`" @click="move(index, -1)" />
+						<Button size="sm" variant="ghost" :disabled="index === order.length - 1" icon="arrow-down" :label="__('Move down: {0}', [item.title])" :data-move="`${item.name}:1`" @click="move(index, 1)" />
 					</li>
 				</ol>
 				<FormControl
@@ -45,7 +41,7 @@
 
 <script setup>
 import { computed, nextTick, ref, watch } from "vue"
-import { FeatherIcon, call } from "frappe-ui"
+import { call } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
 import { notifySuccess } from "@spa/utils/notify.js"
 import { AWAITING } from "../utils/decisions.js"
