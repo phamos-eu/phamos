@@ -131,6 +131,7 @@ app_include_js = [
     "/assets/phamos/js/hybrid_meeting_composer.js",
     "/assets/phamos/js/team_daily_schedule.js",
     "/assets/phamos/js/frappe_list_bulk_edit_override.js",  # Fixes null-label crash in bulk edit
+    "/assets/phamos/js/json_field_formatter.js",  # JSON fields show text, not HTML (#2561)
     "checklist_dialog.bundle.js",  # Linked Checklists dialog (hashed bundle, see above)
     "web_profile_form.bundle.js",  # Web Profile forms: missing-translation hint, preview link
     "phriend.bundle.js",  # Phriend: screenshot + comment -> Issue (#1850)
@@ -172,7 +173,10 @@ doctype_js = {
 		"public/js/issue_drafts.js",  # the Issue Assistant's e-mail drafts: review and send (#2229)
 	],
 	"Sales Order": "public/js/sales_order.js",
-	"Lead": "public/js/lead.js",
+	# configurator_answers.js: what the prospect answered in the configurator (#2561)
+	"Lead": ["public/js/lead.js", "public/js/configurator_answers.js"],
+	"Opportunity": "public/js/configurator_answers.js",
+	"Implementation Configuration": "public/js/configurator_answers.js",
 	"Job Applicant": "public/js/job_applicant.js",
 	"Job Opening": "public/js/job_opening.js",
     "Timesheet":"public/js/timesheet.js",
