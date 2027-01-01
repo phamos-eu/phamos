@@ -47,7 +47,7 @@ describe("jitsiStartConfig", () => {
 	})
 })
 
-describe("encounterOpening (#2165, #2168)", () => {
+describe("encounterOpening (#2165, #2168, #2292)", () => {
 	it("I start it: mic and camera on, my status goes", () => {
 		expect(encounterOpening()).toEqual({ callOff: false, backToAvailable: true })
 	})
@@ -56,8 +56,23 @@ describe("encounterOpening (#2165, #2168)", () => {
 		expect(encounterOpening({ fromPeer: true })).toEqual({ callOff: true, backToAvailable: false })
 	})
 
-	it("I answer a walk-up ping: mic and camera off, but my status goes (else the server refuses)", () => {
+	it("I answer a walk-up ping: muted until the server says otherwise, but my status goes", () => {
 		expect(encounterOpening({ answer: true })).toEqual({ callOff: true, backToAvailable: true })
+	})
+
+	it("approached while Available: mic and camera on right away (#2292)", () => {
+		expect(encounterOpening({ fromPeer: true, approachedMuted: false })).toEqual({ callOff: false, backToAvailable: false })
+		expect(encounterOpening({ answer: true, approachedMuted: false })).toEqual({ callOff: false, backToAvailable: true })
+	})
+
+	it("approached on Be right back or not checked in: muted (#2292)", () => {
+		expect(encounterOpening({ fromPeer: true, approachedMuted: true }).callOff).toBe(true)
+		expect(encounterOpening({ answer: true, approachedMuted: true }).callOff).toBe(true)
+	})
+
+	it("walking up myself: always on, whatever the server says about being approached (#2292)", () => {
+		expect(encounterOpening({ approachedMuted: true }).callOff).toBe(false)
+		expect(encounterOpening({ approachedMuted: false }).callOff).toBe(false)
 	})
 })
 

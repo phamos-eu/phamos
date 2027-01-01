@@ -87,7 +87,7 @@ const props = defineProps({
 	displayName: { type: String, default: "" },
 	/** Fill the parent's height instead of keeping 16:9 (meeting view, #2061). */
 	fill: { type: Boolean, default: false },
-	/** Join with mic and camera off and no device touched (approached, #2165). Read once. */
+	/** Join with mic and camera off and no device touched (approached and muted, #2292). Read once. */
 	startOff: { type: Boolean, default: false },
 })
 const emit = defineEmits(["joined", "toggled", "stolen"])

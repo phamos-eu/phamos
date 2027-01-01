@@ -42,6 +42,8 @@
 						type="button"
 						class="flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-md px-1 py-1 text-xs"
 						:class="kind === option.kind ? 'bg-surface-white font-medium text-ink-gray-9 shadow-sm' : 'text-ink-gray-6 hover:text-ink-gray-8'"
+						:aria-label="`${option.label}: ${option.approached}`"
+						:title="option.approached"
 						:aria-pressed="kind === option.kind"
 						:data-testid="`status-${option.kind || 'available'}`"
 						@click="choose(option.kind)"
@@ -258,10 +260,11 @@ const bellLabel = computed(
 		})[props.bell]
 )
 
+// `approached`: what happens when someone walks up to me in this status (#2292), as the tooltip.
 const options = [
-	{ kind: "", icon: "check-circle", label: __("Available") },
-	{ kind: "brb", icon: "coffee", label: __("Be right back") },
-	{ kind: "away", icon: "moon", label: __("Away") },
+	{ kind: "", icon: "check-circle", label: __("Available"), approached: __("Others can walk up to you. Your microphone and camera are on right away.") },
+	{ kind: "brb", icon: "coffee", label: __("Be right back"), approached: __("Others can walk up to you. You join muted and turn microphone and camera on yourself.") },
+	{ kind: "away", icon: "moon", label: __("Away"), approached: __("Nobody can walk up to you or call you.") },
 ]
 const zone = myZone()
 const inMinutes = (minutes) => () => {

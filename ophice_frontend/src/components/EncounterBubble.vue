@@ -119,7 +119,7 @@
 				class="flex-shrink-0 p-2"
 				:style="videoWidth ? { width: `${videoWidth + 16}px` } : { width: '48rem' }"
 			>
-				<!-- Approached (#2165): joined at once, mic and camera off until I turn them on. -->
+				<!-- Approached (#2165): joined at once; muted only where the server says so (#2292). -->
 				<VideoCall
 					class="h-full rounded-lg"
 					fill
@@ -212,7 +212,7 @@ const props = defineProps({
 	dragging: { type: Boolean, default: false },
 	/** The video's width in px (with the call; the parent keeps 16:9 to 1:1). */
 	videoWidth: { type: Number, default: 0 },
-	/** I was approached: the call joins with mic and camera off (#2165). */
+	/** I was approached and join muted (#2292): the call starts with mic and camera off. */
 	callStartsOff: { type: Boolean, default: false },
 	/** The colour of the space where we met (#2414), or null: the bubble is tinted in it. */
 	hue: { type: Number, default: null },
