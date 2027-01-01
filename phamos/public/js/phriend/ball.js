@@ -359,10 +359,7 @@ export class Ball {
 		this.pupils = this.shadow.querySelectorAll(".pupil");
 
 		this.sync_theme();
-		if (options.start) {
-			this.root.style.right = `${options.start.right}px`;
-			this.root.style.bottom = `${options.start.bottom}px`;
-		}
+		if (options.start) this.set_start(options.start);
 		this.restore_position();
 		this.setup_drag();
 		this.setup_eyes();
@@ -422,6 +419,16 @@ export class Ball {
 	}
 
 	// ---- position and dragging
+
+	/**
+	 * Where the ball stands until it is dragged; a remembered position wins.
+	 * @param {{right: number, bottom: number}} start  px from the window's edges
+	 */
+	set_start(start) {
+		if (this.root.style.left) return;
+		this.root.style.right = `${start.right}px`;
+		this.root.style.bottom = `${start.bottom}px`;
+	}
 
 	restore_position() {
 		try {

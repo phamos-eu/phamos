@@ -4981,7 +4981,13 @@ let phriend = null
 
 function startPhriend() {
 	phriend = mountPhriend(router, () => __("Ophice"), socket)
+	startLeftOfMenus()
 	showPhriend()
+}
+
+// Until someone drags it, Phriend stands left of the menus, not on them.
+function startLeftOfMenus() {
+	phriend?.ball?.set_start({ right: menusCover.value + 24, bottom: 24 })
 }
 
 function showPhriend() {
@@ -4989,6 +4995,7 @@ function showPhriend() {
 }
 
 watch(() => props.cockpitOpen, showPhriend)
+watch(menusCover, startLeftOfMenus)
 
 onBeforeUnmount(() => {
 	pendingStop.cancel()
