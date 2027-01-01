@@ -223,6 +223,21 @@ function _mis_allocations_from_line_rows(rows) {
 	return order.map(so => ({ sales_order: so, items: by_so[so] }));
 }
 
+// Tab, Arrow Up and Arrow Down take Frappe's grid to another row on keydown, before the browser reports the
+// typed value as changed. In a dialog the grid then redraws the old value over it, and the input is lost.
+// So report the change first. Only for a cell that was typed in: reading back a cell that was only passed
+// through would round its value to the digits shown.
+function _mis_keep_typed_value_on_row_change(grid) {
+	const wrapper = grid.wrapper.get(0);
+	let typed = null;
+	wrapper.addEventListener("input", (e) => { typed = e.target; }, true);
+	wrapper.addEventListener("change", () => { typed = null; }, true);
+	wrapper.addEventListener("keydown", (e) => {
+		if (typed !== e.target || !["Tab", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+		typed.dispatchEvent(new Event("change", { bubbles: true }));
+	}, true);
+}
+
 function _mis_load_dn_allocation_rows(frm, dialog, project, state) {
 	if (!project) return;
 	// The Link field fires onchange again on blur with the same value: keep the user's hour edits.
@@ -379,6 +394,7 @@ function _mis_show_create_dn_dialog(frm) {
 				},
 			});
 
+			_mis_keep_typed_value_on_row_change(dialog.fields_dict.allocations.grid);
 			dialog.show();
 			dialog.set_value("project", projects[0].project);
 		}
@@ -852,6 +868,7 @@ function _mis_show_timesheet_approval_dialog(frm) {
 	</style>`);
 	_mis_bind_ts_header_sort(grid, rows);
 	_mis_setup_ts_column_picker(grid);
+	_mis_keep_typed_value_on_row_change(grid);
 	// Bound after the grid's own handler, so the row's checked state is already set
 	grid.wrapper.on("click", ".grid-row-check", () => _mis_render_ts_totals(dialog));
 	dialog.show();
