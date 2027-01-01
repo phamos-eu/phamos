@@ -54,7 +54,7 @@ class TestConfiguratorFunnel(FrappeTestCase):
 		return out
 
 	def _table(self, **filters):
-		return {r["stage"]: (r["started"], r["finished"], r["median_time"]) for r in self._report(**filters)["result"]}
+		return {r["stage"]: (r["started"], r["finished"], r.get("median_time")) for r in self._report(**filters)["result"]}
 
 	def test_counts_fall_as_the_visits_did(self):
 		self._session(("A", "Continued", 10), ("B", "Continued", 60), ("C", "Left the Page", 500))
@@ -68,6 +68,11 @@ class TestConfiguratorFunnel(FrappeTestCase):
 		self.assertEqual(table["Modules"], (3, 2, 80))
 		self.assertEqual(table["Add-ons and apps"], (2, 1, 30))
 		self.assertEqual(table["Hosting and support"], (1, 1, 40))
+		times = {r["stage"]: (r.get("fastest_time"), r["median_time"], r.get("slowest_time"))
+			for r in self._report()["result"] if r["stage"] != SENT}
+		self.assertEqual(times["Start"], (10, 20, 60), "without the visitor who left after 3 seconds")
+		self.assertEqual(times["Modules"], (60, 80, 100))
+		self.assertEqual(times["Summary"], (80, 80, 80))
 		self.assertEqual(table["Summary"], (1, 1, 80))
 		self.assertEqual(table[SENT], (None, 1, None))
 
@@ -77,6 +82,8 @@ class TestConfiguratorFunnel(FrappeTestCase):
 		table = self._table()
 		self.assertEqual(table["Modules"], (1, 1, 80), "both visits added up")
 		self.assertEqual(table["Add-ons and apps"], (1, 0, None))
+		row = next(r for r in self._report()["result"] if r["stage"] == "Add-ons and apps")
+		self.assertEqual((row["fastest_time"], row["slowest_time"]), (None, None), "nobody finished it")
 
 	def test_a_stage_without_its_own_row_was_still_opened(self):
 		"""A phone that closes the page in the background leaves no row for the last stage."""

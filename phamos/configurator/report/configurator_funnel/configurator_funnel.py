@@ -25,16 +25,18 @@ def execute(filters=None):
 
 def get_columns():
 	return [
-		{"fieldname": "stage", "label": _("Configurator Stage"), "fieldtype": "Data", "width": 240},
-		{"fieldname": "started", "label": _("Sessions Started"), "fieldtype": "Int", "width": 170},
-		{"fieldname": "finished", "label": _("Sessions Finished"), "fieldtype": "Int", "width": 170},
-		{"fieldname": "median_time", "label": _("Median Time"), "fieldtype": "Duration", "width": 150},
+		{"fieldname": "stage", "label": _("Configurator Stage"), "fieldtype": "Data", "width": 210},
+		{"fieldname": "started", "label": _("Sessions Started"), "fieldtype": "Int", "width": 155},
+		{"fieldname": "finished", "label": _("Sessions Finished"), "fieldtype": "Int", "width": 155},
+		{"fieldname": "fastest_time", "label": _("Fastest Time"), "fieldtype": "Duration", "width": 125},
+		{"fieldname": "median_time", "label": _("Median Time"), "fieldtype": "Duration", "width": 125},
+		{"fieldname": "slowest_time", "label": _("Slowest Time"), "fieldtype": "Duration", "width": 125},
 	]
 
 
 def get_message():
 	lines = [
-		_("Finished: the visitor went on to a later stage, or sent the answers in the summary. Median Time: of the sessions that finished the stage, all visits to it added up."),
+		_("Finished: the visitor went on to a later stage, or sent the answers in the summary. Times: only of sessions that finished the stage, all visits to it added up; the median is the one in the middle."),
 	]
 	if not step_log_enabled():
 		lines.insert(0, "<b>" + _("The step log is switched off in Configurator Settings: new visits are not counted.") + "</b>")
@@ -52,13 +54,14 @@ def get_data(filters):
 			"stage": _(stage),
 			"started": len(started),
 			"finished": len(finished),
+			"fastest_time": min(times, default=None),
 			"median_time": round(median(times)) if times else None,
+			"slowest_time": max(times, default=None),
 		})
 	rows.append({
 		"stage": _("Sent to phamos"),
 		"started": None,
 		"finished": sum(s.sent for s in sessions),
-		"median_time": None,
 		"sent_row": 1,
 	})
 	return rows

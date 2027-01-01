@@ -7,7 +7,7 @@ frappe.query_reports["Configurator Funnel"] = {
 	],
 	formatter(value, row, column, data, default_formatter) {
 		// Frappe shows a missing duration as "0s"; nobody finished the stage, so there is no time.
-		if (column.fieldname === "median_time" && value == null) return "";
+		if (column.fieldname?.endsWith("_time") && value == null) return "";
 		const text = default_formatter(value, row, column, data);
 		return data?.sent_row ? `<b>${text}</b>` : text;
 	},
