@@ -171,7 +171,12 @@ function range_html(range) {
 				<th></th>
 			</tr></tfoot>
 		</table></div>
-		${note(__("Booked hours. Hours from and to are the middle of all estimates, so a single far-off estimate hardly moves them; it does move the average. A line needs the estimates of at least three people."))}`;
+		${note(__("Booked hours. Hours from and to are the middle of all estimates, so a single far-off estimate hardly moves them; it does move the average. A line needs the estimates of at least three people."))}
+		${
+			frappe.boot.user.all_reports?.["Estimates by Module"]
+				? `<p><a href="/app/query-report/Estimates%20by%20Module">${__("All estimates by module")}</a></p>`
+				: ""
+		}`;
 }
 
 // One dialog with all lines. The form's own figures stay out of it: nobody should be led by them.

@@ -6034,3 +6034,13 @@ This kind of data was changed in the meantime. Reload it and check it again.,Die
 No GitLab Project is linked to Implementation {0}. Ask a System Manager to link one.,Mit der Implementierung {0} ist kein GitLab-Projekt verknüpft. Bitten Sie einen System Manager darum.
 "Project path (e.g. phamos/phamos) or numeric ID, for the connection test and for test results. New GitLab issues go to the GitLab Project linked to the Issue's Implementation.","Projektpfad (z. B. phamos/phamos) oder numerische ID, für den Verbindungstest und für Testergebnisse. Neue GitLab-Issues kommen in das GitLab-Projekt, das mit der Implementierung der Anfrage verknüpft ist."
 At most {0} months at a time.,Höchstens {0} Monate auf einmal.
+Estimates by Module,Schätzungen nach Modul
+All estimates by module,Alle Schätzungen nach Modul
+Not known,Nicht bekannt
+Average From,Durchschnitt von
+Average To,Durchschnitt bis
+Unit,Einheit
+Hours per integration,Stunden je Einbindung
+% of the module hours,% der Modulstunden
+Latest Estimate,Letzte Schätzung
+"Open rounds you haven't estimated in yet: {0}. Their estimates are left out here, so that they don't influence yours.","Offene Runden, in denen Sie noch nicht geschätzt haben: {0}. Deren Schätzungen fehlen hier, damit sie Ihre nicht beeinflussen."

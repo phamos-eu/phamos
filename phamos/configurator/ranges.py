@@ -100,15 +100,15 @@ def calculate(lines):
 	says that it waits while a module has no range.
 	"""
 	chosen = {line.module for line in lines if line.line_type == MODULE}
-	estimated = _estimated(chosen)
+	estimated = _latest_per_person(_estimate_lines(chosen))
 	result = [frappe._dict(line, **_range(line, estimated), missing=_missing(line, chosen)) for line in lines]
 
 	modules = [line for line in result if line.line_type == MODULE]
 	for line in result:
 		if line.line_type == PROJECT_MANAGEMENT:
-			line.update(_project_management(modules))
+			line.update(_project_management(modules, _project_management_shares()))
 		if line.hours_from is not None:
-			line.average = mean((line.average_from, line.average_to))
+			line.average = _average(line)
 		line.wide = line.hours_from is not None and line.hours_to > WIDE * line.hours_from
 	known = [line for line in result if line.hours_from is not None]
 	return frappe._dict(
@@ -125,20 +125,76 @@ def _missing(line, chosen):
 	return [dep for dep in dependencies(line.module, frappe.local.lang) if dep.module not in chosen]
 
 
-def _estimated(modules):
-	"""{(line type, module, level): {(size class, option): {user: (from, to)}}}: everyone's latest estimate."""
-	line, estimate = frappe.qb.DocType("Estimate Line"), frappe.qb.DocType("Estimate")
-	rows = (
-		frappe.qb.from_(line).join(estimate).on(estimate.name == line.parent)
-		.select(estimate.user, line.line_type, line.module, line.target_level, line.size_class, line.option,
-			line.quantity, line.hours_from, line.hours_to)
-		.where(line.parenttype == "Estimate")
-		.where((line.line_type.isin([DATA, INTEGRATIONS, TRAINING]))
-			| ((line.line_type == MODULE) & line.module.isin(list(modules) or [""])))
-		.orderby(estimate.creation).orderby(estimate.name)
-	).run(as_dict=True)
-	estimated = defaultdict(lambda: defaultdict(dict))
+# --- all estimates, for the report ----------------------------------------------------------------------------
+
+
+def overview(kind=None, leave_out=()):
+	"""One row per thing that was estimated: {line_type, module, target_level, size_class, option, people, latest, the
+	FIGURES}. With fewer than MIN_PEOPLE people the FIGURES and latest are None.
+
+	Integrations are hours per integration, project management is in percent of the module hours. ``kind`` is an
+	Estimate Round.kind, ``leave_out`` are rounds whose estimates don't count."""
+	lines = _estimate_lines(kind=kind, leave_out=leave_out)
+	latest = {_group(line): line.creation for line in lines}  # sorted by creation, so the last one wins
+	rows = []
+	for (line_type, module, level), groups in _latest_per_person(lines).items():
+		for (size, option), people in groups.items():
+			if line_type == PROJECT_MANAGEMENT:
+				continue  # a share of the other lines, below
+			figures = _figures([people]) if len(people) >= MIN_PEOPLE else NO_RANGE
+			rows.append(frappe._dict(line_type=line_type, module=module, target_level=level or None, size_class=size,
+				option=option, people=len(people), **figures))
+	shares = _project_management_shares(kind, leave_out)
+	if shares:
+		hundred = frappe._dict(dict.fromkeys(FIGURES, 100))
+		rows.append(frappe._dict({"line_type": PROJECT_MANAGEMENT, **_project_management([hundred], shares),
+			"people": len(shares)}))
 	for row in rows:
+		known = row.hours_from is not None
+		row.average = _average(row) if known else None
+		row.latest = latest.get(_group(row)) if known else None
+	return rows
+
+
+def _group(line):
+	return (_key(line), line.size_class or None, line.option or None)
+
+
+def _average(line):
+	return mean((line.average_from, line.average_to))
+
+
+# --- what people estimated --------------------------------------------------------------------------------------
+
+
+def _estimate_lines(modules=None, kind=None, leave_out=()):
+	"""The lines of all estimates, oldest first; ``modules`` limits the module lines to these."""
+	line, estimate = frappe.qb.DocType("Estimate Line"), frappe.qb.DocType("Estimate")
+	query = (
+		frappe.qb.from_(line).join(estimate).on(estimate.name == line.parent)
+		.select(estimate.user, estimate.creation, line.line_type, line.module, line.target_level, line.size_class,
+			line.option, line.quantity, line.hours_from, line.hours_to)
+		.where(line.parenttype == "Estimate")
+		.orderby(estimate.creation).orderby(estimate.name)
+	)
+	if modules is not None:
+		query = query.where((line.line_type != MODULE) | line.module.isin(list(modules) or [""]))
+	return _of_rounds(query, estimate, kind, leave_out).run(as_dict=True)
+
+
+def _of_rounds(query, estimate, kind, leave_out):
+	if kind:
+		round_ = frappe.qb.DocType("Estimate Round")
+		query = query.join(round_).on(round_.name == estimate.round).where(round_.kind == kind)
+	if leave_out:
+		query = query.where(estimate.round.notin(list(leave_out)))
+	return query
+
+
+def _latest_per_person(lines):
+	"""{(line type, module, level): {(size class, option): {user: (from, to)}}}: everyone's latest estimate."""
+	estimated = defaultdict(lambda: defaultdict(dict))
+	for row in lines:
 		# hours per integration, whatever the size of the company
 		quantity = max(cint(row.quantity), 1) if row.line_type == INTEGRATIONS else 1
 		estimated[_key(row)][(row.size_class or None, row.option or None)][row.user] = (
@@ -169,6 +225,11 @@ def _range(line, estimated):
 	quantity = line.quantity or 1
 	# not answered may also mean "nothing to do"
 	start = 0 if "answer" in unknown else quantity
+	return {**_figures(groups, start, quantity), "people": len(set().union(*groups)), "unknown": unknown}
+
+
+def _figures(groups, start=1, quantity=1):
+	"""The FIGURES but "average" of one or more groups {user: (from, to)}; "from" counts ``start`` times."""
 	return {
 		"lowest": start * min(low for g in groups for low, _high in g.values()),
 		"hours_from": start * min(median(low for low, _high in g.values()) for g in groups),
@@ -176,14 +237,11 @@ def _range(line, estimated):
 		"highest": quantity * max(high for g in groups for _low, high in g.values()),
 		"average_from": start * min(mean(low for low, _high in g.values()) for g in groups),
 		"average_to": quantity * max(mean(high for _low, high in g.values()) for g in groups),
-		"people": len(set().union(*groups)),
-		"unknown": unknown,
 	}
 
 
-def _project_management(modules):
+def _project_management(modules, shares):
 	"""Project management as a share of the module hours, as people estimated both together."""
-	shares = _project_management_shares()
 	waits = any(line.hours_from is None for line in modules)
 	if waits or len(shares) < MIN_PEOPLE:
 		return {**NO_RANGE, "people": 0, "waits": waits}
@@ -204,23 +262,23 @@ def _project_management(modules):
 	}
 
 
-def _project_management_shares():
+def _project_management_shares(kind=None, leave_out=()):
 	"""{user: (share of the lower hours, share of the higher hours)}, everyone's latest estimate of all modules."""
 	line, estimate = frappe.qb.DocType("Estimate Line"), frappe.qb.DocType("Estimate")
 
 	def total(line_type, field):
 		return Sum(Case().when(line.line_type == line_type, field).else_(0))
 
-	rows = (
+	query = (
 		frappe.qb.from_(line).join(estimate).on(estimate.name == line.parent)
 		.select(estimate.user, total(MODULE, line.hours_from).as_("modules_from"), total(MODULE, line.hours_to).as_("modules_to"),
 			total(PROJECT_MANAGEMENT, line.hours_from).as_("low"), total(PROJECT_MANAGEMENT, line.hours_to).as_("high"))
 		.where(line.parenttype == "Estimate").where(estimate.all_modules == 1)
 		.groupby(estimate.name, estimate.user, estimate.creation)
 		.orderby(estimate.creation).orderby(estimate.name)
-	).run(as_dict=True)
+	)
 	shares = {}
-	for row in rows:
+	for row in _of_rounds(query, estimate, kind, leave_out).run(as_dict=True):
 		if row.high and row.modules_to:
 			high = row.high / row.modules_to
 			shares[row.user] = (row.low / row.modules_from if row.modules_from else high, high)
