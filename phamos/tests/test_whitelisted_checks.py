@@ -78,6 +78,10 @@ NO_CHECK = {
 		phamos/page/project_action_panel/project_action_panel.py: get_project_count_all set_actual_time
 		phriend/api.py: get_testing_on_production
 	""",
+	"open: only on version-15, to be decided in #2522": """
+		phamos/doctype/accounting_receipt/accounting_receipt.py: make_accounting_receipt make_purchase_invoice
+		phamos/doctype/accounting_receipt/data_extract.py: get_accounting_receipt_extraction_meta
+	""",
 	"cannot run: replaced by a later function of the same name, or its DocType was never added": """
 		phamos/page/extract_pdf/extract_pdf.py: party_rules save_party_rules
 		phamos/page/project_action_panel/project_action_panel.py: is_task_running

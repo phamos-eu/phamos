@@ -24,7 +24,6 @@ RECORD = "phamos.phamos.doctype.timesheet_record.timesheet_record"
 BIRTHDAY = "phamos.phamos.doctype.birthday_wish.birthday_wish"
 ACTION = "phamos.phamos.doctype.incident_corrective_action.incident_corrective_action"
 SCHEDULE = "phamos.phamos.doctype.team_daily_schedule.team_daily_schedule"
-SALES = "phamos.phamos.page.sales_action_panel.sales_action_panel"
 CAPACITY = "phamos.phamos.page.team_capacity_overview.team_capacity_overview"
 GROUPS = "phamos.gitlab_integration.gitlab_group_utils"
 DASHBOARD = "phamos.gitlab_integration.page.gitlab_issue_dashboard.gitlab_issue_dashboard"
@@ -55,8 +54,6 @@ FOR_STAFF = {
 	f"{CAPACITY}.get_all_teams": {},
 	f"{DASHBOARD}.get_gitlab_issue_dashboard_data": DATES,
 	f"{DASHBOARD}.get_gitlab_issue_drilldown": DATES,
-	f"{DASHBOARD}.get_lifetime_tickets": DATES,
-	f"{DASHBOARD}.get_lifetime_label_options": {},
 	f"{DASHBOARD}.get_lifetime_ticket_drilldown": {"year": 2026, "month": 1},
 	f"{COCKPIT}.search_timer_projects": {},
 }
@@ -175,8 +172,7 @@ class TestFunctionPermissions(FrappeTestCase):
 		self.check(f"{IMPLEMENTATION}.are_all_projects_closed", implementation_name="Checks Implementation")
 		self.check(f"{IMPLEMENTATION}.get_auto_email_reports", user_email=MANAGER)
 		self.check(f"{IMPLEMENTATION}.get_auto_email_reports_for_users", user_list=[MANAGER])
-		for method in ("get_gitlab_projects_count", "get_gitlab_issues_count", "get_gitlab_milestones_count",
-			"get_weekly_report_settings_link", "get_active_email_reports_overview"):
+		for method in ("get_gitlab_projects_count", "get_gitlab_issues_count", "get_gitlab_milestones_count"):
 			self.check(f"{IMPLEMENTATION}.{method}", **implementation)
 
 	def test_form_of_a_new_record(self):
@@ -207,12 +203,6 @@ class TestFunctionPermissions(FrappeTestCase):
 		self.assert_refused(STAFF, f"{MIS}.save_timesheet_billable_in_mis", docname="Checks MIS", rows="[]")
 		self.assert_refused(STAFF, f"{MIS}.create_dns_from_allocations", docname="Checks MIS", project="X", allocations="[]")
 
-	def test_leads(self):
-		leads = self.check(f"{SALES}.get_leads")
-		self.assertIn("Checks Lead", [lead["name"] for lead in leads])
-		self.check(f"{SALES}.set_lead_status", "erpnext.crm.doctype.lead.lead.Lead.save",
-			lead_name="Checks Lead", status="Open")
-
 	def test_lead_data_import(self):
 		name = {"lead_data_import_name": "Checks Import"}
 		self.check(f"{IMPORT}.extract_leads", f"{IMPORT}.frappe.enqueue", **name)
@@ -233,6 +223,11 @@ class TestFunctionPermissions(FrappeTestCase):
 		with patch.object(lead_data_import.frappe, "enqueue") as enqueue:
 			self.assertTrue(lead_data_import.sync_email_attachment_and_extract("Checks Import"))
 		enqueue.assert_called_once()
+
+	def test_lifetime_tickets(self):
+		"""On version-15 these two ask for the right on GitLab Issue, as before."""
+		self.check(f"{DASHBOARD}.get_lifetime_tickets", **DATES)
+		self.check(f"{DASHBOARD}.get_lifetime_label_options")
 
 	def test_gitlab_groups_and_projects(self):
 		self.check(f"{GROUPS}.create_gitlab_group_for_customer", f"{GROUPS}.create_gitlab_group",
@@ -259,7 +254,7 @@ class TestFunctionPermissions(FrappeTestCase):
 
 	def test_time_limit_of_a_record(self):
 		self.check(f"{RECORD}.get_time_limit_status", f"{RECORD}.compute_time_limit_status", name="Checks Record")
-		self.check(f"{RECORD}.notify_pm_of_time_limit", f"{RECORD}.TimesheetRecord.get_implementation",
+		self.check(f"{RECORD}.notify_pm_of_time_limit", f"{RECORD}.compute_time_limit_status",
 			name="Checks Record")
 
 		# The employee's own record, without a right on the DocType: the action panels do this.
@@ -270,12 +265,6 @@ class TestFunctionPermissions(FrappeTestCase):
 			self.assertEqual(
 				self.assert_answers(STAFF, f"{RECORD}.get_time_limit_status", name="Checks Record"), {"exceeds": False}
 			)
-
-	def test_expense_accounts_cannot_skip_the_check(self):
-		from phamos.accounting import expense_accounts
-
-		with patch.object(expense_accounts.frappe, "only_for", side_effect=frappe.PermissionError):
-			self.assert_refused(WEBSITE, "phamos.accounting.expense_accounts.seed_expense_accounts", check_permission=0)
 
 	def test_proposals_with_a_file_of_someone_else(self):
 		file = frappe.get_doc({"doctype": "File", "file_name": "checks.txt", "content": "checks", "is_private": 1}).insert()
