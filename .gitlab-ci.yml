@@ -394,6 +394,7 @@ unit_tests_2:
       phamos.phamos.page.project_action_panel.test_panel_access
       phamos.phamos.page.project_action_panel.test_team_calendar_leaves
       phamos.tests.test_portal_timesheets
+      phamos.tests.test_carried_fields
 
 # Not interruptible: a merge into develop must not cancel the night's run. Two
 # jobs, not more, so the runner is not taken up by the night's run alone.
