@@ -25,7 +25,7 @@ beforeEach(() => {
 describe('the "Today" menu (#2489)', () => {
 	it("holds no timer: that is a menu of its own (PM, 2026-12-24)", async () => {
 		timer.state.session = running
-		for (const size of ["icon", "strip", "open"]) {
+		for (const size of ["icon", "open"]) {
 			const html = await render(size)
 			expect(html).not.toContain("0:42")
 			expect(html).not.toContain("Start timer")

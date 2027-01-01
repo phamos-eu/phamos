@@ -51,7 +51,7 @@ describe('the line on the timer\'s menu', () => {
 		expect(html).toContain('aria-label="Start the timer for Accounting"')
 		expect(await menu({ offer: null })).not.toContain(LINE)
 		// No room and no reason for it when folded.
-		for (const size of ["icon", "strip"]) expect(await menu({ size })).not.toContain("Accounting")
+		expect(await menu({ size: "icon" })).not.toContain("Accounting")
 	})
 
 	it("stays away while that timer runs, and when none can be started", async () => {
@@ -93,14 +93,6 @@ describe("together with the reminders (#2494)", () => {
 		await setup(TimerMenu, { size: "open", remind: true, offer: null }).state.react()
 		expect(timer.startPreset).toBeNull()
 		expect(timer.startRequest).toBe(2)
-	})
-
-	it("folded, its button takes that project only while the menu reminds me", async () => {
-		await setup(TimerMenu, { size: "strip", remind: true, offer: OFFER }).state.openTimer()
-		expect([timer.startRequest, timer.startPreset]).toEqual([1, null])
-		timer.state = idle
-		await setup(TimerMenu, { size: "strip", remind: true, offer: OFFER }).state.openTimer()
-		expect(timer.startPreset).toMatchObject({ project: "P1" })
 	})
 
 	it("Not now means this line too, until I am somewhere else", async () => {

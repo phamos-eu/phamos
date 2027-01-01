@@ -1108,6 +1108,7 @@ import SpaceLayer from "../components/SpaceLayer.vue"
 import { calendarHere, namedSpaces, toggled } from "../utils/spaceCalendars.js"
 import { placeDefault } from "../utils/ophiceSpaces.js"
 import { timerPreset } from "../utils/today.js"
+import { menuSizesFrom } from "../utils/menuSizes.js"
 import MeetingPanel from "../components/MeetingPanel.vue"
 import AreaChat from "../components/AreaChat.vue"
 import FoundMark from "../components/FoundMark.vue"
@@ -3200,21 +3201,19 @@ function readFlag(key, fallback) {
 	}
 }
 
-// The menus at the right (#2496): each a single icon, a strip of icons, or open with names;
-// remembered in this browser (their places too: useMovable). At first as the sidebar was.
+// The menus at the right (#2496): each open or folded to a single icon (#2563);
+// remembered in this browser (their places too: useMovable).
 const MENU_NAMES = ["timer", "today", "cockpits", "tools", "view"]
-const MENU_SIZES = ["icon", "strip", "open"]
 const allMenus = (size) => Object.fromEntries(MENU_NAMES.map((name) => [name, size]))
 function readMenuSizes() {
-	// The timer and "Today" are there to remind me (#2489): open until I fold them.
-	const sizes = { ...allMenus(readFlag(SIDEBAR_KEY, false) ? "open" : "strip"), timer: "open", today: "open" }
+	let stored = {}
 	try {
-		const stored = JSON.parse(localStorage.getItem(MENUS_KEY) || "{}")
-		for (const name of MENU_NAMES) if (MENU_SIZES.includes(stored?.[name])) sizes[name] = stored[name]
+		stored = JSON.parse(localStorage.getItem(MENUS_KEY) || "{}")
 	} catch {
 		// nothing stored, or not ours
 	}
-	return sizes
+	// The timer and "Today" are there to remind me (#2489): open until I fold them.
+	return menuSizesFrom(stored, { ...allMenus(readFlag(SIDEBAR_KEY, false) ? "open" : "icon"), timer: "open", today: "open" })
 }
 const wideSizes = ref(readMenuSizes())
 // Below 800 px (#2447): single icons; unfolded they lie over the map until the next press on the map
@@ -3261,7 +3260,7 @@ watch(
 	},
 	{ flush: "post" }
 )
-const FIRST_PX = { icon: 56, strip: 64, open: 288 }
+const FIRST_PX = { icon: 56, open: 288 }
 /** What the wider of the two takes from the row at the top, for the bars there. */
 const todayWidth = computed(() => {
 	const inPlace = inTiles.value ? [] : FIRST_MENUS.filter((name) => !firstCards.value[name].moved)
