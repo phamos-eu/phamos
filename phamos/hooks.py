@@ -296,7 +296,9 @@ get_website_user_home_page = "phamos.website.get_website_user_home_page"
 on_login = ["phamos.website.on_login"]
 
 # Phriend: whether the ball shows up for this user (#1850)
-boot_session = "phamos.phriend.boot.boot_session"
+boot_session = [
+	"phamos.phriend.boot.boot_session",
+]
 
 update_website_context = [
     "phamos.website.update_website_context",
@@ -357,6 +359,7 @@ after_migrate = [
 	"phamos.setup.timesheet_working_mode.after_migrate",  # Working Mode on the Timesheet row (#2408)
 	"phamos.setup.activity_cost_privacy.after_migrate",  # costing rates: permlevel 1, Activity Cost for HR/Accounts (#2411)
 	"phamos.setup.employee_supplier.ensure_employee_supplier_field",  # Supplier on Employee (#2296)
+	"phamos.setup.newsletter_field.ensure_newsletter_field",  # only where Newsletter is installed
 	"phamos.setup.carried_fields.ensure_carried_fields",  # fields once made in the UI (#2523)
 	"phamos.data_protection.scan.scan_after_update",  # new doctypes appear in the register's scan, if switched on (#2538)
 ]
@@ -779,6 +782,7 @@ fixtures = [
                 "Customer-invoice_to",
                 "Lead-customer_group",
                 "Lead-tax_category",
+                "Newsletter-custom_marketing_content",  # phamos.setup.newsletter_field
                 "Opportunity-custom_implementation",
                 "Project-contact_email",
                 "Project-contact_person",
@@ -930,6 +934,8 @@ override_whitelisted_methods = {
 	"erpnext.projects.doctype.timesheet.timesheet.get_activity_cost": "phamos.phamos.activity_cost.get_activity_cost",
 	# The Desk calendar of Event also shows the chosen start of a weekly repeat (#1992)
 	"frappe.desk.doctype.event.event.get_events": "phamos.events.event_calendar.get_events",
+	# Confirmation links sent before Frappe 16, which no longer has this method
+	"frappe.email.doctype.newsletter.newsletter.confirm_subscription": "phamos.marketing.subscription.confirm_subscription",
 }
 #
 # each overriding function accepts a `data` argument;

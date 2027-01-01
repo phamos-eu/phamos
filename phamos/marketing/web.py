@@ -18,6 +18,7 @@ from frappe.utils import cint, get_datetime, get_system_timezone, get_url, now_d
 
 from phamos.marketing import ticketing
 from phamos.marketing.defaults import MAX_ATTENDEES_PER_ORDER
+from phamos.marketing.subscription import send_confirmation
 from phamos.marketing.utils import normalize_email
 from phamos.web_profile.i18n import DEFAULT_LANGUAGE, LANGUAGES
 from phamos.web_profile.sections import clear_section, find_item
@@ -244,21 +245,15 @@ def subscribe(event, lang, email, privacy_consent=None, website=None):
 
 
 def _start_double_opt_in(email, event_name):
-	"""Frappe's standard double opt-in: a signed confirmation link; the address joins the Email Group only
-	after it was confirmed. The group is read here, never taken from the request.
-
-	Frappe's ``subscribe`` is called unwrapped: its own ``@rate_limit`` would count on this request's key a
-	second time.
-	"""
-	from frappe.email.doctype.newsletter.newsletter import subscribe as frappe_subscribe
-
+	"""Double opt-in: a signed confirmation link; the address joins the Email Group only after it was
+	confirmed. The group is read here, never taken from the request."""
 	group = frappe.db.get_value("Marketing Content", event_name, "email_group")
 	if not group:
 		return "no_group"
 	# The same answer for a member and a new address, and nothing is sent to a member: a stranger must not
 	# be able to find out who receives the updates (phamos/phamos#1702).
 	if not frappe.db.exists("Email Group Member", {"email_group": group, "email": email, "unsubscribed": 0}):
-		getattr(frappe_subscribe, "__wrapped__", frappe_subscribe)(email, group)
+		send_confirmation(email, group)
 	return "confirmation_sent"
 
 

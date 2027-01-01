@@ -1996,7 +1996,6 @@ The report goes out without a screenshot.,Die Meldung wird ohne Screenshot gesen
 The server can't be reached.,Der Server ist nicht erreichbar.
 Try again,Erneut versuchen
 Type here…,Hier tippen…
-Undo,Rückgängig
 Use the screenshot,Screenshot wieder verwenden
 Version,Version
 "What did you do, and what did you expect?","Was haben Sie getan, und was haben Sie erwartet?"
@@ -2835,7 +2834,6 @@ Turn on the camera,Kamera einschalten
 Turn off the camera,Kamera ausschalten
 No sound? Click once into the video.,Kein Ton? Einmal in das Video klicken.
 "Draw and edit meeting areas, for everyone","Besprechungsbereiche zeichnen und bearbeiten, für alle"
-Done,Fertig
 Meeting areas,Besprechungsbereiche
 "Drag on the grid to mark a meeting area, click an area to edit it","Auf dem Raster ziehen, um einen Besprechungsbereich zu markieren; auf einen Bereich klicken, um ihn zu bearbeiten"
 Standup,Standup
@@ -3015,7 +3013,6 @@ Edit space,Bereich bearbeiten
 New space,Neuer Bereich
 Kind of space,Art des Bereichs
 Meeting,Besprechung
-Start,Start
 Entrance,Eingang
 "People coming in are beamed in here: on their first visit of the day, or when they are back after more than 5 minutes. There is only one start space.","Wer ins Ophice kommt, wird hier hineingebeamt: beim ersten Besuch des Tages oder nach mehr als 5 Minuten Abwesenheit. Es gibt nur einen Startbereich."
 Debug,Debug
@@ -6035,3 +6032,12 @@ This kind of data was changed in the meantime. Reload it and check it again.,Die
 No GitLab Project is linked to Implementation {0}. Ask a System Manager to link one.,Mit der Implementierung {0} ist kein GitLab-Projekt verknüpft. Bitten Sie einen System Manager darum.
 "Project path (e.g. phamos/phamos) or numeric ID, for the connection test and for test results. New GitLab issues go to the GitLab Project linked to the Issue's Implementation.","Projektpfad (z. B. phamos/phamos) oder numerische ID, für den Verbindungstest und für Testergebnisse. Neue GitLab-Issues kommen in das GitLab-Projekt, das mit der Implementierung der Anfrage verknüpft ist."
 At most {0} months at a time.,Höchstens {0} Monate auf einmal.
+This mailing list no longer exists.,Diesen Verteiler gibt es nicht mehr.
+Confirm Your Email,E-Mail-Adresse bestätigen
+{0} has been successfully added to the Email Group.,{0} wurde in den Verteiler aufgenommen.
+The app Newsletter is not installed on this site.,Die App Newsletter ist auf dieser Website nicht installiert.
+{0} is only for the Designation {1},{0} gilt nur für die Position {1}
+Confirmed,Bestätigt
+Thank you for your interest in subscribing to our updates,Vielen Dank für Ihr Interesse an unseren Neuigkeiten
+Please verify your Email Address,Bitte bestätigen Sie Ihre E-Mail-Adresse
+Click here to verify,Zum Bestätigen hier klicken
