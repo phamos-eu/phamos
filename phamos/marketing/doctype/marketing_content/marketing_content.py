@@ -144,6 +144,8 @@ def subscription_confirmed_url(route, lang="de"):
 def create_newsletter_for_event(event_name):
 	doc = frappe.get_doc("Marketing Content", event_name)
 	doc.check_permission("read")
+	if not frappe.db.exists("DocType", "Newsletter"):
+		frappe.throw(_("The app Newsletter is not installed on this site."))
 	if not doc.email_group:
 		frappe.throw(_("Please set an Email Group on this Marketing Content before creating a Newsletter."))
 	user_info = frappe.db.get_value("User", frappe.session.user, ["full_name", "email"], as_dict=True)
