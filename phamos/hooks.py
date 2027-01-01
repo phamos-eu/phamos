@@ -587,6 +587,7 @@ doc_events = {
             "phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary.clear_timesheet_stamps_on_delivery_note_cancel",
             "phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary.sync_mis_status_for_source_doc",
         ],
+        "on_trash": "phamos.phamos.doctype.monthly_implementation_summary.monthly_implementation_summary.clear_links_on_delivery_note_trash",
     },
     # Event tickets: Attendee links and payment status (phamos.marketing.billing). Only on_change: it runs
     # once after every save, submit and cancel, and payments reach an invoice through db_set, which runs

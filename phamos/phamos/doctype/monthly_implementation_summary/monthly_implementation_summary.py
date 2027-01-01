@@ -1880,6 +1880,15 @@ def clear_timesheet_stamps_on_delivery_note_cancel(doc, method=None):
 	frappe.db.set_value("Timesheets", {"delivery_note": doc.name}, "delivery_note", None, update_modified=False)
 
 
+def clear_links_on_delivery_note_trash(doc, method=None):
+	"""A Delivery Note deleted as a draft was never cancelled: free its Timesheets here, or Frappe's link check
+	after on_trash refuses the delete. Its copied lines on the MIS go too."""
+	clear_timesheet_stamps_on_delivery_note_cancel(doc)
+	frappe.db.delete(
+		"Delivery Note Item", {"parenttype": "Monthly Implementation Summary", "custom_ref_doc": doc.name}
+	)
+
+
 def _sync_and_auto_close_mis(mis_names):
 	for mis_name in mis_names:
 		if not mis_name or not frappe.db.exists("Monthly Implementation Summary", mis_name):
