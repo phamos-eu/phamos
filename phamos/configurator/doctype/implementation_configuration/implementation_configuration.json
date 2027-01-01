@@ -14,6 +14,8 @@
   "contact_email",
   "company_name",
   "language",
+  "summary_section",
+  "summary_html",
   "sales_section",
   "sales_contact",
   "lead",
@@ -105,6 +107,17 @@
    "label": "Language",
    "options": "Language",
    "description": "The language we write to the contact in."
+  },
+  {
+   "depends_on": "eval:!doc.__islocal",
+   "fieldname": "summary_section",
+   "fieldtype": "Section Break",
+   "label": "Summary"
+  },
+  {
+   "fieldname": "summary_html",
+   "fieldtype": "HTML",
+   "label": "Summary"
   },
   {
    "fieldname": "sales_section",
@@ -262,13 +275,17 @@
    "fieldname": "answers",
    "fieldtype": "JSON",
    "label": "Answers",
-   "description": "All other answers, as stored by the configurator page ({\"schema\": 1, ...})."
+   "description": "All other answers, as stored by the configurator page ({\"schema\": 1, ...}).",
+   "depends_on": "eval:frappe.user_roles.includes(\"System Manager\")",
+   "print_hide": 1
   },
   {
    "fieldname": "skipped",
    "fieldtype": "JSON",
    "label": "Skipped",
-   "description": "The questions answered with Skip or I don't know, as a list of question keys."
+   "description": "The questions answered with Skip or I don't know, as a list of question keys.",
+   "depends_on": "eval:frappe.user_roles.includes(\"System Manager\")",
+   "print_hide": 1
   },
   {
    "fieldname": "followups_section",
@@ -375,5 +392,6 @@
  "sort_order": "DESC",
  "states": [],
  "title_field": "company_name",
- "track_changes": 1
+ "track_changes": 1,
+ "default_print_format": "Configuration Summary"
 }

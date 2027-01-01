@@ -75,8 +75,10 @@
 	<p>{{ s.skipped | map("e") | join(", ") }}</p>
 	{%- endif %}
 
+	{%- if s.next_steps %}
 	<h2>{{ s.labels.next_steps | e }}</h2>
 	{%- for line in s.next_steps %}
 	<p>{{ line | e }}</p>
 	{%- endfor %}
+	{%- endif %}
 </div>
