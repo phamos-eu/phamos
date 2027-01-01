@@ -14,7 +14,7 @@ Two ways in:
 Direct edits are recorded once the implementation has a baseline, i.e. after the first planning
 session. Before that the plan is still being drafted together.
 
-Chapters keep their own lock against direct edits. Their dates and target level change through a
+Chapters keep their own lock against direct edits. Their dates, target level and estimate change through a
 proposal both sides agree to (#2219, applied under the flag of #2050); their title and description
 change only in a Stakeholder Meeting, which records what changed as Applied
 (`record_meeting_chapter_changes`).
@@ -31,6 +31,7 @@ The order of chapters and of a chapter's milestones is a Rank change too (#2552,
 """
 
 import json
+import math
 
 import frappe
 from frappe import _
@@ -72,6 +73,8 @@ AGREED_FIELDS = {
 		"planned_start": "Dates",
 		"target_date": "Dates",
 		"target_level": "Target level",
+		"estimate_from": "Estimate",
+		"estimate_to": "Estimate",
 	},
 }
 # What a proposal for a new feature (Scope add without a target) may set.
@@ -88,9 +91,9 @@ NEW_FEATURE_FIELDS = (
 )
 # Open proposals: one side asked (Proposed), or both agreed and it waits for its meeting (Agreed).
 OPEN = ("Proposed", "Agreed")
-# What may be proposed for a chapter outside a meeting (#2219 decision 1). Its title and
+# What may be proposed for a chapter outside a meeting (#2219 decision 1, estimate #2553). Its title and
 # description (Scope change) change in a Stakeholder Meeting, with their Chapter Revision.
-CHAPTER_PROPOSAL_TYPES = ("Dates", "Target level")
+CHAPTER_PROPOSAL_TYPES = ("Dates", "Target level", "Estimate")
 
 
 class ImplementationChange(Document):
@@ -544,7 +547,9 @@ def _check_values_on_a_copy(implementation, target_doctype, target_name, change_
 			elif df and df.fieldtype in ("Int", "Float", "Percent") and values[field] not in (None, ""):
 				if isinstance(values[field], bool) or not isinstance(values[field], (int, float, str)):
 					raise ValueError(field)
-				float(values[field])
+				# "inf" and 1e999 convert too, but no record can hold them
+				if not math.isfinite(float(values[field])):
+					raise ValueError(field)
 		doc._validate_mandatory()
 		doc._validate_selects()
 		doc._validate_non_negative()
@@ -597,7 +602,7 @@ def _check_one_open(change):
 
 
 def _validate_chapter_proposal(chapter, change_type):
-	"""Only an agreed chapter's dates and target level are proposed (#2219 decisions 1 and 8): a
+	"""Only an agreed chapter's dates, target level and estimate are proposed (#2219 decisions 1 and 8): a
 	Draft chapter isn't agreed yet and is edited directly, a cancelled one isn't planned any more."""
 	if change_type not in CHAPTER_PROPOSAL_TYPES:
 		frappe.throw(_("A chapter's title and description change in a Stakeholder Meeting."))

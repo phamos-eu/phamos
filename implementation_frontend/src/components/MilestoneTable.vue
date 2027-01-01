@@ -1,5 +1,6 @@
 <template>
-	<!-- GitLab milestones with dates and issue counts (#2551); each title opens the milestone in GitLab. -->
+	<!-- GitLab milestones with dates and issue counts (#2551), for staff also the hours (#2553); each
+	     title opens the milestone in GitLab. -->
 	<div class="overflow-x-auto">
 		<table class="w-full min-w-[40rem] text-sm">
 			<thead>
@@ -9,6 +10,7 @@
 					<th scope="col" class="w-20 px-2 py-1.5 text-right font-normal">{{ __("Open") }}</th>
 					<th scope="col" class="w-20 px-2 py-1.5 text-right font-normal">{{ __("Closed") }}</th>
 					<th scope="col" class="w-40 px-4 py-1.5 font-normal">{{ __("Issues closed") }}</th>
+					<th v-if="isInternal" scope="col" class="w-48 px-4 py-1.5 font-normal" :title="__('Only phamos sees the hours per milestone.')">{{ __("Hours") }}</th>
 				</tr>
 			</thead>
 			<tbody>
@@ -33,6 +35,7 @@
 					<td class="px-2 py-2 text-right tabular-nums text-ink-gray-8">{{ m.open }}</td>
 					<td class="px-2 py-2 text-right tabular-nums text-ink-gray-8">{{ m.closed }}</td>
 					<td class="px-4 py-2"><ProgressBar :value="closedShare(m)" /></td>
+					<td v-if="isInternal" class="px-4 py-2"><HoursNote :of="m" /></td>
 				</tr>
 			</tbody>
 		</table>
@@ -43,6 +46,7 @@
 import dayjs from "dayjs"
 import { FeatherIcon } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
+import HoursNote from "./HoursNote.vue"
 import ProgressBar from "./ProgressBar.vue"
 import { closedShare, isLate } from "../utils/milestones.js"
 

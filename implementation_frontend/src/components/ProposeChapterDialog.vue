@@ -1,5 +1,5 @@
 <template>
-	<!-- Propose new dates or a new target level for one agreed chapter (#2243, #2219 decision 1).
+	<!-- Propose new dates, a new target level or a new estimate for one agreed chapter (#2243, #2219 decision 1).
 	     What the new dates do shows before sending (preview_chapter_dates, decision 11); nothing
 	     is blocked for it. Both sides propose; the other side decides on the Roadmap or on the
 	     Decisions page. A type with an open proposal is read-only here (decision 7). -->
@@ -10,7 +10,7 @@
 			size: 'lg',
 			actions: [
 				{ label: __('Cancel'), variant: 'subtle', onClick: close },
-				{ label: __('Propose'), variant: 'solid', loading: saving, disabled: !toSend.length, onClick: submit },
+				{ label: __('Propose'), variant: 'solid', loading: saving, disabled: !toSend.length && !estimateError, onClick: submit },
 			],
 		}"
 		@update:model-value="emit('update:modelValue', $event)"
@@ -31,6 +31,12 @@
 					:disabled="Boolean(openLevel)"
 				/>
 				<p v-if="openLevel" class="text-xs text-ink-gray-5">{{ __("A target level proposal is open; decide on it first.") }}</p>
+
+				<div class="grid grid-cols-2 gap-3">
+					<FormControl v-model="form.estimate_from" type="number" min="0" step="any" :label="__('Estimate from (hours)')" :disabled="Boolean(openEstimate)" />
+					<FormControl v-model="form.estimate_to" type="number" min="0" step="any" :label="__('Estimate to (hours)')" :disabled="Boolean(openEstimate)" />
+				</div>
+				<p v-if="openEstimate" class="text-xs text-ink-gray-5">{{ __("An estimate proposal is open; decide on it first.") }}</p>
 
 				<DateEffect
 					v-if="modelValue && datesChanged"
@@ -71,6 +77,7 @@ import { notifySuccess } from "@spa/utils/notify.js"
 import DateEffect from "./DateEffect.vue"
 import spaConfig from "../config"
 import { CHANGE_API, isOrderInForce } from "../utils/decisions.js"
+import { estimateToPropose } from "../utils/hours.js"
 import { openProposal, proposalsToSend } from "../utils/roadmapView.js"
 
 const props = defineProps({
@@ -81,12 +88,14 @@ const props = defineProps({
 })
 const emit = defineEmits(["update:modelValue", "proposed"])
 
-const form = reactive({ planned_start: "", target_date: "", target_level: "", reason: "", follows_from: "" })
+const form = reactive({ planned_start: "", target_date: "", target_level: "", estimate_from: "", estimate_to: "", reason: "", follows_from: "" })
 const saving = ref(false)
 const error = ref("")
 
 const openDates = computed(() => openProposal(props.bar, "Dates"))
 const openLevel = computed(() => openProposal(props.bar, "Target level"))
+const openEstimate = computed(() => openProposal(props.bar, "Estimate"))
+const estimateError = computed(() => (openEstimate.value ? null : estimateToPropose(props.bar, form).error))
 // levels 1 to 6 (#1694); the empty choice only for a chapter without a target level, since a
 // level can't be proposed away
 const levelOptions = computed(() => [
@@ -107,6 +116,8 @@ watch(
 			planned_start: props.bar.planned_start || "",
 			target_date: props.bar.target_date || "",
 			target_level: props.bar.target_level ? String(props.bar.target_level) : "",
+			estimate_from: props.bar.estimate_from ? String(props.bar.estimate_from) : "",
+			estimate_to: props.bar.estimate_to ? String(props.bar.estimate_to) : "",
 			reason: "",
 			follows_from: "",
 		})
@@ -137,7 +148,12 @@ function close() {
 }
 
 async function submit() {
-	if (saving.value || !toSend.value.length) return
+	if (saving.value) return
+	if (estimateError.value) {
+		error.value = __(estimateError.value)
+		return
+	}
+	if (!toSend.value.length) return
 	if (!form.reason.trim()) {
 		error.value = __("Give a short reason.")
 		return
@@ -146,7 +162,7 @@ async function submit() {
 	error.value = ""
 	let sent = 0
 	try {
-		// one proposal per type (dates, target level), each decided on its own
+		// one proposal per type (dates, target level, estimate), each decided on its own
 		for (const proposal of toSend.value) {
 			await call(`${CHANGE_API}.propose_change`, {
 				implementation: props.implementation,
@@ -163,8 +179,8 @@ async function submit() {
 		close()
 	} catch (e) {
 		const message = e?.messages?.[0] || e?.message || __("Could not send the proposal")
-		// the dates went through and the level didn't: say so, or it reads as if nothing was sent
-		error.value = sent ? __("The dates are proposed; the target level was not: {0}", [message]) : message
+		// a part went through and the rest didn't: say so, or it reads as if nothing was sent
+		error.value = sent ? __("Only a part was proposed. Not proposed: {0}", [`${__(toSend.value[sent]?.change_type || "")} – ${message}`]) : message
 	} finally {
 		saving.value = false
 		if (sent) emit("proposed")

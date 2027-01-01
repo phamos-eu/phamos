@@ -5,7 +5,7 @@ import frappe
 from frappe.model.document import Document
 from frappe.query_builder import DocType
 from frappe.query_builder.functions import Max
-from frappe.utils import getdate
+from frappe.utils import flt, getdate
 
 AGREED_CONTENT_FIELDS = (
 	"chapter_title",
@@ -13,6 +13,8 @@ AGREED_CONTENT_FIELDS = (
 	"full_chapter_description",
 	"planned_start",
 	"target_date",
+	"estimate_from",
+	"estimate_to",
 )
 
 REQUIRED_TO_PLAN = (
@@ -29,6 +31,7 @@ class ImplementationChapter(Document):
 		self.validate_status_transition()
 		self.validate_agreed_content_locked()
 		self.validate_target_date_after_planned_start()
+		self.validate_estimates()
 		self.validate_planning_links()
 		self.validate_gitlab_milestones()
 		self.warn_when_over_wip_limit()
@@ -213,6 +216,19 @@ class ImplementationChapter(Document):
 		if self.target_date <= self.planned_start:
 			frappe.throw(frappe._("Target Date must be after Planned Start."))
 
+	def validate_estimates(self):
+		"""From-to estimates in hours on the chapter and on its milestones (#2553). People set them;
+		a milestone's estimate is not checked against the chapter's. Zero means no estimate."""
+		if flt(self.estimate_from) > flt(self.estimate_to):
+			frappe.throw(frappe._("Estimate To must not be lower than Estimate From."))
+		for row in self.get("gitlab_milestones", []):
+			if flt(row.estimate_from) > flt(row.estimate_to):
+				frappe.throw(
+					frappe._("GitLab Milestone {0}: Estimate To must not be lower than Estimate From.").format(
+						_milestone_title(row.gitlab_milestone)
+					)
+				)
+
 	def validate_agreed_content_locked(self):
 		"""Once a Chapter leaves Draft, its agreed content is frozen against a direct
 		edit on the Chapter. Two exceptions:
@@ -241,6 +257,9 @@ class ImplementationChapter(Document):
 			if self.meta.get_field(fieldname).fieldtype in ("Date", "Datetime"):
 				current_value = getdate(current_value) if current_value else current_value
 				previous_value = getdate(previous_value) if previous_value else previous_value
+			elif self.meta.get_field(fieldname).fieldtype == "Float":
+				# an empty field arrives as None or "", the database holds 0
+				current_value, previous_value = flt(current_value), flt(previous_value)
 			if current_value != previous_value:
 				changed_labels.append(self.meta.get_label(fieldname))
 

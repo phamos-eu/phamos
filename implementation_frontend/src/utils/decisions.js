@@ -3,6 +3,7 @@
 // record lives in the cockpit, and which decisions need a reason.
 
 import dayjs from "dayjs"
+import { formatHours } from "./hours.js"
 
 export const AWAITING = "Applied – awaiting customer"
 // Still open: a proposal, one both agreed that waits for its meeting, a direct edit the customer
@@ -46,6 +47,7 @@ export function groupChanges(changes, side) {
 }
 
 const LEVEL_FIELDS = ["target_level", "current_level"]
+const HOUR_FIELDS = ["estimate_from", "estimate_to"]
 
 /** A date value as get_changes sends it ("2026-07-31", or a datetime). */
 function isDateString(value) {
@@ -57,6 +59,8 @@ export function formatValue(field, value) {
 	if (value === null || value === undefined || value === "") return "—"
 	if (Array.isArray(value)) return value.join(", ")
 	if (LEVEL_FIELDS.includes(field)) return `L${value}`
+	// 0 is a chapter without an estimate (#2553)
+	if (HOUR_FIELDS.includes(field)) return Number(value) ? `${formatHours(value)} h` : "—"
 	if (isDateString(value)) return dayjs(value).format("D MMM YYYY")
 	return String(value)
 }

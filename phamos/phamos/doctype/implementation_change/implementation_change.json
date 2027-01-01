@@ -44,7 +44,7 @@
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Change Type",
-   "options": "Dates\nPriority\nTarget level\nRank\nScope add\nScope drop\nScope change\nDefinition of done\nWIP limit\nCapacity share",
+   "options": "Dates\nPriority\nTarget level\nEstimate\nRank\nScope add\nScope drop\nScope change\nDefinition of done\nWIP limit\nCapacity share",
    "reqd": 1,
    "read_only": 1
   },

@@ -10,7 +10,7 @@ frappe.ui.form.on("Implementation Chapter", {
 			frm.add_custom_button(__("Set as Planned"), () => {
 				frappe.confirm(
 					__(
-						"This locks the agreed content (title, description, dates) as an immutable Revision 1 and moves this Chapter to Planned. This cannot be undone. Continue?"
+						"This locks the agreed content (title, description, dates, estimate) as an immutable Revision 1 and moves this Chapter to Planned. This cannot be undone. Continue?"
 					),
 					() => {
 						frappe.call({
@@ -30,7 +30,7 @@ frappe.ui.form.on("Implementation Chapter", {
 	},
 	toggle_agreed_content_readonly(frm) {
 		const locked = frm.doc.status && frm.doc.status !== "Draft";
-		["chapter_title", "chapter_introduction", "full_chapter_description", "planned_start", "target_date"].forEach(
+		["chapter_title", "chapter_introduction", "full_chapter_description", "planned_start", "target_date", "estimate_from", "estimate_to"].forEach(
 			(fieldname) => {
 				frm.set_df_property(fieldname, "read_only", locked ? 1 : 0);
 			}
