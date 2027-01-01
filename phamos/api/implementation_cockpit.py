@@ -1386,6 +1386,124 @@ def get_roadmap(implementation):
 	}
 
 
+# Milestones (#2551, part of #2549): each chapter's GitLab milestones with their issue counts.
+MILESTONE_FIELDS = ("name", "title", "state", "start_date", "due_date", "web_url", "gitlab_project")
+
+
+def _issue_counts(milestones, internal):
+	"""{milestone: {"open": n, "closed": n}} from the synced GitLab issues.
+
+	Issues deleted in GitLab never count; confidential ones count for phamos staff only.
+	"""
+	if not milestones:
+		return {}
+	issue = frappe.qb.DocType("GitLab Issue")
+	query = (
+		frappe.qb.from_(issue)
+		.select(issue.gitlab_milestone, issue.state, Count("*").as_("issues"))
+		.where(issue.gitlab_milestone.isin(milestones))
+		.where(issue.deleted_in_gitlab == 0)
+		.groupby(issue.gitlab_milestone, issue.state)
+	)
+	if not internal:
+		query = query.where(issue.confidential == 0)
+	counts = {}
+	for row in query.run(as_dict=True):
+		entry = counts.setdefault(row.gitlab_milestone, {"open": 0, "closed": 0})
+		entry["closed" if row.state == "closed" else "open"] += row.issues
+	return counts
+
+
+@frappe.whitelist()
+def get_milestones(implementation):
+	"""The Milestones page: the chapters of an Implementation with their GitLab milestones, then the
+	milestones of its GitLab projects that no chapter lists. Read-only.
+
+	Customers get neither Draft nor Cancelled chapters, nor the milestones on them, and only
+	milestones of GitLab projects linked to this Implementation: a chapter may list a milestone of
+	any project, such as one of phamos' own apps, which the customer may not know about.
+	"""
+	_require_implementation(implementation)
+
+	internal = is_internal_user()
+	chapters = frappe.get_all(
+		"Implementation Chapter",
+		filters={"implementation": implementation},
+		fields=["name", "chapter_title", "status", "planned_start", "target_date"],
+		order_by="planned_start asc, creation asc",
+	)
+	listed = {}
+	for row in frappe.get_all(
+		"Implementation Chapter Milestone",
+		filters={"parent": ["in", [c.name for c in chapters] or [""]], "parenttype": "Implementation Chapter"},
+		fields=["parent", "gitlab_milestone"],
+		order_by="idx asc",
+	):
+		listed.setdefault(row.parent, []).append(row.gitlab_milestone)
+	in_a_chapter = {name for names in listed.values() for name in names}
+	linked_projects = set(frappe.get_all("GitLab Project", filters={"implementation": implementation}, pluck="name"))
+
+	milestones = {
+		m.name: m
+		for m in frappe.get_all(
+			"GitLab Milestones",
+			or_filters=[
+				["name", "in", list(in_a_chapter) or [""]],
+				["gitlab_project", "in", list(linked_projects) or [""]],
+			],
+			fields=list(MILESTONE_FIELDS),
+			order_by="due_date is null, due_date asc, title asc",
+		)
+	}
+	if not internal:
+		chapters = [c for c in chapters if c.status not in CHAPTER_STATUSES_HIDDEN_FROM_CUSTOMERS]
+		milestones = {name: m for name, m in milestones.items() if m.gitlab_project in linked_projects}
+	counts = _issue_counts(list(milestones), internal)
+
+	def milestone_row(name):
+		m = milestones[name]
+		count = counts.get(name, {"open": 0, "closed": 0})
+		return {
+			"name": m.name,
+			"title": m.title or m.name,
+			"state": m.state,
+			"start_date": m.start_date,
+			"due_date": m.due_date,
+			"web_url": m.web_url,
+			"open": count["open"],
+			"closed": count["closed"],
+			# staff see why a customer doesn't get this milestone
+			"hidden_from_customer": m.gitlab_project not in linked_projects,
+		}
+
+	shown = [
+		{
+			"name": c.name,
+			"title": c.chapter_title or c.name,
+			"status": c.status,
+			"planned_start": c.planned_start,
+			"target_date": c.target_date,
+			"milestones": [milestone_row(name) for name in listed.get(c.name, []) if name in milestones],
+		}
+		for c in chapters
+	]
+	# `in_a_chapter` still holds the milestones of chapters hidden from customers, so those don't
+	# turn up here instead
+	others = [milestone_row(name) for name in milestones if name not in in_a_chapter]
+	projects = {milestones[row["name"]].gitlab_project for c in shown for row in c["milestones"]}
+	projects = (projects | linked_projects) - {None, ""}
+	return {
+		"chapters": shown,
+		"others": others,
+		"projects": frappe.get_all(
+			"GitLab Project",
+			filters={"name": ["in", list(projects) or [""]]},
+			fields=["name", "title", "web_url", "last_synced"],
+			order_by="title asc",
+		),
+	}
+
+
 # Decisions on plan changes (#2219): proposals, direct edits and their decisions, for both sides.
 CHANGE_FIELDS = (
 	"name",
