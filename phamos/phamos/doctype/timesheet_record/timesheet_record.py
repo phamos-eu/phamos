@@ -580,8 +580,3 @@ def update_implementation_time_limit_summary(implementation_name):
 
 def sync_implementation_time_limit_summary_on_save(doc, method=None):
 	update_implementation_time_limit_summary(doc.name)
-
-
-def sync_implementation_time_limit_summary_from_project(doc, method=None):
-	if doc.custom_implementation:
-		update_implementation_time_limit_summary(doc.custom_implementation)

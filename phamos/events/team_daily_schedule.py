@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from email.utils import getaddresses
-from datetime import datetime
 from functools import lru_cache
 import re
 import time
@@ -277,14 +276,6 @@ def _row_mailbox_email(row) -> str | None:
             return parsed[0][1]
 
     return None
-
-
-def _sequence_from_doc(doc) -> int:
-    try:
-        ts = datetime.fromisoformat(str(doc.modified)).timestamp()
-        return max(1, int(ts))
-    except Exception:
-        return 1
 
 
 def _attendee_role_map(required_csv: str, optional_csv: str) -> dict[str, str]:

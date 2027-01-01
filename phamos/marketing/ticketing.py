@@ -179,10 +179,6 @@ def sale_state(doc, now=None, exclude_hold=None, for_update=False):
 	return True, None
 
 
-def is_ticket_sale_open(doc, now=None):
-	return sale_state(doc, now)[0]
-
-
 def offer(event_name):
 	"""What the website shows and sells; read-only. None when the event does not exist."""
 	if not frappe.db.exists("Marketing Content", event_name):

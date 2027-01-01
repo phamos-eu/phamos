@@ -16,16 +16,6 @@ def generate_password(length: int = 16) -> str:
 	alphabet = string.ascii_letters + string.digits + "!@#%^*()-_=+"
 	return "".join(random.SystemRandom().choice(alphabet) for _ in range(length))
 
-def _generate_password(length):
-	characters = string.ascii_letters + string.digits + string.punctuation
-	password = ''.join(random.choice(characters) for i in range(length))
-	return password
-
-def _date_ics(d):  # d can be date or string "YYYY-MM-DD"
-	if isinstance(d, str):
-		d = frappe.utils.getdate(d)
-	return d.strftime("%Y%m%d")
-
 def get_mailbox(username_email):
 	base = frappe.db.get_single_value("Mailcow Settings", "base_url").rstrip("/")
 	url = f"{base}/api/v1/get/mailbox/{username_email}"
