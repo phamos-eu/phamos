@@ -4,8 +4,8 @@
 """Data Protection Category (#2536): one kind of personal data in the data protection register.
 
 It says what the data is for, whose data it is, and in which doctypes and fields it is stored, with the period
-each is kept. The register only writes this down: nothing here reads, changes or deletes records of the doctypes
-it names.
+each is kept. It also names the systems where the data lives and who receives it (#2537). The register only
+writes this down: nothing here reads, changes or deletes records of the doctypes it names.
 
 The module must be able to move into an app of its own, so it links to nothing that only this app has.
 """
@@ -28,6 +28,19 @@ class DataProtectionCategory(Document):
 			)
 
 	def validate(self):
+		self.validate_doctypes()
+		self.validate_systems()
+
+	def validate_systems(self):
+		seen = set()
+		for row in self.systems:
+			if row.system in seen:
+				frappe.throw(
+					_("Row {0}: {1} is already in this list.").format(row.idx, frappe.bold(row.system))
+				)
+			seen.add(row.system)
+
+	def validate_doctypes(self):
 		seen = set()
 		for row in self.doctypes:
 			if row.document_type in seen:

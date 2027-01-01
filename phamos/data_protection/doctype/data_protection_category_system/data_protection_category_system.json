@@ -1,0 +1,44 @@
+{
+ "actions": [],
+ "creation": "2027-01-01 15:30:00.000000",
+ "description": "A system or receiver of one kind of personal data, with what it gets (#2537).",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "system",
+  "what_it_gets"
+ ],
+ "fields": [
+  {
+   "fieldname": "system",
+   "fieldtype": "Link",
+   "options": "Data Protection System",
+   "label": "System or Receiver",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 4,
+   "description": "A system where this data lives, or someone who receives it."
+  },
+  {
+   "fieldname": "what_it_gets",
+   "fieldtype": "Data",
+   "label": "What It Gets",
+   "in_list_view": 1,
+   "columns": 6,
+   "description": "What of this data is there, for example everything, or only names and email addresses.",
+   "length": 255
+  }
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2027-01-01 16:15:00.000000",
+ "modified_by": "Administrator",
+ "module": "Data Protection",
+ "name": "Data Protection Category System",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}
