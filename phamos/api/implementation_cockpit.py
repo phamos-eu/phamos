@@ -15,15 +15,31 @@ users, so they see what the customer sees.
 """
 
 import json
+from datetime import timezone
+from zoneinfo import ZoneInfo
 
 import frappe
 from frappe import _
 from frappe.query_builder import Order
 from frappe.query_builder.functions import Coalesce, Count, NullIf, Sum
-from frappe.utils import add_days, add_months, cint, flt, formatdate, getdate, now_datetime, today
+from frappe.utils import (
+	add_days,
+	add_months,
+	cint,
+	flt,
+	formatdate,
+	get_datetime,
+	get_system_timezone,
+	getdate,
+	now_datetime,
+	today,
+)
 from frappe.utils.html_utils import sanitize_html
 
 from phamos.api.issue_common import update_status
+from phamos.gitlab_integration.gitlab_utils import _system_to_utc
+from phamos.gitlab_integration.milestone_ledger import LEDGER_DOCTYPE as MILESTONE_LEDGER
+from phamos.phamos.doctype.implementation_chapter.burn_up import burn_up_points, chapter_stays, pace, scope_since
 from phamos.phamos.doctype.implementation_chapter.critical_path import critical_path, dependency_conflict
 from phamos.phamos.doctype.implementation_change.implementation_change import (
 	AWAITING as AWAITING_CUSTOMER,
@@ -1103,7 +1119,7 @@ def _baseline_rows(implementation):
 	baseline = frappe.db.get_value(
 		"Implementation Baseline",
 		{"implementation": implementation, "is_current": 1},
-		["name", "baseline_date"],
+		["name", "baseline_date", "creation"],
 		as_dict=True,
 	)
 	if not baseline:
@@ -1648,6 +1664,139 @@ def get_milestones(implementation):
 
 
 # Decisions on plan changes (#2219): proposals, direct edits and their decisions, for both sides.
+def _issue_histories(milestones, internal):
+	"""[(issue, [(milestone, added_at, removed_at)])] of every issue that is or was in one of the
+	milestones, with its whole milestone history (#2554), and how many of them have none yet.
+
+	Those count from the day they were opened in the milestone they are in now, until the sync or
+	"Backfill Milestone History" in GitLab Settings has asked GitLab. Which issues count is the
+	same as in _issue_counts.
+	"""
+	were_in = frappe.get_all(MILESTONE_LEDGER, filters={"milestone_id": ["in", milestones]}, pluck="gitlab_issue")
+	filters = {"deleted_in_gitlab": 0}
+	if not internal:
+		filters["confidential"] = 0
+	issues = frappe.get_all(
+		"GitLab Issue",
+		filters=filters,
+		or_filters=[["gitlab_milestone", "in", milestones], ["name", "in", list(set(were_in)) or [""]]],
+		fields=["name", "state", "created_at", "closed_at", "gitlab_milestone", "creation"],
+	)
+	rows = {}
+	for row in frappe.get_all(
+		MILESTONE_LEDGER,
+		filters={"gitlab_issue": ["in", [issue.name for issue in issues] or [""]]},
+		fields=["gitlab_issue", "milestone_id", "added_at", "removed_at"],
+		order_by="added_at asc",
+	):
+		rows.setdefault(row.gitlab_issue, []).append((row.milestone_id, row.added_at, row.removed_at))
+	histories = [
+		(
+			issue,
+			rows.get(issue.name)
+			or [(issue.gitlab_milestone, issue.created_at or _system_to_utc(issue.creation), None)],
+		)
+		for issue in issues
+	]
+	return histories, len(issues) - len(rows)
+
+
+def _scope_reference(implementation, chapter):
+	"""Since when the scope of a chapter is compared: {kind, date, moment in UTC}, or None.
+
+	The current baseline if the chapter is in it, else the day the chapter was set as planned.
+	A baseline counts from when it was saved, so issues opened later that day are new; one saved
+	for an earlier date counts from the end of that date.
+	"""
+	baseline, chapters, _features = _baseline_rows(implementation)
+	if baseline and chapter in chapters:
+		moment = baseline.creation
+		if getdate(moment) > baseline.baseline_date:
+			moment = get_datetime(add_days(baseline.baseline_date, 1))
+		return {"kind": "baseline", "date": baseline.baseline_date, "moment": _system_to_utc(moment)}
+	planned = frappe.get_all(
+		"Implementation Chapter Revision",
+		filters={"implementation_chapter": chapter},
+		pluck="creation",
+		order_by="creation asc",
+		limit=1,
+	)
+	if planned:
+		return {"kind": "planned", "date": getdate(planned[0]), "moment": _system_to_utc(planned[0])}
+	return None
+
+
+@frappe.whitelist()
+def get_chapter_burn_up(implementation, chapter):
+	"""All and closed issues of a chapter over time, its pace, and how its scope changed since the
+	baseline (#2554). Figures per chapter only, never per person.
+
+	Customers get the same figures without confidential issues and without the milestones they don't
+	see, and no name of a chapter they don't see.
+	"""
+	_require_implementation(implementation)
+	internal = is_internal_user()
+	chapters = {
+		c.name: c
+		for c in frappe.get_all(
+			"Implementation Chapter",
+			filters={"implementation": implementation},
+			fields=["name", "chapter_title", "status"],
+		)
+		if internal or c.status not in CHAPTER_STATUSES_HIDDEN_FROM_CUSTOMERS
+	}
+	if chapter not in chapters:
+		frappe.throw(_("This chapter does not belong to the implementation."), frappe.PermissionError)
+
+	chapter_of = {
+		row.gitlab_milestone: name for name, rows in _chapter_milestones(chapters).items() for row in rows
+	}
+	milestones = [name for name, of in chapter_of.items() if of == chapter]
+	if not internal and milestones:
+		linked = frappe.get_all("GitLab Project", filters={"implementation": implementation}, pluck="name")
+		milestones = frappe.get_all(
+			"GitLab Milestones",
+			filters={"name": ["in", milestones], "gitlab_project": ["in", linked or [""]]},
+			pluck="name",
+		)
+	histories, without_history = _issue_histories(milestones, internal) if milestones else ([], 0)
+	issues = [
+		(
+			chapter_stays(history, set(milestones)),
+			# a closed issue without a date counts as closed from its start
+			(issue.closed_at or history[0][1]) if issue.state == "closed" else None,
+		)
+		for issue, history in histories
+	]
+
+	zone = ZoneInfo(get_system_timezone())
+
+	def day_of(moment):
+		return moment.replace(tzinfo=timezone.utc).astimezone(zone).date()
+
+	since = None
+	reference = _scope_reference(implementation, chapter)
+	if reference:
+		since = {**scope_since(issues, reference.pop("moment")), **reference}
+		moved_to = {}
+		for milestone, count in since["moved_to"].items():
+			title = milestone in chapter_of and _chapter_title(chapters[chapter_of[milestone]])
+			moved_to[title or None] = moved_to.get(title or None, 0) + count
+		since["moved_to"] = [{"chapter": title, "issues": count} for title, count in moved_to.items()]
+	return {
+		"today": getdate(today()),
+		"points": burn_up_points(issues, day_of),
+		"pace": pace(issues, day_of, getdate(today())),
+		"since": since,
+		# staff see when the figures still miss earlier moves
+		"without_history": without_history if internal else 0,
+	}
+
+
+def _chapter_title(chapter):
+	return chapter.chapter_title or chapter.name
+
+
 CHANGE_FIELDS = (
 	"name",
 	"change_type",

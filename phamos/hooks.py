@@ -708,7 +708,10 @@ doc_events = {
         "on_cancel": "phamos.phamos.hr.interview_summary.trigger_interview_summary",
     },
     "GitLab Issue": {
-        "on_trash": "phamos.gitlab_integration.label_ledger.delete_issue_label_ledger",
+        "on_trash": [
+            "phamos.gitlab_integration.label_ledger.delete_issue_label_ledger",
+            "phamos.gitlab_integration.milestone_ledger.delete_issue_milestone_ledger",
+        ],
     },
     "Timesheet Record": {
         # Personal Cockpit timer: live updates to the employee's own user (#1572).

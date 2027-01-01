@@ -60,7 +60,19 @@
 							@rank="rankMilestones(chapter)"
 						/>
 						<span v-if="chapter.milestones.length" class="text-xs tabular-nums text-ink-gray-6">{{ sumLabel(chapter.milestones) }}</span>
+						<button
+							v-if="chapter.milestones.length"
+							type="button"
+							class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-ink-gray-7 hover:bg-surface-gray-2 hover:text-ink-gray-9"
+							:aria-expanded="burnUpOpen.has(chapter.name)"
+							:title="__('Issues over time and scope since the baseline')"
+							@click="toggleBurnUp(chapter.name)"
+						>
+							<FeatherIcon name="trending-up" class="h-3.5 w-3.5" />{{ __("Burn-up") }}
+							<FeatherIcon :name="burnUpOpen.has(chapter.name) ? 'chevron-up' : 'chevron-down'" class="h-3.5 w-3.5" />
+						</button>
 					</header>
+					<ChapterBurnUp v-if="burnUpOpen.has(chapter.name)" :implementation="implementation" :chapter="chapter.name" />
 					<MilestoneTable v-if="chapter.milestones.length" :ranked="chapter.open" :milestones="chapter.milestones" :is-internal="scope.isInternal" />
 					<p v-else class="border-t border-outline-gray-1 px-4 py-2 text-sm text-ink-gray-5">{{ __("No milestones in this chapter yet.") }}</p>
 				</section>
@@ -83,6 +95,7 @@ import { computed, ref, watch } from "vue"
 import dayjs from "dayjs"
 import { Button, FeatherIcon, call } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
+import ChapterBurnUp from "../components/ChapterBurnUp.vue"
 import HoursNote from "../components/HoursNote.vue"
 import MethodNote from "../components/MethodNote.vue"
 import MilestoneTable from "../components/MilestoneTable.vue"
@@ -105,6 +118,13 @@ const openChapters = computed(() => (data.value?.chapters || []).filter((c) => c
 
 function openMilestones(chapter) {
 	return chapter.milestones.filter((m) => m.state !== "closed")
+}
+
+// Chapters whose burn-up is open (#2554)
+const burnUpOpen = ref(new Set())
+
+function toggleBurnUp(chapter) {
+	if (!burnUpOpen.value.delete(chapter)) burnUpOpen.value.add(chapter)
 }
 
 // What the RankDialog orders: the open chapters, or one chapter's open milestones
@@ -133,6 +153,7 @@ const note = {
 		__("A milestone belongs to one chapter. Its issues are opened, moved and closed in GitLab; this page only shows them."),
 		__("If a lower place means a chapter misses its target date, propose a new date on the Roadmap. Earlier orders are on the Decisions page."),
 		__("Hours come from all timesheets of the implementation, billable or not. They count for a chapter when the timesheet names a GitLab issue in one of its milestones; an issue without a milestone counts for its parent's. All other hours are not attributable to a chapter."),
+		__("The burn-up shows all issues of a chapter and the closed ones over time. An issue counts from the day it came into the chapter; a reopened issue counts as open for its whole past. The milestones are those the chapter has today."),
 		__("Milestones of the implementation's GitLab projects that no chapter lists are at the end, under \"Not in a chapter\"."),
 	],
 }
@@ -155,6 +176,7 @@ watch(
 	() => props.implementation,
 	() => {
 		data.value = null
+		burnUpOpen.value.clear()
 		load()
 	},
 	{ immediate: true }

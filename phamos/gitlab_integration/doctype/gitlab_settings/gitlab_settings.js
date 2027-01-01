@@ -17,6 +17,7 @@ const DANGER_BUTTONS = [
 	"send_weekly_reports",
 	"sync_all_issues",
 	"backfill_label_history",
+	"backfill_milestone_history",
 	"backfill_issue_comments",
 ];
 
@@ -78,6 +79,17 @@ frappe.ui.form.on("GitLab Settings", {
 				"This runs in the background for up to 4 hours. Newsletters and other long jobs may have to wait until it is done."
 			),
 			"phamos.gitlab_integration.label_ledger.backfill_label_ledger_background"
+		);
+	},
+
+	backfill_milestone_history(frm) {
+		if (has_unsaved_changes(frm)) return;
+		ask_before(
+			__("Backfill Milestone History"),
+			__(
+				"This runs in the background for up to 4 hours. Newsletters and other long jobs may have to wait until it is done."
+			),
+			"phamos.gitlab_integration.milestone_ledger.backfill_milestone_ledger_background"
 		);
 	},
 

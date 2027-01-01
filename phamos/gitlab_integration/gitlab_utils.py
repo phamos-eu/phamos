@@ -639,6 +639,16 @@ def get_label_events_for_project_issue(project_id, issue_iid, strict=False):
     added straight from GitLab, without depending on our webhook having caught
     it live. With strict=True a failed page raises instead of returning the
     events fetched so far, for callers that treat the result as the full history."""
+    return _get_issue_events(project_id, issue_iid, "label", strict)
+
+
+def get_milestone_events_for_project_issue(project_id, issue_iid):
+    """Every time this issue was put into a milestone or taken out of one (#2554). A failed page
+    raises: a partial history would look like milestones the issue never left."""
+    return _get_issue_events(project_id, issue_iid, "milestone", strict=True)
+
+
+def _get_issue_events(project_id, issue_iid, kind, strict):
     settings = frappe.get_single("GitLab Settings")
     base_url = settings.gitlab_url.rstrip("/")
     headers = get_gitlab_headers()
@@ -647,7 +657,7 @@ def get_label_events_for_project_issue(project_id, issue_iid, strict=False):
     page = 1
     while True:
         resp = requests.get(
-            f"{base_url}/api/v4/projects/{project_id}/issues/{issue_iid}/resource_label_events",
+            f"{base_url}/api/v4/projects/{project_id}/issues/{issue_iid}/resource_{kind}_events",
             headers=headers,
             params={"per_page": 100, "page": page},
             timeout=30,
@@ -656,7 +666,7 @@ def get_label_events_for_project_issue(project_id, issue_iid, strict=False):
             if strict:
                 resp.raise_for_status()
                 raise frappe.ValidationError(
-                    f"GitLab label events returned {resp.status_code} for issue {issue_iid}"
+                    f"GitLab {kind} events returned {resp.status_code} for issue {issue_iid}"
                 )
             break
 
@@ -725,22 +735,27 @@ def sync_cycle_start_label_from_gitlab(issue_doc_name):
 
 
 # Wider than the 2-hourly sync interval so one failed run doesn't leave a gap
-_LABEL_LEDGER_RECENT_WINDOW = timedelta(hours=6)
+_LEDGER_RECENT_WINDOW = timedelta(hours=6)
 
 
-def _sync_label_ledger_safely(issue_doc_name, issue):
-    """Regular-sync safety net for the GitLab Issue Label Ledger. The GitLab
-    calls run as their own background job so they never stretch this sync past
-    its timeout, and a failure is logged on its own so the issue still syncs."""
+def _sync_ledgers_safely(issue_doc_name, issue):
+    """Regular-sync safety net for the GitLab Issue Label Ledger and the GitLab
+    Issue Milestone Ledger. The GitLab calls run as their own background jobs so
+    they never stretch this sync past its timeout, and a failure is logged on its
+    own so the issue still syncs."""
     from phamos.gitlab_integration.label_ledger import (
         enqueue_issue_label_ledger_sync,
         label_ledger_needs_sync,
+    )
+    from phamos.gitlab_integration.milestone_ledger import (
+        enqueue_issue_milestone_ledger_sync,
+        milestone_ledger_needs_sync,
     )
 
     # GitLab timestamps are UTC, so compare against UTC now
     updated_at = _parse_gitlab_datetime(issue.get("updated_at"))
     recently_updated = bool(
-        updated_at and updated_at >= datetime.utcnow() - _LABEL_LEDGER_RECENT_WINDOW
+        updated_at and updated_at >= datetime.utcnow() - _LEDGER_RECENT_WINDOW
     )
 
     try:
@@ -750,6 +765,15 @@ def _sync_label_ledger_safely(issue_doc_name, issue):
         raise
     except Exception:
         frappe.log_error(frappe.get_traceback(), f"Label Ledger Sync Failed - {issue_doc_name}")
+
+    try:
+        milestone_id = (issue.get("milestone") or {}).get("id")
+        if milestone_ledger_needs_sync(issue_doc_name, milestone_id, recently_updated):
+            enqueue_issue_milestone_ledger_sync(issue_doc_name, source="Sync")
+    except BaseTimeoutException:
+        raise
+    except Exception:
+        frappe.log_error(frappe.get_traceback(), f"Milestone Ledger Sync Failed - {issue_doc_name}")
 
 
 def get_milestones_for_project(project_id):
@@ -932,7 +956,7 @@ def _sync_project_issues(project, full=False):
                 # re-sync, but GitLab's label event history still has the original add.
                 sync_cycle_start_label_from_gitlab(issue_names[iid])
 
-            _sync_label_ledger_safely(issue_names[iid], issue)
+            _sync_ledgers_safely(issue_names[iid], issue)
 
         except BaseTimeoutException:
             # The job ran out of time: stop here instead of logging it as an error of this issue
@@ -1433,17 +1457,23 @@ def _handle_issue_webhook(payload):
                 _stamp_cycle_start_label_on_change(existing, labels_list)
                 _set_gitlab_issue_value_with_retry(existing, data)
 
+    changes = payload.get("changes") or {}
     # No labels_list guard — removing the last label must still close its ledger row
-    if action == "open" or "labels" in (payload.get("changes") or {}):
+    labels_changed = action == "open" or "labels" in changes
+    milestone_changed = action == "open" or "milestone_id" in changes
+    if labels_changed or milestone_changed:
         from phamos.gitlab_integration.label_ledger import enqueue_issue_label_ledger_sync
+        from phamos.gitlab_integration.milestone_ledger import enqueue_issue_milestone_ledger_sync
 
         issue_doc_name = frappe.db.get_value(
             "GitLab Issue",
             {"issue_id": issue_iid, "gitlab_project": project_doc_name},
             "name"
         )
-        if issue_doc_name:
+        if issue_doc_name and labels_changed:
             enqueue_issue_label_ledger_sync(issue_doc_name)
+        if issue_doc_name and milestone_changed:
+            enqueue_issue_milestone_ledger_sync(issue_doc_name)
 
     # A label change does not start CI on its own. This starts the
     # ai_issue_analysis job, which uses ANTHROPIC_API_KEY and GITLAB_API_TOKEN.

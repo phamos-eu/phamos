@@ -5765,3 +5765,36 @@ The systems where this data lives and the people or companies that receive it. A
 "Kinds of data name their systems. Once this one is saved, they are listed here.","Datenarten nennen ihre Systeme. Sobald dieses gespeichert ist, stehen sie hier."
 No kind of data names this system yet. Open a kind of data and add it under Systems and Receivers.,Noch keine Datenart nennt dieses System. Öffnen Sie eine Datenart und tragen Sie es unter Systeme und Empfänger ein.
 Kinds of data: {0}. With special categories: {1}.,Datenarten: {0}. Mit besonderen Kategorien: {1}.
+GitLab Issue Milestone Ledger,GitLab-Issue-Meilensteinverlauf
+GitLab Milestone ID,GitLab-Meilenstein-ID
+"The ID in GitLab. No link, so the history stays when the milestone is deleted.","Die ID in GitLab. Keine Verknüpfung, damit der Verlauf bleibt, wenn der Meilenstein gelöscht wird."
+Empty means the issue is still in the milestone.,Leer heißt: Das Issue ist noch im Meilenstein.
+Backfill Milestone History,Meilenstein-Verlauf nachladen
+Milestone history backfill queued as background job,Meilenstein-Verlauf wird im Hintergrund nachgeladen
+Milestone history filled for {0} of {1} issues,Meilenstein-Verlauf für {0} von {1} Issues nachgeladen
+"Fills the milestone history of all issues that are in a milestone, are open or were closed since 1 January of last year. The burn-up of the chapters in the Implementation Cockpit needs it.<br><b>Why it is dangerous:</b> it asks GitLab once or more for every issue and can keep the worker for long jobs busy for up to 4 hours. Newsletters and the GitLab sync wait behind it.<br><b>Use it</b> once after the setup, best in the evening.","Füllt den Meilenstein-Verlauf aller Issues, die in einem Meilenstein oder offen sind oder seit dem 1. Januar des letzten Jahres geschlossen wurden. Der Burn-up der Kapitel im Implementation Cockpit braucht ihn.<br><b>Warum das gefährlich ist:</b> Es fragt GitLab für jedes Issue mindestens einmal ab und kann den Worker für lange Jobs bis zu 4 Stunden belegen. Newsletter und der GitLab-Abgleich warten dahinter.<br><b>Wann verwenden:</b> einmal nach der Einrichtung, am besten abends."
+Burn-up,Burn-up
+Issues over time and scope since the baseline,Issues im Zeitverlauf und Umfang seit der Baseline
+All issues,Alle Issues
+Closed issues,Geschlossene Issues
+Show as table,Als Tabelle anzeigen
+Baseline,Baseline
+Set as planned,Als geplant gesetzt
+Burn-up: {0} of {1} issues closed. Use the arrow keys to read single days.,Burn-up: {0} von {1} Issues geschlossen. Mit den Pfeiltasten lesen Sie einzelne Tage.
+No issues in this chapter's milestones yet.,Noch keine Issues in den Meilensteinen dieses Kapitels.
+"Scope changes count from the baseline, or from the day the chapter is set as planned.","Umfangsänderungen zählen ab der Baseline oder ab dem Tag, an dem das Kapitel als geplant gesetzt wird."
+Issues then,Issues damals
+Moved out,Verschoben
+out of the chapters,aus den Kapiteln heraus
+Issues now,Issues jetzt
+Closed since then,Seitdem geschlossen
+Issues per day,Issues pro Tag
+{0} issues in {1} days,{0} Issues in {1} Tagen
+"{0} issues have no milestone history yet and count from the day they were opened. ""Backfill Milestone History"" in GitLab Settings loads it.","{0} Issues haben noch keinen Meilenstein-Verlauf und zählen ab dem Tag, an dem sie eröffnet wurden. „Meilenstein-Verlauf nachladen“ in den GitLab Settings lädt ihn."
+Not planned yet,Noch nicht geplant
+Since the baseline of {0},Seit der Baseline vom {0}
+Since it was set as planned on {0},Seit es am {0} als geplant gesetzt wurde
+Could not load the burn-up,Burn-up konnte nicht geladen werden
+This chapter does not belong to the implementation.,Dieses Kapitel gehört nicht zur Implementierung.
+The burn-up shows all issues of a chapter and the closed ones over time. An issue counts from the day it came into the chapter; a reopened issue counts as open for its whole past. The milestones are those the chapter has today.,"Der Burn-up zeigt alle Issues eines Kapitels und die geschlossenen im Zeitverlauf. Ein Issue zählt ab dem Tag, an dem es ins Kapitel kam; ein wieder geöffnetes Issue zählt rückwirkend als offen. Es gelten die Meilensteine, die das Kapitel heute hat."
+to chapter {0},in Kapitel {0}
