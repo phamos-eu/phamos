@@ -98,7 +98,7 @@ def ensure_expense_account_setup():
 		if chart_family(company) == "SKR04" and not frappe.db.exists(
 			"Account", {"company": company, SELECTABLE_FIELD: 1}
 		):
-			seed_expense_accounts(company, check_permission=False)
+			mark_seed_accounts(company)
 
 
 def chart_family(company):
@@ -115,11 +115,15 @@ def account_by_number(company, number):
 
 
 @frappe.whitelist(methods=["POST"])
-def seed_expense_accounts(company=None, check_permission=True):
-	"""Offer the SKR04 seed accounts to the AI and fill their keywords where empty.
+def seed_expense_accounts(company=None):
+	"""Offer the SKR04 seed accounts to the AI, see mark_seed_accounts."""
+	frappe.only_for(("System Manager", "Accounts Manager"))
+	return mark_seed_accounts(company)
+
+
+def mark_seed_accounts(company=None):
+	"""Mark the SKR04 seed accounts for the AI and fill their keywords where empty. No permission check.
 	Returns marked / missing (account numbers the chart does not have)."""
-	if check_permission:
-		frappe.only_for(("System Manager", "Accounts Manager"))
 	company = company or frappe.defaults.get_global_default("company")
 	ensure_account_fields()
 	result = {"marked": [], "missing": []}

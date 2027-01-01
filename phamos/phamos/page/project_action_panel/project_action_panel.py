@@ -14,6 +14,7 @@ from frappe.utils import strip_html
 from frappe.query_builder import Field, Case, Order, DocType, functions as fn
 from frappe.query_builder.functions import Concat, Max, Sum, Round, Coalesce, IfNull
 from frappe.utils import getdate, nowdate, get_first_day, get_last_day, add_days, add_months
+from phamos.access import only_for_desk_users
 from phamos.phamos.timesheet_utils import billable_seconds_term, normalize_percent_billable
 from phamos.phamos.doctype.timesheet_record.timesheet_record import compute_time_limit_status
 
@@ -25,15 +26,6 @@ from phamos.gitlab_integration.issue_refs import (  # noqa: E402
     get_issue_by_ref as _get_gitlab_issue_by_ref,
     get_issue_by_url as _get_gitlab_issue_by_url,
 )
-
-
-def only_for_desk_users():
-    """Refuse website accounts. Both panel pages are open to the role "All", which includes them, and
-    the functions that call this read with frappe.get_all or the query builder: no permission check."""
-    if frappe.session.user == "Administrator":
-        return
-    if frappe.get_cached_value("User", frappe.session.user, "user_type") != "System User":
-        frappe.throw(_("Not permitted"), frappe.PermissionError)
 
 
 def _resolve_gitlab_parent(child_issue_name):

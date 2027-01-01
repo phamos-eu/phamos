@@ -35,7 +35,7 @@ class LibraryTestCase(FrappeTestCase):
 			if not frappe.db.exists("Supplier", name):
 				frappe.get_doc({"doctype": "Supplier", "supplier_name": name, "supplier_group": "Services"}).insert(ignore_permissions=True)
 		frappe.db.delete("Account Assignment", {"company": self.company})
-		expense_accounts.seed_expense_accounts(self.company, check_permission=False)
+		expense_accounts.mark_seed_accounts(self.company)
 		self.ai_user = library.ai_user()
 
 	def tearDown(self):

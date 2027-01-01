@@ -6,6 +6,7 @@ from typing import List, Dict, Tuple
 import frappe
 
 # Reuse SOGo helpers from availability.create_event, but get DAV password via caldav.client (decrypt)
+from phamos.access import only_for_desk_users
 from .availability.create_event import _settings, _email as _user_email
 from .caldav.client import calendar_item_url as _calendar_url
 from .caldav.client import dav_password as _dav_pw
@@ -282,6 +283,7 @@ def create_proposals_and_send_email(payload: str):
         payload: JSON string with keys: reference_doctype, reference_name, subject, location,
                  email_subject, email_body, recipients, cc, bcc, sender, proposals:[{start,end}]
     """
+    only_for_desk_users()
     data = json.loads(payload) if isinstance(payload, str) else (payload or {})
     proposals: List[Dict] = data.get("proposals") or []
     if not proposals:
@@ -298,6 +300,10 @@ def create_proposals_and_send_email(payload: str):
     recipients = (data.get("recipients") or "").strip()
     if not recipients:
         frappe.throw("Recipients required")
+    # Before the first entry is written to SOGo. Files that are gone are left out below.
+    for file in data.get("attachments") or []:
+        if frappe.db.exists("File", file):
+            frappe.has_permission("File", "read", doc=file, throw=True)
 
     group_id = frappe.generate_hash(length=12)
     reference_doctype = data.get("reference_doctype")

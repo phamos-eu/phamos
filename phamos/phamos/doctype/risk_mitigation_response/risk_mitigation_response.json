@@ -42,7 +42,7 @@
    "create": 1,
    "read": 1,
    "write": 1,
-   "role": "All"
+   "role": "Desk User"
   }
  ],
  "sort_field": "modified",

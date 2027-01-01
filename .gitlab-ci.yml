@@ -372,6 +372,8 @@ unit_tests_2:
       phamos.tests.test_activity_cost
       phamos.tests.test_calendar_endpoints
       phamos.phamos.page.project_action_panel.test_panel_access
+      phamos.tests.test_function_permissions
+      phamos.tests.test_whitelisted_checks
       phamos.phamos.page.project_action_panel.test_team_calendar_leaves
       phamos.tests.test_portal_timesheets
 

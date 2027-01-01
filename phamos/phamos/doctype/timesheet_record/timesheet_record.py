@@ -371,11 +371,19 @@ def compute_time_limit_status(doc):
 	}
 
 
+def _check_own_or_permitted(doc, ptype):
+	"""The action panels call this for the employee's own record, which needs no DocType permission."""
+	if doc.employee and frappe.db.get_value("Employee", doc.employee, "user_id") == frappe.session.user:
+		return
+	doc.check_permission(ptype)
+
+
 @frappe.whitelist()
 def get_time_limit_status(name):
 	"""Called from the client before submitting, to decide whether to show the
 	cancel-and-notify-PM message instead of submitting straight away."""
 	doc = frappe.get_doc("Timesheet Record", name)
+	_check_own_or_permitted(doc, "read")
 	return compute_time_limit_status(doc)
 
 
@@ -385,6 +393,7 @@ def notify_pm_of_time_limit(name):
 	how many are actually available, and the to-time they logged, so the account manager has an
 	idea before deciding whether to submit it themselves."""
 	doc = frappe.get_doc("Timesheet Record", name)
+	_check_own_or_permitted(doc, "write")
 	implementation_name = doc.get_implementation()
 	if not implementation_name:
 		frappe.throw(_("No implementation linked to this record."))
