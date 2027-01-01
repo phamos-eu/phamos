@@ -41,6 +41,8 @@ BUDGET_MIDPOINTS = {
 	"> 100k EUR": 100_000,
 }
 
+IMPRINT_ROUTE = "/impressum"
+
 MAX_PAYLOAD = 100_000  # characters of JSON
 MAX_MODULES = 100
 MAX_SKIPPED = 100
@@ -274,6 +276,10 @@ def _send(contact, values, lang):
 	source = ensure_lead_source(LEAD_SOURCE)
 	match = match_or_create_lead(email=contact.email, first_name=contact.first_name, last_name=contact.last_name,
 		company_name=contact.company_name, phone=contact.phone, source=source)
+	if match.created and match.lead:
+		# A new Lead speaks the language of the page it came from, not the site's default. A Lead that was
+		# there before keeps its own.
+		frappe.db.set_value("Lead", match.lead, "language", lang)
 
 	# 3. Opportunity.
 	opportunity = _create_opportunity(match, contact, configuration, settings, source)
@@ -317,6 +323,8 @@ def _create_opportunity(match, contact, configuration, settings, source):
 		"opportunity_owner": configuration.sales_contact,
 		"source": source,
 		"currency": "EUR",  # the budget ranges are in EUR
+		# the language the visitor used for this configuration; without it the site's default is filled in
+		"language": language_of(configuration),
 		**({"company": company} if company else {}),
 	})
 	fill_opportunity(opportunity, configuration)
@@ -429,8 +437,10 @@ def _send_summary(configuration, contact):
 					"first_name": contact.first_name,
 					"summary_url": summary_url,
 					"days": SUMMARY_TOKEN_DAYS,
+					"has_pdf": bool(attachments),
 					"privacy_url": frappe.utils.get_url("/en/privacy" if lang == "en" else "/de/datenschutz"),
-					"imprint_url": frappe.utils.get_url("/en/imprint" if lang == "en" else "/de/impressum"),
+					# One imprint page for both languages: the website has no /de/impressum or /en/imprint.
+					"imprint_url": frappe.utils.get_url(IMPRINT_ROUTE),
 				},
 				attachments=attachments,
 				reference_doctype="Implementation Configuration",

@@ -178,6 +178,8 @@ class TestConfiguratorSubmit(FrappeTestCase):
 		self.assertEqual((lead.email_id, lead.source), ("send-new@example.com", "Configurator"))
 		opportunity = frappe.get_doc("Opportunity", configuration.opportunity)
 		self.assertEqual((opportunity.opportunity_from, opportunity.party_name), ("Lead", lead.name))
+		# the language of the page the visitor used, not the site's default (#2542)
+		self.assertEqual((lead.language, opportunity.language), ("de", "de"))
 		self.assertEqual(opportunity.opportunity_owner, SALES)
 		self.assertTrue(frappe.db.exists("ToDo", {"reference_type": "Opportunity", "reference_name": opportunity.name,
 			"allocated_to": SALES, "status": "Open"}))
@@ -190,6 +192,15 @@ class TestConfiguratorSubmit(FrappeTestCase):
 		leads = frappe.get_all("Implementation Configuration", filters={"contact_email": "send-again@example.com"},
 			pluck="lead")
 		self.assertEqual(leads, [first.lead, first.lead])
+
+	def test_existing_lead_keeps_its_language(self):
+		self.send(payload(email="send-lang@example.com"))
+		lead = self.configuration_for("send-lang@example.com").lead
+		frappe.db.set_value("Lead", lead, "language", "en")
+		self.send(payload(email="send-lang@example.com"))
+		self.assertEqual(frappe.db.get_value("Lead", lead, "language"), "en")
+		# each Opportunity follows its own configuration
+		self.assertEqual(set(frappe.get_all("Opportunity", filters={"party_name": lead}, pluck="language")), {"de"})
 
 	# --- double opt-in ---------------------------------------------------------------------------
 
@@ -400,6 +411,53 @@ class TestConfiguratorSubmit(FrappeTestCase):
 		self.assertTrue("Content-Type: application/pdf" in message, "the mail has no PDF part")
 		self.assertTrue(f"Konfiguration-{configuration.name}.pdf" in message, "German file name")
 		self.assertTrue("/configurator_summary?c=" in message, "link to the summary page")
+
+	def mail_html(self, email="send-new@example.com"):
+		"""The HTML part of the queued summary mail, decoded (the queue keeps it quoted-printable)."""
+		from email import message_from_string, policy
+
+		configuration = self.configuration_for(email)
+		message = frappe.db.get_value("Email Queue", {"reference_doctype": "Implementation Configuration",
+			"reference_name": configuration.name}, "message")
+		parts = [part for part in message_from_string(message, policy=policy.default).walk()
+			if part.get_content_type() == "text/html"]
+		return parts[0].get_content()
+
+	def test_german_mail_is_german_and_links_the_imprint_page(self):
+		# #2542: the sentence about follow-up questions stayed English (its de.csv row was read with the wrong
+		# columns), and the imprint link led to a page the website doesn't have.
+		with patch.object(configurator, "summary_pdf", return_value=b"%PDF-1.4 test"):
+			self.send()
+		html = self.mail_html()
+		self.assertIn("Dürfen wir Ihnen einige kurze Rückfragen", html)
+		self.assertNotIn("May we send you", html)
+		self.assertIn("Die Zusammenfassung finden Sie als PDF im Anhang", html)
+		self.assertIn('/impressum"', html)
+		self.assertNotIn("/de/impressum", html)
+		self.assertIn("/de/datenschutz", html)
+
+	def test_mail_without_pdf_promises_no_attachment(self):
+		with patch.object(configurator, "summary_pdf", side_effect=OSError("no wkhtmltopdf")):
+			self.send()
+		html = self.mail_html()
+		self.assertNotIn("PDF", html)
+		self.assertIn("Vielen Dank für Ihre Konfiguration.", html)
+		self.assertIn("Sie können die Zusammenfassung in den nächsten 90 Tagen online öffnen:", html)
+		self.assertIn("/configurator_summary?c=", html)
+
+	def test_chosen_answers_show_their_words_in_the_summary(self):
+		# #2542: the summary showed the stored keys ("master_data", "key_users") and a label the page doesn't use.
+		data = json.loads(payload(email="send-words@example.com"))
+		data["answers"]["answers"] = {"schema": 1, "migration": "master_data", "training": "key_users",
+			"different": "Sondermaschinen"}
+		self.send(json.dumps(data))
+		name = self.configuration_for("send-words@example.com").name
+		status, html = self.summary_page(name, make_token(name, "summary", 90))
+		self.assertEqual(status, 200)
+		for text in ("Stammdaten", "Key-User", "Anders als andere", "Sondermaschinen"):
+			self.assertIn(text, html)
+		for text in ("master_data", "key_users", "Was danach anders sein soll"):
+			self.assertNotIn(text, html)
 
 	def summary_page(self, name, token):
 		frappe.set_user("Guest")
