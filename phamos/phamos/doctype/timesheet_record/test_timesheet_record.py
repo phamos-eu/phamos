@@ -3,6 +3,7 @@
 
 """Tests for Timesheet Record, including DAP/PAP create-path guards."""
 
+from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -573,7 +574,7 @@ class TestBillableHoursWithValueAdd(FrappeTestCase):
 	def _switch(self, on):
 		frappe.db.set_single_value("Phamos Settings", "value_add_in_billing", on)
 
-	def _record(self, percent_billable="100", value_add="50", hours=2, submit=True):
+	def _record(self, percent_billable="100", value_add="50", hours=2, submit=True, **values):
 		doc = frappe.get_doc(
 			{
 				"doctype": "Timesheet Record",
@@ -588,11 +589,24 @@ class TestBillableHoursWithValueAdd(FrappeTestCase):
 				"working_mode": ensure_working_mode(),
 				"percent_billable": percent_billable,
 				"value_add": value_add,
+				**values,
 			}
 		).insert(ignore_permissions=True)
 		if submit:
 			doc.submit()
 		return doc
+
+	def _panel_today(self):
+		"""(working, billable) as the Project Action Panel shows them on 2026-05-10 at noon."""
+		noon = datetime(2026, 5, 10, 12)
+		# The panel reads naive times in the server's zone and cuts the day in the user's: use one zone.
+		offset = int(noon.astimezone().utcoffset().total_seconds() // 3600)
+		frappe.db.set_value("User", self.USER, "time_zone", f"Etc/GMT{-offset:+d}")
+		frappe.set_user(self.USER)
+		with patch.object(pap, "now_datetime", return_value=noon):
+			totals = pap.total_hours_worked_today()
+		frappe.set_user("Administrator")
+		return totals["value"], totals["billable"]
 
 	def test_switch_on_multiplies_value_add(self):
 		self.assertEqual(self._record().billable_hours, 1.0)
@@ -645,6 +659,32 @@ class TestBillableHoursWithValueAdd(FrappeTestCase):
 		with patch("frappe.utils.nowdate", return_value="2026-05-10"):
 			stats = dap.get_time_stats()
 		self.assertEqual(stats["today"]["billable_seconds"], 3600)
+
+	def test_project_action_panel_today_uses_the_stored_hours(self):
+		self._record()
+		self.assertEqual(self._panel_today(), ("2 h", "1 h"))
+		self._switch(0)
+		self.assertEqual(self._panel_today(), ("2 h", "1 h"))
+
+	def test_project_action_panel_today_counts_a_draft_as_it_would_be_stored(self):
+		self._record(submit=False)
+		self.assertEqual(self._panel_today(), ("2 h", "1 h"))
+		self._switch(0)
+		self.assertEqual(self._panel_today(), ("2 h", "2 h"))
+
+	def test_project_action_panel_today_counts_only_the_part_after_midnight(self):
+		self._record(from_time="2026-05-09 22:00:00", to_time="2026-05-10 02:00:00", actual_time=4 * 3600)
+		self.assertEqual(self._panel_today(), ("2 h", "1 h"))
+
+	def test_project_action_panel_shows_full_minutes_for_stored_hours(self):
+		# 20 minutes are stored as 0.333333333 h, which is a fraction of a second short of 20 minutes.
+		doc = self._record(value_add="100", to_time="2026-05-10 09:20:00", actual_time=20 * 60)
+		self.assertEqual(self._panel_today(), ("20 m", "20 m"))
+		# Week and month go by creation and the server's date, which can differ from the site's date.
+		frappe.db.set_value("Timesheet Record", doc.name, "creation", datetime.now(), update_modified=False)
+		frappe.set_user(self.USER)
+		self.assertEqual(pap.total_hours_worked_in_this_week()["billable"], "20 m")
+		self.assertEqual(pap.total_hours_worked_in_this_month()["billable"], "20 m")
 
 
 class TestSetTimesheetRecordBillableHoursPatch(FrappeTestCase):

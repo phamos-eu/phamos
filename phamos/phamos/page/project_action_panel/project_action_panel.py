@@ -15,7 +15,7 @@ from frappe.query_builder import Field, Case, Order, DocType, functions as fn
 from frappe.query_builder.functions import Concat, Max, Sum, Round, Coalesce, IfNull
 from frappe.utils import getdate, nowdate, get_first_day, get_last_day, add_days, add_months
 from phamos.access import only_for_desk_users
-from phamos.phamos.timesheet_utils import billable_seconds_term, normalize_percent_billable
+from phamos.phamos.timesheet_utils import billable_seconds_term, billable_share, normalize_percent_billable
 from phamos.phamos.doctype.timesheet_record.timesheet_record import compute_time_limit_status
 
 
@@ -987,7 +987,10 @@ def total_hours_worked_today():
             "from_time": ["<=", today_end],
             "to_time": [">=", today_start]
         },
-        fields=["from_time", "to_time", "actual_time", "percent_billable", "timesheet_record_color"]
+        fields=[
+            "from_time", "to_time", "docstatus", "actual_time", "billable_hours",
+            "percent_billable", "value_add", "timesheet_record_color",
+        ]
     )
 
     total_actual_seconds = 0
@@ -1006,8 +1009,7 @@ def total_hours_worked_today():
             duration_seconds = time_diff_in_seconds(overlap_end, overlap_start)
             total_actual_seconds += duration_seconds
 
-            percent = float(rec.percent_billable or 0)
-            total_billable_seconds += duration_seconds * percent / 100
+            total_billable_seconds += duration_seconds * billable_share(rec)
 
         # Count color
         if rec.timesheet_record_color == "Green":
@@ -1174,7 +1176,8 @@ def total_hours_worked_in_this_month():
 
 
 def format_duration(duration_in_seconds):
-    total_minutes = int(duration_in_seconds) // 60
+    # Rounded to seconds first: 20 minutes stored as 0.333333333 h are 1199.99 s, not 19 minutes.
+    total_minutes = round(duration_in_seconds) // 60
     hours, minutes = divmod(total_minutes, 60)
 
     result = []
