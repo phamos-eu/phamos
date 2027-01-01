@@ -354,6 +354,22 @@ class TestWebProfile(FrappeTestCase):
 		self.assertEqual(todos, [])
 		self.assertNotIn(user, str(frappe.get_message_log()))
 
+	def test_person_assigned_by_a_rule_is_not_named_to_the_visitor(self):
+		# An Assignment Rule assigns first; Frappe then reports the duplicate with the person's account.
+		from frappe.cache_manager import clear_doctype_map
+
+		self.addCleanup(clear_doctype_map, "Assignment Rule", "Opportunity")  # cached outside the rollback
+		frappe.get_doc({"doctype": "Assignment Rule", "name": "Test Website Opportunity Rule",
+			"document_type": "Opportunity", "priority": 0, "description": "An Opportunity for you!",
+			"rule": "Based on Field", "field": "opportunity_owner", "assign_condition": "opportunity_owner",
+			"assignment_days": [{"day": d} for d in ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
+				"Saturday", "Sunday")]}).insert(ignore_permissions=True)
+		user, opportunity, todos = self._submit_as_guest_to_person_with_user(roles=["Sales User"])
+		self.assertEqual(todos, [user])
+		self.assertEqual(frappe.db.get_value("ToDo", {"reference_name": opportunity.name}, "assignment_rule"),
+			"Test Website Opportunity Rule")
+		self.assertNotIn(user, str(frappe.get_message_log()))
+
 	def test_honeypot_is_ignored_silently(self):
 		before = frappe.db.count("Opportunity")
 		self.assertEqual(self._submit(self.person.route, website="http://spam.example")["ok"], True)
