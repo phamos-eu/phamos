@@ -18,6 +18,12 @@
 #     "all" for the whole app); unit_tests_1 runs them and unit_tests_2 is left
 #     out.
 #   - Set UNIT_TESTS_ENABLED=false (CI/CD variable) to turn the jobs off.
+#   - Set DEVELOP_TESTS_ENABLED=false (CI/CD variable) to turn the jobs off for
+#     develop only: MRs into develop and pushes to develop. version-15,
+#     release/*, scheduled pipelines, "Run pipeline" and nightly_tests keep
+#     running. Meant for a phase with many merges, with nightly_tests on a
+#     schedule as the check. An MR pipeline reads this file from the MR's
+#     branch, so an MR opened before the switch existed needs develop merged in.
 #   - When the last commit only changes phamos/__init__.py (a version bump, or
 #     a conflict there fixed after review), the jobs end successfully without
 #     running the tests, whatever the earlier commits of the MR changed. For a
@@ -38,6 +44,13 @@
 #   - GitLab mails a failed scheduled pipeline to the owner of the schedule. The
 #     end of each job log names the failed modules; the pipeline's Tests tab
 #     shows the single tests.
+#
+# tests_switched_off
+#   Runs on MRs into develop while DEVELOP_TESTS_ENABLED=false. Its log says
+#   that the unit tests did not run, so a green pipeline is not read as
+#   "tested". It also gives every such MR a pipeline: the project only merges
+#   with a passed one, and an MR with the labels "no-tests-needed" and
+#   "skip-ai-code-review" would have no job left.
 #
 # tests_required
 #   Fails an MR that changes Python code under phamos/ without changing a
@@ -148,6 +161,11 @@ variables:
       when: never
     # nightly_tests runs these modules too.
     - if: '$NIGHTLY_TESTS == "true"'
+      when: never
+    # Off for develop only. Scheduled and "Run pipeline" runs on develop stay.
+    - if: '$DEVELOP_TESTS_ENABLED == "false" && $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "develop"'
+      when: never
+    - if: '$DEVELOP_TESTS_ENABLED == "false" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "develop"'
       when: never
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME =~ /^(develop|version-15|release\/.+)$/'
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH =~ /^(develop|version-15)$/'
@@ -390,6 +408,22 @@ nightly_tests:
     - if: '$NIGHTLY_TESTS == "true"'
   variables:
     SHARD_MODULES: each
+
+tests_switched_off:
+  stage: quick
+  # Already on the runner for the unit tests.
+  image: $CI_REGISTRY_IMAGE/ci-bench:$CI_BENCH_TAG
+  tags: [hetzner]
+  needs: []
+  interruptible: true
+  variables:
+    # Nothing is read from the repository.
+    GIT_STRATEGY: none
+  rules:
+    - if: '$DEVELOP_TESTS_ENABLED == "false" && $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "develop"'
+  script:
+    - echo "DEVELOP_TESTS_ENABLED=false - the unit tests did not run for this MR."
+    - echo "nightly_tests checks develop on its schedule. Delete the CI/CD variable to turn the tests back on."
 
 tests_required:
   stage: quick
