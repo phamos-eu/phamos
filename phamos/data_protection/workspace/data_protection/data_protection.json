@@ -1,6 +1,6 @@
 {
  "charts": [],
- "content": "[{\"id\":\"dp-head\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Data Protection</b></span>\",\"col\":12}},{\"id\":\"dp-sc-0\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Kinds of Data\",\"col\":6}},{\"id\":\"dp-sc-1\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Systems and Receivers\",\"col\":6}},{\"id\":\"dp-sc-2\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Scan Results\",\"col\":6}},{\"id\":\"dp-sc-3\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Settings\",\"col\":6}}]",
+ "content": "[{\"id\":\"dp-head\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Data Protection</b></span>\",\"col\":12}},{\"id\":\"dp-sc-0\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Kinds of Data\",\"col\":6}},{\"id\":\"dp-sc-1\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Systems and Receivers\",\"col\":6}},{\"id\":\"dp-sc-2\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Scan Results\",\"col\":6}},{\"id\":\"dp-sc-4\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Overview\",\"col\":6}},{\"id\":\"dp-sc-5\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Record of Processing (PDF)\",\"col\":6}},{\"id\":\"dp-sc-3\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Settings\",\"col\":6}}]",
  "creation": "2027-01-01 12:00:00.000000",
  "custom_blocks": [],
  "docstatus": 0,
@@ -13,7 +13,7 @@
  "is_hidden": 0,
  "label": "Data Protection",
  "links": [],
- "modified": "2027-01-01 19:00:00.000000",
+ "modified": "2027-01-01 21:00:00.000000",
  "modified_by": "Administrator",
  "module": "Data Protection",
  "name": "Data Protection",
@@ -36,12 +36,12 @@
  "sequence_id": 43.0,
  "shortcuts": [
   {
-   "color": "Grey",
+   "color": "Orange",
    "doc_view": "List",
-   "format": "{}",
+   "format": "{} To Check",
    "label": "Kinds of Data",
    "link_to": "Data Protection Category",
-   "stats_filter": "[]",
+   "stats_filter": "[[\"Data Protection Category\",\"status\",\"=\",\"To Check\",false]]",
    "type": "DocType"
   },
   {
@@ -61,6 +61,18 @@
    "link_to": "Data Protection Scan Result",
    "stats_filter": "[[\"Data Protection Scan Result\",\"status\",\"=\",\"Not Assigned\",false]]",
    "type": "DocType"
+  },
+  {
+   "color": "Grey",
+   "label": "Overview",
+   "link_to": "Data Protection Overview",
+   "type": "Report"
+  },
+  {
+   "color": "Grey",
+   "label": "Record of Processing (PDF)",
+   "type": "URL",
+   "url": "/api/method/phamos.data_protection.record.download"
   },
   {
    "color": "Grey",

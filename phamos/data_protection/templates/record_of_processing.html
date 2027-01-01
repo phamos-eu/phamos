@@ -1,0 +1,121 @@
+{#- The record of processing activities (#2540). A simple layout: one block per approved kind of data. -#}
+<style>
+	/* Sizes are smaller than they look: the PDF engine prints them about a third larger. */
+	.record { font-family: Helvetica, Arial, sans-serif; font-size: 7.5pt; line-height: 1.35; color: #1f272e; }
+	.record h1 { font-size: 14pt; margin: 0 0 1mm; }
+	.record h2 { font-size: 10.5pt; margin: 7mm 0 2mm; padding-top: 2mm; border-top: 2px solid #1f272e; }
+	.record h3 { font-size: 8pt; margin: 3mm 0 1mm; }
+	.record p { margin: 0 0 2mm; }
+	.record .muted { color: #687178; }
+	.record .open { color: #b35c00; font-weight: bold; }
+	.record .notice { border: 1px solid #b35c00; padding: 2mm 3mm; margin: 3mm 0; }
+	.record table { width: 100%; border-collapse: collapse; margin: 0 0 2mm; }
+	.record th, .record td { border: 1px solid #c0c6cc; padding: 1mm 2mm; text-align: left; vertical-align: top; font-size: 7.5pt; line-height: 1.35; }
+	.record thead { display: table-header-group; }
+	.record th { background: #f3f3f3; font-weight: bold; }
+	.record td.label { width: 26%; background: #f8f8f8; font-weight: bold; }
+	.record tr { page-break-inside: avoid; }
+</style>
+{%- macro value(text) -%}
+	{%- if text -%}{{ text | e | replace("\n", "<br>") }}{%- else -%}<span class="open">{{ _("open") }}</span>{%- endif -%}
+{%- endmacro -%}
+<div class="record">
+	<h1>{{ _("Record of Processing Activities") }}</h1>
+	<p class="muted">{{ _("Art. 30 GDPR") }} · {{ _("Printed on {0} by {1}").format(printed_on, printed_by | e) }}</p>
+
+	{% if kinds | length < all_count %}
+	<div class="notice">
+		{{ _("This record holds {0} of {1} kinds of data: the ones the data protection officer has approved. The others are not approved yet and are missing here.").format(kinds | length, all_count) }}
+	</div>
+	{% endif %}
+
+	<table>
+		<tr><td class="label">{{ _("Controller") }}</td><td>{{ value(controller) }}</td></tr>
+		<tr><td class="label">{{ _("Data Protection Officer") }}</td><td>{{ value(officer) }}</td></tr>
+	</table>
+
+	{% if not kinds %}
+	<p>{{ _("No kind of data is approved yet.") }}</p>
+	{% endif %}
+
+	{% for kind in kinds %}
+	<div class="kind">
+		<h2>{{ loop.index }}. {{ kind.name | e }}</h2>
+		{% if kind.open_points %}
+		<p class="open">{{ _("Approved with open points: {0}").format(kind.open_points | join(", ")) }}</p>
+		{% endif %}
+		<table>
+			<tr><td class="label">{{ _("Purpose") }}</td><td>{{ value(kind.purpose) }}</td></tr>
+			<tr><td class="label">{{ _("People Concerned") }}</td><td>{{ value(kind.data_subjects) }}</td></tr>
+			<tr>
+				<td class="label">{{ _("Legal Basis") }}</td>
+				<td>{{ value(kind.legal_basis) }}{% if kind.legal_basis_details %}<br>{{ kind.legal_basis_details | e | replace("\n", "<br>") }}{% endif %}</td>
+			</tr>
+			<tr>
+				<td class="label">{{ _("Special Categories") }}</td>
+				<td>{{ _("Yes") if kind.special_categories else _("No") }}</td>
+			</tr>
+			<tr>
+				<td class="label">{{ _("Takes Files from Outside") }}</td>
+				<td>{{ _("Yes") if kind.files_from_outside else _("No") }}</td>
+			</tr>
+			<tr>
+				<td class="label">{{ _("Processed for a Customer") }}</td>
+				<td>{{ _("Yes") if kind.processed_for_customer else _("No") }}</td>
+			</tr>
+			<tr><td class="label">{{ _("Responsible Person") }}</td><td>{{ value(kind.responsible) }}</td></tr>
+			<tr>
+				<td class="label">{{ _("Approved") }}</td>
+				<td>{{ kind.approved_by | e }}, {{ kind.approved_on }}</td>
+			</tr>
+		</table>
+
+		<h3>{{ _("Data and Periods") }}</h3>
+		{% if kind.doctypes %}
+		<table>
+			<thead><tr>
+				<th style="width: 20%">{{ _("Stored In") }}</th>
+				<th>{{ _("Personal Fields") }}</th>
+				<th style="width: 24%">{{ _("Kept For") }}</th>
+				<th style="width: 12%">{{ _("At the End") }}</th>
+			</tr></thead>
+			{% for row in kind.doctypes %}
+			<tr>
+				<td>{{ row.name | e }}</td>
+				<td>{{ row.fields | e }}{% if row.note %}<br><span class="muted">{{ row.note | e }}</span>{% endif %}</td>
+				<td{% if row.period == _("open") %} class="open"{% endif %}>{{ row.period | e }}</td>
+				<td{% if row.at_the_end == _("open") %} class="open"{% endif %}>{{ row.at_the_end | e }}</td>
+			</tr>
+			{% endfor %}
+		</table>
+		{% else %}
+		<p class="open">{{ _("open") }}</p>
+		{% endif %}
+
+		<h3>{{ _("Systems and Receivers") }}</h3>
+		{% if kind.systems %}
+		<table>
+			<thead><tr>
+				<th style="width: 20%">{{ _("System or Receiver") }}</th>
+				<th style="width: 18%">{{ _("Run By") }}</th>
+				<th style="width: 24%">{{ _("Where") }}</th>
+				<th>{{ _("What It Gets") }}</th>
+			</tr></thead>
+			{% for row in kind.systems %}
+			<tr>
+				<td>{{ row.name | e }}</td>
+				<td>{{ value(row.operator) }}</td>
+				<td>{{ value(row.location) }}</td>
+				<td>{{ (row.what_it_gets or "") | e }}</td>
+			</tr>
+			{% endfor %}
+		</table>
+		{% else %}
+		<p class="open">{{ _("open") }}</p>
+		{% endif %}
+	</div>
+	{% endfor %}
+
+	<h2>{{ _("Technical and Organisational Measures") }}</h2>
+	<p>{{ _("Not part of this register yet.") }}</p>
+</div>

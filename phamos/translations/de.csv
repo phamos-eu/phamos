@@ -5813,6 +5813,16 @@ Random code of one open page. It is not kept in the browser: a reload starts a n
 The person was logged in. Who it was is not stored.,"Die Person war angemeldet. Wer es war, wird nicht gespeichert."
 "How the stage ended: on to a later stage, back to an earlier one, page closed or reloaded, or answers sent to phamos.","Wie der Abschnitt endete: weiter zu einem späteren, zurück zu einem früheren, Seite geschlossen oder neu geladen, oder Antworten an phamos gesendet."
 "Time in the stage while the page was visible, one hour at most.","Zeit im Abschnitt, während die Seite sichtbar war, höchstens eine Stunde."
+Configurator Funnel,Konfigurator-Trichter
+German,Deutsch
+Include Staff Runs,Läufe von Mitarbeitenden einbeziehen
+Sessions Started,Sitzungen begonnen
+Sessions Finished,Sitzungen beendet
+Fastest Time,Kürzeste Dauer
+Median Time,Mittlere Dauer
+Slowest Time,Längste Dauer
+"Finished: the visitor went on to a later stage, or sent the answers in the summary. Times: only of sessions that finished the stage, all visits to it added up; the median is the one in the middle.","Beendet: Die Person ist zu einem späteren Abschnitt weitergegangen oder hat in der Zusammenfassung die Antworten gesendet. Dauer: nur von Sitzungen, die den Abschnitt beendet haben, alle Besuche des Abschnitts zusammengezählt; die mittlere Dauer ist der Median."
+The step log is switched off in Configurator Settings: new visits are not counted.,Das Schrittprotokoll ist in den Konfigurator-Einstellungen ausgeschaltet: Neue Besuche werden nicht gezählt.
 Data Protection Scan Result,Scan-Ergebnis
 Data Protection Settings,Datenschutz-Einstellungen
 "A doctype the scan found: why it looks like it holds personal data, and what was decided about it (#2538).","Ein Doctype, den der Scan gefunden hat: warum er nach personenbezogenen Daten aussieht und was dazu entschieden wurde (#2538)."
@@ -5868,6 +5878,24 @@ Marked as holding no personal data: {0}.,Als „keine personenbezogenen Daten“
 Set the Mark,Markierung setzen
 Scan Results,Scan-Ergebnisse
 {} Not Assigned,{} nicht zugeordnet
+How far visitors get in the configurator,Wie weit Besucher im Konfigurator kommen
+"{0} to {1}. Every opening of the configurator page is a session of its own.","{0} bis {1}. Jeder Aufruf der Konfigurator-Seite ist eine eigene Sitzung."
+Report in Desk,Bericht im Desk
+Could not load the configurator funnel,Der Konfigurator-Trichter konnte nicht geladen werden
+Unknown filter for the configurator funnel,Unbekannter Filter für den Konfigurator-Trichter
+Most sessions end in,Die meisten Sitzungen enden bei
+{0} of {1} sessions went no further,{0} von {1} Sitzungen gingen nicht weiter
+No sessions in this period.,Keine Sitzungen in diesem Zeitraum.
+Sessions per stage,Sitzungen je Abschnitt
+Started but not finished,"Begonnen, nicht beendet"
+{0} of {1} sessions finished this stage,{0} von {1} Sitzungen haben diesen Abschnitt beendet
+All languages,Alle Sprachen
+As many as in the {0} days before,Genauso viele wie in den {0} Tagen davor
+{0} more than in the {1} days before,{0} mehr als in den {1} Tagen davor
+{0} fewer than in the {1} days before,{0} weniger als in den {1} Tagen davor
+In the {0} days before: {1} of {2} at this stage,In den {0} Tagen davor: {1} von {2} in diesem Abschnitt
+{0}: {1} of {2},{0}: {1} von {2}
+No comparison with the {0} days before: the step log starts on {1}.,Kein Vergleich mit den {0} Tagen davor: Das Schrittprotokoll beginnt am {1}.
 Module Coverage of Timesheets,Modulabdeckung der Zeiterfassung
 Booked Hours,Gebuchte Stunden
 Via Chapter,Über Kapitel
@@ -5940,3 +5968,64 @@ Your estimate is saved.,Ihre Schätzung ist gespeichert.
 "How many hours will we book for each line, from and to? Leave a line empty if you can't say. You can't change your estimate after saving.","Wie viele Stunden werden wir je Zeile buchen, von und bis? Lassen Sie eine Zeile leer, wenn Sie es nicht sagen können. Nach dem Speichern können Sie Ihre Schätzung nicht mehr ändern."
 Users of the system: {0},Benutzer des Systems: {0}
 Data take-over,Datenübernahme
+Open Points,Offene Punkte
+Open Point Keys,Schlüssel der offenen Punkte
+"How many of these are still missing: purpose, legal basis, doctypes, periods, systems. The line at the top of the form names them.","Wie viele davon noch fehlen: Zweck, Rechtsgrundlage, Doctypes, Fristen, Systeme. Die Zeile oben im Formular nennt sie."
+open,offen
+Add Suggestions,Vorschläge hinzufügen
+These are added as drafts. What already exists under the same name stays as it is.,"Diese werden als Entwürfe hinzugefügt. Was es unter demselben Namen schon gibt, bleibt, wie es ist."
+"Legal bases and periods stay empty. They are for you to decide, and each draft shows them as open.","Rechtsgrundlagen und Fristen bleiben leer. Darüber entscheiden Sie, und jeder Entwurf zeigt sie als offen."
+Added: {0} kinds of data and {1} systems.,Hinzugefügt: {0} Datenarten und {1} Systeme.
+"{0}: left out, because this site does not have them: {1}","{0}: ausgelassen, weil es sie in diesem System nicht gibt: {1}"
+Still open: {0},Noch offen: {0}
+the period or what happens at the end for {0} of {1} doctypes,die Frist oder was am Ende geschieht bei {0} von {1} Doctypes
+the purpose,der Zweck
+the legal basis,die Rechtsgrundlage
+the doctypes,die Doctypes
+the systems and receivers,die Systeme und Empfänger
+Added as a suggestion. It is a draft: check it before you rely on it.,"Als Vorschlag hinzugefügt. Das ist ein Entwurf: bitte prüfen, bevor Sie sich darauf verlassen."
+Nothing Open,Nichts offen
+Check and Approval,Prüfung und Genehmigung
+To Check,Zu prüfen
+The data protection officer approves a kind of data. A later change sets it back to To Check.,Die oder der Datenschutzbeauftragte genehmigt eine Datenart. Eine spätere Änderung setzt sie zurück auf „Zu prüfen“.
+Approved By,Genehmigt von
+Approved On,Genehmigt am
+Record of Processing,Verarbeitungsverzeichnis
+Controller,Verantwortlicher
+"Name and address of the company that is responsible for the data, and how to reach it. Printed on the record of processing.","Name und Anschrift des Unternehmens, das für die Daten verantwortlich ist, und wie es erreichbar ist. Steht auf dem Verarbeitungsverzeichnis."
+Name and contact details. Printed on the record of processing.,Name und Kontaktdaten. Steht auf dem Verarbeitungsverzeichnis.
+Record of Processing (PDF),Verarbeitungsverzeichnis (PDF)
+{} To Check,{} zu prüfen
+This kind of data was approved. Your change sets it back to {0}.,Diese Datenart war genehmigt. Ihre Änderung setzt sie zurück auf {0}.
+It was renamed from {0}.,"Sie wurde umbenannt, vorher: {0}."
+Back to {0}: {1},Zurück auf {0}: {1}
+Only the data protection officer approves a kind of data.,Nur die oder der Datenschutzbeauftragte genehmigt eine Datenart.
+The system {0} was changed.,Das System {0} wurde geändert.
+The system {0} was renamed to {1}.,Das System {0} wurde in {1} umbenannt.
+counted from: {0},gezählt ab: {0}
+Data Protection Overview,Datenschutz-Übersicht
+Periods,Fristen
+{0} of {1} open,{0} von {1} offen
+With Open Points,Mit offenen Punkten
+Doctypes Not Assigned,Nicht zugeordnete Doctypes
+Not scanned yet,Noch nicht gescannt
+Take Back the Approval,Genehmigung zurücknehmen
+Still open: {0}. Approve it as it is?,Noch offen: {0}. So genehmigen?
+"Approved, {0} open","Genehmigt, {0} offen"
+"To Check, {0} open","Zu prüfen, {0} offen"
+Record of Processing Activities,Verzeichnis von Verarbeitungstätigkeiten
+Art. 30 GDPR,Art. 30 DSGVO
+Printed on {0} by {1},Gedruckt am {0} von {1}
+This record holds {0} of {1} kinds of data: the ones the data protection officer has approved. The others are not approved yet and are missing here.,"Dieses Verzeichnis enthält {0} von {1} Datenarten: die, die die oder der Datenschutzbeauftragte genehmigt hat. Die anderen sind noch nicht genehmigt und fehlen hier."
+No kind of data is approved yet.,Noch ist keine Datenart genehmigt.
+Approved with open points: {0},Mit offenen Punkten genehmigt: {0}
+Data and Periods,Daten und Fristen
+Stored In,Gespeichert in
+Kept For,Aufbewahrt für
+Where,Wo
+Technical and Organisational Measures,Technische und organisatorische Maßnahmen
+Not part of this register yet.,Noch nicht Teil dieses Verzeichnisses.
+This kind of data was changed in the meantime. Reload it and check it again.,Diese Datenart wurde inzwischen geändert. Bitte neu laden und noch einmal prüfen.
+No GitLab Project is linked to Implementation {0}. Ask a System Manager to link one.,Mit der Implementierung {0} ist kein GitLab-Projekt verknüpft. Bitten Sie einen System Manager darum.
+"Project path (e.g. phamos/phamos) or numeric ID, for the connection test and for test results. New GitLab issues go to the GitLab Project linked to the Issue's Implementation.","Projektpfad (z. B. phamos/phamos) oder numerische ID, für den Verbindungstest und für Testergebnisse. Neue GitLab-Issues kommen in das GitLab-Projekt, das mit der Implementierung der Anfrage verknüpft ist."
+At most {0} months at a time.,Höchstens {0} Monate auf einmal.

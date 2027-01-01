@@ -9,6 +9,12 @@ writes this down: nothing here reads, changes or deletes records of the doctypes
 
 The scan results of its doctypes follow it (#2538): a doctype that a kind of data names counts as assigned.
 
+What a kind of data still lacks is stored with it as its open points (#2539): purpose, legal basis, periods,
+systems. Nothing is decided by that: it only shows where a person still has to decide.
+
+The data protection officer approves a kind of data (#2540). Saving never approves, and a later change to what a
+kind of data says takes the approval back. The record of processing is made of the approved ones.
+
 The module must be able to move into an app of its own, so it links to nothing that only this app has.
 """
 
@@ -16,11 +22,41 @@ import frappe
 from frappe import _
 from frappe.model import no_value_fields, table_fields
 from frappe.model.document import Document
+from frappe.utils import cint, cstr, now_datetime
 
 from phamos.data_protection import scan
 
 
 DOCTYPE = "Data Protection Category"
+TO_CHECK = "To Check"
+APPROVED = "Approved"
+OFFICER = "Data Protection Officer"
+
+# What a kind of data says. A change to any of it takes an approval back.
+CONTENT_FIELDS = (
+	"category_name",
+	"responsible",
+	"special_categories",
+	"files_from_outside",
+	"processed_for_customer",
+	"purpose",
+	"data_subjects",
+	"legal_basis",
+	"legal_basis_details",
+)
+CONTENT_ROWS = {
+	"doctypes": (
+		"document_type",
+		"personal_fields",
+		"retention_period",
+		"retention_unit",
+		"counted_from",
+		"counted_from_detail",
+		"at_the_end",
+		"note",
+	),
+	"systems": ("system", "what_it_gets"),
+}
 
 
 class DataProtectionCategory(Document):
@@ -34,6 +70,39 @@ class DataProtectionCategory(Document):
 	def validate(self):
 		self.validate_doctypes()
 		self.validate_systems()
+		self.set_open_points()
+		self.keep_or_take_back_approval()
+
+	def keep_or_take_back_approval(self):
+		"""Nobody approves by saving, whatever the request says: only `approve` does. And a change to what an
+		approved kind of data says takes the approval back."""
+		if self.flags.approval:
+			return
+		before = None if self.is_new() else self.get_doc_before_save()
+		if before and before.status == APPROVED:
+			if content(before) == content(self):
+				self.status, self.approved_by, self.approved_on = (
+					APPROVED,
+					before.approved_by,
+					before.approved_on,
+				)
+				return
+			frappe.msgprint(
+				_("This kind of data was approved. Your change sets it back to {0}.").format(
+					frappe.bold(_(TO_CHECK))
+				),
+				alert=True,
+			)
+		self.status, self.approved_by, self.approved_on = TO_CHECK, None, None
+
+	def after_rename(self, old, new, merge=False):
+		# The name is part of what was approved.
+		take_back([new], _("It was renamed from {0}.").format(old))
+
+	def set_open_points(self):
+		points = open_points(self)
+		self.open_points = "\n".join(points)
+		self.open_count = len(points)
 
 	def on_update(self):
 		before = self.get_doc_before_save()
@@ -77,6 +146,107 @@ class DataProtectionCategory(Document):
 
 			if row.retention_period and not row.retention_unit:
 				frappe.throw(_("Row {0}: choose a unit for the period.").format(row.idx))
+
+
+def open_points(doc):
+	"""What a kind of data still lacks, as keys that the form and the overview turn into words.
+
+	``periods:2/3`` means: for 2 of its 3 doctypes the period or what happens at the end is not set."""
+	points = []
+	if not (doc.purpose or "").strip():
+		points.append("purpose")
+	if not doc.legal_basis:
+		points.append("legal_basis")
+	if not doc.doctypes:
+		points.append("doctypes")
+	else:
+		open_rows = sum(
+			1
+			for row in doc.doctypes
+			if not (cint(row.retention_period) and row.retention_unit and row.at_the_end)
+		)
+		if open_rows:
+			points.append(f"periods:{open_rows}/{len(doc.doctypes)}")
+	if not doc.systems:
+		points.append("systems")
+	return points
+
+
+def open_point_labels(points):
+	"""The open points in words, for the overview and the record. The form has the same words."""
+	words = {
+		"purpose": _("the purpose"),
+		"legal_basis": _("the legal basis"),
+		"doctypes": _("the doctypes"),
+		"systems": _("the systems and receivers"),
+	}
+	labels = []
+	for point in points:
+		key, _sep, detail = point.partition(":")
+		if key == "periods":
+			open_rows, _sep, all_rows = detail.partition("/")
+			labels.append(
+				_("the period or what happens at the end for {0} of {1} doctypes").format(open_rows, all_rows)
+			)
+		else:
+			labels.append(words.get(key, key))
+	return labels
+
+
+def content(doc):
+	"""Everything a kind of data says, as plain text, to see whether a save changed any of it."""
+	return (
+		[cstr(doc.get(fieldname) or "") for fieldname in CONTENT_FIELDS],
+		{
+			table: [[cstr(row.get(fieldname) or "") for fieldname in fieldnames] for row in doc.get(table)]
+			for table, fieldnames in CONTENT_ROWS.items()
+		},
+	)
+
+
+def take_back(names, reason):
+	"""Set approved kinds of data back to "To Check" because something they rest on changed, and say why.
+
+	For a rename and for a change to a system they name: the person was allowed to make that change, and it
+	writes the three approval fields only. The note in the timeline keeps the reason."""
+	for name in names:
+		if frappe.db.get_value(DOCTYPE, name, "status") != APPROVED:
+			continue
+		frappe.db.set_value(DOCTYPE, name, {"status": TO_CHECK, "approved_by": None, "approved_on": None})
+		frappe.get_doc(DOCTYPE, name).add_comment("Info", _("Back to {0}: {1}").format(_(TO_CHECK), reason))
+
+
+@frappe.whitelist(methods=["POST"])
+def approve(kind_of_data: str, modified: str | None = None):
+	"""The data protection officer approves a kind of data as it stands now.
+
+	`modified` is when the version the officer is looking at was saved. If somebody changed the kind of data
+	after that, the approval is refused: nobody approves what they have not seen."""
+	return _set_approval(kind_of_data, approved=True, modified=modified)
+
+
+@frappe.whitelist(methods=["POST"])
+def take_back_approval(kind_of_data: str, modified: str | None = None):
+	"""The data protection officer takes an approval back. `modified` is accepted and not needed."""
+	return _set_approval(kind_of_data, approved=False)
+
+
+def _set_approval(kind_of_data, approved, modified=None):
+	if OFFICER not in frappe.get_roles():
+		frappe.throw(_("Only the data protection officer approves a kind of data."), frappe.PermissionError)
+	doc = frappe.get_doc(DOCTYPE, kind_of_data)
+	doc.check_permission("read")
+	if approved and modified and cstr(doc.modified) != cstr(modified):
+		frappe.throw(_("This kind of data was changed in the meantime. Reload it and check it again."))
+	doc.flags.approval = True
+	if approved:
+		doc.status, doc.approved_by, doc.approved_on = APPROVED, frappe.session.user, now_datetime()
+	else:
+		doc.status, doc.approved_by, doc.approved_on = TO_CHECK, None, None
+	# The officer reads the register and does not write it. This changes the three approval fields only, and
+	# the save records who did it in the history of the kind of data.
+	doc.save(ignore_permissions=True)
+	return doc.status
 
 
 def _names(text):

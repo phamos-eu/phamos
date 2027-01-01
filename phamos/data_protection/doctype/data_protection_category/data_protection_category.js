@@ -5,8 +5,8 @@
 // window on top. The list of fields comes from the server, so the people who keep the register need no rights
 // on the doctypes they describe.
 
-const FIELD_OPTIONS =
-	"phamos.data_protection.doctype.data_protection_category.data_protection_category.get_field_options";
+const CATEGORY = "phamos.data_protection.doctype.data_protection_category.data_protection_category";
+const FIELD_OPTIONS = `${CATEGORY}.get_field_options`;
 
 frappe.ui.form.on("Data Protection Category", {
 	setup(frm) {
@@ -15,14 +15,84 @@ frappe.ui.form.on("Data Protection Category", {
 	},
 
 	refresh(frm) {
-		// A period that is still open is stored as 0. "0" would read as "keep for no time", so the table shows nothing.
+		// A period that is still open is stored as 0. "0" would read as "keep for no time", so the table says "open".
 		frm.fields_dict.doctypes.grid.update_docfield_property(
 			"retention_period",
 			"formatter",
-			(value, df, options, doc) => (cint(value) ? frappe.form.formatters.Int(value, df, options, doc) : "")
+			(value, df, options, doc) =>
+				cint(value)
+					? frappe.form.formatters.Int(value, df, options, doc)
+					: `<span class="text-muted">${__("open")}</span>`
 		);
+		show_open_points(frm);
+		show_approval(frm);
 	},
 });
+
+// The data protection officer approves a kind of data, or takes the approval back (#2540). One click; a question
+// only when something is still open.
+function show_approval(frm) {
+	if (frm.is_new() || !frappe.user.has_role("Data Protection Officer")) return;
+
+	const set = (method) => {
+		if (frm.is_dirty()) {
+			frappe.msgprint(__("Save your changes first."));
+			return;
+		}
+		frappe
+			.call({
+				method: `${CATEGORY}.${method}`,
+				// The server refuses an approval of a version the officer is not looking at.
+				args: { kind_of_data: frm.doc.name, modified: frm.doc.modified },
+				freeze: true,
+			})
+			.then(() => frm.reload_doc());
+	};
+
+	if (frm.doc.status === "Approved") {
+		frm.add_custom_button(__("Take Back the Approval"), () => set("take_back_approval"));
+		return;
+	}
+	const points = open_points(frm);
+	frm.add_custom_button(__("Approve"), () => {
+		if (!points.length) return set("approve");
+		frappe.confirm(
+			__("Still open: {0}. Approve it as it is?", [points.map(open_point_label).join(", ")]),
+			() => set("approve")
+		);
+	})
+		.removeClass("btn-default")
+		.addClass("btn-primary");
+}
+
+// What the kind of data still lacks, as one line on top of the form (#2539). The server stores the points as keys.
+function open_points(frm) {
+	return frm.is_new() ? [] : (frm.doc.open_points || "").split("\n").filter(Boolean);
+}
+
+function show_open_points(frm) {
+	const points = open_points(frm);
+	frm.set_intro("");
+	if (points.length) {
+		frm.set_intro(__("Still open: {0}", [points.map(open_point_label).join(", ")]), "orange");
+	}
+}
+
+function open_point_label(point) {
+	const [key, detail] = point.split(":");
+	if (key === "periods") {
+		const [open, all] = (detail || "").split("/");
+		return __("the period or what happens at the end for {0} of {1} doctypes", [open, all]);
+	}
+	return (
+		{
+			purpose: __("the purpose"),
+			legal_basis: __("the legal basis"),
+			doctypes: __("the doctypes"),
+			systems: __("the systems and receivers"),
+		}[key] || key
+	);
+}
 
 frappe.ui.form.on("Data Protection Category DocType", {
 	form_render(frm, cdt, cdn) {

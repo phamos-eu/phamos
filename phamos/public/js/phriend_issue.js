@@ -164,10 +164,14 @@ function phriend_create_gitlab_issue(frm) {
 			frappe.msgprint({
 				title: __("No GitLab Project"),
 				indicator: "orange",
-				message: __("No GitLab Project is linked to Implementation {0}. Link one in {1} first.", [
-					esc(defaults.implementation),
-					`<a href="/app/gitlab-project">${__("GitLab Project")}</a>`,
-				]),
+				message: frappe.model.can_write("GitLab Project")
+					? __("No GitLab Project is linked to Implementation {0}. Link one in {1} first.", [
+							esc(defaults.implementation),
+							`<a href="/app/gitlab-project">${__("GitLab Project")}</a>`,
+					  ])
+					: __("No GitLab Project is linked to Implementation {0}. Ask a System Manager to link one.", [
+							esc(defaults.implementation),
+					  ]),
 			});
 			return;
 		}
