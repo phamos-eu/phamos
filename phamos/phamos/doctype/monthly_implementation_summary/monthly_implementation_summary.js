@@ -52,6 +52,19 @@ function _mis_setup_status_buttons(frm) {
 	}
 }
 
+// Names the documents that failed to submit. Call it in then() and not in frappe.call's callback: between the
+// two, Frappe shows the messages of the server and closes the popup that is open.
+function _mis_show_failed_submits(details, fieldname) {
+	if (!details || !details.length) return;
+	frappe.msgprint({
+		title: __("Some submissions failed"),
+		indicator: "orange",
+		message: details
+			.map(item => `${_mis_escape(item[fieldname] || "")} : ${_mis_escape(item.error || "")}`)
+			.join("<br>"),
+	});
+}
+
 // ── DN creation ─────────────────────────────────────────────────────────────
 
 function _mis_run_create_dn_allocation(frm, allocations, submit_after_create, project) {
@@ -80,20 +93,10 @@ function _mis_run_create_dn_allocation(frm, allocations, submit_after_create, pr
 						args: { docname: frm.doc.name, delivery_notes: created },
 						freeze: true,
 						freeze_message: __("Submitting Delivery Note(s)..."),
-						callback: function(sr) {
-							const d = sr.message || {};
-							if (d.failed_details && d.failed_details.length) {
-								frappe.msgprint({
-									title: __("Some submissions failed"),
-									indicator: "orange",
-									message: d.failed_details
-										.map(item => `${_mis_escape(item.delivery_note || "")} : ${_mis_escape(item.error || "")}`)
-										.join("<br>"),
-								});
-							}
-							frm.reload_doc();
-							resolve();
-						}
+					}).then(function(sr) {
+						_mis_show_failed_submits((sr.message || {}).failed_details, "delivery_note");
+						frm.reload_doc();
+						resolve();
 					});
 					return;
 				}
@@ -139,19 +142,9 @@ function _mis_run_create_si(frm, delivery_notes, submit_after_create) {
 					args: { docname: frm.doc.name, sales_invoices: created },
 					freeze: true,
 					freeze_message: __("Submitting Sales Invoice(s)..."),
-					callback: function(r) {
-						const d = r.message || {};
-						if (d.failed_details && d.failed_details.length) {
-							frappe.msgprint({
-								title: __("Some submissions failed"),
-								indicator: "orange",
-								message: d.failed_details
-									.map(item => `${_mis_escape(item.sales_invoice || "")} : ${_mis_escape(item.error || "")}`)
-									.join("<br>"),
-							});
-						}
-						resolve();
-					}
+				}).then(function(r) {
+					_mis_show_failed_submits((r.message || {}).failed_details, "sales_invoice");
+					resolve();
 				});
 			});
 		})
@@ -198,6 +191,21 @@ function _mis_render_dn_pool_html(dialog, rows_data) {
 		`<div class="small text-muted">${__("Billable hours to deliver (this MIS)")}: <strong>${_mis_number(pool)}</strong></div>
 		<div class="small text-muted">${__("Open hours on Sales Orders (total)")}: <strong>${_mis_number(so_open)}</strong></div>`
 	);
+}
+
+// Tab, Arrow Up and Arrow Down take Frappe's grid to another row on keydown, before the browser reports the
+// typed value as changed. In a dialog the grid then redraws the old value over it, and the input is lost.
+// So report the change first. Only for a cell that was typed in: reading back a cell that was only passed
+// through would round its value to the digits shown.
+function _mis_keep_typed_value_on_row_change(grid) {
+	const wrapper = grid.wrapper.get(0);
+	let typed = null;
+	wrapper.addEventListener("input", (e) => { typed = e.target; }, true);
+	wrapper.addEventListener("change", () => { typed = null; }, true);
+	wrapper.addEventListener("keydown", (e) => {
+		if (typed !== e.target || !["Tab", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+		typed.dispatchEvent(new Event("change", { bubbles: true }));
+	}, true);
 }
 
 function _mis_load_dn_allocation_rows(frm, dialog, project, state) {
@@ -353,6 +361,7 @@ function _mis_show_create_dn_dialog(frm) {
 				},
 			});
 
+			_mis_keep_typed_value_on_row_change(dialog.fields_dict.allocations.grid);
 			dialog.show();
 			dialog.set_value("project", projects[0].project);
 		}
@@ -635,15 +644,7 @@ function _mis_submit_selected_timesheets(frm, dialog) {
 			indicator: cint(data.failed || 0) ? "orange" : "green",
 		});
 
-		if (data.failed_details && data.failed_details.length) {
-			frappe.msgprint({
-				title: __("Some submissions failed"),
-				indicator: "orange",
-				message: data.failed_details
-					.map((item) => `${_mis_escape(item.timesheet || "")} : ${_mis_escape(item.error || "")}`)
-					.join("<br>"),
-			});
-		}
+		_mis_show_failed_submits(data.failed_details, "timesheet");
 
 		return frm.reload_doc().then(() => true);
 	});
@@ -826,6 +827,7 @@ function _mis_show_timesheet_approval_dialog(frm) {
 	</style>`);
 	_mis_bind_ts_header_sort(grid, rows);
 	_mis_setup_ts_column_picker(grid);
+	_mis_keep_typed_value_on_row_change(grid);
 	// Bound after the grid's own handler, so the row's checked state is already set
 	grid.wrapper.on("click", ".grid-row-check", () => _mis_render_ts_totals(dialog));
 	dialog.show();
