@@ -405,7 +405,7 @@ class TestFailedDeliveryNoteOrInvoiceIsUndone(FrappeTestCase):
 
 	def _submit(self, doctype, submit, names):
 		"""Bare records through the real submit(), without the validations of ERPNext, which would need a whole
-		company. on_submit fails for the names with BAD."""
+		company. on_submit fails for the names with BAD and shows a message for the others."""
 		for name in names:
 			frappe.get_doc(
 				{"doctype": doctype, "name": name, "custom_monthly_implementation_summary": self.MIS_NAME}
@@ -416,8 +416,11 @@ class TestFailedDeliveryNoteOrInvoiceIsUndone(FrappeTestCase):
 			if method == "on_submit":
 				seen_in_on_submit[doc.name] = frappe.db.get_value(doctype, doc.name, "docstatus")
 				if "BAD" in doc.name:
-					raise frappe.ValidationError("boom")
+					frappe.msgprint("a warning")
+					frappe.throw("Account is disabled:<br><strong>4185 - P</strong>")
+				frappe.msgprint(f"note for {doc.name}")
 
+		frappe.clear_messages()
 		with _commits_on_a_savepoint(), patch.object(Document, "run_method", run_method), patch.object(
 			Document, "_validate"
 		), patch.object(Document, "_validate_links"):
@@ -432,7 +435,15 @@ class TestFailedDeliveryNoteOrInvoiceIsUndone(FrappeTestCase):
 				bad = [name for name in names if "BAD" in name]
 				self.assertEqual(result["submitted"], len(names) - 1)
 				self.assertEqual(result["failed"], 1)
-				self.assertEqual(result["failed_details"], [{fieldname: bad[0], "error": "boom"}])
+				# plain text for the popup that names the document...
+				self.assertEqual(
+					result["failed_details"], [{fieldname: bad[0], "error": "Account is disabled: 4185 - P"}]
+				)
+				# ...and no second popup for it, only what the submitted ones had to say
+				self.assertEqual(
+					[m.message for m in frappe.local.message_log],
+					[f"note for {name}" for name in names if name not in bad],
+				)
 				for name in names:
 					self.assertEqual(
 						frappe.db.get_value(doctype, name, "docstatus"), 0 if name in bad else 1, name
@@ -443,6 +454,15 @@ class TestFailedDeliveryNoteOrInvoiceIsUndone(FrappeTestCase):
 
 	def test_failed_sales_invoice_stays_a_draft(self):
 		self._check("Sales Invoice", mis.submit_sales_invoices_in_mis, "sales_invoice")
+
+	def test_error_text_without_a_thrown_message(self):
+		frappe.clear_messages()
+		self.assertEqual(mis._take_error_text(frappe.PermissionError(), 0), "PermissionError")
+		# missing mandatory fields: the messages are readable, the exception "[Project, PROJ-1]: project_owner" is not
+		frappe.msgprint("Value missing for Project: Project Owner")
+		error = frappe.MandatoryError("[Project, PROJ-1]: project_owner")
+		self.assertEqual(mis._take_error_text(error, 0), "Value missing for Project: Project Owner")
+		self.assertEqual(frappe.local.message_log, [])
 
 
 class TestMisAssignmentNotResent(FrappeTestCase):
