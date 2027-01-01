@@ -21,6 +21,7 @@
   "planning_links_section",
   "owner_user",
   "module",
+  "gitlab_milestones",
   "gitlab_milestone",
   "column_break_planning_links",
   "depends_on",
@@ -116,11 +117,20 @@
    "options": "Implementation Module"
   },
   {
+   "fieldname": "gitlab_milestones",
+   "fieldtype": "Table MultiSelect",
+   "label": "GitLab Milestones",
+   "options": "Implementation Chapter Milestone",
+   "description": "Optional: the GitLab milestones that carry this chapter's work. A milestone belongs to one chapter of an implementation."
+  },
+  {
    "fieldname": "gitlab_milestone",
    "fieldtype": "Link",
-   "label": "GitLab Milestone",
+   "hidden": 1,
+   "label": "GitLab Milestone (old)",
    "options": "GitLab Milestones",
-   "description": "Optional: the GitLab milestone that carries this chapter's work."
+   "read_only": 1,
+   "description": "Replaced by GitLab Milestones (#2550). Kept for one release, then removed."
   },
   {
    "fieldname": "column_break_planning_links",

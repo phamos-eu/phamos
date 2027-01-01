@@ -5657,3 +5657,11 @@ Row {0}: choose a unit for the period.,Zeile {0}: Wählen Sie eine Einheit für 
 Choose a doctype first.,Wählen Sie zuerst einen Doctype.
 This doctype has no fields that can hold data.,"Dieser Doctype hat keine Felder, die Daten enthalten können."
 Table: {0},Tabelle: {0}
+Implementation Chapter Milestone,Meilenstein des Implementierungskapitels
+GitLab Milestone,GitLab-Meilenstein
+GitLab Milestones,GitLab-Meilensteine
+GitLab Milestone (old),GitLab-Meilenstein (alt)
+A GitLab milestone that carries work of this chapter.,"Ein GitLab-Meilenstein, der Arbeit dieses Kapitels trägt."
+"Optional: the GitLab milestones that carry this chapter's work. A milestone belongs to one chapter of an implementation.","Optional: die GitLab-Meilensteine, die die Arbeit dieses Kapitels tragen. Ein Meilenstein gehört zu einem Kapitel einer Implementierung."
+"Replaced by GitLab Milestones (#2550). Kept for one release, then removed.","Ersetzt durch GitLab-Meilensteine (#2550). Bleibt für ein Release erhalten und wird dann entfernt."
+GitLab Milestone {0} already belongs to chapter {1}.,GitLab-Meilenstein {0} gehört bereits zu Kapitel {1}.
