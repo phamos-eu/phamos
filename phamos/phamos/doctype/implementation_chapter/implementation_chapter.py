@@ -30,6 +30,7 @@ class ImplementationChapter(Document):
 		self.validate_agreed_content_locked()
 		self.validate_target_date_after_planned_start()
 		self.validate_planning_links()
+		self.validate_gitlab_milestones()
 		self.warn_when_over_wip_limit()
 
 	def on_update(self):
@@ -90,6 +91,41 @@ class ImplementationChapter(Document):
 		if not self.is_new() and _dependencies_reach(self.name, chapters):
 			frappe.throw(frappe._("These dependencies form a loop: a chapter would wait for itself."))
 		_check_links(self, "Implementation Feature", [row.feature for row in self.get("features", [])], frappe._("Feature"))
+
+	def validate_gitlab_milestones(self):
+		"""A chapter lists each GitLab milestone once, and a milestone sits on one chapter of an Implementation (#2550).
+
+		The cockpit counts a chapter's issues through its milestones; a milestone on two chapters
+		would count its issues twice. A milestone that serves two chapters is split in GitLab.
+		"""
+		names = [row.gitlab_milestone for row in self.get("gitlab_milestones", [])]
+		seen = set()
+		for name in names:
+			if name in seen:
+				frappe.throw(frappe._("{0} {1} is listed twice.").format(frappe._("GitLab Milestone"), _milestone_title(name)))
+			seen.add(name)
+		if not names:
+			return
+		row = frappe.qb.DocType("Implementation Chapter Milestone")
+		chapter = frappe.qb.DocType("Implementation Chapter")
+		taken = (
+			frappe.qb.from_(row)
+			.join(chapter)
+			.on(chapter.name == row.parent)
+			.select(row.gitlab_milestone, chapter.chapter_title)
+			.where(row.parenttype == "Implementation Chapter")
+			.where(row.gitlab_milestone.isin(names))
+			.where(chapter.implementation == self.implementation)
+			.where(chapter.name != (self.name or ""))
+			.orderby(chapter.chapter_title)
+			.limit(1)
+		).run()
+		if taken:
+			frappe.throw(
+				frappe._("GitLab Milestone {0} already belongs to chapter {1}.").format(
+					_milestone_title(taken[0][0]), taken[0][1]
+				)
+			)
 
 	def warn_when_over_wip_limit(self):
 		"""Chapters may run in parallel, up to the limit agreed with the customer (#1970).
@@ -365,6 +401,11 @@ def get_chapter_history(chapter):
 		"current_revision": doc.current_revision,
 		"revisions": revisions,
 	}
+
+
+def _milestone_title(name):
+	"""GitLab Milestones are named by their GitLab id; people know them by their title."""
+	return frappe.db.get_value("GitLab Milestones", name, "title") or name
 
 
 def _check_links(chapter, doctype, names, label):

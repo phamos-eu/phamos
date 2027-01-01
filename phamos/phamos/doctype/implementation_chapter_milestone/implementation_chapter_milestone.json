@@ -1,0 +1,33 @@
+{
+ "actions": [],
+ "creation": "2027-01-01 18:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "editable_grid": 1,
+ "istable": 1,
+ "field_order": [
+  "gitlab_milestone"
+ ],
+ "fields": [
+  {
+   "fieldname": "gitlab_milestone",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "GitLab Milestone",
+   "options": "GitLab Milestones",
+   "reqd": 1,
+   "description": "A GitLab milestone that carries work of this chapter."
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2027-01-01 18:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Phamos",
+ "name": "Implementation Chapter Milestone",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}
