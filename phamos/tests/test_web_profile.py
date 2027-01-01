@@ -12,6 +12,7 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import add_years, getdate, nowdate
 
+from phamos.tests.marketing_fixtures import ensure_company
 from phamos.web_profile import contact
 from phamos.web_profile.i18n import localized
 from phamos.web_profile.sections import build_profile, find_item, get_items
@@ -35,7 +36,7 @@ class TestWebProfile(FrappeTestCase):
 	def setUpClass(cls):
 		super().setUpClass()
 		frappe.local.lang = "en"
-		company = frappe.defaults.get_global_default("company") or frappe.get_all("Company", pluck="name", limit=1)[0]
+		company = ensure_company()
 		gender = frappe.get_all("Gender", pluck="name", limit=1)[0]
 
 		cls.employee = frappe.get_doc({
