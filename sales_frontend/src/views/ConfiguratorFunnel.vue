@@ -6,7 +6,7 @@
 				<div
 					v-for="group in filterGroups"
 					:key="group.key"
-					class="inline-flex rounded-md bg-surface-gray-2 p-0.5"
+					class="inline-flex max-w-full overflow-x-auto rounded-md bg-surface-gray-2 p-0.5"
 					role="group"
 					:aria-label="group.label"
 				>
@@ -14,7 +14,7 @@
 						v-for="option in group.options"
 						:key="option.value"
 						type="button"
-						class="rounded px-3 py-1 text-sm"
+						class="whitespace-nowrap rounded px-3 py-1 text-sm"
 						:class="filters[group.key] === option.value ? 'bg-surface-white font-medium text-ink-gray-9 shadow-sm' : 'text-ink-gray-6 hover:text-ink-gray-9'"
 						:aria-pressed="filters[group.key] === option.value"
 						@click="setFilter(group.key, option.value)"
@@ -25,7 +25,7 @@
 				<label class="inline-flex cursor-pointer items-center gap-2 text-sm text-ink-gray-7">
 					<input
 						type="checkbox"
-						class="rounded border-outline-gray-3"
+						class="rounded-sm border-outline-gray-3"
 						:checked="filters.staff === '1'"
 						@change="setFilter('staff', $event.target.checked ? '1' : '')"
 					/>
