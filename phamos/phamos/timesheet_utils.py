@@ -128,6 +128,17 @@ def billable_seconds_sql(alias):
     return f"CASE WHEN {alias}.docstatus = 1 THEN {alias}.billable_hours * 3600 ELSE {live} END"
 
 
+def billable_share(record):
+    """Billable part (0–1) of a record's time, by the rule of billable_seconds_term. For totals that
+    count only some of a record's time, like the part that falls on today.
+
+    `record` holds docstatus, actual_time, billable_hours, percent_billable and value_add.
+    """
+    if record.docstatus == 1:
+        return flt(record.billable_hours) * 3600 / record.actual_time if record.actual_time else 0
+    return compute_billable_hours(3600, record.percent_billable, record.value_add)
+
+
 # Activity Type goes back to ERPNext costing (#2409): nobody is asked for one any more. Every
 # Timesheet Record gets the fallback from Phamos Settings → Timesheet Settings, and ERPNext takes
 # the costing rate on the Timesheet row from it.
