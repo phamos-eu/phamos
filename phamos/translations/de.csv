@@ -5586,6 +5586,14 @@ On Delivery Note,Auf Lieferschein
 Hours to Deliver,Zu liefernde Stunden
 not hours,keine Stunden
 "Every line of the Sales Orders, also delivered ones. Lines with 0 are left out. A line can get more than it has open. Enter hours: a line sold in days gets them as days on the Delivery Note. Only lines in hours or days count against the billable hours to deliver.","Alle Positionen der Aufträge, auch gelieferte. Positionen mit 0 werden weggelassen. Eine Position kann mehr bekommen, als offen ist. Stunden eingeben: eine in Tagen verkaufte Position bekommt sie auf dem Lieferschein als Tage. Nur Positionen in Stunden oder Tagen zählen gegen die zu liefernden abrechenbaren Stunden."
+Working Day Starts At,Arbeitstag beginnt um
+Working Day Ends At,Arbeitstag endet um
+"Entries with time before this are marked for the person who booked them, in their own time zone. Only they see the mark. Empty: 08:00.","Einträge mit Zeit davor werden für die Person markiert, die sie gebucht hat, in ihrer eigenen Zeitzone. Nur sie sieht die Markierung. Leer: 08:00."
+Entries with time after this are marked in the same way. Empty: 18:00.,Einträge mit Zeit danach werden genauso markiert. Leer: 18:00.
+The working day must start before it ends.,"Der Arbeitstag muss beginnen, bevor er endet."
+Outside the working day ({0} to {1}): {2}% of your entries,Außerhalb des Arbeitstags ({0} bis {1}): {2} % Ihrer Einträge
+Outside the working day,Außerhalb des Arbeitstags
+The working day is {0} to {1} in your time zone.,Der Arbeitstag ist {0} bis {1} in Ihrer Zeitzone.
 Filter by Timesheet fields,Nach Feldern der Zeiterfassung filtern
 "Filtered by Timesheet fields: the hours are added up from the Timesheets you may read. Prediction and capacity are hidden, because they are not kept per Timesheet.","Nach Feldern der Zeiterfassung gefiltert: Die Stunden sind aus den Zeiterfassungen summiert, die Sie lesen dürfen. Prognose und Kapazität sind ausgeblendet, weil sie nicht je Zeiterfassung vorliegen."
 No hours match the filter.,Keine Stunden passen zum Filter.

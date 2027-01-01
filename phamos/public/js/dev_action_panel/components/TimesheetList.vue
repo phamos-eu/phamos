@@ -7,6 +7,7 @@ const loadingMore = ref(false);
 const employeeName = ref("");
 const hasMore = ref(false);
 const currentOffset = ref(0);
+const workingDay = ref({});
 
 // Default range: the current month (first to last day), in the user's time zone.
 const fromDate = ref(frappe.datetime.month_start());
@@ -76,6 +77,7 @@ async function loadTimesheets(isLoadMore = false) {
     } else {
       timesheets.value = response.timesheets || [];
     }
+    workingDay.value = response.working_day || {};
     hasMore.value = response.has_more || false;
     currentOffset.value = (response.offset || 0) + (response.total_on_page || 0);
   }
@@ -107,6 +109,13 @@ function fmtTimeRange(ts) {
   if (!from && !to) return fmtDate(ts.start_date);
   return `${fmtDate(ts.start_date)} · ${from || "—"}–${to || "—"}`;
 }
+
+// Mark on entries with time outside the working day of phamos Settings (#371); only the person
+// themself gets this. Worked out by the server, in the user's time zone.
+const outsideLabel = __("Outside the working day");
+const outsideTitle = computed(() =>
+  __("The working day is {0} to {1} in your time zone.", [workingDay.value.start, workingDay.value.end])
+);
 
 function fmtHours(val) {
   const n = parseFloat(val) || 0;
@@ -265,6 +274,11 @@ const totals = computed(() => {
               <span v-if="ts.project_name" class="tl__list-meta-item">{{ ts.project_name }}</span>
               <span v-if="ts.customer_name" class="tl__list-meta-item">{{ ts.customer_name }}</span>
               <span class="tl__list-meta-item">{{ fmtTimeRange(ts) }}</span>
+              <span
+                v-if="ts.outside_working_day"
+                class="tl__list-meta-item tl__list-outside"
+                :title="outsideTitle"
+              >{{ outsideLabel }}</span>
             </p>
           </div>
           <div class="tl__list-right">
@@ -491,6 +505,13 @@ const totals = computed(() => {
   margin-left: 6px;
   color: var(--border-color);
 }
+.tl__list-outside { color: var(--blue-600, #0070cc); }
+.tl__list-outside::before {
+  content: "";
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--blue-500, #0289f7);
+}
+[data-theme="dark"] .tl__list-outside { color: var(--blue-300, #70b6f0); }
 .tl__list-right {
   display: flex;
   flex-direction: column;

@@ -4,6 +4,9 @@
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.utils import to_timedelta
+
+from phamos.phamos.working_day import DEFAULT_END, DEFAULT_START
 
 # root_type the parent account must have for each kind of party account (#1529).
 PARENT_ROOT_TYPES = {
@@ -15,6 +18,14 @@ PARENT_ROOT_TYPES = {
 class phamosSettings(Document):
 	def validate(self):
 		self.validate_party_account_settings()
+		self.validate_working_day()
+
+	def validate_working_day(self):
+		"""The working day (#371) starts before it ends; an empty field counts with its default."""
+		start = to_timedelta(self.working_day_start) if self.working_day_start else DEFAULT_START
+		end = to_timedelta(self.working_day_end) if self.working_day_end else DEFAULT_END
+		if start >= end:
+			frappe.throw(_("The working day must start before it ends."))
 
 	def validate_party_account_settings(self):
 		"""Party Accounts tab: one row per company, a valid parent and number range per configured side."""

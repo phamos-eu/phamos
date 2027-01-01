@@ -353,6 +353,7 @@ unit_tests_1:
       phamos.tests.test_mailcow_sync_event
       phamos.tests.test_event_calendar
       phamos.tests.test_personal_receipts
+      phamos.tests.test_working_day
 
 unit_tests_2:
   extends: .unit_tests

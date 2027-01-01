@@ -38,6 +38,8 @@
   "sync_activity_cost_from_contract",
   "employer_cost_surcharge",
   "update_activity_costs",
+  "working_day_start",
+  "working_day_end",
   "monthly_implementation_summary_tab",
   "year",
   "month",
@@ -198,6 +200,20 @@
    "fieldtype": "Button",
    "label": "Update Activity Costs",
    "description": "Recalculate the Activity Cost of every employee with an Employment Contract now: yearly cost ÷ yearly working hours (52 weeks minus leave). Works whether the switch is on or off. HR Manager and System Manager only."
+  },
+  {
+   "default": "08:00:00",
+   "description": "Entries with time before this are marked for the person who booked them, in their own time zone. Only they see the mark. Empty: 08:00.",
+   "fieldname": "working_day_start",
+   "fieldtype": "Time",
+   "label": "Working Day Starts At"
+  },
+  {
+   "default": "18:00:00",
+   "description": "Entries with time after this are marked in the same way. Empty: 18:00.",
+   "fieldname": "working_day_end",
+   "fieldtype": "Time",
+   "label": "Working Day Ends At"
   },
   {
    "fieldname": "section_break_boza",
