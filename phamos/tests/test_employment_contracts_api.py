@@ -336,10 +336,10 @@ class TestImplementationHours(FrappeTestCase):
 	def test_spent_hours_count_every_implementation_project(self):
 		last_month = self.key(-1)
 		before = api.spent_hours_by_month(last_month, last_month).get(last_month, 0)
-		day = f"{last_month}-10"
-		self.timesheet(self.project(self.implementation("Open")), day, 3)
-		self.timesheet(self.project(self.implementation("Completed")), day, 2)
-		self.timesheet(self.project(), day, 100)  # an internal project, no Implementation
+		# a day each: ERPNext refuses overlapping times of one user
+		self.timesheet(self.project(self.implementation("Open")), f"{last_month}-10", 3)
+		self.timesheet(self.project(self.implementation("Completed")), f"{last_month}-11", 2)
+		self.timesheet(self.project(), f"{last_month}-12", 100)  # an internal project, no Implementation
 		self.assertEqual(api.spent_hours_by_month(last_month, last_month)[last_month] - before, 5)
 
 	def test_get_trend_stops_at_the_furthest_month_ahead(self):
