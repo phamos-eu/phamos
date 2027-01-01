@@ -272,10 +272,12 @@ def daily_sync():
 
 
 @frappe.whitelist()
-def get_activity_cost(employee=None, activity_type=None, currency=None):
+def get_activity_cost(employee=None, activity_type=None, currency=None, transaction_date=None):
 	from erpnext.projects.doctype.timesheet.timesheet import get_activity_cost as erpnext_get_activity_cost
 
-	rate = erpnext_get_activity_cost(employee, activity_type, currency)
+	# frappe.call drops transaction_date on ERPNext 15, which has no exchange rate by date here
+	rate = frappe.call(erpnext_get_activity_cost, employee=employee, activity_type=activity_type, currency=currency,
+		transaction_date=transaction_date)
 	if rate and not frappe.has_permission("Activity Cost", "read"):
 		rate = dict(rate)
 		rate["costing_rate"] = 0

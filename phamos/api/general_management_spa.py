@@ -633,18 +633,22 @@ def get_contracts(contract_type=None, status=None, party=None, ending_within_day
 		filters.append(["end_date", "between", [today(), add_days(today(), days)]])
 	or_filters = None
 	if party:
-		# Escape LIKE wildcards so a typed % or _ matches itself (MariaDB's LIKE escape is a backslash).
-		escaped = party.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-		pattern = f"%{escaped}%"
+		pattern = f"%{party}%"
 		or_filters = [["party_name", "like", pattern], ["party_full_name", "like", pattern]]
-	return frappe.get_list(
+	# A typed % or _ matches itself. Frappe 15 and 16 escape them differently, so check the rows here.
+	has_wildcard = bool(party) and ("%" in party or "_" in party)
+	rows = frappe.get_list(
 		"Contract",
 		fields=list(CONTRACT_FIELDS),
 		filters=filters,
 		or_filters=or_filters,
 		order_by="modified desc",
-		limit_page_length=CONTRACT_LIMIT,
+		limit_page_length=0 if has_wildcard else CONTRACT_LIMIT,
 	)
+	if has_wildcard:
+		text = party.lower()
+		rows = [r for r in rows if text in (r.party_name or "").lower() or text in (r.party_full_name or "").lower()]
+	return rows[:CONTRACT_LIMIT]
 
 
 @frappe.whitelist()

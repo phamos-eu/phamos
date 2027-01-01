@@ -263,7 +263,8 @@ def source_text(doc):
 def sender_text(doc, reporter):
 	name = doc.get("phriend_reported_by_name") or (frappe.utils.get_fullname(reporter) if reporter else "")
 	email = doc.raised_by or ""
-	label = " ".join(p for p in (name, f"<{email}>" if email and email != name else "") if p)
+	# not "<…>": Frappe 16 takes that for an HTML tag and removes it from the saved text
+	label = " ".join(p for p in (name, f"({email})" if email and email != name else "") if p)
 	return label or _("Unknown")
 
 

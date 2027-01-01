@@ -1541,18 +1541,17 @@ def get_milestones(implementation):
 	)
 	linked_projects = set(frappe.get_all("GitLab Project", filters={"implementation": implementation}, pluck="name"))
 
-	milestones = {
-		m.name: m
-		for m in frappe.get_all(
-			"GitLab Milestones",
-			or_filters=[
-				["name", "in", list(in_a_chapter) or [""]],
-				["gitlab_project", "in", list(linked_projects) or [""]],
-			],
-			fields=list(MILESTONE_FIELDS),
-			order_by="due_date is null, due_date asc, title asc",
-		)
-	}
+	rows = frappe.get_all(
+		"GitLab Milestones",
+		or_filters=[
+			["name", "in", list(in_a_chapter) or [""]],
+			["gitlab_project", "in", list(linked_projects) or [""]],
+		],
+		fields=list(MILESTONE_FIELDS),
+		order_by="due_date asc, title asc",
+	)
+	# the query puts milestones without a due date first; they belong at the end
+	milestones = {m.name: m for m in sorted(rows, key=lambda m: m.due_date is None)}
 	if not internal:
 		chapters = [c for c in chapters if c.status not in CHAPTER_STATUSES_HIDDEN_FROM_CUSTOMERS]
 		milestones = {name: m for name, m in milestones.items() if m.gitlab_project in linked_projects}

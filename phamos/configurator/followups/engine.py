@@ -675,7 +675,8 @@ def schedule_set(config, set_key, now=False):
 	if first:
 		row = frappe.get_doc(DOCTYPE, first)
 	else:
-		sequence = cint(frappe.db.get_value(DOCTYPE, {"configuration": config.name}, "max(sequence)")) + 1
+		sequence = cint(frappe.db.get_value(DOCTYPE, {"configuration": config.name}, "sequence",
+			order_by="sequence desc")) + 1
 		parts = part_count(definition, config)
 		row = None
 		for part in range(1, parts + 1):

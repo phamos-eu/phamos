@@ -22,6 +22,7 @@ import time
 
 import frappe
 from frappe import _
+from frappe.query_builder.functions import Count
 from frappe.utils import escape_html
 
 from phamos.api import ophice
@@ -146,13 +147,14 @@ def _reply_counts(names):
 	"""{message: number of replies in its thread} for the messages that started a thread."""
 	if not names:
 		return {}
-	rows = frappe.get_all(
-		"Raven Message",
-		filters={"channel_id": ("in", list(names)), "message_type": ("!=", "System")},
-		fields=["channel_id", "count(name) as replies"],
-		group_by="channel_id",
-	)
-	return {r.channel_id: r.replies for r in rows}
+	message = frappe.qb.DocType("Raven Message")
+	rows = (
+		frappe.qb.from_(message)
+		.select(message.channel_id, Count(message.name))
+		.where(message.channel_id.isin(list(names)) & (message.message_type != "System"))
+		.groupby(message.channel_id)
+	).run()
+	return dict(rows)
 
 
 def _messages(channel, limit=MESSAGES_SHOWN):

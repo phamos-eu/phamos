@@ -18,6 +18,7 @@ from urllib.parse import quote
 
 import frappe
 from frappe import _
+from frappe.query_builder.functions import Max
 from frappe.utils import cint, escape_html, get_datetime, get_url, now_datetime
 
 DEFAULT_IDLE_DAYS = 10
@@ -82,13 +83,16 @@ def _latest_reference(table, doctype, names, extra=None):
 	"""{name: latest creation} of the Comments or Communications on `names`."""
 	if not names:
 		return {}
-	rows = frappe.get_all(
-		table,
-		filters={"reference_doctype": doctype, "reference_name": ["in", names], **(extra or {})},
-		fields=["reference_name", "max(creation) as latest"],
-		group_by="reference_name",
+	entry = frappe.qb.DocType(table)
+	query = (
+		frappe.qb.from_(entry)
+		.select(entry.reference_name, Max(entry.creation))
+		.where((entry.reference_doctype == doctype) & entry.reference_name.isin(list(names)))
+		.groupby(entry.reference_name)
 	)
-	return {r.reference_name: r.latest for r in rows}
+	for fieldname, value in (extra or {}).items():
+		query = query.where(entry[fieldname] == value)
+	return dict(query.run())
 
 
 def _latest_timesheets(names):

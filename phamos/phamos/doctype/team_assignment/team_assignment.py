@@ -251,7 +251,9 @@ def assignments_from_teams(team_names):
 	result = {"created": [], "ended": [], "skipped": []}
 	for employee, by_team in people.items():
 		order = sorted(by_team, key=lambda team: (ROLE_RANK[by_team[team]["role"]], team))
-		existing_start = frappe.get_all("Team Assignment", filters={"employee": employee}, fields=["min(from_date) as first"])[0].first
+		existing_start = frappe.db.get_value(
+			"Team Assignment", {"employee": employee, "from_date": ("is", "set")}, "from_date", order_by="from_date asc"
+		)
 		if existing_start:
 			# already in a Team with assignments: that stays, these Teams only get the time before it
 			kept_start = getdate(existing_start)
