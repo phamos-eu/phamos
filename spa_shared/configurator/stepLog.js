@@ -72,7 +72,7 @@ function post(row) {
 export function startStepLog({ language, current }) {
 	const log = createStepLog({ send: post, language })
 	const onVisibility = () => log.setVisible(document.visibilityState === "visible")
-	const onHide = () => log.leave("Page Closed")
+	const onHide = () => log.leave("Left the Page")
 	// Back from the browser's page cache: the same page goes on, so its stage starts again.
 	const onShow = (event) => event.persisted && log.move(current())
 	onVisibility()

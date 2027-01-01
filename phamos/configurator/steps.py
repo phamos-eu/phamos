@@ -33,7 +33,7 @@ STAGES = {
 	"H": "Summary",
 }
 # How a stage ends (stepLog.js): on to a later one, back to an earlier one, page closed, answers sent to phamos.
-OUTCOMES = ("Continued", "Went Back", "Page Closed", "Sent")
+OUTCOMES = ("Continued", "Went Back", "Left the Page", "Sent")
 SESSION_CODE = re.compile(r"[0-9a-f]{32}")
 # The page counts only the time it is visible; longer than this is a page somebody forgot.
 MAX_SECONDS = 60 * 60
