@@ -5818,6 +5818,6 @@ German,Deutsch
 Include Staff Runs,Läufe von Mitarbeitenden einbeziehen
 Sessions Started,Sitzungen begonnen
 Sessions Finished,Sitzungen beendet
-Median Time,Mittlere Dauer (Median)
-"Finished: the visitor went on to a later stage, or sent the answers in the summary. Median Time: of the sessions that finished the stage, all visits to it added up.","Beendet: Die Person ist zu einem späteren Abschnitt weitergegangen oder hat in der Zusammenfassung die Antworten gesendet. Mittlere Dauer: der Sitzungen, die den Abschnitt beendet haben, alle Besuche des Abschnitts zusammengezählt."
+Median Time,Mittlere Dauer
+"Finished: the visitor went on to a later stage, or sent the answers in the summary. Median Time: of the sessions that finished the stage, all visits to it added up.","Beendet: Die Person ist zu einem späteren Abschnitt weitergegangen oder hat in der Zusammenfassung die Antworten gesendet. Mittlere Dauer: Median der Sitzungen, die den Abschnitt beendet haben, alle Besuche des Abschnitts zusammengezählt."
 The step log is switched off in Configurator Settings: new visits are not counted.,Das Schrittprotokoll ist in den Konfigurator-Einstellungen ausgeschaltet: Neue Besuche werden nicht gezählt.

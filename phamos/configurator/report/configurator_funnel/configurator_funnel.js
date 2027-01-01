@@ -6,6 +6,8 @@ frappe.query_reports["Configurator Funnel"] = {
 		{ fieldname: "include_staff", label: __("Include Staff Runs"), fieldtype: "Check", default: 0 },
 	],
 	formatter(value, row, column, data, default_formatter) {
+		// Frappe shows a missing duration as "0s"; nobody finished the stage, so there is no time.
+		if (column.fieldname === "median_time" && value == null) return "";
 		const text = default_formatter(value, row, column, data);
 		return data?.sent_row ? `<b>${text}</b>` : text;
 	},
