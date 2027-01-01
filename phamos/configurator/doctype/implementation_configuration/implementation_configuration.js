@@ -137,12 +137,14 @@ function range_html(range) {
 				const muted = ["lowest", "highest"].includes(key) ? " text-muted" : "";
 				return `<${tag} class="text-right${muted}">${number(line[key])}</${tag}>`;
 			})
-			.join("");
+			.join("") +
+		`<${tag} class="text-right text-nowrap">${
+			line.average_from === null ? "" : `${number(line.average_from)} – ${number(line.average_to)}`
+		}</${tag}>`;
 	const row = (line) => `<tr>
 		<td>${esc(line.title)}${line.detail ? `<div class="text-muted small">${esc(line.detail)}</div>` : ""}</td>
 		${figures(line, "td")}
-		<td>${esc(line.source)}</td>
-		<td>${line.notes.map((text) => `<div>${esc(text)}</div>`).join("")}</td>
+		<td>${esc(line.source)}${line.notes.map((text) => `<div class="text-muted small">${esc(text)}</div>`).join("")}</td>
 	</tr>`;
 	const warnings = [
 		range.unclear && __("The range is unclear: a module that others can hardly do without was not chosen."),
@@ -157,16 +159,17 @@ function range_html(range) {
 				<th class="text-right">${__("Hours From")}</th>
 				<th class="text-right">${__("Hours To")}</th>
 				<th class="text-right text-muted">${__("Highest Estimate")}</th>
-				<th>${__("Source")}</th><th>${__("Remarks")}</th>
+				<th class="text-right">${__("Average")}</th>
+				<th>${__("Source")}</th>
 			</tr></thead>
 			<tbody>${range.lines.map(row).join("")}</tbody>
 			<tfoot><tr>
 				<th>${__("Total")}</th>
 				${figures(range.total, "th")}
-				<th colspan="2"></th>
+				<th></th>
 			</tr></tfoot>
 		</table></div>
-		${note(__("Booked hours. Hours from and to are the middle of all estimates. A line needs the estimates of at least three people."))}`;
+		${note(__("Booked hours. Hours from and to are the middle of all estimates, so a single far-off estimate hardly moves them; it does move the average. A line needs the estimates of at least three people."))}`;
 }
 
 // One dialog with all lines. The form's own figures stay out of it: nobody should be led by them.

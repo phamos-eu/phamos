@@ -227,7 +227,8 @@ class TestEstimate(FrappeTestCase):
 			"Wide range"])
 		self.assertEqual((management["hours_from"], management["hours_to"]), (1, 3))
 		self.assertEqual((data["source"], data["detail"]), ("No estimate yet", "Not answered"))
-		self.assertEqual(result["total"], {"lowest": 11, "hours_from": 11, "hours_to": 33, "highest": 33})
+		self.assertEqual(result["total"], {"lowest": 11, "hours_from": 11, "hours_to": 33, "highest": 33,
+			"average_from": 11, "average_to": 33})
 		self.assertTrue(result["unclear"] and result["incomplete"])
 		self.assertFalse(result["can_estimate"])
 		for user in ESTIMATORS:

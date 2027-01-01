@@ -15,6 +15,7 @@ from frappe.utils import add_to_date, now_datetime
 from phamos.configurator import estimates
 from phamos.configurator.ranges import (
 	DATA,
+	FIGURES,
 	INTEGRATIONS,
 	MODULE,
 	PROJECT_MANAGEMENT,
@@ -115,6 +116,10 @@ class TestRanges(FrappeTestCase):
 		row = line(doc, line_type, module)
 		return (row.lowest, row.highest)
 
+	def average(self, doc, line_type, module=None):
+		row = line(doc, line_type, module)
+		return (round(row.average_from, 1), round(row.average_to, 1))
+
 	def estimate_all(self, doc, *hours):
 		"""One estimate per entry: the first person gives the first one, and so on."""
 		for user, given in zip(ESTIMATORS, hours, strict=False):
@@ -142,6 +147,7 @@ class TestRanges(FrappeTestCase):
 		self.assertEqual(self.range_of(doc, MODULE, self.stock), (12, 50, 3))
 		# around the medians: the lowest "from" and the highest "to" of anyone
 		self.assertEqual(self.extremes(doc, MODULE, self.stock), (10, 90))
+		self.assertEqual(self.average(doc, MODULE, self.stock), (20.7, 53.3))
 		# another level or size is another thing to estimate
 		self.assertIsNone(line(configuration([self.stock], users=5), MODULE, self.stock).hours_from)
 		other = configuration([self.stock])
@@ -172,6 +178,7 @@ class TestRanges(FrappeTestCase):
 		nothing_known = configuration([self.stock], users=0, migration="")
 		self.assertEqual(self.range_of(nothing_known, DATA), (0, 60, 3))
 		self.assertEqual(self.extremes(nothing_known, DATA), (0, 60))
+		self.assertEqual(self.average(nothing_known, DATA), (0, 60))
 		self.assertEqual(line(nothing_known, DATA).unknown, ["size", "answer"])
 
 	def test_a_group_of_two_never_shows_even_when_the_size_is_not_known(self):
@@ -188,14 +195,15 @@ class TestRanges(FrappeTestCase):
 		doc = configuration([self.hr], users=500, integrations=["X", "Y", "Z"])
 		self.assertEqual(self.range_of(doc, INTEGRATIONS), (30, 60, 3))
 		self.assertEqual(self.extremes(doc, INTEGRATIONS), (15, 120))
+		self.assertEqual(self.average(doc, INTEGRATIONS), (25, 80))
 
-	def test_lowest_and_highest_of_project_management_and_the_total(self):
+	def test_the_other_figures_of_project_management_and_the_total(self):
 		doc = configuration([self.stock])
 		self.estimate_all(doc, *[{self.stock: (10, 20), PROJECT_MANAGEMENT: hours} for hours in ((1, 2), (2, 4), (3, 10))])
 		self.assertEqual([round(hours, 6) for hours in self.extremes(doc, PROJECT_MANAGEMENT)], [1, 10])
+		self.assertEqual(self.average(doc, PROJECT_MANAGEMENT), (2, 5.3))
 		result = calculate(lines_of(doc))
-		self.assertEqual([round(result[figure], 6) for figure in ("lowest", "hours_from", "hours_to", "highest")],
-			[11, 12, 24, 30])
+		self.assertEqual([round(result[figure], 1) for figure in FIGURES], [11, 12, 24, 30, 12, 25.3])
 
 	def test_project_management_is_a_share_of_the_modules(self):
 		doc = configuration([self.stock, self.selling])
@@ -222,6 +230,7 @@ class TestRanges(FrappeTestCase):
 		self.assertLessEqual(row.hours_from, row.hours_to)
 		self.assertLessEqual(row.lowest, row.hours_from)
 		self.assertGreaterEqual(row.highest, row.hours_to)
+		self.assertLessEqual(row.average_from, row.average_to)
 
 	def test_a_missing_module_is_a_flag_and_adds_no_hours(self):
 		doc = configuration([self.selling])

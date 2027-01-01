@@ -12,7 +12,7 @@ keeps the class it was made for.
 """
 
 from collections import defaultdict
-from statistics import median
+from statistics import mean, median
 
 import frappe
 from frappe.query_builder import Case
@@ -37,8 +37,9 @@ MIN_PEOPLE = 3  # with fewer, a range would show what a single person thinks
 WIDE = 2  # "to" above this many times "from" is a wide range
 
 # The figures of a line and of the total: the middle "from" and "to", and around them the lowest "from" and the
-# highest "to" that anyone estimated.
-FIGURES = ("lowest", "hours_from", "hours_to", "highest")
+# highest "to" that anyone estimated. The arithmetic averages stand beside them: one far-off estimate moves them, so
+# they are not the range.
+FIGURES = ("lowest", "hours_from", "hours_to", "highest", "average_from", "average_to")
 NO_RANGE = dict.fromkeys(FIGURES)
 
 
@@ -171,6 +172,8 @@ def _range(line, estimated):
 		"hours_from": start * min(median(low for low, _high in g.values()) for g in groups),
 		"hours_to": quantity * max(median(high for _low, high in g.values()) for g in groups),
 		"highest": quantity * max(high for g in groups for _low, high in g.values()),
+		"average_from": start * min(mean(low for low, _high in g.values()) for g in groups),
+		"average_to": quantity * max(mean(high for _low, high in g.values()) for g in groups),
 		"people": len(set().union(*groups)),
 		"unknown": unknown,
 	}
@@ -183,14 +186,17 @@ def _project_management(modules):
 	if waits or len(shares) < MIN_PEOPLE:
 		return {**NO_RANGE, "people": 0, "waits": waits}
 	lows, highs = zip(*shares.values(), strict=True)
-	hours_from, hours_to = (sum(line[figure] for line in modules) for figure in ("hours_from", "hours_to"))
+	hours = {figure: sum(line[figure] for line in modules) for figure in FIGURES}
 	# the two shares are estimated apart, so the lower one can belong to the higher hours
-	low, high = sorted((median(lows) * hours_from, median(highs) * hours_to))
+	low, high = sorted((median(lows) * hours["hours_from"], median(highs) * hours["hours_to"]))
+	average_low, average_high = sorted((mean(lows) * hours["average_from"], mean(highs) * hours["average_to"]))
 	return {
-		"lowest": min(low, min(lows) * hours_from),
+		"lowest": min(low, average_low, min(lows) * hours["hours_from"]),
 		"hours_from": low,
 		"hours_to": high,
-		"highest": max(high, max(highs) * hours_to),
+		"highest": max(high, average_high, max(highs) * hours["hours_to"]),
+		"average_from": average_low,
+		"average_to": average_high,
 		"people": len(shares),
 	}
 

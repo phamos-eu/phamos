@@ -5962,7 +5962,7 @@ Estimates are open until {0}.,Schätzungen sind bis {0} möglich.
 "You see the range once you have estimated, or when the round is over.","Sie sehen die Spanne, sobald Sie geschätzt haben oder die Runde vorbei ist."
 The range is unclear: a module that others can hardly do without was not chosen.,"Die Spanne ist unklar: Ein Modul, ohne das andere kaum auskommen, wurde nicht gewählt."
 The total is incomplete: some lines have no range yet.,Die Summe ist unvollständig: Einige Zeilen haben noch keine Spanne.
-Booked hours. Hours from and to are the middle of all estimates. A line needs the estimates of at least three people.,Gebuchte Stunden. Stunden von und bis sind die Mitte aller Schätzungen. Eine Zeile braucht Schätzungen von mindestens drei Personen.
+"Booked hours. Hours from and to are the middle of all estimates, so a single far-off estimate hardly moves them; it does move the average. A line needs the estimates of at least three people.","Gebuchte Stunden. Stunden von und bis sind die Mitte aller Schätzungen, eine einzelne stark abweichende Schätzung verschiebt sie kaum, den Durchschnitt schon. Eine Zeile braucht Schätzungen von mindestens drei Personen."
 Lowest Estimate,Niedrigste Schätzung
 Highest Estimate,Höchste Schätzung
 Save estimate,Schätzung speichern
