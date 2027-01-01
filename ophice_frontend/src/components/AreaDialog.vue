@@ -110,10 +110,6 @@
 					:options="[{ label: __('Pick a cockpit'), value: '' }, ...cockpitOptions]"
 					data-testid="area-cockpit-select"
 				/>
-				<!-- Phriend's place (#2053): Phriend stands in its middle, a bit bigger than a person. -->
-				<p v-if="kind === 'Phriend'" class="text-xs text-ink-gray-5">
-					{{ __("Phriend stands in the middle of this space, a little bigger than the people. A click on it does what Phriend does everywhere: report a problem, the reports here, its menu. Only one place.") }}
-				</p>
 				<!-- A Raven channel whose chat shows in this space; in a meeting, it is the meeting's chat.
 				     Map editors only: they pick from every channel of the site (#2437). -->
 				<template v-if="canEditMap && !area?.closed">
@@ -133,8 +129,8 @@
 					}}
 				</p>
 				</template>
-				<!-- Every kind but Start and Phriend has a meeting (optional for a meeting or cockpit space). -->
-				<template v-if="kind !== 'Start' && kind !== 'Phriend' && !area?.closed">
+				<!-- Every kind but Start has a meeting (optional for a meeting or cockpit space). -->
+				<template v-if="kind !== 'Start' && !area?.closed">
 				<FormControl
 					v-model="url"
 					:label="OPTIONAL_MEETING.includes(kind) ? __('Jitsi meeting URL (optional)') : __('Jitsi meeting URL')"
@@ -212,7 +208,6 @@ const KINDS = [
 	{ kind: "Guest", icon: "user-plus", label: __("Guest area") },
 	{ kind: "Customer meeting", icon: "briefcase", label: __("Customer meeting") },
 	{ kind: "Cockpit", icon: "grid", label: __("Cockpit space") },
-	{ kind: "Phriend", icon: "smile", label: __("Phriend") },
 ]
 // What each kind does (#2072, #2081).
 const KIND_HINTS = {
@@ -395,7 +390,7 @@ async function save() {
 			...props.area,
 			kind: kind.value,
 			title: title.value,
-			meeting_url: kind.value === "Start" || kind.value === "Phriend" ? "" : urlKnown.value ? url.value : undefined,
+			meeting_url: kind.value === "Start" ? "" : urlKnown.value ? url.value : undefined,
 			chat_mode: chatMode.value,
 			cockpit: kind.value === "Cockpit" ? cockpit.value : "",
 			...(channelLoaded.value ? { raven_channel: channel.value } : {}),

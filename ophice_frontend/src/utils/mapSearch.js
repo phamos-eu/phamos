@@ -90,7 +90,7 @@ export function headingAt(results, index) {
 }
 
 const SPACE_ICONS = { Personal: "user", Team: "users", Department: "briefcase", Implementation: "layers", Office: "home" }
-const AREA_ICONS = { Meeting: "message-circle", Start: "log-in", Guest: "user-plus", "Customer meeting": "users", Cockpit: "grid", Phriend: "smile" }
+const AREA_ICONS = { Meeting: "message-circle", Start: "log-in", Guest: "user-plus", "Customer meeting": "users", Cockpit: "grid" }
 
 /** The icon of a space, area or meeting point. */
 export function placeIcon(result) {

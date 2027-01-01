@@ -311,11 +311,12 @@
 			</div>
 			<!--
 				Burn and chat notices (#2057, #2066) sit where they happened, on the map (PM): at their
-				space, or next to my chip. In the meeting view (small map) they wait at the bottom right.
+				space, or next to my chip. In the meeting view (small map) they wait at the bottom right,
+				above Phriend (#2559), which would cover their buttons.
 			-->
 			<div
 				v-if="meetingArea && (noticeList.length || batchNoticeList.length)"
-				class="ophice-z-cards pointer-events-none absolute bottom-3 flex flex-col items-end gap-2"
+				class="ophice-z-cards pointer-events-none absolute bottom-28 flex flex-col items-end gap-2"
 				:style="{ right: 'var(--ophice-right-inset)' }"
 				data-testid="notice-stack"
 			>
@@ -943,11 +944,12 @@
 			<div v-else-if="error" class="text-sm text-ink-red-4">{{ error }}</div>
 		</div>
 		<!-- The menus at the right (#2496): cockpits, map tools, view. They float over the map (#2447):
-		     folding or moving one never moves it. -->
+		     folding or moving one never moves it. Only on the map (PM, 2027-01-01): in a meeting they are
+		     hidden, not gone, so the timer and its reminders keep running. -->
 		<OphiceMenus
 			v-if="me"
+			v-show="!inTiles"
 			:sizes="menuSizes"
-			:docked="inTiles"
 			:on-card="onMenuCard"
 			:cockpits="barCockpits"
 			:open-route="openRoute"
@@ -973,8 +975,8 @@
 		>
 			<!-- My timer and today's priorities (#2489), always in view, one menu each (PM, 2026-12-24). -->
 			<template #first>
-				<TimerMenu ref="timerMenu" :size="menuSizes.timer" :docked="inTiles" :on-card="firstCard.timer" :remind="timerReminders" :status="me?.status" :offer="placeOffer" @started="rememberProject" @size="(size) => setMenuSize('timer', size)" />
-				<TodayMenu ref="todayMenu" :size="menuSizes.today" :docked="inTiles" :on-card="firstCard.today" @size="(size) => setMenuSize('today', size)" @play="(preset) => timerMenu?.startFor(preset)" />
+				<TimerMenu ref="timerMenu" :size="menuSizes.timer" :on-card="firstCard.timer" :remind="timerReminders" :status="me?.status" :offer="placeOffer" @started="rememberProject" @size="(size) => setMenuSize('timer', size)" />
+				<TodayMenu ref="todayMenu" :size="menuSizes.today" :on-card="firstCard.today" @size="(size) => setMenuSize('today', size)" @play="(preset) => timerMenu?.startFor(preset)" />
 			</template>
 		</OphiceMenus>
 		<!-- Over an open cockpit (#2074): the office small, with pings and quick replies. -->
@@ -1106,7 +1108,7 @@ import SpaceLayer from "../components/SpaceLayer.vue"
 import { calendarHere, namedSpaces, toggled } from "../utils/spaceCalendars.js"
 import { placeDefault } from "../utils/ophiceSpaces.js"
 import { timerPreset } from "../utils/today.js"
-import { meetingSizes } from "../utils/menuSizes.js"
+import { menuSizesFrom } from "../utils/menuSizes.js"
 import MeetingPanel from "../components/MeetingPanel.vue"
 import AreaChat from "../components/AreaChat.vue"
 import FoundMark from "../components/FoundMark.vue"
@@ -1127,6 +1129,7 @@ import TodayMenu from "../components/TodayMenu.vue"
 import { __ } from "@spa/utils/i18n.js"
 import { notify } from "@spa/utils/notify.js"
 import { mountPhriend } from "@spa/phriend.js"
+import { phriendStart } from "../utils/phriendStart.js"
 import { timer } from "@spa/timerStore.js"
 import router from "../router.js"
 
@@ -1245,9 +1248,8 @@ const MINI_SHARE = 0.3
 const MINI_MIN = 260
 const MINI_MAX = 440
 const STAGE_PAD = 16
-// The floating cards (#2447): their gap to the window's edge, the folded strip and the open width.
+// The floating cards (#2447): their gap to the window's edge.
 const CARD_GAP_PX = 12
-const SIDE_STRIP_PX = 64
 // The chat's column in a meeting can be made wider or narrower (#2414), remembered in this browser;
 // it keeps room for the call.
 const COLUMN_KEY = "phamos_ophice_meeting_column"
@@ -1474,14 +1476,13 @@ const mapBig = ref(false)
 const inTiles = computed(() => Boolean(meetingArea.value && !props.cockpitOpen && !pipBody.value && view.width))
 // The places themselves, without asking whether a meeting is on: the mini map's camera reads them
 // while the page is still being set up.
-// Measured from the window's edge (#2447); the call keeps clear of the menus as strips.
+// Measured from the window's edge (#2447).
 const fixedPlaces = computed(() =>
 	meetingPlaces(view, {
 		...gridSize(),
 		leftW: miniWidth.value,
 		mapBig: mapBig.value,
 		pad: STAGE_PAD,
-		right: SIDE_STRIP_PX + CARD_GAP_PX,
 	})
 )
 const tileRects = computed(() => (inTiles.value ? fixedPlaces.value : null))
@@ -3200,21 +3201,19 @@ function readFlag(key, fallback) {
 	}
 }
 
-// The menus at the right (#2496): each a single icon, a strip of icons, or open with names;
-// remembered in this browser (their places too: useMovable). At first as the sidebar was.
+// The menus at the right (#2496): each open or folded to a single icon (#2563);
+// remembered in this browser (their places too: useMovable).
 const MENU_NAMES = ["timer", "today", "cockpits", "tools", "view"]
-const MENU_SIZES = ["icon", "strip", "open"]
 const allMenus = (size) => Object.fromEntries(MENU_NAMES.map((name) => [name, size]))
 function readMenuSizes() {
-	// The timer and "Today" are there to remind me (#2489): open until I fold them.
-	const sizes = { ...allMenus(readFlag(SIDEBAR_KEY, false) ? "open" : "strip"), timer: "open", today: "open" }
+	let stored = {}
 	try {
-		const stored = JSON.parse(localStorage.getItem(MENUS_KEY) || "{}")
-		for (const name of MENU_NAMES) if (MENU_SIZES.includes(stored?.[name])) sizes[name] = stored[name]
+		stored = JSON.parse(localStorage.getItem(MENUS_KEY) || "{}")
 	} catch {
 		// nothing stored, or not ours
 	}
-	return sizes
+	// The timer and "Today" are there to remind me (#2489): open until I fold them.
+	return menuSizesFrom(stored, { ...allMenus(readFlag(SIDEBAR_KEY, false) ? "open" : "icon"), timer: "open", today: "open" })
 }
 const wideSizes = ref(readMenuSizes())
 // Below 800 px (#2447): single icons; unfolded they lie over the map until the next press on the map
@@ -3226,21 +3225,10 @@ function foldNarrowMenus() {
 	if (Object.values(narrowSizes.value).some((size) => size !== "icon")) narrowSizes.value = allMenus("icon")
 }
 watch(narrow, foldNarrowMenus)
-// In a meeting's tiles an open menu lies over the video and its buttons: each meeting starts with
-// strips. What I open there is for that meeting only.
-const callSizes = ref(meetingSizes(wideSizes.value))
-watch(inTiles, (on) => on && (callSizes.value = meetingSizes(wideSizes.value)), { flush: "sync" })
-const menuSizes = computed(() => {
-	if (narrow.value) return narrowSizes.value
-	return inTiles.value ? callSizes.value : wideSizes.value
-})
+const menuSizes = computed(() => (narrow.value ? narrowSizes.value : wideSizes.value))
 function setMenuSize(name, size) {
 	if (narrow.value) {
 		narrowSizes.value = { ...narrowSizes.value, [name]: size }
-		return
-	}
-	if (inTiles.value) {
-		callSizes.value = { ...callSizes.value, [name]: size }
 		return
 	}
 	wideSizes.value = { ...wideSizes.value, [name]: size }
@@ -3256,23 +3244,23 @@ function onMenuCard(name, el, moved) {
 	cardInsets.measure()
 }
 // The timer and "Today" (#2489) sit at the top beside the other menus, one above the other, so they
-// count there; in a meeting's tiles they are in the others' column at the right.
+// count there.
 const FIRST_MENUS = ["timer", "today"]
 const firstCards = shallowRef(Object.fromEntries(FIRST_MENUS.map((name) => [name, { el: null, moved: false }])))
 // One function per menu, so a render does not hand the menus new ones.
 const firstCard = Object.fromEntries(FIRST_MENUS.map((name) => [name, (el, moved) => (firstCards.value = { ...firstCards.value, [name]: { el, moved } })]))
 watch(
-	() => [firstCards.value, inTiles.value],
-	([cards, tiles]) => {
+	firstCards,
+	(cards) => {
 		for (const name of FIRST_MENUS) {
 			const { el, moved } = cards[name]
-			cardInsets.track(`menu-${name}`, moved ? "free" : tiles ? "right" : "top")(el)
+			cardInsets.track(`menu-${name}`, moved ? "free" : "top")(el)
 		}
 		cardInsets.measure()
 	},
 	{ flush: "post" }
 )
-const FIRST_PX = { icon: 56, strip: 64, open: 288 }
+const FIRST_PX = { icon: 56, open: 288 }
 /** What the wider of the two takes from the row at the top, for the bars there. */
 const todayWidth = computed(() => {
 	const inPlace = inTiles.value ? [] : FIRST_MENUS.filter((name) => !firstCards.value[name].moved)
@@ -4974,44 +4962,32 @@ onMounted(async () => {
 	startPhriend()
 })
 
-// --- Phriend on the map (#2053, PM 2026-11-22): not the floating ball of the cockpits, but standing
-// on the place a map editor gave it (a space of the kind Phriend), a little bigger than a person.
-// It is the real Phriend (report a problem, the reports here, its menu); Ophice only pins it there.
-// Hidden while editing spaces (it would cover its own place), while a cockpit is open (the
-// cockpit has its own Phriend) and when its place is off screen.
+// --- Phriend on the map (#2559): the same floating ball as in Desk and the cockpits, at the place it
+// was last dragged to. Hidden while a cockpit is open: the cockpit in the frame has its own Phriend.
 
 let phriend = null
-let phriendTimer = null
-// Phriend's width next to a person's chip (one tile): "slightly bigger".
-const PHRIEND_TILES = 1.25
 
 function startPhriend() {
-	phriend = mountPhriend(router, () => __("Ophice"), socket, { pinned: true })
-	if (!phriend?.ball) return
-	pinPhriend()
-	phriendTimer = setInterval(pinPhriend, 200)
+	phriend = mountPhriend(router, () => __("Ophice"), socket)
+	startLeftOfMenus()
+	showPhriend()
 }
 
-function pinPhriend() {
-	const ball = phriend?.ball
-	if (!ball) return
-	const anchor = document.querySelector("[data-phriend-anchor]")
-	if (!anchor || props.cockpitOpen || editingAreas.value) return ball.pin(null)
-	const spot = anchor.getBoundingClientRect()
-	const box = stage.value?.getBoundingClientRect()
-	const onScreen =
-		spot.width > 0 && box && spot.right > box.left && spot.left < box.right && spot.bottom > box.top && spot.top < box.bottom
-	if (!onScreen) return ball.pin(null)
-	const size = Math.max(28, spot.width * PHRIEND_TILES)
-	const height = (size * 76) / 64
-	// The head on the middle of the place, the legs below it, like a chip.
-	ball.pin({ left: spot.left + spot.width / 2 - size / 2, top: spot.top + spot.height / 2 - height * 0.42, size })
+// Until someone drags it, Phriend stands left of the menus, not on them.
+function startLeftOfMenus() {
+	phriend?.ball?.set_start(phriendStart(menusCover.value, view.width || window.innerWidth))
 }
+
+function showPhriend() {
+	phriend?.ball?.set_shown(!props.cockpitOpen)
+}
+
+watch(() => props.cockpitOpen, showPhriend)
+watch([menusCover, () => view.width], startLeftOfMenus)
 
 onBeforeUnmount(() => {
 	pendingStop.cancel()
-	clearInterval(phriendTimer)
-	phriend?.ball?.pin(null)
+	phriend?.ball?.set_shown(false)
 	clearInterval(clockTimer)
 	clearInterval(peopleTimer)
 	clearTimeout(peopleSoon)

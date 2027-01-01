@@ -52,7 +52,7 @@ describe("the z-index scale", () => {
 
 describe("meetingPlaces", () => {
 	const window = { width: 1440, height: 900 }
-	const opts = { leftW: 320, cols: 40, rows: 25, mapBig: false, pad: 16, right: 76 }
+	const opts = { leftW: 320, cols: 40, rows: 25, mapBig: false, pad: 16 }
 
 	it("measures from the window's edge", () => {
 		const places = meetingPlaces(window, opts)
@@ -61,7 +61,13 @@ describe("meetingPlaces", () => {
 		expect(places.map.left).toBe(16)
 		expect(places.map.top + places.map.height).toBe(window.height - 16)
 		expect(places.video.left).toBe(16 * 2 + 320)
-		expect(places.video.left + places.video.width).toBe(window.width - 16 - 76)
+		expect(places.video.left + places.video.width).toBe(window.width - 16)
+	})
+
+	it("leaves the window to the call: the menus are only on the map (#2559)", () => {
+		const page = readFileSync(join(SRC, "views/Ophice.vue"), "utf8")
+		// hidden, not removed: the timer and its reminders keep running in a meeting
+		expect(page).toMatch(/<OphiceMenus\s+v-if="me"\s+v-show="!inTiles"/)
 	})
 
 	it("swaps map and call when the map is big", () => {
