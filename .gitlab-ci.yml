@@ -232,6 +232,8 @@ unit_tests_1:
       phamos.tests.test_shared_calendar
       phamos.tests.test_calendar_edit
       phamos.tests.test_calendar_access
+      phamos.phamos.page.project_action_panel.test_team_calendar_leaves
+      phamos.phamos.page.project_action_panel.test_panel_access
       phamos.tests.test_people_calendars
       phamos.tests.test_group_calendars
       phamos.tests.test_fake_sogo
@@ -274,6 +276,7 @@ unit_tests_2:
       phamos.phamos.doctype.timesheet_record.test_time_limit
       phamos.tests.test_employee_supplier
       phamos.tests.test_calendar_endpoints
+      phamos.tests.test_portal_timesheets
       phamos.tests.test_bookstack_provisioning
       phamos.tests.test_bookstack_broken_links
       phamos.phamos.doctype.monthly_implementation_summary.test_mis_running_month

@@ -50,6 +50,15 @@ def _find_gitlab_issues_in_text(*text_fields):
     return None, None
 
 
+def only_for_desk_users():
+    """Refuse website accounts. Both panel pages are open to the role "All", which includes them, and
+    the functions that call this read with frappe.get_all or the query builder: no permission check."""
+    if frappe.session.user == "Administrator":
+        return
+    if frappe.get_cached_value("User", frappe.session.user, "user_type") != "System User":
+        frappe.throw(_("Not permitted"), frappe.PermissionError)
+
+
 def _resolve_gitlab_parent(child_issue_name):
     """Return parent GitLab Issue name, or None if child has no parent."""
     return frappe.db.get_value("GitLab Issue", child_issue_name, "parent_issue") or None
@@ -331,6 +340,7 @@ def get_assigned_projects(doctype, txt, searchfield, start, page_len, filters):
     
 @frappe.whitelist()
 def is_task_running(name):
+    only_for_desk_users()
     try:
         doc = frappe.get_doc("Timesheet Record", name)
         for row in reversed(doc.item):
@@ -343,6 +353,13 @@ def is_task_running(name):
 
 @frappe.whitelist()
 def get_employee_leaves():
+    """Approved leave of everyone for the team calendar, current and next year.
+
+    Neutral on purpose (#1840): the title is the employee's name only, never the leave type,
+    so nobody with the panel sees who is on sick leave (#1833 keeps sick leave types to HR
+    Manager). Half-day times stay.
+    """
+    only_for_desk_users()
     today = getdate(nowdate())
 
     # Current year start
@@ -367,7 +384,6 @@ def get_employee_leaves():
             "employee_name",
             "from_date",
             "to_date",
-            "leave_type",
             "half_day",
             "half_day_date",
             "available_from_time",
@@ -377,7 +393,7 @@ def get_employee_leaves():
 
     events = []
     for l in leaves:
-        description = f"{l.employee_name} ({l.leave_type})"
+        description = l.employee_name
 
         if l.half_day and l.from_date != l.to_date:
             # LEFT SIDE: from_date → (half_day_date - 1)
@@ -494,6 +510,7 @@ def get_timesheet_records_by_date(selected_date=None):
 
 @frappe.whitelist()
 def get_team_holidays():
+    only_for_desk_users()
     today = getdate(nowdate())
 
     # Current year ka start
@@ -717,8 +734,9 @@ def update_and_submit_timesheet_record(name, to_time, percent_billable, activity
 
     return {"timesheet_name": doc.name}
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist()
 def get_employee_and_project(project_name):
+    only_for_desk_users()
     employee = frappe.db.get_value("Employee", {"user_id": frappe.session.user}, "name")
     project = frappe.db.get_value("Project", {"project_name": project_name}, "name")
     timesheet_record = frappe.db.get_value("Timesheet Record", {"project": project,"employee":employee,"docstatus":0}, "name")
@@ -872,6 +890,7 @@ def fetch_projects():
 
 @frappe.whitelist()
 def fetch_all_projects():
+    only_for_desk_users()
     project = frappe.qb.DocType("Project")
     customer = frappe.qb.DocType("Customer")
     todo = frappe.qb.DocType("ToDo")
