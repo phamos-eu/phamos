@@ -18,6 +18,8 @@
   "column_break_lnfo",
   "planned_start",
   "target_date",
+  "estimate_from",
+  "estimate_to",
   "planning_links_section",
   "owner_user",
   "module",
@@ -99,6 +101,22 @@
    "label": "Target Date"
   },
   {
+   "fieldname": "estimate_from",
+   "fieldtype": "Float",
+   "label": "Estimate From",
+   "non_negative": 1,
+   "precision": "1",
+   "description": "Lower figure of the estimate for this chapter, in hours."
+  },
+  {
+   "fieldname": "estimate_to",
+   "fieldtype": "Float",
+   "label": "Estimate To",
+   "non_negative": 1,
+   "precision": "1",
+   "description": "Upper figure, in hours. People set it; it is not summed up from issues."
+  },
+  {
    "fieldname": "planning_links_section",
    "fieldtype": "Section Break",
    "label": "Planning"
@@ -118,10 +136,10 @@
   },
   {
    "fieldname": "gitlab_milestones",
-   "fieldtype": "Table MultiSelect",
+   "fieldtype": "Table",
    "label": "GitLab Milestones",
    "options": "Implementation Chapter Milestone",
-   "description": "Optional: the GitLab milestones that carry this chapter's work. A milestone belongs to one chapter of an implementation."
+   "description": "Optional: the GitLab milestones that carry this chapter's work, each with its own estimate in hours if you like. A milestone belongs to one chapter of an implementation."
   },
   {
    "fieldname": "gitlab_milestone",

@@ -6,7 +6,9 @@
  "editable_grid": 1,
  "istable": 1,
  "field_order": [
-  "gitlab_milestone"
+  "gitlab_milestone",
+  "estimate_from",
+  "estimate_to"
  ],
  "fields": [
   {
@@ -17,6 +19,26 @@
    "options": "GitLab Milestones",
    "reqd": 1,
    "description": "A GitLab milestone that carries work of this chapter."
+  },
+  {
+   "fieldname": "estimate_from",
+   "fieldtype": "Float",
+   "label": "From (h)",
+   "non_negative": 1,
+   "precision": "1",
+   "description": "Lower figure of the estimate for this milestone, in hours.",
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "estimate_to",
+   "fieldtype": "Float",
+   "label": "To (h)",
+   "non_negative": 1,
+   "precision": "1",
+   "description": "Upper figure, in hours. People set it; it is not summed up from issues.",
+   "in_list_view": 1,
+   "columns": 2
   }
  ],
  "index_web_pages_for_search": 0,

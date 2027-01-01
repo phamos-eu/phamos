@@ -121,6 +121,7 @@ import { __ } from "@spa/utils/i18n.js"
 import DateEffect from "./DateEffect.vue"
 import StatusBadge from "./StatusBadge.vue"
 import { actionLabel, actionVariant, shiftLabel, valueLines } from "../utils/decisions.js"
+import { estimateLabel, formatHours, isOver, usedShare } from "../utils/hours.js"
 import { canProposeFor, levelStep, proposalDates } from "../utils/roadmapView.js"
 
 const props = defineProps({
@@ -154,6 +155,17 @@ const facts = computed(() => {
 	// with a baseline the step starts at the agreed level, so the current one needs its own line
 	if (b.start_level) out.push({ label: __("Current Level"), value: b.current_level ? `L${b.current_level}` : "—" })
 	if (b.chapter) out.push(slack(b))
+	if (b.chapter) {
+		const share = usedShare(b)
+		out.push(
+			{ label: __("Estimate"), value: estimateLabel(b) || "—" },
+			{
+				label: __("Hours spent"),
+				value: `${formatHours(b.hours_spent)} h${share === null ? "" : ` · ${share}%`}`,
+				tone: isOver(b) ? "font-medium text-ink-red-4" : null,
+			}
+		)
+	}
 	if (b.baseline) {
 		const shift = b.baseline.shift_days
 		out.push({
