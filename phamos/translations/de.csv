@@ -5594,4 +5594,9 @@ The working day must start before it ends.,"Der Arbeitstag muss beginnen, bevor 
 Outside the working day ({0} to {1}): {2}% of your entries,Außerhalb des Arbeitstags ({0} bis {1}): {2} % Ihrer Einträge
 Outside the working day,Außerhalb des Arbeitstags
 The working day is {0} to {1} in your time zone.,Der Arbeitstag ist {0} bis {1} in Ihrer Zeitzone.
+Filter by Timesheet fields,Nach Feldern der Zeiterfassung filtern
+"Filtered by Timesheet fields: the hours are added up from the Timesheets you may read. Prediction and capacity are hidden, because they are not kept per Timesheet.","Nach Feldern der Zeiterfassung gefiltert: Die Stunden sind aus den Zeiterfassungen summiert, die Sie lesen dürfen. Prognose und Kapazität sind ausgeblendet, weil sie nicht je Zeiterfassung vorliegen."
+No hours match the filter.,Keine Stunden passen zum Filter.
+You cannot filter Timesheets by {0}.,Sie können Zeiterfassungen nicht nach {0} filtern.
+"Filters must be a list of [doctype, field, condition, value] rows.","Filter müssen eine Liste von Zeilen der Form [DocType, Feld, Bedingung, Wert] sein."
 "Only merging duplicate reports in Phriend sets or changes the status Merged.","Den Status „Gemergt“ setzt und ändert nur Phriend, wenn doppelte Meldungen zusammengeführt werden."
