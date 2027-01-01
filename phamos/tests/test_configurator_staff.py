@@ -8,7 +8,7 @@ import json
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from phamos.configurator import staff
+from phamos.configurator import revisions, staff
 
 PREFIX = "_Test Cfg Staff "
 PM = "configurator-staff-pm@example.com"
@@ -146,6 +146,17 @@ class TestConfiguratorStaff(FrappeTestCase):
 		loaded = staff.get_for_record("Implementation", self.implementation)
 		self.assertEqual((loaded["source"], loaded["configuration"]), ("staff", doc.name))
 		self.assertEqual(loaded["answers"]["answers"]["wish"], "Fewer spreadsheets")
+
+	def test_number_of_users_is_saved_loaded_and_kept_in_a_revision(self):
+		frappe.set_user(PM)
+		name = staff.save_for_record("Implementation", self.implementation, _payload([], number_of_users=12))["configuration"]
+		self.assertEqual(staff.get_for_record("Implementation", self.implementation)["answers"]["number_of_users"], 12)
+		doc = frappe.get_doc("Implementation Configuration", name)
+		revision = revisions.make_revision(doc, "Saved by hand")
+		staff.save_for_record("Implementation", self.implementation, _payload([], number_of_users=0))
+		self.assertIsNone(staff.get_for_record("Implementation", self.implementation)["answers"]["number_of_users"])
+		doc.reload()
+		self.assertEqual(revisions.as_configuration(doc, revision).number_of_users, 12)
 
 	def test_staff_may_keep_modules_not_offered_to_visitors(self):
 		frappe.set_user(PM)

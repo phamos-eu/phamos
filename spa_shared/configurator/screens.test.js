@@ -54,6 +54,15 @@ describe("hosting and support (#2378)", () => {
 	})
 })
 
+describe("number of users (#2569)", () => {
+	it("is the first question of stage D, with and without hosting Items", () => {
+		for (const hosting of [[], [{ name: "h" }]]) {
+			const first = buildScreens(__, { hosting, sla: [], apps: [] }).find((s) => s.stage === "D")
+			expect(first).toMatchObject({ id: "number_of_users", key: "number_of_users", type: "number", min: 1, max: 100000 })
+		}
+	})
+})
+
 describe("apps screen (#2377)", () => {
 	it("stays without catalog apps, for the apps a visitor types in", () => {
 		expect(buildScreens(__, { apps: [] }).map((s) => s.id)).toContain("apps")

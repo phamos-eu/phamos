@@ -134,6 +134,7 @@ const parts = computed(() => {
 		{
 			stage: "D",
 			rows: [
+				row(__("Number of users"), a.number_of_users),
 				row(__("Hosting"), operationValue("hosting", "hosting")),
 				row(__("Support"), operationValue("sla", "sla")),
 				row(__("Data to take over"), inner.migration && optionLabel("migration", inner.migration)),

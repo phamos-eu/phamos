@@ -37,6 +37,7 @@ function filled() {
 	const answers = emptyAnswers()
 	answers.main_interest = "ERPNext"
 	answers.used_erpnext_before = "No"
+	answers.number_of_users = 37
 	toggleModule(answers, "Sales")
 	setDepth(answers, "Accounting", 8)
 	answers.modules[0].comments = "Quotes and orders"
@@ -104,6 +105,13 @@ describe("download and re-upload", () => {
 		expect(back.sla).toBe("Gold")
 	})
 
+	it("loads a file from before the number of users (#2569), and keeps only numbers that can be", () => {
+		const read = (answers) => readFile(JSON.stringify({ schema: 1, answers }), OFFERED).answers.number_of_users
+		expect(read({ main_interest: "ERPNext" })).toBe(null)
+		for (const value of [0, -4, "", null, 100001]) expect(read({ number_of_users: value })).toBe(null)
+		expect(read({ number_of_users: "25" })).toBe(25)
+	})
+
 	it("cleans values the doctype would refuse", () => {
 		const content = JSON.stringify({
 			schema: 1,
@@ -112,6 +120,7 @@ describe("download and re-upload", () => {
 				modules: [{ module: "Sales", target_level: 9, felt_depth: 42 }, { module: "Sales", target_level: 2 }, { module: "Accounting" }],
 				priority_order: "time,time",
 				planned_hours_per_week: "lots",
+				number_of_users: "many",
 				start_date: "tomorrow",
 				hacked: true,
 			},
@@ -125,6 +134,7 @@ describe("download and re-upload", () => {
 		])
 		expect(answers.priority_order).toBe("")
 		expect(answers.planned_hours_per_week).toBe(null)
+		expect(answers.number_of_users).toBe(null)
 		expect(answers.start_date).toBe("")
 		expect(answers).not.toHaveProperty("hacked")
 	})
