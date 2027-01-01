@@ -9,6 +9,7 @@ unchanged; the personal scope lives in department_cockpit (scope="personal").
 
 import frappe
 
+from phamos.access import only_for_desk_users
 from phamos.api import department_cockpit as dc
 from phamos.api import personal_todos
 from phamos.api import personal_todo_dashboard
@@ -632,12 +633,14 @@ def get_timer_options():
 
 @frappe.whitelist()
 def search_timer_projects(txt=""):
+	only_for_desk_users()
 	return personal_timer.search_timer_projects(txt)
 
 
 @frappe.whitelist()
 def get_timer_project_info(project):
 	"""Task rule, open tasks and default billable share of a project."""
+	only_for_desk_users()
 	return personal_timer.get_timer_project_info(project)
 
 

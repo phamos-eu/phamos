@@ -5408,3 +5408,8 @@ This runs in the background for up to 4 hours. Newsletters and other long jobs m
 This runs in the background for up to 1 hour. Newsletters and other long jobs may have to wait until it is done.,"Das läuft bis zu 1 Stunde im Hintergrund. Newsletter und andere lange Jobs müssen eventuell warten, bis es fertig ist."
 Save GitLab Settings first: this uses the saved values.,Speichern Sie zuerst die GitLab Settings: Es werden die gespeicherten Werte verwendet.
 (not set),(nicht eingetragen)
+Filter by Timesheet fields,Nach Feldern der Zeiterfassung filtern
+"Filtered by Timesheet fields: the hours are added up from the Timesheets you may read. Prediction and capacity are hidden, because they are not kept per Timesheet.","Nach Feldern der Zeiterfassung gefiltert: Die Stunden sind aus den Zeiterfassungen summiert, die Sie lesen dürfen. Prognose und Kapazität sind ausgeblendet, weil sie nicht je Zeiterfassung vorliegen."
+No hours match the filter.,Keine Stunden passen zum Filter.
+You cannot filter Timesheets by {0}.,Sie können Zeiterfassungen nicht nach {0} filtern.
+"Filters must be a list of [doctype, field, condition, value] rows.","Filter müssen eine Liste von Zeilen der Form [DocType, Feld, Bedingung, Wert] sein."

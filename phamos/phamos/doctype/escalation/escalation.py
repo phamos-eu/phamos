@@ -63,6 +63,7 @@ class Escalation(Document):
 
 @frappe.whitelist()
 def get_status_before_date(implementation, open_date):
+	frappe.has_permission("Escalation", "read", throw=True)
 	return _get_snapshot(implementation, open_date)
 
 
