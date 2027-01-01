@@ -5681,3 +5681,33 @@ Each chapter is worked through its GitLab milestones. Here you see how many of t
 "A milestone belongs to one chapter. Its issues are opened, moved and closed in GitLab; this page only shows them.","Ein Meilenstein gehört zu einem Kapitel. Seine Issues werden in GitLab angelegt, verschoben und geschlossen; diese Seite zeigt sie nur an."
 "Milestones of the implementation's GitLab projects that no chapter lists are at the end, under ""Not in a chapter"".","Meilensteine aus den GitLab-Projekten der Implementierung, die in keinem Kapitel stehen, finden Sie am Ende unter „In keinem Kapitel“."
 Confidential in GitLab. The Implementation Cockpit neither shows nor counts these issues for customers.,In GitLab vertraulich. Das Implementation Cockpit zeigt und zählt diese Issues für Kunden nicht.
+Order of chapters,Reihenfolge der Kapitel
+Order of milestones: {0},Reihenfolge der Meilensteine: {0}
+Order chapters,Kapitel ordnen
+Order milestones,Meilensteine ordnen
+Save order,Reihenfolge speichern
+Propose order,Reihenfolge vorschlagen
+Move up: {0},Nach oben: {0}
+Move down: {0},Nach unten: {0}
+Required: the customer reads it before confirming.,"Erforderlich: Der Kunde liest sie, bevor er bestätigt."
+Saved. The customer is asked to confirm it.,Gespeichert. Der Kunde wird um Bestätigung gebeten.
+Saved.,Gespeichert.
+Could not save the order,Die Reihenfolge konnte nicht gespeichert werden
+A new order is proposed,Eine neue Reihenfolge ist vorgeschlagen
+"Order set on {0}, awaiting the customer","Reihenfolge vom {0}, wartet auf den Kunden"
+"Order set on {0}, disputed","Reihenfolge vom {0}, widersprochen"
+Order set on {0},Reihenfolge vom {0}
+Follows from,Folgt aus
+Follows From,Folgt aus
+Follows from (optional),Folgt aus (optional)
+For new dates: the change of the order they follow from.,"Bei neuen Terminen: die Änderung der Reihenfolge, aus der sie folgen."
+Only the milestones of an open chapter are ranked.,Nur die Meilensteine eines offenen Kapitels werden geordnet.
+Only chapters and milestones are ranked here.,Hier werden nur Kapitel und Meilensteine geordnet.
+The list has changed in the meantime. Reload the page and set the order again.,Die Liste hat sich inzwischen geändert. Laden Sie die Seite neu und legen Sie die Reihenfolge noch einmal fest.
+Replaced by a newer order before the customer confirmed it.,"Durch eine neuere Reihenfolge ersetzt, bevor der Kunde sie bestätigt hat."
+The order has not changed.,Die Reihenfolge ist unverändert.
+New dates can follow from a change of the order in this implementation only.,Neue Termine können nur aus einer Änderung der Reihenfolge in dieser Implementierung folgen.
+Rank,Reihenfolge
+"When two need the same people in a week, the higher one gets them first. Both can run in parallel, and no dates move.","Brauchen zwei in einer Woche dieselben Personen, hat das höhere Vorrang. Beide können parallel laufen, und Termine verschieben sich nicht."
+"If a lower place means a chapter misses its target date, propose a new date on the Roadmap. Earlier orders are on the Decisions page.","Verpasst ein Kapitel durch einen niedrigeren Platz seinen Zieltermin, schlagen Sie auf der Roadmap einen neuen Termin vor. Frühere Reihenfolgen finden Sie auf der Seite „Entscheidungen“."
+Decided in meeting (optional),Entschieden im Meeting (optional)

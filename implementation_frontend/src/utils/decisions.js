@@ -95,10 +95,13 @@ export function targetName(change) {
 	return change?.target?.label || change?.target?.name || ""
 }
 
-/** Where the changed record lives in the cockpit: a chapter on the Roadmap, a feature in its panel. */
+/** Where the changed record lives in the cockpit: a chapter on the Roadmap, a feature in its panel,
+ * an order on the Milestones page. */
 export function targetRoute(change, implementation) {
 	const { doctype, name } = change?.target || {}
 	const params = { implementation }
+	// an order of chapters or milestones (#2552)
+	if (change?.change_type === "Rank" && doctype !== "Implementation Release") return { name: "Milestones", params }
 	if (doctype === "Implementation Chapter" && name) return { name: "Roadmap", params, query: { chapter: name } }
 	if (doctype === "Implementation Feature" && name) return { name: "FeatureDetail", params: { ...params, feature: name } }
 	if (doctype === "Implementation Release") return { name: "Features", params }
@@ -123,4 +126,9 @@ export function doneMessage(action, status, translate = (text) => text) {
 		confirm: translate("Confirmed."),
 		dispute: translate("Disputed. It goes on the next meeting's agenda."),
 	}[action]
+}
+
+/** Whether a change is an order of chapters or milestones (#2552) that was applied. */
+export function isOrderInForce(change) {
+	return change.change_type === "Rank" && change.target.doctype !== "Implementation Release" && Boolean(change.applied_on)
 }
