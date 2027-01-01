@@ -5890,3 +5890,9 @@ Sessions per stage,Sitzungen je Abschnitt
 Started but not finished,"Begonnen, nicht beendet"
 {0} of {1} sessions finished this stage,{0} von {1} Sitzungen haben diesen Abschnitt beendet
 All languages,Alle Sprachen
+As many as in the {0} days before,Genauso viele wie in den {0} Tagen davor
+{0} more than in the {1} days before,{0} mehr als in den {1} Tagen davor
+{0} fewer than in the {1} days before,{0} weniger als in den {1} Tagen davor
+In the {0} days before: {1} of {2} at this stage,In den {0} Tagen davor: {1} von {2} in diesem Abschnitt
+{0}: {1} of {2},{0}: {1} von {2}
+No comparison with the {0} days before: the step log starts on {1}.,Kein Vergleich mit den {0} Tagen davor: Das Schrittprotokoll beginnt am {1}.

@@ -48,14 +48,19 @@
 				</div>
 
 				<div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
-					<StatCard :label="__('Sessions')" :value="data.sessions" />
-					<StatCard :label="__('Sent to phamos')" :value="data.sent" />
-					<StatCard
-						:label="__('Most sessions end in')"
-						:value="data.biggest_loss ? data.biggest_loss.stage : '—'"
-						:hint="data.biggest_loss ? __('{0} of {1} sessions went no further', [data.biggest_loss.lost, data.biggest_loss.started]) : ''"
-					/>
+					<StatCard v-for="card in cards" :key="card.key" :label="card.label" :value="card.value" :hint="card.hint">
+						<div v-if="card.comparison" class="mt-2 text-sm font-medium" :class="toneClass(card.tone)">{{ card.comparison }}</div>
+						<dl v-if="data.earlier.length" class="mt-3 space-y-1 border-t border-outline-gray-1 pt-2 text-xs text-ink-gray-6">
+							<div v-for="(range, index) in data.earlier" :key="range.from_date" class="flex justify-between gap-3">
+								<dt>{{ createdRangeLabel(range.from_date, range.to_date) }}</dt>
+								<dd class="text-right tabular-nums text-ink-gray-8">{{ card.earlier[index] }}</dd>
+							</div>
+						</dl>
+					</StatCard>
 				</div>
+				<p v-if="!data.earlier.length && data.log_start" class="text-sm text-ink-gray-5">
+					{{ __("No comparison with the {0} days before: the step log starts on {1}.", [data.days, formatDate(data.log_start)]) }}
+				</p>
 
 				<section class="rounded-lg border border-outline-gray-2 bg-surface-white p-5">
 					<div class="mb-4 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
@@ -127,6 +132,7 @@ import { call, FeatherIcon } from "frappe-ui"
 import StatCard from "@spa/components/dashboard/StatCard.vue"
 import { formatDate, formatDurationShort } from "@spa/utils/datetime"
 import { __ } from "@spa/utils/i18n.js"
+import { createdRangeLabel } from "@spa/utils/leadFilters.js"
 
 // One hue: the lighter part is the same sessions, only not finished.
 const BAR_COLOR = "var(--ink-blue-3)"
@@ -189,6 +195,50 @@ const reportUrl = computed(() => {
 	if (filters.value.language) params.set("language", filters.value.language)
 	if (filters.value.staff) params.set("include_staff", "1")
 	return `/app/query-report/Configurator%20Funnel?${params}`
+})
+
+// Below this many sessions a percentage misleads: one visitor more could read as +50%.
+const PERCENT_FROM = 10
+
+/** "7 more than in the 30 days before (+18%)" */
+function comparisonText(compared, before) {
+	if (compared.delta == null) return ""
+	const amount = Math.abs(compared.delta)
+	if (!amount) return __("As many as in the {0} days before", [data.value.days])
+	const percent = before >= PERCENT_FROM ? ` (${compared.percent > 0 ? "+" : ""}${compared.percent}%)` : ""
+	const text = compared.delta > 0 ? __("{0} more than in the {1} days before", [amount, data.value.days]) : __("{0} fewer than in the {1} days before", [amount, data.value.days])
+	return text + percent
+}
+
+function toneClass(tone) {
+	if (tone === "above") return "text-ink-green-3"
+	if (tone === "below") return "text-ink-red-3"
+	return "text-ink-gray-6"
+}
+
+const cards = computed(() => {
+	const d = data.value
+	const counted = (key, label) => ({
+		key,
+		label,
+		value: d[key],
+		comparison: comparisonText(d.compared[key], d.earlier[0]?.[key]),
+		tone: d.compared[key].tone,
+		earlier: d.earlier.map((range) => range[key]),
+	})
+	const { biggest_loss: worst, biggest_loss_before: before } = d
+	return [
+		counted("sessions", __("Sessions")),
+		counted("sent", __("Sent to phamos")),
+		{
+			key: "biggest_loss",
+			label: __("Most sessions end in"),
+			value: worst ? worst.stage : "—",
+			hint: worst ? __("{0} of {1} sessions went no further", [worst.lost, worst.started]) : "",
+			comparison: before ? __("In the {0} days before: {1} of {2} at this stage", [d.days, before.lost, before.started]) : "",
+			earlier: d.earlier.map(({ biggest_loss: w }) => (w ? __("{0}: {1} of {2}", [w.stage, w.lost, w.started]) : "—")),
+		},
+	]
 })
 
 const mostStarted = computed(() => Math.max(1, ...(data.value?.stages || []).map((row) => row.started)))

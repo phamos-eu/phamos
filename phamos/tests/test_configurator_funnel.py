@@ -135,17 +135,43 @@ class TestConfiguratorFunnel(FrappeTestCase):
 	def test_the_sales_cockpit_shows_the_figures_of_the_report(self):
 		self._session(("A", "Continued", 10), ("B", "Left the Page", 5))
 		self._session(("A", "Continued", 20), ("B", "Left the Page", 5), language="en")
-		self._session(("A", "Continued", 30), ("B", "Continued", 60), ("H", "Sent", 80), day=add_days(nowdate(), -30))
+		self._session(("A", "Continued", 30), ("B", "Continued", 60), ("H", "Sent", 80), day=add_days(nowdate(), -29))
 		self._session(("A", "Left the Page", 1), user=_user(SALES, ["Sales User"]))
 		for filters in ({}, {"language": "en"}, {"include_staff": 1}):
 			out = self._cockpit(user=_user(SALES, ["Sales User"]), days=30, **filters)
-			*stages, sent = self._report(from_date=add_days(nowdate(), -30), **filters)["result"]
+			*stages, sent = self._report(from_date=add_days(nowdate(), -29), **filters)["result"]
 			self.assertEqual(out["stages"], stages, filters)
 			self.assertEqual(out["sent"], sent["finished"], filters)
 		out = self._cockpit(days="30")
 		self.assertEqual((out["sessions"], out["sent"]), (3, 1))
 		self.assertEqual(out["biggest_loss"], {"stage": "Modules", "lost": 2, "started": 3})
 		self.assertEqual(self._cockpit(days=7)["sessions"], 2)
+
+	def test_the_sales_cockpit_compares_with_the_ranges_before(self):
+		day = lambda back: add_days(nowdate(), -back)
+		for back in (0, 6):
+			self._session(("A", "Continued", 10), ("B", "Left the Page", 5), day=day(back))
+		for back in (7, 8, 9, 13):
+			self._session(("A", "Continued", 10), ("B", "Left the Page", 5), day=day(back))
+		self._session(("A", "Left the Page", 10), day=day(13))
+		self._session(("H", "Sent", 10), day=day(20))
+		out = self._cockpit(days=7)
+		self.assertEqual((out["sessions"], [r["sessions"] for r in out["earlier"]]), (2, [5, 1]), "no gap, no overlap")
+		self.assertEqual([r["sent"] for r in out["earlier"]], [0, 1])
+		self.assertEqual((str(out["earlier"][0]["from_date"]), str(out["earlier"][0]["to_date"])), (day(13), day(7)))
+		self.assertEqual((out["compared"]["sessions"]["delta"], out["compared"]["sessions"]["tone"]), (-3, "below"))
+		self.assertEqual(out["biggest_loss"], {"stage": "Modules", "lost": 2, "started": 2})
+		self.assertEqual(out["biggest_loss_before"], {"stage": "Modules", "lost": 4, "started": 4})
+
+	def test_a_range_the_log_does_not_cover_is_not_compared(self):
+		self._session(("A", "Continued", 10))
+		self._session(("A", "Continued", 10), day=add_days(nowdate(), -12), language="en")
+		out = self._cockpit(days=7)
+		self.assertEqual((out["earlier"], out["compared"]["sessions"]["delta"]), ([], None))
+		self._session(("A", "Continued", 10), day=add_days(nowdate(), -13), language="en")
+		out = self._cockpit(days=7, language="de")
+		self.assertEqual([r["sessions"] for r in out["earlier"]], [0], "covered, only nobody came in this language")
+		self.assertIsNone(out["biggest_loss_before"]["lost"] or None)
 
 	def test_the_sales_cockpit_without_visits(self):
 		out = self._cockpit()
