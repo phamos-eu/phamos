@@ -5687,8 +5687,6 @@ Order chapters,Kapitel ordnen
 Order milestones,Meilensteine ordnen
 Save order,Reihenfolge speichern
 Propose order,Reihenfolge vorschlagen
-The order says what comes first when work competes. It moves no dates.,"Die Reihenfolge legt fest, was Vorrang hat, wenn Arbeiten konkurrieren. Termine verschiebt sie nicht."
-The order of chapters and milestones says what comes first when work competes. It moves no dates; earlier orders are on the Decisions page.,"Die Reihenfolge der Kapitel und Meilensteine legt fest, was Vorrang hat, wenn Arbeiten konkurrieren. Termine verschiebt sie nicht; frühere Reihenfolgen finden Sie auf der Seite „Entscheidungen“."
 Move up: {0},Nach oben: {0}
 Move down: {0},Nach unten: {0}
 Required: the customer reads it before confirming.,"Erforderlich: Der Kunde liest sie, bevor er bestätigt."
@@ -5710,3 +5708,6 @@ Replaced by a newer order before the customer confirmed it.,"Durch eine neuere R
 The order has not changed.,Die Reihenfolge ist unverändert.
 New dates can follow from a change of the order in this implementation only.,Neue Termine können nur aus einer Änderung der Reihenfolge in dieser Implementierung folgen.
 Rank,Reihenfolge
+"When two need the same people in a week, the higher one gets them first. Both can run in parallel, and no dates move.","Brauchen zwei in einer Woche dieselben Personen, hat das höhere Vorrang. Beide können parallel laufen, und Termine verschieben sich nicht."
+"If a lower place means a chapter misses its target date, propose a new date on the Roadmap. Earlier orders are on the Decisions page.","Verpasst ein Kapitel durch einen niedrigeren Platz seinen Zieltermin, schlagen Sie auf der Roadmap einen neuen Termin vor. Frühere Reihenfolgen finden Sie auf der Seite „Entscheidungen“."
+Decided in meeting (optional),Entschieden im Meeting (optional)

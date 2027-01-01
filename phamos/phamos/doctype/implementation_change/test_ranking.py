@@ -20,7 +20,7 @@ from phamos.phamos.doctype.implementation_change.test_implementation_change impo
 	OUTSIDER_USER,
 	_website_user,
 )
-from phamos.phamos.doctype.stakeholder_meeting.test_stakeholder_meeting import make_implementation
+from phamos.phamos.doctype.stakeholder_meeting.test_stakeholder_meeting import make_implementation, make_meeting
 from phamos.tests.test_implementation_cockpit_milestones import make_milestone, make_project, put_on, titles
 from phamos.tests.test_implementation_cockpit_roadmap import make_chapter
 
@@ -157,6 +157,17 @@ class TestRanking(FrappeTestCase):
 		):
 			with self.assertRaises(frappe.ValidationError):
 				propose_change(*args, change_type, values, target_name=self.b, reason="x", follows_from=cause)
+
+	def test_an_order_can_name_its_meeting(self):
+		meeting = make_meeting(self.implementation).name
+		self.assertEqual([m["name"] for m in get_milestones(self.implementation)["meetings"]], [meeting])
+		order = (self.implementation, "Implementation", self.implementation, [self.c, self.a, self.b, self.draft], "x")
+		elsewhere = make_meeting(make_implementation().name).name
+		self.assertRaises(frappe.ValidationError, save_ranking, *order, stakeholder_meeting=elsewhere)
+		save_ranking(*order, stakeholder_meeting=meeting)
+		self.assertEqual(frappe.db.get_value("Implementation Change", self.orders()[0].name, "stakeholder_meeting"), meeting)
+		frappe.set_user(CUSTOMER_USER)
+		self.assertEqual(get_milestones(self.implementation)["meetings"], [])
 
 	def test_refused(self):
 		for ranking in ([self.a, self.b], [self.a] * 4, "x", [self.a, self.b, self.c, 1]):

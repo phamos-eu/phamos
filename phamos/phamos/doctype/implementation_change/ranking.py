@@ -153,11 +153,12 @@ def settle_replaced(target_doctype, target_name):
 
 
 @frappe.whitelist()
-def save_ranking(implementation, target_doctype, target_name, ranking, reason):
+def save_ranking(implementation, target_doctype, target_name, ranking, reason, stakeholder_meeting=None):
 	"""A new order of chapters (target: the Implementation) or of a chapter's milestones.
 
 	From phamos it applies at once and waits for the customer's confirmation, unless nothing the
 	customer sees has moved. From a customer it is a proposal. Returns the change's status.
+	`stakeholder_meeting`: where phamos and the customer talked about it, kept with the change.
 	"""
 	from phamos.phamos.doctype.implementation_change.implementation_change import (
 		AWAITING,
@@ -207,6 +208,11 @@ def save_ranking(implementation, target_doctype, target_name, ranking, reason):
 		},
 	):
 		frappe.throw(_("A proposal for this is open: agree, reject or withdraw it first."))
+	if (
+		stakeholder_meeting
+		and frappe.db.get_value("Stakeholder Meeting", stakeholder_meeting, "implementation") != implementation
+	):
+		frappe.throw(_("The meeting belongs to another implementation."))
 	settle_replaced(target_doctype, target_name)
 	customer_sees_it = seen != seen_by_customer(implementation, target_doctype, target_name, ranking)
 	return _insert_change(
@@ -220,6 +226,7 @@ def save_ranking(implementation, target_doctype, target_name, ranking, reason):
 		agreed_by_phamos=frappe.session.user,
 		applied_on=now_datetime(),
 		reason=reason.strip(),
+		stakeholder_meeting=stakeholder_meeting,
 	).status
 
 

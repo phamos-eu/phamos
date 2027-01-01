@@ -15,7 +15,7 @@
 	>
 		<template #body-content>
 			<div class="flex flex-col gap-3">
-				<p class="text-sm text-ink-gray-7">{{ __("The order says what comes first when work competes. It moves no dates.") }}</p>
+				<p class="text-sm text-ink-gray-7">{{ __("When two need the same people in a week, the higher one gets them first. Both can run in parallel, and no dates move.") }}</p>
 				<ol ref="list" class="flex max-h-[45vh] flex-col overflow-y-auto rounded-lg border border-outline-gray-2">
 					<li v-for="(item, index) in order" :key="item.name" class="flex items-center gap-2 border-b border-outline-gray-1 px-3 py-1.5 text-sm last:border-b-0">
 						<span class="w-6 shrink-0 text-right tabular-nums text-ink-gray-5">{{ index + 1 }}</span>
@@ -33,6 +33,7 @@
 					@keydown.meta.enter.prevent="submit"
 					@keydown.ctrl.enter.prevent="submit"
 				/>
+				<FormControl v-if="meetingOptions.length > 1" v-model="meeting" type="select" :label="__('Decided in meeting (optional)')" :options="meetingOptions" />
 				<ErrorMessage :message="error" />
 			</div>
 		</template>
@@ -57,11 +58,15 @@ const props = defineProps({
 	/** [{ name, title }] in the current order */
 	items: { type: Array, required: true },
 	isInternal: { type: Boolean, default: false },
+	/** phamos only: the implementation's latest Stakeholder Meetings, [{ name, label }] */
+	meetings: { type: Array, default: () => [] },
 })
 const emit = defineEmits(["update:modelValue", "saved"])
 
 const order = ref([])
 const reason = ref("")
+const meeting = ref("")
+const meetingOptions = computed(() => [{ label: "—", value: "" }, ...props.meetings.map((m) => ({ label: m.label, value: m.name }))])
 const saving = ref(false)
 const error = ref("")
 const list = ref(null)
@@ -73,6 +78,7 @@ watch(
 		if (!open) return
 		order.value = [...props.items]
 		reason.value = ""
+		meeting.value = ""
 		error.value = ""
 	},
 	{ immediate: true }
@@ -107,6 +113,7 @@ async function submit() {
 			target_name: props.targetName,
 			ranking: JSON.stringify(order.value.map((item) => item.name)),
 			reason: reason.value.trim(),
+			...(meeting.value ? { stakeholder_meeting: meeting.value } : {}),
 		})
 		notifySuccess(
 			{

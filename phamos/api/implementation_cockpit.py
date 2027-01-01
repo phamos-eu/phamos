@@ -20,7 +20,7 @@ import frappe
 from frappe import _
 from frappe.query_builder import Order
 from frappe.query_builder.functions import Count, Sum
-from frappe.utils import add_days, add_months, cint, flt, getdate, now_datetime, today
+from frappe.utils import add_days, add_months, cint, flt, formatdate, getdate, now_datetime, today
 from frappe.utils.html_utils import sanitize_html
 
 from phamos.api.issue_common import update_status
@@ -1543,6 +1543,19 @@ def get_milestones(implementation):
 	return {
 		"side": side_of(implementation),
 		"order": order_info("Implementation", implementation),
+		# for phamos to name the meeting an order was decided in; get_list: only what they may read
+		"meetings": [
+			{"name": m.name, "label": f"{_(m.meeting_type)}, {formatdate(m.meeting_date)}"}
+			for m in frappe.get_list(
+				"Stakeholder Meeting",
+				filters={"implementation": implementation, "docstatus": ["<", 2]},
+				fields=["name", "meeting_type", "meeting_date"],
+				order_by="meeting_date desc",
+				limit=10,
+			)
+		]
+		if internal and frappe.has_permission("Stakeholder Meeting", "read")
+		else [],
 		"chapters": shown,
 		"others": others,
 		"projects": frappe.get_all(

@@ -70,7 +70,7 @@
 			</div>
 		</div>
 
-		<RankDialog v-if="ranking" v-model="rankOpen" v-bind="ranking" :implementation="implementation" :is-internal="scope.isInternal" @saved="load" />
+		<RankDialog v-if="ranking" v-model="rankOpen" v-bind="ranking" :implementation="implementation" :is-internal="scope.isInternal" :meetings="data?.meetings" @saved="load" />
 	</div>
 </template>
 
@@ -121,10 +121,11 @@ function rankMilestones(chapter) {
 }
 
 const note = {
-	summary: __("Each chapter is worked through its GitLab milestones. Here you see how many of their issues are open and closed."),
+	summary: __("When two need the same people in a week, the higher one gets them first. Both can run in parallel, and no dates move."),
 	details: [
+		__("Each chapter is worked through its GitLab milestones. Here you see how many of their issues are open and closed."),
 		__("A milestone belongs to one chapter. Its issues are opened, moved and closed in GitLab; this page only shows them."),
-		__("The order of chapters and milestones says what comes first when work competes. It moves no dates; earlier orders are on the Decisions page."),
+		__("If a lower place means a chapter misses its target date, propose a new date on the Roadmap. Earlier orders are on the Decisions page."),
 		__("Milestones of the implementation's GitLab projects that no chapter lists are at the end, under \"Not in a chapter\"."),
 	],
 }
