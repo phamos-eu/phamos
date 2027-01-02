@@ -44,6 +44,7 @@ import { focus, loadFocus } from "./focusStore.js"
 import { checkin, loadCheckin } from "./checkinStore.js"
 import { hasContracts, loadMyContracts } from "./contractStore.js"
 import { hasLeaveAccess, loadMyLeave } from "./leaveStore.js"
+import { hasEstimates, loadEstimates } from "./estimatesStore.js"
 import { hasReceiptAccess, loadMyReceipts } from "./receiptsStore.js"
 import { hasChat, loadChat } from "./chatStore.js"
 import CheckinButton from "./components/CheckinButton.vue"
@@ -113,6 +114,7 @@ onMounted(() => {
 	loadMyContracts()
 	loadMyLeave()
 	loadMyReceipts()
+	loadEstimates()
 	loadChat()
 	loadTimer()
 	document.addEventListener("visibilitychange", onVisible)
@@ -133,6 +135,8 @@ const CONTRACT_ITEM = { name: "MyContract", label: "My Contract", icon: "file-te
 const LEAVE_ITEM = { name: "MyLeave", label: "My Leave", icon: "umbrella", match: ["MyLeave", "MyLeaveDetail"] }
 // My Accounting Receipts (#2297) appear once switched on in Cockpit Settings, for users with an Employee.
 const RECEIPT_ITEM = { name: "MyReceipts", label: "Accounting Receipt", icon: "file", match: ["MyReceipts", "MyReceiptDetail"] }
+// Estimating past projects (#2571) appears while estimates are switched on, for users with an Employee.
+const ESTIMATE_ITEM = { name: "Estimates", label: "Estimating", icon: "target", match: ["Estimates"] }
 // Chat (#2473) appears once a channel is linked in Cockpit Settings; first, as in the other cockpits.
 const CHAT_ITEM = { name: "Chat", label: "Chat", icon: "message-circle", match: ["Chat"] }
 const navItems = computed(() => {
@@ -141,6 +145,7 @@ const navItems = computed(() => {
 	if (hasLeaveAccess()) items.push(LEAVE_ITEM)
 	if (hasReceiptAccess()) items.push(RECEIPT_ITEM)
 	if (hasContracts()) items.push(CONTRACT_ITEM)
+	if (hasEstimates()) items.push(ESTIMATE_ITEM)
 	if (hasChat.value) items.unshift(CHAT_ITEM)
 	return items.map(translateItem)
 })
@@ -211,6 +216,7 @@ const BASE_ITEMS = [
 // Section and page, so the title says where you are without looking at the sidebar.
 const PAGE_TITLES = {
 	TodosFocus: ["Focus"],
+	Estimates: ["Estimating"],
 	Todos: ["My ToDos", "Dashboard"],
 	TodosPlan: ["My ToDos", "My Day"],
 	TodosList: ["My ToDos", "List"],

@@ -873,6 +873,8 @@ scheduler_events = {
         # The calendars of teams and departments follow their members (#2482)
         "phamos.api.calendar_access.update_member_shares",
         "phamos.api.calendar_access.delete_old_requests",
+        # Estimates (#2571): the next past project for the company, while the switch is on
+        "phamos.configurator.estimate_rounds.daily",
     ],
     "weekly": [
         # Personal Cockpit: checklists left behind by ToDos deleted without hooks (#1554)
