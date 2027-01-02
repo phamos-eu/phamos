@@ -75,19 +75,20 @@ class TestRanking(FrappeTestCase):
 		)
 
 		frappe.set_user(CUSTOMER_USER)
-		self.assertEqual(self.chapters(), ["C", "A", "B"])
+		self.assertEqual(self.chapters(), ["C", "A", "B", "Draft"])
 		changes = get_changes(self.implementation)
 		self.assertEqual(changes["waiting_count"], 1)
 		row = changes["changes"][0]
-		self.assertEqual([(v["label"], v["old"], v["new"]) for v in row["values"]], [("C", 3, 1), ("A", 1, 2), ("B", 2, 3)])
-		# a Draft chapter's title reaches the customer nowhere
-		self.assertNotIn(self.draft, frappe.as_json(changes))
+		self.assertEqual([(v["label"], v["old"], v["new"]) for v in row["values"]], [("C", 4, 1), ("A", 1, 2), ("B", 2, 3), ("Draft", 3, 4)])
 		confirm_change(row["name"])
 		self.assertEqual(self.orders()[0].status, "Applied")
-		self.assertEqual(self.chapters(), ["C", "A", "B"])
+		self.assertEqual(self.chapters(), ["C", "A", "B", "Draft"])
 
 	def test_an_order_that_moves_nothing_the_customer_sees_asks_nobody(self):
-		self.assertEqual(self.rank(self.draft, self.a, self.b, self.c, reason="Secret plan"), "Applied")
+		project = make_project(self.implementation)
+		one, other, more = make_milestone(project, "One"), *(make_milestone(make_project(), t) for t in ("Internal", "More"))
+		put_on(self.a, one, other, more)
+		self.assertEqual(self.rank(one, more, other, target=self.a, reason="Secret plan"), "Applied")
 		frappe.set_user(CUSTOMER_USER)
 		self.assertEqual(get_changes(self.implementation)["changes"], [])
 		self.assertNotIn("Secret plan", frappe.as_json(get_milestones(self.implementation)))
@@ -103,16 +104,33 @@ class TestRanking(FrappeTestCase):
 		self.rank(self.c, self.a, self.b, self.draft)
 		frappe.set_user(CUSTOMER_USER)
 		dispute_change(self.orders()[0].name, "B is urgent")
-		self.assertEqual(self.chapters(), ["C", "A", "B"])
+		self.assertEqual(self.chapters(), ["C", "A", "B", "Draft"])
 		frappe.set_user("Administrator")
 		self.rank(self.b, self.c, self.a, self.draft)
 		self.assertEqual(self.orders(status="Disputed"), [])
 
-	def test_a_customer_proposes_and_the_draft_keeps_its_place(self):
+	def test_a_cancelled_chapter_leaves_the_orders_a_customer_sees(self):
+		self.rank(self.draft, self.a, self.b, self.c)
+		frappe.db.set_value("Implementation Chapter", self.draft, "status", "Cancelled")
 		frappe.set_user(CUSTOMER_USER)
-		self.assertRaises(frappe.ValidationError, self.rank, self.c, self.b, self.a, self.draft)
-		self.assertEqual(self.rank(self.c, self.b, self.a), "Proposed")
-		self.assertEqual(self.chapters(), ["A", "B", "C"])
+		self.assertNotIn(self.draft, frappe.as_json(get_changes(self.implementation)))
+
+	def test_what_a_customer_does_not_see_keeps_its_place(self):
+		project = make_project(self.implementation)
+		one, two, other = (make_milestone(p, t) for p, t in ((project, "One"), (project, "Two"), (make_project(), "Internal")))
+		put_on(self.a, one, other, two)
+		frappe.set_user(CUSTOMER_USER)
+		self.assertRaises(frappe.ValidationError, self.rank, two, other, one, target=self.a)
+		self.assertEqual(self.rank(two, one, target=self.a), "Proposed")
+		frappe.set_user("Administrator")
+		self.assertEqual(agree_change(self.orders()[0].name), "Applied")
+		self.assertEqual(order_of(self.implementation, "Implementation Chapter", self.a), [two, other, one])
+
+	def test_a_customer_proposes_an_order_with_drafts(self):
+		frappe.set_user(CUSTOMER_USER)
+		self.assertRaises(frappe.ValidationError, self.rank, self.c, self.b, self.a)
+		self.assertEqual(self.rank(self.c, self.b, self.draft, self.a), "Proposed")
+		self.assertEqual(self.chapters(), ["A", "B", "Draft", "C"])
 
 		frappe.set_user("Administrator")
 		# one open proposal at a time, also against a direct order

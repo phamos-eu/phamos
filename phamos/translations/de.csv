@@ -5119,6 +5119,7 @@ Both optional. Before the start it is planned; after the end it leaves the map a
 Planned and history,Geplant und Verlauf
 Nothing planned and nothing ended yet. Give an area or a space a start or end date in its dialog.,Noch nichts geplant und nichts beendet. Geben Sie einem Besprechungsbereich oder Bereich in seinem Dialog ein Start- oder Enddatum.
 Planned,Geplant
+Draft,Entwurf
 Reuse,Wiederverwenden
 Reuse at the free spot nearby,Am freien Platz in der Nähe wiederverwenden
 ended {0},beendet {0}
