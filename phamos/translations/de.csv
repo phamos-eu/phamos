@@ -5936,8 +5936,8 @@ Users of the System,Benutzer des Systems
 Empty: the number of users was not known.,Leer: Die Anzahl der Benutzer war nicht bekannt.
 What was chosen for data take-over or training. Empty: not answered.,Was bei Datenübernahme oder Schulung gewählt wurde. Leer: nicht beantwortet.
 How many integrations.,Wie viele Schnittstellen.
-Hours From,Stunden von
-Hours To,Stunden bis
+Optimistic,Optimistisch
+Conservative,Konservativ
 Booked hours.,Gebuchte Stunden.
 Estimates and Ranges,Schätzungen und Spannen
 Estimates Enabled,Schätzungen eingeschaltet
@@ -5964,12 +5964,12 @@ Estimates are open until {0}.,Schätzungen sind bis {0} möglich.
 "You see the range once you have estimated, or when the round is over.","Sie sehen die Spanne, sobald Sie geschätzt haben oder die Runde vorbei ist."
 The range is unclear: a module that others can hardly do without was not chosen.,"Die Spanne ist unklar: Ein Modul, ohne das andere kaum auskommen, wurde nicht gewählt."
 The total is incomplete: some lines have no range yet.,Die Summe ist unvollständig: Einige Zeilen haben noch keine Spanne.
-"Booked hours. Hours from and to are the middle of all estimates, so a single far-off estimate hardly moves them; it does move the average. A line needs the estimates of at least three people.","Gebuchte Stunden. Stunden von und bis sind die Mitte aller Schätzungen, eine einzelne stark abweichende Schätzung verschiebt sie kaum, den Durchschnitt schon. Eine Zeile braucht Schätzungen von mindestens drei Personen."
-Lowest Estimate,Niedrigste Schätzung
-Highest Estimate,Höchste Schätzung
+"Booked hours, from the estimates of at least three people. Optimistic and Conservative are the middle of all estimates, so a single far-off one hardly moves them; it does move their averages. Overall Average is the average of everybody's own middle. Average Low/High lies halfway between Lowest Optimistic and Highest Conservative, so a single far-off estimate moves it most.","Gebuchte Stunden, aus den Schätzungen von mindestens drei Personen. Optimistisch und Konservativ sind die Mitte aller Schätzungen, eine einzelne stark abweichende verschiebt sie kaum, ihre Durchschnitte schon. Durchschnitt gesamt ist der Durchschnitt aus der eigenen Mitte jeder Person. Durchschnitt Niedrig/Hoch liegt genau zwischen der niedrigsten optimistischen und der höchsten konservativen Schätzung, eine einzelne stark abweichende Schätzung verschiebt ihn am stärksten."
+Lowest Optimistic,Niedrigste optimistisch
+Highest Conservative,Höchste konservativ
 Save estimate,Schätzung speichern
 Your estimate is saved.,Ihre Schätzung ist gespeichert.
-"How many hours will we book for each line, from and to? Leave a line empty if you can't say. You can't change your estimate after saving.","Wie viele Stunden werden wir je Zeile buchen, von und bis? Lassen Sie eine Zeile leer, wenn Sie es nicht sagen können. Nach dem Speichern können Sie Ihre Schätzung nicht mehr ändern."
+"How many hours will we book for each line, optimistic and conservative? Leave a line empty if you can't say. You can't change your estimate after saving.","Wie viele Stunden werden wir je Zeile buchen, optimistisch und konservativ geschätzt? Lassen Sie eine Zeile leer, wenn Sie es nicht sagen können. Nach dem Speichern können Sie Ihre Schätzung nicht mehr ändern."
 Users of the system: {0},Benutzer des Systems: {0}
 Data take-over,Datenübernahme
 Open Points,Offene Punkte
@@ -6033,6 +6033,21 @@ This kind of data was changed in the meantime. Reload it and check it again.,Die
 No GitLab Project is linked to Implementation {0}. Ask a System Manager to link one.,Mit der Implementierung {0} ist kein GitLab-Projekt verknüpft. Bitten Sie einen System Manager darum.
 "Project path (e.g. phamos/phamos) or numeric ID, for the connection test and for test results. New GitLab issues go to the GitLab Project linked to the Issue's Implementation.","Projektpfad (z. B. phamos/phamos) oder numerische ID, für den Verbindungstest und für Testergebnisse. Neue GitLab-Issues kommen in das GitLab-Projekt, das mit der Implementierung der Anfrage verknüpft ist."
 At most {0} months at a time.,Höchstens {0} Monate auf einmal.
+Estimates by Module,Schätzungen nach Modul
+All estimates by module,Alle Schätzungen nach Modul
+Not known,Nicht bekannt
+Optimistic to conservative,Optimistisch bis konservativ
+Lowest to highest estimate,Niedrigste bis höchste Schätzung
+Average: {0},Ø {0}
+Overall Average,Durchschnitt gesamt
+Average Low/High,Durchschnitt Niedrig/Hoch
+Average Optimistic,Durchschnitt optimistisch
+Average Conservative,Durchschnitt konservativ
+Unit,Einheit
+Hours per integration,Stunden je Einbindung
+% of the module hours,% der Modulstunden
+Latest Estimate,Letzte Schätzung
+"Open rounds you haven't estimated in yet: {0}. Their estimates are left out here, so that they don't influence yours.","Offene Runden, in denen Sie noch nicht geschätzt haben: {0}. Deren Schätzungen fehlen hier, damit sie Ihre nicht beeinflussen."
 This mailing list no longer exists.,Diesen Verteiler gibt es nicht mehr.
 Confirm Your Email,E-Mail-Adresse bestätigen
 {0} has been successfully added to the Email Group.,{0} wurde in den Verteiler aufgenommen.

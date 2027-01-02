@@ -184,7 +184,8 @@ doctype_js = {
 	# configurator_answers.js: what the prospect answered in the configurator (#2561)
 	"Lead": ["public/js/lead.js", "public/js/configurator_answers.js"],
 	"Opportunity": "public/js/configurator_answers.js",
-	"Implementation Configuration": "public/js/configurator_answers.js",
+	# estimate_range_chart.js: the hour ranges as a chart, also in the report "Estimates by Module" (#2588)
+	"Implementation Configuration": ["public/js/configurator_answers.js", "public/js/estimate_range_chart.js"],
 	"Job Applicant": "public/js/job_applicant.js",
 	"Job Opening": "public/js/job_opening.js",
     "Timesheet":"public/js/timesheet.js",

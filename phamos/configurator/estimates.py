@@ -69,6 +69,17 @@ def is_open(name):
 		"configuration": ["is", "set"]}))
 
 
+def rounds_to_answer():
+	"""The open rounds the user hasn't estimated in yet: [name]. Their estimates must not lead the user."""
+	open_rounds = frappe.get_all(ROUND, filters={"status": "Open", "closes_on": [">", now_datetime()],
+		"configuration": ["is", "set"]}, pluck="name")
+	if not open_rounds:
+		return []
+	answered = frappe.get_all(ESTIMATE, filters={"round": ["in", open_rounds], "user": frappe.session.user},
+		pluck="round")
+	return [name for name in open_rounds if name not in answered]
+
+
 def _has_estimated(round_):
 	return bool(round_ and frappe.db.exists(ESTIMATE, {"round": round_.name, "user": frappe.session.user}))
 
