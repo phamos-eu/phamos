@@ -71,7 +71,7 @@
 		{%- endif %}
 		{#- Contact happens only through the key people's buttons; this is a plain link (e.g. open roles). -#}
 		{%- if profile.cta %}
-		<a class="wp-button wp-aside-cta" href="{{ profile.cta.url | e }}">{{ profile.cta.label | e }}</a>
+		<a class="wp-button wp-aside-cta" href="{{ profile.cta.url | e }}"{% if profile.cta.module %} data-wp-add-module="{{ profile.cta.module | e }}"{% endif %}>{{ profile.cta.label | e }}</a>
 		{%- endif %}
 	</aside>
 

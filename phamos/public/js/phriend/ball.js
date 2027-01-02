@@ -3,6 +3,8 @@
 // so it stays small: the capture and the report flow load on demand (flow.js).
 
 import { bubble_path, jitter, TAIL_H, TAIL_INSET, TAIL_LEAN } from "./bubble";
+import { overlaps, spot_beside } from "./park";
+import { keep_on_top, keep_page_open } from "./top_layer";
 import { HEIGHT, WIDTH, clamp_scale, is_zoom_wheel, parse_scale, wheel_scale } from "./size";
 import { escape_html, host_theme, storage_get, storage_set, watch_theme } from "./util";
 
@@ -84,7 +86,9 @@ const BASE_CSS = `
 	--ph-danger: #c62f2f; --ph-on-danger: #ffffff; --ph-success: #23824a; --ph-red: #e5222b;
 	--ph-shadow: 0 12px 40px rgba(0, 0, 0, 0.18), 0 2px 8px rgba(0, 0, 0, 0.08);
 	--ph-font: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-	position: fixed; top: 0; left: 0; width: 0; height: 0; z-index: 1056;
+	/* above everything; what the browser keeps on top itself: top_layer.js (#2617) */
+	position: fixed; top: 0; left: 0; width: 0; height: 0; z-index: 2147483647;
+	display: block; margin: 0; padding: 0; border: 0; background: none; overflow: visible;
 	font-family: var(--ph-font); font-size: 14px; line-height: 1.45; color: var(--ph-text);
 }
 :host([data-theme="dark"]) {
@@ -101,12 +105,13 @@ a { color: inherit; text-decoration: underline; cursor: pointer; }
    the menu keep theirs and move along. */
 .ball {
 	--s: 1;
+	/* over the report dialogs and the minimized report's bar (float_bar.js) */
+	z-index: 2147483002;
 	position: fixed; right: 24px; bottom: 24px; width: calc(64px * var(--s)); height: calc(76px * var(--s));
 	user-select: none; -webkit-user-select: none;
 }
 .hit { width: 100%; height: 100%; touch-action: none; cursor: grab; outline: none; }
 .ball.dragging .hit { cursor: grabbing; }
-.ball.away { display: none; }
 .hit:focus-visible svg { outline: 2px solid var(--ph-focus); outline-offset: 2px; border-radius: 50%; }
 button.link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
 button.link:focus-visible, .bubble a:focus-visible { outline: 2px solid var(--ph-focus); outline-offset: 1px; border-radius: 2px; }
@@ -322,7 +327,8 @@ export class Ball {
 	// of their own buttons in the corner)
 	constructor(options) {
 		this.options = options;
-		this.host = document.createElement("div");
+		// a tag name with a dash: html2canvas then copies the styles inside (capture.js)
+		this.host = document.createElement("phriend-root");
 		this.host.id = "phriend-root"; // left out of every screenshot (capture.js)
 		this.shadow = this.host.attachShadow({ mode: "open" });
 		this.shadow.innerHTML = `
@@ -398,6 +404,8 @@ export class Ball {
 			}
 		});
 		window.addEventListener("resize", () => this.clamp_into_view());
+		keep_on_top(this.host);
+		keep_page_open(this.host, this.root, this.hit, this.bubble);
 	}
 
 	// ---- theme and idle cost
@@ -470,6 +478,27 @@ export class Ball {
 		this.restore_position();
 	}
 
+	// Beside the open report dialog, if it would cover it (#2617); null: back to its own place.
+	park(panel) {
+		if (!panel) {
+			const before = this.parked;
+			this.parked = null;
+			if (before && !before.by_user) {
+				Object.assign(this.root.style, before.style);
+				this.root.classList.toggle("flip", before.flip);
+				this.clamp_into_view();
+			}
+			return;
+		}
+		const { left, top, right, bottom } = this.root.style;
+		if (!this.parked) this.parked = { style: { left, top, right, bottom }, flip: this.root.classList.contains("flip") };
+		const ball = this.root.getBoundingClientRect();
+		const box = panel.getBoundingClientRect();
+		if (this.parked.by_user || !ball.width || !box.width || !overlaps(ball, box)) return;
+		const spot = spot_beside(ball, box, { width: window.innerWidth, height: window.innerHeight });
+		this.set_position(spot.left, spot.top);
+	}
+
 	clamp_into_view() {
 		if (!this.root.style.left) return;
 		this.set_position(parseFloat(this.root.style.left), parseFloat(this.root.style.top));
@@ -506,6 +535,7 @@ export class Ball {
 				dragging = true;
 				clearTimeout(press_timer);
 				this.root.classList.add("dragging");
+				if (this.parked) this.parked.by_user = true; // it stays where it is put now
 			}
 			if (dragging) {
 				this.set_position(e.clientX - start.dx, e.clientY - start.dy);
@@ -569,7 +599,7 @@ export class Ball {
 
 	save_size() {
 		storage_set(SIZE_KEY, this.is_resized() ? String(this.scale) : null);
-		if (this.root.style.left) this.save_position();
+		if (this.root.style.left && !this.parked) this.save_position();
 	}
 
 	save_position() {
@@ -678,10 +708,6 @@ export class Ball {
 
 	set_busy(busy) {
 		this.root.classList.toggle("busy", !!busy);
-	}
-
-	set_away(away) {
-		this.root.classList.toggle("away", !!away);
 	}
 
 	// One voice (#2011): how many things wait behind the dot; 0 hides it.

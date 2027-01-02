@@ -2,6 +2,7 @@
 # For license information, please see license.txt
 
 """Module and industry pages link to the configurator, only while guests may use it (phamos/phamos#931).
+A module the configurator offers gets "Add to my configuration" instead (phamos/phamos#2546).
 
 Run with
     bench --site <site> run-tests --app phamos --module phamos.tests.test_web_profile_configurator_cta
@@ -53,6 +54,17 @@ class TestConfiguratorCta(FrappeTestCase):
 			with self.subTest(section=section):
 				self.assertEqual(self._cta(section, route, "de", 1), {"label": LABEL_DE, "url": "/de/konfigurator"})
 				self.assertEqual(self._cta(section, route, "en", 1), {"label": LABEL, "url": "/en/configurator"})
+
+	def test_an_offered_module_is_added_to_the_configuration(self):
+		frappe.db.set_value("Implementation Module", MODULE, "offered_in_configurator", 1)
+		query = "?module=WP+CTA+Test+Module"
+		self.assertEqual(self._cta("modules", self.module.route, "de", 1),
+			{"label": "Zu meiner Konfiguration hinzufügen", "url": "/de/konfigurator" + query, "module": MODULE})
+		self.assertEqual(self._cta("modules", self.module.route, "en", 1),
+			{"label": "Add to my configuration", "url": "/en/configurator" + query, "module": MODULE})
+		self.assertIsNone(self._cta("modules", self.module.route, "en", 0))
+		# industry pages keep the plain link
+		self.assertEqual(self._cta("industries", self.industry.route, "en", 1)["label"], LABEL)
 
 	def test_no_link_while_guests_are_off(self):
 		for section, route in (("modules", self.module.route), ("industries", self.industry.route)):
