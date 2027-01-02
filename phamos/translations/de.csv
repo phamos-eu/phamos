@@ -5418,3 +5418,16 @@ Entries with time after this count in the same way. Empty: 18:00.,Einträge mit 
 The working day must start before it ends.,"Der Arbeitstag muss beginnen, bevor er endet."
 Outside the working day ({0} to {1}): {2}% of your entries,Außerhalb des Arbeitstags ({0} bis {1}): {2} % Ihrer Einträge
 Outside the working day,Außerhalb des Arbeitstags
+Social Sharing,Teilen in sozialen Netzwerken
+"Link previews on LinkedIn, Facebook, WhatsApp, Slack and others (Open Graph).","Linkvorschauen auf LinkedIn, Facebook, WhatsApp, Slack und anderen (Open Graph)."
+Share Image,Vorschaubild zum Teilen
+"1200 × 630 px, PNG or JPG. Shown in link previews on every Web Profile page that has no image of its own (listings, records without an image).","1200 × 630 px, PNG oder JPG. Erscheint in Linkvorschauen auf jeder Web-Profil-Seite ohne eigenes Bild (Übersichten, Datensätze ohne Bild)."
+"The share image must be a public file. Upload it again without the ""Private"" option.","Das Vorschaubild muss eine öffentliche Datei sein. Laden Sie es erneut ohne die Option ""Privat"" hoch."
+No Implementation,Keine Implementierung
+Set the Implementation on this Issue first. The GitLab project is taken from it.,Setzen Sie zuerst die Implementierung an dieser Anfrage. Das GitLab-Projekt wird daraus übernommen.
+No GitLab Project,Kein GitLab-Projekt
+GitLab Project,GitLab-Projekt
+No GitLab Project is linked to Implementation {0}. Link one in {1} first.,Mit der Implementierung {0} ist kein GitLab-Projekt verknüpft. Verknüpfen Sie zuerst eines unter {1}.
+GitLab Project {0} does not belong to Implementation {1},GitLab-Projekt {0} gehört nicht zur Implementierung {1}
+Implementation {0} has several GitLab Projects. Choose one.,Die Implementierung {0} hat mehrere GitLab-Projekte. Wählen Sie eines aus.
+Save the Issue first.,Speichern Sie zuerst die Anfrage.

@@ -26,7 +26,7 @@ const activeSession = ref(null);
 const elapsedSeconds = ref(0);
 const sidebarOpen = ref(true);
 const selectedProject = ref(null);
-const currentView = ref("projects"); // 'issues' | 'timesheets' | 'team' | 'projects'; opens on Projects
+const currentView = ref("issues"); // 'issues' | 'timesheets' | 'team' | 'projects'; opens on My Issues
 const mineOnly = ref(true); // default: show only current user's issues
 
 // Projects section: one list (assigned to me first, then the rest; last used first within each)

@@ -294,6 +294,10 @@ unit_tests_2:
       phamos.gitlab_integration.test_gitlab_issue_sync
       phamos.tests.test_gitlab_merge_requests
       phamos.tests.test_phriend
+      phamos.tests.test_web_profile_seo
+      phamos.tests.test_employment_contracts_api
+      phamos.tests.test_general_management_cockpit
+      phamos.tests.test_personal_cockpit
 
 tests_required:
   stage: test
