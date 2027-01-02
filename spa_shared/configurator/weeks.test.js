@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { addMonths, calendarMonths, fromIso, toIso, isoWeek, isPastWeek, mondayIso, pickWeek, weeksBetween } from "./weeks.js"
+import { addMonths, calendarMonths, fromIso, toIso, isoWeek, isPastWeek, mondayIso, monthWindow, pickWeek, weeksBetween } from "./weeks.js"
 
 describe("weeks (#2379)", () => {
 	it("finds the Monday of a week, also across a month and a year", () => {
@@ -59,5 +59,28 @@ describe("weeks (#2379)", () => {
 		expect(toIso(addMonths(fromIso("2027-01-31"), 1))).toBe("2027-02-28")
 		expect(toIso(addMonths(fromIso("2027-03-31"), -1))).toBe("2027-02-28")
 		expect(toIso(addMonths(fromIso("2026-12-14"), 1))).toBe("2027-01-14")
+	})
+
+	describe("the months in view (#2615)", () => {
+		const wide = { min: 4, max: 6, total: 19 }
+		const phone = { min: 1, max: 1, total: 19 }
+
+		it("starts with this month and does not move while every date is in view", () => {
+			expect(monthWindow({}, [], -1, wide)).toEqual({ first: 0, count: 4 })
+			expect(monthWindow({ first: 2, count: 4 }, [2, 5], 5, wide)).toEqual({ first: 2, count: 4 })
+		})
+
+		it("moves and grows so that all dates are in view at once", () => {
+			expect(monthWindow({ first: 0, count: 4 }, [3, 6], 6, wide)).toEqual({ first: 3, count: 4 })
+			expect(monthWindow({ first: 4, count: 4 }, [0, 4], 4, wide)).toEqual({ first: 0, count: 6 })
+			expect(monthWindow({ first: 0, count: 4 }, [17, 18], 18, wide)).toEqual({ first: 15, count: 4 })
+		})
+
+		it("shows the date being changed when they don't all fit", () => {
+			expect(monthWindow({ first: 0, count: 4 }, [0, 9], 9, wide)).toEqual({ first: 4, count: 6 })
+			expect(monthWindow({ first: 4, count: 6 }, [0, 9], 0, wide)).toEqual({ first: 0, count: 6 })
+			expect(monthWindow({ first: 3, count: 6 }, [0, 9], -1, wide)).toEqual({ first: 3, count: 6 })
+			expect(monthWindow({ first: 0, count: 1 }, [0, 3], 3, phone)).toEqual({ first: 3, count: 1 })
+		})
 	})
 })

@@ -6,6 +6,7 @@
 	<div class="flex min-h-full flex-col bg-surface-gray-1">
 		<StageHeader
 			:stages="stages"
+			:width="pageWidth"
 			:stage-index="stageIndex"
 			:progress="progress"
 			:can-go-back="index > 0"
@@ -14,7 +15,7 @@
 			@back="back"
 		/>
 
-		<main class="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-4 pb-32 pt-6">
+		<main class="mx-auto flex w-full flex-1 flex-col gap-5 px-4 pb-32 pt-6" :class="pageWidth">
 			<!-- Staff mode: which record these answers describe -->
 			<div
 				v-if="record"
@@ -164,6 +165,7 @@
 				</template>
 				<TimelineScreen
 					v-else-if="screen.type === 'timeline'"
+					ref="question"
 					:start="answers.start_date"
 					:go-live="answers.go_live_target"
 					:modules="chosenModules"
@@ -197,7 +199,7 @@
 		</main>
 
 		<footer v-if="screen.key && !showIntro" class="fixed inset-x-0 bottom-0 border-t border-outline-gray-2 bg-surface-white">
-			<div class="mx-auto flex max-w-3xl flex-wrap items-center gap-2 px-4 py-3">
+			<div class="mx-auto flex flex-wrap items-center gap-2 px-4 py-3" :class="pageWidth">
 				<Button size="md" variant="ghost" :title="__('Skip') + ' (S)'" @click="skip(false)">{{ __("Skip") }}</Button>
 				<Button size="md" variant="ghost" @click="skip(true)">{{ __("I don't know") }}</Button>
 				<div class="flex-1" />
@@ -291,6 +293,8 @@ const resumeScreen = ref(saved?.screen && saved.screen !== "intro" ? saved.scree
 
 const screen = computed(() => screens.value[Math.min(index.value, screens.value.length - 1)])
 const stageIndex = computed(() => Math.max(0, stages.value.findIndex((s) => s.id === screen.value.stage)))
+// the dates need room for a list and a calendar next to each other (#2615)
+const pageWidth = computed(() => (screen.value.type === "timeline" && !showIntro.value ? "max-w-6xl" : "max-w-3xl"))
 const progress = computed(() => Math.round((index.value / Math.max(1, screens.value.length - 1)) * 100))
 const stageEnd = computed(() => isStageEnd(screens.value, index.value))
 

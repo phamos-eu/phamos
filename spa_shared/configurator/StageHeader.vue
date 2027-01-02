@@ -1,7 +1,7 @@
 <template>
 	<!-- Slim header that stays in place: back, stage name and time hint, progress (#2246). -->
 	<header class="sticky top-0 z-10 border-b border-outline-gray-2 bg-surface-white">
-		<div class="mx-auto flex max-w-3xl items-center gap-3 px-4 py-2">
+		<div class="mx-auto flex items-center gap-3 px-4 py-2" :class="width">
 			<button
 				type="button"
 				class="flex h-8 w-8 shrink-0 items-center justify-center rounded text-ink-gray-7 hover:bg-surface-gray-2 disabled:invisible"
@@ -42,6 +42,8 @@ const props = defineProps({
 	progress: { type: Number, default: 0 },
 	canGoBack: { type: Boolean, default: false },
 	otherLanguage: { type: Object, default: null },
+	// the page's width class, so that the header lines up with the content
+	width: { type: String, default: "max-w-3xl" },
 	homeUrl: { type: String, default: "" },
 })
 defineEmits(["back"])

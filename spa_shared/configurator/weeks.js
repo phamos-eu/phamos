@@ -99,3 +99,26 @@ export function pickWeek({ start = "", goLive = "" }, monday, target = nextTarge
 	}
 	return { start, goLive: monday }
 }
+
+/**
+ * The months the calendar shows, as {first, count} (indexes into `calendarMonths`), so that every chosen date is
+ * in view at once (#2615). `dates` are the month indexes of the chosen weeks, `focus` the one being changed or -1.
+ * Nothing moves while all dates are in view. If they span more than `max` months, the one being changed is shown.
+ */
+export function monthWindow({ first = 0, count = 0 }, dates, focus, { min, max, total }) {
+	const clamp = (value, size) => Math.max(0, Math.min(value, total - size))
+	const size = Math.max(min, Math.min(count, max))
+	const start = clamp(first, size)
+	const inView = (month) => month >= start && month < start + size
+	if (dates.every(inView)) return { first: start, count: size }
+
+	const low = Math.min(...dates)
+	const span = Math.max(...dates) - low + 1
+	if (span <= max) {
+		// either the small or the large calendar, never an odd number of months in between
+		const fitted = span > min ? max : min
+		return { first: clamp(low, fitted), count: fitted }
+	}
+	if (focus < 0 || (focus >= start && focus < start + max)) return { first: clamp(start, max), count: max }
+	return { first: clamp(focus < start ? focus : focus - max + 1, max), count: max }
+}

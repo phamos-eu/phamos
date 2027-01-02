@@ -1,17 +1,18 @@
 <template>
 	<!-- Weeks to choose in a calendar of several months (#2379). One button per week row; the parent decides what
-	     a click means (start, go-live, a module's go-live). Three months side by side from 1200 px, two from
-	     768 px, one below; "Earlier" and "Later" page through 19 months from this month on.
+	     a click means (start, go-live, a module's go-live). Every chosen week carries the number of its row in the
+	     list (#2615). Four months from 1024 px (six from 1280 px if the dates reach that far), two from 768 px,
+	     one below; "Earlier" and "Later" page through 19 months from this month on.
 	     Keyboard: ↑/↓ (and ←/→) one week, Page Up/Down one month, Enter chooses, Esc clears. -->
 	<div class="flex flex-col gap-3">
 		<div class="flex items-center justify-between gap-2">
-			<Button size="sm" icon-left="chevron-left" :disabled="page === 0" @click="page--">{{ __("Earlier") }}</Button>
-			<Button size="sm" icon-right="chevron-right" :disabled="page >= lastPage" @click="page++">{{ __("Later") }}</Button>
+			<Button size="sm" icon-left="chevron-left" :disabled="view.first === 0" @click="turn(-1)">{{ __("Earlier") }}</Button>
+			<Button size="sm" icon-right="chevron-right" :disabled="view.first + view.count >= months.length" @click="turn(1)">{{ __("Later") }}</Button>
 		</div>
-		<div class="grid gap-4" :style="{ gridTemplateColumns: `repeat(${perPage}, minmax(0, 1fr))` }">
+		<div class="grid gap-4" :style="{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }">
 			<section v-for="month in visibleMonths" :key="`${month.year}-${month.month}`" class="flex flex-col gap-1">
 				<h3 class="text-sm font-semibold text-ink-gray-8">{{ monthName(month) }}</h3>
-				<div class="grid grid-cols-[2.5rem_repeat(7,minmax(0,1fr))] px-1 text-center text-xs text-ink-gray-5" aria-hidden="true">
+				<div class="grid grid-cols-[2rem_repeat(7,minmax(0,1fr))_3.5rem] px-1 text-center text-xs text-ink-gray-5" aria-hidden="true">
 					<span class="text-left">{{ __("Wk") }}</span>
 					<span v-for="name in dayNames" :key="name">{{ name }}</span>
 				</div>
@@ -20,20 +21,29 @@
 					:key="week.monday"
 					:ref="(el) => (buttons[`${month.year}-${month.month}:${week.monday}`] = el)"
 					type="button"
-					class="grid grid-cols-[2.5rem_repeat(7,minmax(0,1fr))] items-center rounded px-1 py-1 text-center text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-4"
+					class="grid grid-cols-[2rem_repeat(7,minmax(0,1fr))_3.5rem] items-center rounded px-1 py-1 text-center text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-4"
 					:class="rowClass(week)"
 					:disabled="isPastWeek(week.monday, today)"
 					:tabindex="week.monday === tabStop && isFirstShown(month, week) ? 0 : -1"
-					:aria-pressed="week.monday === start || week.monday === end"
+					:aria-pressed="chosen.has(week.monday)"
+					:title="(chosen.get(week.monday) || []).map((d) => d.label).join(', ')"
 					:aria-label="weekLabel(week)"
 					@click="pick(week.monday)"
 					@focus="focusMonday = week.monday"
 					@keydown="onKey($event, week.monday)"
 				>
-					<span class="text-left text-xs text-ink-gray-5">{{ week.week }}</span>
+					<span class="text-left text-xs" :class="chosen.has(week.monday) ? 'opacity-70' : 'text-ink-gray-5'">{{ week.week }}</span>
 					<span v-for="day in week.days" :key="day.iso" class="relative" :class="day.inMonth ? '' : 'opacity-40'">
 						{{ day.day }}
 						<span v-if="marked.has(day.iso)" class="absolute -bottom-0.5 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-surface-gray-7" />
+					</span>
+					<!-- the numbers of the rows that have this week; more than three don't fit, the rest is counted -->
+					<span class="flex justify-end gap-0.5" aria-hidden="true">
+						<span
+							v-for="text in badges(week.monday)"
+							:key="text"
+							class="flex h-4 min-w-4 items-center justify-center rounded-full bg-surface-white px-1 text-xs font-medium text-ink-gray-9"
+						>{{ text }}</span>
 					</span>
 				</button>
 			</section>
@@ -45,12 +55,16 @@
 import Button from "frappe-ui/src/components/Button/Button.vue"
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { __ } from "../utils/i18n.js"
-import { addDays, addMonths, calendarMonths, fromIso, isoWeek, isPastWeek, mondayOf, toIso } from "./weeks.js"
+import { addDays, addMonths, calendarMonths, fromIso, isoWeek, isPastWeek, mondayOf, monthWindow, toIso } from "./weeks.js"
 
 const props = defineProps({
-	// Mondays as "YYYY-MM-DD"; "" when not chosen
+	// Mondays as "YYYY-MM-DD"; "" when not chosen. The weeks in between are shaded.
 	start: { type: String, default: "" },
 	end: { type: String, default: "" },
+	// [{number, monday, label}]: the chosen weeks, with the number of their row in the list
+	dates: { type: Array, default: () => [] },
+	// the number of the row being changed
+	active: { type: Number, default: 0 },
 	// [{date, label}]: dates to mark (the visitor's special dates)
 	marks: { type: Array, default: () => [] },
 	// a Date; only tests and the summary pass another one
@@ -69,38 +83,65 @@ const marked = computed(() => new Set(props.marks.map((m) => m.date).filter(Bool
 
 // --- paging ---------------------------------------------------------------------------------------
 
-const perPage = ref(1)
-const page = ref(0)
-const lastPage = computed(() => Math.max(0, Math.ceil(months.value.length / perPage.value) - 1))
-const visibleMonths = computed(() => months.value.slice(page.value * perPage.value, (page.value + 1) * perPage.value))
+// {first, count}: the months in view
+const view = ref({ first: 0, count: 1 })
+// [smallest number of months, largest]; six need the width of three columns, four would be too high with more rows
+const limits = ref([1, 1])
+const columns = computed(() => (view.value.count > 4 ? 3 : Math.min(view.value.count, 2)))
+const visibleMonths = computed(() => months.value.slice(view.value.first, view.value.first + view.value.count))
 
-let wide
-let medium
+/** The chosen weeks: Monday → the rows that have it. */
+const chosen = computed(() => {
+	const map = new Map()
+	for (const entry of props.dates) {
+		if (entry.monday) map.set(entry.monday, [...(map.get(entry.monday) || []), entry])
+	}
+	return map
+})
+
+const activeMonday = computed(() => props.dates.find((d) => d.number === props.active)?.monday || "")
+const monthIndex = (monday) => months.value.findIndex((m) => m.weeks.some((w) => w.monday === monday))
+
+/** Brings the chosen weeks into view, all at once if they fit. */
+function fit() {
+	const shown = [...chosen.value.keys()].map(monthIndex).filter((i) => i !== -1)
+	const [min, max] = limits.value
+	view.value = monthWindow(view.value, shown, monthIndex(activeMonday.value), { min, max, total: months.value.length })
+}
+
+function turn(direction) {
+	const { first, count } = view.value
+	view.value = { first: Math.max(0, Math.min(first + direction * count, months.value.length - count)), count }
+}
+
+const WIDTHS = [
+	["(min-width: 1280px)", [4, 6]],
+	["(min-width: 1024px)", [4, 4]],
+	["(min-width: 768px)", [2, 2]],
+]
+let queries = []
 function measure() {
-	perPage.value = wide?.matches ? 3 : medium?.matches ? 2 : 1
-	page.value = Math.min(page.value, lastPage.value)
+	limits.value = queries.find((q) => q.media.matches)?.limits || [1, 1]
+	fit()
 }
 
 onMounted(() => {
 	if (typeof window === "undefined" || !window.matchMedia) return
-	wide = window.matchMedia("(min-width: 1200px)")
-	medium = window.matchMedia("(min-width: 768px)")
-	wide.addEventListener("change", measure)
-	medium.addEventListener("change", measure)
+	queries = WIDTHS.map(([query, size]) => ({ media: window.matchMedia(query), limits: size }))
+	for (const { media } of queries) media.addEventListener("change", measure)
 	measure()
-	showWeek(props.start || toIso(mondayOf(props.today)))
 })
 onBeforeUnmount(() => {
-	wide?.removeEventListener("change", measure)
-	medium?.removeEventListener("change", measure)
+	for (const { media } of queries) media.removeEventListener("change", measure)
 })
+watch(() => [props.active, ...chosen.value.keys()].join(), fit)
 
-/** Turns to the page that shows the month of `monday`. */
+/** Turns to the month of `monday` if it is out of view. */
 function showWeek(monday) {
-	const date = fromIso(monday)
-	if (!date) return
-	const index = months.value.findIndex((m) => m.year === date.getFullYear() && m.month === date.getMonth())
-	if (index !== -1) page.value = Math.floor(index / perPage.value)
+	const index = monthIndex(monday)
+	const { first, count } = view.value
+	if (index === -1 || (index >= first && index < first + count)) return
+	view.value = { first: index < first ? index : index - count + 1, count }
 }
 
 // --- display -------------------------------------------------------------------------------------
@@ -111,7 +152,7 @@ function monthName(month) {
 
 function rowClass(week) {
 	if (isPastWeek(week.monday, props.today)) return "cursor-not-allowed text-ink-gray-4"
-	if (week.monday === props.start || week.monday === props.end) return "bg-surface-gray-7 text-ink-white"
+	if (chosen.value.has(week.monday)) return "bg-surface-gray-7 text-ink-white"
 	if (props.start && props.end && week.monday > props.start && week.monday < props.end) return "bg-surface-gray-3 text-ink-gray-9"
 	return "text-ink-gray-8 hover:bg-surface-gray-2"
 }
@@ -120,17 +161,22 @@ function weekLabel(week) {
 	const format = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" })
 	const range = `${format.format(fromIso(week.monday))} – ${format.format(addDays(fromIso(week.monday), 6))}`
 	const label = __("Week {0}, {1}", [isoWeek(fromIso(week.monday)).week, range])
-	if (week.monday === props.start) return `${label} (${__("Start")})`
-	if (week.monday === props.end) return `${label} (${__("Go-live")})`
-	return label
+	const names = (chosen.value.get(week.monday) || []).map((d) => d.label)
+	return names.length ? `${label} (${names.join(", ")})` : label
+}
+
+/** ["2"], ["2", "4", "5"], or ["2", "4", "+3"] when more rows share the week than fit. */
+function badges(monday) {
+	const numbers = (chosen.value.get(monday) || []).map((d) => String(d.number))
+	return numbers.length > 3 ? [...numbers.slice(0, 2), `+${numbers.length - 2}`] : numbers
 }
 
 // --- keyboard ------------------------------------------------------------------------------------
 
 // One tab stop: the week with the focus, or the start, or this week.
-const focusMonday = ref(props.start || toIso(mondayOf(props.today)))
+const focusMonday = ref(activeMonday.value || props.start || toIso(mondayOf(props.today)))
 watch(
-	() => props.start,
+	activeMonday,
 	(value) => value && (focusMonday.value = value)
 )
 const buttons = {}
