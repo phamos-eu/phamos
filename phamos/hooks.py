@@ -157,6 +157,8 @@ web_include_js = [
 	# Phriend for Desk users on the website pages (#2104): a small loader; the ball loads only
 	# when the server says Phriend is for the user
 	"phriend_web.bundle.js",
+	# "My configuration": modules collected while browsing, for the configurator (#2609)
+	"web_configuration.bundle.js",
 ]
 
 # include custom scss in every website theme (without file extension ".scss")

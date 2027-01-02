@@ -1,5 +1,6 @@
 // Run with `yarn test` in configurator_frontend or `yarn test:spa` (vitest globals).
 import {
+	addFromLink,
 	addModule,
 	buildFile,
 	catalogHash,
@@ -357,6 +358,39 @@ describe("priority ranking by dragging (#2382)", () => {
 		expect(moveItem(list, 0, 9)).toEqual(["budget", "scope", "time"])
 		expect(moveItem(list, 5, 0)).toEqual(list)
 		expect(list).toEqual(["time", "budget", "scope"])
+	})
+})
+
+describe("a module from a link (#2546)", () => {
+	const catalog = [
+		{ name: "Accounting", kind: "ERPNext module" },
+		{ name: "CRM", kind: "ERPNext module" },
+		{ name: "Helpdesk", kind: "Frappe app" },
+	]
+
+	it("is added next to the modules chosen before", () => {
+		const answers = emptyAnswers()
+		markSkipped(answers, "modules")
+		expect(addFromLink(answers, "Accounting", catalog).name).toBe("Accounting")
+		setDepth(answers, "Accounting", 8)
+		addFromLink(answers, "CRM", catalog)
+		addFromLink(answers, "Accounting", catalog) // again: stays chosen, keeps its depth
+		expect(answers.modules.map((row) => [row.module, row.felt_depth])).toEqual([["Accounting", 8], ["CRM", 5]])
+		expect(answers.skipped).toEqual([])
+	})
+
+	it("counts an app for the apps question", () => {
+		const answers = emptyAnswers()
+		markSkipped(answers, "modules")
+		markSkipped(answers, "apps")
+		addFromLink(answers, "Helpdesk", catalog)
+		expect(answers.skipped).toEqual(["modules"])
+	})
+
+	it("changes nothing when it is not offered or missing", () => {
+		const answers = emptyAnswers()
+		for (const name of ["", "Unknown"]) expect(addFromLink(answers, name, catalog)).toBe(null)
+		expect(answers).toEqual(emptyAnswers())
 	})
 })
 

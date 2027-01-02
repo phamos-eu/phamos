@@ -58,6 +58,44 @@ def get_catalog(lang="en"):
 	}
 
 
+@frappe.whitelist(allow_guest=True, methods=["GET"])
+@rate_limit(limit=120, seconds=60 * 60)
+def get_panel(lang="en"):
+	"""What "My configuration" on the website needs (#2609, web_configuration.bundle.js): the modules and apps on
+	offer, with the URL of their page, and the panel's texts in ``lang``. Nothing while guests are off, also for
+	staff: the website shows them what visitors see."""
+	from phamos.hooks import CONFIGURATOR_ROUTES
+
+	if not guests_enabled():
+		return None
+	lang = "de" if lang == "de" else "en"
+	pages = _module_pages(lang)
+	fields = ("name", "title", "kind", "short_description", "dependencies")
+	return {
+		"url": "/" + CONFIGURATOR_ROUTES[lang],
+		"modules": [{**{f: module.get(f) for f in fields}, "url": pages.get(module.name, {}).get("url")}
+			for module in catalog.get_catalog(lang)],
+		"texts": {
+			"title": _("My configuration", lang=lang),
+			"title_count": _("My configuration, entries: {0}", lang=lang),
+			"in": _("In my configuration", lang=lang),
+			"add": _("Add", lang=lang),
+			"add_name": _("Add {0}", lang=lang),
+			"added": _("{0} was added.", lang=lang),
+			"remove": _("Remove", lang=lang),
+			"remove_name": _("Remove {0}", lang=lang),
+			"removed": _("{0} was removed.", lang=lang),
+			"empty": _("Nothing in it yet. Add modules from their pages.", lang=lang),
+			"hints": _("Often needed as well", lang=lang),
+			"needs": _("Usually needed for {0}.", lang=lang),
+			"continue": _("Continue to the configurator", lang=lang),
+			"keep": _("Keep browsing", lang=lang),
+			"note": _("Your choice stays in this browser until you send it to us.", lang=lang),
+			"close": _("Close", lang=lang),
+		},
+	}
+
+
 def _module_pages(lang):
 	"""What a module card shows under "More": the published module page's summary, complexity,
 	typical duration and URL, by Implementation Module. Modules without a published page get none."""

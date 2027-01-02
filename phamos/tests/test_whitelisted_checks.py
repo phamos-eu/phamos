@@ -33,7 +33,7 @@ NO_CHECK = {
 	"for visitors without a login": """
 		configurator/steps.py: log_step
 		configurator/submit.py: confirm_followups
-		configurator/web.py: get_followup save_followup choose_next continue_followup pause_followup opt_out
+		configurator/web.py: get_panel get_followup save_followup choose_next continue_followup pause_followup opt_out
 		gitlab_integration/gitlab_utils.py: gitlab_webhook_receiver
 		api/ophice_guest.py: guest_info start_check guest_leave
 		mailcow_integration/hybrid_meeting.py: confirm_proposal

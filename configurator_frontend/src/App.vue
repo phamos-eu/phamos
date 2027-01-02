@@ -15,6 +15,7 @@
 			:other-language="otherLanguage"
 			:home-url="lang === 'en' ? '/en' : '/'"
 			:log-steps="Boolean(boot.step_log)"
+			:start-module="moduleToAdd"
 		>
 			<template #send-to-phamos="{ answers, sent }">
 				<SendToPhamos :answers="normalizeAnswers(answers)" :language="lang" @sent="sent" />
@@ -36,6 +37,19 @@ const boot = window.frappe?.boot || {}
 const lang = boot.lang || "de"
 const catalog = ref(null)
 const error = ref("")
+
+// "Add to my configuration" on a module page (#2546): ?module=<Implementation Module>. Taken out of the address
+// at once, so a reload does not add a module again that the visitor has removed since.
+const moduleToAdd = takeModule()
+
+function takeModule() {
+	const url = new URL(window.location.href)
+	const name = url.searchParams.get("module") || ""
+	if (!name) return ""
+	url.searchParams.delete("module")
+	window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash)
+	return name
+}
 
 const otherLanguage = computed(() => {
 	const other = lang === "de" ? "en" : "de"

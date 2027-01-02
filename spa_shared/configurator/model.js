@@ -264,10 +264,22 @@ export function toggleModule(answers, module) {
 	return setDepth(answers, module, isChosen(answers, module) ? 0 : CLICK_DEPTH)
 }
 
-/** Only ever called by the visitor's click on "Add": dependencies are never added by themselves. */
+/** Only ever called by the visitor's click on "Add" or "Add to my configuration": dependencies are never added by themselves. */
 export function addModule(answers, module) {
 	if (!isChosen(answers, module)) toggleModule(answers, module)
 	return answers
+}
+
+/**
+ * The module a link asked to add (#2546): chosen when the catalog offers it, next to what was chosen before.
+ * @returns {object|null} its catalog entry, or null when it is not offered
+ */
+export function addFromLink(answers, name, catalog) {
+	const entry = name ? catalog.find((m) => m.name === name) : null
+	if (!entry) return null
+	addModule(answers, entry.name)
+	markAnswered(answers, entry.kind === "ERPNext module" ? "modules" : "apps")
+	return entry
 }
 
 /**
