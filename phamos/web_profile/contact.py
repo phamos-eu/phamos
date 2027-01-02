@@ -87,6 +87,7 @@ def _sales_contact(lang):
 def _create_opportunity(item, person, visitor):
 	"""Same idea as ERPNext's /contact form (erpnext.templates.utils.send_message), plus phone,
 	the page the request came from and the phamos person it was addressed to."""
+	from phamos.marketing.attribution import source_field
 	from phamos.marketing.crm import ensure_lead_source, match_or_create_lead
 
 	# The same CRM step as every event order (phamos/phamos#1724): Customer, else Lead, else a new Lead.
@@ -109,7 +110,7 @@ def _create_opportunity(item, person, visitor):
 		"contact_email": visitor.email,
 		"contact_mobile": visitor.phone or None,
 		"opportunity_owner": owner,
-		"source": source,
+		source_field(): source,
 	})
 	opportunity.insert(ignore_permissions=True)
 	_record(visitor, subject, "Opportunity", opportunity.name, _content(item, visitor, person))

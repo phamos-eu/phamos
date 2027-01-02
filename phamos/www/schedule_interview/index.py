@@ -1,6 +1,5 @@
 from frappe import _
 import frappe
-from hrms.hr.doctype.job_applicant.job_applicant import create_interview
 from frappe.core.doctype.communication.email import _make as make_communication
 from email.utils import formataddr
 from frappe.rate_limiter import rate_limit
@@ -24,6 +23,25 @@ def get_context(context):
 	return context
 
 
+def _new_interview(applicant, interview_round):
+	"""HRMS's own create_interview needs a logged-in user from version 16 on; this page is public.
+	The caller adds the interviewers."""
+	# HRMS 16 has Interview Type instead of Interview Round
+	fieldname = "interview_round" if frappe.get_meta("Interview").has_field("interview_round") else "interview_type"
+	doctype = "Interview Round" if fieldname == "interview_round" else "Interview Type"
+	designation = frappe.db.get_value(doctype, interview_round, "designation")
+	if designation and applicant.designation and designation != applicant.designation:
+		frappe.throw(_("{0} is only for the Designation {1}").format(interview_round, designation))
+	return frappe.get_doc({
+		"doctype": "Interview",
+		fieldname: interview_round,
+		"job_applicant": applicant.name,
+		"designation": applicant.designation,
+		"resume_link": applicant.resume_link,
+		"job_opening": applicant.job_title,
+	})
+
+
 @frappe.whitelist(allow_guest=True)
 @rate_limit(limit=1, seconds=60)
 def schedule_interview(applicant_id, interview_date, interview_slot):
@@ -42,7 +60,7 @@ def schedule_interview(applicant_id, interview_date, interview_slot):
 		start_time_str, end_time_str = interview_slot.split(" - ")
 		from_time = datetime.strptime(start_time_str, "%H:%M").time()
 		to_time = datetime.strptime(end_time_str, "%H:%M").time()
-		interview = create_interview(applicant_doc, interview_round)
+		interview = _new_interview(applicant_doc, interview_round)
 		interview.scheduled_on = interview_date
 		interview.from_time = from_time
 		interview.to_time = to_time

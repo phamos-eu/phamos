@@ -4,7 +4,7 @@ import io
 from contextlib import redirect_stdout
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import add_days, nowdate
 
 from phamos.patches.v1_0 import (

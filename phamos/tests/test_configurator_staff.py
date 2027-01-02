@@ -6,7 +6,7 @@ bench --site <site> run-tests --app phamos --module phamos.tests.test_configurat
 import json
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.configurator import revisions, staff
 
@@ -64,7 +64,7 @@ class TestConfiguratorStaff(FrappeTestCase):
 			"email_id": "configurator-staff-lead@example.com"}).insert(ignore_permissions=True).name
 		_user(PM, ["phamos Implementation"])
 		_user(SALES, ["Sales User"])
-		_user(NOBODY, ["Blogger"])
+		_user(NOBODY, ["Website Manager"])
 
 	def tearDown(self):
 		frappe.set_user("Administrator")

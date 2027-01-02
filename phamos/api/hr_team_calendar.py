@@ -31,6 +31,7 @@ from frappe.utils import add_days, getdate, nowdate, strip_html
 from frappe.utils.data import get_start_of_week_index
 
 from phamos.api.hr_employees import _check_access
+from phamos.phamos.hr.holiday_lists import assigned_lists, lists_in_force
 
 # A month view asks for about six weeks; a year is the most any view needs.
 MAX_DAYS = 400
@@ -52,11 +53,12 @@ def get_team_calendar(from_date: str, to_date: str, company: str | None = None) 
 	employees = frappe.get_list(
 		"Employee",
 		filters=filters,
-		fields=["name", "employee_name", "image", "user_id", "company", "holiday_list", "date_of_birth"],
+		fields=["name", "employee_name", "image", "user_id", "company", "date_of_birth"],
 		order_by="employee_name asc",
 		limit_page_length=0,
 	)
 	names = [e.name for e in employees]
+	lists = assigned_lists("Employee", names, start, end)
 	user_images = _user_images([e.user_id for e in employees if e.user_id and not e.image])
 
 	return {
@@ -68,7 +70,7 @@ def get_team_calendar(from_date: str, to_date: str, company: str | None = None) 
 				"employee_name": e.employee_name,
 				"image": e.image or user_images.get(e.user_id),
 				"company": e.company,
-				"holiday_list": e.holiday_list,
+				"holiday_list": _list_key(lists.get(e.name)),
 			}
 			for e in employees
 		],
@@ -79,7 +81,7 @@ def get_team_calendar(from_date: str, to_date: str, company: str | None = None) 
 			if e.date_of_birth
 			for day in _birthdays_between(getdate(e.date_of_birth), start, end)
 		],
-		"holiday_lists": _holiday_lists({e.holiday_list for e in employees if e.holiday_list}, start, end),
+		"holiday_lists": _holiday_lists(lists.values(), start, end),
 		"companies": frappe.get_all("Company", pluck="name", order_by="name asc"),
 	}
 
@@ -139,8 +141,28 @@ def _birthdays_between(date_of_birth: datetime.date, start, end) -> list[datetim
 	return days
 
 
-def _holiday_lists(names: set[str], start, end) -> dict:
-	"""Per Holiday List: country code for the flag, holidays, and weekly offs apart."""
+def _list_key(names: list[str] | None) -> str | None:
+	"""One key for the lists of an employee: two of them when the range crosses a change of list."""
+	return " + ".join(names) if names else None
+
+
+def _holiday_lists(combinations, start, end) -> dict:
+	"""Per key (see _list_key): country code for the flag, holidays, and weekly offs apart."""
+	combinations = {_list_key(names): names for names in combinations}
+	single = _single_holiday_lists({name for names in combinations.values() for name in names}, start, end)
+	result = {}
+	for key, names in combinations.items():
+		parts = [single[name] for name in names if name in single]
+		if parts:
+			result[key] = {
+				**parts[-1],
+				"holidays": [day for part in parts for day in part["holidays"]],
+				"weekly_offs": [day for part in parts for day in part["weekly_offs"]],
+			}
+	return result
+
+
+def _single_holiday_lists(names: set[str], start, end) -> dict:
 	if not names:
 		return {}
 	lists = frappe.get_all(
@@ -198,7 +220,7 @@ def get_coverage(company: str | None = None) -> dict:
 	employees = frappe.get_list(
 		"Employee",
 		filters=filters,
-		fields=["name", "company", "holiday_list", "date_of_joining", "relieving_date", "status"],
+		fields=["name", "company", "date_of_joining", "relieving_date", "status"],
 		limit_page_length=0,
 	)
 	weeks = []
@@ -241,15 +263,12 @@ def _employed(employee, day) -> bool:
 
 def _off_days(employees, start, end) -> dict:
 	"""employee → dates not expected to work: holidays and weekly offs, else Saturday and Sunday."""
-	company_lists = dict(
-		frappe.get_all("Company", fields=["name", "default_holiday_list"], as_list=True)
-	)
-	list_of = {e.name: e.holiday_list or company_lists.get(e.company) for e in employees}
+	lists_of = lists_in_force({e.name: e.company for e in employees}, start, end)
 	dates = {}
 	for row in frappe.get_all(
 		"Holiday",
 		filters={
-			"parent": ("in", [name for name in set(list_of.values()) if name] or [""]),
+			"parent": ("in", list({name for names in lists_of.values() for name in names}) or [""]),
 			"parenttype": "Holiday List",
 			"holiday_date": ("between", [start, end]),
 		},
@@ -265,10 +284,11 @@ def _off_days(employees, start, end) -> dict:
 			weekend.add(day)
 		day = add_days(day, 1)
 	result = {}
-	for employee, holiday_list in list_of.items():
-		entry = dates.get(holiday_list, {"days": set(), "weekly_offs": False})
-		# A list without weekly offs (only public holidays) still has free weekends.
-		result[employee] = entry["days"] if entry["weekly_offs"] else entry["days"] | weekend
+	for employee, names in lists_of.items():
+		entries = [dates[name] for name in names if name in dates]
+		days = set().union(*(entry["days"] for entry in entries))
+		# Lists without weekly offs (only public holidays) still have free weekends.
+		result[employee] = days if any(entry["weekly_offs"] for entry in entries) else days | weekend
 	return result
 
 

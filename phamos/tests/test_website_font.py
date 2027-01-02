@@ -12,7 +12,7 @@ import re
 from pathlib import Path
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 APP_DIR = Path(frappe.get_app_path("phamos"))
 REPO_ROOT = APP_DIR.parent

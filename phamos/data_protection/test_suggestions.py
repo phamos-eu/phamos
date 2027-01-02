@@ -10,7 +10,7 @@ roll back and must not commit.
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.data_protection import suggestions
 from phamos.data_protection.doctype.data_protection_category.test_data_protection_category import (
@@ -22,7 +22,6 @@ from phamos.data_protection.doctype.data_protection_category.test_data_protectio
 from phamos.setup import data_protection_suggestions as ours
 
 
-test_ignore = ["User", "DocType"]
 
 SYSTEM = PREFIX + "Suggested System"
 KIND = PREFIX + "Suggested Kind"

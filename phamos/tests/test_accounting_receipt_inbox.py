@@ -6,7 +6,7 @@
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.api import accounting_spa
 from phamos.patches.v1_0.convert_accounting_receipt_status import convert_status

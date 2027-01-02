@@ -7,7 +7,7 @@ import time
 from unittest.mock import MagicMock, patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.api import presence
 from phamos.api.presence import (

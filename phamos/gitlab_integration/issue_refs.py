@@ -131,18 +131,16 @@ def get_issue_by_url(url, fetch=False):
 
 
 def get_issue_by_ref(path, iid, fetch=False):
-	escaped = path.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+	endings = (f"/{path}/-/work_items/{iid}", f"/{path}/-/issues/{iid}")
 	issues = frappe.get_all(
 		"GitLab Issue",
-		or_filters=[
-			["issue_url", "like", f"%/{escaped}/-/work_items/{iid}"],
-			["issue_url", "like", f"%/{escaped}/-/issues/{iid}"],
-		],
-		fields=["name", "parent_issue"],
-		limit=1,
+		or_filters=[["issue_url", "like", f"%{ending}"] for ending in endings],
+		fields=["name", "parent_issue", "issue_url"],
 	)
-	if issues:
-		return issues[0]
+	# "_" in a path stands for any character in the query, and Frappe 15 and 16 escape it differently
+	for issue in issues:
+		if issue.pop("issue_url").lower().endswith(tuple(ending.lower() for ending in endings)):
+			return issue
 	project_url = frappe.db.get_value("GitLab Project", {"namespace": path}, "web_url") if fetch else None
 	return get_issue_by_url(f"{project_url.rstrip('/')}/-/issues/{iid}", fetch=True) if project_url else None
 

@@ -4,10 +4,11 @@ bench --site <site> run-tests --module phamos.tests.test_web_profile_events
 """
 
 import json
+import time
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase, rate_limit_key
 from frappe.utils import add_days, get_html_for_route, now_datetime, set_request
 
 from phamos.marketing import web
@@ -196,7 +197,7 @@ class TestWebProfileEvents(FrappeTestCase):
 		cmd = "phamos.marketing.web.order_tickets"
 		set_request(method="POST", path=f"/api/method/{cmd}")
 		frappe.local.request_ip = "203.0.113.7"
-		key = frappe.cache.make_key(f"rl:{cmd}:203.0.113.7")
+		key = rate_limit_key(cmd, "203.0.113.7", 3600)
 		frappe.cache.delete(key)
 		frappe.set_user("Guest")  # set_user clears form_dict: set the command afterwards
 		frappe.form_dict.cmd = cmd
@@ -348,7 +349,7 @@ class TestWebProfileEvents(FrappeTestCase):
 		try:
 			result = web.hold(self.event.route, "en", "hold-web-test-1", 2)
 			self.assertTrue(result["ok"])
-			self.assertGreater(result["expires"], frappe.utils.now_datetime().timestamp() * 1000)
+			self.assertGreater(result["expires"], time.time() * 1000)
 			self.assertRaises(frappe.ValidationError, web.hold, self.event.route, "en", "bad id!", 1)
 		finally:
 			frappe.set_user("Administrator")

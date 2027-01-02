@@ -216,11 +216,6 @@ def _extract_image(data):
 	return None, None, None
 
 
-def _extract_file_id_from_conversation(data):
-	file_id, file_type, _url = _extract_image(data)
-	return file_id, file_type
-
-
 def _conversation_hint(data):
 	texts = []
 	for piece in _iter_content_pieces(data):

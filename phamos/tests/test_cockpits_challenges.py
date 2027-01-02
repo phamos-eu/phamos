@@ -7,7 +7,7 @@ Employee record, so only weekends are days off."""
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import getdate
 
 from phamos.api import personal_challenges as challenges

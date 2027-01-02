@@ -121,7 +121,7 @@ class TestHrTeamCoverage(HrEmployeesFixture):
 		return frappe.get_all(
 			"Employee",
 			filters={"name": ("in", [self.anna, self.ben, self.carl])},
-			fields=["name", "company", "holiday_list", "date_of_joining", "relieving_date", "status"],
+			fields=["name", "company", "date_of_joining", "relieving_date", "status"],
 		)
 
 	def _coverage(self, with_requests=True):

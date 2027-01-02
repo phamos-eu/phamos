@@ -7,7 +7,7 @@ from datetime import date
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import add_days, getdate, today
 
 from phamos.cockpits import teams
@@ -20,7 +20,7 @@ PREFIX = "team-assignment-test"
 
 
 def _company():
-	return "phamos" if frappe.db.exists("Company", "phamos") else frappe.db.get_value("Company", {}, "name")
+	return "phamos" if frappe.db.exists("Company", "phamos") else (frappe.defaults.get_global_default("company") or frappe.db.get_value("Company", {}, "name"))
 
 
 class TeamAssignmentTestCase(FrappeTestCase):

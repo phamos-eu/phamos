@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import add_days, getdate, nowdate
 
 from phamos.okr_addon.doctype.okr.okr import (

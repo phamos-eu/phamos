@@ -11,6 +11,7 @@ import frappe
 from phamos.api import team_cockpit
 from phamos.cockpits import teams
 from phamos.events import team_daily_schedule
+from phamos.tests.compat import assign_holiday_list
 from phamos.tests.test_team_assignment import TEAM_A, TEAM_B, TeamAssignmentTestCase
 
 MAILBOX = "team-appointments@example.com"
@@ -167,7 +168,7 @@ class TestLeaveLayer(TeamAppointmentsTestCase):
 			}
 		).insert(ignore_permissions=True)
 		for employee in (self.anna, self.ben, self.cara):
-			frappe.db.set_value("Employee", employee, "holiday_list", name)
+			assign_holiday_list("Employee", employee, name)
 		with self.as_member_of(self.ben, TEAM_A):
 			layer = team_cockpit.get_team_absences("2026-12-01", "2026-12-31")
 		# only the team's people; no leave type in the answer

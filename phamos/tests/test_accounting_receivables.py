@@ -8,7 +8,7 @@ from datetime import date
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import add_days, flt, getdate, today
 
 from phamos.accounting import receivables as rc
@@ -232,7 +232,7 @@ class TestBuildReceivables(FrappeTestCase):
 class TestEndpoint(FrappeTestCase):
 	def setUp(self):
 		frappe.set_user("Administrator")
-		self.company = frappe.db.get_value("Company", {}, "name")
+		self.company = (frappe.defaults.get_global_default("company") or frappe.db.get_value("Company", {}, "name"))
 		if not self.company:
 			self.skipTest("needs a company")
 
@@ -394,10 +394,10 @@ class TestReceivablesIntegration(FrappeTestCase):
 
 		item = next(i for i in result["invoices"] if i["voucher_no"] == invoice.name)
 		self.assertEqual(item["kind"], "invoice")
-		self.assertEqual(item["outstanding"], flt(invoice.base_grand_total, 2))
+		self.assertEqual(item["outstanding"], flt(invoice.base_rounded_total or invoice.base_grand_total, 2))
 		self.assertEqual((item["days_overdue"], item["bucket"]), (40, "d31_60"))
 		self.assertEqual(item["contact"]["email"], self.EMAIL)
 		self.assertEqual(item["last_contact"], {"date": str(getdate(add_days(today(), -5))), "kind": "email", "level": None})
 		customer = next(c for c in result["customers"] if c["customer"] == self.CUSTOMER)
-		self.assertEqual(customer["overdue"], flt(invoice.base_grand_total, 2))
+		self.assertEqual(customer["overdue"], item["outstanding"])
 		self.assertGreaterEqual(result["totals"]["overdue_amount"], customer["overdue"])

@@ -8,7 +8,6 @@ bench --site <site> run-tests --app phamos --module phamos.tests.test_estimates_
 
 import frappe
 from frappe.desk.query_report import run
-from frappe.tests.utils import FrappeTestCase
 
 from phamos.configurator.ranges import (
 	DATA,
@@ -20,6 +19,7 @@ from phamos.configurator.ranges import (
 	calculate,
 	lines_of,
 )
+from phamos.tests.compat import FrappeTestCase
 from phamos.tests.test_configurator_ranges import ESTIMATORS, close, configuration, estimate, estimator, module
 
 REPORT = "Estimates by Module"

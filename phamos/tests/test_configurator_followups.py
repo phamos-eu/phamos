@@ -13,7 +13,7 @@ import json
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase, assign_holiday_list
 from frappe.utils import add_days, get_datetime, getdate, now_datetime
 
 from phamos.configurator import calendar, followups
@@ -92,8 +92,8 @@ class FollowupTestBase(FrappeTestCase):
 		only_test_sets.start()
 		self.addCleanup(only_test_sets.stop)
 		frappe.db.savepoint("configurator_followups_test")
-		self.company = frappe.db.get_value("Company", {}, "name")
-		frappe.db.set_value("Company", self.company, "default_holiday_list", None)
+		self.company = (frappe.defaults.get_global_default("company") or frappe.db.get_value("Company", {}, "name"))
+		assign_holiday_list("Company", self.company, None)
 		frappe.db.set_single_value("Configurator Settings", {
 			"followups_enabled": 1, "company": self.company, "default_sales_contact": SALES,
 			"first_followup_days": 3, "next_set_days": 2, "reminder_days": 4, "max_reminders": 1, "pause_days": 14,
@@ -167,7 +167,7 @@ class FollowupTestBase(FrappeTestCase):
 		holiday_list = frappe.get_doc({"doctype": "Holiday List", "holiday_list_name": PREFIX + "Holidays",
 			"from_date": "2026-01-01", "to_date": "2031-12-31",
 			"holidays": [{"holiday_date": day, "description": "Off"} for day in days]}).insert(ignore_permissions=True)
-		frappe.db.set_value("Company", self.company, "default_holiday_list", holiday_list.name)
+		assign_holiday_list("Company", self.company, holiday_list.name)
 		return holiday_list.name
 
 

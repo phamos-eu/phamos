@@ -6,7 +6,7 @@ bench --site <site> run-tests --app phamos --module phamos.tests.test_configurat
 import json
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase, rate_limit_key
 from frappe.utils import add_days, get_datetime, nowdate, set_request
 
 from phamos.configurator import steps
@@ -94,7 +94,7 @@ class TestConfiguratorSteps(FrappeTestCase):
 	def test_rate_limit(self):
 		set_request(method="POST", path=f"/api/method/{CMD}")
 		frappe.local.request_ip = IP
-		key = frappe.cache.make_key(f"rl:{CMD}:{IP}")
+		key = rate_limit_key(CMD, IP, 3600)
 		frappe.form_dict.cmd = CMD
 		try:
 			frappe.cache.setex(key, 60, 120)  # the hour's 120 requests are used up

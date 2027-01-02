@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import frappe
 from frappe.permissions import add_permission, setup_custom_perms
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.marketing import setup, ticketing
 from phamos.patches.v1_0 import remove_event_ticketing_user, remove_unneeded_ticketing_permissions

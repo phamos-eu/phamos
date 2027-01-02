@@ -10,7 +10,7 @@ ones included (revised decision 2 of #1031).
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.phamos.doctype.working_mode.test_working_mode import ensure_working_mode
 from phamos.phamos.page.project_action_panel import project_action_panel as pap

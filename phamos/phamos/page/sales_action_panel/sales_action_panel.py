@@ -3,6 +3,8 @@ from frappe import _
 from frappe.query_builder import Order
 from frappe.query_builder.functions import Coalesce
 
+from phamos.marketing.attribution import source_field
+
 LEAD_STATUSES = [
     "Lead", "Open", "Replied", "Opportunity", "Quotation",
     "Lost Quotation", "Interested", "Converted", "Do Not Contact",
@@ -28,7 +30,7 @@ def get_leads():
             Lead.company_name,
             Lead.status,
             Lead.lead_owner,
-            Lead.source,
+            Lead[source_field()].as_("source"),
             Lead.email_id,
             Lead.mobile_no,
             Lead.territory,

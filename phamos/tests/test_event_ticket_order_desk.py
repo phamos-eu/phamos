@@ -6,7 +6,7 @@ bench --site <site> run-tests --module phamos.tests.test_event_ticket_order_desk
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import flt
 
 from phamos.marketing import api, ticketing

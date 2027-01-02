@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 
 import frappe
 from frappe.model.document import Document
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.phamos.doctype.monthly_implementation_summary import (
 	create_monthly_implementation_summaries as cmis,

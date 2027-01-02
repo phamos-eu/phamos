@@ -6,7 +6,7 @@
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.patches.v1_0 import create_working_modes
 from phamos.phamos.doctype.working_mode.working_mode import DEFAULT_WORKING_MODES, get_working_modes

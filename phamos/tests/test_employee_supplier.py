@@ -10,7 +10,7 @@ Run with
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.desk.notifications import get_open_count
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.translate import get_translations_from_csv
 from frappe.utils import add_years, nowdate
 

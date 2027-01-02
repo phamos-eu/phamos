@@ -1055,6 +1055,7 @@ def start_project_timer(project_name, expected_time, goal, manual_start_time=Non
         "Timesheet Record",
         filters={"employee": employee.name, "docstatus": 0},
         fields=["name"],
+        order_by="modified desc",
         limit=3,
     )
     if existing_drafts:

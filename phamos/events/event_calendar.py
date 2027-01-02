@@ -49,7 +49,13 @@ def get_events(
 		filters = json.loads(filters)
 
 	# Frappe checks here that only a System Manager asks for another user's events.
-	events = frappe_get_events(start, end, user=user, for_reminder=for_reminder, filters=filters)
+	# The filters are applied here: Frappe 16 puts them into its SQL text and stops at the % of a "like".
+	events = frappe_get_events(start, end, user=user, for_reminder=for_reminder)
+	if filters and events:
+		found = frappe.get_all(
+			"Event", filters=[["Event", "name", "in", list({e.name for e in events})], *_as_list(filters)], pluck="name"
+		)
+		events = [event for event in events if event.name in set(found)]
 	return events + _starts_off_the_ticked_weekdays(
 		getdate(start), getdate(end), user or frappe.session.user, for_reminder, filters
 	)
@@ -95,10 +101,11 @@ def _starts_off_the_ticked_weekdays(start, end, user, for_reminder, filters):
 
 
 def _as_list(filters):
-	"""The calendar sends a list of [doctype, field, operator, value]; Frappe also takes a dict."""
+	"""The calendar sends a list of [doctype, field, operator, value], on Frappe 15 with a fifth part that
+	Frappe 16 refuses; Frappe also takes a dict."""
 	if isinstance(filters, dict):
 		return [
 			["Event", field, *(value if isinstance(value, list | tuple) else ("=", value))]
 			for field, value in filters.items()
 		]
-	return list(filters or [])
+	return [list(row)[:4] for row in filters or []]

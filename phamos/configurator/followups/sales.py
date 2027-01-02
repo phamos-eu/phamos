@@ -119,7 +119,8 @@ def ask_again(row):
 	config = engine._config(row.configuration)
 	if not get_set(row.question_set):
 		frappe.throw(_("This question set no longer exists."))
-	sequence = cint(frappe.db.get_value(DOCTYPE, {"configuration": config.name}, "max(sequence)")) + 1
+	sequence = cint(frappe.db.get_value(DOCTYPE, {"configuration": config.name}, "sequence",
+		order_by="sequence desc")) + 1
 	new = engine._new_row(config, row.question_set, sequence, row.part, row.part_count)
 	if row.reference:
 		new.db_set("reference", row.reference)

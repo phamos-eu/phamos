@@ -7,7 +7,7 @@ import random
 from unittest import mock
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.gitlab_integration import gitlab_utils
 from phamos.phamos.doctype.stakeholder_meeting.test_stakeholder_meeting import make_implementation

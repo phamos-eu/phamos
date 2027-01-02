@@ -66,18 +66,6 @@ def _get_or_create_birthday_wish(birthday_employee, celebration_date):
 	return doc
 
 
-def _wish_already_submitted(parent_name, wish_giver):
-	return frappe.db.exists(
-		"Birthday Wishes",
-		{
-			"parent": parent_name,
-			"parenttype": "Birthday Wish",
-			"parentfield": "birthday_wishes",
-			"wish_giver": wish_giver,
-		},
-	)
-
-
 def _get_existing_wish_row(parent, wish_giver):
 	if not wish_giver:
 		return None
@@ -85,13 +73,6 @@ def _get_existing_wish_row(parent, wish_giver):
 		if row.wish_giver == wish_giver:
 			return row
 	return None
-
-
-def _get_existing_wish_message(parent, wish_giver):
-	row = _get_existing_wish_row(parent, wish_giver)
-	if not row:
-		return ""
-	return (row.message or "").strip()
 
 
 def _is_birthday_wish_muted(mute_until, reference=None):

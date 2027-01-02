@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import frappe
 import requests
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import now
 
 from phamos.gitlab_integration import gitlab_utils, label_ledger

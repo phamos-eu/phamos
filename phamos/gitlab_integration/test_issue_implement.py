@@ -18,7 +18,7 @@ import urllib.parse
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.gitlab_integration import issue_implement
 

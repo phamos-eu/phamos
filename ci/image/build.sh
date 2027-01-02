@@ -1,21 +1,28 @@
 #!/usr/bin/env bash
-# Builds and pushes the image the unit_tests CI job runs in.
+# Builds and pushes the image the CI test jobs run in, for version 15 or 16.
 #
 # Run on an arm64 host (the "hetzner" runner is arm64), after `docker login`
 # to the GitLab registry:
-#   REGISTRY_IMAGE=<registry>/phamos/phamos bash ci/image/build.sh
-# Then set CI_BENCH_TAG in .gitlab-ci.yml to the tag printed at the end.
+#   REGISTRY_IMAGE=<registry>/phamos/phamos bash ci/image/build.sh [15|16]
+# Then set the variable printed at the end in .gitlab-ci.yml.
 set -euo pipefail
 
 : "${REGISTRY_IMAGE:?Set REGISTRY_IMAGE to the project registry path shown under Deploy > Container Registry}"
 IMAGE="$REGISTRY_IMAGE/ci-bench"
-TAG="v15-$(date +%Y%m%d-%H%M)"
+VERSION="${1:-15}"
+case "$VERSION" in
+15) BRANCH=version-15 PYTHON=3.11 EXTRA_APPS=1 VARIABLE=CI_BENCH_TAG ;;
+16) BRANCH=version-16 PYTHON=3.14 EXTRA_APPS=0 VARIABLE=CI_BENCH_TAG_V16 ;;
+*) echo "Unknown version: $VERSION" >&2; exit 1 ;;
+esac
+TAG="v$VERSION-$(date +%Y%m%d-%H%M)"
 NET=phamos-ci-seed
 
 cd "$(dirname "$0")"
 
-# 1. Bench image. --no-cache so bench init fetches the latest version-15.
-docker build --pull --no-cache -t phamos-ci-bench:base -f Dockerfile .
+# 1. Bench image. --no-cache so bench init fetches the latest code of the branch.
+docker build --pull --no-cache --build-arg FRAPPE_BRANCH="$BRANCH" --build-arg BENCH_PYTHON="$PYTHON" \
+	--build-arg EXTRA_APPS="$EXTRA_APPS" -t phamos-ci-bench:base -f Dockerfile .
 
 # 2. Fresh site on the same services as CI, saved to ./out.
 rm -rf out && mkdir out && chmod 777 out
@@ -48,4 +55,4 @@ docker run --rm --network "$NET" -v "$PWD/out:/out" phamos-ci-bench:base bash -e
 docker build -t "$IMAGE:$TAG" -f Dockerfile.seed .
 docker push "$IMAGE:$TAG"
 echo "Pushed $IMAGE:$TAG"
-echo "Set CI_BENCH_TAG: \"$TAG\" in .gitlab-ci.yml"
+echo "Set $VARIABLE: \"$TAG\" in .gitlab-ci.yml"

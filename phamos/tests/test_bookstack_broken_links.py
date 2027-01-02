@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import frappe
 from frappe.desk.form.assign_to import _add as REAL_ASSIGN
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.bookstack_integration import broken_links as job
 from phamos.bookstack_integration.broken_links import REF_DOCTYPE, _listed, check_links

@@ -79,7 +79,7 @@
 					</div>
 					<div>
 						<label class="mb-1.5 block text-xs text-ink-gray-5">{{ __("Source") }}</label>
-						<FrappeLink doctype="Lead Source" v-model="source" :placeholder="__('Source')" />
+						<FrappeLink :doctype="sourceDoctype" v-model="source" :placeholder="__('Source')" />
 					</div>
 					<div>
 						<label class="mb-1.5 block text-xs text-ink-gray-5">{{ __("Industry") }}</label>
@@ -480,6 +480,8 @@ const state = ref("")
 const country = ref("")
 const territory = ref("")
 const source = ref("")
+// "UTM Source" from ERPNext 16 on
+const sourceDoctype = window.frappe?.boot?.lead_source?.doctype || "Lead Source"
 const industry = ref("")
 const noOfEmployees = ref("")
 const marketSegment = ref("")

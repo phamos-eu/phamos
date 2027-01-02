@@ -6,7 +6,7 @@
 from datetime import date, datetime, timedelta
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import add_days, getdate, now_datetime, today
 
 from phamos.api.implementation_cockpit import get_chapter_burn_up

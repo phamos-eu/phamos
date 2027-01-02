@@ -4,7 +4,7 @@
 """Every section on the Issue form is open, never collapsible (#2157)."""
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.cockpits import setup as cockpits_setup
 from phamos.phriend import setup as phriend_setup

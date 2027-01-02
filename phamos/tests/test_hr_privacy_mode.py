@@ -4,7 +4,7 @@
 """Privacy mode of the HR Cockpit (phamos/phamos#1839): the reveal time in Cockpit Settings (phamos Settings before #1932)."""
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.api import human_resources_spa
 from phamos.phamos.hr import sick_leave

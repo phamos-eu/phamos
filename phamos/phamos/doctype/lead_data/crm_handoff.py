@@ -11,6 +11,8 @@ import frappe
 from frappe import _
 from frappe.utils import cint, validate_email_address
 
+from phamos.marketing.attribution import source_field
+from phamos.marketing.crm import ensure_lead_source
 from phamos.phamos.doctype.lead_data_import.services.normalization import (
 	_normalize_compare_text,
 )
@@ -209,6 +211,7 @@ def find_crm_matches(doc, limit: int = 20) -> list[dict]:
 			"Lead",
 			filters={"email_id": email},
 			fields=["name", "lead_name", "company_name", "email_id", "mobile_no", "phone", "status", "customer"],
+			order_by="modified desc",
 			limit_page_length=10,
 		):
 			add(
@@ -237,6 +240,7 @@ def find_crm_matches(doc, limit: int = 20) -> list[dict]:
 				"phone": ["like", f"%{digits[-8:]}"],
 			},
 			fields=["name", "lead_name", "company_name", "email_id", "mobile_no", "phone", "status", "customer"],
+			order_by="modified desc",
 			limit_page_length=10,
 		):
 			add(
@@ -963,7 +967,7 @@ def _create_lead_doc(doc, readiness, customer: str = ""):
 		lead.lead_data_import = doc.lead_data_import
 
 	if customer:
-		lead.source = "Existing Customer"
+		lead.set(source_field(), ensure_lead_source("Existing Customer"))
 		lead.customer = customer
 		lead.status = "Converted"
 	else:
@@ -1097,14 +1101,6 @@ def _create_contact_from_payload(payload: dict, lead_name: str, customer: str = 
 
 	contact.insert(ignore_permissions=False)
 	return contact.name
-
-
-def _create_contact_doc(doc, readiness, lead_name: str, customer: str = "", supplier: str = ""):
-	"""Backward-compatible single-contact create from parent fields."""
-	payloads = _contact_payloads_from_lead_data(doc, readiness)
-	if not payloads:
-		return ""
-	return _create_contact_from_payload(payloads[0], lead_name, customer=customer, supplier=supplier)
 
 
 def _ensure_contact_links(contact_name: str, lead: str = "", customer: str = "", supplier: str = ""):

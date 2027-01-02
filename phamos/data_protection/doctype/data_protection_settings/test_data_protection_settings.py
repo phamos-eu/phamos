@@ -9,7 +9,7 @@ Nothing is committed: everything is rolled back at the end.
 """
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.data_protection import scan
 

@@ -2,6 +2,7 @@
 # For license information, please see license.txt
 
 import re
+from collections import Counter
 
 import frappe
 from frappe.model.document import Document
@@ -183,14 +184,10 @@ def _delivery_notes_of_mis(mis_name):
 		lines_by_dn.setdefault(line.parent, []).append(line)
 	hour_uom = _get_hour_uom()
 	sos = {l.against_sales_order for ls in lines_by_dn.values() for l in ls if l.against_sales_order}
-	one_line_so = {
-		r.parent: True
-		for r in frappe.get_all(
-			"Sales Order Item", filters={"parent": ["in", list(sos)]},
-			fields=["parent", "count(name) as n"], group_by="parent",
-		)
-		if cint(r.n) == 1
-	} if sos else {}
+	so_lines = Counter(
+		frappe.get_all("Sales Order Item", filters={"parent": ["in", list(sos)]}, pluck="parent")
+	) if sos else {}
+	one_line_so = {so: True for so, lines in so_lines.items() if lines == 1}
 	out = []
 	for dn in frappe.get_all(
 		"Delivery Note",

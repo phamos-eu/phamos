@@ -6,7 +6,7 @@
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.gitlab_integration import issue_refs
 from phamos.phamos.doctype.working_mode.test_working_mode import ensure_working_mode
@@ -180,6 +180,7 @@ class TestDapStopLinksGitlabTicket(_RefsSetup):
 		super().setUp()
 		_ensure_user(USER)
 		self.employee = _ensure_employee(USER)
+		_ensure_user(USER)  # the Employee role stays only on a user with an Employee record
 		self.activity = "DAP Ref Activity"
 		if not frappe.db.exists("Activity Type", self.activity):
 			frappe.get_doc({"doctype": "Activity Type", "activity_type": self.activity}).insert(ignore_permissions=True)

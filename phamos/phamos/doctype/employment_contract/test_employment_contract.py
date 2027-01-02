@@ -4,7 +4,7 @@
 import unittest
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.phamos.doctype.employment_contract.employment_contract import (
 	compute_status,
@@ -19,7 +19,7 @@ from phamos.phamos.doctype.employment_contract.employment_contract import (
 class TestEmploymentContract(FrappeTestCase):
 	def setUp(self):
 		frappe.set_user("Administrator")
-		self.company = frappe.db.get_value("Company", {}, "name")
+		self.company = (frappe.defaults.get_global_default("company") or frappe.db.get_value("Company", {}, "name"))
 		if not self.company:
 			raise unittest.SkipTest("needs a company")
 		self.employee = (
@@ -280,8 +280,11 @@ class TestEmploymentContract(FrappeTestCase):
 		self.assertAlmostEqual(doc.base_monthly_gross, 2000)
 
 	def test_missing_rate_is_rejected(self):
-		foreign, _ = self.foreign_currency()
+		foreign, company_currency = self.foreign_currency()
 		frappe.db.set_single_value("Currency Exchange Settings", "disabled", 1)  # no online lookup in tests
+		# ERPNext 16 also uses the inverse of a rate stored for the other direction
+		pair = ("in", [foreign, company_currency])
+		frappe.db.delete("Currency Exchange", {"from_currency": pair, "to_currency": pair})
 		self.assertRaises(frappe.ValidationError, self.contract, "2031-07-01", submit=False, currency=foreign)
 
 	def test_patch_fills_leave_days_of_existing_contracts(self):

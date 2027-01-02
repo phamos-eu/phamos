@@ -12,7 +12,9 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.marketing import attribution
+from phamos.marketing.crm import ensure_lead_source
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.api.sales_leads import _thread_key
 
@@ -181,7 +183,7 @@ class TestGetLeads(FrappeTestCase):
 
 		_, kwargs = get_list.call_args
 		self.assertEqual(
-			kwargs["order_by"], "custom_next_followup is null desc, custom_next_followup asc"
+			kwargs["order_by"], "custom_next_followup asc"
 		)
 		self.assertEqual(kwargs["filters"], {"disabled": 0})
 
@@ -327,7 +329,7 @@ class TestLeadDirection(FrappeTestCase):
 
 	def _lead(self, source=None, new=True, direction=None, **flags):
 		doc = frappe.get_doc(
-			{"doctype": "Lead", "first_name": "Direction", "source": source, "custom_lead_direction": direction}
+			{"doctype": "Lead", "first_name": "Direction", attribution.source_field(): source, "custom_lead_direction": direction}
 		)
 		# insert() marks a new document this way before before_validate runs.
 		if new:
@@ -380,11 +382,10 @@ class TestLeadDirection(FrappeTestCase):
 		"""End to end: the hook runs before Frappe's select validation on a real insert."""
 		from phamos.marketing.defaults import LEAD_DIRECTION_FIELD
 
-		if not frappe.db.exists("Lead Source", "Cold Calling"):
-			frappe.get_doc({"doctype": "Lead Source", "source_name": "Cold Calling"}).insert()
-		frappe.db.set_value("Lead Source", "Cold Calling", LEAD_DIRECTION_FIELD, "Outbound")
+		ensure_lead_source("Cold Calling")
+		frappe.db.set_value(attribution.source_doctype(), "Cold Calling", LEAD_DIRECTION_FIELD, "Outbound")
 		lead = frappe.get_doc(
-			{"doctype": "Lead", "first_name": "Direction", "email_id": "direction-test@example.com", "source": "Cold Calling"}
+			{"doctype": "Lead", "first_name": "Direction", "email_id": "direction-test@example.com", attribution.source_field(): "Cold Calling"}
 		).insert()
 		self.assertEqual(lead.get(LEAD_DIRECTION_FIELD), "Outbound")
 		frappe.db.rollback()
@@ -637,7 +638,7 @@ class TestGetLeadsOverviewFilters(FrappeTestCase):
 		self.assertIn(["creation", ">=", "2026-11-01 00:00:00"], kwargs["filters"])
 		self.assertIn(["creation", "<=", "2026-11-12 23:59:59.999999"], kwargs["filters"])
 		self.assertIn(["custom_lead_direction", "is", "not set"], kwargs["filters"])
-		self.assertIn(["source", "is", "not set"], kwargs["filters"])
+		self.assertIn([attribution.source_field(), "is", "not set"], kwargs["filters"])
 		self.assertNotIn(["disabled", "=", 0], kwargs["filters"])
 
 	def test_unknown_values_are_refused(self):
@@ -665,13 +666,13 @@ class TestLeadOverviewAgainstTheDatabase(FrappeTestCase):
 			("2025-11-03 09:00:00", "Website", "Inbound", 0),
 		]
 		for index, (created, source, direction, disabled) in enumerate(cases):
-			if source and not frappe.db.exists("Lead Source", source):
-				frappe.get_doc({"doctype": "Lead Source", "source_name": source}).insert()
-			lead = frappe.get_doc({"doctype": "Lead", "first_name": f"OVERVIEW-TEST {index}", "source": source})
+			if source:
+				ensure_lead_source(source)
+			lead = frappe.get_doc({"doctype": "Lead", "first_name": f"OVERVIEW-TEST {index}", attribution.source_field(): source})
 			lead.flags.ignore_mandatory = True
 			lead.insert()
 			frappe.db.sql(
-				"update tabLead set creation=%s, source=%s, custom_lead_direction=%s, disabled=%s where name=%s",
+				f"update tabLead set creation=%s, {attribution.source_field()}=%s, custom_lead_direction=%s, disabled=%s where name=%s",
 				(created, source, direction, disabled, lead.name),
 			)
 

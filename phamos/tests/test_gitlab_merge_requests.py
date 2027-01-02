@@ -7,7 +7,7 @@ from datetime import datetime
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.gitlab_integration import gitlab_utils
 from phamos.gitlab_integration import merge_requests as mrs

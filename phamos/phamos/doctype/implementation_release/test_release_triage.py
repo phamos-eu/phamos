@@ -6,7 +6,7 @@
 import json
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import add_days, getdate
 
 from phamos.phamos.doctype.implementation_baseline.implementation_baseline import (

@@ -34,4 +34,10 @@ describe("Desk list URL", () => {
 	it("is the plain list without filters", () => {
 		expect(leadDeskListUrl({})).toBe("/app/lead")
 	})
+
+	it("uses the field name of the site's ERPNext version", () => {
+		globalThis.window = { frappe: { boot: { lead_source: { fieldname: "utm_source" } } } }
+		expect(leadDeskListUrl({ source: "Website" })).toBe("/app/lead?utm_source=Website")
+		delete globalThis.window
+	})
 })

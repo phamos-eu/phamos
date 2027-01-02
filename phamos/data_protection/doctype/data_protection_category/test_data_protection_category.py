@@ -10,7 +10,7 @@ Nothing is committed and no table is changed: everything is rolled back at the e
 """
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.data_protection.doctype.data_protection_category import data_protection_category as register
 

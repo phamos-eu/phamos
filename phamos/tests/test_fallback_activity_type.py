@@ -16,7 +16,7 @@ Commits are patched out, so every test rolls back.
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.events import project as project_events
 from phamos.patches.v1_0 import set_fallback_activity_type as fallback_patch
@@ -49,6 +49,7 @@ class _FallbackTestCase(FrappeTestCase):
 		frappe.set_user("Administrator")
 		_ensure_user(USER)
 		self.employee = _ensure_employee(USER)
+		_ensure_user(USER)  # the Employee role stays only on a user with an Employee record
 		frappe.db.set_value("Employee", self.employee, "activity_type", _activity_type(OTHER_TYPE))
 		self.fallback = setup.ensure_fallback_activity_type()
 		ensure_working_mode()

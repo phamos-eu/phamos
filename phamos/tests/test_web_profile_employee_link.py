@@ -9,7 +9,7 @@ Run with
 """
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import add_years, nowdate
 
 from phamos.web_profile.setup import ensure_employee_select_permission
@@ -49,7 +49,9 @@ class TestWebProfileEmployeeLink(FrappeTestCase):
 		frappe.set_user(USER)
 		self.assertTrue(frappe.has_permission("Employee", "select"))
 		self.assertFalse(frappe.has_permission("Employee", "read", self.employee))
-		frappe.client.validate_link("Employee", self.employee)  # the link field accepts the value
+		# the link field accepts the value; Frappe 16 renamed the function
+		validate_link = getattr(frappe.client, "validate_link", None) or frappe.client.validate_link_and_fetch
+		validate_link("Employee", self.employee)
 
 	def test_website_manager_prepares_but_cannot_publish_without_consent(self):
 		frappe.set_user(USER)

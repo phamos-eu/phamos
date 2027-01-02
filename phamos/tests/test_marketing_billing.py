@@ -7,7 +7,8 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.marketing import attribution
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.marketing import billing, crm, ticketing
 from phamos.marketing.api import create_customers, create_opportunities, create_sales_invoices, create_sales_orders
@@ -216,8 +217,9 @@ class TestBilling(FrappeTestCase):
 		self.assertEqual(len(result["opportunities"]), 2)
 		self.assertEqual(result["skipped"], [nobody.name])
 		opportunity = frappe.get_doc("Opportunity", frappe.db.get_value("Attendee", names[0], "opportunity"))
-		self.assertEqual((opportunity.opportunity_from, opportunity.source), ("Customer", "Event"))
-		self.assertEqual(opportunity.campaign, frappe.db.get_value("Marketing Content", self.event.name, "campaign"))
+		self.assertEqual((opportunity.opportunity_from, opportunity.get(attribution.source_field())), ("Customer", "Event"))
+		self.assertEqual(opportunity.get(attribution.campaign_field("Opportunity")),
+			attribution.campaign_link(frappe.db.get_value("Marketing Content", self.event.name, "campaign")))
 		self.assertEqual(create_opportunities(names)["skipped"], names)  # never twice
 
 	def test_backfill_customers_and_orders(self, enqueue):

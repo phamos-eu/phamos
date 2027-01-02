@@ -9,7 +9,7 @@
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import getdate
 
 from phamos.api import personal_cockpit as pc
@@ -84,7 +84,7 @@ class TestEisenhowerMatrix(FrappeTestCase):
 			}
 		).insert(ignore_permissions=True)
 		with patch.object(workdays, "_employee", return_value="EMP-TEST"), patch.object(
-			workdays, "_holiday_list", return_value=holiday_list.name
+			workdays, "employee_lists", return_value=[holiday_list.name]
 		):
 			self.assertEqual(workdays.add_working_days("2026-10-14", 2, USER), getdate("2026-10-19"))
 

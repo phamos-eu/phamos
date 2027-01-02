@@ -18,6 +18,7 @@ exception is the vote (#1842): an owner can hand an idea in, every cockpit user 
 """
 
 import html
+from collections import Counter
 
 import frappe
 from frappe import _
@@ -127,13 +128,11 @@ def get_ideas(stage=None, include_closed=0):
 	if not rows:
 		return []
 	names = [row.name for row in rows]
-	children = frappe.get_all(
-		DOCTYPE,
-		filters={"spawned_from": ("in", names), "user": frappe.session.user},
-		fields=["spawned_from", "count(name) as count"],
-		group_by="spawned_from",
+	counts = Counter(
+		frappe.get_all(
+			DOCTYPE, filters={"spawned_from": ("in", names), "user": frappe.session.user}, pluck="spawned_from"
+		)
 	)
-	counts = {row.spawned_from: row.count for row in children}
 	parents = {row.spawned_from for row in rows if row.spawned_from}
 	titles = (
 		dict(frappe.get_all(DOCTYPE, filters={"name": ("in", list(parents))}, fields=["name", "title"], as_list=True))

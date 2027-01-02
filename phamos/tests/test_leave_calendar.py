@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase, assign_holiday_list
 
 from phamos.mailcow_integration.caldav import client, sync_event
 from phamos.phamos.hr import leave_calendar
@@ -252,7 +252,7 @@ class TestLeaveCalendar(FrappeTestCase):
 				"to_date": "2026-12-31",
 			}
 		).insert(ignore_permissions=True, ignore_if_duplicate=True)
-		frappe.db.set_value("Employee", self.employee, "holiday_list", holiday_list.name)
+		assign_holiday_list("Employee", self.employee, holiday_list.name)
 		doc = frappe.get_doc(
 			{
 				"doctype": "Leave Application",

@@ -13,7 +13,8 @@ import re
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.marketing import attribution
+from phamos.tests.compat import FrappeTestCase, rate_limit_key
 from frappe.utils import add_to_date, now_datetime
 from frappe.website.serve import get_response
 
@@ -100,7 +101,7 @@ class TestConfiguratorSubmit(FrappeTestCase):
 		self.notification.start()
 		frappe.db.savepoint("configurator_submit_test")
 		frappe.db.set_single_value("Configurator Settings", {"guests_enabled": 1, "default_sales_contact": SALES,
-			"company": frappe.db.get_value("Company", {}, "name"), "max_submissions_per_hour": 5,
+			"company": (frappe.defaults.get_global_default("company") or frappe.db.get_value("Company", {}, "name")), "max_submissions_per_hour": 5,
 			"hosting_item_group": None, "sla_item_group": None})
 
 	def tearDown(self):
@@ -148,7 +149,7 @@ class TestConfiguratorSubmit(FrappeTestCase):
 		data["website"] = "bot"  # the honeypot answer is enough to count
 		set_request(method="POST", path=f"/api/method/{CMD}")
 		frappe.local.request_ip = "203.0.113.47"
-		key = frappe.cache.make_key(f"rl:{CMD}:203.0.113.47")
+		key = rate_limit_key(CMD, "203.0.113.47", 3600)
 		frappe.cache.delete(key)
 		frappe.set_user("Guest")  # set_user clears form_dict: set the command afterwards
 		frappe.form_dict.cmd = CMD
@@ -177,7 +178,7 @@ class TestConfiguratorSubmit(FrappeTestCase):
 		self.assertEqual(json.loads(configuration.skipped), ["hosting"])
 
 		lead = frappe.get_doc("Lead", configuration.lead)
-		self.assertEqual((lead.email_id, lead.source), ("send-new@example.com", "Configurator"))
+		self.assertEqual((lead.email_id, lead.get(attribution.source_field())), ("send-new@example.com", "Configurator"))
 		opportunity = frappe.get_doc("Opportunity", configuration.opportunity)
 		self.assertEqual((opportunity.opportunity_from, opportunity.party_name), ("Lead", lead.name))
 		# the language of the page the visitor used, not the site's default (#2542)
@@ -332,7 +333,7 @@ class TestConfiguratorSubmit(FrappeTestCase):
 				self.send()
 			commit.assert_not_called()
 		finally:
-			frappe.cache.delete(frappe.cache.make_key("rl:None:203.0.113.48"))
+			frappe.cache.delete(rate_limit_key(None if frappe.__version__.startswith("15.") else CMD, "203.0.113.48", 3600))
 			frappe.local.request_ip = None
 		self.assertTrue(frappe.db.exists("Implementation Configuration", {"contact_email": "send-new@example.com"}))
 

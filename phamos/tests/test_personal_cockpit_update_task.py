@@ -8,7 +8,7 @@ admits it through the owner fallback.
 """
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.api.personal_cockpit import get_task, update_task
 

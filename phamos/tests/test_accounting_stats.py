@@ -8,7 +8,7 @@ from datetime import date
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.accounting import statistics as st
 from phamos.api import accounting_stats as stats
@@ -197,7 +197,7 @@ class TestDashboardAssembly(FrappeTestCase):
 
 	def test_endpoint_uses_patched_queries_and_caches(self):
 		frappe.set_user("Administrator")
-		company = frappe.db.get_value("Company", {}, "name")
+		company = (frappe.defaults.get_global_default("company") or frappe.db.get_value("Company", {}, "name"))
 		if not company:
 			self.skipTest("needs a company")
 		frappe.cache.delete_keys("phamos:accounting_stats:")
@@ -242,7 +242,7 @@ class TestSettingsFlag(FrappeTestCase):
 class TestCompanyAccess(FrappeTestCase):
 	def test_endpoints_respect_company_permission(self):
 		frappe.set_user("Administrator")
-		company = frappe.db.get_value("Company", {}, "name")
+		company = (frappe.defaults.get_global_default("company") or frappe.db.get_value("Company", {}, "name"))
 		if not company:
 			self.skipTest("needs a company")
 		denied = lambda doctype, *args, **kwargs: doctype != "Company"  # noqa: E731
@@ -286,7 +286,7 @@ class TestPaymentRequestQuery(FrappeTestCase):
 
 	def setUp(self):
 		frappe.set_user("Administrator")
-		self.company = frappe.db.get_value("Company", {}, "name")
+		self.company = (frappe.defaults.get_global_default("company") or frappe.db.get_value("Company", {}, "name"))
 		if not self.company:
 			self.skipTest("needs a company")
 		self.addCleanup(frappe.db.rollback)

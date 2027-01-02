@@ -30,14 +30,14 @@ class RecruitmentSettings(Document):
 				
 				interviewers = frappe.get_all(
 					"Interviewer",
-					filters={"parent": row.interview_round, "parenttype": "Interview Round"},
+					filters={"parent": row.interview_round, "parenttype": ("in", ("Interview Round", "Interview Type"))},
 					fields=["user"]
 				)
 				
 				if not interviewers:
 					interviewers = []
 					for interviewer in self.interviewers:
-						interviewers.append({"user": interviewer.user})
+						interviewers.append(frappe._dict(user=interviewer.user))
 				
 				config["interviewers"] = interviewers
 				break

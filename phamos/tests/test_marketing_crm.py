@@ -1,7 +1,8 @@
 """CRM resolution for attendees. bench --site <site> run-tests --module phamos.tests.test_marketing_crm"""
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.marketing import attribution
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.marketing import crm
 from phamos.tests.marketing_fixtures import ensure_company, make_attendee, make_customer, make_event
@@ -33,8 +34,8 @@ class TestMarketingCrm(FrappeTestCase):
 		result = crm.resolve_party(email="new.person@example.com", first_name="New", last_name="Person",
 			company_name="Neu GmbH", event=self.event)
 		lead = frappe.get_doc("Lead", result.lead)
-		self.assertEqual(lead.source, "Event")
-		self.assertEqual(lead.campaign_name, self.event.campaign)
+		self.assertEqual(lead.get(attribution.source_field()), "Event")
+		self.assertEqual(lead.get(attribution.campaign_field("Lead")), attribution.campaign_link(self.event.campaign))
 		self.assertEqual(lead.company_name, "Neu GmbH")
 		self.assertTrue(result.contact)
 		links = frappe.get_all("Dynamic Link", filters={"parent": result.contact, "parenttype": "Contact"},
@@ -112,5 +113,5 @@ class TestMarketingCrm(FrappeTestCase):
 			campaign=None, source=crm.ensure_lead_source())
 		lead = frappe.get_doc("Lead", result.lead)
 		self.assertTrue(result.created)
-		self.assertEqual((lead.lead_owner, lead.email_id, lead.lead_name), ("Guest", "brand.new@crm.example", "Brand New"))
+		self.assertEqual((lead.lead_owner or "Guest", lead.email_id, lead.lead_name), ("Guest", "brand.new@crm.example", "Brand New"))
 

@@ -15,6 +15,7 @@ from frappe.query_builder import Field, Case, Order, DocType, functions as fn
 from frappe.query_builder.functions import Concat, Max, Sum, Round, Coalesce, IfNull
 from frappe.utils import getdate, nowdate, get_first_day, get_last_day, add_days, add_months
 from phamos.access import only_for_desk_users
+from phamos.phamos.hr.holiday_lists import assigned_lists
 from phamos.phamos.timesheet_utils import billable_seconds_term, billable_share, normalize_percent_billable
 from phamos.phamos.doctype.timesheet_record.timesheet_record import compute_time_limit_status
 
@@ -419,7 +420,7 @@ def get_timesheet_records_by_date(selected_date=None):
     user = frappe.session.user
 
     user_tz = frappe.db.get_value("User", user, "time_zone") \
-        or frappe.utils.get_system_settings("time_zone") \
+        or frappe.get_system_settings("time_zone") \
         or "Asia/Karachi"
 
     germany_tz = "Europe/Berlin"
@@ -492,16 +493,17 @@ def get_team_holidays():
 
     grouped = defaultdict(list)
 
-    employees = frappe.get_all("Employee", fields=["name", "employee_name", "holiday_list"])
+    employees = frappe.get_all("Employee", fields=["name", "employee_name"])
+    lists = assigned_lists("Employee", [emp.name for emp in employees], from_date, to_date)
     
     for emp in employees:
-        if not emp.holiday_list:
+        if emp.name not in lists:
             continue
 
         holidays = frappe.get_all(
             "Holiday",
             filters={
-                "parent": emp.holiday_list,
+                "parent": ["in", lists[emp.name]],
                 "holiday_date": ["between", [from_date, to_date]]
             },
             fields=["holiday_date", "description"]

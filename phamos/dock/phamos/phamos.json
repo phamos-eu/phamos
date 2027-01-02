@@ -1,0 +1,111 @@
+{
+ "app": "phamos",
+ "creation": "2027-01-01 23:40:00",
+ "docstatus": 0,
+ "doctype": "Dock",
+ "idx": 0,
+ "items": [
+  {
+   "added": 0,
+   "hidden": 0,
+   "icon": "building-2",
+   "link_to": "Phamos",
+   "link_type": "Sidebar",
+   "title": "phamos"
+  },
+  {
+   "added": 0,
+   "hidden": 0,
+   "icon": "lock",
+   "link_to": "Data Protection",
+   "link_type": "Sidebar",
+   "title": "Data Protection"
+  },
+  {
+   "added": 0,
+   "hidden": 0,
+   "icon": "goal",
+   "link_to": "OKR Addon",
+   "link_type": "Sidebar",
+   "title": "OKR"
+  },
+  {
+   "added": 0,
+   "hidden": 0,
+   "icon": "megaphone",
+   "link_to": "Marketing",
+   "link_type": "Sidebar",
+   "title": "Marketing"
+  },
+  {
+   "added": 0,
+   "hidden": 0,
+   "icon": "sliders-horizontal",
+   "link_to": "Configurator",
+   "link_type": "Sidebar",
+   "title": "Configurator"
+  },
+  {
+   "added": 0,
+   "hidden": 0,
+   "icon": "bot",
+   "link_to": "AI Agents",
+   "link_type": "Sidebar",
+   "title": "AI Agents"
+  },
+  {
+   "added": 0,
+   "hidden": 0,
+   "icon": "gitlab",
+   "link_to": "Gitlab Integration",
+   "link_type": "Sidebar",
+   "title": "GitLab"
+  },
+  {
+   "added": 0,
+   "hidden": 0,
+   "icon": "mail",
+   "link_to": "Mailcow Integration",
+   "link_type": "Sidebar",
+   "title": "Mailcow"
+  },
+  {
+   "added": 0,
+   "hidden": 0,
+   "icon": "book-open",
+   "link_to": "Bookstack Integration",
+   "link_type": "Sidebar",
+   "title": "Bookstack"
+  },
+  {
+   "added": 0,
+   "hidden": 0,
+   "icon": "layout-dashboard",
+   "link_to": "Cockpits",
+   "link_type": "Sidebar",
+   "title": "Cockpits"
+  },
+  {
+   "added": 0,
+   "hidden": 0,
+   "icon": "map",
+   "link_to": "Ophice",
+   "link_type": "Sidebar",
+   "title": "Ophice"
+  },
+  {
+   "added": 0,
+   "hidden": 0,
+   "icon": "smile",
+   "link_to": "Phriend",
+   "link_type": "Sidebar",
+   "title": "Phriend"
+  }
+ ],
+ "modified": "2027-01-01 23:40:00",
+ "modified_by": "Administrator",
+ "name": "phamos",
+ "owner": "Administrator",
+ "standard": 1,
+ "user": ""
+}

@@ -157,7 +157,7 @@ def rates(agent, days, groups=None, also_set=None):
 	rows = frappe.get_all("AI Agent Run", filters={"agent": agent, "status": "Completed",
 		"trigger": ("not in", NOT_LEARNED_FROM),
 		"creation": (">=", add_days(now_datetime(), -cint(days)))}, fields=fields_wanted,
-		limit_page_length=10000)
+		order_by="creation desc", limit_page_length=10000)
 	fields = {}
 	for row in rows:
 		corrected = {c.get("field") for c in frappe.parse_json(row.corrections or "[]") or []}

@@ -9,7 +9,7 @@ bench --site <site> run-tests --module phamos.tests.test_implementation_dashboar
 import json
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.phamos.page.implementation_dashb.implementation_dashb import get_chart_data
 

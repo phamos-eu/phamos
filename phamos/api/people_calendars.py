@@ -23,7 +23,8 @@ from frappe import _
 from frappe.utils import cint, getdate
 
 from phamos.api import calendar_access, group_calendars, ophice_fog, shared_calendar
-from phamos.cockpits.workdays import _employee, _holiday_list
+from phamos.cockpits.workdays import _employee
+from phamos.phamos.hr.holiday_lists import employee_lists
 from phamos.mailcow_integration.caldav import read_many, sharing, slot_cache
 
 
@@ -205,11 +206,11 @@ def _updated_at(copy: dict) -> str:
 
 def _days_off(users: list[str], first, last) -> list[str]:
 	"""Public holidays of any of these people. Whose they are is not said."""
-	lists = {_holiday_list(employee) for employee in map(_employee, users) if employee}
+	lists = {name for employee in map(_employee, users) if employee for name in employee_lists(employee, first, last)}
 	days = frappe.get_all(
 		"Holiday",
 		filters={
-			"parent": ["in", [name for name in lists if name]],
+			"parent": ["in", list(lists)],
 			"holiday_date": ["between", [first, last]],
 			"weekly_off": 0,
 		},

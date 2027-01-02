@@ -10,7 +10,7 @@ owner fallback; the lock test acts as another user and is admitted as an assigne
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.api import presence
 from phamos.api.personal_cockpit import get_issue, update_issue

@@ -170,7 +170,7 @@ def learned_values(email):
 		return {}
 	domain = email.split("@")[-1]
 	rows = frappe.get_all("AI Skill", filters={"agent": agent_name(), "handler": MAPPING_HANDLER, "enabled": 1,
-		"dismissed": 0}, fields=["params"], order_by="`order` asc, creation desc")  # the newest accepted rule wins
+		"dismissed": 0}, fields=["params"], order_by="`tabAI Skill`.`order` asc, creation desc")  # the newest accepted rule wins
 	by_domain, by_email = {}, {}
 	for row in rows:
 		params = frappe.parse_json(row.params or "{}") or {}

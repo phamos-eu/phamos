@@ -7,7 +7,7 @@ import json
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils.file_manager import save_file
 
 from phamos.accounting import extraction
@@ -143,7 +143,7 @@ class TestExtractionRun(AgentTestCase):
 		self.assertNotIn("supplier", values)
 
 	def test_currency_default_is_replaced_on_first_read_only(self):
-		company = frappe.db.get_value("Company", {}, "name")
+		company = (frappe.defaults.get_global_default("company") or frappe.db.get_value("Company", {}, "name"))
 		self.chat.side_effect = lambda *a, **k: ({**ANSWER, "currency": "USD"}, "m")
 		_run, doc = self.run_agent(self.receipt(company=company, currency=frappe.db.get_value("Company", company, "default_currency")))
 		self.assertEqual(doc.currency, "USD")
@@ -253,7 +253,7 @@ class TestAgentRights(FrappeTestCase):
 	def test_get_handlers_needs_read_on_the_agent(self):
 		from phamos.ai_agents.registry import get_handlers
 
-		frappe.set_user(self.user_with("agent-rights-nobody@example.com", ["Blogger"]))
+		frappe.set_user(self.user_with("agent-rights-nobody@example.com", ["Website Manager"]))
 		with self.assertRaises(frappe.PermissionError):
 			get_handlers(ACCOUNTING_AGENT)
 		frappe.set_user("Administrator")

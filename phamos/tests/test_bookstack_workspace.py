@@ -6,7 +6,7 @@
 """
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.bookstack_integration.api import check_app_permission
 
@@ -32,7 +32,7 @@ class TestBookstackWorkspace(FrappeTestCase):
 		for email, roles, expected in (
 			("bs-ws-user@example.com", ["Bookstack User"], True),
 			("bs-ws-manager@example.com", ["Bookstack Manager"], True),
-			("bs-ws-other@example.com", ["Blogger"], False),
+			("bs-ws-other@example.com", ["Website Manager"], False),
 		):
 			frappe.set_user(_user(email, roles))
 			try:

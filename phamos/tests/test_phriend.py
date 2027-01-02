@@ -8,7 +8,7 @@ import io
 from unittest.mock import MagicMock, patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from PIL import Image
 
 from phamos.phriend import api, setup, shortcut

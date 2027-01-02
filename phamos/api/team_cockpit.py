@@ -700,7 +700,7 @@ def get_team_absences(start, end):
 	team's people as a neutral "absent" (no leave type), and public holidays (no weekly offs) with
 	the people they apply to."""
 	from phamos.cockpits.team_status import _people
-	from phamos.phamos.team_capacity_utils import employee_holiday_list
+	from phamos.phamos.hr.holiday_lists import employee_lists
 
 	start, end = frappe.utils.getdate(start), frappe.utils.getdate(end)
 	if (end - start).days > 120:
@@ -732,12 +732,12 @@ def get_team_absences(start, end):
 			)
 	holidays = {}
 	for employee in people:
-		holiday_list = employee_holiday_list(employee)
-		if not holiday_list:
+		holiday_lists = employee_lists(employee, start, end)
+		if not holiday_lists:
 			continue
 		for row in frappe.get_all(
 			"Holiday",
-			filters={"parent": holiday_list, "holiday_date": ["between", [start, end]], "weekly_off": 0},
+			filters={"parent": ["in", holiday_lists], "holiday_date": ["between", [start, end]], "weekly_off": 0},
 			fields=["holiday_date", "description"],
 		):
 			entry = holidays.setdefault(

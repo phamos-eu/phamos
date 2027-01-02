@@ -197,12 +197,12 @@ class OKR(Document):
         if self.parent_okr:
             frappe.db.set_value("OKR", self.parent_okr, "is_group", 1, update_modified=False)
 
-    def get_invalid_links(self, is_submittable=False):
+    def get_invalid_links(self, is_submittable=False, **kwargs):  # Frappe 16 passes more arguments
         """Allow parent_kra with value 'metric_name||idx': don't let base validation overwrite it."""
         saved_parent_kra = None
         if self.get("parent_kra") and "||" in str(self.parent_kra):
             saved_parent_kra = self.parent_kra
-        invalid_links, cancelled_links = super().get_invalid_links(is_submittable=is_submittable)
+        invalid_links, cancelled_links = super().get_invalid_links(is_submittable=is_submittable, **kwargs)
         if saved_parent_kra is not None:
             setattr(self, "parent_kra", saved_parent_kra)
         if not invalid_links:

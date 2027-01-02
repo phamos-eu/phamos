@@ -8,7 +8,7 @@ bench --site <site> run-tests --app phamos --module phamos.tests.test_estimate
 
 import frappe
 import frappe.client
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import add_days, now_datetime
 
 from phamos.configurator import estimates

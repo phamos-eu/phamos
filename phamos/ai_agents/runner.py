@@ -224,7 +224,7 @@ def applicable_skills(ctx, phase, with_handler=None):
 		"AI Skill",
 		filters={"agent": ctx.agent.name, "phase": phase, "enabled": 1},
 		fields=["name", "handler", "party_doctype", "party", "condition", "order"],
-		order_by="`order` asc, creation asc",
+		order_by="`tabAI Skill`.`order` asc, creation asc",
 	)
 	result = []
 	for skill in skills:
@@ -256,7 +256,7 @@ def prompt_rules(ctx, phase):
 			"AI Prompt Rule",
 			filters={"parent": skill.name, "parenttype": "AI Skill", "enabled": 1},
 			fields=["case_description", "action"],
-			order_by="`order` asc, idx asc",
+			order_by="`tabAI Prompt Rule`.`order` asc, idx asc",
 		)
 		rules.extend(rows)
 	return rules

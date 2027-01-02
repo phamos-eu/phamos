@@ -4,12 +4,12 @@
 """Validation of phamos Settings → Party Accounts (#1529). Ported from lillesisters."""
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.accounting.party_account import SETTINGS
 
 # ERPNext's test records: "_Test Company" / "_Test Company 1" with their charts of accounts.
-test_dependencies = ["Company"]
+test_dependencies = ["Company"] if frappe.__version__.startswith("15.") else []  # as in test_party_account
 
 COMPANY = "_Test Company"
 SAVEPOINT = "phamos_party_account_settings_test"

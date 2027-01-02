@@ -2,6 +2,7 @@
 # License: MIT
 
 import frappe
+from frappe.utils import getdate
 
 
 def before_install():
@@ -44,6 +45,24 @@ def _test_record_name(record):
 			return record[key]
 
 
+def _set_default_company():
+	if frappe.db.exists("Company", "_Test Company") and not frappe.defaults.get_global_default("company"):
+		frappe.defaults.set_global_default("company", "_Test Company")
+
+
+def _load_erpnext_16_test_data():
+	"""ERPNext 16 makes its test masters, "_Test Company" included, when this module is imported.
+	It has no test_records.json for most of them any more. False on ERPNext 15."""
+	from erpnext.tests import utils
+
+	if not hasattr(utils, "BootStrapTestData"):
+		return False
+	if not frappe.db.exists("Company", "_Test Company"):
+		utils.BootStrapTestData()  # imported earlier, on a site without the data
+	_set_default_company()
+	return True
+
+
 def load_test_records():
 	"""Load masters the way `bench run-tests` does.
 
@@ -52,9 +71,12 @@ def load_test_records():
 	Holiday List. Gender, UOM "Nos" and Item Group "All Item Groups" are not in those
 	files, so they are passed to make_test_objects in the same record shape.
 	"""
+	if _load_erpnext_16_test_data():
+		return
+
 	from frappe.test_runner import make_test_objects, make_test_records, make_test_records_for_doctype
 
-	if not getattr(frappe.local, "test_objects", None):
+	if getattr(frappe.local, "test_objects", None) is None:
 		frappe.local.test_objects = {}
 
 	for doctype, records in _TEST_RECORD_ROOTS:
@@ -63,6 +85,7 @@ def load_test_records():
 		# make_test_objects rolls back the transaction when a name already exists.
 		missing = [row for row in records if not frappe.db.exists(doctype, _test_record_name(row))]
 		if missing:
+			frappe.local.test_objects.setdefault(doctype, [])
 			make_test_objects(doctype, missing, commit=True)
 
 	if frappe.db.exists("DocType", "Company") and not frappe.db.exists("Company", "_Test Company"):
@@ -73,8 +96,33 @@ def load_test_records():
 		frappe.local.test_objects.setdefault("Company", [])
 		make_test_records_for_doctype("Company", commit=True)
 
-	if frappe.db.exists("Company", "_Test Company") and not frappe.defaults.get_global_default("company"):
-		frappe.defaults.set_global_default("company", "_Test Company")
+	_set_default_company()
+
+
+def _store_exchange_rate():
+	"""ERPNext lets only signed-in staff ask the online service for a rate, so visitors in tests (an
+	Opportunity in EUR from the website) need a stored one into the currency of the test company."""
+	company = frappe.defaults.get_global_default("company") or frappe.db.get_value("Company", {}, "name")
+	currency = company and frappe.db.get_value("Company", company, "default_currency")
+	pair = {"from_currency": "EUR", "to_currency": currency}
+	if not currency or currency == "EUR" or frappe.db.exists("Currency Exchange", pair):
+		return
+	frappe.get_doc(
+		{"doctype": "Currency Exchange", "date": "2020-01-01", "exchange_rate": 1.1, "for_buying": 1,
+			"for_selling": 1, **pair}
+	).insert(ignore_permissions=True)
+
+
+def _ensure_fiscal_year():
+	"""Without a year for today no invoice can be submitted. Named like ERPNext's own test record, which
+	is made only when a test asks for it."""
+	year = getdate().year
+	if frappe.db.exists("Fiscal Year", {"year_start_date": ("<=", getdate()), "year_end_date": (">=", getdate())}):
+		return
+	frappe.get_doc(
+		{"doctype": "Fiscal Year", "year": f"_Test Fiscal Year {year}", "year_start_date": f"{year}-01-01",
+			"year_end_date": f"{year}-12-31"}
+	).insert(ignore_permissions=True)
 
 
 def before_tests():
@@ -86,6 +134,8 @@ def before_tests():
 
 	# Test records first, so create_departments finds "_Test Company" instead of inserting a stub.
 	load_test_records()
+	_store_exchange_rate()
+	_ensure_fiscal_year()
 
 	# Create necessary master records for tests
 	create_warehouse_types()
@@ -283,6 +333,35 @@ def create_employment_types():
 				pass
 
 
+def _run_setup_wizard():
+	"""What ERPNext 15 does in its own before_tests; ERPNext 16 no longer has that function."""
+	from erpnext.setup.utils import _enable_all_roles_for_admin, set_defaults_for_tests
+	from frappe.desk.page.setup_wizard.setup_wizard import setup_complete
+
+	year = frappe.utils.now_datetime().year
+	setup_complete(
+		{
+			"currency": "USD",
+			"full_name": "Test User",
+			"company_name": "Wind Power LLC",
+			"timezone": "America/New_York",
+			"company_abbr": "WP",
+			"industry": "Manufacturing",
+			"country": "United States",
+			"fy_start_date": f"{year}-01-01",
+			"fy_end_date": f"{year}-12-31",
+			"language": "english",
+			"company_tagline": "Testing",
+			"email": "test@erpnext.com",
+			"password": "test",
+			"chart_of_accounts": "Standard",
+		}
+	)
+	frappe.db.delete("Item Price")
+	_enable_all_roles_for_admin()
+	set_defaults_for_tests()
+
+
 def create_departments():
 	"""Create Departments for Employee.
 	
@@ -294,14 +373,12 @@ def create_departments():
 	
 	if not company:
 		# A Company inserted on its own has no Fiscal Year and a currency that doesn't
-		# match the price lists, so no invoice can be submitted. ERPNext's before_tests
-		# runs the setup wizard instead (what ensure_company() in the Marketing tests expects).
-		from erpnext.setup.utils import before_tests as erpnext_before_tests
-
+		# match the price lists, so no invoice can be submitted. The setup wizard makes a
+		# complete one (what ensure_company() in the Marketing tests expects).
 		# The wizard sets America/New_York; keep the site's (CI sets the container's UTC).
 		time_zone = frappe.db.get_single_value("System Settings", "time_zone")
 		user_time_zone = frappe.db.get_value("User", "Administrator", "time_zone")
-		erpnext_before_tests()
+		_run_setup_wizard()
 		if time_zone:
 			frappe.db.set_single_value("System Settings", "time_zone", time_zone)
 			frappe.db.set_value("User", "Administrator", "time_zone", user_time_zone)

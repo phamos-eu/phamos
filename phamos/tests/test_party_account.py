@@ -4,7 +4,7 @@
 """Debtor/creditor accounts per party (#1529). Ported from lillesisters."""
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.accounting.party_account import (
 	SETTINGS,
@@ -18,7 +18,10 @@ from phamos.accounting.party_account import (
 # territories and "_Test Supplier Group". A CI site has none of them before this runs.
 # Not "Customer" / "Supplier": their link chain reaches Payment Gateway (payments app), which
 # the CI site doesn't have.
-test_dependencies = ["Company", "Customer Group", "Territory", "Supplier Group"]
+# On Frappe 16 `before_tests` has made them, and asking for them walks the whole chain.
+test_dependencies = (
+	["Company", "Customer Group", "Territory", "Supplier Group"] if frappe.__version__.startswith("15.") else []
+)
 
 COMPANY = "_Test Company"
 DEBTOR_PARENT = "Accounts Receivable - _TC"

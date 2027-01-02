@@ -9,7 +9,7 @@ from unittest import skipUnless
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 
 from phamos.api import ophice
 from phamos.api import ophice_shapes as shapes
@@ -2113,6 +2113,15 @@ class OphiceStartPageTestCase(FrappeTestCase):
 		frappe.set_user("Administrator")
 		frappe.db.rollback()
 
+	def _landing(self, path):
+		"""Where the browser ends up: on Frappe 16 the default app leads to a page that redirects."""
+		from phamos.www import phamos_start
+
+		if path == "/phamos_start":
+			self.assertRaises(frappe.Redirect, phamos_start.get_context, frappe._dict())
+			return frappe.local.flags.redirect_location
+		return path
+
 	def test_switch_sends_everyone_to_ophice(self):
 		from frappe.apps import get_default_path
 
@@ -2125,7 +2134,7 @@ class OphiceStartPageTestCase(FrappeTestCase):
 		settings.ophice_start_page = 1
 		settings.save(ignore_permissions=True)
 		self.assertEqual(frappe.db.get_single_value("System Settings", "default_app"), "phamos")
-		self.assertEqual(get_default_path(), "/ophice")
+		self.assertEqual(self._landing(get_default_path()), "/ophice")
 		settings.ophice_start_page = 0
 		settings.save(ignore_permissions=True)
 		self.assertFalse(frappe.db.get_single_value("System Settings", "default_app"))
@@ -2142,7 +2151,7 @@ class OphiceStartPageTestCase(FrappeTestCase):
 		# A request reads System Settings once (frappe.local); tests share one frappe.local.
 		if hasattr(frappe.local, "system_settings"):
 			del frappe.local.system_settings
-		self.assertEqual(get_default_path(), "/personal-cockpit")
+		self.assertEqual(self._landing(get_default_path()), "/personal-cockpit")
 		# Ophice is still on the Apps screen, once.
 		self.assertEqual([a["route"] for a in get_apps()].count("/ophice"), 1)
 

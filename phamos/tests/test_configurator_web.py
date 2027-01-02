@@ -6,7 +6,7 @@ bench --site <site> run-tests --app phamos --module phamos.tests.test_configurat
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase, rate_limit_key
 
 from phamos.configurator import catalog, web
 from phamos.tests.test_configurator_catalog import PREFIX, _implementation, _module
@@ -135,7 +135,7 @@ class TestConfiguratorWeb(FrappeTestCase):
 
 		set_request(method="GET", path=f"/api/method/{CMD}")
 		frappe.local.request_ip = IP
-		key = frappe.cache.make_key(f"rl:{CMD}:{IP}")
+		key = rate_limit_key(CMD, IP, 3600)
 		frappe.cache.delete(key)
 		frappe.set_user("Guest")  # set_user clears form_dict: set the command afterwards
 		frappe.form_dict.cmd = CMD

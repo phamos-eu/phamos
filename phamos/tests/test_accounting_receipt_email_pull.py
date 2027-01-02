@@ -7,7 +7,7 @@ the job list and the pull itself are patched."""
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from phamos.tests.compat import FrappeTestCase
 from frappe.utils import add_to_date, now_datetime
 
 from phamos.accounting import email_pull

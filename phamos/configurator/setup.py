@@ -11,6 +11,7 @@ Lead gets the follow-up consent of "Send to phamos". Lead already has the old to
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 
+from phamos.marketing.attribution import source_doctype
 from phamos.marketing.crm import ensure_lead_source
 from phamos.marketing.defaults import LEAD_DIRECTION_FIELD, LEAD_SOURCE_DIRECTIONS
 
@@ -48,10 +49,10 @@ def after_migrate():
 	ensure_followup_templates()
 	ensure_lead_source(LEAD_SOURCE)
 	# phamos.marketing.setup sets the directions of existing sources only, and it runs before this hook.
-	if frappe.db.has_column("Lead Source", LEAD_DIRECTION_FIELD) and not frappe.db.get_value(
-		"Lead Source", LEAD_SOURCE, LEAD_DIRECTION_FIELD
+	if frappe.db.has_column(source_doctype(), LEAD_DIRECTION_FIELD) and not frappe.db.get_value(
+		source_doctype(), LEAD_SOURCE, LEAD_DIRECTION_FIELD
 	):
-		frappe.db.set_value("Lead Source", LEAD_SOURCE, LEAD_DIRECTION_FIELD, LEAD_SOURCE_DIRECTIONS[LEAD_SOURCE],
+		frappe.db.set_value(source_doctype(), LEAD_SOURCE, LEAD_DIRECTION_FIELD, LEAD_SOURCE_DIRECTIONS[LEAD_SOURCE],
 			update_modified=False)
 
 
