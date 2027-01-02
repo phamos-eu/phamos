@@ -3,6 +3,8 @@
 
 """Roadmap data of the Implementation Cockpit (#2033, part of #1694)."""
 
+from unittest.mock import patch
+
 import frappe
 from phamos.tests.compat import FrappeTestCase
 from frappe.utils import getdate
@@ -18,6 +20,14 @@ from phamos.phamos.doctype.implementation_change.test_implementation_change impo
 from phamos.phamos.doctype.implementation_feature.test_implementation_feature import make_feature
 from phamos.phamos.doctype.stakeholder_meeting.test_stakeholder_meeting import make_implementation
 from phamos.tests.test_implementation_cockpit_features import module
+
+
+# Nothing is hidden from customers at this stage; the tests with this keep the rules for hiding working.
+hide_cancelled_and_confidential = patch.multiple(
+	"phamos.api.implementation_cockpit",
+	CHAPTER_STATUSES_HIDDEN_FROM_CUSTOMERS=("Cancelled",),
+	CONFIDENTIAL_ISSUES_HIDDEN_FROM_CUSTOMERS=True,
+)
 
 
 def make_chapter(implementation, title, start, target, module=None, depends_on=(), plan=True):
@@ -78,6 +88,7 @@ class TestCockpitRoadmap(FrappeTestCase):
 		frappe.set_user(CUSTOMER_USER)
 		self.assertEqual(bars(get_roadmap(self.implementation)), {})
 
+	@hide_cancelled_and_confidential
 	def test_customers_get_drafts_but_no_cancelled_chapters_and_both_sides_propose(self):
 		agreed = make_chapter(self.implementation, "Agreed", "2026-01-01", "2026-01-10", self.warehouse)
 		draft = make_chapter(self.implementation, "Draft", "2026-01-11", "2026-01-20", self.warehouse, [agreed], plan=False)
@@ -111,6 +122,7 @@ class TestCockpitRoadmap(FrappeTestCase):
 		# a release planned against a hidden chapter stays hidden with it
 		self.assertEqual([m["title"] for m in customer["markers"]], ["R draft"])
 
+	@hide_cancelled_and_confidential
 	def test_a_module_with_only_a_cancelled_chapter_has_no_row_for_customers(self):
 		# Saving the chapter adds its row to the Implementation's Modules table; someone sets the
 		# module there in Desk. For customers that row must not show up as an empty module row,

@@ -1066,8 +1066,10 @@ def get_wbs(implementation):
 
 
 # Roadmap (#1694, data #2033): modules in their depth levels over time.
-# Customers see Draft chapters, marked as such: both sides plan them together.
-CHAPTER_STATUSES_HIDDEN_FROM_CUSTOMERS = ("Cancelled",)
+# What customers don't see. Nothing at this stage (PM, 2027-01-02); to hide something again, name the
+# statuses here, such as ("Cancelled",), or set the second one to True.
+CHAPTER_STATUSES_HIDDEN_FROM_CUSTOMERS = ()
+CONFIDENTIAL_ISSUES_HIDDEN_FROM_CUSTOMERS = False
 # Draft chapters are not agreed yet and Cancelled ones won't happen: neither decides the end date.
 CHAPTER_STATUSES_ON_CRITICAL_PATH = ("Planned", "In Progress", "Blocked")
 ROADMAP_CHAPTER_FIELDS = (
@@ -1175,8 +1177,7 @@ def _finished_dates(features):
 def _roadmap_markers(implementation, features_by_name, visible_chapters):
 	"""GitLab milestones with a due date and the releases still planned, as dated markers.
 
-	A release tied to a chapter the viewer doesn't see (a Cancelled one, for customers) stays hidden
-	with it.
+	A release tied to a chapter the viewer doesn't see stays hidden with it.
 	"""
 	projects = frappe.get_all("GitLab Project", filters={"implementation": implementation}, pluck="name")
 	milestones = (
@@ -1252,7 +1253,7 @@ def get_roadmap(implementation):
 	"""Everything the Roadmap draws: one row per module with its chapters as level-step bars,
 	features as events, chapter dependencies, the critical path, markers and the baseline.
 
-	Customers get the same picture without Cancelled chapters.
+	Customers get the same picture, without the chapters in CHAPTER_STATUSES_HIDDEN_FROM_CUSTOMERS.
 	The critical path runs through the agreed chapters only, for staff and customers alike, so
 	both see the same slack.
 	"""
@@ -1349,7 +1350,7 @@ def get_roadmap(implementation):
 	module_of_chapter = {i.implementation_chapter: i.module for i in items if i.implementation_chapter and i.module}
 	rows = {}
 	for item in items:
-		# a row whose chapter the viewer doesn't see (Cancelled, for customers) would show up empty
+		# a row whose chapter the viewer doesn't see would show up empty
 		# and give the chapter away
 		if item.module and (not item.implementation_chapter or item.implementation_chapter in chapter_names):
 			rows.setdefault(item.module, {"module": item.module, "label": item.module, "bars": [], "events": []})
@@ -1484,7 +1485,8 @@ def _chapter_hours(milestone_rows, hours):
 def _issue_counts(milestones, internal):
 	"""{milestone: {"open": n, "closed": n}} from the synced GitLab issues.
 
-	Issues deleted in GitLab never count; confidential ones count for phamos staff only.
+	Issues deleted in GitLab never count; confidential ones count unless they are
+	hidden from customers. Only the numbers leave the server, no titles.
 	"""
 	if not milestones:
 		return {}
@@ -1496,7 +1498,7 @@ def _issue_counts(milestones, internal):
 		.where(issue.deleted_in_gitlab == 0)
 		.groupby(issue.gitlab_milestone, issue.state)
 	)
-	if not internal:
+	if not internal and CONFIDENTIAL_ISSUES_HIDDEN_FROM_CUSTOMERS:
 		query = query.where(issue.confidential == 0)
 	counts = {}
 	for row in query.run(as_dict=True):
@@ -1511,9 +1513,9 @@ def get_milestones(implementation):
 	milestones of its GitLab projects that no chapter lists. Open chapters and milestones come in
 	the order both sides last set (#2552).
 
-	Customers get neither Cancelled chapters nor the milestones on them, and only
-	milestones of GitLab projects linked to this Implementation: a chapter may list a milestone of
-	any project, such as one of phamos' own apps, which the customer may not know about.
+	Customers get only milestones of GitLab projects linked to this Implementation: a chapter may
+	list a milestone of any project, such as one of phamos' own apps, which the customer may not know
+	about. Nor do they get chapters in CHAPTER_STATUSES_HIDDEN_FROM_CUSTOMERS or their milestones.
 
 	Each chapter has its estimate and the hours spent on its milestones (#2553), the same figures
 	for both sides. The split by milestone is phamos' own planning: staff only.
@@ -1674,7 +1676,7 @@ def _issue_histories(milestones, internal):
 	"""
 	were_in = frappe.get_all(MILESTONE_LEDGER, filters={"milestone_id": ["in", milestones]}, pluck="gitlab_issue")
 	filters = {"deleted_in_gitlab": 0}
-	if not internal:
+	if not internal and CONFIDENTIAL_ISSUES_HIDDEN_FROM_CUSTOMERS:
 		filters["confidential"] = 0
 	issues = frappe.get_all(
 		"GitLab Issue",
@@ -1731,8 +1733,8 @@ def get_chapter_burn_up(implementation, chapter):
 	"""All and closed issues of a chapter over time, its pace, and how its scope changed since the
 	baseline (#2554). Figures per chapter only, never per person.
 
-	Customers get the same figures without confidential issues and without the milestones they don't
-	see, and no name of a chapter they don't see.
+	Customers get the same figures without the milestones they don't see, and no name of a chapter
+	they don't see.
 	"""
 	_require_implementation(implementation)
 	internal = is_internal_user()

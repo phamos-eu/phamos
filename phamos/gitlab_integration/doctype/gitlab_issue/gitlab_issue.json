@@ -69,7 +69,7 @@
   },
   {
    "default": "0",
-   "description": "Confidential in GitLab. The Implementation Cockpit neither shows nor counts these issues for customers.",
+   "description": "Confidential in GitLab. The Implementation Cockpit counts these issues for customers too.",
    "fieldname": "confidential",
    "fieldtype": "Check",
    "label": "Confidential",

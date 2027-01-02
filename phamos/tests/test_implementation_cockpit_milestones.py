@@ -8,14 +8,14 @@ import random
 import frappe
 from phamos.tests.compat import FrappeTestCase
 
-from phamos.api.implementation_cockpit import get_milestones
+from phamos.api.implementation_cockpit import get_chapter_burn_up, get_milestones, get_roadmap
 from phamos.phamos.doctype.implementation_change.test_implementation_change import (
 	CUSTOMER_USER,
 	OUTSIDER_USER,
 	_website_user,
 )
 from phamos.phamos.doctype.stakeholder_meeting.test_stakeholder_meeting import make_implementation
-from phamos.tests.test_implementation_cockpit_roadmap import make_chapter
+from phamos.tests.test_implementation_cockpit_roadmap import bars, hide_cancelled_and_confidential, make_chapter
 
 
 def make_project(implementation=None):
@@ -98,6 +98,7 @@ class TestCockpitMilestones(FrappeTestCase):
 		self.assertEqual([row["name"] for row in data["others"]], [loose])
 		self.assertEqual([p["name"] for p in data["projects"]], [self.project])
 
+	@hide_cancelled_and_confidential
 	def test_customers_see_drafts_linked_projects_and_no_confidential_or_cancelled_work(self):
 		elsewhere = make_project()
 		agreed_one = make_milestone(self.project, "Agreed one")
@@ -129,6 +130,24 @@ class TestCockpitMilestones(FrappeTestCase):
 		# the milestone of the Cancelled chapter does not turn up as "not in a chapter" either
 		self.assertEqual(titles(customer["others"]), ["Loose"])
 		self.assertEqual([p["name"] for p in customer["projects"]], [self.project])
+
+	def test_customers_see_cancelled_chapters_and_count_confidential_issues(self):
+		milestone = make_milestone(self.project, "Import")
+		chapter = make_chapter(self.implementation, "Gone", "2026-01-01", "2026-03-01")
+		put_on(chapter, milestone)
+		make_issue(self.project, milestone, title="Open to all")
+		make_issue(self.project, milestone, title="Hush", confidential=1)
+		frappe.db.set_value("Implementation Chapter", chapter, "status", "Cancelled")
+
+		frappe.set_user(CUSTOMER_USER)
+		data = get_milestones(self.implementation)
+		self.assertEqual([(c["title"], c["status"]) for c in data["chapters"]], [("Gone", "Cancelled")])
+		self.assertEqual([(m["title"], m["open"]) for m in data["chapters"][0]["milestones"]], [("Import", 2)])
+		burn_up = get_chapter_burn_up(self.implementation, chapter)
+		self.assertEqual(burn_up["points"][-1]["total"], 2)
+		self.assertEqual(set(bars(get_roadmap(self.implementation))), {chapter})
+		# numbers only
+		self.assertNotIn("Hush", frappe.as_json([data, burn_up]))
 
 	def test_only_people_with_access(self):
 		frappe.set_user(OUTSIDER_USER)
