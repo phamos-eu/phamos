@@ -122,3 +122,20 @@ export function monthWindow({ first = 0, count = 0 }, dates, focus, { min, max, 
 	if (focus < 0 || (focus >= start && focus < start + max)) return { first: clamp(start, max), count: max }
 	return { first: clamp(focus < start ? focus : focus - max + 1, max), count: max }
 }
+
+/**
+ * A colour number (from 0) for every key, as a Map. A key keeps the number it had in `previous`, so a module never
+ * changes its colour because another one got or lost a date; a new key takes the lowest free number (#2615).
+ */
+export function keepColors(previous, keys) {
+	const kept = new Map(keys.filter((key) => previous.has(key)).map((key) => [key, previous.get(key)]))
+	const used = new Set(kept.values())
+	for (const key of keys) {
+		if (kept.has(key)) continue
+		let free = 0
+		while (used.has(free)) free++
+		used.add(free)
+		kept.set(key, free)
+	}
+	return kept
+}

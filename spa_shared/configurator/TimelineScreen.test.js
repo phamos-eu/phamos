@@ -31,19 +31,29 @@ const inSetup = (check) => () =>
 const key = (screen) => screen.activeKey.value
 
 describe("TimelineScreen", () => {
-	it("marks every chosen week with the numbers of its rows, two rows in one week both", async () => {
+	it("marks every chosen week, and names all of its rows", async () => {
 		const html = await renderToString(createSSRApp(TimelineScreen, base))
 		expect(html).toContain('title="Project start"')
-		expect(html).toContain('title="Live by, HR"') // rows 2 and 4 share the week
+		expect(html).toContain('title="Live by, HR"') // both in the same week
 		expect(html).toContain("Together with the system") // Sales has no date of its own
 		expect(html).not.toContain("Pick in calendar")
 	})
 
-	it("counts the rows that don't fit when more than three share a week", async () => {
-		const modules = ["A", "B", "C"].map((title) => ({ module: title, title, go_live_date: "2027-01-18" }))
+	it("counts the modules that don't fit when more than four share a week", async () => {
+		const modules = ["A", "B", "C", "D", "E"].map((title) => ({ module: title, title, go_live_date: "2027-01-18" }))
 		const html = await renderToString(createSSRApp(TimelineScreen, { ...base, modules }))
-		expect(html).toContain('title="Live by, A, B, C"')
+		expect(html).toContain('title="Live by, A, B, C, D, E"')
 		expect(html).toContain("+2")
+	})
+
+	it("modules in one week share it in their colours, a ninth one gets a ring", async () => {
+		const at = (title, date) => ({ module: title, title, go_live_date: date })
+		let html = await renderToString(createSSRApp(TimelineScreen, { ...base, modules: [at("A", "2027-01-25"), at("B", "2027-01-25")] }))
+		expect(html).toMatch(/linear-gradient\(to bottom, [^"]*--date-1[^"]* 0% 50%, [^"]*--date-2[^"]* 50% 100%\)/)
+		html = await renderToString(createSSRApp(TimelineScreen, { ...base, modules: [..."ABCDEFGH"].map((m) => at(m, "2027-01-25")) }))
+		expect(html).not.toContain("background-color:transparent")
+		html = await renderToString(createSSRApp(TimelineScreen, { ...base, modules: [..."ABCDEFGHI"].map((m) => at(m, "2027-01-25")) }))
+		expect(html).toContain("border-color:var(--date-1);background-color:transparent")
 	})
 
 	it("the first click sets the start, the next one the go-live", inSetup(() => {
@@ -57,7 +67,7 @@ describe("TimelineScreen", () => {
 
 	it("a chosen module gets the clicked week and stays chosen", inSetup(() => {
 		const { screen, events } = open()
-		screen.choose(2) // key 3
+		screen.choose(2) // the third row
 		screen.onPick("2027-02-01")
 		expect(events.pop()).toEqual(["module", "MOD-SALES", "2027-02-01"])
 		expect(key(screen)).toBe("module:MOD-SALES")

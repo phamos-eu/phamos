@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { addMonths, calendarMonths, fromIso, toIso, isoWeek, isPastWeek, mondayIso, monthWindow, pickWeek, weeksBetween } from "./weeks.js"
+import { addMonths, calendarMonths, fromIso, toIso, isoWeek, isPastWeek, keepColors, mondayIso, monthWindow, pickWeek, weeksBetween } from "./weeks.js"
 
 describe("weeks (#2379)", () => {
 	it("finds the Monday of a week, also across a month and a year", () => {
@@ -82,5 +82,14 @@ describe("weeks (#2379)", () => {
 			expect(monthWindow({ first: 3, count: 6 }, [0, 9], -1, wide)).toEqual({ first: 3, count: 6 })
 			expect(monthWindow({ first: 0, count: 1 }, [0, 3], 3, phone)).toEqual({ first: 3, count: 1 })
 		})
+	})
+
+	it("a module keeps its colour when others get or lose a date (#2615)", () => {
+		const first = keepColors(new Map(), ["sales", "hr", "stock"])
+		expect([...first]).toEqual([["sales", 0], ["hr", 1], ["stock", 2]])
+		const second = keepColors(first, ["hr", "stock"])
+		expect([...second]).toEqual([["hr", 1], ["stock", 2]])
+		expect(keepColors(second, ["buying", "hr", "stock"]).get("buying")).toBe(0)
+		expect(keepColors(second, ["buying", "hr", "stock"]).get("stock")).toBe(2)
 	})
 })

@@ -1,7 +1,7 @@
 <template>
 	<!-- Weeks to choose in a calendar of several months (#2379). One button per week row; the parent decides what
-	     a click means (start, go-live, a module's go-live). Every chosen week carries the number of its row in the
-	     list (#2615). Four months from 1024 px (six from 1280 px if the dates reach that far), two from 768 px,
+	     a click means (start, go-live, a module's go-live). Every chosen week has the colour of its row in the
+	     list (#2615): start and go-live dark, each module its own; several in one week share its height. Four months from 1024 px (six from 1280 px if the dates reach that far), two from 768 px,
 	     one below; "Earlier" and "Later" page through 19 months from this month on.
 	     Keyboard: ↑/↓ (and ←/→) one week, Page Up/Down one month, Enter chooses, Esc clears. -->
 	<div class="flex flex-col gap-3">
@@ -12,7 +12,7 @@
 		<div class="grid gap-4" :style="{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }">
 			<section v-for="month in visibleMonths" :key="`${month.year}-${month.month}`" class="flex flex-col gap-1">
 				<h3 class="text-sm font-semibold text-ink-gray-8">{{ monthName(month) }}</h3>
-				<div class="grid grid-cols-[2rem_repeat(7,minmax(0,1fr))_3.5rem] px-1 text-center text-xs text-ink-gray-5" aria-hidden="true">
+				<div class="grid grid-cols-[2rem_repeat(7,minmax(0,1fr))_3.25rem] px-1 text-center text-xs text-ink-gray-5" aria-hidden="true">
 					<span class="text-left">{{ __("Wk") }}</span>
 					<span v-for="name in dayNames" :key="name">{{ name }}</span>
 				</div>
@@ -21,8 +21,9 @@
 					:key="week.monday"
 					:ref="(el) => (buttons[`${month.year}-${month.month}:${week.monday}`] = el)"
 					type="button"
-					class="grid grid-cols-[2rem_repeat(7,minmax(0,1fr))_3.5rem] items-center rounded px-1 py-1 text-center text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-4"
+					class="grid grid-cols-[2rem_repeat(7,minmax(0,1fr))_3.25rem] items-center rounded px-1 py-1 text-center text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-4"
 					:class="rowClass(week)"
+					:style="rowStyle(week.monday)"
 					:disabled="isPastWeek(week.monday, today)"
 					:tabindex="week.monday === tabStop && isFirstShown(month, week) ? 0 : -1"
 					:aria-pressed="chosen.has(week.monday)"
@@ -32,18 +33,15 @@
 					@focus="focusMonday = week.monday"
 					@keydown="onKey($event, week.monday)"
 				>
-					<span class="text-left text-xs" :class="chosen.has(week.monday) ? 'opacity-70' : 'text-ink-gray-5'">{{ week.week }}</span>
+					<span class="text-left text-xs" :class="chosen.has(week.monday) ? 'opacity-80' : 'text-ink-gray-5'">{{ week.week }}</span>
 					<span v-for="day in week.days" :key="day.iso" class="relative" :class="day.inMonth ? '' : 'opacity-40'">
 						{{ day.day }}
 						<span v-if="marked.has(day.iso)" class="absolute -bottom-0.5 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-surface-gray-7" />
 					</span>
-					<!-- the numbers of the rows that have this week; more than three don't fit, the rest is counted -->
-					<span class="flex justify-end gap-0.5" aria-hidden="true">
-						<span
-							v-for="text in badges(week.monday)"
-							:key="text"
-							class="flex h-4 min-w-4 items-center justify-center rounded-full bg-surface-white px-1 text-xs font-medium text-ink-gray-9"
-						>{{ text }}</span>
+					<!-- one dot per module; more than four don't fit, the rest is counted -->
+					<span class="flex items-center justify-end gap-0.5 pr-0.5" aria-hidden="true">
+						<DateDot v-for="entry in dots(week.monday).shown" :key="entry.key" :color="entry.color" />
+						<span v-if="dots(week.monday).more" class="text-xs">+{{ dots(week.monday).more }}</span>
 					</span>
 				</button>
 			</section>
@@ -55,16 +53,18 @@
 import Button from "frappe-ui/src/components/Button/Button.vue"
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { __ } from "../utils/i18n.js"
+import DateDot from "./DateDot.vue"
+import { DATE_COLORS } from "./dateColors.js"
 import { addDays, addMonths, calendarMonths, fromIso, isoWeek, isPastWeek, mondayOf, monthWindow, toIso } from "./weeks.js"
 
 const props = defineProps({
 	// Mondays as "YYYY-MM-DD"; "" when not chosen. The weeks in between are shaded.
 	start: { type: String, default: "" },
 	end: { type: String, default: "" },
-	// [{number, monday, label}]: the chosen weeks, with the number of their row in the list
+	// [{key, monday, label, color}]: the chosen weeks; color is a number from 0, null for start and go-live
 	dates: { type: Array, default: () => [] },
-	// the number of the row being changed
-	active: { type: Number, default: 0 },
+	// the key of the row being changed
+	active: { type: String, default: "" },
 	// [{date, label}]: dates to mark (the visitor's special dates)
 	marks: { type: Array, default: () => [] },
 	// a Date; only tests and the summary pass another one
@@ -99,7 +99,7 @@ const chosen = computed(() => {
 	return map
 })
 
-const activeMonday = computed(() => props.dates.find((d) => d.number === props.active)?.monday || "")
+const activeMonday = computed(() => props.dates.find((d) => d.key === props.active)?.monday || "")
 const monthIndex = (monday) => months.value.findIndex((m) => m.weeks.some((w) => w.monday === monday))
 
 /** Brings the chosen weeks into view, all at once if they fit. */
@@ -152,7 +152,10 @@ function monthName(month) {
 
 function rowClass(week) {
 	if (isPastWeek(week.monday, props.today)) return "cursor-not-allowed text-ink-gray-4"
-	if (chosen.value.has(week.monday)) return "bg-surface-gray-7 text-ink-white"
+	// the week of the row being changed stands out, so nobody has to tell the colours apart
+	const active = week.monday === activeMonday.value ? "ring-2 ring-outline-gray-5 " : ""
+	const entries = chosen.value.get(week.monday)
+	if (entries) return active + (entries.some((d) => d.color === null) ? "bg-surface-gray-7 text-ink-white" : "font-medium text-ink-gray-9")
 	if (props.start && props.end && week.monday > props.start && week.monday < props.end) return "bg-surface-gray-3 text-ink-gray-9"
 	return "text-ink-gray-8 hover:bg-surface-gray-2"
 }
@@ -165,10 +168,20 @@ function weekLabel(week) {
 	return names.length ? `${label} (${names.join(", ")})` : label
 }
 
-/** ["2"], ["2", "4", "5"], or ["2", "4", "+3"] when more rows share the week than fit. */
-function badges(monday) {
-	const numbers = (chosen.value.get(monday) || []).map((d) => String(d.number))
-	return numbers.length > 3 ? [...numbers.slice(0, 2), `+${numbers.length - 2}`] : numbers
+/** A week with modules only: their colours, lightly, one above the other, so that each runs through the whole week. */
+function rowStyle(monday) {
+	const entries = chosen.value.get(monday)
+	if (!entries || entries.some((d) => d.color === null)) return null
+	const share = 100 / entries.length
+	const parts = entries.map((d, i) => `color-mix(in srgb, var(--date-${(d.color % DATE_COLORS) + 1}) 30%, transparent) ${i * share}% ${(i + 1) * share}%`)
+	return { backgroundImage: `linear-gradient(to bottom, ${parts.join(", ")})` }
+}
+
+/** The modules of a week: at most four dots, or three and how many more there are. */
+function dots(monday) {
+	const entries = (chosen.value.get(monday) || []).filter((d) => d.color !== null)
+	const shown = entries.length > 4 ? entries.slice(0, 3) : entries
+	return { shown, more: entries.length - shown.length }
 }
 
 // --- keyboard ------------------------------------------------------------------------------------

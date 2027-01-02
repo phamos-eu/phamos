@@ -2,7 +2,7 @@
 	<!-- Start and go-live as weeks (#2379). One list of everything that has a date, next to a calendar that stays in
 	     view and marks all of them (#2615): a row chooses what the next click in the calendar sets.
 	     On a phone the calendar stays at the top and the list scrolls below it. Stored as Mondays. -->
-	<div class="flex flex-col gap-6">
+	<div class="date-colors flex flex-col gap-6">
 		<div class="flex flex-col gap-4 lg:grid lg:grid-cols-[18rem_minmax(0,1fr)] lg:items-start lg:gap-6">
 			<div class="flex flex-col gap-4">
 				<div class="flex flex-wrap items-center gap-2">
@@ -10,8 +10,8 @@
 					<Button size="md" @click="$emit('unknown')">{{ __("Don't know yet") }}</Button>
 				</div>
 				<div class="flex flex-col gap-2" role="radiogroup" :aria-label="__('What the next click sets')">
-					<template v-for="row in rows" :key="row.key">
-						<h2 v-if="row.number === 3" class="mt-2 text-base font-semibold text-ink-gray-8">{{ __("Should a module go live at another time?") }}</h2>
+					<template v-for="(row, i) in rows" :key="row.key">
+						<h2 v-if="i === 2" class="mt-2 text-base font-semibold text-ink-gray-8">{{ __("Should a module go live at another time?") }}</h2>
 						<div
 							class="flex items-center rounded-lg border"
 							:class="activeKey === row.key ? 'border-outline-gray-5 bg-surface-gray-2' : 'border-outline-gray-2 bg-surface-white hover:bg-surface-gray-1'"
@@ -23,11 +23,9 @@
 								:aria-checked="activeKey === row.key"
 								@click="target = row.key"
 							>
-								<span
-									class="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1 text-xs font-medium"
-									:class="row.monday ? 'bg-surface-gray-7 text-ink-white' : 'bg-surface-gray-3 text-ink-gray-7'"
-									aria-hidden="true"
-								>{{ row.number }}</span>
+								<DateDot v-if="row.monday" :color="row.color" aria-hidden="true" />
+								<!-- no date of its own yet -->
+								<span v-else class="h-2.5 w-2.5 shrink-0 rounded-full border border-outline-gray-4" aria-hidden="true" />
 								<span class="flex min-w-0 flex-col">
 									<span class="text-base font-medium text-ink-gray-9">{{ row.label }}</span>
 									<span class="text-sm text-ink-gray-6">{{ row.monday ? weekText(row.monday) : row.empty }}</span>
@@ -50,12 +48,13 @@
 
 			<!-- Below the page's header. Not on a screen too low for it, such as a phone held sideways. -->
 			<div class="z-[1] order-first flex flex-col gap-3 bg-surface-gray-1 pb-2 lg:order-none [@media(min-height:36rem)]:sticky [@media(min-height:36rem)]:top-[4.25rem]">
-				<p class="rounded border border-outline-gray-2 bg-surface-white px-3 py-2 text-sm text-ink-gray-8" aria-live="polite">{{ hint }}</p>
+				<!-- plain text: with a frame it looked like a field to type in -->
+				<p class="text-base font-medium text-ink-gray-8 lg:flex lg:min-h-8 lg:items-center" aria-live="polite">{{ hint }}</p>
 				<WeekCalendar
 					:start="mondayIso(start)"
 					:end="mondayIso(goLive)"
 					:dates="rows"
-					:active="activeRow.number"
+					:active="activeKey"
 					:marks="marks"
 					:today="today"
 					@pick="onPick"
@@ -88,10 +87,11 @@
 <script setup>
 import Button from "frappe-ui/src/components/Button/Button.vue"
 import FeatherIcon from "frappe-ui/src/components/FeatherIcon.vue"
-import { computed, ref } from "vue"
+import { computed, ref, watch } from "vue"
 import { __ } from "../utils/i18n.js"
+import DateDot from "./DateDot.vue"
 import WeekCalendar from "./WeekCalendar.vue"
-import { fromIso, isoWeek, mondayIso, nextTarget, pickWeek, weeksBetween } from "./weeks.js"
+import { fromIso, isoWeek, keepColors, mondayIso, nextTarget, pickWeek, weeksBetween } from "./weeks.js"
 
 const props = defineProps({
 	start: { type: String, default: "" },
@@ -112,19 +112,28 @@ const todayIso = computed(() => [props.today.getFullYear(), props.today.getMonth
 const locale = (typeof document !== "undefined" && document.documentElement.lang) || undefined
 const marks = computed(() => props.specialDates.filter((d) => d && d.date))
 
-// Everything that has a date. The number is the one shown in the calendar.
+// The colours of the modules that have a date of their own; each keeps its colour as long as it has a date.
+const colors = ref(new Map())
+watch(
+	() => props.modules.filter((row) => row.go_live_date).map((row) => row.module),
+	(dated) => (colors.value = keepColors(colors.value, dated)),
+	{ immediate: true }
+)
+
+// Everything that has a date. Start and go-live have no colour: they are the system, the modules stand out from it.
 const rows = computed(() =>
 	[
-		{ key: "start", label: __("Project start"), monday: mondayIso(props.start), empty: __("Not chosen yet") },
-		{ key: "goLive", label: __("Live by"), monday: mondayIso(props.goLive), empty: __("Not chosen yet") },
+		{ key: "start", label: __("Project start"), monday: mondayIso(props.start), color: null, empty: __("Not chosen yet") },
+		{ key: "goLive", label: __("Live by"), monday: mondayIso(props.goLive), color: null, empty: __("Not chosen yet") },
 		...props.modules.map((row) => ({
 			key: `module:${row.module}`,
 			module: row.module,
 			label: row.title,
 			monday: mondayIso(row.go_live_date),
+			color: colors.value.get(row.module) ?? 0,
 			empty: __("Together with the system"),
 		})),
-	].map((row, i) => ({ ...row, number: i + 1 }))
+	]
 )
 
 // the row the visitor chose; null: the start first, then the go-live
@@ -156,7 +165,7 @@ function onClear() {
 	emit("range", { start: row.key === "start" ? "" : props.start, goLive: row.key === "goLive" ? "" : props.goLive })
 }
 
-/** Keys 1–9 choose the row with that number. */
+/** Keys 1–9 choose a row, counted from the top. */
 function choose(index) {
 	if (rows.value[index]) target.value = rows.value[index].key
 }
@@ -170,3 +179,27 @@ function weekText(value) {
 	return __("Week {0} (from {1})", [isoWeek(date).week, from])
 }
 </script>
+
+<style>
+/* Eight colours that stay apart next to each other, also for colour-blind people; the dark ones are the same hues. */
+.date-colors {
+	--date-1: #257de0;
+	--date-2: #f47230;
+	--date-3: #00b894;
+	--date-4: #f2a600;
+	--date-5: #ee7fac;
+	--date-6: #008a17;
+	--date-7: #6a4ce2;
+	--date-8: #ec4647;
+}
+html[data-theme="dark"] .date-colors {
+	--date-1: #338ced;
+	--date-2: #e76624;
+	--date-3: #00a888;
+	--date-4: #d28e05;
+	--date-5: #e24d8b;
+	--date-6: #0aac23;
+	--date-7: #9887ef;
+	--date-8: #eb6263;
+}
+</style>
