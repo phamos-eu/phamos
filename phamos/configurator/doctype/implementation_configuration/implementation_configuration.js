@@ -58,6 +58,8 @@ function hours_or_empty(value) {
 // Every answer in words, as on the prospect's own summary (#2561). The raw JSON below is for System Managers.
 function show_summary(frm) {
 	const { name } = frm.doc;
+	// the form is reused: without this, the prospect opened before stays visible until the answer, or if it fails
+	frm.fields_dict.summary_html.$wrapper.empty();
 	frappe
 		.call({ method: "phamos.configurator.answers.get_answers", type: "GET", args: { configuration: name } })
 		.then(({ message }) => {
