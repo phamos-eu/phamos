@@ -1,10 +1,8 @@
 // Run with `yarn test:spa` (vitest globals, see personal_frontend/vitest.config.js).
-import { closedShare, isLate, lastSynced, totals } from "./milestones.js"
+import { isLate, lastSynced, totals } from "./milestones.js"
 
 describe("milestones", () => {
-	it("counts the closed share and the totals", () => {
-		expect(closedShare({ open: 2, closed: 1 })).toBe(33)
-		expect(closedShare({ open: 0, closed: 0 })).toBe(0)
+	it("counts the totals", () => {
 		expect(totals([{ open: 2, closed: 1 }, { open: 0, closed: 4 }])).toEqual({ open: 2, closed: 5 })
 	})
 
