@@ -35,13 +35,20 @@ describe("weeks (#2379)", () => {
 		expect(months[0]).toMatchObject({ year: 2026, month: 11 })
 		expect(months[0].weeks[0].monday).toBe("2026-11-30")
 		expect(months[0].weeks.at(-1).monday).toBe("2026-12-28")
-		// that week spans both months and is only in the month of its Monday
-		expect(months[1].weeks[0].monday).toBe("2027-01-04")
-		const mondays = months.flatMap((m) => m.weeks.map((w) => w.monday))
-		expect(new Set(mondays).size).toBe(mondays.length)
-		// no week is missing in between
-		mondays.slice(1).forEach((monday, i) => expect(weeksBetween(mondays[i], monday)).toBe(1))
+		expect(months[1].weeks[0].monday).toBe("2026-12-28") // that week spans both months
 		expect(months.at(-1)).toMatchObject({ year: 2028, month: 5 })
+	})
+
+	it("marks a week once, in the month with four or more of its days (#2615)", () => {
+		const months = calendarMonths(fromIso("2027-01-02"), 19)
+		const marked = (monday) => months.filter((m) => m.weeks.some((w) => w.main && w.monday === monday)).map((m) => m.month + 1)
+		expect(marked("2027-03-29")).toEqual([4]) // 29 March to 4 April: three days in March, four in April
+		expect(marked("2027-04-26")).toEqual([4]) // 26 April to 2 May: five in April
+		expect(marked("2027-03-15")).toEqual([3])
+		// December is not in this calendar, so its last week is marked in January
+		expect(marked("2026-12-28")).toEqual([1])
+		const main = months.flatMap((m) => m.weeks.filter((w) => w.main).map((w) => w.monday))
+		expect(main.slice(1).every((monday, i) => weeksBetween(main[i], monday) === 1)).toBe(true)
 	})
 
 	it("first click sets the start, then the go-live; both can be changed again (#2379)", () => {

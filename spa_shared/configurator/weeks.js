@@ -62,8 +62,9 @@ export function isPastWeek(monday, today = new Date()) {
 
 /**
  * The months the calendar shows, from the month of `today` on: [{year, month, weeks}], each week
- * {monday, week, days: [{iso, day, inMonth}]}. Every week appears once, in the month of its Monday, so that a
- * chosen week is one row and not two (#2615). Only the very first month begins with the week its 1st lies in.
+ * {monday, week, main, days: [{iso, day, inMonth}]}. A week that spans two months appears in both. `main` is true in
+ * the month that has four or more of its days, and only there is it marked when it is chosen (#2615). At both ends
+ * of the calendar, where that month isn't shown, the week is marked in the month that is.
  */
 export function calendarMonths(today = new Date(), count = 19) {
 	const months = []
@@ -71,14 +72,16 @@ export function calendarMonths(today = new Date(), count = 19) {
 		const first = new Date(today.getFullYear(), today.getMonth() + i, 1)
 		const last = new Date(first.getFullYear(), first.getMonth() + 1, 0)
 		const weeks = []
-		const from = mondayOf(first)
-		for (let monday = i > 0 && from < first ? addDays(from, 7) : from; monday <= last; monday = addDays(monday, 7)) {
+		for (let monday = mondayOf(first); monday <= last; monday = addDays(monday, 7)) {
 			const days = []
 			for (let d = 0; d < 7; d++) {
 				const day = addDays(monday, d)
 				days.push({ iso: toIso(day), day: day.getDate(), inMonth: day.getMonth() === first.getMonth() })
 			}
-			weeks.push({ monday: toIso(monday), week: isoWeek(monday).week, days })
+			// the month with most of the days is the one the Thursday is in
+			const thursday = addDays(monday, 3)
+			const main = thursday < first ? i === 0 : thursday > last ? i === count - 1 : true
+			weeks.push({ monday: toIso(monday), week: isoWeek(monday).week, main, days })
 		}
 		months.push({ year: first.getFullYear(), month: first.getMonth(), weeks })
 	}

@@ -19,29 +19,29 @@
 				<button
 					v-for="week in month.weeks"
 					:key="week.monday"
-					:ref="(el) => (buttons[week.monday] = el)"
+					:ref="(el) => week.main && (buttons[week.monday] = el)"
 					type="button"
 					class="grid grid-cols-[2rem_repeat(7,minmax(0,1fr))_3.25rem] items-center rounded px-1 py-1 text-center text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-4"
 					:class="rowClass(week)"
-					:style="rowStyle(week.monday)"
+					:style="rowStyle(week)"
 					:disabled="isPastWeek(week.monday, today)"
-					:tabindex="week.monday === tabStop ? 0 : -1"
-					:aria-pressed="chosen.has(week.monday)"
-					:title="(chosen.get(week.monday) || []).map((d) => d.label).join(', ')"
+					:tabindex="week.main && week.monday === tabStop ? 0 : -1"
+					:aria-pressed="entriesOf(week).length > 0"
+					:title="entriesOf(week).map((d) => d.label).join(', ')"
 					:aria-label="weekLabel(week)"
 					@click="pick(week.monday)"
 					@focus="focusMonday = week.monday"
 					@keydown="onKey($event, week.monday)"
 				>
-					<span class="text-left text-xs" :class="chosen.has(week.monday) ? 'opacity-80' : 'text-ink-gray-5'">{{ week.week }}</span>
-					<span v-for="day in week.days" :key="day.iso" class="relative" :class="day.inMonth ? '' : 'opacity-60'">
+					<span class="text-left text-xs" :class="entriesOf(week).length ? 'opacity-80' : 'text-ink-gray-5'">{{ week.week }}</span>
+					<span v-for="day in week.days" :key="day.iso" class="relative" :class="day.inMonth ? '' : 'opacity-40'">
 						{{ day.day }}
 						<span v-if="marked.has(day.iso)" class="absolute -bottom-0.5 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-surface-gray-7" />
 					</span>
 					<!-- one dot per module; more than four don't fit, the rest is counted -->
 					<span class="flex items-center justify-end gap-0.5 pr-0.5" aria-hidden="true">
-						<DateDot v-for="entry in dots(week.monday).shown" :key="entry.key" :color="entry.color" />
-						<span v-if="dots(week.monday).more" class="text-xs">+{{ dots(week.monday).more }}</span>
+						<DateDot v-for="entry in dots(week).shown" :key="entry.key" :color="entry.color" />
+						<span v-if="dots(week).more" class="text-xs">+{{ dots(week).more }}</span>
 					</span>
 				</button>
 			</section>
@@ -100,7 +100,10 @@ const chosen = computed(() => {
 })
 
 const activeMonday = computed(() => props.dates.find((d) => d.key === props.active)?.monday || "")
-const monthIndex = (monday) => months.value.findIndex((m) => m.weeks.some((w) => w.monday === monday))
+const monthIndex = (monday) => months.value.findIndex((m) => m.weeks.some((w) => w.main && w.monday === monday))
+
+/** The rows that are marked on this row of the calendar: none where the week's other month marks it. */
+const entriesOf = (week) => (week.main && chosen.value.get(week.monday)) || []
 
 /** Brings the chosen weeks into view, all at once if they fit. */
 function fit() {
@@ -153,9 +156,9 @@ function monthName(month) {
 function rowClass(week) {
 	if (isPastWeek(week.monday, props.today)) return "cursor-not-allowed text-ink-gray-4"
 	// the week of the row being changed stands out, so nobody has to tell the colours apart
-	const active = week.monday === activeMonday.value ? "ring-2 ring-outline-gray-5 " : ""
-	const entries = chosen.value.get(week.monday)
-	if (entries) return active + (entries.some((d) => d.color === null) ? "bg-surface-gray-7 text-ink-white" : "font-medium text-ink-gray-9")
+	const active = week.main && week.monday === activeMonday.value ? "ring-2 ring-outline-gray-5 " : ""
+	const entries = entriesOf(week)
+	if (entries.length) return active + (entries.some((d) => d.color === null) ? "bg-surface-gray-7 text-ink-white" : "font-medium text-ink-gray-9")
 	if (props.start && props.end && week.monday > props.start && week.monday < props.end) return "bg-surface-gray-3 text-ink-gray-9"
 	return "text-ink-gray-8 hover:bg-surface-gray-2"
 }
@@ -164,22 +167,22 @@ function weekLabel(week) {
 	const format = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" })
 	const range = `${format.format(fromIso(week.monday))} – ${format.format(addDays(fromIso(week.monday), 6))}`
 	const label = __("Week {0}, {1}", [isoWeek(fromIso(week.monday)).week, range])
-	const names = (chosen.value.get(week.monday) || []).map((d) => d.label)
+	const names = entriesOf(week).map((d) => d.label)
 	return names.length ? `${label} (${names.join(", ")})` : label
 }
 
 /** A week with modules only: their colours, lightly, one above the other, so that each runs through the whole week. */
-function rowStyle(monday) {
-	const entries = chosen.value.get(monday)
-	if (!entries || entries.some((d) => d.color === null)) return null
+function rowStyle(week) {
+	const entries = entriesOf(week)
+	if (!entries.length || entries.some((d) => d.color === null)) return null
 	const share = 100 / entries.length
 	const parts = entries.map((d, i) => `color-mix(in srgb, var(--date-${(d.color % DATE_COLORS) + 1}) 30%, transparent) ${i * share}% ${(i + 1) * share}%`)
 	return { backgroundImage: `linear-gradient(to bottom, ${parts.join(", ")})` }
 }
 
 /** The modules of a week: at most four dots, or three and how many more there are. */
-function dots(monday) {
-	const entries = (chosen.value.get(monday) || []).filter((d) => d.color !== null)
+function dots(week) {
+	const entries = entriesOf(week).filter((d) => d.color !== null)
 	const shown = entries.length > 4 ? entries.slice(0, 3) : entries
 	return { shown, more: entries.length - shown.length }
 }
@@ -196,7 +199,7 @@ const buttons = {}
 
 // The week with the focus if it is shown, otherwise the first week on this page that can be chosen.
 const tabStop = computed(() => {
-	const shown = visibleMonths.value.flatMap((m) => m.weeks.map((w) => w.monday))
+	const shown = visibleMonths.value.flatMap((m) => m.weeks.filter((w) => w.main).map((w) => w.monday))
 	// a disabled button can't take the focus: a saved start in a past week must not become the tab stop
 	if (shown.includes(focusMonday.value) && !isPastWeek(focusMonday.value, props.today)) return focusMonday.value
 	return shown.find((monday) => !isPastWeek(monday, props.today)) || ""
