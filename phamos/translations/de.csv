@@ -6039,6 +6039,20 @@ Not known,Nicht bekannt
 Optimistic to conservative,Optimistisch bis konservativ
 Lowest to highest estimate,Niedrigste bis höchste Schätzung
 Average: {0},Ø {0}
+Show Names to the Implementation Team,Namen für das Implementierungsteam anzeigen
+"The Implementation team can see on a configuration who estimated what, to ask why somebody is far off. Everybody is told before estimating; earlier estimates stay without a name. Switch it on once the privacy questions are answered.","Das Implementierungsteam sieht auf einer Konfiguration, wer was geschätzt hat, um bei starken Abweichungen nachzufragen. Alle erfahren das vor dem Schätzen; frühere Schätzungen bleiben ohne Namen. Erst einschalten, wenn die Datenschutzfragen beantwortet sind."
+Name Visible to the Implementation Team,Name für das Implementierungsteam sichtbar
+Set by the system when the person was told so before estimating.,"Vom System gesetzt, wenn die Person es vor dem Schätzen erfahren hat."
+Only the Implementation team can see who estimated what.,"Nur das Implementierungsteam kann sehen, wer was geschätzt hat."
+Who estimated what,Wer was geschätzt hat
+Far off,Weicht stark ab
+Nobody has estimated this configuration yet.,Diese Konfiguration hat noch niemand geschätzt.
+Middle of all,Mitte aller
+Without a name,Ohne Namen
+"Far off: more than twice, or less than half, of the middle. It is a reason to ask, not a mistake. The middle needs three people and counts estimates of the same module on other configurations too.","Weicht stark ab: mehr als das Doppelte oder weniger als die Hälfte der Mitte. Das ist ein Grund nachzufragen, kein Fehler. Die Mitte braucht drei Personen und zählt auch Schätzungen desselben Moduls auf anderen Konfigurationen."
+Without a name: estimated before people were told that the team sees their name.,"Ohne Namen: geschätzt, bevor bekannt war, dass das Team den Namen sieht."
+Some estimates are left out: the configuration was changed after they were made.,"Einige Schätzungen fehlen: Die Konfiguration wurde danach geändert."
+The Implementation team can see your estimate with your name.,Das Implementierungsteam kann Ihre Schätzung mit Ihrem Namen sehen.
 Overall Average,Durchschnitt gesamt
 Average Low/High,Durchschnitt Niedrig/Hoch
 Average Optimistic,Durchschnitt optimistisch

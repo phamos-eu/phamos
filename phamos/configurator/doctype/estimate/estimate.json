@@ -10,6 +10,7 @@
   "column_break_1",
   "user",
   "all_modules",
+  "name_shown",
   "lines_section",
   "lines"
  ],
@@ -45,6 +46,14 @@
    "default": "0",
    "read_only": 1,
    "description": "No module was skipped. Only then does project management count as a share of the module hours."
+  },
+  {
+   "fieldname": "name_shown",
+   "fieldtype": "Check",
+   "label": "Name Visible to the Implementation Team",
+   "default": "0",
+   "read_only": 1,
+   "description": "Set by the system when the person was told so before estimating."
   },
   {
    "fieldname": "lines_section",

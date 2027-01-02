@@ -120,6 +120,7 @@ function show_range(frm) {
 			const { $wrapper } = frm.fields_dict.range_html;
 			$wrapper.html(range_html(range));
 			const chart = $wrapper.find(".range-chart")[0];
+			$wrapper.find(".who-estimated").on("click", () => show_estimators(name));
 			if (chart) phamos_estimate_chart.render(chart, range.lines.map((line) => ({ ...line, label: line.title })));
 			if (range.can_estimate) frm.add_custom_button(__("Estimate"), () => open_estimate(frm));
 		});
@@ -182,7 +183,53 @@ function range_html(range) {
 			frappe.boot.user.all_reports?.["Estimates by Module"]
 				? `<p><a href="/app/query-report/Estimates%20by%20Module">${__("All estimates by module")}</a></p>`
 				: ""
-		}`;
+		}
+		${range.can_see_names ? `<p><button class="btn btn-default btn-xs who-estimated">${__("Who estimated what")}</button></p>` : ""}`;
+}
+
+// Everybody's estimate side by side, for the Implementation team (#2586), as in the "ERPNext Estimation Tool" (Excel).
+function show_estimators(configuration) {
+	frappe
+		.call({ method: "phamos.configurator.estimators.who_estimated", type: "GET", args: { configuration } })
+		.then(({ message: { people, lines, totals, left_out } }) => {
+			const esc = (text) => frappe.utils.escape_html(String(text ?? ""));
+			const number = (value) => (value == null ? "" : format_number(value, null, Number.isInteger(value) ? 0 : 1));
+			const note = (text) => `<p class="text-muted small">${esc(text)}</p>`;
+			const pair = (cell, tag = "td") =>
+				`<${tag} class="text-right">${number(cell?.hours_from)}</${tag}><${tag} class="text-right">${number(cell?.hours_to)}${
+					cell?.far_off ? `<div class="small"><span class="indicator orange"></span>${__("Far off")}</div>` : ""
+				}</${tag}>`;
+			const head = [__("Optimistic"), __("Conservative")]
+				.map((label) => `<th class="text-right small font-weight-bold">${label}</th>`)
+				.join("");
+			// the line stays in view when many people are scrolled sideways
+			const fixed = 'style="position: sticky; left: 0; z-index: 1; background: var(--modal-bg, var(--fg-color)); min-width: 110px"';
+			const dialog = new frappe.ui.Dialog({ title: __("Who estimated what"), size: "extra-large" });
+			dialog.$body.html(
+				!people.length
+					? `<p>${esc(__("Nobody has estimated this configuration yet."))}</p>`
+					: `<div class="table-responsive"><table class="table table-sm table-bordered">
+						<thead>
+							<tr><th rowspan="2" ${fixed}>${__("Part of the Work")}</th><th colspan="2" class="text-center">${__("Middle of all")}</th>${people
+							.map((person) => `<th colspan="2" class="text-center">${esc(person || __("Without a name"))}</th>`)
+							.join("")}</tr>
+							<tr>${head.repeat(people.length + 1)}</tr>
+						</thead>
+						<tbody>${lines
+							.map(
+								(line) => `<tr><td ${fixed}>${esc(line.title)}${
+									line.detail ? `<div class="text-muted small">${esc(line.detail)}</div>` : ""
+								}</td>${pair(line)}${line.estimates.map((cell) => pair(cell)).join("")}</tr>`
+							)
+							.join("")}</tbody>
+						<tfoot><tr><th ${fixed}>${__("Total")}</th><th></th><th></th>${totals.map((total) => pair(total, "th")).join("")}</tr></tfoot>
+					</table></div>
+					${note(__("Far off: more than twice, or less than half, of the middle. It is a reason to ask, not a mistake. The middle needs three people and counts estimates of the same module on other configurations too."))}
+					${people.includes(null) ? note(__("Without a name: estimated before people were told that the team sees their name.")) : ""}`
+			);
+			if (left_out) dialog.$body.append(note(__("Some estimates are left out: the configuration was changed after they were made.")));
+			dialog.show();
+		});
 }
 
 // One dialog with all lines. The form's own figures stay out of it: nobody should be led by them.
@@ -195,7 +242,7 @@ function open_estimate(frm) {
 	frappe
 		.call({ method: "phamos.configurator.estimates.get_lines", type: "GET", args: { configuration } })
 		.then(({ message }) => {
-			const { size, lines } = message;
+			const { size, lines, names_shown } = message;
 			const esc = (text) => frappe.utils.escape_html(String(text ?? ""));
 			const input = (index, key, line, label) =>
 				`<td style="width: 110px"><input type="number" min="0" step="any" class="form-control text-right" data-index="${index}"
@@ -216,14 +263,14 @@ function open_estimate(frm) {
 						.call({
 							method: "phamos.configurator.estimates.save_estimate",
 							type: "POST",
-							args: { configuration, lines: estimated },
+							args: { configuration, lines: estimated, told_name_is_shown: names_shown ? 1 : 0 },
 						})
 						.then(() => {
 							dialog.hide();
 							frappe.show_alert({ message: __("Your estimate is saved."), indicator: "green" });
 							if (frm.doc.name === configuration) show_range(frm);
 						})
-						.finally(() => dialog.enable_primary_action());
+						.always(() => dialog.enable_primary_action()); // a jQuery promise, without finally
 				},
 			});
 			const value = (index, key) => {
@@ -232,6 +279,7 @@ function open_estimate(frm) {
 			};
 			dialog.$body.html(`
 				<p>${esc(__("How many hours will we book for each line, optimistic and conservative? Leave a line empty if you can't say. You can't change your estimate after saving."))}</p>
+				${names_shown ? `<p><b>${esc(__("The Implementation team can see your estimate with your name."))}</b></p>` : ""}
 				<p class="text-muted">${esc(size ? __("Users of the system: {0}", [size]) : __("Number of users not known"))}</p>
 				<table class="table table-bordered">
 					<thead><tr><th>${__("Part of the Work")}</th><th class="text-right">${__("Optimistic")}</th><th class="text-right">${__("Conservative")}</th></tr></thead>

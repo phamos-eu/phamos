@@ -34,7 +34,8 @@
   "reminder_template_en",
   "thanks_template_en",
   "estimates_section",
-  "estimates_enabled"
+  "estimates_enabled",
+  "show_estimator_names"
  ],
  "fields": [
   {
@@ -219,6 +220,14 @@
    "fieldtype": "Check",
    "label": "Estimates Enabled",
    "description": "Lets colleagues estimate the hours of a configuration and shows the combined range on it. Estimates are stored by name: switch it on once the privacy questions are answered."
+  },
+  {
+   "default": "0",
+   "depends_on": "estimates_enabled",
+   "fieldname": "show_estimator_names",
+   "fieldtype": "Check",
+   "label": "Show Names to the Implementation Team",
+   "description": "The Implementation team can see on a configuration who estimated what, to ask why somebody is far off. Everybody is told before estimating; earlier estimates stay without a name. Switch it on once the privacy questions are answered."
   }
  ],
  "issingle": 1,

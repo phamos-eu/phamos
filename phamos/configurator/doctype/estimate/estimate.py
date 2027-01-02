@@ -8,6 +8,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import flt
 
+from phamos.configurator.estimators import names_shown
 from phamos.configurator.ranges import MODULE, lines_of
 
 MAX_HOURS = 100_000  # more is a typing mistake
@@ -25,6 +26,8 @@ class Estimate(Document):
 
 		check_enabled()
 		self.user = frappe.session.user
+		# Only who was told beforehand (save_estimate) is shown with a name.
+		self.name_shown = int(bool(self.flags.told_name_is_shown) and names_shown())
 		if not is_open(self.round):
 			frappe.throw(_("This round is closed."))
 		if frappe.db.exists("Estimate", {"round": self.round, "user": self.user}):
