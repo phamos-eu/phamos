@@ -130,19 +130,25 @@ function range_html(range) {
 	const until = range.open_until && frappe.datetime.str_to_user(range.open_until).replace(/(:\d\d):\d\d$/, "$1");
 	const open = until ? note(__("Estimates are open until {0}.", [until])) : "";
 	if (range.hidden) return open + `<p>${esc(__("You see the range once you have estimated, or when the round is over."))}</p>`;
-	// the middle "from" and "to" stand out between the lowest and the highest estimate
+	// names and order of the "ERPNext Estimation Tool" (Excel), see FIGURES in ranges.py
+	const columns = [
+		["hours_from", __("Best Case")],
+		["hours_to", __("Worst Case")],
+		["lowest", __("Lowest Best")],
+		["highest", __("Highest Worst")],
+		["average", __("Overall Average")],
+		["average_low_high", __("Average Low/High")],
+	];
+	// the best and the worst case stand out
+	const muted = (key) => (["lowest", "highest"].includes(key) ? " text-muted" : "");
+	const spread = (line, key) =>
+		key === "average" && line.average !== null
+			? `<div class="text-muted small">${number(line.average_from)} – ${number(line.average_to)}</div>`
+			: "";
 	const figures = (line, tag) =>
-		["lowest", "hours_from", "hours_to", "highest"]
-			.map((key) => {
-				const muted = ["lowest", "highest"].includes(key) ? " text-muted" : "";
-				return `<${tag} class="text-right${muted}">${number(line[key])}</${tag}>`;
-			})
-			.join("") +
-		`<${tag} class="text-right text-nowrap">${number(line.average)}${
-			line.average === null
-				? ""
-				: `<div class="text-muted small">${number(line.average_from)} – ${number(line.average_to)}</div>`
-		}</${tag}>`;
+		columns
+			.map(([key]) => `<${tag} class="text-right text-nowrap${muted(key)}">${number(line[key])}${spread(line, key)}</${tag}>`)
+			.join("");
 	const row = (line) => `<tr>
 		<td>${esc(line.title)}${line.detail ? `<div class="text-muted small">${esc(line.detail)}</div>` : ""}</td>
 		${figures(line, "td")}
@@ -157,12 +163,8 @@ function range_html(range) {
 		<div class="table-responsive"><table class="table table-bordered">
 			<thead><tr>
 				<th>${__("Part of the Work")}</th>
-				<th class="text-right text-muted">${__("Lowest Estimate")}</th>
-				<th class="text-right">${__("Hours From")}</th>
-				<th class="text-right">${__("Hours To")}</th>
-				<th class="text-right text-muted">${__("Highest Estimate")}</th>
-				<th class="text-right">${__("Average")}</th>
-				<th>${__("Source")}</th>
+				${columns.map(([key, label]) => `<th class="text-right${muted(key)}">${label}</th>`).join("")}
+				<th style="min-width: 130px">${__("Source")}</th>
 			</tr></thead>
 			<tbody>${range.lines.map(row).join("")}</tbody>
 			<tfoot><tr>
@@ -171,7 +173,7 @@ function range_html(range) {
 				<th></th>
 			</tr></tfoot>
 		</table></div>
-		${note(__("Booked hours. Hours from and to are the middle of all estimates, so a single far-off estimate hardly moves them; it does move the average. A line needs the estimates of at least three people."))}
+		${note(__("Booked hours, from the estimates of at least three people. Best Case and Worst Case are the middle of all estimates, so a single far-off one hardly moves them. Overall Average is the average of everybody's own middle. Average Low/High lies halfway between Lowest Best and Highest Worst, so a single far-off estimate moves it most."))}
 		${
 			frappe.boot.user.all_reports?.["Estimates by Module"]
 				? `<p><a href="/app/query-report/Estimates%20by%20Module">${__("All estimates by module")}</a></p>`
@@ -225,15 +227,15 @@ function open_estimate(frm) {
 				return typed === "" ? null : Number(typed);
 			};
 			dialog.$body.html(`
-				<p>${esc(__("How many hours will we book for each line, from and to? Leave a line empty if you can't say. You can't change your estimate after saving."))}</p>
+				<p>${esc(__("How many hours will we book for each line, in the best case and in the worst case? Leave a line empty if you can't say. You can't change your estimate after saving."))}</p>
 				<p class="text-muted">${esc(size ? __("Users of the system: {0}", [size]) : __("Number of users not known"))}</p>
 				<table class="table table-bordered">
-					<thead><tr><th>${__("Part of the Work")}</th><th class="text-right">${__("Hours From")}</th><th class="text-right">${__("Hours To")}</th></tr></thead>
+					<thead><tr><th>${__("Part of the Work")}</th><th class="text-right">${__("Best Case")}</th><th class="text-right">${__("Worst Case")}</th></tr></thead>
 					<tbody>${lines
 						.map(
 							(line, index) => `<tr><td>${esc(line.title)}${
 								line.detail ? `<div class="text-muted small">${esc(line.detail)}</div>` : ""
-							}</td>${input(index, "hours_from", line, __("Hours From"))}${input(index, "hours_to", line, __("Hours To"))}</tr>`
+							}</td>${input(index, "hours_from", line, __("Best Case"))}${input(index, "hours_to", line, __("Worst Case"))}</tr>`
 						)
 						.join("")}</tbody>
 					<tfoot><tr><th>${__("Total")}</th><th class="text-right" data-total="hours_from">0</th><th class="text-right" data-total="hours_to">0</th></tr></tfoot>

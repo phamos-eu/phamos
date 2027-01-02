@@ -86,6 +86,18 @@ class TestEstimatesReport(FrappeTestCase):
 		self.assertEqual((row["lowest"], row["hours_from"], row["hours_to"], row["highest"]), (6.7, 10, 12, 30))
 		self.assertEqual((row["unit"], row["people"]), ("% of the module hours", 3))
 
+	def test_the_columns_of_the_excel_estimation_tool(self):
+		# one row of the tool, "Filled by" three people: MIN, MAX, average of the people's middles, (MIN + MAX) / 2
+		given = ((10, 20), (20, 50), (30, 200))
+		self.estimated(configuration([self.stock]), *[{self.stock: hours} for hours in given])
+		result = self.report()
+		labels = {column["fieldname"]: column["label"] for column in result["columns"]}
+		row = {labels[key]: value for key, value in self.row(self.stock).items() if key in FIGURES}
+		middles = [(low + high) / 2 for low, high in given]
+		self.assertEqual(row, {"Best Case": 20, "Worst Case": 50, "Lowest Best": 10, "Highest Worst": 200,
+			"Overall Average": sum(middles) / 3, "Average Low/High": 105, "Average Best Case": 20, "Average Worst Case": 90})
+		self.assertEqual([labels[key] for key in labels if key in FIGURES], list(row))
+
 	def test_fewer_than_three_people_show_their_number_only(self):
 		self.estimated(configuration([self.stock]), *[{self.stock: (10, 20), PROJECT_MANAGEMENT: (1, 2)}] * 2)
 		for part in (self.stock, PROJECT_MANAGEMENT):

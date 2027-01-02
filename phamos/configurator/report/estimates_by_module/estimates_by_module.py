@@ -51,13 +51,15 @@ def get_columns():
 		column("size", _("Users of the System"), "Data", 185),
 		column("answer", _("Answer"), "Data", 150),
 		column("people", _("People"), "Int", 90),
-		column("lowest", _("Lowest Estimate"), "Float", 180, precision=1),
-		column("hours_from", _("Hours From"), "Float", 115, precision=1),
-		column("hours_to", _("Hours To"), "Float", 115, precision=1),
-		column("highest", _("Highest Estimate"), "Float", 170, precision=1),
-		column("average", _("Average"), "Float", 125, precision=1),
-		column("average_from", _("Average From"), "Float", 155, precision=1),
-		column("average_to", _("Average To"), "Float", 155, precision=1),
+		# names and order of the "ERPNext Estimation Tool" (Excel), see FIGURES
+		column("hours_from", _("Best Case"), "Float", 115, precision=1),
+		column("hours_to", _("Worst Case"), "Float", 120, precision=1),
+		column("lowest", _("Lowest Best"), "Float", 180, precision=1),
+		column("highest", _("Highest Worst"), "Float", 180, precision=1),
+		column("average", _("Overall Average"), "Float", 170, precision=1),
+		column("average_low_high", _("Average Low/High"), "Float", 220, precision=1),
+		column("average_from", _("Average Best Case"), "Float", 210, precision=1),
+		column("average_to", _("Average Worst Case"), "Float", 215, precision=1),
 		column("unit", _("Unit"), "Data", 170),
 		column("latest", _("Latest Estimate"), "Date", 150),
 	]
@@ -103,7 +105,7 @@ def _describe(row, titles):
 
 
 def get_message(left_out):
-	lines = [_("Booked hours. Hours from and to are the middle of all estimates, so a single far-off estimate hardly moves them; it does move the average. A line needs the estimates of at least three people.")]
+	lines = [_("Booked hours, from the estimates of at least three people. Best Case and Worst Case are the middle of all estimates, so a single far-off one hardly moves them. Overall Average is the average of everybody's own middle. Average Low/High lies halfway between Lowest Best and Highest Worst, so a single far-off estimate moves it most.")]
 	if left_out:
 		lines.insert(0, "<b>" + _("Open rounds you haven't estimated in yet: {0}. Their estimates are left out here, so that they don't influence yours.").format(len(left_out)) + "</b>")
 	return "<br>".join(lines)

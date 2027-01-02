@@ -36,10 +36,14 @@ ANSWER_LINES = {DATA: "migration", TRAINING: "training"}
 MIN_PEOPLE = 3  # with fewer, a range would show what a single person thinks
 WIDE = 2  # "to" above this many times "from" is a wide range
 
-# The figures of a line and of the total: the middle "from" and "to", and around them the lowest "from" and the
-# highest "to" that anyone estimated. The arithmetic averages stand beside them: one far-off estimate moves them, so
-# they are not the range. "average" is the middle of the two, as one number.
-FIGURES = ("lowest", "hours_from", "hours_to", "highest", "average_from", "average_to", "average")
+# The figures of a line and of the total, named on screen as in the "ERPNext Estimation Tool" (Excel), in its order:
+#   hours_from, hours_to      Best Case, Worst Case: the middle of everyone's (the tool has a pair per person here)
+#   lowest, highest           Lowest Best, Highest Worst: the lowest and the highest that anyone estimated
+#   average                   Overall Average: the average of everyone's own middle
+#   average_low_high          Average Low/High: halfway between lowest and highest
+#   average_from, average_to  the arithmetic averages of the best and of the worst cases
+# One far-off estimate moves the averages, so they are not the range.
+FIGURES = ("hours_from", "hours_to", "lowest", "highest", "average", "average_low_high", "average_from", "average_to")
 NO_RANGE = dict.fromkeys(FIGURES)
 
 
@@ -108,7 +112,7 @@ def calculate(lines):
 		if line.line_type == PROJECT_MANAGEMENT:
 			line.update(_project_management(modules, _project_management_shares()))
 		if line.hours_from is not None:
-			line.average = _average(line)
+			line.update(_averages(line))
 		line.wide = line.hours_from is not None and line.hours_to > WIDE * line.hours_from
 	known = [line for line in result if line.hours_from is not None]
 	return frappe._dict(
@@ -151,7 +155,8 @@ def overview(kind=None, leave_out=()):
 			"people": len(shares)}))
 	for row in rows:
 		known = row.hours_from is not None
-		row.average = _average(row) if known else None
+		if known:
+			row.update(_averages(row))
 		row.latest = latest.get(_group(row)) if known else None
 	return rows
 
@@ -160,8 +165,9 @@ def _group(line):
 	return (_key(line), line.size_class or None, line.option or None)
 
 
-def _average(line):
-	return mean((line.average_from, line.average_to))
+def _averages(line):
+	"""One number each: the average of everyone's own middle, and halfway between lowest and highest."""
+	return {"average": mean((line.average_from, line.average_to)), "average_low_high": mean((line.lowest, line.highest))}
 
 
 # --- what people estimated --------------------------------------------------------------------------------------
@@ -229,7 +235,7 @@ def _range(line, estimated):
 
 
 def _figures(groups, start=1, quantity=1):
-	"""The FIGURES but "average" of one or more groups {user: (from, to)}; "from" counts ``start`` times."""
+	"""The FIGURES but those of _averages, of one or more groups {user: (from, to)}; "from" counts ``start`` times."""
 	return {
 		"lowest": start * min(low for g in groups for low, _high in g.values()),
 		"hours_from": start * min(median(low for low, _high in g.values()) for g in groups),
