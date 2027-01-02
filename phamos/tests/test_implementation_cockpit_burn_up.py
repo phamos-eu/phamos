@@ -149,7 +149,7 @@ class TestCockpitBurnUp(FrappeTestCase):
 		# the later chapter is a Draft, which the customer sees
 		frappe.set_user(CUSTOMER_USER)
 		self.assertEqual(get_chapter_burn_up(self.implementation, self.chapter)["since"]["moved_to"], since["moved_to"])
-		self.assertIsNone(get_chapter_burn_up(self.implementation, self.later)["since"])
+		self.assertEqual(get_chapter_burn_up(self.implementation, self.later)["points"][-1]["total"], 1)
 
 		# once it is cancelled, the customer learns that an issue left, not where it went
 		frappe.db.set_value("Implementation Chapter", self.later, "status", "Cancelled")
