@@ -5935,8 +5935,8 @@ Users of the System,Benutzer des Systems
 Empty: the number of users was not known.,Leer: Die Anzahl der Benutzer war nicht bekannt.
 What was chosen for data take-over or training. Empty: not answered.,Was bei Datenübernahme oder Schulung gewählt wurde. Leer: nicht beantwortet.
 How many integrations.,Wie viele Schnittstellen.
-Best Case,Best Case
-Worst Case,Worst Case
+Optimistic,Optimistisch
+Conservative,Konservativ
 Booked hours.,Gebuchte Stunden.
 Estimates and Ranges,Schätzungen und Spannen
 Estimates Enabled,Schätzungen eingeschaltet
@@ -5963,12 +5963,12 @@ Estimates are open until {0}.,Schätzungen sind bis {0} möglich.
 "You see the range once you have estimated, or when the round is over.","Sie sehen die Spanne, sobald Sie geschätzt haben oder die Runde vorbei ist."
 The range is unclear: a module that others can hardly do without was not chosen.,"Die Spanne ist unklar: Ein Modul, ohne das andere kaum auskommen, wurde nicht gewählt."
 The total is incomplete: some lines have no range yet.,Die Summe ist unvollständig: Einige Zeilen haben noch keine Spanne.
-"Booked hours, from the estimates of at least three people. Best Case and Worst Case are the middle of all estimates, so a single far-off one hardly moves them. Overall Average is the average of everybody's own middle. Average Low/High lies halfway between Lowest Best and Highest Worst, so a single far-off estimate moves it most.","Gebuchte Stunden, aus den Schätzungen von mindestens drei Personen. Best Case und Worst Case sind die Mitte aller Schätzungen, eine einzelne stark abweichende verschiebt sie kaum. Durchschnitt gesamt ist der Durchschnitt aus der eigenen Mitte jeder Person. Durchschnitt Niedrig/Hoch liegt genau zwischen dem niedrigsten Best Case und dem höchsten Worst Case, eine einzelne stark abweichende Schätzung verschiebt ihn am stärksten."
-Lowest Best,Niedrigster Best Case
-Highest Worst,Höchster Worst Case
+"Booked hours, from the estimates of at least three people. Optimistic and Conservative are the middle of all estimates, so a single far-off one hardly moves them; it does move their averages. Overall Average is the average of everybody's own middle. Average Low/High lies halfway between Lowest Optimistic and Highest Conservative, so a single far-off estimate moves it most.","Gebuchte Stunden, aus den Schätzungen von mindestens drei Personen. Optimistisch und Konservativ sind die Mitte aller Schätzungen, eine einzelne stark abweichende verschiebt sie kaum, ihre Durchschnitte schon. Durchschnitt gesamt ist der Durchschnitt aus der eigenen Mitte jeder Person. Durchschnitt Niedrig/Hoch liegt genau zwischen der niedrigsten optimistischen und der höchsten konservativen Schätzung, eine einzelne stark abweichende Schätzung verschiebt ihn am stärksten."
+Lowest Optimistic,Niedrigste optimistisch
+Highest Conservative,Höchste konservativ
 Save estimate,Schätzung speichern
 Your estimate is saved.,Ihre Schätzung ist gespeichert.
-"How many hours will we book for each line, in the best case and in the worst case? Leave a line empty if you can't say. You can't change your estimate after saving.","Wie viele Stunden werden wir je Zeile buchen, im besten und im schlechtesten Fall? Lassen Sie eine Zeile leer, wenn Sie es nicht sagen können. Nach dem Speichern können Sie Ihre Schätzung nicht mehr ändern."
+"How many hours will we book for each line, optimistic and conservative? Leave a line empty if you can't say. You can't change your estimate after saving.","Wie viele Stunden werden wir je Zeile buchen, optimistisch und konservativ geschätzt? Lassen Sie eine Zeile leer, wenn Sie es nicht sagen können. Nach dem Speichern können Sie Ihre Schätzung nicht mehr ändern."
 Users of the system: {0},Benutzer des Systems: {0}
 Data take-over,Datenübernahme
 Open Points,Offene Punkte
@@ -6035,10 +6035,13 @@ At most {0} months at a time.,Höchstens {0} Monate auf einmal.
 Estimates by Module,Schätzungen nach Modul
 All estimates by module,Alle Schätzungen nach Modul
 Not known,Nicht bekannt
+Optimistic to conservative,Optimistisch bis konservativ
+Lowest to highest estimate,Niedrigste bis höchste Schätzung
+Average: {0},Ø {0}
 Overall Average,Durchschnitt gesamt
 Average Low/High,Durchschnitt Niedrig/Hoch
-Average Best Case,Durchschnitt Best Case
-Average Worst Case,Durchschnitt Worst Case
+Average Optimistic,Durchschnitt optimistisch
+Average Conservative,Durchschnitt konservativ
 Unit,Einheit
 Hours per integration,Stunden je Einbindung
 % of the module hours,% der Modulstunden

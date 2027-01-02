@@ -36,14 +36,15 @@ ANSWER_LINES = {DATA: "migration", TRAINING: "training"}
 MIN_PEOPLE = 3  # with fewer, a range would show what a single person thinks
 WIDE = 2  # "to" above this many times "from" is a wide range
 
-# The figures of a line and of the total, named on screen as in the "ERPNext Estimation Tool" (Excel), in its order:
-#   hours_from, hours_to      Best Case, Worst Case: the middle of everyone's (the tool has a pair per person here)
-#   lowest, highest           Lowest Best, Highest Worst: the lowest and the highest that anyone estimated
+# The figures of a line and of the total, in the order on screen. They come from the "ERPNext Estimation Tool" (Excel),
+# which says Best Case and Worst Case for Optimistic and Conservative:
+#   hours_from, hours_to      Optimistic, Conservative: the middle of everyone's (the tool has a pair per person here)
+#   average_from, average_to  the arithmetic average of each
+#   lowest, highest           Lowest Optimistic, Highest Conservative: the lowest and the highest that anyone estimated
 #   average                   Overall Average: the average of everyone's own middle
 #   average_low_high          Average Low/High: halfway between lowest and highest
-#   average_from, average_to  the arithmetic averages of the best and of the worst cases
 # One far-off estimate moves the averages, so they are not the range.
-FIGURES = ("hours_from", "hours_to", "lowest", "highest", "average", "average_low_high", "average_from", "average_to")
+FIGURES = ("hours_from", "average_from", "lowest", "hours_to", "average_to", "highest", "average", "average_low_high")
 NO_RANGE = dict.fromkeys(FIGURES)
 
 

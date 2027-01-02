@@ -204,7 +204,7 @@ class TestRanges(FrappeTestCase):
 		self.assertEqual([round(hours, 6) for hours in self.extremes(doc, PROJECT_MANAGEMENT)], [1, 10])
 		self.assertEqual(self.average(doc, PROJECT_MANAGEMENT), (2, 5.3))
 		result = calculate(lines_of(doc))
-		self.assertEqual([round(result[figure], 1) for figure in FIGURES], [12, 24, 11, 30, 18.7, 20.5, 12, 25.3])
+		self.assertEqual([round(result[figure], 1) for figure in FIGURES], [12, 12, 11, 24, 25.3, 30, 18.7, 20.5])
 
 	def test_project_management_is_a_share_of_the_modules(self):
 		doc = configuration([self.stock, self.selling])

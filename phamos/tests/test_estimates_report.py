@@ -82,6 +82,9 @@ class TestEstimatesReport(FrappeTestCase):
 		# per integration, and as a share of the modules: 20, 10 and 6.7 % of the lower hours
 		row = self.row(INTEGRATIONS)
 		self.assertEqual((row["hours_from"], row["hours_to"], row["unit"]), (5, 15, "Hours per integration"))
+		# the chart has one scale: no percent and no hours per integration on it
+		self.assertEqual({row["part"] for row in self.rows() if row["people"] and not row["in_hours"]},
+			{INTEGRATIONS, PROJECT_MANAGEMENT})
 		row = self.row(PROJECT_MANAGEMENT)
 		self.assertEqual((row["lowest"], row["hours_from"], row["hours_to"], row["highest"]), (6.7, 10, 12, 30))
 		self.assertEqual((row["unit"], row["people"]), ("% of the module hours", 3))
@@ -94,8 +97,10 @@ class TestEstimatesReport(FrappeTestCase):
 		labels = {column["fieldname"]: column["label"] for column in result["columns"]}
 		row = {labels[key]: value for key, value in self.row(self.stock).items() if key in FIGURES}
 		middles = [(low + high) / 2 for low, high in given]
-		self.assertEqual(row, {"Best Case": 20, "Worst Case": 50, "Lowest Best": 10, "Highest Worst": 200,
-			"Overall Average": sum(middles) / 3, "Average Low/High": 105, "Average Best Case": 20, "Average Worst Case": 90})
+		self.assertEqual(row, {"Optimistic": 20, "Average Optimistic": 20, "Lowest Optimistic": 10, "Conservative": 50,
+			"Average Conservative": 90, "Highest Conservative": 200, "Overall Average": sum(middles) / 3, "Average Low/High": 105})
+		self.assertEqual(list(row), ["Optimistic", "Average Optimistic", "Lowest Optimistic", "Conservative",
+			"Average Conservative", "Highest Conservative", "Overall Average", "Average Low/High"])
 		self.assertEqual([labels[key] for key in labels if key in FIGURES], list(row))
 
 	def test_fewer_than_three_people_show_their_number_only(self):
