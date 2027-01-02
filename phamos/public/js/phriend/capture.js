@@ -93,7 +93,7 @@ const FULL = "data-phriend-full";
 
 function place_top_layer() {
 	const full = document.fullscreenElement;
-	if (full) full.setAttribute(FULL, ""); // found again in the copy; taken away in capture_now
+	if (full) full.setAttribute(FULL, ""); // found again in the copy; taken away in capture
 	const places = [...document.querySelectorAll("dialog[open]")].map((dialog) =>
 		dialog.matches(":modal") ? { r: dialog.getBoundingClientRect(), dim: getComputedStyle(dialog, "::backdrop").backgroundColor } : null
 	);
