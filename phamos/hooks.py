@@ -377,6 +377,7 @@ after_migrate = [
 # After another app was installed on the site.
 after_app_install = [
 	"phamos.data_protection.scan.scan_after_update",  # as after an update (#2538)
+	"phamos.setup.newsletter_field.ensure_newsletter_field",  # Newsletter added after this app (#2601)
 ]
 
 # What this app suggests for the data protection register of its site; added by a person with one click (#2539).
@@ -946,6 +947,8 @@ override_whitelisted_methods = {
 	"frappe.desk.doctype.event.event.get_events": "phamos.events.event_calendar.get_events",
 	# Confirmation links sent before Frappe 16, which no longer has this method
 	"frappe.email.doctype.newsletter.newsletter.confirm_subscription": "phamos.marketing.subscription.confirm_subscription",
+	# The box "Get Updates" in the footer still calls this name, also in the Newsletter app (#2601)
+	"frappe.email.doctype.newsletter.newsletter.subscribe": "phamos.marketing.subscription.subscribe",
 }
 #
 # each overriding function accepts a `data` argument;

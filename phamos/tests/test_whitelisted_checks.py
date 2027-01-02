@@ -37,7 +37,7 @@ NO_CHECK = {
 		gitlab_integration/gitlab_utils.py: gitlab_webhook_receiver
 		api/ophice_guest.py: guest_info start_check guest_leave
 		mailcow_integration/hybrid_meeting.py: confirm_proposal
-		marketing/subscription.py: confirm_subscription
+		marketing/subscription.py: confirm_subscription subscribe
 		marketing/web.py: order_tickets hold interest subscribe ics reminders
 		web_profile/docs_search.py: suggest
 		www/scan.py: get_context_for_dev
