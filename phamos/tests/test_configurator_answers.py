@@ -13,7 +13,7 @@ from phamos.configurator import answers
 from phamos.configurator.submit import submit
 from phamos.custom_scripts.custom_python.lead_dashboard import get_lead_dashboard_data
 from phamos.custom_scripts.custom_python.opportunity_dashboard import get_opportunity_dashboard_data
-from phamos.tests.test_configurator_submit import OFFERED, SALES, _module, payload
+from phamos.tests.test_configurator_submit import OFFERED, SALES, _module, payload, same_on_every_site
 
 NOBODY = "configurator-answers-nobody@example.com"
 CHALLENGE = "Stock is <script>alert(1)</script> never right"
@@ -26,6 +26,7 @@ class TestConfiguratorAnswers(FrappeTestCase):
 		notification = patch("frappe.desk.doctype.notification_log.notification_log.send_notification_email")
 		notification.start()
 		self.addCleanup(notification.stop)
+		same_on_every_site(self)
 		frappe.db.savepoint("configurator_answers")
 		for name in OFFERED:
 			_module(name, 1)

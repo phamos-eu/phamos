@@ -62,6 +62,17 @@ def payload(email="send-new@example.com", modules=((OFFERED[0], 4), (OFFERED[1],
 	})
 
 
+def same_on_every_site(test):
+	"""What the configurator tests need whatever the site holds: no mail account (muted mails still land in the
+	Email Queue), and a fixed exchange rate, as newer ERPNext refuses to fetch one for a Guest. Production needs
+	no rate: the company's currency is EUR, like the budget ranges."""
+	rate = patch("erpnext.crm.doctype.opportunity.opportunity.get_exchange_rate", return_value=1.1)
+	rate.start()
+	test.addCleanup(rate.stop)
+	test.addCleanup(setattr, frappe.flags, "mute_emails", frappe.flags.mute_emails)
+	frappe.flags.mute_emails = True
+
+
 def _drop_request():
 	# Not `request = None`: website rendering (print view, pages) only checks that the attribute exists.
 	if hasattr(frappe.local, "request"):
@@ -98,6 +109,7 @@ class TestConfiguratorSubmit(FrappeTestCase):
 		# In tests Frappe mails the assignment notification at once, and that commits: keep it out.
 		self.notification = patch("frappe.desk.doctype.notification_log.notification_log.send_notification_email")
 		self.notification.start()
+		same_on_every_site(self)
 		frappe.db.savepoint("configurator_submit_test")
 		frappe.db.set_single_value("Configurator Settings", {"guests_enabled": 1, "default_sales_contact": SALES,
 			"company": frappe.db.get_value("Company", {}, "name"), "max_submissions_per_hour": 5,
