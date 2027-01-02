@@ -126,6 +126,8 @@ export function normalizeAnswers(raw) {
 			// files from before #2381 have no felt depth: a chosen module counts as the click default
 			felt_depth: depth(row.felt_depth, CLICK_DEPTH) || CLICK_DEPTH,
 			go_live_date: isoDate(row.go_live_date),
+			// staff only (#2571); an empty one clears the stored date, a missing one leaves it
+			...("went_live_on" in row ? { went_live_on: isoDate(row.went_live_on) } : {}),
 			comments: text(row.comments),
 		})
 	}
@@ -319,6 +321,13 @@ export function dependencyHints(answers, catalog) {
 export function setModuleGoLive(answers, module, date) {
 	const row = answers.modules.find((r) => r.module === module)
 	if (row) row.go_live_date = isoDate(date)
+	return answers
+}
+
+/** The day a module of a past project really went live (#2571), set by staff; "" clears it. */
+export function setModuleWentLive(answers, module, date) {
+	const row = answers.modules.find((r) => r.module === module)
+	if (row) row.went_live_on = isoDate(date)
 	return answers
 }
 

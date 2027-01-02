@@ -10,6 +10,7 @@ import MyCalendar from "./views/MyCalendar.vue"
 import MyContract from "./views/MyContract.vue"
 import MyLeave from "./views/MyLeave.vue"
 import MyReceipts from "./views/MyReceipts.vue"
+import Estimates from "./views/Estimates.vue"
 import Ideas from "./views/Ideas.vue"
 import IdeaDetail from "./views/IdeaDetail.vue"
 import IdeaWrite from "./views/IdeaWrite.vue"
@@ -46,6 +47,8 @@ const router = createSpaRouter({
 		// My Accounting Receipts (#2297)
 		{ path: "/receipts", name: "MyReceipts", component: MyReceipts },
 		{ path: "/receipts/:name", name: "MyReceiptDetail", component: MyReceipts, props: true },
+		// Estimating past projects (#2571)
+		{ path: "/estimates", name: "Estimates", component: Estimates },
 		// Ideas (#1771)
 		{ path: "/ideas", name: "Ideas", component: Ideas },
 		// Hand in for vote (#1842); before /ideas/:name so "vote" is never read as an idea.

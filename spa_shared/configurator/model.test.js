@@ -15,10 +15,12 @@ import {
 	readFile,
 	saveProgress,
 	setModuleGoLive,
+	setModuleWentLive,
 	specialDates,
 	toggleModule,
 	shownOrder,
 	moveItem,
+	normalizeAnswers,
 	setDepth,
 	depthOf,
 } from "./model.js"
@@ -389,5 +391,16 @@ describe("a module from a link (#2546)", () => {
 		const answers = emptyAnswers()
 		for (const name of ["", "Unknown"]) expect(addFromLink(answers, name, catalog)).toBe(null)
 		expect(answers).toEqual(emptyAnswers())
+	})
+})
+
+describe("the day a module went live (#2571)", () => {
+	it("is kept, cleared with an empty date, and left out when it was never there", () => {
+		const answers = normalizeAnswers({ modules: [{ module: "Sales", went_live_on: "2026-03-20" }, { module: "HR" }] })
+		expect(answers.modules[0].went_live_on).toBe("2026-03-20")
+		expect("went_live_on" in answers.modules[1]).toBe(false)
+		setModuleWentLive(answers, "Sales", "")
+		// "" survives a reload, so the server clears the stored date
+		expect(normalizeAnswers(answers).modules[0].went_live_on).toBe("")
 	})
 })

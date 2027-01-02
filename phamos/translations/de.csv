@@ -6073,3 +6073,54 @@ Confirmed,Bestätigt
 Thank you for your interest in subscribing to our updates,Vielen Dank für Ihr Interesse an unseren Neuigkeiten
 Please verify your Email Address,Bitte bestätigen Sie Ihre E-Mail-Adresse
 Click here to verify,Zum Bestätigen hier klicken
+Went Live On,Live gegangen am
+"The day this module really went live. Only for a past project: with this date for every module, colleagues can estimate it.","Der Tag, an dem dieses Modul wirklich live ging. Nur für ein vergangenes Projekt: Mit diesem Datum für jedes Modul können Kolleginnen und Kollegen es schätzen."
+Ask for Estimates of Past Projects,Nach Schätzungen vergangener Projekte fragen
+"Puts one past project after the other to the whole company, in the Personal Cockpit. Every employee is told when a round starts, and reminded once. Switch it on once the privacy questions are answered.","Legt der ganzen Firma im persönlichen Cockpit ein vergangenes Projekt nach dem anderen vor. Alle Mitarbeitenden erfahren, wenn eine Runde beginnt, und werden einmal erinnert. Erst einschalten, wenn die Datenschutzfragen beantwortet sind."
+Days per Round,Tage pro Runde
+How long a past project can be estimated. The next one follows right after.,Wie lange ein vergangenes Projekt geschätzt werden kann. Das nächste folgt direkt danach.
+No Past Project Left,Kein vergangenes Projekt übrig
+All Lines Estimated,Alle Zeilen geschätzt
+No line was skipped. Only then is the total compared with the real hours of a past project.,Keine Zeile wurde ausgelassen. Nur dann wird die Summe mit den echten Stunden eines vergangenen Projekts verglichen.
+Reminder Sent,Erinnerung gesendet
+Row {0}: the day a module went live can't be in the future.,"Zeile {0}: Der Tag, an dem ein Modul live ging, darf nicht in der Zukunft liegen."
+"You worked on this project, so you can't estimate it.",Sie haben an diesem Projekt gearbeitet und können es deshalb nicht schätzen.
+A past project is waiting for your estimate.,Ein vergangenes Projekt wartet auf Ihre Schätzung.
+The round ends soon: how many hours did this project take?,Die Runde endet bald: Wie viele Stunden hat dieses Projekt gebraucht?
+No past project is left to estimate. A project needs a start date and the date each module went live.,"Es ist kein vergangenes Projekt zum Schätzen übrig. Ein Projekt braucht ein Startdatum und für jedes Modul das Datum, an dem es live ging."
+Only employees can estimate.,Nur Mitarbeitende können schätzen.
+Estimating,Schätzen
+The estimates could not be loaded.,Die Schätzungen konnten nicht geladen werden.
+There is nothing to estimate for you.,Für Sie gibt es nichts zu schätzen.
+Your estimate is saved. This is how it went:,Ihre Schätzung ist gespeichert. So ist es ausgegangen:
+Your estimate,Ihre Schätzung
+Really booked,Wirklich gebucht
+You can't take part in this round,An dieser Runde können Sie nicht teilnehmen
+"You booked time on this project, so you know the answer. The next project comes after {0}.",Sie haben Zeit auf diesem Projekt gebucht und kennen die Antwort. Das nächste Projekt kommt nach dem {0}.
+How many hours did this project take?,Wie viele Stunden hat dieses Projekt gebraucht?
+Open until {0},Offen bis {0}
+"Enter all hours booked from the start until go-live, optimistic and conservative. Leave a line empty if you can't say. You can't change your estimate after saving.","Geben Sie alle Stunden an, die vom Start bis zum Go-live gebucht wurden, optimistisch und konservativ geschätzt. Lassen Sie eine Zeile leer, wenn Sie es nicht sagen können. Nach dem Speichern können Sie Ihre Schätzung nicht mehr ändern."
+"With an empty line, your total can't be compared with the real hours.",Mit einer leeren Zeile lässt sich Ihre Summe nicht mit den echten Stunden vergleichen.
+Ctrl or Cmd + Enter saves,Strg oder Cmd + Enter speichert
+Save Estimate,Schätzung speichern
+No project is waiting for your estimate. You get a notification when the next one starts.,"Kein Projekt wartet auf Ihre Schätzung. Sie bekommen eine Benachrichtigung, wenn das nächste beginnt."
+My results,Meine Ergebnisse
+The list of your results is only for you.,Die Liste Ihrer Ergebnisse sehen nur Sie.
+Only you see this.,Das sehen nur Sie.
+Without modules,Ohne Module
+Estimated: {0},Geschätzt: {0}
+Real: {0},Echt: {0}
+Conservative must not be below optimistic.,Konservativ darf nicht unter optimistisch liegen.
+"Enter both numbers, or leave both empty.",Geben Sie beide Zahlen ein oder lassen Sie beide leer.
+Your estimate could not be saved.,Ihre Schätzung konnte nicht gespeichert werden.
+{0} to {1} h,{0} bis {1} h
+not known,nicht bekannt
+{0} h,{0} h
+The project is no longer there.,Das Projekt gibt es nicht mehr.
+The real hours are within your range.,Die echten Stunden liegen in Ihrer Spanne.
+It took less than you thought.,"Es hat weniger gebraucht, als Sie dachten."
+It took more than you thought.,"Es hat mehr gebraucht, als Sie dachten."
+"Not compared, because you left a line empty.","Nicht verglichen, weil Sie eine Zeile leer gelassen haben."
+When did each module really go live?,Wann ging jedes Modul wirklich live?
+"Only for a project that is live. With the date of every module, colleagues can estimate it.","Nur für ein Projekt, das live ist. Mit dem Datum jedes Moduls können Kolleginnen und Kollegen es schätzen."
+Went live on: {0},Live gegangen am: {0}

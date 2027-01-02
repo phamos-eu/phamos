@@ -172,7 +172,9 @@
 					:modules="chosenModules"
 					:special-dates="answers.answers.special_dates"
 					@range="setRange"
+					:went-live="record?.doctype === 'Implementation' ? wentLiveRows : null"
 					@module="moduleDate"
+					@went-live="(name, date) => setModuleWentLive(answers, name, date)"
 					@soon="startSoon"
 					@unknown="skip(true)"
 				/>
@@ -243,6 +245,7 @@ import {
 	readFile,
 	saveProgress,
 	setModuleGoLive,
+	setModuleWentLive,
 	depthOf,
 	setDepth,
 	toggleModule,
@@ -471,6 +474,15 @@ const chosenModules = computed(() =>
 		.map((m) => ({ module: m.name, title: m.title, row: answers.modules.find((r) => r.module === m.name) }))
 		.filter((entry) => entry.row)
 		.map((entry) => ({ module: entry.module, title: entry.title, go_live_date: entry.row.go_live_date || "" }))
+)
+
+/** When each module of a past project went live (#2571). All modules, also those the catalog doesn't offer. */
+const wentLiveRows = computed(() =>
+	answers.modules.map((row) => ({
+		module: row.module,
+		title: (props.catalog.modules || []).find((m) => m.name === row.module)?.title || row.module,
+		went_live_on: row.went_live_on || "",
+	}))
 )
 
 /** Start and go-live weeks from the calendar (#2379), as Mondays. */

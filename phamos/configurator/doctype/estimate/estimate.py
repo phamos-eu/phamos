@@ -22,6 +22,7 @@ class Estimate(Document):
 	"""
 
 	def before_insert(self):
+		from phamos.configurator.estimate_rounds import worked_on
 		from phamos.configurator.estimates import check_enabled, is_open
 
 		check_enabled()
@@ -32,8 +33,10 @@ class Estimate(Document):
 			frappe.throw(_("This round is closed."))
 		if frappe.db.exists("Estimate", {"round": self.round, "user": self.user}):
 			frappe.throw(_("You have already estimated in this round."))
-		self.set_lines(lines_of(frappe.get_doc("Implementation Configuration",
-			frappe.db.get_value("Estimate Round", self.round, "configuration"))))
+		configuration = frappe.db.get_value("Estimate Round", self.round, "configuration")
+		if worked_on(configuration, self.user):
+			frappe.throw(_("You worked on this project, so you can't estimate it."))
+		self.set_lines(lines_of(frappe.get_doc("Implementation Configuration", configuration)))
 
 	def set_lines(self, asked):
 		given = {(row.line_type, row.module or None): row for row in self.lines}
@@ -45,6 +48,7 @@ class Estimate(Document):
 				self.append("lines", {**line, "hours_from": hours[0], "hours_to": hours[1]})
 		if not self.lines:
 			frappe.throw(_("Estimate at least one line."))
+		self.all_lines = int(len(self.lines) == len(asked))
 		modules = [line for line in asked if line.line_type == MODULE]
 		self.all_modules = int(bool(modules) and len(modules) == sum(row.line_type == MODULE for row in self.lines))
 

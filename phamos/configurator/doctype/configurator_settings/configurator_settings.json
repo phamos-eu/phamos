@@ -35,7 +35,10 @@
   "thanks_template_en",
   "estimates_section",
   "estimates_enabled",
-  "show_estimator_names"
+  "show_estimator_names",
+  "estimate_rounds_enabled",
+  "estimate_round_days",
+  "estimate_rounds_ran_out"
  ],
  "fields": [
   {
@@ -228,6 +231,31 @@
    "fieldtype": "Check",
    "label": "Show Names to the Implementation Team",
    "description": "The Implementation team can see on a configuration who estimated what, to ask why somebody is far off. Everybody is told before estimating; earlier estimates stay without a name. Switch it on once the privacy questions are answered."
+  },
+  {
+   "default": "0",
+   "depends_on": "estimates_enabled",
+   "fieldname": "estimate_rounds_enabled",
+   "fieldtype": "Check",
+   "label": "Ask for Estimates of Past Projects",
+   "description": "Puts one past project after the other to the whole company, in the Personal Cockpit. Every employee is told when a round starts, and reminded once. Switch it on once the privacy questions are answered."
+  },
+  {
+   "default": "14",
+   "depends_on": "eval:doc.estimates_enabled && doc.estimate_rounds_enabled",
+   "fieldname": "estimate_round_days",
+   "fieldtype": "Int",
+   "label": "Days per Round",
+   "non_negative": 1,
+   "description": "How long a past project can be estimated. The next one follows right after."
+  },
+  {
+   "default": "0",
+   "fieldname": "estimate_rounds_ran_out",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "label": "No Past Project Left",
+   "read_only": 1
   }
  ],
  "issingle": 1,
