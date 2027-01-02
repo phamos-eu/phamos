@@ -28,7 +28,7 @@
 								<span v-else class="h-2.5 w-2.5 shrink-0 rounded-full border border-outline-gray-4" aria-hidden="true" />
 								<span class="flex min-w-0 flex-col">
 									<span class="text-base font-medium text-ink-gray-9">{{ row.label }}</span>
-									<span class="text-sm text-ink-gray-6">{{ row.monday ? weekText(row.monday) : row.empty }}</span>
+									<span class="text-sm text-ink-gray-6">{{ row.monday ? weekText(row) : row.empty }}</span>
 								</span>
 							</button>
 							<button
@@ -171,11 +171,13 @@ function choose(index) {
 }
 defineExpose({ choose })
 
-/** "Week 3 (from 11 Jan 2027)" */
-function weekText(value) {
-	const date = fromIso(mondayIso(value))
-	if (!date) return value
-	const from = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" }).format(date)
+/** "Week 3 (from 11 Jan 2027)". The year only on the first date of the list and where it differs from the date above (#2615). */
+function weekText(row) {
+	const dated = rows.value.filter((other) => other.monday)
+	const above = dated[dated.findIndex((other) => other.key === row.key) - 1]
+	const withYear = above?.monday.slice(0, 4) !== row.monday.slice(0, 4)
+	const date = fromIso(row.monday)
+	const from = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", ...(withYear && { year: "numeric" }) }).format(date)
 	return __("Week {0} (from {1})", [isoWeek(date).week, from])
 }
 </script>

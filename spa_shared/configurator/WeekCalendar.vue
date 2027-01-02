@@ -10,8 +10,8 @@
 			<Button size="sm" icon-right="chevron-right" :disabled="view.first + view.count >= months.length" @click="turn(1)">{{ __("Later") }}</Button>
 		</div>
 		<div class="grid gap-4" :style="{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }">
-			<section v-for="month in visibleMonths" :key="`${month.year}-${month.month}`" class="flex flex-col gap-1">
-				<h3 class="text-sm font-semibold text-ink-gray-8">{{ monthName(month) }}</h3>
+			<section v-for="(month, i) in visibleMonths" :key="`${month.year}-${month.month}`" class="flex flex-col gap-1">
+				<h3 class="text-sm font-semibold text-ink-gray-8">{{ monthName(month, i === 0 || month.month === 0) }}</h3>
 				<div class="grid grid-cols-[2rem_repeat(7,minmax(0,1fr))_3.25rem] px-1 text-center text-xs text-ink-gray-5" aria-hidden="true">
 					<span class="text-left">{{ __("Wk") }}</span>
 					<span v-for="name in dayNames" :key="name">{{ name }}</span>
@@ -149,8 +149,9 @@ function showWeek(monday) {
 
 // --- display -------------------------------------------------------------------------------------
 
-function monthName(month) {
-	return new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(new Date(month.year, month.month, 1))
+/** The year only on the first month in view and where a new year begins (#2615). */
+function monthName(month, withYear) {
+	return new Intl.DateTimeFormat(locale, { month: "long", ...(withYear && { year: "numeric" }) }).format(new Date(month.year, month.month, 1))
 }
 
 function rowClass(week) {

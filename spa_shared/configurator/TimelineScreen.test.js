@@ -56,6 +56,17 @@ describe("TimelineScreen", () => {
 		expect(html).toContain("border-color:var(--date-1);background-color:transparent")
 	})
 
+	it("names the year once, and again only where it differs from the date above", async () => {
+		const years = async (extra) => {
+			const html = await renderToString(createSSRApp(TimelineScreen, { ...base, ...extra }))
+			return [...html.matchAll(/Week \d+ \(from [^)]*?(20\d\d)?\)/g)].map((m) => m[1] || "")
+		}
+		expect(await years({})).toEqual(["2027", "", ""]) // start, go-live, HR
+		expect(await years({ start: "2026-12-14" })).toEqual(["2026", "2027", ""])
+		expect(await years({ goLive: "2028-02-14" })).toEqual(["2027", "2028", "2027"])
+		expect(await years({ start: "", goLive: "" })).toEqual(["2027"]) // HR is the first date
+	})
+
 	it("the first click sets the start, the next one the go-live", inSetup(() => {
 		const { props, screen, events } = open({ start: "", goLive: "", modules: [] })
 		expect(key(screen)).toBe("start")
