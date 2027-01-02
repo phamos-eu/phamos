@@ -4,13 +4,14 @@
 """Estimating a configuration, and its range on the form (#2570).
 
 Everyone's estimate is for themselves only, System Managers included: what others see are ranges and counts from three
-people on (ranges.py). Off until someone ticks "Estimates Enabled" in Configurator Settings.
+people on (ranges.py). The one exception is estimators.py: names for the Implementation team, behind a switch of its own. Off until someone ticks "Estimates Enabled" in Configurator Settings.
 """
 
 import frappe
 from frappe import _
 from frappe.utils import cint, flt, now_datetime
 
+from phamos.configurator.estimators import may_see_names, names_shown
 from phamos.configurator.ranges import (
 	ANSWER_LINES,
 	FIGURES,
@@ -115,6 +116,7 @@ def get_range(configuration):
 		"total": _hours(calculated),
 		"incomplete": calculated.incomplete,
 		"unclear": calculated.unclear,
+		"can_see_names": may_see_names(),
 	}
 
 
@@ -127,15 +129,16 @@ def get_lines(configuration):
 	lines = lines_of(doc)
 	felt = {row.module: cint(row.felt_depth) for row in doc.modules}
 	size = next((line.size_class for line in lines if line.size_class), None)
-	return {"size": _(size) if size else None,
+	return {"size": _(size) if size else None, "names_shown": names_shown(),
 		"lines": [{"line_type": line.line_type, "module": line.module, **_describe(line, felt)} for line in lines]}
 
 
 @frappe.whitelist(methods=["POST"])
-def save_estimate(configuration, lines):
+def save_estimate(configuration, lines, told_name_is_shown=False):
 	"""Save the estimate of the logged-in user; opens a round when none is open.
 
-	``lines``: [{line_type, module, hours_from, hours_to}]; a line without hours is skipped."""
+	``lines``: [{line_type, module, hours_from, hours_to}]; a line without hours is skipped.
+	``told_name_is_shown``: the dialog said that the Implementation team sees the name."""
 	doc = frappe.get_doc(CONFIGURATION, configuration)
 	doc.check_permission("read")
 	lines = frappe.parse_json(lines)
@@ -146,8 +149,10 @@ def save_estimate(configuration, lines):
 			frappe.throw(_("Enter both numbers of a line, or leave both empty."))
 	# Both inserts check the user's own rights; everything but the hours comes from the configuration (estimate.py).
 	round_ = open_round(doc.name) or frappe.get_doc({"doctype": ROUND, "configuration": doc.name}).insert()
-	frappe.get_doc({"doctype": ESTIMATE, "round": round_.name, "lines": [
-		{key: line.get(key) for key in ("line_type", "module", "hours_from", "hours_to")} for line in lines]}).insert()
+	estimate = frappe.get_doc({"doctype": ESTIMATE, "round": round_.name, "lines": [
+		{key: line.get(key) for key in ("line_type", "module", "hours_from", "hours_to")} for line in lines]})
+	estimate.flags.told_name_is_shown = cint(told_name_is_shown)
+	estimate.insert()
 
 
 def _describe(line, felt):
