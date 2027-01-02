@@ -61,7 +61,7 @@ export function keep_on_top(host) {
 // must stay open for the screenshot. Most listen on the document, some before the click arrives
 // and leave alone a click whose default is prevented.
 export function keep_page_open(host, ball, hit, bubble) {
-	for (const type of ["pointerdown", "mousedown", "touchstart", "click", "focusin"])
+	for (const type of ["pointerdown", "mousedown", "mouseup", "touchstart", "touchend", "click", "focusin"])
 		host.addEventListener(type, (e) => e.stopPropagation(), { passive: true });
 	// the field the user is in keeps the focus: some menus close when it goes
 	hit.addEventListener("mousedown", (e) => e.preventDefault());
