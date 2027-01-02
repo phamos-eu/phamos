@@ -39,7 +39,7 @@
 					<p>{{ __("Choose the modules and apps you need, when you want to start and how you want to run it. It takes about 10 minutes.") }}</p>
 					<p>{{ __("Your answers stay in this browser until you choose to send them to us, and you can download them at any time.") }}</p>
 				</div>
-				<p v-if="added && chosenModules.length" class="rounded border border-outline-gray-2 bg-surface-white p-3 text-base text-ink-gray-8" role="status">
+				<p v-if="!record && chosenModules.length" class="rounded border border-outline-gray-2 bg-surface-white p-3 text-base text-ink-gray-8" role="status">
 					{{ __("In your configuration: {0}", [chosenModules.map((m) => m.title).join(", ")]) }}
 				</p>
 				<div class="flex flex-wrap gap-2">

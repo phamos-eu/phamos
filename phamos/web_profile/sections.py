@@ -1130,7 +1130,8 @@ def configurator_cta(lang, module=None):
 	"""The sidebar link to the configurator (#931), only while guests may use it.
 
 	On the page of a module the configurator offers, the link adds that module to the visitor's configuration
-	(#2546); the page reads it from the URL, nothing is stored here."""
+	(#2546); the page reads it from the URL, nothing is stored here. ``module`` lets web_configuration.bundle.js
+	add it without leaving the page (#2609)."""
 	# Local imports: phamos.configurator.web imports this module (module cards).
 	from phamos.configurator.web import guests_enabled
 	from phamos.hooks import CONFIGURATOR_ROUTES
@@ -1139,7 +1140,8 @@ def configurator_cta(lang, module=None):
 		return None
 	route = CONFIGURATOR_ROUTES.get(lang, CONFIGURATOR_ROUTES["en"])
 	if module and frappe.db.get_value("Implementation Module", module, "offered_in_configurator"):
-		return {"label": _("Add to my configuration"), "url": f"/{route}?" + urlencode({"module": module})}
+		return {"label": _("Add to my configuration"), "url": f"/{route}?" + urlencode({"module": module}),
+			"module": module}
 	return {"label": _("Put your implementation together (10 min.)"), "url": f"/{route}"}
 
 

@@ -59,9 +59,9 @@ class TestConfiguratorCta(FrappeTestCase):
 		frappe.db.set_value("Implementation Module", MODULE, "offered_in_configurator", 1)
 		query = "?module=WP+CTA+Test+Module"
 		self.assertEqual(self._cta("modules", self.module.route, "de", 1),
-			{"label": "Zu meiner Konfiguration hinzufügen", "url": "/de/konfigurator" + query})
+			{"label": "Zu meiner Konfiguration hinzufügen", "url": "/de/konfigurator" + query, "module": MODULE})
 		self.assertEqual(self._cta("modules", self.module.route, "en", 1),
-			{"label": "Add to my configuration", "url": "/en/configurator" + query})
+			{"label": "Add to my configuration", "url": "/en/configurator" + query, "module": MODULE})
 		self.assertIsNone(self._cta("modules", self.module.route, "en", 0))
 		# industry pages keep the plain link
 		self.assertEqual(self._cta("industries", self.industry.route, "en", 1)["label"], LABEL)
