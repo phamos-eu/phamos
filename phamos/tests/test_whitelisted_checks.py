@@ -50,6 +50,7 @@ NO_CHECK = {
 			focus_park end_focus get_challenges suggest_challenge create_challenge get_day_state remove_from_day
 			move_in_day start_day get_timer_state get_timeline get_my_checkins get_my_contracts get_my_leave
 			get_my_leave_balance get_leave_form_options get_my_receipts get_ideas get_idea_options
+		api/personal_estimates.py: get_page
 		api/timesheet_timer.py: get_active_project_session start_project_timer create_break_timesheet
 		events/event_calendar.py: get_events
 		events/job_applicant.py: invite_for_interview

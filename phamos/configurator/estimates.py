@@ -85,9 +85,16 @@ def _has_estimated(round_):
 	return bool(round_ and frappe.db.exists(ESTIMATE, {"round": round_.name, "user": frappe.session.user}))
 
 
-def _may_estimate(round_):
-	# Until the page for everyone is there, the button is for those who may open a round.
-	return not _has_estimated(round_) and all(frappe.has_permission(d, "create") for d in (ROUND, ESTIMATE))
+def _worked_on(configuration):
+	from phamos.configurator.estimate_rounds import worked_on
+
+	return worked_on(configuration, frappe.session.user)
+
+
+def _may_estimate(round_, configuration):
+	# The button on the form is for those who may open a round; everyone else has the page in the Personal Cockpit.
+	return (not _has_estimated(round_) and not _worked_on(configuration)
+		and all(frappe.has_permission(d, "create") for d in (ROUND, ESTIMATE)))
 
 
 # --- the configuration form -----------------------------------------------------------------------------------
@@ -101,7 +108,7 @@ def get_range(configuration):
 	if not estimates_enabled():
 		return {"enabled": False}
 	round_ = open_round(doc.name)
-	result = {"enabled": True, "can_estimate": _may_estimate(round_),
+	result = {"enabled": True, "can_estimate": _may_estimate(round_, doc.name),
 		"open_until": str(round_.closes_on) if round_ else None}
 	# Who still has to estimate must not be led by the others.
 	if round_ and not _has_estimated(round_):
@@ -111,7 +118,7 @@ def get_range(configuration):
 	calculated = calculate(lines_of(doc))
 	return {
 		**result,
-		"lines": [{**_describe(line, felt), **_hours(line), "source": _source(line), "notes": _notes(line)}
+		"lines": [{**describe(line, felt), **_hours(line), "source": _source(line), "notes": _notes(line)}
 			for line in calculated.lines],
 		"total": _hours(calculated),
 		"incomplete": calculated.incomplete,
@@ -130,7 +137,7 @@ def get_lines(configuration):
 	felt = {row.module: cint(row.felt_depth) for row in doc.modules}
 	size = next((line.size_class for line in lines if line.size_class), None)
 	return {"size": _(size) if size else None, "names_shown": names_shown(),
-		"lines": [{"line_type": line.line_type, "module": line.module, **_describe(line, felt)} for line in lines]}
+		"lines": [{"line_type": line.line_type, "module": line.module, **describe(line, felt)} for line in lines]}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -141,26 +148,36 @@ def save_estimate(configuration, lines, told_name_is_shown=False):
 	``told_name_is_shown``: the dialog said that the Implementation team sees the name."""
 	doc = frappe.get_doc(CONFIGURATION, configuration)
 	doc.check_permission("read")
+	lines = _parse_lines(lines)
+	# Both inserts check the user's own rights.
+	round_ = open_round(doc.name) or frappe.get_doc({"doctype": ROUND, "configuration": doc.name}).insert()
+	insert_estimate(round_.name, lines, told_name_is_shown)
+
+
+def _parse_lines(lines):
 	lines = frappe.parse_json(lines)
 	if not isinstance(lines, list) or not all(isinstance(line, dict) for line in lines):
 		frappe.throw(_("Please check the hours."))
 	for line in lines:
 		if (line.get("hours_from") in (None, "")) != (line.get("hours_to") in (None, "")):
 			frappe.throw(_("Enter both numbers of a line, or leave both empty."))
-	# Both inserts check the user's own rights; everything but the hours comes from the configuration (estimate.py).
-	round_ = open_round(doc.name) or frappe.get_doc({"doctype": ROUND, "configuration": doc.name}).insert()
-	estimate = frappe.get_doc({"doctype": ESTIMATE, "round": round_.name, "lines": [
-		{key: line.get(key) for key in ("line_type", "module", "hours_from", "hours_to")} for line in lines]})
+	return lines
+
+
+def insert_estimate(round_, lines, told_name_is_shown=False, ignore_permissions=False):
+	"""The estimate of the logged-in user. Everything but the hours comes from the configuration (estimate.py)."""
+	estimate = frappe.get_doc({"doctype": ESTIMATE, "round": round_, "lines": [
+		{key: line.get(key) for key in ("line_type", "module", "hours_from", "hours_to")} for line in _parse_lines(lines)]})
 	estimate.flags.told_name_is_shown = cint(told_name_is_shown)
-	estimate.insert()
+	return estimate.insert(ignore_permissions=ignore_permissions)
 
 
-def _describe(line, felt):
-	"""What a line is called, and what it is estimated for."""
+def describe(line, felt=None):
+	"""What a line is called, and what it is estimated for; ``felt``: {module: felt depth}, to show that too."""
 	if line.line_type == MODULE:
 		title = frappe.db.get_value("Implementation Module", line.module, "module_name") or line.module
 		detail = [_("Level {0}").format(line.target_level)]
-		if felt.get(line.module):
+		if felt and felt.get(line.module):
 			detail.append(_("Felt depth {0}/10").format(felt[line.module]))
 		return {"title": _(title), "detail": ", ".join(detail)}
 	detail = None

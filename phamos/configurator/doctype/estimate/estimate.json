@@ -10,6 +10,7 @@
   "column_break_1",
   "user",
   "all_modules",
+  "all_lines",
   "name_shown",
   "lines_section",
   "lines"
@@ -46,6 +47,14 @@
    "default": "0",
    "read_only": 1,
    "description": "No module was skipped. Only then does project management count as a share of the module hours."
+  },
+  {
+   "fieldname": "all_lines",
+   "fieldtype": "Check",
+   "label": "All Lines Estimated",
+   "default": "0",
+   "read_only": 1,
+   "description": "No line was skipped. Only then is the total compared with the real hours of a past project."
   },
   {
    "fieldname": "name_shown",

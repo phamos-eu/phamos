@@ -64,6 +64,25 @@
 				</li>
 			</ul>
 		</section>
+
+		<!-- Staff describing an Implementation (#2571): with every date, colleagues can estimate the project. -->
+		<section v-if="wentLive && wentLive.length" class="flex flex-col gap-2">
+			<h2 class="text-base font-semibold text-ink-gray-8">{{ __("When did each module really go live?") }}</h2>
+			<p class="text-sm text-ink-gray-6">{{ __("Only for a project that is live. With the date of every module, colleagues can estimate it.") }}</p>
+			<ul class="flex flex-col divide-y divide-outline-gray-2 rounded-lg border border-outline-gray-2 bg-surface-white">
+				<li v-for="row in wentLive" :key="row.module" class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2">
+					<span class="font-medium text-ink-gray-9">{{ row.title }}</span>
+					<input
+						type="date"
+						class="form-input w-full max-w-[12rem] rounded border-outline-gray-2 bg-surface-white text-base text-ink-gray-9"
+						:value="row.went_live_on"
+						:max="todayIso"
+						:aria-label="__('Went live on: {0}', [row.title])"
+						@change="$emit('went-live', row.module, $event.target.value)"
+					/>
+				</li>
+			</ul>
+		</section>
 	</div>
 </template>
 
@@ -79,11 +98,16 @@ const props = defineProps({
 	goLive: { type: String, default: "" },
 	// [{module, title, go_live_date}]
 	modules: { type: Array, default: () => [] },
+	// [{module, title, went_live_on}] when staff describe an Implementation, else null
+	wentLive: { type: Array, default: null },
 	// [{date, label}]: the visitor's special dates, marked in the calendar
 	specialDates: { type: Array, default: () => [] },
 	today: { type: Date, default: () => new Date() },
 })
-const emit = defineEmits(["range", "module", "soon", "unknown"])
+const emit = defineEmits(["range", "module", "soon", "unknown", "went-live"])
+
+// the local day, as the date field shows it
+const todayIso = computed(() => [props.today.getFullYear(), props.today.getMonth() + 1, props.today.getDate()].map((n) => String(n).padStart(2, "0")).join("-"))
 
 // the module whose go-live week is being picked: {module, title, week}
 const picking = ref(null)

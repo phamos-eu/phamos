@@ -11,7 +11,8 @@
   "column_break_1",
   "status",
   "opened_on",
-  "closes_on"
+  "closes_on",
+  "reminded"
  ],
  "fields": [
   {
@@ -60,6 +61,14 @@
    "label": "Open Until",
    "read_only": 1,
    "in_list_view": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "reminded",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "label": "Reminder Sent",
+   "read_only": 1
   }
  ],
  "index_web_pages_for_search": 0,

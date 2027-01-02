@@ -4,14 +4,14 @@
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import add_days, now_datetime
+from frappe.utils import add_days, cint, now_datetime
 
 from phamos.configurator.calendar import add_working_days, company_holidays
 
 CONFIGURATION = "Implementation Configuration"
 PAST, NEW = "Past Project", "New Project"
 # How long a round is open: a past project in days, a new one in working days, because a quote waits for it.
-PAST_DAYS = 14
+PAST_DAYS = 14  # when the setting is empty
 NEW_WORKING_DAYS = 2
 
 
@@ -31,9 +31,13 @@ class EstimateRound(Document):
 		now = now_datetime()
 		self.kind = PAST if frappe.db.get_value(CONFIGURATION, self.configuration, "implementation") else NEW
 		self.opened_on = now
-		self.closes_on = add_days(now, PAST_DAYS) if self.kind == PAST else add_working_days(
+		self.closes_on = add_days(now, _past_days()) if self.kind == PAST else add_working_days(
 			now, NEW_WORKING_DAYS, company_holidays())
 		self.status = "Open"
+
+
+def _past_days():
+	return cint(frappe.db.get_single_value("Configurator Settings", "estimate_round_days")) or PAST_DAYS
 
 
 def close_rounds(configuration, unlink=False):

@@ -86,7 +86,8 @@ def as_configuration(doc, revision):
 			"start_date", "go_live_target", "planned_hours_per_week", "number_of_users"):
 		copy.set(field, snapshot.get(field) or None)
 	copy.set("modules", [{"module": row.get("module"), "target_level": row.get("target_level"),
-		"felt_depth": row.get("felt_depth"), "go_live_date": row.get("go_live_date") or None, "comments": row.get("comments") or None}
+		"felt_depth": row.get("felt_depth"), "go_live_date": row.get("go_live_date") or None,
+		"went_live_on": row.get("went_live_on") or None, "comments": row.get("comments") or None}
 		for row in snapshot.get("modules") or []])
 	copy.answers = json.dumps(snapshot.get("answers") or {"schema": 1})
 	copy.skipped = json.dumps(snapshot.get("skipped") or [])

@@ -13,7 +13,7 @@ import json
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import cint, now_datetime
+from frappe.utils import cint, getdate, now_datetime
 from frappe.utils.nestedset import get_descendants_of
 
 
@@ -46,6 +46,8 @@ class ImplementationConfiguration(Document):
 				frappe.throw(_("Row {0}: the target level must be between 1 and 6.").format(row.idx))
 			if not 0 <= cint(row.felt_depth) <= MAX_FELT_DEPTH:
 				frappe.throw(_("Row {0}: the felt depth must be between 0 and 10.").format(row.idx))
+			if row.went_live_on and getdate(row.went_live_on) > getdate():
+				frappe.throw(_("Row {0}: the day a module went live can't be in the future.").format(row.idx))
 			if row.module in seen:
 				frappe.throw(_("Module {0} is listed more than once.").format(row.module))
 			seen.add(row.module)

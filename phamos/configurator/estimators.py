@@ -34,7 +34,7 @@ def who_estimated(configuration):
 
 	Each line has the middle of the range and ``estimates``, one entry per person: {hours_from, hours_to, far_off} or
 	None. ``left_out``: some estimates were made before the configuration changed and don't fit its lines."""
-	from phamos.configurator.estimates import _describe, _has_estimated, check_enabled, open_round
+	from phamos.configurator.estimates import _has_estimated, check_enabled, describe, open_round
 
 	check_enabled()
 	if not may_see_names():
@@ -49,7 +49,7 @@ def who_estimated(configuration):
 	lines = calculate(lines_of(doc)).lines
 	felt = {row.module: cint(row.felt_depth) for row in doc.modules}
 	given = {(row.parent, _same(row)): row for row in _estimate_lines(estimates)}
-	table = [{**_describe(line, felt), "hours_from": _round(line.hours_from), "hours_to": _round(line.hours_to),
+	table = [{**describe(line, felt), "hours_from": _round(line.hours_from), "hours_to": _round(line.hours_to),
 		"estimates": [_cell(line, given.pop((estimate.name, _same(line)), None)) for estimate in estimates]}
 		for line in lines]
 	# a column for everybody with at least one line that still fits

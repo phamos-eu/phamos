@@ -18,7 +18,7 @@ from frappe import _
 from frappe.utils import cint, getdate
 
 from phamos.configurator import revisions
-from phamos.configurator.submit import _answers, _parse, is_sales_or_staff
+from phamos.configurator.submit import _answers, _date, _parse, is_sales_or_staff
 
 # The records staff can describe, with the link field of Implementation Configuration that points to them.
 RECORD_FIELDS = {"Implementation": "implementation", "Lead": "lead", "Opportunity": "opportunity"}
@@ -78,7 +78,8 @@ def configuration_answers(doc):
 	for field in ("planned_hours_per_week", "number_of_users"):
 		answers[field] = doc.get(field) or None
 	answers["modules"] = [{"module": row.module, "target_level": cint(row.target_level) or DEFAULT_LEVEL,
-		"felt_depth": cint(row.get("felt_depth")) or None, "go_live_date": _iso(row.go_live_date), "comments": row.comments or ""} for row in doc.modules]
+		"felt_depth": cint(row.get("felt_depth")) or None, "go_live_date": _iso(row.go_live_date),
+		"went_live_on": _iso(row.get("went_live_on")), "comments": row.comments or ""} for row in doc.modules]
 	answers["skipped"] = _json(doc.skipped, [])
 	answers["answers"] = _json(doc.answers, {"schema": 1})
 	return answers
@@ -137,6 +138,21 @@ def _record_configuration(doctype, name):
 	return (staff, "staff") if staff else (None, None)
 
 
+def _set_went_live(rows, answers, existing, doctype):
+	"""The day each module went live (#2571): only staff can say it, and only for an Implementation.
+
+	A page opened before this field existed doesn't send it; then the stored date stays."""
+	stored = {row.module: row.went_live_on for row in frappe.get_all("Configuration Module",
+		filters={"parent": existing, "parenttype": "Implementation Configuration"}, fields=["module", "went_live_on"])
+	} if existing else {}
+	# _answers has checked the shape of the modules
+	modules = (answers.get("modules") or []) if isinstance(answers, dict) else []
+	sent = {row["module"].strip(): row["went_live_on"] for row in modules if "went_live_on" in row
+	} if doctype == "Implementation" else {}
+	for row in rows:
+		row["went_live_on"] = _date(sent[row["module"]]) if row["module"] in sent else stored.get(row["module"])
+
+
 @frappe.whitelist(methods=["POST"])
 def save_for_record(doctype, name, payload):
 	"""Save the answers into the record's one configuration. Sends nothing.
@@ -148,6 +164,7 @@ def save_for_record(doctype, name, payload):
 	payload = _parse(payload)
 	values = _answers(payload.get("answers"), offered_only=False)
 	existing, source = _record_configuration(doctype, name)
+	_set_went_live(values["modules"], payload.get("answers"), existing, doctype)
 	if source == "visitor":
 		doc = frappe.get_doc("Implementation Configuration", existing)
 		# Sent before revisions existed: keep what the visitor sent before the first staff edit.

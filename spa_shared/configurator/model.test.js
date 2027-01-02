@@ -14,10 +14,12 @@ import {
 	readFile,
 	saveProgress,
 	setModuleGoLive,
+	setModuleWentLive,
 	specialDates,
 	toggleModule,
 	shownOrder,
 	moveItem,
+	normalizeAnswers,
 	setDepth,
 	depthOf,
 } from "./model.js"
@@ -355,5 +357,16 @@ describe("priority ranking by dragging (#2382)", () => {
 		expect(moveItem(list, 0, 9)).toEqual(["budget", "scope", "time"])
 		expect(moveItem(list, 5, 0)).toEqual(list)
 		expect(list).toEqual(["time", "budget", "scope"])
+	})
+})
+
+describe("the day a module went live (#2571)", () => {
+	it("is kept, cleared with an empty date, and left out when it was never there", () => {
+		const answers = normalizeAnswers({ modules: [{ module: "Sales", went_live_on: "2026-03-20" }, { module: "HR" }] })
+		expect(answers.modules[0].went_live_on).toBe("2026-03-20")
+		expect("went_live_on" in answers.modules[1]).toBe(false)
+		setModuleWentLive(answers, "Sales", "")
+		// "" survives a reload, so the server clears the stored date
+		expect(normalizeAnswers(answers).modules[0].went_live_on).toBe("")
 	})
 })

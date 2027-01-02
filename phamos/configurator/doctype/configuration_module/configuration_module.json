@@ -9,6 +9,7 @@
   "target_level",
   "felt_depth",
   "go_live_date",
+  "went_live_on",
   "comments"
  ],
  "fields": [
@@ -46,6 +47,13 @@
    "in_list_view": 1,
    "label": "Go-Live Date",
    "description": "When this module should be live. Empty means together with the go-live target of the whole configuration."
+  },
+  {
+   "depends_on": "eval:parent.implementation",
+   "fieldname": "went_live_on",
+   "fieldtype": "Date",
+   "label": "Went Live On",
+   "description": "The day this module really went live. Only for a past project: with this date for every module, colleagues can estimate it."
   },
   {
    "columns": 3,
