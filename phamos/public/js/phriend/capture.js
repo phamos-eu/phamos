@@ -17,10 +17,19 @@ const DEBUG_KEY = "phriend:debug"; // localStorage.setItem("phriend:debug", 1) f
 const KEEP_TAGS = new Set(["HEAD", "LINK", "STYLE", "META", "TITLE", "BASE"]);
 const BLANK_GIF = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
+// The report dialogs that belong in the screenshot being taken: those under the new report (#2617)
+let reports = [];
+
 // Phriend itself, toasts and screen-reader-only text never belong in the screenshot.
 function is_excluded(el) {
+	if (el.id === "phriend-root") return !reports.length;
+	const root = el.getRootNode();
+	if (root.host && root.host.id === "phriend-root") {
+		// its styles come along with each element; loose in the copy they would change the page's
+		if (el.tagName === "STYLE" || el.classList.contains("ball")) return true;
+		if (el.parentNode.classList && el.parentNode.classList.contains("layer")) return !reports.includes(el);
+	}
 	return (
-		el.id === "phriend-root" ||
 		el.id === "alert-container" ||
 		(el.classList && ["phriend-ignore", "sr-only", "visually-hidden"].some((c) => el.classList.contains(c))) ||
 		(el.getAttribute && el.getAttribute("role") === "status" && el.hasAttribute("aria-live"))
@@ -84,15 +93,14 @@ const FULL = "data-phriend-full";
 
 function place_top_layer() {
 	const full = document.fullscreenElement;
-	if (full) {
-		full.setAttribute(FULL, ""); // found again in the copy, which is made before onclone runs
-		setTimeout(() => full.removeAttribute(FULL), HTML2CANVAS_TIMEOUT_MS);
-	}
+	if (full) full.setAttribute(FULL, ""); // found again in the copy; taken away in capture_now
 	const places = [...document.querySelectorAll("dialog[open]")].map((dialog) =>
 		dialog.matches(":modal") ? { r: dialog.getBoundingClientRect(), dim: getComputedStyle(dialog, "::backdrop").backgroundColor } : null
 	);
 	return (copy) => {
-		const box = copy.querySelector(`[${FULL}]`);
+		// html2canvas draws a wide, soft shadow as a grey band inside the report dialog
+		copy.querySelectorAll(".overlay > .panel[role=dialog]").forEach((panel) => (panel.style.boxShadow = "none"));
+		const box = full && copy.querySelector(`[${FULL}]`);
 		if (box) {
 			if (getComputedStyle(full).backgroundColor === "rgba(0, 0, 0, 0)") box.style.background = "#000";
 			Object.assign(box.style, {
@@ -154,7 +162,8 @@ function prepare_copy() {
 		add(el, stuck[i].left - natural.left, stuck[i].top - natural.top);
 	});
 
-	for (const el of document.body.querySelectorAll("*")) {
+	const inside = reports.flatMap((report) => [...report.querySelectorAll("*")]);
+	for (const el of [...document.body.querySelectorAll("*"), ...inside]) {
 		if ((el.scrollTop || el.scrollLeft) && !skipped.has(el)) {
 			for (const child of el.children) add(child, -el.scrollLeft, -el.scrollTop);
 		}
@@ -194,7 +203,7 @@ async function render_html_to_image(ms) {
 		pixelRatio: 1,
 		skipFonts: true, // embedding every web font is the slowest part
 		backgroundColor: background(),
-		filter: (node) => !(node.nodeType === 1 && skipped.has(node)),
+		filter: (node) => !(node.nodeType === 1 && (skipped.has(node) || is_excluded(node))),
 		imagePlaceholder: BLANK_GIF,
 		style: {
 			transform: `translate(${-window.scrollX}px, ${-window.scrollY}px)`,
@@ -231,8 +240,23 @@ async function render(engine_key, deadline) {
 	}
 }
 
+// One at a time: a second report may be opened while the first one's screenshot is still being taken.
+let previous = Promise.resolve();
+
+// layers: open report dialogs to show in the picture, from the lowest to the highest.
 // Returns { canvas, ms }. Rejects after CAPTURE_TIMEOUT_MS.
-export async function capture(engine_key) {
+export function capture(engine_key, layers = []) {
+	const taken = previous.then(() => {
+		reports = layers.filter((layer) => layer.isConnected);
+		for (const fade of reports.flatMap((layer) => layer.getAnimations({ subtree: true })))
+			if (fade.effect.getComputedTiming().endTime !== Infinity) fade.finish(); // not half faded in
+		return capture_now(engine_key);
+	});
+	previous = taken.catch(() => {});
+	return taken;
+}
+
+async function capture_now(engine_key) {
 	// Frappe draws ::before/::after on grid checkboxes; html2canvas reads an empty style there
 	// and crashes ("Error parsing CSS component value"). And many elements have
 	// "transition: all": the shifts in prepare_copy would animate, and the copy would catch
@@ -252,6 +276,7 @@ export async function capture(engine_key) {
 		return { canvas, ms: Math.round(performance.now() - started) };
 	} finally {
 		fix.remove();
+		document.querySelectorAll(`[${FULL}]`).forEach((el) => el.removeAttribute(FULL));
 	}
 }
 

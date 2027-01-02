@@ -13,12 +13,13 @@
 import { Annotator } from "./annotator";
 import { SVG } from "./ball";
 import { capture, to_data_url } from "./capture";
+import { drop_draft, new_id } from "./drafts";
 import { can_float, open_float } from "./float_bar";
 import { FLOW_CSS } from "./flow_css";
 import { call } from "./request";
 import { Sender } from "./send";
 import { IS_MAC, format, from_event, problem } from "./shortcut";
-import { DRAFT_KEY, browser_name, escape_html, sleep, storage_set } from "./util";
+import { browser_name, escape_html, sleep } from "./util";
 
 // The steps, in their order. The screenshot is taken at the click whatever comes first.
 const STEP = { kind: 0, shot: 1, text: 2, ask: 3, check: 4 };
@@ -86,21 +87,26 @@ function can_minimize() {
 }
 
 // This page's screenshot as a data URL: another tab's floating bar asked for it (tab_bridge.js)
-export async function capture_page(key) {
-	const { canvas } = await capture(key);
+// layers: the report dialogs open on it, which belong in the picture
+export async function capture_page(key, layers) {
+	const { canvas } = await capture(key, layers);
 	const url = to_data_url(canvas);
 	if (!url) throw new Error("The screenshot is too large");
 	return url;
 }
 
+let flows_opened = 0;
+
 class Flow {
-	constructor({ phriend, ctx, draft, on_close }) {
+	constructor({ phriend, ctx, draft }) {
 		this.phriend = phriend;
+		// before every element id and group name: several reports can be open at once (#2617)
+		this.uid = `ph${++flows_opened}`;
 		this.__ = phriend.__;
 		this.ctx = ctx;
-		this.on_close = on_close;
 		this.step = 0;
-		const { canvas, images, from_failed, has_screenshot, ask, ...text } = draft || {};
+		const { id, user, canvas, images, from_failed, has_screenshot, ask, ...text } = draft || {};
+		this.id = id || new_id();
 		this.values = {
 			title: "",
 			comment: "",
@@ -126,11 +132,13 @@ class Flow {
 		this.held_focus = canvas ? null : { target: null };
 		this.sender = phriend.sender || (phriend.sender = new Sender(phriend));
 		// reopened after a failure: the report is back in the flow (and its text in the draft)
-		if (from_failed) this.sender.failed = null;
+		if (from_failed) this.sender.take(from_failed);
 
 		this.add_styles();
 		this.render();
-		phriend.ball.set_away(true);
+		this.opened_at = Date.now();
+		this.below = phriend.visible_layers(); // the reports under this one: part of its screenshot
+		phriend.add_flow(this);
 		this.previous_focus = document.activeElement;
 		this.show(draft && (draft.title || draft.comment) ? STEP.text : STEP.kind);
 		if (canvas) this.use_screenshot(canvas);
@@ -172,11 +180,11 @@ class Flow {
 		this.layer = document.createElement("div");
 		this.layer.className = "overlay";
 		this.layer.innerHTML = `
-			<div class="panel" role="dialog" aria-modal="true" aria-labelledby="ph-title">
+			<div class="panel" role="dialog" aria-modal="true" aria-labelledby="${this.uid}-title">
 				<header>
-					${MINI_SVG}
+					${MINI_SVG.replace(/phriend-grad-mini/g, `${this.uid}-grad`)}
 					<div class="heading">
-						<h2 id="ph-title"></h2>
+						<h2 id="${this.uid}-title"></h2>
 						<p>${escape_html(__("About: {0}", [where]))}</p>
 					</div>
 					<div class="dots">${Object.values(STEP)
@@ -190,23 +198,23 @@ class Flow {
 				</header>
 				<main>
 					<section class="pane" data-pane="0">
-						<p class="field" id="ph-type-label">${escape_html(__("Type"))}</p>
-						<div class="chips" role="radiogroup" aria-labelledby="ph-type-label" data-group="report_type">${types}</div>
+						<p class="field" id="${this.uid}-type-label">${escape_html(__("Type"))}</p>
+						<div class="chips" role="radiogroup" aria-labelledby="${this.uid}-type-label" data-group="report_type">${types}</div>
 						<div class="gap"></div>
 						<div data-priority-box>
-							<p class="field" id="ph-priority-label">${escape_html(__("How urgent is it?"))}</p>
-							<div class="chips" role="radiogroup" aria-labelledby="ph-priority-label" data-group="priority">${priorities}</div>
+							<p class="field" id="${this.uid}-priority-label">${escape_html(__("How urgent is it?"))}</p>
+							<div class="chips" role="radiogroup" aria-labelledby="${this.uid}-priority-label" data-group="priority">${priorities}</div>
 						</div>
 						<div data-test-box hidden>
-							<label class="field" for="ph-in-gitlab">${escape_html(__("GitLab issue you tested"))}</label>
-							<input class="input" id="ph-in-gitlab" maxlength="300" autocomplete="off" placeholder="${escape_html(__("e.g. #1862, phamos/phamos#1862 or the issue's link"))}">
+							<label class="field" for="${this.uid}-in-gitlab">${escape_html(__("GitLab issue you tested"))}</label>
+							<input class="input" id="${this.uid}-in-gitlab" maxlength="300" autocomplete="off" placeholder="${escape_html(__("e.g. #1862, phamos/phamos#1862 or the issue's link"))}">
 							<p class="reported-empty" data-test-from></p>
 							<div class="gap"></div>
-							<p class="field" id="ph-result-label">${escape_html(__("Result"))}</p>
-							<div class="chips" role="radiogroup" aria-labelledby="ph-result-label" data-group="test_result">${results}</div>
+							<p class="field" id="${this.uid}-result-label">${escape_html(__("Result"))}</p>
+							<div class="chips" role="radiogroup" aria-labelledby="${this.uid}-result-label" data-group="test_result">${results}</div>
 							<div class="gap"></div>
-							<label class="field" for="ph-in-status">${escape_html(__("Set status on the issue"))}</label>
-							<select class="input" id="ph-in-status">
+							<label class="field" for="${this.uid}-in-status">${escape_html(__("Set status on the issue"))}</label>
+							<select class="input" id="${this.uid}-in-status">
 								<option value="">${escape_html(__("Don't change"))}</option>
 								${STATUS_LABELS.map((s) => `<option value="${escape_html(s)}">${escape_html(s)}</option>`).join("")}
 							</select>
@@ -227,11 +235,11 @@ class Flow {
 						</div>
 					</section>
 					<section class="pane" data-pane="2" hidden>
-						<label class="field" for="ph-in-title" data-title-label></label>
-						<input class="input" id="ph-in-title" maxlength="120" autocomplete="off">
+						<label class="field" for="${this.uid}-in-title" data-title-label></label>
+						<input class="input" id="${this.uid}-in-title" maxlength="120" autocomplete="off">
 						<div class="gap"></div>
-						<label class="field" for="ph-in-comment" data-comment-label></label>
-						<textarea class="input" id="ph-in-comment" rows="6"></textarea>
+						<label class="field" for="${this.uid}-in-comment" data-comment-label></label>
+						<textarea class="input" id="${this.uid}-in-comment" rows="6"></textarea>
 					</section>
 					<section class="pane" data-pane="${STEP.ask}" hidden aria-live="polite"></section>
 					<section class="pane" data-pane="${STEP.check}" hidden></section>
@@ -251,7 +259,7 @@ class Flow {
 		const $ = (selector) => this.layer.querySelector(selector);
 		this.el = {
 			panel: $(".panel"),
-			title: $("#ph-title"),
+			title: $(`#${this.uid}-title`),
 			shot: $(".shot"),
 			shots: $(".shots"),
 			strip: $("[data-strip]"),
@@ -259,12 +267,12 @@ class Flow {
 			shot_pane: $('[data-pane="1"]'),
 			shot_hint: $("[data-shot-hint]"),
 			toggle_shot: $("[data-toggle-shot]"),
-			in_title: $("#ph-in-title"),
-			in_comment: $("#ph-in-comment"),
+			in_title: $(`#${this.uid}-in-title`),
+			in_comment: $(`#${this.uid}-in-comment`),
 			title_label: $("[data-title-label]"),
 			comment_label: $("[data-comment-label]"),
-			in_gitlab: $("#ph-in-gitlab"),
-			in_status: $("#ph-in-status"),
+			in_gitlab: $(`#${this.uid}-in-gitlab`),
+			in_status: $(`#${this.uid}-in-status`),
 			test_box: $("[data-test-box]"),
 			test_from: $("[data-test-from]"),
 			priority_box: $("[data-priority-box]"),
@@ -418,12 +426,16 @@ class Flow {
 		// page's own shortcuts (Desk's Ctrl+S, …) never see them. Keys with the focus elsewhere
 		// on the page are caught before the page gets them.
 		const host = this.phriend.ball.host;
+		// Only the report on top listens; a minimized one never does: the keys are the bar's (in this
+		// page outside Chrome) and the page's.
+		const on_top = () => this.phriend.active_flow() === this;
 		this.on_host_key = (e) => {
-			if (!this.bar) this.keydown(e); // minimized: the keys are the bar's, in this page outside Chrome
+			// keys on the ball and its menu are theirs (Escape closes the menu, not the report)
+			if (on_top() && !e.composedPath().includes(this.phriend.ball.root)) this.keydown(e);
 			e.stopPropagation();
 		};
 		this.on_page_key = (e) => {
-			if (this.bar) return; // floating: the page is the user's again
+			if (!on_top()) return;
 			if (e.composedPath().includes(host)) return;
 			if (this.held_focus) {
 				e.preventDefault(); // not typed into the page's field, which still has the focus
@@ -447,7 +459,10 @@ class Flow {
 			this.add_images([...this.el.file.files]);
 			this.el.file.value = "";
 		});
+		// what had the focus here, for when a report on top of this one is gone
+		layer.addEventListener("focusin", (e) => (this.last_focus = e.target));
 		this.on_paste = (e) => {
+			if (!on_top()) return;
 			// text pasted into a field stays text, even when the clipboard has a picture of it too
 			// (Excel and Word put both there)
 			const target = e.composedPath()[0];
@@ -631,15 +646,22 @@ class Flow {
 			[STEP.text]: this.el.in_title,
 			[STEP.ask]: this.ask.missing && this.el.ask.querySelector(".ask-q.missing [data-ask-own]"),
 		}[step];
+		this.phriend.sync_flows(); // another step, another height: Phriend stands beside it
 		const target = focus || this.el.next;
 		if (this.held_focus) this.held_focus.target = target;
 		else setTimeout(() => target.focus({ preventScroll: true }), 0);
 	}
 
+	// On top again: the focus goes back to where the user was in this report
+	resume() {
+		const field = this.last_focus && this.last_focus.isConnected ? this.last_focus : this.el.next;
+		field.focus({ preventScroll: true });
+	}
+
 	release_focus() {
 		const held = this.held_focus;
 		this.held_focus = null;
-		if (!held || !held.target || !this.layer.isConnected || this.layer.contains(this.phriend.ball.shadow.activeElement)) return;
+		if (!held || !held.target || this.phriend.active_flow() !== this || this.layer.contains(this.phriend.ball.shadow.activeElement)) return;
 		held.target.focus({ preventScroll: true });
 	}
 
@@ -796,7 +818,7 @@ class Flow {
 		this.capturing = (async () => {
 			await sleep(180); // let the panel appear first: drawing the page holds up the browser
 			if (!this.layer.isConnected) throw new Error("closed before the screenshot");
-			return capture(key);
+			return capture(key, this.below);
 		})();
 		this.capturing.then(
 			({ canvas }) => this.layer.isConnected && this.use_screenshot(canvas),
@@ -962,6 +984,8 @@ class Flow {
 	async float_report() {
 		if (this.bar) return;
 		const __ = this.__;
+		// one bar at a time: a report minimized earlier comes back
+		for (const flow of [...this.phriend.flows]) if (flow.bar) flow.leave_bar();
 		const bar = await this.open_bar();
 		if (!bar) {
 			this.el.announce.textContent = __("The floating window could not be opened.");
@@ -970,8 +994,16 @@ class Flow {
 		if (!this.layer.isConnected) return bar.close(); // closed meanwhile
 		this.bar = bar;
 		this.layer.style.display = "none";
+		this.phriend.sync_flows();
 		if (bar.in_page) this.start_relay();
 		this.update_bar();
+	}
+
+	// Back from the bar, closed from here rather than with its own "Open"
+	leave_bar() {
+		const bar = this.bar;
+		this.unfloat();
+		bar.close();
 	}
 
 	// The floating bar's window, with its buttons wired to the report
@@ -1056,6 +1088,7 @@ class Flow {
 		this.end_relay();
 		if (!this.layer.isConnected) return;
 		this.layer.style.display = "";
+		this.phriend.bring_to_top(this);
 		this.show(STEP.shot);
 		this.select_image(this.images.length);
 		window.focus(); // best effort: Chrome may keep the tab the user is on
@@ -1322,23 +1355,23 @@ class Flow {
 					(q, i) => `
 				<div class="ask-q">
 					<div class="ask-head">
-						<label class="field" id="ph-ask-${i}" for="ph-in-own-${i}">${escape_html(q.text)}<span class="ask-required" aria-hidden="true"> *</span></label>
+						<label class="field" id="${this.uid}-ask-${i}" for="${this.uid}-in-own-${i}">${escape_html(q.text)}<span class="ask-required" aria-hidden="true"> *</span></label>
 						<button type="button" class="ask-remove" data-ask-remove="${i}" title="${escape_html(__("Not relevant: remove this question"))}" aria-label="${escape_html(__("Not relevant: remove {0}", [q.text]))}">${ICON_REMOVE}</button>
 					</div>
-					<div class="chips" role="group" aria-labelledby="ph-ask-${i}">${q.options
+					<div class="chips" role="group" aria-labelledby="${this.uid}-ask-${i}">${q.options
 						.map(
 							(o, j) =>
 								`<button type="button" class="chip slim" data-ask-question="${i}" data-ask-option="${j + 1}">${escape_html(o)}</button>`
 						)
 						.join("")}<button type="button" class="chip slim ask-not-relevant" data-ask-remove="${i}" title="${escape_html(__("Not relevant: remove this question"))}">${escape_html(__("Not relevant"))}</button></div>
-					<input class="input" id="ph-in-own-${i}" data-ask-own="${i}" maxlength="500" autocomplete="off" aria-required="true" placeholder="${escape_html(q.options.length ? __("Or in your own words") : __("Your answer"))}">
+					<input class="input" id="${this.uid}-in-own-${i}" data-ask-own="${i}" maxlength="500" autocomplete="off" aria-required="true" placeholder="${escape_html(q.options.length ? __("Or in your own words") : __("Your answer"))}">
 				</div>`
 				)
 				.join("")}
 			${other}
 			<div class="gap"></div>
-			<label class="field" for="ph-in-more">${escape_html(__("Anything else?"))}</label>
-			<input class="input" id="ph-in-more" maxlength="1000" autocomplete="off">`;
+			<label class="field" for="${this.uid}-in-more">${escape_html(__("Anything else?"))}</label>
+			<input class="input" id="${this.uid}-in-more" maxlength="1000" autocomplete="off">`;
 		this.el.ask.querySelectorAll("[data-ask-own]").forEach((input) => {
 			const q = a.questions[Number(input.dataset.askOwn)];
 			input.value = q.own || "";
@@ -1347,7 +1380,7 @@ class Flow {
 				this.sync_answers();
 			});
 		});
-		const more = this.el.ask.querySelector("#ph-in-more");
+		const more = this.el.ask.querySelector(`#${this.uid}-in-more`);
 		more.value = a.more;
 		more.addEventListener("input", (e) => (a.more = e.target.value));
 		this.sync_answers();
@@ -1437,7 +1470,9 @@ class Flow {
 		const added = this.images.map(({ annotator }) => annotator);
 		const flow = this;
 		const report = {
+			id: this.id,
 			draft: {
+				id: this.id,
 				title: this.values.title,
 				comment: this.values.comment,
 				report_type: this.values.report_type,
@@ -1499,17 +1534,16 @@ class Flow {
 			this.annotator = null;
 			this.images = [];
 		}
-		if (!sent && !this.sender.busy()) {
+		if (!sent) {
 			// closed without sending: a draft kept from an earlier failure goes too (the user
 			// confirmed that when there was text; with none there is nothing to lose)
-			storage_set(DRAFT_KEY, null, "session");
-			ball.set_pending(false);
+			drop_draft(this.id, this.phriend.host.user);
+			this.phriend.sync_pending();
 		}
 		this.phriend.recording = false;
 		const finish = () => {
 			this.layer.remove();
-			ball.set_away(false);
-			this.on_close();
+			this.phriend.remove_flow(this);
 		};
 		// Sent while the screenshot is still being taken: the panel goes at once, the dimmed
 		// page stays until the capture is done (it may shift the page for a moment).
@@ -1519,7 +1553,10 @@ class Flow {
 		} else {
 			finish();
 		}
-		if (this.previous_focus && this.previous_focus.focus) {
+		const below = this.phriend.active_flow();
+		if (below && below !== this) {
+			below.resume();
+		} else if (this.previous_focus && this.previous_focus.focus) {
 			try {
 				this.previous_focus.focus({ preventScroll: true });
 			} catch (e) {
@@ -1700,7 +1737,7 @@ class Flow {
 			const box = t.closest("[data-group]");
 			const button = box && box.querySelector("[data-dup-merge]");
 			if (button) button.disabled = box.querySelectorAll(".dup-pick:checked").length < 2;
-		} else if (this.merge && t.name === "ph-merge-mode") {
+		} else if (this.merge && t.name === `${this.uid}-merge-mode`) {
 			this.merge.mode = t.value;
 			this.sync_merge();
 		} else if (this.merge && t.hasAttribute("data-merge-keep")) {
@@ -1778,7 +1815,7 @@ class Flow {
 		this.el.duplicates.innerHTML = `
 			<p class="dup-summary">${escape_html(m.issues.map((r) => r.name).join(" · "))}</p>
 			<label class="merge-opt" data-opt="keep">
-				<input type="radio" name="ph-merge-mode" value="keep">
+				<input type="radio" name="${this.uid}-merge-mode" value="keep">
 				<span><strong>${escape_html(__("Keep one, merge the others into it"))}</strong>
 				<small>${escape_html(__("Comments and screenshots stay on their Issues and are linked."))}</small></span>
 			</label>
@@ -1786,13 +1823,13 @@ class Flow {
 				${m.issues.map((r) => `<option value="${escape_html(r.name)}">${escape_html(__("Keep: {0}", [label(r)]))}</option>`).join("")}
 			</select>
 			<label class="merge-opt" data-opt="new">
-				<input type="radio" name="ph-merge-mode" value="new">
+				<input type="radio" name="${this.uid}-merge-mode" value="new">
 				<span><strong>${escape_html(__("Merge all into a new Issue"))}</strong>
 				<small>${escape_html(__("The new Issue gets all descriptions and links to the merged ones."))}</small></span>
 			</label>
 			<input class="input merge-field" data-merge-title maxlength="120" aria-label="${escape_html(__("Title of the new Issue"))}" placeholder="${escape_html(__("Title of the new Issue"))}">
 			<p class="merge-result" data-merge-result></p>`;
-		this.el.duplicates.querySelector(`[name="ph-merge-mode"][value="${m.mode}"]`).checked = true;
+		this.el.duplicates.querySelector(`[name="${this.uid}-merge-mode"][value="${m.mode}"]`).checked = true;
 		this.el.duplicates.querySelector("[data-merge-keep]").value = m.keep;
 		this.el.duplicates.querySelector("[data-merge-title]").value = m.title;
 		this.el.footer.innerHTML = `
@@ -1801,7 +1838,7 @@ class Flow {
 			<span class="hint warn" data-merge-msg></span>
 			<button type="button" class="btn primary" data-merge-go>${escape_html(__("Merge"))}</button>`;
 		this.sync_merge();
-		setTimeout(() => this.el.duplicates.querySelector(`[name="ph-merge-mode"]:checked`).focus({ preventScroll: true }), 0);
+		setTimeout(() => this.el.duplicates.querySelector(`[name="${this.uid}-merge-mode"]:checked`).focus({ preventScroll: true }), 0);
 	}
 
 	// what the chosen option will do, in a line, before Merge is pressed
@@ -2039,7 +2076,7 @@ async function remote_capture(phriend, r) {
 	try {
 		const page = phriend.host.page_context() || {};
 		const key = page.ref_doctype || String(page.route || "").split("/")[0] || "page";
-		const screen = await data_url_canvas(await capture_page(key));
+		const screen = await data_url_canvas(await capture_page(key, phriend.visible_layers()));
 		const canvas = await r.bar.crop(screen);
 		if (!canvas) return;
 		const box = document.createElement("div");

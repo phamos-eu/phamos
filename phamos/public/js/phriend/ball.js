@@ -3,6 +3,7 @@
 // so it stays small: the capture and the report flow load on demand (flow.js).
 
 import { bubble_path, jitter, TAIL_H, TAIL_INSET, TAIL_LEAN } from "./bubble";
+import { overlaps, spot_beside } from "./park";
 import { keep_on_top, keep_page_open } from "./top_layer";
 import { HEIGHT, WIDTH, clamp_scale, is_zoom_wheel, parse_scale, wheel_scale } from "./size";
 import { escape_html, host_theme, storage_get, storage_set, watch_theme } from "./util";
@@ -104,12 +105,13 @@ a { color: inherit; text-decoration: underline; cursor: pointer; }
    the menu keep theirs and move along. */
 .ball {
 	--s: 1;
+	/* over the report dialogs and the minimized report's bar (float_bar.js) */
+	z-index: 2147483002;
 	position: fixed; right: 24px; bottom: 24px; width: calc(64px * var(--s)); height: calc(76px * var(--s));
 	user-select: none; -webkit-user-select: none;
 }
 .hit { width: 100%; height: 100%; touch-action: none; cursor: grab; outline: none; }
 .ball.dragging .hit { cursor: grabbing; }
-.ball.away { display: none; }
 .hit:focus-visible svg { outline: 2px solid var(--ph-focus); outline-offset: 2px; border-radius: 50%; }
 button.link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
 button.link:focus-visible, .bubble a:focus-visible { outline: 2px solid var(--ph-focus); outline-offset: 1px; border-radius: 2px; }
@@ -476,6 +478,27 @@ export class Ball {
 		this.restore_position();
 	}
 
+	// Beside the open report dialog, if it would cover it (#2617); null: back to its own place.
+	park(panel) {
+		if (!panel) {
+			const before = this.parked;
+			this.parked = null;
+			if (before && !before.by_user) {
+				Object.assign(this.root.style, before.style);
+				this.root.classList.toggle("flip", before.flip);
+				this.clamp_into_view();
+			}
+			return;
+		}
+		const { left, top, right, bottom } = this.root.style;
+		if (!this.parked) this.parked = { style: { left, top, right, bottom }, flip: this.root.classList.contains("flip") };
+		const ball = this.root.getBoundingClientRect();
+		const box = panel.getBoundingClientRect();
+		if (this.parked.by_user || !ball.width || !box.width || !overlaps(ball, box)) return;
+		const spot = spot_beside(ball, box, { width: window.innerWidth, height: window.innerHeight });
+		this.set_position(spot.left, spot.top);
+	}
+
 	clamp_into_view() {
 		if (!this.root.style.left) return;
 		this.set_position(parseFloat(this.root.style.left), parseFloat(this.root.style.top));
@@ -512,6 +535,7 @@ export class Ball {
 				dragging = true;
 				clearTimeout(press_timer);
 				this.root.classList.add("dragging");
+				if (this.parked) this.parked.by_user = true; // it stays where it is put now
 			}
 			if (dragging) {
 				this.set_position(e.clientX - start.dx, e.clientY - start.dy);
@@ -575,7 +599,7 @@ export class Ball {
 
 	save_size() {
 		storage_set(SIZE_KEY, this.is_resized() ? String(this.scale) : null);
-		if (this.root.style.left) this.save_position();
+		if (this.root.style.left && !this.parked) this.save_position();
 	}
 
 	save_position() {
@@ -684,10 +708,6 @@ export class Ball {
 
 	set_busy(busy) {
 		this.root.classList.toggle("busy", !!busy);
-	}
-
-	set_away(away) {
-		this.root.classList.toggle("away", !!away);
 	}
 
 	// One voice (#2011): how many things wait behind the dot; 0 hides it.
