@@ -405,7 +405,7 @@ body .footer-info a { color: #6b6b6b; }
 	.wp-person-card { order: 2; margin-bottom: 16px; width: 100%; align-self: stretch; }
 	.wp-profile-main { order: 3; }
 	.wp-stats { order: 4; margin-top: 8px; }
-	.wp-aside-cta { order: 5; margin-top: 16px; }
+	.wp-aside-cta, .wp-config-state { order: 5; width: 100%; margin-top: 16px; }
 	.wp-person-card { display: flex; align-items: center; }
 	.wp-person-photo { width: 88px; flex-shrink: 0; font-size: 26px; }
 	.wp-person-card-link .wp-person-photo { width: 64px; margin: 10px 0 10px 10px; }
@@ -881,3 +881,51 @@ body .footer-grouped-links .footer-child-item, body .footer-grouped-links .foote
 .wp-docs-hit-snippet mark { padding: 0 2px; border-radius: 3px; background: #fff3bf; color: inherit; }
 .wp-docs-corrected { margin: 0 0 6px; color: var(--wp-ink); font-size: 15px; }
 .wp-docs-corrected a { color: var(--wp-ink-2); text-decoration: underline; text-underline-offset: 3px; }
+
+/* --- "My configuration" (phamos/phamos#2609, web_configuration.bundle.js) ---------------------------------------
+ * The header button, the state of a module page's button, and the panel: from the right on top of the page, which
+ * stays usable next to it; on phones from below, over the page. */
+.wp-config-header { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 34px; margin-left: 8px; padding: 0 10px; border: 1px solid var(--wp-line);
+	border-radius: 8px; background: var(--wp-surface); color: var(--wp-ink); font-size: 14px; font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer; }
+.wp-config-header:hover { background: #f3f3f3; }
+.wp-config-state { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.wp-config-in { width: 100%; }
+.wp-config-in span { color: #15803d; }
+.wp-config-remove { padding: 2px 4px; border: 0; background: none; color: var(--wp-muted); font: inherit; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.wp-config-remove:hover { color: var(--wp-ink); }
+.wp-config-header[hidden], .wp-config-state[hidden], .wp-aside-cta[hidden], .wp-config[hidden] { display: none; }
+.wp-config-backdrop { display: none; }
+.wp-config-panel { position: fixed; inset: 0 0 0 auto; z-index: 1060; display: flex; flex-direction: column; width: 380px; max-width: 100vw; border-left: 1px solid var(--wp-line);
+	background: var(--wp-surface); color: var(--wp-ink); box-shadow: -12px 0 40px rgb(0 0 0 / 14%); font-family: Questrial, Inter, InterVariable, -apple-system, "Segoe UI", Roboto, sans-serif;
+	font-size: 14px; line-height: 1.45; animation: wp-config-side 0.18s ease-out; }
+@keyframes wp-config-side { from { transform: translateX(100%); } }
+@keyframes wp-config-up { from { transform: translateY(100%); } }
+.wp-config-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px 8px; }
+.wp-config-head h2 { margin: 0; font-size: 18px; font-weight: 600; outline: none; }
+.wp-config-status { min-height: 20px; margin: 0; padding: 0 20px; color: #15803d; font-size: 13px; }
+.wp-config-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 8px 20px 20px; }
+.wp-config-body h3 { margin: 24px 0 4px; font-size: 13px; font-weight: 600; color: var(--wp-muted); }
+.wp-config-empty { margin: 12px 0; color: var(--wp-muted); }
+.wp-config-list { margin: 0; padding: 0; list-style: none; }
+.wp-config-list li { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--wp-line-soft); }
+.wp-config-list li > div { min-width: 0; }
+.wp-config-list li > button { flex: none; }
+.wp-config-list a, .wp-config-list span { color: var(--wp-ink); font-weight: 500; }
+.wp-config-list p { margin: 2px 0 0; color: var(--wp-muted); font-size: 13px; }
+.wp-config-foot { display: flex; flex-direction: column; gap: 8px; padding: 14px 20px calc(14px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--wp-line); }
+.wp-config-foot .wp-button { height: 38px; }
+.wp-config-foot p { margin: 0; color: var(--wp-muted); font-size: 12px; text-align: center; }
+.wp-config-header:focus-visible, .wp-config-state button:focus-visible, .wp-config-panel a:focus-visible, .wp-config-panel button:focus-visible { outline: 2px solid var(--wp-focus); outline-offset: 2px; }
+/* Collapsed menu: the button stays next to the menu icon, the menu opens below both. */
+@media (max-width: 991px) {
+	.wp-config-header { order: 1; margin-left: auto; margin-right: 8px; }
+	.navbar:has(.wp-config-header) .navbar-toggler { order: 2; }
+	.navbar:has(.wp-config-header) .navbar-collapse { order: 3; }
+}
+@media (max-width: 575px) {
+	.wp-config-header-label { display: none; }
+	.wp-config-backdrop { position: fixed; inset: 0; z-index: 1059; display: block; background: rgb(0 0 0 / 40%); }
+	.wp-config-panel { inset: 24px 0 0; width: auto; border: 0; border-radius: 16px 16px 0 0; animation-name: wp-config-up; }
+	html.wp-config-open { overflow: hidden; }
+}
+@media (prefers-reduced-motion: reduce) { .wp-config-panel { animation: none; } }

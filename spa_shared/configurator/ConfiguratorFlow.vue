@@ -39,6 +39,9 @@
 					<p>{{ __("Choose the modules and apps you need, when you want to start and how you want to run it. It takes about 10 minutes.") }}</p>
 					<p>{{ __("Your answers stay in this browser until you choose to send them to us, and you can download them at any time.") }}</p>
 				</div>
+				<p v-if="!record && chosenModules.length" class="rounded border border-outline-gray-2 bg-surface-white p-3 text-base text-ink-gray-8" role="status">
+					{{ __("In your configuration: {0}", [chosenModules.map((m) => m.title).join(", ")]) }}
+				</p>
 				<div class="flex flex-wrap gap-2">
 					<Button variant="solid" size="md" @click="next">{{ __("Start") }}</Button>
 					<Button v-if="resumeScreen" size="md" @click="goto(resumeScreen)">{{ __("Pick up where you left off") }}</Button>
@@ -225,6 +228,7 @@ import SummaryView from "./SummaryView.vue"
 import { get, messageOf, post } from "./api.js"
 import { consumesKey, isTextField, shortcut } from "./keys.js"
 import {
+	addFromLink,
 	addModule,
 	buildFile,
 	clearProgress,
@@ -265,6 +269,8 @@ const props = defineProps({
 	storage: { type: Object, default: undefined },
 	// whether the page reports the stages it leaves (#2543), without anything about the visitor
 	logSteps: { type: Boolean, default: false },
+	// a module to add to the answers before anything shows (#2546)
+	startModule: { type: String, default: "" },
 })
 
 function browserStorage() {
@@ -287,6 +293,9 @@ const titles = computed(() => Object.fromEntries((props.catalog.modules || []).m
 const saved = loadProgress(storage)
 const answers = reactive(saved?.answers || emptyAnswers())
 const index = ref(0)
+// "Add to my configuration" on a module page (#2546): added next to what this browser already has.
+const added = addFromLink(answers, props.startModule, props.catalog.modules || [])
+if (added) saveProgress(storage, answers, saved?.screen || "intro")
 const resumeScreen = ref(saved?.screen && saved.screen !== "intro" ? saved.screen : "")
 
 const screen = computed(() => screens.value[Math.min(index.value, screens.value.length - 1)])

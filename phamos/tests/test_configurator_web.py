@@ -115,6 +115,27 @@ class TestConfiguratorWeb(FrappeTestCase):
 		entry = next(m for m in data["modules"] if m["name"] == self.offered)
 		self.assertIsNone(entry["page"])
 
+	def test_panel_has_the_offered_modules_their_pages_and_german_texts(self):
+		items = [frappe._dict(url="/de/module/offered", summary="", data={"module": self.offered})]
+		frappe.set_user("Guest")
+		with patch("phamos.web_profile.sections.get_items", return_value=items):
+			data = web.get_panel("de")
+		names = [m["name"] for m in data["modules"]]
+		self.assertIn(self.offered, names)
+		self.assertNotIn(self.hidden, names)
+		entry = next(m for m in data["modules"] if m["name"] == self.offered)
+		self.assertEqual(set(entry), {"name", "title", "kind", "short_description", "dependencies", "url"})
+		self.assertEqual(entry["url"], "/de/module/offered")
+		self.assertEqual(data["url"], "/de/konfigurator")
+		self.assertEqual(data["texts"]["title"], "Meine Konfiguration")
+
+	def test_no_panel_while_guests_are_off_also_for_staff(self):
+		frappe.db.set_single_value("Configurator Settings", "guests_enabled", 0)
+		for user in ("Guest", _user(SALES, ["Sales User"])):
+			with self.subTest(user=user):
+				frappe.set_user(user)
+				self.assertIsNone(web.get_panel("en"))
+
 	def test_items_empty_without_item_groups(self):
 		frappe.db.set_single_value("Configurator Settings", {"hosting_item_group": None, "sla_item_group": None})
 		frappe.set_user("Guest")
