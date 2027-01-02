@@ -5,7 +5,8 @@
 
 Newsletter belongs to Frappe 15, and to the separate app "newsletter" from version 16 on. As a
 fixture, the field would make Frappe skip the whole custom_field.json on a site without Newsletter,
-so all other custom fields of the app would be missing. Called from after_migrate. Idempotent.
+so all other custom fields of the app would be missing. Called from after_migrate, and from
+after_app_install with the name of the new app. Idempotent.
 """
 
 import frappe
@@ -22,6 +23,6 @@ NEWSLETTER_FIELD = {
 }
 
 
-def ensure_newsletter_field():
+def ensure_newsletter_field(app_name=None):
 	if frappe.db.exists("DocType", "Newsletter"):
 		create_custom_fields({"Newsletter": [NEWSLETTER_FIELD]})

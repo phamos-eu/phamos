@@ -53,3 +53,19 @@ class TestSubscription(FrappeTestCase):
 	def test_links_sent_before_version_16_still_arrive_here(self):
 		old = "frappe.email.doctype.newsletter.newsletter.confirm_subscription"
 		self.assertEqual(frappe.get_hooks("override_whitelisted_methods")[old][-1], f"{subscription.__name__}.confirm_subscription")
+
+	def test_the_footer_box_sends_a_link_for_the_website_group(self):
+		old = "frappe.email.doctype.newsletter.newsletter.subscribe"
+		method = frappe.get_attr(frappe.get_hooks("override_whitelisted_methods")[old][-1])
+		with patch("phamos.marketing.subscription._website_group", return_value=self.group), patch("frappe.sendmail") as sendmail:
+			method(email=EMAIL)
+			self.assertRaises(frappe.InvalidEmailAddressError, method, email="no address")
+		sendmail.assert_called_once()
+		self.assertEqual(self.members(), [])
+
+	def test_the_website_group_is_created_with_its_first_member(self):
+		link = self.link()
+		frappe.delete_doc("Email Group", self.group)
+		with patch("phamos.marketing.subscription._website_group", return_value=self.group):
+			self.open(link.query)
+		self.assertEqual(self.members(), [EMAIL])

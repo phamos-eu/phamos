@@ -11,10 +11,23 @@ Frappe's own method; `override_whitelisted_methods` in hooks.py brings them here
 import frappe
 from frappe import _
 from frappe.email.doctype.email_group.email_group import add_subscribers
-from frappe.utils import get_url
+from frappe.rate_limiter import rate_limit
+from frappe.utils import get_url, validate_email_address
 from frappe.utils.verified_command import get_signed_params, verify_request
 
 CONFIRM_METHOD = "phamos.marketing.subscription.confirm_subscription"
+
+
+def _website_group():
+	"""Email Group of the box "Get Updates" in the footer. Same name as in Frappe 15, in the site's language."""
+	return _("Website", lang=frappe.db.get_default("language"))
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+@rate_limit(limit=10, seconds=60 * 60)
+def subscribe(email):
+	"""The box "Get Updates" in the footer. Its script calls a method that Frappe 16 no longer has (#2601)."""
+	send_confirmation(validate_email_address(email, throw=True), _website_group())
 
 
 def send_confirmation(email, email_group):
@@ -50,6 +63,9 @@ def confirm_subscription(email, email_group=None):
 	"""The link in the email. Only a link signed by this site gets past the first check."""
 	if not verify_request():
 		return
+
+	if email_group == _website_group() and not frappe.db.exists("Email Group", email_group):
+		frappe.get_doc({"doctype": "Email Group", "title": email_group}).insert(ignore_permissions=True)
 
 	if not email_group or not frappe.db.exists("Email Group", email_group):
 		frappe.respond_as_web_page(

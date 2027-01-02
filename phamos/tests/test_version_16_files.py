@@ -8,8 +8,10 @@ import json
 
 import frappe
 
+from phamos.marketing.doctype.marketing_content.marketing_content import create_newsletter_for_event
 from phamos.setup.newsletter_field import NEWSLETTER_FIELD, ensure_newsletter_field
 from phamos.tests.compat import FrappeTestCase
+from phamos.tests.marketing_fixtures import make_event
 
 
 def _json_files(pattern):
@@ -36,6 +38,26 @@ class TestFixtures(FrappeTestCase):
 			bool(frappe.db.exists("Custom Field", f"Newsletter-{NEWSLETTER_FIELD['fieldname']}")),
 			bool(frappe.db.exists("DocType", "Newsletter")),
 		)
+
+	def test_the_newsletter_field_comes_with_the_newsletter_app(self):
+		"""Frappe calls these hooks with the name of the app that was just installed (#2601)."""
+		if not frappe.db.exists("DocType", "Newsletter"):
+			self.skipTest("Newsletter is not installed")
+		name = f"Newsletter-{NEWSLETTER_FIELD['fieldname']}"
+		frappe.db.delete("Custom Field", {"name": name})
+		for method in frappe.get_hooks("after_app_install", app_name="phamos"):
+			frappe.get_attr(method)("newsletter")
+		self.assertTrue(frappe.db.exists("Custom Field", name))
+
+	def test_a_newsletter_for_an_event_is_linked_to_it(self):
+		if not frappe.db.exists("DocType", "Newsletter"):
+			self.skipTest("Newsletter is not installed")
+		ensure_newsletter_field()
+		group = frappe.get_doc({"doctype": "Email Group", "title": "_Test Event News"}).insert(ignore_if_duplicate=True)
+		event = make_event("Newsletter Event", paid=False, email_group=group.name)
+		newsletter = frappe.get_doc("Newsletter", create_newsletter_for_event(event.name))
+		self.assertEqual(newsletter.custom_marketing_content, event.name)
+		self.assertEqual([row.email_group for row in newsletter.email_group], [group.name])
 
 
 class TestStoredFilters(FrappeTestCase):
