@@ -1,17 +1,22 @@
-// Takes the screenshot. html2canvas first (0.2–0.5 s on our pages), html-to-image when it
-// fails. Both re-draw the page in JavaScript, so Phriend leaves out what can't be seen.
+// Takes the screenshot, with one of two engines; the other one runs when the first fails.
+//   Cockpits: html-to-image first (0.2–0.5 s). html2canvas misplaces their text, and can't draw
+//   the "…" of a shortened one (#2621).
+//   Desk, website: html2canvas first (0.2–0.5 s). html-to-image takes 1–2 s there.
+// Both re-draw the page in JavaScript, so Phriend leaves out what can't be seen.
 // Loaded on demand with the report flow.
 
 import html2canvas from "html2canvas";
 import { toCanvas as html_to_canvas } from "html-to-image";
+import { page_font_css } from "./page_fonts";
 import { host_theme, page_background, sleep, storage_get, storage_set, with_timeout } from "./util";
 
-const HTML2CANVAS_TIMEOUT_MS = 3000; // then html-to-image
+const FIRST_ENGINE_TIMEOUT_MS = 3000; // then the other one
+const FONTS_TIMEOUT_MS = 1000; // then the system's font
 const CAPTURE_TIMEOUT_MS = 8000; // both engines together; then the flow goes on without one
-// Remembers per page type that html2canvas failed there, so the slow failure happens once.
+// Remembers per page type that the first engine failed there, so the slow failure happens once.
 // Only real errors count, not a slow run, and the memo expires: the page or the browser may
-// have changed since. v5: v4 memos were also written on timeouts, so they are ignored.
-const ENGINE_KEY_PREFIX = "phriend:engine:v5:";
+// have changed since. v6: the engine is part of the key, as Desk and the cockpits differ (#2621).
+const ENGINE_KEY_PREFIX = "phriend:engine:v6:";
 const ENGINE_MEMO_DAYS = 7;
 const DEBUG_KEY = "phriend:debug"; // localStorage.setItem("phriend:debug", 1) for html2canvas logs
 const KEEP_TAGS = new Set(["HEAD", "LINK", "STYLE", "META", "TITLE", "BASE"]);
@@ -31,6 +36,8 @@ function is_excluded(el) {
 	}
 	return (
 		el.id === "alert-container" ||
+		// the cockpits keep the chat's frame ready, hidden; its content would show up in the copy
+		(el.tagName === "IFRAME" && getComputedStyle(el).visibility === "hidden") ||
 		(el.classList && ["phriend-ignore", "sr-only", "visually-hidden"].some((c) => el.classList.contains(c))) ||
 		(el.getAttribute && el.getAttribute("role") === "status" && el.hasAttribute("aria-live"))
 	);
@@ -39,11 +46,9 @@ function is_excluded(el) {
 // Hidden pages (Frappe keeps every page you visited in the DOM), the icon sprite, and anything
 // outside the window: copying those was ~90% of the capture time.
 //
-// `before_too`: also skip what lies above or left of the window. Right for html2canvas, which
-// only leaves those out of the drawing. html-to-image removes what it skips from its copy of
-// the page, so the content below would move up into their place: it may only skip what comes
-// after the window.
-function is_off_screen(el, before_too) {
+// What lies above or left of the window has to stay: both engines remove what they skip from
+// their copy of the page, and the content below would move up into its place (#2621).
+function is_off_screen(el) {
 	if (!el.getBoundingClientRect || el === document.body || el === document.documentElement) return false;
 	if (KEEP_TAGS.has(el.tagName) || el.parentNode === document.head) return false; // the page's CSS
 	const r = el.getBoundingClientRect();
@@ -51,17 +56,11 @@ function is_off_screen(el, before_too) {
 		return el.tagName.toLowerCase() === "svg" || getComputedStyle(el).display === "none";
 	}
 	const after = r.top > window.innerHeight || r.left > window.innerWidth;
-	const before = r.bottom < 0 || r.right < 0;
-	const outside = after || (before_too && before);
-	return outside && !el.querySelector(".modal.show, .modal-backdrop, dialog[open]"); // may hold an open dialog
+	return after && !el.querySelector(".modal.show, .modal-backdrop, dialog[open]"); // may hold an open dialog
 }
 
 function skip(el) {
-	return is_excluded(el) || is_off_screen(el, true);
-}
-
-function skip_for_copy(el) {
-	return is_excluded(el) || is_off_screen(el, false);
+	return is_excluded(el) || is_off_screen(el);
 }
 
 function background() {
@@ -98,6 +97,10 @@ function place_top_layer() {
 		dialog.matches(":modal") ? { r: dialog.getBoundingClientRect(), dim: getComputedStyle(dialog, "::backdrop").backgroundColor } : null
 	);
 	return (copy) => {
+		// Behind an open dialog Desk stops the page from scrolling with "overflow: hidden" on the
+		// body. The browser applies that to the window; html2canvas cut the picture off where the
+		// body ends, and a scrolled page came out blank (#2621).
+		copy.body.style.setProperty("overflow", "visible", "important");
 		// html2canvas draws a wide, soft shadow as a grey band inside the report dialog
 		copy.querySelectorAll(".overlay > .panel[role=dialog]").forEach((panel) => (panel.style.boxShadow = "none"));
 		const box = full && copy.querySelector(`[${FULL}]`);
@@ -127,14 +130,17 @@ function place_top_layer() {
 //   1. decides what to leave out (only what comes after the window, see is_off_screen),
 //   2. pins sticky elements where the user sees them (in the copy nothing scrolls, so
 //      "sticky" would put them back at their place in the flow),
-//   3. shifts the content of every scrolled container by its scroll offset.
+//   3. shifts the content of every scrolled container by its scroll offset,
+//   4. gives what the browser keeps on top a place above the rest (see place_top_layer),
+//   5. notes the colours of placeholder texts, which the copy doesn't take along,
+//   6. keeps the content of frames out (see close_frames).
 // The live page is covered by the report flow meanwhile, and everything is put back after.
 function prepare_copy() {
 	const skipped = new Set();
 	const sticky = [];
 	const walk = (el) => {
 		for (const child of el.children) {
-			if (skip_for_copy(child)) {
+			if (skip(child)) {
 				skipped.add(child);
 				continue;
 			}
@@ -165,7 +171,7 @@ function prepare_copy() {
 	const inside = reports.flatMap((report) => [...report.querySelectorAll("*")]);
 	for (const el of [...document.body.querySelectorAll("*"), ...inside]) {
 		if ((el.scrollTop || el.scrollLeft) && !skipped.has(el)) {
-			for (const child of el.children) add(child, -el.scrollLeft, -el.scrollTop);
+			for (const child of boxes_in(el)) add(child, -el.scrollLeft, -el.scrollTop);
 		}
 	}
 	offsets.forEach(([x, y], el) => {
@@ -174,16 +180,87 @@ function prepare_copy() {
 		el.style.translate = `${tx + x}px ${ty + y}px`;
 	});
 
+	const lifted = lift_top_layer();
+	const hints = mark_placeholders(skipped);
+	const frames = close_frames();
+
 	let restored = false;
 	const restore = () => {
 		if (restored) return; // from the timeout and from html-to-image finishing late
 		restored = true;
+		lifted.restore();
+		hints.restore();
+		frames.restore();
 		changed.forEach(([el, position, translate]) => {
 			el.style.position = position;
 			el.style.translate = translate;
 		});
 	};
-	return { skipped, restore };
+	return { skipped, css: hints.css, restore };
+}
+
+// The same as place_top_layer, on the page itself: html-to-image offers no step between copying
+// and drawing. The browser ignores the z-index of what is on top, so the user sees no change.
+function lift_top_layer() {
+	const undo = [];
+	const style = (el, name, value) => {
+		const before = el.style[name];
+		el.style[name] = value;
+		undo.push(() => (el.style[name] = before));
+	};
+	const full = document.fullscreenElement;
+	if (full) {
+		style(full, "zIndex", "2147483644");
+		if (getComputedStyle(full).backgroundColor === "rgba(0, 0, 0, 0)") style(full, "backgroundColor", "#000");
+	}
+	document.querySelectorAll("dialog[open]").forEach((dialog) => {
+		if (!dialog.matches(":modal")) return;
+		const shade = document.createElement("div");
+		shade.style.cssText = `position:fixed;inset:0;z-index:2147483645;background:${getComputedStyle(dialog, "::backdrop").backgroundColor}`;
+		dialog.before(shade);
+		undo.push(() => shade.remove());
+		style(dialog, "zIndex", "2147483646");
+	});
+	return { restore: () => undo.reverse().forEach((step) => step()) };
+}
+
+// html-to-image copies what is inside a frame, too. Raven's chat alone takes it over 3 seconds, so
+// a frame stays an empty box, as with html2canvas; only our own apps (a cockpit inside Ophice) are
+// drawn. Without a readable document html-to-image copies just the frame.
+function close_frames() {
+	const closed = [...document.querySelectorAll("iframe")].filter((frame) => {
+		try {
+			return frame.contentDocument && !frame.contentDocument.getElementById("app");
+		} catch (e) {
+			return false; // another site's: html-to-image can't read it either
+		}
+	});
+	closed.forEach((frame) => Object.defineProperty(frame, "contentDocument", { value: null, configurable: true }));
+	return { restore: () => closed.forEach((frame) => delete frame.contentDocument) };
+}
+
+// Without its own colour an empty field's placeholder looks like text somebody typed.
+const HINT = "data-phriend-hint";
+
+function mark_placeholders(skipped) {
+	const colors = [];
+	const marked = [...document.querySelectorAll("input:placeholder-shown, textarea:placeholder-shown")].filter((el) => !skipped.has(el));
+	marked.forEach((el) => {
+		const { color, opacity } = getComputedStyle(el, "::placeholder");
+		// the copy sets the fill colour on every element, and that one wins over color
+		const rule = `color:${color};-webkit-text-fill-color:${color};opacity:${opacity}`;
+		if (!colors.includes(rule)) colors.push(rule);
+		el.setAttribute(HINT, colors.indexOf(rule));
+	});
+	return {
+		css: colors.map((rule, i) => `[${HINT}="${i}"]::placeholder{${rule}}`).join(""),
+		restore: () => marked.forEach((el) => el.removeAttribute(HINT)),
+	};
+}
+
+// The children that can be shifted: one with "display: contents" has no box, its children stand in.
+function boxes_in(el) {
+	return [...el.children].flatMap((child) => (getComputedStyle(child).display === "contents" ? boxes_in(child) : [child]));
 }
 
 function current_translate(el) {
@@ -196,12 +273,16 @@ function current_translate(el) {
 // `ms`: html-to-image can hang on an image that never loads. The page must not stay shifted,
 // so it gets its own deadline and the page is put back when it passes.
 async function render_html_to_image(ms) {
-	const { skipped, restore } = prepare_copy();
+	const deadline = performance.now() + ms;
+	const fonts = await with_timeout(page_font_css(), Math.min(FONTS_TIMEOUT_MS, ms)).catch(() => "");
+	const { skipped, css, restore } = prepare_copy();
 	const copy = html_to_canvas(document.body, {
 		width: window.innerWidth,
 		height: window.innerHeight,
 		pixelRatio: 1,
-		skipFonts: true, // embedding every web font is the slowest part
+		// only the fonts in use: embedding every web font is the slowest part. And no scrollbars:
+		// nothing is scrolled in the copy, so they would stand at the top.
+		fontEmbedCSS: `${fonts}${css}*{scrollbar-width:none!important}`,
 		backgroundColor: background(),
 		filter: (node) => !(node.nodeType === 1 && (skipped.has(node) || is_excluded(node))),
 		imagePlaceholder: BLANK_GIF,
@@ -212,31 +293,41 @@ async function render_html_to_image(ms) {
 	});
 	copy.finally(restore).catch(() => {});
 	try {
-		return await with_timeout(copy, ms);
+		return await with_timeout(copy, Math.max(0, deadline - performance.now()));
 	} finally {
 		restore();
 	}
 }
 
-function html2canvas_failed_here(memo) {
+function failed_here(memo) {
 	try {
 		const { at } = JSON.parse(storage_get(memo) || "null") || {};
 		return !!at && Date.now() - at < ENGINE_MEMO_DAYS * 86400000;
 	} catch (e) {
-		return false; // a broken value: try html2canvas again
+		return false; // a broken value: try the first engine again
 	}
 }
 
+const HTML2CANVAS = { name: "html2canvas", render: () => render_html2canvas() };
+const HTML_TO_IMAGE = { name: "html-to-image", render: (ms) => render_html_to_image(ms) };
+
+// The cockpits and our other Vue apps live in <div id="app">; Desk and the website have none.
+function engines() {
+	return document.getElementById("app") ? [HTML_TO_IMAGE, HTML2CANVAS] : [HTML2CANVAS, HTML_TO_IMAGE];
+}
+
 async function render(engine_key, deadline) {
-	const memo = `${ENGINE_KEY_PREFIX}${engine_key}`;
+	const [first, second] = engines();
+	const memo = `${ENGINE_KEY_PREFIX}${first.name}:${engine_key}`;
 	const left = () => Math.max(0, deadline - performance.now());
-	if (html2canvas_failed_here(memo)) return render_html_to_image(left());
+	const run = (engine, ms) => with_timeout(engine.render(ms), ms);
+	if (failed_here(memo)) return run(second, left());
 	try {
-		return await with_timeout(render_html2canvas(), Math.min(HTML2CANVAS_TIMEOUT_MS, left()));
+		return await run(first, Math.min(FIRST_ENGINE_TIMEOUT_MS, left()));
 	} catch (e) {
-		console.warn("Phriend: html2canvas failed, trying html-to-image", e);
+		console.warn(`Phriend: ${first.name} failed, trying ${second.name}`, e);
 		if (!(e && e.timed_out)) storage_set(memo, JSON.stringify({ at: Date.now() }));
-		return render_html_to_image(left());
+		return run(second, left());
 	}
 }
 
@@ -262,10 +353,13 @@ async function capture_now(engine_key) {
 	// "transition: all": the shifts in prepare_copy would animate, and the copy would catch
 	// them at the start. Both are switched off while we draw (Phriend's own Shadow DOM keeps
 	// its styles).
+	// html2canvas measures each font with a 1 x 1 image beside a text, right on the page. Tailwind
+	// makes images blocks, and every text came out too low (#2621).
 	const fix = document.createElement("style");
 	fix.textContent =
 		"input::before,input::after,textarea::before,textarea::after,select::before,select::after{content:none!important}" +
-		"*,*::before,*::after{transition:none!important}";
+		"*,*::before,*::after{transition:none!important}" +
+		'body>div>img[width="1"][height="1"][src^="data:image/gif"]{display:inline!important}';
 	document.head.appendChild(fix);
 	await sleep(30); // a timer, not requestAnimationFrame: that pauses in background tabs
 	const started = performance.now();
