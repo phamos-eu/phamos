@@ -5688,7 +5688,7 @@ Not shown to the customer: its GitLab project is not linked to this implementati
 Each chapter is worked through its GitLab milestones. Here you see how many of their issues are open and closed.,"Jedes Kapitel wird über seine GitLab-Meilensteine abgearbeitet. Hier sehen Sie, wie viele Issues darin offen und geschlossen sind."
 "A milestone belongs to one chapter. Its issues are opened, moved and closed in GitLab; this page only shows them.","Ein Meilenstein gehört zu einem Kapitel. Seine Issues werden in GitLab angelegt, verschoben und geschlossen; diese Seite zeigt sie nur an."
 "Milestones of the implementation's GitLab projects that no chapter lists are at the end, under ""Not in a chapter"".","Meilensteine aus den GitLab-Projekten der Implementierung, die in keinem Kapitel stehen, finden Sie am Ende unter „In keinem Kapitel“."
-Confidential in GitLab. The Implementation Cockpit neither shows nor counts these issues for customers.,In GitLab vertraulich. Das Implementation Cockpit zeigt und zählt diese Issues für Kunden nicht.
+Confidential in GitLab. The Implementation Cockpit counts these issues for customers too.,In GitLab vertraulich. Das Implementation Cockpit zählt diese Issues auch für Kunden mit.
 Order of chapters,Reihenfolge der Kapitel
 Order of milestones: {0},Reihenfolge der Meilensteine: {0}
 Order chapters,Kapitel ordnen

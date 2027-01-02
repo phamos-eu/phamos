@@ -11,8 +11,8 @@ The latest one that applies is the current order; nothing is stored on the chapt
 order applies at once and waits for the customer's confirmation; a customer proposes one, which
 applies when phamos agrees. A disputed order stays until phamos ranks again, like any dispute.
 
-Customers see neither Cancelled chapters nor milestones of GitLab projects that are not linked to the
-Implementation. They rank what they see; the rest keeps its place.
+Customers don't see milestones of GitLab projects that are not linked to the Implementation, nor
+chapters in CHAPTER_STATUSES_HIDDEN_FROM_CUSTOMERS. They rank what they see; the rest keeps its place.
 """
 
 import json
@@ -85,13 +85,13 @@ def seen_by_customer(implementation, target_doctype, target_name, names):
 	"""The part of `names` a customer sees, in the same order."""
 	from phamos.api.implementation_cockpit import CHAPTER_STATUSES_HIDDEN_FROM_CUSTOMERS
 
-	hidden_status = ["in", CHAPTER_STATUSES_HIDDEN_FROM_CUSTOMERS]
 	if target_doctype == "Implementation":
-		hidden = frappe.get_all(
-			"Implementation Chapter", filters={"name": ["in", names or [""]], "status": hidden_status}, pluck="name"
+		chapters = frappe.get_all(
+			"Implementation Chapter", filters={"name": ["in", names or [""]]}, fields=["name", "status"]
 		)
+		hidden = {c.name for c in chapters if c.status in CHAPTER_STATUSES_HIDDEN_FROM_CUSTOMERS}
 		return [name for name in names if name not in hidden]
-	if frappe.db.exists("Implementation Chapter", {"name": target_name, "status": hidden_status}):
+	if frappe.db.get_value("Implementation Chapter", target_name, "status") in CHAPTER_STATUSES_HIDDEN_FROM_CUSTOMERS:
 		return []
 	projects = frappe.get_all("GitLab Project", filters={"implementation": implementation}, pluck="name")
 	seen = frappe.get_all(

@@ -12,7 +12,7 @@ from phamos.phamos.doctype.implementation_change.test_implementation_change impo
 from phamos.phamos.doctype.stakeholder_meeting.test_stakeholder_meeting import make_implementation
 from phamos.tests.test_implementation_cockpit import _project, _timesheet
 from phamos.tests.test_implementation_cockpit_milestones import make_milestone, make_project, put_on
-from phamos.tests.test_implementation_cockpit_roadmap import bars, make_chapter
+from phamos.tests.test_implementation_cockpit_roadmap import bars, hide_cancelled_and_confidential, make_chapter
 
 
 class TestCockpitHours(FrappeTestCase):
@@ -105,6 +105,7 @@ class TestCockpitHours(FrappeTestCase):
 		chapter = bars(get_roadmap(self.implementation))[self.chapter]
 		self.assertEqual((chapter["estimate_to"], chapter["hours_spent"]), (None, 5))
 
+	@hide_cancelled_and_confidential
 	def test_customers_get_the_chapter_figures_but_not_the_split_by_milestone(self):
 		self.set_estimate(40, 60)
 		self.set_estimate(10, 20, milestone=True)

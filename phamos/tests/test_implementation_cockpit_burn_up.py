@@ -16,7 +16,7 @@ from phamos.phamos.doctype.implementation_chapter.burn_up import burn_up_points,
 from phamos.phamos.doctype.implementation_change.test_implementation_change import CUSTOMER_USER, _website_user
 from phamos.phamos.doctype.stakeholder_meeting.test_stakeholder_meeting import make_implementation
 from phamos.tests.test_implementation_cockpit_milestones import make_milestone, make_project, put_on
-from phamos.tests.test_implementation_cockpit_roadmap import make_chapter
+from phamos.tests.test_implementation_cockpit_roadmap import hide_cancelled_and_confidential, make_chapter
 
 
 def at(day, hour=10):
@@ -130,6 +130,7 @@ class TestCockpitBurnUp(FrappeTestCase):
 			}
 		).insert(ignore_permissions=True)
 
+	@hide_cancelled_and_confidential
 	def test_issues_opened_after_the_baseline_on_the_same_day_are_added(self):
 		now = _system_to_utc(now_datetime())
 		for _i in range(4):
@@ -169,6 +170,7 @@ class TestCockpitBurnUp(FrappeTestCase):
 		self.assertEqual(get_chapter_burn_up(self.implementation, added)["since"]["kind"], "planned")
 		self.assertEqual(get_chapter_burn_up(self.implementation, self.chapter)["since"]["kind"], "baseline")
 
+	@hide_cancelled_and_confidential
 	def test_who_sees_which_issues(self):
 		opened = datetime(2026, 1, 5, 23, 30)
 		self.issue(opened)

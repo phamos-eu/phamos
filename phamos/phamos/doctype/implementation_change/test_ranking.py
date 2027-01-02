@@ -22,7 +22,7 @@ from phamos.phamos.doctype.implementation_change.test_implementation_change impo
 )
 from phamos.phamos.doctype.stakeholder_meeting.test_stakeholder_meeting import make_implementation, make_meeting
 from phamos.tests.test_implementation_cockpit_milestones import make_milestone, make_project, put_on, titles
-from phamos.tests.test_implementation_cockpit_roadmap import make_chapter
+from phamos.tests.test_implementation_cockpit_roadmap import hide_cancelled_and_confidential, make_chapter
 
 
 class TestRanking(FrappeTestCase):
@@ -109,6 +109,7 @@ class TestRanking(FrappeTestCase):
 		self.rank(self.b, self.c, self.a, self.draft)
 		self.assertEqual(self.orders(status="Disputed"), [])
 
+	@hide_cancelled_and_confidential
 	def test_a_cancelled_chapter_leaves_the_orders_a_customer_sees(self):
 		self.rank(self.draft, self.a, self.b, self.c)
 		frappe.db.set_value("Implementation Chapter", self.draft, "status", "Cancelled")
