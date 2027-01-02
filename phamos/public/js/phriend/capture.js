@@ -84,15 +84,12 @@ const FULL = "data-phriend-full";
 
 function place_top_layer() {
 	const full = document.fullscreenElement;
-	if (full) {
-		full.setAttribute(FULL, ""); // found again in the copy, which is made before onclone runs
-		setTimeout(() => full.removeAttribute(FULL), HTML2CANVAS_TIMEOUT_MS);
-	}
+	if (full) full.setAttribute(FULL, ""); // found again in the copy; taken away in capture
 	const places = [...document.querySelectorAll("dialog[open]")].map((dialog) =>
 		dialog.matches(":modal") ? { r: dialog.getBoundingClientRect(), dim: getComputedStyle(dialog, "::backdrop").backgroundColor } : null
 	);
 	return (copy) => {
-		const box = copy.querySelector(`[${FULL}]`);
+		const box = full && copy.querySelector(`[${FULL}]`);
 		if (box) {
 			if (getComputedStyle(full).backgroundColor === "rgba(0, 0, 0, 0)") box.style.background = "#000";
 			Object.assign(box.style, {
@@ -252,6 +249,7 @@ export async function capture(engine_key) {
 		return { canvas, ms: Math.round(performance.now() - started) };
 	} finally {
 		fix.remove();
+		document.querySelectorAll(`[${FULL}]`).forEach((el) => el.removeAttribute(FULL));
 	}
 }
 
