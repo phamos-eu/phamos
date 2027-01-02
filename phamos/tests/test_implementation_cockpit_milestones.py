@@ -98,30 +98,35 @@ class TestCockpitMilestones(FrappeTestCase):
 		self.assertEqual([row["name"] for row in data["others"]], [loose])
 		self.assertEqual([p["name"] for p in data["projects"]], [self.project])
 
-	def test_customers_see_agreed_chapters_linked_projects_and_no_confidential_issues(self):
+	def test_customers_see_drafts_linked_projects_and_no_confidential_or_cancelled_work(self):
 		elsewhere = make_project()
 		agreed_one = make_milestone(self.project, "Agreed one")
 		internal_app = make_milestone(elsewhere, "Internal app")
 		draft_one = make_milestone(self.project, "Draft one")
+		gone_one = make_milestone(self.project, "Gone one")
 		make_milestone(self.project, "Loose")
 		agreed = make_chapter(self.implementation, "Agreed", "2026-01-01", "2026-03-01")
 		draft = make_chapter(self.implementation, "Draft", "2026-03-02", "2026-04-01", plan=False)
 		put_on(agreed, agreed_one, internal_app)
+		cancelled = make_chapter(self.implementation, "Gone", "2026-04-02", "2026-05-01", plan=False)
 		put_on(draft, draft_one)
+		put_on(cancelled, gone_one)
+		frappe.db.set_value("Implementation Chapter", cancelled, "status", "Cancelled")
 		make_issue(self.project, agreed_one)
 		make_issue(self.project, agreed_one, confidential=1)
 
 		staff = get_milestones(self.implementation)
-		self.assertEqual(titles(staff["chapters"]), ["Agreed", "Draft"])
+		self.assertEqual(titles(staff["chapters"]), ["Agreed", "Draft", "Gone"])
 		rows = staff["chapters"][0]["milestones"]
 		self.assertEqual([(r["title"], r["open"], r["hidden_from_customer"]) for r in rows], [("Agreed one", 2, False), ("Internal app", 0, True)])
 
 		frappe.set_user(CUSTOMER_USER)
 		customer = get_milestones(self.implementation)
-		self.assertEqual(titles(customer["chapters"]), ["Agreed"])
+		self.assertEqual([(c["title"], c["status"]) for c in customer["chapters"]], [("Agreed", "Planned"), ("Draft", "Draft")])
+		self.assertEqual(titles(customer["chapters"][1]["milestones"]), ["Draft one"])
 		rows = customer["chapters"][0]["milestones"]
 		self.assertEqual([(r["title"], r["open"]) for r in rows], [("Agreed one", 1)])
-		# the milestone of the Draft chapter does not turn up as "not in a chapter" either
+		# the milestone of the Cancelled chapter does not turn up as "not in a chapter" either
 		self.assertEqual(titles(customer["others"]), ["Loose"])
 		self.assertEqual([p["name"] for p in customer["projects"]], [self.project])
 

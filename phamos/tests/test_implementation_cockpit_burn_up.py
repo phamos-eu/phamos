@@ -146,8 +146,13 @@ class TestCockpitBurnUp(FrappeTestCase):
 		self.assertEqual((since["kind"], since["before"], since["added"], since["moved_out"]), ("baseline", 4, 3, 1))
 		self.assertEqual(since["moved_to"], [{"chapter": "Phase 2", "issues": 1}])
 
-		# the later chapter is a draft: the customer learns that an issue left, not where it went
+		# the later chapter is a Draft, which the customer sees
 		frappe.set_user(CUSTOMER_USER)
+		self.assertEqual(get_chapter_burn_up(self.implementation, self.chapter)["since"]["moved_to"], since["moved_to"])
+		self.assertIsNone(get_chapter_burn_up(self.implementation, self.later)["since"])
+
+		# once it is cancelled, the customer learns that an issue left, not where it went
+		frappe.db.set_value("Implementation Chapter", self.later, "status", "Cancelled")
 		since = get_chapter_burn_up(self.implementation, self.chapter)["since"]
 		self.assertEqual(since["moved_to"], [{"chapter": None, "issues": 1}])
 		self.assertRaises(frappe.PermissionError, get_chapter_burn_up, self.implementation, self.later)

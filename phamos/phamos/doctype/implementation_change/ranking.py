@@ -11,7 +11,7 @@ The latest one that applies is the current order; nothing is stored on the chapt
 order applies at once and waits for the customer's confirmation; a customer proposes one, which
 applies when phamos agrees. A disputed order stays until phamos ranks again, like any dispute.
 
-Customers see neither Draft chapters nor milestones of GitLab projects that are not linked to the
+Customers see neither Cancelled chapters nor milestones of GitLab projects that are not linked to the
 Implementation. They rank what they see; the rest keeps its place.
 """
 

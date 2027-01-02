@@ -1066,7 +1066,8 @@ def get_wbs(implementation):
 
 
 # Roadmap (#1694, data #2033): modules in their depth levels over time.
-CHAPTER_STATUSES_HIDDEN_FROM_CUSTOMERS = ("Draft", "Cancelled")
+# Customers see Draft chapters, marked as such: both sides plan them together.
+CHAPTER_STATUSES_HIDDEN_FROM_CUSTOMERS = ("Cancelled",)
 # Draft chapters are not agreed yet and Cancelled ones won't happen: neither decides the end date.
 CHAPTER_STATUSES_ON_CRITICAL_PATH = ("Planned", "In Progress", "Blocked")
 ROADMAP_CHAPTER_FIELDS = (
@@ -1174,7 +1175,7 @@ def _finished_dates(features):
 def _roadmap_markers(implementation, features_by_name, visible_chapters):
 	"""GitLab milestones with a due date and the releases still planned, as dated markers.
 
-	A release tied to a chapter the viewer doesn't see (a Draft one, for customers) stays hidden
+	A release tied to a chapter the viewer doesn't see (a Cancelled one, for customers) stays hidden
 	with it.
 	"""
 	projects = frappe.get_all("GitLab Project", filters={"implementation": implementation}, pluck="name")
@@ -1251,7 +1252,7 @@ def get_roadmap(implementation):
 	"""Everything the Roadmap draws: one row per module with its chapters as level-step bars,
 	features as events, chapter dependencies, the critical path, markers and the baseline.
 
-	Customers get the same picture without Draft and Cancelled chapters (#1694 decision 12).
+	Customers get the same picture without Cancelled chapters.
 	The critical path runs through the agreed chapters only, for staff and customers alike, so
 	both see the same slack.
 	"""
@@ -1348,7 +1349,7 @@ def get_roadmap(implementation):
 	module_of_chapter = {i.implementation_chapter: i.module for i in items if i.implementation_chapter and i.module}
 	rows = {}
 	for item in items:
-		# a row whose chapter the viewer doesn't see (Draft, for customers) would show up empty
+		# a row whose chapter the viewer doesn't see (Cancelled, for customers) would show up empty
 		# and give the chapter away
 		if item.module and (not item.implementation_chapter or item.implementation_chapter in chapter_names):
 			rows.setdefault(item.module, {"module": item.module, "label": item.module, "bars": [], "events": []})
@@ -1364,7 +1365,7 @@ def get_roadmap(implementation):
 		if item.module and not item.implementation_chapter:
 			# A module row without a chapter is planned on the Modules table only: a bar from its
 			# own dates and levels, outside the critical path. (A row with a chapter never shows its
-			# own dates: the chapter is the plan, and a hidden Draft chapter must stay hidden.)
+			# own dates: the chapter is the plan, and a hidden chapter must stay hidden.)
 			rows[item.module]["bars"].append(
 				{
 					"name": f"item:{item.name}",
@@ -1393,7 +1394,7 @@ def get_roadmap(implementation):
 		target["events"].extend(feature_events(feature))
 	modules = list(rows.values())
 
-	# All links between the chapters shown, Draft ones included for staff; critical_path() only
+	# All links between the chapters shown, Draft ones included; critical_path() only
 	# saw the agreed chapters, so its own list is not enough here.
 	by_name = {c.name: c for c in chapters}
 	dependencies = [
@@ -1510,7 +1511,7 @@ def get_milestones(implementation):
 	milestones of its GitLab projects that no chapter lists. Open chapters and milestones come in
 	the order both sides last set (#2552).
 
-	Customers get neither Draft nor Cancelled chapters, nor the milestones on them, and only
+	Customers get neither Cancelled chapters nor the milestones on them, and only
 	milestones of GitLab projects linked to this Implementation: a chapter may list a milestone of
 	any project, such as one of phamos' own apps, which the customer may not know about.
 

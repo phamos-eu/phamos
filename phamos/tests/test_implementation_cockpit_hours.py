@@ -116,19 +116,17 @@ class TestCockpitHours(FrappeTestCase):
 		row = staff["milestones"][0]
 		self.assertEqual((row["estimate_from"], row["estimate_to"], row["hours_spent"]), (10, 20, 2))
 
-		# a Draft chapter is not shown to the customer; its hours are no chapter's for them
-		frappe.set_user(CUSTOMER_USER)
-		data = get_milestones(self.implementation)
-		self.assertEqual((data["chapters"], data["hours"]), ([], {"total": 2, "not_attributable": 2}))
-
-		frappe.set_user("Administrator")
-		from phamos.phamos.doctype.implementation_chapter.implementation_chapter import set_as_planned
-
-		set_as_planned(self.chapter)
+		# on a Draft chapter too
 		frappe.set_user(CUSTOMER_USER)
 		seen = get_milestones(self.implementation)["chapters"][0]
+		self.assertEqual(seen["status"], "Draft")
 		self.assertEqual((seen["estimate_from"], seen["estimate_to"], seen["hours_spent"]), (40, 60, 2))
 		self.assertFalse({"estimate_from", "estimate_to", "hours_spent"} & set(seen["milestones"][0]))
+
+		# a Cancelled chapter is not shown to the customer; its hours are no chapter's for them
+		frappe.db.set_value("Implementation Chapter", self.chapter, "status", "Cancelled")
+		data = get_milestones(self.implementation)
+		self.assertEqual((data["chapters"], data["hours"]), ([], {"total": 2, "not_attributable": 2}))
 
 	def test_an_agreed_estimate_changes_by_proposal_only(self):
 		self.set_estimate(40, 60)

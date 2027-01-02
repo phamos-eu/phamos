@@ -78,7 +78,7 @@ class TestCockpitRoadmap(FrappeTestCase):
 		frappe.set_user(CUSTOMER_USER)
 		self.assertEqual(bars(get_roadmap(self.implementation)), {})
 
-	def test_customers_get_no_draft_or_cancelled_chapters_and_both_sides_propose(self):
+	def test_customers_get_drafts_but_no_cancelled_chapters_and_both_sides_propose(self):
 		agreed = make_chapter(self.implementation, "Agreed", "2026-01-01", "2026-01-10", self.warehouse)
 		draft = make_chapter(self.implementation, "Draft", "2026-01-11", "2026-01-20", self.warehouse, [agreed], plan=False)
 		cancelled = make_chapter(self.implementation, "Gone", "2026-02-01", "2026-02-10", self.warehouse, plan=False)
@@ -89,34 +89,37 @@ class TestCockpitRoadmap(FrappeTestCase):
 		self.assertEqual(staff["dependencies"], [{"from": agreed, "to": draft, "conflict": False}])
 		self.assertTrue(staff["can_propose"])
 
-		frappe.get_doc(
-			{
-				"doctype": "Implementation Release",
-				"title": "R draft",
-				"implementation": self.implementation,
-				"chapter": draft,
-				"target_date": "2026-01-25",
-			}
-		).insert(ignore_permissions=True)
-		self.assertIn("R draft", [m["title"] for m in get_roadmap(self.implementation)["markers"]])
+		for title, chapter in (("R draft", draft), ("R gone", cancelled)):
+			frappe.get_doc(
+				{
+					"doctype": "Implementation Release",
+					"title": title,
+					"implementation": self.implementation,
+					"chapter": chapter,
+					"target_date": "2026-01-25",
+				}
+			).insert(ignore_permissions=True)
+		self.assertEqual({m["title"] for m in get_roadmap(self.implementation)["markers"]}, {"R draft", "R gone"})
 
 		frappe.set_user(CUSTOMER_USER)
 		customer = get_roadmap(self.implementation)
-		self.assertEqual(set(bars(customer)), {agreed})
-		self.assertEqual(customer["dependencies"], [])
+		self.assertEqual(set(bars(customer)), {agreed, draft})
+		self.assertEqual(bars(customer)[draft]["status"], "Draft")
+		self.assertEqual(customer["dependencies"], staff["dependencies"])
 		# both sides propose plan changes in the cockpit (#2219 decision 2)
 		self.assertTrue(customer["can_propose"])
-		# a release planned against a Draft chapter stays hidden with it
-		self.assertEqual(customer["markers"], [])
+		# a release planned against a hidden chapter stays hidden with it
+		self.assertEqual([m["title"] for m in customer["markers"]], ["R draft"])
 
-	def test_a_module_with_only_a_draft_chapter_has_no_row_for_customers(self):
+	def test_a_module_with_only_a_cancelled_chapter_has_no_row_for_customers(self):
 		# Saving the chapter adds its row to the Implementation's Modules table; someone sets the
 		# module there in Desk. For customers that row must not show up as an empty module row,
-		# which would give the Draft chapter away.
+		# which would give the hidden chapter away.
 		make_chapter(self.implementation, "Agreed", "2026-01-01", "2026-01-10", self.warehouse)
 		secret = make_chapter(self.implementation, "Secret", "2026-01-11", "2026-01-20", plan=False)
 		row = frappe.db.get_value("Implementation Item", {"parent": self.implementation, "implementation_chapter": secret})
 		frappe.db.set_value("Implementation Item", row, "module", self.sales)
+		frappe.db.set_value("Implementation Chapter", secret, "status", "Cancelled")
 		self.assertIn(self.sales, [row["module"] for row in get_roadmap(self.implementation)["modules"]])
 		frappe.set_user(CUSTOMER_USER)
 		self.assertEqual([row["module"] for row in get_roadmap(self.implementation)["modules"]], [self.warehouse])
@@ -130,7 +133,7 @@ class TestCockpitRoadmap(FrappeTestCase):
 		self.assertEqual((data[first]["critical"], data[first]["slack_days"]), (True, 0))
 		self.assertEqual((data[second]["critical"], data[second]["slack_days"]), (True, 0))
 		self.assertEqual((data[side]["critical"], data[side]["slack_days"]), (False, 15))
-		# a Draft chapter is drawn for staff, but doesn't move the end date
+		# a Draft chapter is drawn, but doesn't move the end date
 		self.assertIsNone(data[draft]["critical"])
 		self.assertEqual((data[first]["current_level"], data[first]["target_level"]), (2, 4))
 
