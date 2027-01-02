@@ -253,6 +253,12 @@ unit_tests_1:
       phamos.tests.test_ophice_pile
       phamos.tests.test_ophice_map_search
       phamos.tests.test_personal_receipts
+      phamos.tests.test_configurator_submit
+      phamos.tests.test_configurator_answers
+      phamos.tests.test_configurator_steps
+      phamos.tests.test_configurator_funnel
+      phamos.tests.test_configurator_web
+      phamos.tests.test_configurator_staff
 
 unit_tests_2:
   extends: .unit_tests
