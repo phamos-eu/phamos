@@ -5,17 +5,24 @@
 	<div>
 		<div v-for="line in lines" :key="line.key" class="ms-row ms-line" :class="{ 'ms-chapter': line.isHead, 'ms-open': openKey === line.key }">
 			<div class="ms-name">
-				<span v-if="line.place" class="tabular-nums text-ink-gray-5">{{ line.place }}.</span>
-				<component
-					:is="line.target ? 'button' : 'span'"
-					class="text-left text-ink-gray-9"
-					:class="{ 'ms-button': line.target, 'font-semibold': line.isHead }"
-					v-bind="line.target ? { type: 'button', 'aria-expanded': openKey === line.key, 'aria-controls': panelId, 'data-line': line.key } : {}"
-					@click="line.target && $emit('toggle', line.key, $event.currentTarget)"
-					@keydown.down.prevent="move(line, 1)"
-					@keydown.up.prevent="move(line, -1)"
-					>{{ line.title }}</component
-				>
+				<span class="flex min-w-0 gap-2">
+					<span v-if="line.place" class="tabular-nums text-ink-gray-5">{{ line.place }}.</span>
+					<button
+						v-if="line.target"
+						type="button"
+						class="ms-button text-left text-ink-gray-9"
+						:class="{ 'font-semibold': line.isHead }"
+						:aria-expanded="openKey === line.key"
+						:aria-controls="panelId"
+						:data-line="line.key"
+						@click="$emit('toggle', line.key, $event.currentTarget)"
+						@keydown.down.prevent="move(line, 1)"
+						@keydown.up.prevent="move(line, -1)"
+					>
+						{{ line.title }}
+					</button>
+					<span v-else class="font-semibold text-ink-gray-9">{{ line.title }}</span>
+				</span>
 				<slot v-if="line.isHead" name="head" />
 				<span v-if="!line.isHead && line.state === 'closed'" class="ms-tag">{{ __("Closed") }}</span>
 				<span v-if="isInternal && line.hidden_from_customer" class="ms-tag relative z-10" :title="__('Not shown to the customer: its GitLab project is not linked to this implementation.')">{{ __("Internal") }}</span>
@@ -135,6 +142,9 @@ function dates({ start, end }) {
 	padding: 0.4rem 1rem;
 	font-size: 0.875rem;
 }
+.ms-row.ms-titles {
+	font-size: 0.75rem;
+}
 .ms-line {
 	position: relative;
 	min-height: 2.6rem;
@@ -208,6 +218,7 @@ function dates({ start, end }) {
 	}
 	.ms-dates {
 		order: 3;
+		white-space: normal;
 	}
 	.ms-curve {
 		order: 4;
@@ -221,6 +232,18 @@ function dates({ start, end }) {
 	}
 	.ms-hours:empty {
 		display: none;
+	}
+}
+/* a phone with the sidebar open */
+@container (max-width: 15rem) {
+	.ms-row {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.ms-closed {
+		text-align: left;
+	}
+	.ms-line:not(.ms-chapter) :is(.ms-closed, .ms-curve) {
+		padding-left: 1rem;
 	}
 }
 </style>
