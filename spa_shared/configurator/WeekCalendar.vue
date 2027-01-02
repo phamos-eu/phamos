@@ -19,13 +19,13 @@
 				<button
 					v-for="week in month.weeks"
 					:key="week.monday"
-					:ref="(el) => (buttons[`${month.year}-${month.month}:${week.monday}`] = el)"
+					:ref="(el) => (buttons[week.monday] = el)"
 					type="button"
 					class="grid grid-cols-[2rem_repeat(7,minmax(0,1fr))_3.25rem] items-center rounded px-1 py-1 text-center text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-4"
 					:class="rowClass(week)"
 					:style="rowStyle(week.monday)"
 					:disabled="isPastWeek(week.monday, today)"
-					:tabindex="week.monday === tabStop && isFirstShown(month, week) ? 0 : -1"
+					:tabindex="week.monday === tabStop ? 0 : -1"
 					:aria-pressed="chosen.has(week.monday)"
 					:title="(chosen.get(week.monday) || []).map((d) => d.label).join(', ')"
 					:aria-label="weekLabel(week)"
@@ -34,7 +34,7 @@
 					@keydown="onKey($event, week.monday)"
 				>
 					<span class="text-left text-xs" :class="chosen.has(week.monday) ? 'opacity-80' : 'text-ink-gray-5'">{{ week.week }}</span>
-					<span v-for="day in week.days" :key="day.iso" class="relative" :class="day.inMonth ? '' : 'opacity-40'">
+					<span v-for="day in week.days" :key="day.iso" class="relative" :class="day.inMonth ? '' : 'opacity-60'">
 						{{ day.day }}
 						<span v-if="marked.has(day.iso)" class="absolute -bottom-0.5 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-surface-gray-7" />
 					</span>
@@ -202,14 +202,8 @@ const tabStop = computed(() => {
 	return shown.find((monday) => !isPastWeek(monday, props.today)) || ""
 })
 
-/** A week that spans two months has a row in both; the first one shown is the one that takes the focus. */
-function isFirstShown(month, week) {
-	return visibleMonths.value.find((m) => m.weeks.some((w) => w.monday === week.monday)) === month
-}
-
 function focusWeek(monday) {
-	const month = visibleMonths.value.find((m) => m.weeks.some((w) => w.monday === monday))
-	if (month) buttons[`${month.year}-${month.month}:${monday}`]?.focus()
+	buttons[monday]?.focus()
 }
 
 function onKey(event, monday) {

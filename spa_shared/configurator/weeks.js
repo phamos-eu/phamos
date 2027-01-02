@@ -62,7 +62,8 @@ export function isPastWeek(monday, today = new Date()) {
 
 /**
  * The months the calendar shows, from the month of `today` on: [{year, month, weeks}], each week
- * {monday, week, days: [{iso, day, inMonth}]}. A week that spans two months appears in both.
+ * {monday, week, days: [{iso, day, inMonth}]}. Every week appears once, in the month of its Monday, so that a
+ * chosen week is one row and not two (#2615). Only the very first month begins with the week its 1st lies in.
  */
 export function calendarMonths(today = new Date(), count = 19) {
 	const months = []
@@ -70,7 +71,8 @@ export function calendarMonths(today = new Date(), count = 19) {
 		const first = new Date(today.getFullYear(), today.getMonth() + i, 1)
 		const last = new Date(first.getFullYear(), first.getMonth() + 1, 0)
 		const weeks = []
-		for (let monday = mondayOf(first); monday <= last; monday = addDays(monday, 7)) {
+		const from = mondayOf(first)
+		for (let monday = i > 0 && from < first ? addDays(from, 7) : from; monday <= last; monday = addDays(monday, 7)) {
 			const days = []
 			for (let d = 0; d < 7; d++) {
 				const day = addDays(monday, d)

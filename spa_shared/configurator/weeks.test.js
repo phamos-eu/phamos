@@ -35,7 +35,12 @@ describe("weeks (#2379)", () => {
 		expect(months[0]).toMatchObject({ year: 2026, month: 11 })
 		expect(months[0].weeks[0].monday).toBe("2026-11-30")
 		expect(months[0].weeks.at(-1).monday).toBe("2026-12-28")
-		expect(months[1].weeks[0].monday).toBe("2026-12-28") // that week spans both months
+		// that week spans both months and is only in the month of its Monday
+		expect(months[1].weeks[0].monday).toBe("2027-01-04")
+		const mondays = months.flatMap((m) => m.weeks.map((w) => w.monday))
+		expect(new Set(mondays).size).toBe(mondays.length)
+		// no week is missing in between
+		mondays.slice(1).forEach((monday, i) => expect(weeksBetween(mondays[i], monday)).toBe(1))
 		expect(months.at(-1)).toMatchObject({ year: 2028, month: 5 })
 	})
 
