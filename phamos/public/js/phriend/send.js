@@ -1,10 +1,11 @@
 // Sends a report in the background: the flow is already closed, the ball reports back.
-// One report at a time is "unsent": while it is being sent, or after it failed, clicking the
-// ball reopens it instead of starting a new one (index.js). Its text stays in sessionStorage
-// until it is sent or discarded, so a reload loses no words; its screenshot stays in memory.
+// Several can be on their way or have failed (#2617); a click on the ball always starts a new one.
+// A failed one waits in the bubble and in the menu (index.js). Its text stays in sessionStorage
+// until it is sent or discarded (drafts.js); its screenshot stays in memory.
 
 import { RequestError, call } from "./request";
-import { DRAFT_KEY, escape_html, storage_set } from "./util";
+import { drop_draft, keep_draft } from "./drafts";
+import { escape_html } from "./util";
 
 const METHOD = "phamos.phriend.api.create_report";
 const TEST_METHOD = "phamos.phriend.api.add_test_evidence"; // a test result: a comment on a GitLab issue
@@ -12,22 +13,23 @@ const TEST_METHOD = "phamos.phriend.api.add_test_evidence"; // a test result: a 
 export class Sender {
 	constructor(phriend) {
 		this.phriend = phriend;
-		this.sending = null; // the report on its way
-		this.failed = null; // { report, error }
-		window.addEventListener("online", () => this.failed && this.failed.error.kind === "offline" && this.retry());
+		this.sending = new Set(); // the reports on their way
+		this.failed = []; // { report, error }, the oldest first
+		window.addEventListener("online", () =>
+			this.failed.filter(({ error }) => error.kind === "offline").forEach((entry) => this.retry(entry))
+		);
 	}
 
 	busy() {
-		return !!(this.sending || this.failed);
+		return Boolean(this.sending.size || this.failed.length);
 	}
 
 	// report: { draft: {title, comment, report_type, priority}, args: () => Promise<args>, canvas }
 	async send(report) {
 		const { ball, host, __ } = this.phriend;
-		storage_set(DRAFT_KEY, JSON.stringify({ ...report.draft, user: host.user }), "session");
-		this.failed = null;
-		this.sending = report;
-		ball.set_pending(true);
+		keep_draft(report.draft, host.user);
+		this.sending.add(report);
+		this.phriend.sync_pending();
 		ball.set_busy(true);
 		ball.say(escape_html(report.test ? __("Posting to GitLab…") : __("Sending…")), 0, "fingers_crossed");
 		try {
@@ -35,9 +37,9 @@ export class Sender {
 			const result = await call(report.test ? TEST_METHOD : METHOD, args, host.csrf_token());
 			const ok = result && (report.test ? result.web_url : result.name);
 			if (!ok) throw new RequestError("server", __("unexpected answer from the server"));
-			this.sending = null;
-			storage_set(DRAFT_KEY, null, "session");
-			ball.set_pending(false);
+			this.sending.delete(report);
+			drop_draft(report.id, host.user);
+			this.phriend.sync_pending();
 			ball.hop();
 			if (report.test) {
 				const status = result.status
@@ -69,37 +71,49 @@ export class Sender {
 		} catch (error) {
 			const e = error instanceof RequestError ? error : new RequestError("server", error && error.message);
 			console.warn("Phriend: sending failed", error);
-			this.sending = null;
-			this.failed = { report, error: e };
-			// a closed flow may have cleared it
-			storage_set(DRAFT_KEY, JSON.stringify({ ...report.draft, user: this.phriend.host.user }), "session");
-			ball.set_pending(true);
-			this.show_failure(e);
+			this.sending.delete(report);
+			const entry = { report, error: e };
+			this.failed.push(entry);
+			this.phriend.sync_pending();
+			this.show_failure(entry);
 		} finally {
-			ball.set_busy(false);
+			ball.set_busy(this.sending.size > 0);
 		}
 	}
 
 	// Give up on a report that can't go out (e.g. not allowed): forget it and its draft.
-	discard() {
-		this.failed = null;
-		storage_set(DRAFT_KEY, null, "session");
-		this.phriend.ball.set_pending(false);
+	discard(entry) {
+		this.take(entry);
+		drop_draft(entry.report.id, this.phriend.host.user);
+		this.phriend.sync_pending();
 		this.phriend.ball.hide_bubble();
 	}
 
-	retry() {
-		if (this.failed && !this.sending) this.send(this.failed.report);
+	// Out of the failed ones: it is sent again, edited or dropped. False: it wasn't there any more.
+	take(entry) {
+		const i = this.failed.indexOf(entry);
+		if (i >= 0) this.failed.splice(i, 1);
+		return i >= 0;
 	}
 
-	// Reopen the failed report in the flow, with its text and its original screenshot.
-	edit() {
-		if (!this.failed || this.phriend.open) return;
-		this.phriend.ball.hide_bubble();
-		this.phriend.report();
+	retry(entry) {
+		if (this.take(entry)) this.send(entry.report);
 	}
 
-	show_failure(error) {
+	// Reopen the failed report in the flow, with its text, its own screenshot and images.
+	edit(entry) {
+		if (!this.failed.includes(entry)) return;
+		const { draft, canvas, images } = entry.report;
+		this.phriend.report({ ...draft, canvas, images, from_failed: entry });
+	}
+
+	// The oldest failed report again, after the bubble had other things to say
+	remind() {
+		if (this.failed.length && !this.sending.size) this.show_failure(this.failed[0]);
+	}
+
+	show_failure(entry) {
+		const { error } = entry;
 		const { ball, __ } = this.phriend;
 		const kept = escape_html(__("Your report is kept."));
 		const link = (attr, text) => `<button type="button" class="link" ${attr}>${escape_html(text)}</button>`;
@@ -123,9 +137,9 @@ export class Sender {
 			const el = bubble.querySelector(selector);
 			if (el) el.addEventListener("click", callback);
 		};
-		on("[data-retry]", () => this.retry());
-		on("[data-edit]", () => this.edit());
+		on("[data-retry]", () => this.retry(entry));
+		on("[data-edit]", () => this.edit(entry));
 		on("[data-reload]", () => window.location.reload());
-		on("[data-discard-report]", () => this.discard());
+		on("[data-discard-report]", () => this.discard(entry));
 	}
 }

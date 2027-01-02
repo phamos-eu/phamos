@@ -34,6 +34,7 @@ import { rating_item } from "./rating";
 import { TabBridge } from "./tab_bridge";
 import { Voice } from "./voice";
 import { format, matches, parse } from "./shortcut";
+import { read_drafts } from "./drafts";
 import { DRAFT_KEY, browser_name, escape_html, storage_get, storage_set } from "./util";
 
 export { DRAFT_KEY };
@@ -41,6 +42,7 @@ const GREETED_KEY = "phriend:greeted";
 const NUDGE_DELAY = 4000; // after the page (or the tab) shows
 const NUDGE_CHECK = 30 * 60 * 1000; // Desk tabs stay open all day
 const NUDGE_MS = 8000;
+const DOUBLE_CLICK_MS = 600; // a second click this soon is the same one, not a report about the report
 const DEBUG_KEY = "phriend:debug"; // localStorage.setItem("phriend:debug", 1): window.phriend.react() and demo()
 const DEMO_STEP = 1800;
 
@@ -52,7 +54,8 @@ class Phriend {
 	constructor(host) {
 		this.host = host;
 		this.__ = host.__;
-		this.open = false;
+		this.flows = []; // the open reports, the one on top last (#2617)
+		this.opening = false; // a report is about to open
 		this.log = new ErrorLog(); // start recording errors as early as possible
 		this.log.on_failed_request((item) => this.on_failed_request(item));
 		this.recording = false; // the flow is taking a new shortcut: keys are for it
@@ -75,12 +78,69 @@ class Phriend {
 		setTimeout(() => this.tabs.post({ type: "report-who" }), 1500);
 	}
 
+	// ---- the open reports (#2617): a report about Phriend's own dialog lies on top of it
+
+	get open() {
+		return this.opening || this.flows.length > 0;
+	}
+
+	// The one the user works in: the topmost that isn't minimized
+	active_flow() {
+		return this.flows.filter((flow) => !flow.bar).pop() || null;
+	}
+
+	visible_layers() {
+		return this.flows.filter((flow) => !flow.bar).map((flow) => flow.layer);
+	}
+
+	add_flow(flow) {
+		this.flows.push(flow);
+		this.sync_flows();
+	}
+
+	remove_flow(flow) {
+		this.flows = this.flows.filter((f) => f !== flow);
+		this.sync_flows();
+		if (!this.open && this.sender && !this.ball.bubble_showing()) this.sender.remind();
+	}
+
+	bring_to_top(flow) {
+		if (this.flows[this.flows.length - 1] !== flow) {
+			this.flows = [...this.flows.filter((f) => f !== flow), flow];
+			this.ball.layer.appendChild(flow.layer);
+		}
+		this.sync_flows();
+	}
+
+	sync_flows() {
+		const active = this.active_flow();
+		for (const flow of this.flows) flow.layer.inert = flow !== active;
+		this.ball.park(active ? active.el.panel : null);
+	}
+
+	// The dot on the ball: a report is being sent or didn't go out
+	sync_pending() {
+		this.ball.set_pending(Boolean(this.sender && this.sender.busy()) || this.saved_drafts().length > 0);
+	}
+
+	// Reports that didn't go out, to open again: [{ title, open }]
+	unsent() {
+		const { failed = [], sending = [] } = this.sender || {};
+		const here = new Set([...[...failed, ...[...sending].map((report) => ({ report }))].map(({ report }) => report.id), ...this.flows.map((flow) => flow.id)]);
+		return [
+			...failed.map((entry) => ({ title: entry.report.draft.title, open: () => this.sender.edit(entry) })),
+			...this.saved_drafts()
+				.filter(({ id }) => !here.has(id))
+				.map((draft) => ({ title: draft.title, open: () => this.report(draft) })),
+		];
+	}
+
 	// This page's screenshot as a data URL, for the floating bar of a report in another tab
 	async capture_for_other_tab() {
 		const flow = await this.load_flow();
 		const page = this.host.page_context() || {};
 		const key = page.ref_doctype || String(page.route || "").split("/")[0] || "page";
-		return flow.capture_page(key);
+		return flow.capture_page(key, this.visible_layers());
 	}
 
 	// ---- leave me in peace (#2010)
@@ -116,9 +176,12 @@ class Phriend {
 		const size = this.ball.is_resized()
 			? [{ label: __("Normal size"), action: () => this.ball.reset_size() }]
 			: [];
-		if (!this.has_menu()) return size; // the way back from a resize is there without the rest (#2592)
+		const unsent = this.unsent().map(({ title, open }) => ({ label: title || __("Open it"), action: open }));
+		if (unsent.length) unsent.unshift({ heading: __("You have a report that wasn't sent.") });
+		// the way back from a resize and to an unsent report are there without the rest (#2592, #2617)
+		if (!this.has_menu()) return [...unsent, ...size];
 		const now = this.now();
-		const entries = [];
+		const entries = [...unsent];
 		if (quiet.is_quiet(this.quiet, now)) {
 			const until = this.quiet.quiet_until;
 			entries.push(
@@ -392,7 +455,6 @@ class Phriend {
 				if (this.recording || e.repeat || e.isComposing || e.keyCode === 229) return;
 				if (!matches(e, this.shortcut_spec)) return;
 				e.preventDefault();
-				if (this.open) return; // already open; just don't print
 				e.stopPropagation();
 				this.report();
 			},
@@ -434,14 +496,15 @@ class Phriend {
 		this.listen_for_shortcut();
 		if (this.host.on_route_change) this.host.on_route_change(() => this.refresh_badge());
 
-		if (this.saved_draft()) {
+		const [draft] = this.saved_drafts();
+		if (draft) {
 			this.ball.set_pending(true);
 			this.ball.say(
 				`${escape_html(__("You have a report that wasn't sent."))} <button type="button" class="link" data-open>${escape_html(__("Open it"))}</button>`,
 				10000,
 				"point_up"
 			);
-			this.bind_bubble_link("[data-open]", () => this.report(this.saved_draft()));
+			this.bind_bubble_link("[data-open]", () => this.report(draft));
 		} else if (!storage_get(GREETED_KEY) && !this.is_quiet()) {
 			// a question to the voice (#2011): only if one of today's bubbles is left, else another day
 			this._asking = true;
@@ -477,7 +540,7 @@ class Phriend {
 	maybe_nudge() {
 		// never in the way: not over another bubble, an open flow or a report still to send
 		if (!this.ball || this.open || document.hidden || this.ball.bubble_showing()) return;
-		if ((this.sender && this.sender.busy()) || this.saved_draft()) return;
+		if ((this.sender && this.sender.busy()) || this.saved_drafts().length) return;
 		if (this.is_quiet() || this.ball.menu_open() || this._asking) return; // leave me in peace (#2010)
 		const state = nudge.read(this.host.user);
 		if (!nudge.is_due(state, Date.now())) return;
@@ -505,18 +568,8 @@ class Phriend {
 		if (link) link.addEventListener("click", callback);
 	}
 
-	saved_draft() {
-		try {
-			const draft = JSON.parse(storage_get(DRAFT_KEY, "session") || "null");
-			// only for the user who wrote it: someone else may log in in the same tab
-			if (draft && draft.user !== this.host.user) {
-				storage_set(DRAFT_KEY, null, "session");
-				return null;
-			}
-			return draft;
-		} catch (e) {
-			return null;
-		}
+	saved_drafts() {
+		return read_drafts(this.host.user);
 	}
 
 	load_flow() {
@@ -547,43 +600,34 @@ class Phriend {
 		};
 	}
 
+	// Always possible: over an open report (then that one is what the new one is about, as it shows
+	// on the screenshot), and while others are being sent or have failed (#2617).
 	async report(draft = null) {
-		if (this.open || !this.ball) return;
+		if (!this.ball || this.opening) return;
+		const top = this.active_flow();
+		if (top && Date.now() - top.opened_at < DOUBLE_CLICK_MS) return;
 		this.ball.close_menu(false);
-		const sender = this.sender;
-		if (sender && sender.sending) {
-			this.ball.say(escape_html(this.__("Still sending your last report…")), 3000, "fingers_crossed");
-			return;
-		}
-		if (sender && sender.failed && !draft) {
-			// the ball reopens the report that didn't go out, with its own screenshot and images
-			const failed = sender.failed.report;
-			draft = { ...failed.draft, canvas: failed.canvas, images: failed.images, from_failed: true };
-		}
-		this.open = true;
+		if (top && this.recording) top.stop_editing_shortcut();
+		this.opening = true;
 		// opened: no "Click me!" for the next 10 to 20 days
 		nudge.write(nudge.after_click(nudge.read(this.host.user), Date.now()));
 		this.ball.hop();
 		const ctx = this.context(); // before anything changes on the page
+		if (top) ctx.where = [ctx.where || ctx.page_title, "Phriend", top.el.title.textContent].filter(Boolean).join(" · ");
 		const slow = setTimeout(() => this.ball.say(escape_html(this.__("One moment…")), 0, "wait"), 150);
-		let flow;
+		const before = this.flows.length;
 		try {
-			flow = await this.load_flow();
-		} catch (e) {
-			console.warn("Phriend: could not load the report flow", e);
-			this.open = false;
-			this.ball.say(escape_html(this.__("Phriend couldn't start. Reload the page and try again.")), 6000);
-			return;
-		} finally {
-			clearTimeout(slow);
-		}
-		this.ball.hide_bubble();
-		try {
-			flow.open_report({ phriend: this, ctx, draft, on_close: () => (this.open = false) });
+			const flow = await this.load_flow();
+			this.ball.hide_bubble();
+			flow.open_report({ phriend: this, ctx, draft });
 		} catch (e) {
 			console.error("Phriend: the report flow failed to open", e);
-			this.open = false;
-			this.ball.set_away(false);
+			this.flows.splice(before).forEach((flow) => flow.layer.remove());
+			this.sync_flows();
+			this.ball.say(escape_html(this.__("Phriend couldn't start. Reload the page and try again.")), 6000);
+		} finally {
+			clearTimeout(slow);
+			this.opening = false;
 		}
 	}
 
