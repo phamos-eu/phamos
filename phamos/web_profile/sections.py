@@ -11,6 +11,7 @@ unapproved customers never carry a name, photo or named URL in their item.
 import html
 import re
 from datetime import date
+from urllib.parse import urlencode
 
 import frappe
 from frappe import _
@@ -1112,7 +1113,7 @@ def build_profile(item, lang):
 		schema = {"@type": "Thing", "name": item.title}
 
 	if section in ("modules", "industries") and not cta:
-		cta = configurator_cta(lang)
+		cta = configurator_cta(lang, item.data.get("module") if section == "modules" else None)
 
 	facts = [f for f in facts if f.get("value") or f.get("links")]
 	profile = {"facts": facts, "overview": " ".join(o for o in overview if o), "related": sections, "cta": cta,
@@ -1125,8 +1126,11 @@ def build_profile(item, lang):
 	return _dedupe(item, profile)
 
 
-def configurator_cta(lang):
-	"""The sidebar link to the configurator (#931), only while guests may use it."""
+def configurator_cta(lang, module=None):
+	"""The sidebar link to the configurator (#931), only while guests may use it.
+
+	On the page of a module the configurator offers, the link adds that module to the visitor's configuration
+	(#2546); the page reads it from the URL, nothing is stored here."""
 	# Local imports: phamos.configurator.web imports this module (module cards).
 	from phamos.configurator.web import guests_enabled
 	from phamos.hooks import CONFIGURATOR_ROUTES
@@ -1134,6 +1138,8 @@ def configurator_cta(lang):
 	if not guests_enabled():
 		return None
 	route = CONFIGURATOR_ROUTES.get(lang, CONFIGURATOR_ROUTES["en"])
+	if module and frappe.db.get_value("Implementation Module", module, "offered_in_configurator"):
+		return {"label": _("Add to my configuration"), "url": f"/{route}?" + urlencode({"module": module})}
 	return {"label": _("Put your implementation together (10 min.)"), "url": f"/{route}"}
 
 

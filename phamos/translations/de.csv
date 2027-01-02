@@ -4957,6 +4957,8 @@ This order is right,Diese Reihenfolge passt,
 
 Phone,Telefon
 Put your implementation together (10 min.),Implementierung zusammenstellen (10 Min.)
+Add to my configuration,Zu meiner Konfiguration hinzufügen
+In your configuration: {0},In Ihrer Konfiguration: {0}
 Rough figures for an implementation are on our pricing page.,Erste Richtwerte für eine Implementierung finden Sie auf unserer Preisseite.
 Row {0}: the felt depth must be between 0 and 10.,Zeile {0}: Die gefühlte Tiefe muss zwischen 0 und 10 liegen.
 Working Mode,Arbeitsweise
