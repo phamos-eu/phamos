@@ -1728,6 +1728,76 @@ def _scope_reference(implementation, chapter):
 	return None
 
 
+def _burn_up_scope(implementation, internal):
+	"""What the Milestones page shows this user, for the burn-up: (chapters by name, {milestone on one
+	of them: chapter}, names of the milestones shown). The rules are those of get_milestones."""
+	chapters = {
+		c.name: c
+		for c in frappe.get_all(
+			"Implementation Chapter",
+			filters={"implementation": implementation},
+			fields=["name", "chapter_title", "status"],
+		)
+	}
+	chapter_of = {
+		row.gitlab_milestone: name for name, rows in _chapter_milestones(chapters).items() for row in rows
+	}
+	linked = frappe.get_all("GitLab Project", filters={"implementation": implementation}, pluck="name")
+	shown = frappe.get_all(
+		"GitLab Milestones",
+		or_filters=[
+			["gitlab_project", "in", linked or [""]],
+			*([["name", "in", list(chapter_of) or [""]]] if internal else []),
+		],
+		pluck="name",
+	)
+	if not internal:
+		chapters = {
+			name: c for name, c in chapters.items() if c.status not in CHAPTER_STATUSES_HIDDEN_FROM_CUSTOMERS
+		}
+	shown = {name for name in shown if name not in chapter_of or chapter_of[name] in chapters}
+	return chapters, {name: of for name, of in chapter_of.items() if of in chapters}, shown
+
+
+def _closed_at(issue, history):
+	"""When the issue was closed; a closed one without a date counts as closed from its start."""
+	return (issue.closed_at or history[0][1]) if issue.state == "closed" else None
+
+
+def _system_day():
+	"""A function that turns a naive UTC time into its calendar day on this site."""
+	zone = ZoneInfo(get_system_timezone())
+	return lambda moment: moment.replace(tzinfo=timezone.utc).astimezone(zone).date()
+
+
+@frappe.whitelist()
+def get_burn_ups(implementation):
+	"""The curve of every chapter and milestone on the Milestones page (#2616):
+	{today, chapters: {name: points}, milestones: {name: points}}; none without issues.
+
+	Loaded after the page, so that it doesn't wait for the whole history."""
+	_require_implementation(implementation)
+	internal = is_internal_user()
+	_chapters, chapter_of, shown = _burn_up_scope(implementation, internal)
+	milestones_of = {}
+	for milestone in shown & set(chapter_of):
+		milestones_of.setdefault(chapter_of[milestone], set()).add(milestone)
+	by_chapter, by_milestone = {}, {}
+	for issue, history in _issue_histories(list(shown), internal)[0] if shown else []:
+		closed = _closed_at(issue, history)
+		been_in = {row[0] for row in history} & shown
+		for milestone in been_in:
+			by_milestone.setdefault(milestone, []).append((chapter_stays(history, {milestone}), closed))
+		for chapter in {chapter_of[milestone] for milestone in been_in if milestone in chapter_of}:
+			by_chapter.setdefault(chapter, []).append((chapter_stays(history, milestones_of[chapter]), closed))
+	day_of = _system_day()
+	return {
+		"today": getdate(today()),
+		"chapters": {name: burn_up_points(issues, day_of) for name, issues in by_chapter.items()},
+		"milestones": {name: burn_up_points(issues, day_of) for name, issues in by_milestone.items()},
+	}
+
+
 @frappe.whitelist()
 def get_chapter_burn_up(implementation, chapter):
 	"""All and closed issues of a chapter over time, its pace, and how its scope changed since the
@@ -1738,53 +1808,48 @@ def get_chapter_burn_up(implementation, chapter):
 	"""
 	_require_implementation(implementation)
 	internal = is_internal_user()
-	chapters = {
-		c.name: c
-		for c in frappe.get_all(
-			"Implementation Chapter",
-			filters={"implementation": implementation},
-			fields=["name", "chapter_title", "status"],
-		)
-		if internal or c.status not in CHAPTER_STATUSES_HIDDEN_FROM_CUSTOMERS
-	}
+	chapters, chapter_of, shown = _burn_up_scope(implementation, internal)
 	if chapter not in chapters:
 		frappe.throw(_("This chapter does not belong to the implementation."), frappe.PermissionError)
 
-	chapter_of = {
-		row.gitlab_milestone: name for name, rows in _chapter_milestones(chapters).items() for row in rows
-	}
-	milestones = [name for name, of in chapter_of.items() if of == chapter]
-	if not internal and milestones:
-		linked = frappe.get_all("GitLab Project", filters={"implementation": implementation}, pluck="name")
-		milestones = frappe.get_all(
-			"GitLab Milestones",
-			filters={"name": ["in", milestones], "gitlab_project": ["in", linked or [""]]},
-			pluck="name",
-		)
-	histories, without_history = _issue_histories(milestones, internal) if milestones else ([], 0)
-	issues = [
-		(
-			chapter_stays(history, set(milestones)),
-			# a closed issue without a date counts as closed from its start
-			(issue.closed_at or history[0][1]) if issue.state == "closed" else None,
-		)
-		for issue, history in histories
-	]
+	def title_of(milestone):
+		return _chapter_title(chapters[chapter_of[milestone]]) if milestone in chapter_of else None
 
-	zone = ZoneInfo(get_system_timezone())
+	milestones = {name for name in shown if chapter_of.get(name) == chapter}
+	return _burn_up(milestones, internal, _scope_reference(implementation, chapter), "chapter", title_of)
 
-	def day_of(moment):
-		return moment.replace(tzinfo=timezone.utc).astimezone(zone).date()
 
+@frappe.whitelist()
+def get_milestone_burn_up(implementation, milestone):
+	"""The same as get_chapter_burn_up for one GitLab milestone (#2616). Its scope is compared since the
+	baseline of its chapter; a milestone in no chapter has nothing to compare with."""
+	_require_implementation(implementation)
+	internal = is_internal_user()
+	_chapters, chapter_of, shown = _burn_up_scope(implementation, internal)
+	if milestone not in shown:
+		frappe.throw(_("This milestone does not belong to the implementation."), frappe.PermissionError)
+
+	def title_of(name):
+		return (frappe.db.get_value("GitLab Milestones", name, "title") or name) if name in shown else None
+
+	reference = _scope_reference(implementation, chapter_of[milestone]) if milestone in chapter_of else None
+	return _burn_up({milestone}, internal, reference, "milestone", title_of)
+
+
+def _burn_up(milestones, internal, reference, target, title_of):
+	"""The burn-up over `milestones`. Issues that moved out are counted by where they went:
+	[{<target>: title_of(milestone), issues: n}], without a title when the user doesn't see it."""
+	histories, without_history = _issue_histories(list(milestones), internal) if milestones else ([], 0)
+	issues = [(chapter_stays(history, milestones), _closed_at(issue, history)) for issue, history in histories]
 	since = None
-	reference = _scope_reference(implementation, chapter)
 	if reference:
 		since = {**scope_since(issues, reference.pop("moment")), **reference}
 		moved_to = {}
 		for milestone, count in since["moved_to"].items():
-			title = milestone in chapter_of and _chapter_title(chapters[chapter_of[milestone]])
-			moved_to[title or None] = moved_to.get(title or None, 0) + count
-		since["moved_to"] = [{"chapter": title, "issues": count} for title, count in moved_to.items()]
+			title = title_of(milestone)
+			moved_to[title] = moved_to.get(title, 0) + count
+		since["moved_to"] = [{target: title, "issues": count} for title, count in moved_to.items()]
+	day_of = _system_day()
 	return {
 		"today": getdate(today()),
 		"points": burn_up_points(issues, day_of),

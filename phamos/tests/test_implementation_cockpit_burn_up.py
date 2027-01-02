@@ -9,7 +9,7 @@ import frappe
 from phamos.tests.compat import FrappeTestCase
 from frappe.utils import add_days, getdate, now_datetime, today
 
-from phamos.api.implementation_cockpit import get_chapter_burn_up
+from phamos.api.implementation_cockpit import get_burn_ups, get_chapter_burn_up, get_milestone_burn_up, get_milestones
 from phamos.gitlab_integration.gitlab_utils import _system_to_utc
 from phamos.phamos.doctype.implementation_baseline.implementation_baseline import create_baseline
 from phamos.phamos.doctype.implementation_chapter.burn_up import burn_up_points, chapter_stays, pace, scope_since
@@ -197,3 +197,66 @@ class TestCockpitBurnUp(FrappeTestCase):
 		frappe.set_user(CUSTOMER_USER)
 		data = get_chapter_burn_up(self.implementation, self.chapter)
 		self.assertEqual((data["points"][-1]["total"], data["without_history"]), (1, 0))
+
+	def test_every_line_has_its_own_curve(self):
+		second = make_milestone(self.project, "Prices")
+		put_on(self.chapter, second)
+		loose = make_milestone(self.project, "Loose")
+		now = _system_to_utc(now_datetime())
+		self.issue(now - timedelta(days=9), state="closed", closed_at=now - timedelta(days=2))
+		self.issue(now - timedelta(days=9), moved=now - timedelta(days=3))
+		for milestone in (second, loose):
+			issue = self.issue(now - timedelta(days=5), gitlab_milestone=milestone)
+			frappe.db.set_value("GitLab Issue Milestone Ledger", {"gitlab_issue": issue}, "milestone_id", milestone)
+
+		for user in ("Administrator", CUSTOMER_USER):
+			frappe.set_user(user)
+			curves = get_burn_ups(self.implementation)
+			page = get_milestones(self.implementation)
+			# the curve ends at the counts beside it, and opens as the same curve
+			rows = [(m, curves["milestones"][m["name"]]) for c in page["chapters"] for m in c["milestones"]]
+			rows += [(m, curves["milestones"][m["name"]]) for m in page["others"]]
+			self.assertEqual(len(rows), 4)
+			for row, points in rows:
+				self.assertEqual((points[-1]["total"], points[-1]["closed"]), (row["open"] + row["closed"], row["closed"]))
+				self.assertEqual(points, get_milestone_burn_up(self.implementation, row["name"])["points"])
+			for chapter in page["chapters"]:
+				detail = get_chapter_burn_up(self.implementation, chapter["name"])
+				self.assertEqual(curves["chapters"][chapter["name"]], detail["points"])
+			self.assertEqual(curves["chapters"][self.chapter][-1]["total"], 2)
+
+	def test_scope_of_a_milestone_counts_from_the_baseline_of_its_chapter(self):
+		second = make_milestone(self.project, "Prices")
+		put_on(self.chapter, second)
+		create_baseline(self.implementation, baseline_date=add_days(today(), -5))
+		now = _system_to_utc(now_datetime())
+		self.issue(now - timedelta(days=9))
+		issue = self.issue(now - timedelta(days=9), gitlab_milestone=second)
+		moved = now - timedelta(days=1)
+		frappe.db.set_value("GitLab Issue Milestone Ledger", {"gitlab_issue": issue}, "removed_at", moved)
+		self.ledger(issue, second, moved)
+
+		since = get_milestone_burn_up(self.implementation, self.milestone)["since"]
+		self.assertEqual((since["kind"], since["before"], since["moved_out"]), ("baseline", 2, 1))
+		self.assertEqual(since["moved_to"], [{"milestone": "Prices", "issues": 1}])
+		# a move inside the chapter changes nothing for the chapter
+		self.assertEqual(get_chapter_burn_up(self.implementation, self.chapter)["since"]["moved_out"], 0)
+		loose = make_milestone(self.project, "Loose")
+		self.assertIsNone(get_milestone_burn_up(self.implementation, loose)["since"])
+
+	def test_customers_get_no_curve_of_a_milestone_they_dont_see(self):
+		internal = make_milestone(make_project(), "phamos only")
+		put_on(self.chapter, internal)
+		issue = self.issue(datetime(2026, 1, 5), gitlab_milestone=internal)
+		frappe.db.set_value("GitLab Issue Milestone Ledger", {"gitlab_issue": issue}, "milestone_id", internal)
+		self.assertIn(internal, get_burn_ups(self.implementation)["milestones"])
+		foreign = make_milestone(make_project(make_implementation().name), "Another customer's")
+		self.assertRaises(frappe.PermissionError, get_milestone_burn_up, self.implementation, foreign)
+
+		frappe.set_user(CUSTOMER_USER)
+		curves = get_burn_ups(self.implementation)
+		self.assertEqual((curves["milestones"], curves["chapters"]), ({}, {}))
+		self.assertRaises(frappe.PermissionError, get_milestone_burn_up, self.implementation, internal)
+		with hide_cancelled_and_confidential:
+			frappe.db.set_value("Implementation Chapter", self.later, "status", "Cancelled")
+			self.assertRaises(frappe.PermissionError, get_milestone_burn_up, self.implementation, self.other)

@@ -5673,19 +5673,17 @@ A GitLab milestone that carries work of this chapter.,"Ein GitLab-Meilenstein, d
 "Optional: the GitLab milestones that carry this chapter's work. A milestone belongs to one chapter of an implementation.","Optional: die GitLab-Meilensteine, die die Arbeit dieses Kapitels tragen. Ein Meilenstein gehört zu einem Kapitel einer Implementierung."
 "Replaced by GitLab Milestones (#2550). Kept for one release, then removed.","Ersetzt durch GitLab-Meilensteine (#2550). Bleibt für ein Release erhalten und wird dann entfernt."
 GitLab Milestone {0} already belongs to chapter {1}.,GitLab-Meilenstein {0} gehört bereits zu Kapitel {1}.
-Issues closed,Issues geschlossen
 Not in a chapter,In keinem Kapitel
 Last synced: {0},Zuletzt abgeglichen: {0}
 Not synced yet,Noch nicht abgeglichen
 Start – due,Start – fällig
 Past its due date,Fälligkeit überschritten
-"{0} open, {1} closed","{0} offen, {1} geschlossen"
 Work in progress – please refer to git.phamos.eu for live data,In Arbeit – den aktuellen Stand finden Sie auf git.phamos.eu
 No chapters or milestones yet.,Noch keine Kapitel oder Meilensteine.
 No milestones in this chapter yet.,Noch keine Meilensteine in diesem Kapitel.
 Could not load the milestones,Die Meilensteine konnten nicht geladen werden
 Not shown to the customer: its GitLab project is not linked to this implementation.,Für den Kunden nicht sichtbar: Das GitLab-Projekt ist nicht mit dieser Implementierung verknüpft.
-Each chapter is worked through its GitLab milestones. Here you see how many of their issues are open and closed.,"Jedes Kapitel wird über seine GitLab-Meilensteine abgearbeitet. Hier sehen Sie, wie viele Issues darin offen und geschlossen sind."
+Each chapter is worked through its GitLab milestones. Here you see how many of their issues are closed. Click a line for its details.,"Jedes Kapitel wird über seine GitLab-Meilensteine abgearbeitet. Hier sehen Sie, wie viele Issues darin geschlossen sind. Ein Klick auf eine Zeile zeigt die Details."
 "A milestone belongs to one chapter. Its issues are opened, moved and closed in GitLab; this page only shows them.","Ein Meilenstein gehört zu einem Kapitel. Seine Issues werden in GitLab angelegt, verschoben und geschlossen; diese Seite zeigt sie nur an."
 "Milestones of the implementation's GitLab projects that no chapter lists are at the end, under ""Not in a chapter"".","Meilensteine aus den GitLab-Projekten der Implementierung, die in keinem Kapitel stehen, finden Sie am Ende unter „In keinem Kapitel“."
 Confidential in GitLab. The Implementation Cockpit counts these issues for customers too.,In GitLab vertraulich. Das Implementation Cockpit zählt diese Issues auch für Kunden mit.
@@ -5776,7 +5774,6 @@ Milestone history backfill queued as background job,Meilenstein-Verlauf wird im 
 Milestone history filled for {0} of {1} issues,Meilenstein-Verlauf für {0} von {1} Issues nachgeladen
 "Fills the milestone history of all issues that are in a milestone, are open or were closed since 1 January of last year. The burn-up of the chapters in the Implementation Cockpit needs it.<br><b>Why it is dangerous:</b> it asks GitLab once or more for every issue and can keep the worker for long jobs busy for up to 4 hours. Newsletters and the GitLab sync wait behind it.<br><b>Use it</b> once after the setup, best in the evening.","Füllt den Meilenstein-Verlauf aller Issues, die in einem Meilenstein oder offen sind oder seit dem 1. Januar des letzten Jahres geschlossen wurden. Der Burn-up der Kapitel im Implementation Cockpit braucht ihn.<br><b>Warum das gefährlich ist:</b> Es fragt GitLab für jedes Issue mindestens einmal ab und kann den Worker für lange Jobs bis zu 4 Stunden belegen. Newsletter und der GitLab-Abgleich warten dahinter.<br><b>Wann verwenden:</b> einmal nach der Einrichtung, am besten abends."
 Burn-up,Burn-up
-Issues over time and scope since the baseline,Issues im Zeitverlauf und Umfang seit der Baseline
 All issues,Alle Issues
 Closed issues,Geschlossene Issues
 Show as table,Als Tabelle anzeigen
@@ -5788,7 +5785,6 @@ No issues in this chapter's milestones yet.,Noch keine Issues in den Meilenstein
 Issues then,Issues damals
 Moved out,Verschoben
 out of the chapters,aus den Kapiteln heraus
-Issues now,Issues jetzt
 Closed since then,Seitdem geschlossen
 Issues per day,Issues pro Tag
 {0} issues in {1} days,{0} Issues in {1} Tagen
@@ -5798,7 +5794,7 @@ Since the baseline of {0},Seit der Baseline vom {0}
 Since it was set as planned on {0},Seit es am {0} als geplant gesetzt wurde
 Could not load the burn-up,Burn-up konnte nicht geladen werden
 This chapter does not belong to the implementation.,Dieses Kapitel gehört nicht zur Implementierung.
-The burn-up shows all issues of a chapter and the closed ones over time. An issue counts from the day it came into the chapter; a reopened issue counts as open for its whole past. The milestones are those the chapter has today.,"Der Burn-up zeigt alle Issues eines Kapitels und die geschlossenen im Zeitverlauf. Ein Issue zählt ab dem Tag, an dem es ins Kapitel kam; ein wieder geöffnetes Issue zählt rückwirkend als offen. Es gelten die Meilensteine, die das Kapitel heute hat."
+The burn-up shows all issues of a chapter or milestone and the closed ones over time. An issue counts from the day it came in; a reopened issue counts as open for its whole past. A chapter has the milestones it has today.,"Der Burn-up zeigt alle Issues eines Kapitels oder Meilensteins und die geschlossenen im Zeitverlauf. Ein Issue zählt ab dem Tag, an dem es hineinkam; ein wieder geöffnetes Issue zählt rückwirkend als offen. Für ein Kapitel gelten die Meilensteine, die es heute hat."
 to chapter {0},in Kapitel {0}
 Configurator Step,Konfigurator-Schritt
 Step Log Enabled,Schrittprotokoll eingeschaltet
@@ -6122,3 +6118,10 @@ It took more than you thought.,"Es hat mehr gebraucht, als Sie dachten."
 When did each module really go live?,Wann ging jedes Modul wirklich live?
 "Only for a project that is live. With the date of every module, colleagues can estimate it.","Nur für ein Projekt, das live ist. Mit dem Datum jedes Moduls können Kolleginnen und Kollegen es schätzen."
 Went live on: {0},Live gegangen am: {0}
+Chapter / milestone,Kapitel / Meilenstein
+No issues in this milestone yet.,Noch keine Issues in diesem Meilenstein.
+Scope changes count once the milestone is in a chapter.,"Änderungen am Umfang zählen, sobald der Meilenstein in einem Kapitel ist."
+to milestone {0},in Meilenstein {0}
+out of these milestones,aus diesen Meilensteinen heraus
+{0} of {1} issues closed,{0} von {1} Issues geschlossen
+This milestone does not belong to the implementation.,Dieser Meilenstein gehört nicht zur Implementierung.

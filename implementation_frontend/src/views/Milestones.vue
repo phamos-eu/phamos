@@ -33,7 +33,7 @@
 			</span>
 		</div>
 
-		<div class="min-h-0 flex-1 overflow-y-auto">
+		<div ref="scroller" class="min-h-0 flex-1 overflow-y-auto">
 			<p v-if="loading && !data" class="text-sm text-ink-gray-5">{{ __("Loading…") }}</p>
 			<div v-else-if="data" class="flex flex-col gap-3 pb-4">
 				<p v-if="!data.chapters.length && !data.others.length" class="rounded-lg border border-dashed border-outline-gray-2 px-3 py-3 text-sm text-ink-gray-5">
@@ -42,47 +42,40 @@
 				<p v-if="data.hours.total" class="px-1 text-sm tabular-nums text-ink-gray-7">
 					{{ __("{0} h spent in total, {1} h of them not attributable to a chapter.", [formatHours(data.hours.total), formatHours(data.hours.not_attributable)]) }}
 				</p>
-				<section v-for="(chapter, index) in data.chapters" :key="chapter.name" class="rounded-lg border border-outline-gray-2 bg-surface-white" :aria-label="chapter.title">
-					<header class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5">
-						<h2 class="text-sm font-semibold text-ink-gray-9">
-							<span v-if="chapter.open" class="mr-1 font-normal tabular-nums text-ink-gray-5">{{ index + 1 }}.</span>{{ chapter.title }}
-						</h2>
-						<StatusBadge :status="chapter.status" />
-						<span class="text-xs tabular-nums text-ink-gray-6">{{ formatDate(chapter.planned_start) }} – {{ formatDate(chapter.target_date) }}</span>
-						<HoursNote v-if="chapter.estimate_to || chapter.hours_spent" class="text-xs" :of="chapter" />
-						<span class="ml-auto" />
-						<OrderNote
-							v-if="chapter.open && openMilestones(chapter).length > 1"
-							:order="chapter.order"
-							:implementation="implementation"
-							:label="__('Order milestones')"
-							:can-rank="Boolean(data.side)"
-							@rank="rankMilestones(chapter)"
-						/>
-						<span v-if="chapter.milestones.length" class="text-xs tabular-nums text-ink-gray-6">{{ sumLabel(chapter.milestones) }}</span>
-						<button
-							v-if="chapter.milestones.length"
-							type="button"
-							class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-ink-gray-7 hover:bg-surface-gray-2 hover:text-ink-gray-9"
-							:aria-expanded="burnUpOpen.has(chapter.name)"
-							:title="__('Issues over time and scope since the baseline')"
-							@click="toggleBurnUp(chapter.name)"
-						>
-							<FeatherIcon name="trending-up" class="h-3.5 w-3.5" />{{ __("Burn-up") }}
-							<FeatherIcon :name="burnUpOpen.has(chapter.name) ? 'chevron-up' : 'chevron-down'" class="h-3.5 w-3.5" />
-						</button>
-					</header>
-					<ChapterBurnUp v-if="burnUpOpen.has(chapter.name)" :implementation="implementation" :chapter="chapter.name" />
-					<MilestoneTable v-if="chapter.milestones.length" :ranked="chapter.open" :milestones="chapter.milestones" :is-internal="scope.isInternal" />
-					<p v-else class="border-t border-outline-gray-1 px-4 py-2 text-sm text-ink-gray-5">{{ __("No milestones in this chapter yet.") }}</p>
-				</section>
-				<section v-if="data.others.length" class="rounded-lg border border-dashed border-outline-gray-2 bg-surface-white" :aria-label="__('Not in a chapter')">
-					<header class="flex items-center px-4 py-2.5">
-						<h2 class="text-sm font-semibold text-ink-gray-7">{{ __("Not in a chapter") }}</h2>
-						<span class="ml-auto text-xs tabular-nums text-ink-gray-6">{{ sumLabel(data.others) }}</span>
-					</header>
-					<MilestoneTable :milestones="data.others" :is-internal="scope.isInternal" />
-				</section>
+				<div v-if="data.chapters.length || data.others.length" class="ms-list flex flex-col gap-3">
+					<div class="ms-row ms-titles -mb-2 border-x border-transparent text-xs text-ink-gray-5">
+						<span>{{ __("Chapter / milestone") }}</span>
+						<span>{{ __("Start – due") }}</span>
+						<span>{{ __("Burn-up") }}</span>
+						<span class="text-right">{{ __("Closed") }}</span>
+						<span>{{ __("Hours") }}</span>
+					</div>
+					<section v-for="(chapter, index) in data.chapters" :key="chapter.name" class="rounded-lg border border-outline-gray-2 bg-surface-white" :aria-label="chapter.title">
+						<MilestoneLines v-bind="lineProps" :chapter="chapter" :milestones="chapter.milestones" :place="chapter.open ? index + 1 : null" @toggle="toggleLine">
+							<template #head>
+								<StatusBadge :status="chapter.status" />
+								<OrderNote
+									v-if="chapter.open && openMilestones(chapter).length > 1"
+									class="relative z-10"
+									:order="chapter.order"
+									:implementation="implementation"
+									:label="__('Order milestones')"
+									:can-rank="Boolean(data.side)"
+									@rank="rankMilestones(chapter)"
+								/>
+							</template>
+						</MilestoneLines>
+						<p v-if="!chapter.milestones.length" class="border-t border-outline-gray-1 px-4 py-2 text-sm text-ink-gray-5">{{ __("No milestones in this chapter yet.") }}</p>
+					</section>
+					<section v-if="data.others.length" class="rounded-lg border border-dashed border-outline-gray-2 bg-surface-white" :aria-label="__('Not in a chapter')">
+						<MilestoneLines v-bind="lineProps" :milestones="data.others" @toggle="toggleLine" />
+					</section>
+					<p class="flex flex-wrap items-center gap-x-4 px-1 text-xs text-ink-gray-6">
+						<span class="inline-flex items-center gap-1.5"><i class="inline-block h-0.5 w-4 rounded" style="background: var(--chart-series-1)" />{{ __("All issues") }}</span>
+						<span class="inline-flex items-center gap-1.5"><i class="inline-block h-0.5 w-4 rounded" style="background: var(--chart-series-2)" />{{ __("Closed issues") }}</span>
+						<span v-if="curvesFailed" class="text-ink-red-4">{{ __("Could not load the burn-up") }}</span>
+					</p>
+				</div>
 			</div>
 		</div>
 
@@ -91,21 +84,19 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from "vue"
+import { computed, nextTick, ref, watch } from "vue"
 import dayjs from "dayjs"
 import { Button, FeatherIcon, call } from "frappe-ui"
 import { __ } from "@spa/utils/i18n.js"
-import ChapterBurnUp from "../components/ChapterBurnUp.vue"
-import HoursNote from "../components/HoursNote.vue"
 import MethodNote from "../components/MethodNote.vue"
-import MilestoneTable from "../components/MilestoneTable.vue"
+import MilestoneLines from "../components/MilestoneLines.vue"
 import OrderNote from "../components/OrderNote.vue"
 import RankDialog from "../components/RankDialog.vue"
 import StatusBadge from "../components/StatusBadge.vue"
 import spaConfig from "../config"
 import { scope } from "../scopeStore.js"
 import { formatHours } from "../utils/hours.js"
-import { lastSynced, totals } from "../utils/milestones.js"
+import { lastSynced } from "../utils/milestones.js"
 
 const props = defineProps({ implementation: { type: String, required: true } })
 
@@ -120,11 +111,21 @@ function openMilestones(chapter) {
 	return chapter.milestones.filter((m) => m.state !== "closed")
 }
 
-// Chapters whose burn-up is open (#2554)
-const burnUpOpen = ref(new Set())
+// The small curves of all lines (#2616); they come after the list
+const curves = ref(null)
+const curvesFailed = ref(false)
 
-function toggleBurnUp(chapter) {
-	if (!burnUpOpen.value.delete(chapter)) burnUpOpen.value.add(chapter)
+// The line whose details are open, one on the page
+const openKey = ref(null)
+const scroller = ref(null)
+const lineProps = computed(() => ({ implementation: props.implementation, curves: curves.value, openKey: openKey.value, isInternal: scope.isInternal }))
+
+// Details that close further up must not move the clicked line away from the pointer
+async function toggleLine(key, button) {
+	const before = button.getBoundingClientRect().top
+	openKey.value = openKey.value === key ? null : key
+	await nextTick()
+	scroller.value.scrollTop += button.getBoundingClientRect().top - before
 }
 
 // What the RankDialog orders: the open chapters, or one chapter's open milestones
@@ -149,26 +150,17 @@ function rankMilestones(chapter) {
 const note = {
 	summary: __("When two need the same people in a week, the higher one gets them first. Both can run in parallel, and no dates move."),
 	details: [
-		__("Each chapter is worked through its GitLab milestones. Here you see how many of their issues are open and closed."),
+		__("Each chapter is worked through its GitLab milestones. Here you see how many of their issues are closed. Click a line for its details."),
 		__("A milestone belongs to one chapter. Its issues are opened, moved and closed in GitLab; this page only shows them."),
 		__("If a lower place means a chapter misses its target date, propose a new date on the Roadmap. Earlier orders are on the Decisions page."),
 		__("Hours come from all timesheets of the implementation, billable or not. They count for a chapter when the timesheet names a GitLab issue in one of its milestones; an issue without a milestone counts for its parent's. All other hours are not attributable to a chapter."),
-		__("The burn-up shows all issues of a chapter and the closed ones over time. An issue counts from the day it came into the chapter; a reopened issue counts as open for its whole past. The milestones are those the chapter has today."),
+		__("The burn-up shows all issues of a chapter or milestone and the closed ones over time. An issue counts from the day it came in; a reopened issue counts as open for its whole past. A chapter has the milestones it has today."),
 		__("Milestones of the implementation's GitLab projects that no chapter lists are at the end, under \"Not in a chapter\"."),
 	],
 }
 
-function formatDate(value) {
-	return value ? dayjs(value).format("D MMM YYYY") : "—"
-}
-
 function formatTime(value) {
 	return dayjs(value).format("D MMM YYYY, HH:mm")
-}
-
-function sumLabel(milestones) {
-	const { open, closed } = totals(milestones)
-	return __("{0} open, {1} closed", [open, closed])
 }
 
 let requestId = 0
@@ -176,7 +168,8 @@ watch(
 	() => props.implementation,
 	() => {
 		data.value = null
-		burnUpOpen.value.clear()
+		curves.value = null
+		openKey.value = null
 		load()
 	},
 	{ immediate: true }
@@ -188,11 +181,23 @@ async function load() {
 	error.value = ""
 	try {
 		const result = await call(`${spaConfig.api}.get_milestones`, { implementation: props.implementation })
-		if (id === requestId) data.value = result
+		if (id !== requestId) return
+		data.value = result
+		loadCurves(id)
 	} catch (e) {
 		if (id === requestId) error.value = e?.messages?.[0] || e?.message || __("Could not load the milestones")
 	} finally {
 		if (id === requestId) loading.value = false
+	}
+}
+
+async function loadCurves(id) {
+	curvesFailed.value = false
+	try {
+		const result = await call(`${spaConfig.api}.get_burn_ups`, { implementation: props.implementation })
+		if (id === requestId) curves.value = result
+	} catch {
+		if (id === requestId) curvesFailed.value = true
 	}
 }
 </script>
