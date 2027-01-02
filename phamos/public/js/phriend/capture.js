@@ -44,7 +44,7 @@ function is_off_screen(el, before_too) {
 	const after = r.top > window.innerHeight || r.left > window.innerWidth;
 	const before = r.bottom < 0 || r.right < 0;
 	const outside = after || (before_too && before);
-	return outside && !el.querySelector(".modal.show, .modal-backdrop"); // may hold an open dialog
+	return outside && !el.querySelector(".modal.show, .modal-backdrop, dialog[open]"); // may hold an open dialog
 }
 
 function skip(el) {
@@ -74,7 +74,40 @@ function render_html2canvas() {
 		imageTimeout: 1500, // don't hang on a slow avatar
 		backgroundColor: background(),
 		ignoreElements: skip,
+		onclone: place_top_layer(),
 	});
+}
+
+// What the browser keeps on top (an open <dialog>, an element in full screen) is so only on the
+// real page. The copy gets it at the place it has there, a dialog with its dimmed background (#2617).
+const FULL = "data-phriend-full";
+
+function place_top_layer() {
+	const full = document.fullscreenElement;
+	if (full) full.setAttribute(FULL, ""); // found again in the copy; taken away in capture
+	const places = [...document.querySelectorAll("dialog[open]")].map((dialog) =>
+		dialog.matches(":modal") ? { r: dialog.getBoundingClientRect(), dim: getComputedStyle(dialog, "::backdrop").backgroundColor } : null
+	);
+	return (copy) => {
+		const box = full && copy.querySelector(`[${FULL}]`);
+		if (box) {
+			if (getComputedStyle(full).backgroundColor === "rgba(0, 0, 0, 0)") box.style.background = "#000";
+			Object.assign(box.style, {
+				position: "fixed", inset: "0", width: "100%", height: "100%", margin: "0", zIndex: "2147483644",
+			});
+		}
+		copy.querySelectorAll("dialog[open]").forEach((dialog, i) => {
+			const place = places[i];
+			if (!place) return;
+			Object.assign(dialog.style, {
+				position: "fixed", inset: "auto", margin: "0", zIndex: "2147483646", maxWidth: "none", maxHeight: "none",
+				left: `${place.r.left}px`, top: `${place.r.top}px`, width: `${place.r.width}px`, height: `${place.r.height}px`,
+			});
+			const shade = copy.createElement("div");
+			shade.style.cssText = `position:fixed;inset:0;z-index:2147483645;background:${place.dim}`;
+			dialog.before(shade);
+		});
+	};
 }
 
 // html-to-image copies the page without scroll positions: the copy shows every container
@@ -216,6 +249,7 @@ export async function capture(engine_key) {
 		return { canvas, ms: Math.round(performance.now() - started) };
 	} finally {
 		fix.remove();
+		document.querySelectorAll(`[${FULL}]`).forEach((el) => el.removeAttribute(FULL));
 	}
 }
 

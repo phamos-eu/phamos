@@ -27,6 +27,8 @@ const LAST_STEP = STEP.check;
 const ASK_TIMEOUT_MS = 25000;
 // images a report may add besides the page screenshot (api.MAX_IMAGES)
 const MAX_IMAGES = 5;
+// the page keeps the focus this long at most while it is drawn
+const HOLD_FOCUS_MS = 2500;
 // longest side of an added image, in pixels: a photo of 4000 px would only make the report slow
 const MAX_IMAGE_SIDE = 2400;
 
@@ -119,6 +121,9 @@ class Flow {
 		// chosen option counted from 1, and own, what was typed. rejected: the texts marked not relevant.
 		this.ask = ask || new_ask(null);
 		if (draft && (draft.title || draft.comment)) this.touched.add(STEP.text);
+		// Until the page is drawn the focus stays where it was: a menu or date picker of the page
+		// would close when it goes (#2617). The first click or key in the report takes it at once.
+		this.held_focus = canvas ? null : { target: null };
 		this.sender = phriend.sender || (phriend.sender = new Sender(phriend));
 		// reopened after a failure: the report is back in the flow (and its text in the draft)
 		if (from_failed) this.sender.failed = null;
@@ -126,8 +131,6 @@ class Flow {
 		this.add_styles();
 		this.render();
 		phriend.ball.set_away(true);
-		// above everything the page may open meanwhile (Desk's message boxes sit above 1050)
-		phriend.ball.host.style.zIndex = "2147483000";
 		this.previous_focus = document.activeElement;
 		this.show(draft && (draft.title || draft.comment) ? STEP.text : STEP.kind);
 		if (canvas) this.use_screenshot(canvas);
@@ -342,7 +345,10 @@ class Flow {
 		const layer = this.layer;
 		// a click next to the panel closes it, but not the end of a drag that started on the screenshot
 		let down_on_layer = false;
-		layer.addEventListener("pointerdown", (e) => (down_on_layer = e.target === layer));
+		layer.addEventListener("pointerdown", (e) => {
+			this.release_focus();
+			down_on_layer = e.target === layer;
+		});
 		layer.addEventListener("click", (e) => {
 			const t = e.target.closest("button");
 			if (!t) {
@@ -419,6 +425,10 @@ class Flow {
 		this.on_page_key = (e) => {
 			if (this.bar) return; // floating: the page is the user's again
 			if (e.composedPath().includes(host)) return;
+			if (this.held_focus) {
+				e.preventDefault(); // not typed into the page's field, which still has the focus
+				this.release_focus();
+			}
 			this.keydown(e);
 			if (e.key !== "Tab") e.stopPropagation();
 		};
@@ -621,7 +631,16 @@ class Flow {
 			[STEP.text]: this.el.in_title,
 			[STEP.ask]: this.ask.missing && this.el.ask.querySelector(".ask-q.missing [data-ask-own]"),
 		}[step];
-		setTimeout(() => (focus || this.el.next).focus({ preventScroll: true }), 0);
+		const target = focus || this.el.next;
+		if (this.held_focus) this.held_focus.target = target;
+		else setTimeout(() => target.focus({ preventScroll: true }), 0);
+	}
+
+	release_focus() {
+		const held = this.held_focus;
+		this.held_focus = null;
+		if (!held || !held.target || !this.layer.isConnected || this.layer.contains(this.phriend.ball.shadow.activeElement)) return;
+		held.target.focus({ preventScroll: true });
 	}
 
 	step_title(step) {
@@ -786,7 +805,8 @@ class Flow {
 				this.capture_failed = true;
 				if (this.layer.isConnected) this.show_no_screenshot();
 			}
-		);
+		).finally(() => this.release_focus());
+		setTimeout(() => this.release_focus(), HOLD_FOCUS_MS);
 	}
 
 	use_screenshot(canvas) {
@@ -1489,7 +1509,6 @@ class Flow {
 		const finish = () => {
 			this.layer.remove();
 			ball.set_away(false);
-			ball.host.style.zIndex = "";
 			this.on_close();
 		};
 		// Sent while the screenshot is still being taken: the panel goes at once, the dimmed
