@@ -3,6 +3,7 @@
 // so it stays small: the capture and the report flow load on demand (flow.js).
 
 import { bubble_path, jitter, TAIL_H, TAIL_INSET, TAIL_LEAN } from "./bubble";
+import { keep_on_top, keep_page_open } from "./top_layer";
 import { HEIGHT, WIDTH, clamp_scale, is_zoom_wheel, parse_scale, wheel_scale } from "./size";
 import { escape_html, host_theme, storage_get, storage_set, watch_theme } from "./util";
 
@@ -84,7 +85,9 @@ const BASE_CSS = `
 	--ph-danger: #c62f2f; --ph-on-danger: #ffffff; --ph-success: #23824a; --ph-red: #e5222b;
 	--ph-shadow: 0 12px 40px rgba(0, 0, 0, 0.18), 0 2px 8px rgba(0, 0, 0, 0.08);
 	--ph-font: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-	position: fixed; top: 0; left: 0; width: 0; height: 0; z-index: 1056;
+	/* above everything; what the browser keeps on top itself: top_layer.js (#2617) */
+	position: fixed; top: 0; left: 0; width: 0; height: 0; z-index: 2147483647;
+	display: block; margin: 0; padding: 0; border: 0; background: none; overflow: visible;
 	font-family: var(--ph-font); font-size: 14px; line-height: 1.45; color: var(--ph-text);
 }
 :host([data-theme="dark"]) {
@@ -322,7 +325,8 @@ export class Ball {
 	// of their own buttons in the corner)
 	constructor(options) {
 		this.options = options;
-		this.host = document.createElement("div");
+		// a tag name with a dash: html2canvas then copies the styles inside (capture.js)
+		this.host = document.createElement("phriend-root");
 		this.host.id = "phriend-root"; // left out of every screenshot (capture.js)
 		this.shadow = this.host.attachShadow({ mode: "open" });
 		this.shadow.innerHTML = `
@@ -398,6 +402,8 @@ export class Ball {
 			}
 		});
 		window.addEventListener("resize", () => this.clamp_into_view());
+		keep_on_top(this.host);
+		keep_page_open(this.host, this.root, this.hit, this.bubble);
 	}
 
 	// ---- theme and idle cost
